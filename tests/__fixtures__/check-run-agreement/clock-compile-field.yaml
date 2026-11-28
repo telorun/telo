@@ -1,0 +1,5 @@
+# The clock exists only where a value is evaluated per call: an Application's
+# `timeZone:` is resolved once, at load.
+kind: Telo.Application
+metadata: { name: ClockCompileField }
+timeZone: !cel "string(clock.now) == '' ? 'UTC' : 'UTC'"

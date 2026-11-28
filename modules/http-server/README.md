@@ -109,7 +109,7 @@ value:
 - [Serving HTTPS](docs/tls.md) — `tls`: the server certificate and key, `minVersion`, mutual TLS with `clientCa` / `clientCertificate` (`none`, `optional`, `required`), `request.tls`, `request.clientCertificate`, and `forwardedClientCertificate` behind a terminating proxy.
 - [Cookies](docs/cookies.md) — declaring a cookie, setting and clearing it from `returns:` / `catches:`, reading `request.cookies`, `request.schema.cookies`, and what is refused.
 - [Request language](docs/request-language.md) — `request.lang`, `preferredLanguages`, the order of preference, `Content-Language` / `Vary`, and problem details in the request language.
-- [Request time zone](docs/request-time-zone.md) — `request.timeZone`, `preferredTimeZones`, the `telo-time-zone` cookie, the order of preference, `Vary`, and `today(request.timeZone)`.
+- [Request time zone](docs/request-time-zone.md) — `request.timeZone`, `preferredTimeZones`, the `telo-time-zone` cookie, the order of preference, `Vary`, and `dateIn(clock.now, request.timeZone)`.
 - [Log events](docs/log-events.md) — the `event_name` and attributes every implementation of this kind emits, and how to turn request logging off.
 - [Tracing](docs/tracing.md) — the one span each request is, its name, attributes and outcome, what runs beneath it, and continuing a caller's `traceparent`.
 

@@ -380,6 +380,9 @@ pub fn analyze_dialect_row(env: &CelEnvironment, row: &Value) -> Map<String, Val
                 if let Some(fix) = &diagnostic.fix {
                     out.insert("fix".into(), json!({ "replacement": fix.replacement }));
                 }
+                if diagnostic.warning {
+                    out.insert("severity".into(), Value::String("warning".into()));
+                }
                 Value::Object(out)
             })
             .collect(),
@@ -546,7 +549,12 @@ pub fn evaluate_dialect_row(env: &CelEnvironment, row: &Value) -> Result<Evaluat
         .collect();
     let table = modules.map(|modules| dispatch_table_of(modules, &dispatched));
     HANDLER_REFUSALS.with(|refusals| refusals.borrow_mut().clear());
-    let answered = compiled.call(&activation, table.as_ref());
+    let now = row.get("now").map(|node| match decode(node) {
+        Ok(CelValue::Timestamp(at)) => at,
+        Ok(other) => panic!("{id}: now is {other:?}, not a timestamp"),
+        Err(refusal) => panic!("{id}: now: {refusal}"),
+    });
+    let answered = compiled.call(&activation, table.as_ref(), now);
     let refusals = HANDLER_REFUSALS.with(|refusals| std::mem::take(&mut *refusals.borrow_mut()));
     // Read off the handler, not off what evaluation answered: an operator may absorb it.
     if let Some(refusal) = refusals.first() {

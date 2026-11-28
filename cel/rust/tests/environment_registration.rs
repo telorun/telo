@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use telorun_cel::{
     list_of, map_of, parameter_of, union_of, CelEngineErrorCode, CelEnvironment, CelEnvironmentOptions,
-    CelParseLimits, CelRegistrationError, CelSyntaxCode, CelType, FunctionDefinition, FunctionMetadata,
+    CelParseLimits, CelRegistrationError, CelSyntaxCode, CelType, FunctionDefinition, FunctionDeprecation, FunctionMetadata,
     NamespaceFunctionDeclaration, NamespaceOptions, NominalOperatorDeclaration, NominalType, NominalTypeDefinition,
     TypeDefinitionListing, TypeFields, VariableDefinition, DYN, INT, NULL, STRING, TIMESTAMP,
 };
@@ -101,6 +101,26 @@ fn refuses_each_named_type_as_node_does() {
         environment.register_type(named(name, base)).expect("registers");
         assert_eq!(environment.definitions().types[0].base, base);
     }
+}
+
+#[test]
+fn refuses_a_deprecation_as_node_does() {
+    let deprecated = |replaced_by: &str| {
+        let deprecation = FunctionDeprecation { reason: "it is old".into(), replaced_by: replaced_by.into() };
+        CelEnvironment::default()
+            .register_function("old(int): int", FunctionMetadata { deprecated: Some(deprecation), ..FunctionMetadata::default() })
+    };
+    assert_eq!(
+        refusal(deprecated("_0 +")),
+        (
+            "CelTypeRegistrationError",
+            "old(int): int cannot be registered: its replacement \"_0 +\" does not read: the expression ends before it is complete".into()
+        )
+    );
+    assert_eq!(
+        refusal(deprecated("_0 + _1")),
+        ("CelTypeRegistrationError", "old(int): int cannot be registered: its replacement names _1, and the call has 1 value".into())
+    );
 }
 
 #[test]

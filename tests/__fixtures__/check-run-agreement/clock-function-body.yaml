@@ -1,0 +1,9 @@
+# A function body is evaluated over its parameters alone, so the clock is not in
+# its scope: a function needing time takes it as a parameter.
+kind: Telo.Application
+metadata: { name: ClockFunctionBody }
+---
+kind: Telo.Function
+metadata: { name: stamped }
+returns: { schema: { x-telo-type: Telo.Timestamp } }
+body: !cel "clock.now"

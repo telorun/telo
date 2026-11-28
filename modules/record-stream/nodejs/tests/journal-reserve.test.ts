@@ -1,7 +1,10 @@
+import { celTimestampFromMillis, type ResourceContext } from "@telorun/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../src/journal.js";
 import type { JournalStore } from "../src/journal-store-contract.js";
 import { create as createStore } from "../src/memory-journal-store.js";
+
+const clock = { now: () => celTimestampFromMillis(Date.now()) } as unknown as ResourceContext;
 
 const WRITER_TIMEOUT_MS = 3_000;
 
@@ -43,7 +46,7 @@ describe("Journal.reserve under a writer whose drain stopped heartbeating", () =
   });
 
   it("fails the key as lost and returns it unchanged, never taking it over", async () => {
-    const store = await createStore();
+    const store = await createStore({}, clock);
     const journal = new TestJournal(store);
     await journal.reserve("k", { writer: "w" });
     const drain = await journal.claim("k", { writer: "w" });
@@ -75,7 +78,7 @@ describe("Journal.reserve under a writer whose drain stopped heartbeating", () =
   });
 
   it("judges the key again when the drain heartbeats between the read and the failure", async () => {
-    const { store, arm } = beforeNextHeaderWrite(await createStore());
+    const { store, arm } = beforeNextHeaderWrite(await createStore({}, clock));
     const journal = new TestJournal(store);
     await journal.reserve("k", { writer: "w" });
     const drain = await journal.claim("k", { writer: "w" });

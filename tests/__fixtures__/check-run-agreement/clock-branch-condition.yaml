@@ -1,0 +1,12 @@
+# A choice is decided once, at load, so its condition cannot read the clock.
+kind: Telo.Application
+metadata: { name: ClockBranchCondition }
+---
+kind: Telo.Sequence
+metadata: { name: greet }
+steps: !if
+  if: !cel "clock.now > timestamp('2026-01-01T00:00:00Z')"
+  then:
+    - { name: late, value: late }
+  else:
+    - { name: early, value: early }

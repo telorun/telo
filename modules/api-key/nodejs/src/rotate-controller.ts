@@ -25,13 +25,14 @@ class Rotate implements ResourceInstance<RotateInputs, Record<string, unknown>> 
     const store = this.bound.store;
     const settings = store.settings();
     const expiresAt = optionalTimestamp(inputs.expiresAt, this.bound.describe, "expiresAt");
-    this.bound.checkLifetime(expiresAt, settings, Date.now());
+    const nowMs = this.bound.nowMs();
+    this.bound.checkLifetime(expiresAt, settings, nowMs);
     const overlapMs = inputs.overlap === undefined ? 0 : durationMs(inputs.overlap);
     if (overlapMs === undefined || overlapMs < 0) {
       throw new InvokeError("ERR_INPUT_INVALID", `${this.bound.describe}: 'overlap' must be a non-negative duration.`);
     }
 
-    const minted = mintKey(settings.prefix);
+    const minted = mintKey(settings.prefix, nowMs);
     const outcome = await this.bound.call(() =>
       store.rotate(
         { id: uuid, successor: { id: minted.uuid, digest: minted.digest, expiresAt }, overlap: durationOfMillis(overlapMs) },

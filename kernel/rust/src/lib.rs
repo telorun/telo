@@ -26,6 +26,7 @@ pub mod invocation_contract_binding;
 pub mod failure_trace;
 pub mod invoke_dispatch;
 pub mod kernel;
+pub mod kernel_clock;
 pub mod lexical_path;
 pub mod members_values;
 pub mod manifest_sources;

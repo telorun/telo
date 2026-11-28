@@ -1209,6 +1209,7 @@
       "part": "request",
       "body": {
         "session": "s1",
+        "clockOffsetMs": -23587200000,
         "application": {
           "name": "Api",
           "source": "file:///app/telo.yaml"
@@ -1807,6 +1808,18 @@
         }
       },
       "pointer": "/kernel/runtime"
+    },
+    {
+      "name": "a session opened without its clock offset",
+      "message": "Session.Open",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "application": {
+          "name": "Api"
+        }
+      },
+      "pointer": ""
     },
     {
       "name": "a hold with no instance",

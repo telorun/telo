@@ -1,4 +1,4 @@
-import type { InvokeContext } from "@telorun/sdk";
+import { timestampMillis, type InvokeContext } from "@telorun/sdk";
 import { durationSetting } from "./duration-setting.js";
 import { isJoseKeys } from "./key-set-contract.js";
 import { operationController, type Named } from "./operation-controller.js";
@@ -25,7 +25,7 @@ export const { register, create } = operationController<VerifyResource, VerifyIn
   (config, ctx, describe) => {
     const clockToleranceMs = durationSetting(config.clockTolerance, 0, () => `${describe}: 'clockTolerance'`);
     const maxTokenAgeMs = durationSetting(config.maxTokenAge, 0, () => `${describe}: 'maxTokenAge'`);
-    const policy: VerifyPolicy = {
+    const policy: Omit<VerifyPolicy, "currentDate"> = {
       algorithms: config.algorithms,
       issuer: config.issuer,
       audience: config.audience,
@@ -39,7 +39,7 @@ export const { register, create } = operationController<VerifyResource, VerifyIn
       return verifyToken(
         keys,
         inputs.token,
-        { ...policy, audience: inputs.audience ?? policy.audience },
+        { ...policy, audience: inputs.audience ?? policy.audience, currentDate: new Date(timestampMillis(ctx.now())) },
         invokeCtx?.cancellation.signal,
       );
     };

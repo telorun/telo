@@ -1,0 +1,36 @@
+kind: Telo.Application
+metadata: { name: ScopeMemberInstant }
+imports: { Assert: ../../../../modules/assert }
+targets:
+  - !ref verifyMemberInstant
+---
+# A base-form child's own fields are evaluated when its resource is created.
+kind: Telo.Definition
+metadata: { name: Stamps }
+extends: Telo.Value
+schema:
+  type: object
+  required: [issuedAt, dueAt]
+  properties:
+    issuedAt: { x-telo-type: Telo.Timestamp }
+    dueAt: { x-telo-type: Telo.Timestamp }
+base:
+  value: !cel "{'gap': string(self.dueAt - self.issuedAt)}"
+---
+kind: Telo.Sequence
+metadata: { name: verifyMemberInstant }
+# A `with:` member is created per run of its scope, so its creation-time fields
+# read that creation's instant — one for the whole member.
+with:
+  - kind: Self.Stamps
+    metadata: { name: stamps }
+    issuedAt: !cel "clock.now"
+    dueAt: !cel "clock.now + duration('72h')"
+steps:
+  - name: read
+    invoke: !ref stamps
+  - name: assertOneInstant
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result"
+      expected: { gap: "259200s" }

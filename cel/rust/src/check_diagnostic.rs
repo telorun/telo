@@ -53,6 +53,8 @@ pub enum CelCheckCode {
     FunctionArityMismatch,
     /// A namespaced call whose argument is not the declared type.
     FunctionArgumentMismatch,
+    /// A call of a registration marked deprecated — a warning, naming what to write instead.
+    DeprecatedFunction,
 }
 
 impl CelCheckCode {
@@ -73,6 +75,7 @@ impl CelCheckCode {
             CelCheckCode::FunctionUnresolved => "FUNCTION_UNRESOLVED",
             CelCheckCode::FunctionArityMismatch => "FUNCTION_ARITY_MISMATCH",
             CelCheckCode::FunctionArgumentMismatch => "FUNCTION_ARGUMENT_MISMATCH",
+            CelCheckCode::DeprecatedFunction => "DEPRECATED_FUNCTION",
         }
     }
 }
@@ -84,7 +87,7 @@ impl fmt::Display for CelCheckCode {
 }
 
 /// Every code, in the one order a host reading the vocabulary reads it.
-pub const CEL_CHECK_CODES: [CelCheckCode; 15] = [
+pub const CEL_CHECK_CODES: [CelCheckCode; 16] = [
     CelCheckCode::SyntaxError,
     CelCheckCode::TypeError,
     CelCheckCode::UnknownIdentifier,
@@ -100,6 +103,7 @@ pub const CEL_CHECK_CODES: [CelCheckCode; 15] = [
     CelCheckCode::FunctionUnresolved,
     CelCheckCode::FunctionArityMismatch,
     CelCheckCode::FunctionArgumentMismatch,
+    CelCheckCode::DeprecatedFunction,
 ];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -122,6 +126,9 @@ pub struct CelCheckDiagnostic {
     /// schema admits no value, read by something other than a presence test — `true`, so a
     /// host tells it from an undeclared member without reading the message.
     pub absent: bool,
+    /// On a verdict that leaves the expression valid (`DEPRECATED_FUNCTION`), `true` — Node's
+    /// `severity: "warning"`; every other verdict is an error.
+    pub warning: bool,
 }
 
 /// Every way the engine refuses its caller, one vocabulary across engines.

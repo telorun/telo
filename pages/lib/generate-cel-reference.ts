@@ -21,7 +21,17 @@ function tags(fn: CelFunctionInfo): string {
   const t: string[] = [];
   if (!fn.deterministic) t.push("non-deterministic");
   if (fn.hostBacked) t.push("host");
+  if (fn.deprecated) t.push("deprecated");
   return t.length ? ` _(${t.join(", ")})_` : "";
+}
+
+/** What replaces a deprecated function, one `call` → `replacement` pair per signature. */
+function deprecation(fn: CelFunctionInfo): string {
+  if (!fn.deprecated) return "";
+  const pairs = Object.entries(fn.deprecated.replacedBy).map(
+    ([signature, replacement]) => `\`${cell(signature.split(":")[0])}\` → \`${cell(replacement)}\``,
+  );
+  return ` **Deprecated:** ${cell(fn.deprecated.reason)}. Write ${pairs.join(", ")}.`;
 }
 
 /** Render the CEL standard-library reference from the single-source catalog
@@ -58,6 +68,8 @@ export function generateCelReference(outFile: string): void {
     "",
     "`non-deterministic` functions re-evaluate per call (in an `x-telo-eval:",
     "compile` field they bake once at load, which `telo check` warns about).",
+    "`deprecated` functions still work and warn `DEPRECATED_FUNCTION`; the current",
+    "instant is read as the `clock.now` value instead of called.",
     "`host` functions need the kernel's host handlers (Node `crypto` / `Buffer`).",
     "",
     "## Call form",
@@ -82,7 +94,7 @@ export function generateCelReference(outFile: string): void {
     lines.push(`## ${CATEGORY_LABELS[category] ?? category}`, "");
     lines.push("| Signature | Description |", "| --- | --- |");
     for (const fn of byCategory.get(category)!) {
-      lines.push(`| \`${cell(fn.signature)}\` | ${cell(fn.summary)}${tags(fn)} |`);
+      lines.push(`| \`${cell(fn.signature)}\` | ${cell(fn.summary)}${tags(fn)}${deprecation(fn)} |`);
     }
     lines.push("");
   }

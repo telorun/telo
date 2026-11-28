@@ -39,7 +39,7 @@ with:
       # test triggered.
       scheduleEnabled: false
       scanPath: !cel "variables.scanPath"
-      dbFile: !cel "variables.scratchDir.joinPath('scheduled-job-test-' + string(nowMillis()) + '.db')"
+      dbFile: !cel "variables.scratchDir.joinPath('scheduled-job-test-' + uuidv4() + '.db')"
 targets:
   - !ref app
 steps:
@@ -101,8 +101,8 @@ with:
     ports: { http: 8056 }
     variables:
       scheduleEnabled: false
-      scanPath: !cel "variables.scratchDir.joinPath('no-such-directory-' + string(nowMillis()))"
-      dbFile: !cel "variables.scratchDir.joinPath('scheduled-job-test-broken-' + string(nowMillis()) + '.db')"
+      scanPath: !cel "variables.scratchDir.joinPath('no-such-directory-' + uuidv4())"
+      dbFile: !cel "variables.scratchDir.joinPath('scheduled-job-test-broken-' + uuidv4() + '.db')"
 targets:
   - !ref broken
 steps:

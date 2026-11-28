@@ -76,8 +76,8 @@ steps:
           cel.bind(b, parseJson(steps.allHints.result.results[0].title),
             {'fields': size(b), 'query': b.query, 'numResults': b.numResults, 'contents': b.contents,
              'moderation': b.moderation, 'userLocation': b.userLocation,
-             'startsADayAgo': now() - timestamp(b.startPublishedDate) >= duration('24h') &&
-               now() - timestamp(b.startPublishedDate) < duration('25h')})
+             'startsADayAgo': clock.now - timestamp(b.startPublishedDate) >= duration('24h') &&
+               clock.now - timestamp(b.startPublishedDate) < duration('25h')})
         - !cel "parseJson(steps.noHints.result.results[0].title)"
       expected:
         - { fields: 6, query: rust async, numResults: 6, contents: { highlights: true }, moderation: true, userLocation: FI, startsADayAgo: true }

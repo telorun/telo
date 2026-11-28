@@ -1,0 +1,29 @@
+kind: Telo.Library
+metadata:
+  name: KernelClock
+  version: 1.0.0
+  description: >-
+    Test fixture: resources reporting the instant their context's clock reads and
+    whether the clock's host value reaches them, so tests can compare the clock
+    across kernels, reloads and child applications.
+exports: { kinds: [Probe, Report] }
+---
+kind: Telo.Definition
+metadata:
+  name: Probe
+  description: Provides the instant its context reads, the host value it sees, and how long a deadline it arms takes to trip.
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/probe.mjs#probe]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    label: { type: string, description: Changed by a test to make a reload re-create the probe. }
+---
+kind: Telo.Definition
+metadata:
+  name: Report
+  description: Writes the instant its context reads and the host value it sees to standard output, as one JSON line.
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/probe.mjs#report]
+schema: { type: object, additionalProperties: false }

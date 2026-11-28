@@ -4,8 +4,8 @@
  *
  * Each row's `expect` is the `cel` tag engine's whole answer, which the templating test
  * reproduces. Of that answer this driver computes the part `@telorun/cel` gives by itself —
- * the **projection**: the check's diagnostics (`code`, `message`, `fix`, in order) and its
- * type when clean, then the row's value or its error (`code`, `celCode`, `message`) — and
+ * the **projection**: the check's diagnostics (`code`, `message`, `fix`, `severity`, in order)
+ * and its type when no diagnostic is an error, then the row's value or its error (`code`, `celCode`, `message`) — and
  * deep-compares it with the same projection of the row. There is no list of rows answered
  * otherwise. What the tag engine adds — the call listing, regions, refs, volatility and the
  * readings an editor builds — is outside the projection, and so is every range.
@@ -33,6 +33,7 @@ import {
   CelEnvironment,
   registerFunctionCatalog,
   type CelCatalogHandlers,
+  type CelTimestamp,
   type CelValue,
   type NominalTypeDefinition,
   type TypeDeclaration,
@@ -47,7 +48,7 @@ import {
 
 /** The two files this driver answers for, each with its row count pinned: a row deleted leaves every other count true. */
 export const CATALOG_FILE = "catalog.json";
-export const CATALOG_ROWS = 198;
+export const CATALOG_ROWS = 219;
 export const TYPES_FILE = "types.json";
 export const TYPES_ROWS = 75;
 
@@ -59,6 +60,7 @@ export interface RecordedDiagnostic {
   readonly code: string;
   readonly message: string;
   readonly fix?: { readonly replacement: string };
+  readonly severity?: "warning";
 }
 
 export interface DialectRow {
@@ -67,6 +69,8 @@ export interface DialectRow {
   readonly source: string;
   readonly declarations?: Readonly<Record<string, unknown>>;
   readonly bindings?: Readonly<Record<string, unknown>>;
+  /** The evaluation's current instant (`EvaluateOptions.now`), a conformance value. */
+  readonly now?: unknown;
   readonly expect: {
     readonly check: {
       readonly diagnostics: readonly RecordedDiagnostic[];
@@ -108,16 +112,17 @@ export function conformanceHandlers(): CelCatalogHandlers {
 
 /**
  * The dialect environment: the language environment plus the function catalog, with the
- * conformance handler set installed. The host types are NOT here: each half registers them
+ * conformance handler set installed and the host's expressions for the catalog's named
+ * placeholders, a parameter like the host types. The host types are NOT here: each half registers them
  * on a clone of its own (`staticEnvironment`, `runtimeEnvironment`).
  */
-export function dialectEnvironment(): CelEnvironment {
+export function dialectEnvironment(placeholders: Readonly<Record<string, string>> = {}): CelEnvironment {
   const environment = new CelEnvironment({
     unlistedVariablesAreDyn: true,
     enableOptionalTypes: true,
     homogeneousAggregateLiterals: false,
   });
-  registerFunctionCatalog(environment, { handlers: conformanceHandlers() });
+  registerFunctionCatalog(environment, { handlers: conformanceHandlers(), placeholders });
   return environment;
 }
 
@@ -192,12 +197,17 @@ export function dialectProjection(
       code: diagnostic.code,
       message: diagnostic.message,
       ...(diagnostic.fix ? { fix: { replacement: diagnostic.fix.replacement } } : {}),
+      ...(diagnostic.severity ? { severity: diagnostic.severity } : {}),
     })),
-    ...(checked.diagnostics.length === 0 ? { type: checked.typeName } : {}),
+    ...(checked.valid ? { type: checked.typeName } : {}),
   };
   let value: CelValue;
   try {
-    value = runtime.evaluate(row.source, activation);
+    value = runtime.evaluate(
+      row.source,
+      activation,
+      row.now === undefined ? {} : { now: readCanonicalConformanceValue(row.now as ConformanceValue) as CelTimestamp },
+    );
   } catch (cause) {
     return { check, error: projectedError(recordedError(cause)) };
   }
@@ -286,12 +296,13 @@ export function replayDialectRows(
   file: string,
   rows: readonly DialectRow[],
   hostTypes: readonly NominalTypeDefinition[],
+  placeholders: Readonly<Record<string, string>> = {},
 ): DialectReplayReport {
   const malformed: DialectReplayFailure[] = [];
   const inputs: DialectReplayFailure[] = [];
   const answers: DialectReplayFailure[] = [];
   const ids = new Set<string>();
-  const base = dialectEnvironment();
+  const base = dialectEnvironment(placeholders);
   const runtime = runtimeEnvironment(base, hostTypes);
   let driven = 0;
 

@@ -28,11 +28,16 @@
  *   rows pin what each answers through a deterministic expression over its result.
  */
 import { describe, expect, it } from "vitest";
-import { CelEnvironment } from "../src/index.js";
+import { celTimestamp, CelEnvironment, isCelTimestamp } from "../src/index.js";
 import { answerText, emittedPrograms } from "./emitted-host.js";
 // One generator, shared with the emitted-text pin: two would be two corpora, and the pin
 // would then be over text no identity gate ever compared.
 import { callSource, catalogEnvironment, keyOf } from "./registry-calls.js";
+
+// The clock family answers from the evaluation's instant, so every call is handed one.
+const fixedNow = celTimestamp(1772355600n, 0);
+if (!isCelTimestamp(fixedNow)) throw new Error("the fixed instant is a timestamp");
+const OPTIONS = { now: fixedNow };
 
 const environments = [
   { what: "CEL's own library", environment: new CelEnvironment({ enableOptionalTypes: true }) },
@@ -55,8 +60,8 @@ for (const held of environments) {
     it("answers identically on both backends", () => {
       const differences: string[] = [];
       for (let at = 0; at < sources.length; at += 1) {
-        const closure = answerText(held.environment.compile(sources[at]!));
-        const emitted = answerText(programs[at]!);
+        const closure = answerText(held.environment.compile(sources[at]!), undefined, OPTIONS);
+        const emitted = answerText(programs[at]!, undefined, OPTIONS);
         if (closure !== emitted) {
           differences.push(`${sources[at]}: closure ${closure}, emitted ${emitted}`);
         }

@@ -135,7 +135,7 @@ steps:
         type: signature
         base: !cel "bytes('payload')"
         signatures: [!cel "bytesFromBase64(steps.stripeMac.result.value)"]
-        created: !cel "now() - duration('600s')"
+        created: !cel "clock.now - duration('600s')"
       confirmation: {}
       resource: null
   # 320s is past the 5m age by 20s, inside the 30s tolerance.
@@ -146,7 +146,7 @@ steps:
         type: signature
         base: !cel "bytes('payload')"
         signatures: [!cel "bytesFromBase64(steps.stripeMac.result.value)"]
-        created: !cel "now() - duration('320s')"
+        created: !cel "clock.now - duration('320s')"
       confirmation: {}
       resource: null
   - name: justCreated
@@ -156,7 +156,7 @@ steps:
         type: signature
         base: !cel "bytes('payload')"
         signatures: [!cel "bytesFromBase64(steps.stripeMac.result.value)"]
-        created: !cel "now()"
+        created: !cel "clock.now"
       confirmation: {}
       resource: null
   - name: expired
@@ -166,7 +166,7 @@ steps:
         type: signature
         base: !cel "bytes('payload')"
         signatures: [!cel "bytesFromBase64(steps.legacyMac.result.value)"]
-        expires: !cel "now() - duration('120s')"
+        expires: !cel "clock.now - duration('120s')"
       confirmation: {}
       resource: null
   - name: notYetExpired
@@ -176,7 +176,7 @@ steps:
         type: signature
         base: !cel "bytes('payload')"
         signatures: [!cel "bytesFromBase64(steps.legacyMac.result.value)"]
-        expires: !cel "now() + duration('120s')"
+        expires: !cel "clock.now + duration('120s')"
       confirmation: {}
       resource: null
 

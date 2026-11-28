@@ -1,4 +1,4 @@
-import { durationMs, RuntimeError, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
+import { durationMs, RuntimeError, timestampMillis, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import { digestOf, digestsEqual, parseKey } from "./key-format.js";
 import { durationOfMillis, millisOfTimestamp } from "./instants.js";
 import { principalOf } from "./key-principal.js";
@@ -32,6 +32,7 @@ class ApiKeyVerifier implements ResourceInstance {
     private readonly via: string,
     private readonly sourceByPrefix: ReadonlyMap<string, KeySource>,
     private readonly resolutionMs: number,
+    private readonly ctx: ResourceContext,
   ) {}
 
   async invoke(inputs: VerifierInputs, invokeCtx?: InvokeContext) {
@@ -50,7 +51,7 @@ class ApiKeyVerifier implements ResourceInstance {
     const key = found.key;
     if (!digestsEqual(digestOf(presentation.token), key.digest)) return refuse("unknown");
 
-    const now = Date.now();
+    const now = timestampMillis(this.ctx.now());
     if (key.revokedAt !== null) return refuse("revoked");
     if (key.expiresAt !== null && millisOfTimestamp(key.expiresAt) <= now) return refuse("expired");
 
@@ -95,7 +96,7 @@ export async function create(resource: VerifierResource, ctx: ResourceContext): 
   if (resolutionMs === undefined || resolutionMs <= 0) {
     throw new RuntimeError("ERR_INVALID_VALUE", `${describe}: 'lastUsedResolution' must be a positive duration.`);
   }
-  return new ApiKeyVerifier(describe, String(resource.metadata.name), sourceByPrefix, resolutionMs);
+  return new ApiKeyVerifier(describe, String(resource.metadata.name), sourceByPrefix, resolutionMs, ctx);
 }
 
 export function register(): void {}

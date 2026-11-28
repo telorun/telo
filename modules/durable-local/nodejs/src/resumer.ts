@@ -18,6 +18,7 @@ import {
   SEVERITY,
   isSuspension,
   durationMs,
+  timestampMillis,
   type EffectChain,
   type ResourceContext,
   type ResourceManifest,
@@ -133,7 +134,7 @@ export class ResumerController {
       const journal = workflow.journal();
       // Asked for as many more as it skips, so unreadable runs cannot fill a batch
       // and starve the runs behind them.
-      for (const run of await journal.dueRuns(Date.now(), BATCH + this.#unreadable.size)) {
+      for (const run of await journal.dueRuns(timestampMillis(this.ctx.now()), BATCH + this.#unreadable.size)) {
         if (this.#unreadable.has(run)) continue;
         // Claim before continuing, so several pollers against one store do not
         // both resume the same run and duplicate every unrecorded effect in it.
@@ -209,7 +210,7 @@ export class ResumerController {
   private async purgeFinished(workflow: WorkflowController, journal: DurableJournal): Promise<void> {
     const { finishedRuns, deleteFinishedRun } = journal;
     if (!finishedRuns || !deleteFinishedRun) return;
-    const cutoff = Date.now() - workflow.retainFinishedMs;
+    const cutoff = timestampMillis(this.ctx.now()) - workflow.retainFinishedMs;
     for (const run of await finishedRuns.call(journal, workflow.name, cutoff, PURGE_BATCH)) {
       if (await deleteFinishedRun.call(journal, run, cutoff)) {
         this.ctx.log.info("Purged a finished run", { "durable.run": run });

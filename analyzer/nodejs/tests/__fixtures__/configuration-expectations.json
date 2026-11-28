@@ -1,4 +1,13 @@
 {
+  "tests/__fixtures__/check-run-agreement/clock-branch-condition.yaml": [
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/clock-branch-condition.yaml",
+      "path": "steps.if",
+      "message": "Telo.Sequence/greet: The condition of '!if': unknown identifier 'clock' — nothing by that name is in scope here."
+    }
+  ],
   "tests/__fixtures__/check-run-agreement/configurations/binding-mid/app.yaml": [],
   "tests/__fixtures__/check-run-agreement/configurations/binding-mid/telo.yaml": [
     {
@@ -693,6 +702,13 @@
     }
   ],
   "tests/__fixtures__/configurations/call-refused.yaml": [
+    {
+      "code": "DEPRECATED_FUNCTION",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/call-refused.yaml",
+      "path": "body",
+      "message": "Telo.Function/afterEpoch: !cel: `now()` is deprecated: the current instant is a value rather than a call; its replacement `clock.now` reads `clock`, which is not declared here"
+    },
     {
       "code": "DEPRECATED_KIND",
       "severity": 2,
@@ -4734,6 +4750,18 @@
       "configurations": [
         {
           "variables.flag2": true
+        }
+      ]
+    },
+    {
+      "code": "DEPRECATED_FUNCTION",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/zones/durable.yaml",
+      "path": "steps[0].value.then",
+      "message": "Z.Pure/safe: !cel: `now()` is deprecated: the current instant is a value rather than a call; write `clock.now` instead (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
         }
       ]
     },

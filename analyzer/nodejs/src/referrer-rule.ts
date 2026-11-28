@@ -331,3 +331,17 @@ export function referrerRuleSubjectReads(readings: readonly ReferrerRuleReading[
   }
   return [...[...places.values()].map((keys): ReferentPlace => ({ kind: "value", keys })), ...out];
 }
+
+/** Every name a referrer rule's condition is always evaluated with — the scope
+ *  `evaluateReferrerRule` builds: the referenced resource and its referrer. */
+export const REFERRER_RULE_BINDINGS = ["self", "referrer"] as const;
+
+/** The bindings one referrer rule's condition reads from: the peers and their
+ *  entry, and the co-referrers, where the rule asks for them. */
+export function referrerRuleBindings(rule: { readonly peers?: unknown; readonly coReferrers?: unknown }): readonly string[] {
+  return [
+    ...REFERRER_RULE_BINDINGS,
+    ...(rule.peers === undefined ? [] : ["peers", "entry"]),
+    ...(rule.coReferrers === undefined ? [] : ["coReferrers"]),
+  ];
+}

@@ -5,10 +5,10 @@ Every request has a viewer's time zone: `request.timeZone`, an IANA zone name (`
 ```yaml
 returns:
   - status: 200
-    content: { application/json: { body: { today: !cel "today(request.timeZone)" } } }
+    content: { application/json: { body: { today: !cel "dateIn(clock.now, request.timeZone)" } } }
 ```
 
-Catalog functions without a zone (`today()`, `now()` formatting) mean UTC. Write `today(request.timeZone)` to mean the viewer's date.
+`clock.now` is an instant and carries no zone, and the catalog's date functions mean UTC without one. Write `dateIn(clock.now, request.timeZone)` to mean the viewer's date. Every expression of one response reads the same `clock.now`, so a date and the instant it was derived from never straddle midnight.
 
 ## Order of preference
 

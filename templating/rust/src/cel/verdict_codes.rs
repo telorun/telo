@@ -39,6 +39,7 @@ pub enum CelDiagnosticCode {
     CelUnknownIdentifier,
     CelUnknownType,
     CelWrongCallForm,
+    DeprecatedFunction,
     FunctionArgumentMismatch,
     FunctionArityMismatch,
     FunctionUnresolved,
@@ -61,6 +62,7 @@ impl CelDiagnosticCode {
             Self::CelUnknownIdentifier => "CEL_UNKNOWN_IDENTIFIER",
             Self::CelUnknownType => "CEL_UNKNOWN_TYPE",
             Self::CelWrongCallForm => "CEL_WRONG_CALL_FORM",
+            Self::DeprecatedFunction => "DEPRECATED_FUNCTION",
             Self::FunctionArgumentMismatch => "FUNCTION_ARGUMENT_MISMATCH",
             Self::FunctionArityMismatch => "FUNCTION_ARITY_MISMATCH",
             Self::FunctionUnresolved => "FUNCTION_UNRESOLVED",
@@ -89,6 +91,7 @@ impl From<CelCheckCode> for CelDiagnosticCode {
             CelCheckCode::FunctionUnresolved => Self::FunctionUnresolved,
             CelCheckCode::FunctionArityMismatch => Self::FunctionArityMismatch,
             CelCheckCode::FunctionArgumentMismatch => Self::FunctionArgumentMismatch,
+            CelCheckCode::DeprecatedFunction => Self::DeprecatedFunction,
         }
     }
 }
@@ -128,6 +131,7 @@ pub const CEL_VERDICT_CODES: CelVerdictCodes = CelVerdictCodes {
         CelDiagnosticCode::CelUnknownIdentifier,
         CelDiagnosticCode::CelUnknownType,
         CelDiagnosticCode::CelWrongCallForm,
+        CelDiagnosticCode::DeprecatedFunction,
         CelDiagnosticCode::FunctionArgumentMismatch,
         CelDiagnosticCode::FunctionArityMismatch,
         CelDiagnosticCode::FunctionUnresolved,
@@ -142,6 +146,8 @@ pub struct CelDiagnostic {
     pub code: CelDiagnosticCode,
     pub message: String,
     pub fix: Option<DiagnosticFix>,
+    /// A finding that leaves the expression valid (`DEPRECATED_FUNCTION`).
+    pub warning: bool,
 }
 
 impl From<CelDiagnostic> for EngineDiagnostic {
@@ -150,6 +156,7 @@ impl From<CelDiagnostic> for EngineDiagnostic {
             message: diagnostic.message,
             code: Some(diagnostic.code.as_str().into()),
             fix: diagnostic.fix,
+            warning: diagnostic.warning,
         }
     }
 }

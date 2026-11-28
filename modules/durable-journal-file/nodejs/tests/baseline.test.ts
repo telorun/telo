@@ -5,6 +5,7 @@
 import { access, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { celTimestampFromMillis } from "@telorun/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "../src/journal.js";
 
@@ -28,7 +29,7 @@ let journal: any;
 beforeEach(async () => {
   crash.beforeRename = false;
   dir = await mkdtemp(join(tmpdir(), "telo-journal-baseline-"));
-  journal = await create({ directory: dir, metadata: { name: "j" } } as never, {} as never);
+  journal = await create({ directory: dir, metadata: { name: "j" } } as never, { now: () => celTimestampFromMillis(Date.now()) } as never);
   await journal.init();
   await journal.admitRun("run-1", { workflow: "w" });
   for (const path of ["inputs", "steps/a", "steps/b", "steps/c"]) {

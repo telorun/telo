@@ -1,6 +1,7 @@
 import {
   InvokeError,
   isCelTimestamp,
+  timestampMillis,
   type CelTimestamp,
   type InvokeContext,
   type KindRef,
@@ -42,6 +43,11 @@ export class BoundKeyOperation {
 
   call<T>(work: () => Promise<T>): Promise<T> {
     return callStore(this.describe, work);
+  }
+
+  /** The kernel clock, in epoch milliseconds. */
+  nowMs(): number {
+    return timestampMillis(this.ctx.now());
   }
 
   /** The store's UUID for a public id; an id that is none names no key. */

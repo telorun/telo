@@ -79,7 +79,7 @@ export class DeviceAuthorizationResource extends DeviceOperation {
         typeof payload.verification_uri_complete === "string"
           ? payload.verification_uri_complete
           : null,
-      expiresAt: Date.now() + expiresIn * 1000,
+      expiresAt: this.source.now() + expiresIn * 1000,
       interval: typeof payload.interval === "number" ? payload.interval : 5,
     };
   }
@@ -106,12 +106,12 @@ export class DeviceTokenResource extends DeviceOperation {
     invokeCtx?: InvokeContext,
   ) {
     const key = this.source.grantKey(inputs.key);
-    const deadline = inputs.expiresAt ?? Date.now() + 600_000;
+    const deadline = inputs.expiresAt ?? this.source.now() + 600_000;
     const signal = invokeCtx?.cancellation.signal;
     let intervalMs =
       (inputs.interval == null ? 5 : integerSetting(inputs.interval, this.label, "interval")) * 1000;
 
-    while (Date.now() < deadline) {
+    while (this.source.now() < deadline) {
       await sleep(intervalMs, signal);
       if (signal?.aborted) {
         throw new InvokeError(ERR_INVOKE_CANCELLED, "Device authorization polling was cancelled");
@@ -125,7 +125,7 @@ export class DeviceTokenResource extends DeviceOperation {
           },
           signal,
         );
-        const tokens = parseTokenSet(payload, Date.now());
+        const tokens = parseTokenSet(payload, this.source.now());
         await this.source.writeGrant(key, tokens);
         return {
           ok: true,

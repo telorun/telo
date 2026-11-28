@@ -10,7 +10,7 @@ fn answers_a_compiled_value_that_evaluates_against_a_runtime_context() {
     let compiled = compile_expression("variables.port", &env, None).unwrap();
     let activation: PropertyMap<CelValue> =
         [("variables", CelValue::Record([("port", CelValue::Int(8080))].into_iter().collect()))].into_iter().collect();
-    assert_eq!(compiled.call::<String>(&activation, None).unwrap(), CelValue::Int(8080));
+    assert_eq!(compiled.call::<String>(&activation, None, None).unwrap(), CelValue::Int(8080));
 }
 
 #[test]

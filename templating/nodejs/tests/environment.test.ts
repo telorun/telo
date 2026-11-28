@@ -1,4 +1,4 @@
-import { isCelTimestamp, Stream } from "@telorun/sdk";
+import { celTimestamp, isCelTimestamp, Stream } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { buildCelEnvironment } from "../src/cel/environment.js";
 
@@ -57,18 +57,20 @@ describe("buildCelEnvironment", () => {
     expect(() => env.evaluate("sha256('x')")).toThrow(/sha256/);
   });
 
-  it("provides current-time functions, UTC by default and zone-aware on demand", () => {
+  it("answers the current-time functions from the evaluation's instant, UTC by default", () => {
     const env = buildCelEnvironment();
-    expect(isCelTimestamp(env.evaluate("now()"))).toBe(true);
-    expect(env.evaluate("nowIso()")).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.*Z$/);
-    expect(env.evaluate("today()")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(typeof env.evaluate("nowMillis()")).toBe("bigint");
-    expect(typeof env.evaluate("nowSeconds()")).toBe("bigint");
-    // Zone-aware overload: ISO with a numeric offset, not `Z`.
-    expect(env.evaluate("nowIso('America/New_York')")).toMatch(
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$/,
-    );
-    expect(env.evaluate("today('Asia/Tokyo')")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const now = celTimestamp(1772409599n, 999_000_000);
+    if (!isCelTimestamp(now)) throw new Error("the instant is a timestamp");
+    const at = (source: string) => env.evaluate(source, {}, { now });
+    expect(at("now()")).toBe(now);
+    expect(at("nowIso()")).toBe("2026-03-01T23:59:59.999Z");
+    expect(at("today()")).toBe("2026-03-01");
+    expect(at("nowMillis()")).toBe(1772409599999n);
+    expect(at("nowSeconds()")).toBe(1772409599n);
+    expect(at("nowIso('America/New_York')")).toBe("2026-03-01T18:59:59.999-05:00");
+    expect(at("today('Asia/Tokyo')")).toBe("2026-03-02");
+    // With no instant, the clock family reads none rather than the host's.
+    expect(() => env.evaluate("now()")).toThrow(/reads the evaluation's current instant/);
   });
 
   it("provides UUID generators for every version", () => {

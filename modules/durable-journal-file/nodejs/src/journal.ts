@@ -19,7 +19,7 @@
  */
 import { access, appendFile, mkdir, open, readFile, readdir, rename, truncate, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { InvokeError, type ResourceContext, type ResourceManifest } from "@telorun/sdk";
+import { InvokeError, timestampMillis, type ResourceContext, type ResourceManifest } from "@telorun/sdk";
 
 interface JournalManifest extends ResourceManifest {
   directory: string;
@@ -249,7 +249,7 @@ class FileJournalController {
       if (init?.claim) {
         this.#claims.set(run, {
           holder: init.claim.holder,
-          until: Date.now() + init.claim.ttlMs,
+          until: timestampMillis(this.ctx.now()) + init.claim.ttlMs,
         });
       }
       try {
@@ -352,7 +352,7 @@ class FileJournalController {
       run,
       ...(workflow === undefined ? {} : { workflow }),
       ...outcome,
-      finishedAt: Date.now(),
+      finishedAt: timestampMillis(this.ctx.now()),
     });
     this.#claims.delete(run);
   }
@@ -500,7 +500,7 @@ class FileJournalController {
       // still be moving through it, and taking it again would duplicate every
       // unrecorded effect in flight.
       const claim = this.#claims.get(run);
-      if (claim && claim.until > Date.now()) continue;
+      if (claim && claim.until > timestampMillis(this.ctx.now())) continue;
       out.push(run);
       if (out.length >= limit) break;
     }
@@ -509,8 +509,8 @@ class FileJournalController {
 
   async claimRun(run: string, holder: string, ttlMs: number): Promise<boolean> {
     const claim = this.#claims.get(run);
-    if (claim && claim.until > Date.now() && claim.holder !== holder) return false;
-    this.#claims.set(run, { holder, until: Date.now() + ttlMs });
+    if (claim && claim.until > timestampMillis(this.ctx.now()) && claim.holder !== holder) return false;
+    this.#claims.set(run, { holder, until: timestampMillis(this.ctx.now()) + ttlMs });
     return true;
   }
 

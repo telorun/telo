@@ -1,0 +1,34 @@
+kind: Telo.Application
+metadata: { name: SignedUnderShiftedClock }
+imports: { Jose: ../../../, Assert: ../../../../assert }
+targets:
+  - !ref test
+---
+kind: Jose.KeySet
+metadata: { name: keys }
+algorithm: HS256
+keys:
+  - { kty: oct, k: -lSCS0gR0CUkrl3O2TpraZS_Vq2AlkR1GDfp0o_dY64, kid: k1 }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: signed
+    invoke: { kind: Jose.Sign, keys: !ref keys, expiresIn: 1h }
+    inputs: { subject: alice }
+  - name: verified
+    invoke: { kind: Jose.Verify, keys: !ref keys, algorithms: [HS256] }
+    inputs: { token: !cel "steps.signed.result.token" }
+  - name: verdict
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        valid: !cel "steps.verified.result.valid"
+        iatInShiftedMinute: !cel "steps.verified.result.payload.iat >= 1772355600 && steps.verified.result.payload.iat < 1772355660"
+        lifetime: !cel "steps.verified.result.payload.exp - steps.verified.result.payload.iat"
+        expiresAtInShiftedHour: !cel "steps.signed.result.expiresAt >= timestamp('2026-03-01T10:00:00Z') && steps.signed.result.expiresAt < timestamp('2026-03-01T10:01:00Z')"
+      expected:
+        valid: true
+        iatInShiftedMinute: true
+        lifetime: 3600
+        expiresAtInShiftedHour: true

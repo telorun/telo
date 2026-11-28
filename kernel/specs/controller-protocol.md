@@ -95,7 +95,8 @@ written into a native controller's PURL as `abi=telo-<n>`.
   declare one, so each is superseded rather than kept readable.
 - **Generation `10` is the generation this specification defines.** It is `9`'s
   message set plus `Ref.CoReferrers` (§7.1), the three listener messages
-  (§9.4), `Controller.Run`'s `inputs` (§5.2) and `TimeZone.Resolve` (§7.8) —
+  (§9.4), `Controller.Run`'s `inputs` (§5.2), `TimeZone.Resolve` (§7.8) and
+  `Session.Open`'s `clockOffsetMs` (§4.2) —
   additive within `10`, which no
   carrier speaks yet — with the same
   value encoding:
@@ -570,6 +571,14 @@ controller end is releasing bookkeeping rather than running work. It is
 A kernel MUST NOT reuse a session id within a carrier instance, and a controller
 end MUST refuse an `Session.Open` naming one already open.
 
+**A session carries its clock.** `Session.Open`'s required `clockOffsetMs` is the
+kernel instance's clock minus the host's real time, in whole milliseconds — `0` unless a
+host shifted it (`TELO_HOST_CLOCK_START`), and the parent's for a child manifest started
+without a start of its own — and it is fixed for the session's life, a reconciliation
+included. A controller end answers the controller's current instant as its host's real
+time plus that offset, and reads an absolute deadline it sends on the same clock; the
+host's real time, not the session's, is what its logs and spans record.
+
 **A session is one kernel instance for that instance's whole life.** A kernel
 opens exactly one, keeps it across a reconciliation, and closes it only at its
 own teardown; a child manifest is a kernel instance of its own and so a session
@@ -776,7 +785,9 @@ threads a handle it owns rather than deserializing this one.
 it answers carries a root `owner`: it owns until the source is disposed (completed)
 or cancelled (abandoned), so an inbound transport mints one per unit of inbound work;
 `Cancellation.Cancel` cancels it, or arms it to trip at an absolute instant (a
-deadline is not a separate concept); `Cancellation.Dispose` releases a pending
+deadline is not a separate concept) — `atEpochMs`, Unix-epoch milliseconds on the
+SESSION's clock (§4.2), the clock the controller's own current instant is read on, which
+the kernel turns into a delay of real time; `Cancellation.Dispose` releases a pending
 deadline and its subscribers without cancelling.
 
 `Cancellation.Signal` is the kernel **pushing** a cancellation to a controller

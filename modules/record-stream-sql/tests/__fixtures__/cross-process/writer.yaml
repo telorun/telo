@@ -1,9 +1,7 @@
 # Writes one record into the shared database file from its own process, stamped
 # with the moment it was created, after giving the reader time to start waiting.
 kind: Telo.Application
-metadata:
-  name: CrossProcessWriter
-  version: 1.0.0
+metadata: { name: CrossProcessWriter, version: 1.0.0 }
 imports:
   RecordStream: ../../../../record-stream
   RecordStreamSql: ../../..
@@ -12,10 +10,7 @@ imports:
   Timer: ../../../../timer
   Run: ../../../../run
 variables:
-  dbFile:
-    env: CROSS_PROCESS_DB_FILE
-    type: string
-    x-telo-type: Telo.HostPath
+  dbFile: { env: CROSS_PROCESS_DB_FILE, type: string, x-telo-type: Telo.HostPath }
 targets:
   - !ref write
 ---
@@ -37,7 +32,7 @@ steps:
   - name: record
     invoke: { kind: Stream.Of }
     inputs:
-      items: !cel "[{'at': now(), 'big': 9007199254740993, 'raw': b'\\x00\\xff'}]"
+      items: !cel "[{'at': clock.now, 'big': 9007199254740993, 'raw': b'\\x00\\xff'}]"
   - name: drain
     invoke: { kind: RecordStream.JournalSink, journal: !ref journal }
     inputs: { key: crossing, input: !cel "steps.record.result.output" }

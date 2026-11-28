@@ -5,6 +5,7 @@ import {
   type ResourceInstance,
   SEVERITY,
   integerInput,
+  timestampMillis,
 } from "@telorun/sdk";
 import { windowMs } from "./window-ms.js";
 import { type CacheStore, isCacheStore } from "@telorun/cache";
@@ -70,7 +71,7 @@ class RateLimitGuard implements ResourceInstance<GuardInputs, GuardResult> {
       "std/cache#Store",
     );
     const bucketKey = `ratelimit:${this.resource.metadata.name}:${inputs.key}`;
-    const now = Date.now();
+    const now = timestampMillis(this.ctx.now());
     const cutoff = now - this.windowMs;
 
     const cached = await store.get(bucketKey);

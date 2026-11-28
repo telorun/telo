@@ -1,5 +1,6 @@
 import { isJoseKeys, verifyToken } from "@telorun/jose";
 import type { InvokeContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
+import { timestampMillis } from "@telorun/sdk";
 import {
   issuerText,
   readAccessTokenSettings,
@@ -64,7 +65,7 @@ export async function create(resource: JwtResource, ctx: ResourceContext): Promi
       if (audience.length === 0) return refuse("audience", defaultChallenge(settings));
 
       const keys = ctx.resolveRef(resource.keys, isJoseKeys, () => `${settings.describe}: 'keys'`, "Jose.Keys");
-      const nowMs = Date.now();
+      const nowMs = timestampMillis(ctx.now());
       const outcome = await verifyToken(
         keys,
         presentation.token,
@@ -72,6 +73,7 @@ export async function create(resource: JwtResource, ctx: ResourceContext): Promi
           algorithms: resource.algorithms,
           issuer,
           audience,
+          currentDate: new Date(nowMs),
           clockToleranceSeconds: clockToleranceMs / 1000,
           maxTokenAgeSeconds: maxTokenAgeMs > 0 ? maxTokenAgeMs / 1000 : undefined,
           requiredClaims,

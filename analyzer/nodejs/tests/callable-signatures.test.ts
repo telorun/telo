@@ -182,7 +182,7 @@ params:
     schema: { type: array, items: !ref Money }
 returns:
   schema: !ref Money
-body: !cel "{'amount': int(sum(items.map(m, m.amount))), 'currency': items[0].currency, 'pricedAt': now()}"
+body: !cel "{'amount': int(sum(items.map(m, m.amount))), 'currency': items[0].currency, 'pricedAt': timestamp('2026-01-01T00:00:00Z')}"
 ---
 kind: Telo.Function
 metadata:
@@ -195,7 +195,7 @@ params:
     schema: { x-telo-type: Telo.Duration }
 returns:
   schema: { type: boolean }
-body: !cel "now() - value.pricedAt > maxAge"
+body: !cel "timestamp('2026-01-01T00:00:00Z') - value.pricedAt > maxAge"
 `,
     );
     expect(await check(billing)).toEqual([]);

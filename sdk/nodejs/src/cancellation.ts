@@ -1,3 +1,4 @@
+import { timestampMillis, type CelTimestamp } from "@telorun/cel";
 import { InvokeError } from "./invoke-error.js";
 import type { DurableRunHandle } from "./durable-run.js";
 import type { ResourceHandle } from "./resource-instance.js";
@@ -13,10 +14,12 @@ import type { ResourceHandle } from "./resource-instance.js";
  * is held only by the kernel, embedders, and trigger modules, never by the
  * controllers that observe the token.
  *
- * A deadline is not a separate concept: `cancelAt(epochMs)` arms the token to
- * trip at an instant, so any code holding a deadline schedules a cancellation
- * and every honoring leaf gets timeout behavior for free. `cancelAt` (absolute)
- * is the primitive; `cancelAfter(ms)` is sugar over it.
+ * A deadline is not a separate concept: `cancelAt(at)` arms the token to trip at
+ * an instant, so any code holding a deadline schedules a cancellation and every
+ * honoring leaf gets timeout behavior for free. `cancelAt` takes an instant on the
+ * clock of the kernel that minted the source (`ctx.createCancellationSource()`),
+ * the one `ctx.now()` reads; a source no kernel minted reads the host's clock.
+ * `cancelAfter(ms)` arms it after a duration of real time.
  */
 
 export const ERR_INVOKE_CANCELLED = "ERR_INVOKE_CANCELLED";
@@ -229,9 +232,10 @@ export interface CancellationSource {
    *  `invokeResolved(..., source.context)` to seed an invocation tree. */
   readonly context: InvokeContext;
   cancel(reason?: string): void;
-  /** Arm cancellation at an absolute epoch-millis instant (a deadline). */
-  cancelAt(epochMs: number): void;
-  /** Sugar over `cancelAt(now + ms)`. */
+  /** Arm cancellation at an instant (a deadline), on the clock of the kernel that
+   *  minted the source — `ctx.now()`'s — or the host's for a source no kernel minted. */
+  cancelAt(at: CelTimestamp): void;
+  /** Arm cancellation `ms` milliseconds of real time from now. */
   cancelAfter(ms: number): void;
   /** Release a pending deadline timer and subscribers without cancelling.
    *  Triggers that arm `cancelAt` (lambda deadline, embedder `deadlineAt`) call
@@ -293,9 +297,12 @@ class CancellationTokenSource implements CancellationSource {
     for (const listener of listeners) listener(reason);
   }
 
-  cancelAt(epochMs: number): void {
+  cancelAt(at: CelTimestamp): void {
+    this.cancelAfter(timestampMillis(at) - Date.now());
+  }
+
+  cancelAfter(delay: number): void {
     if (this.#cancelled) return;
-    const delay = epochMs - Date.now();
     if (delay <= 0) {
       this.cancel("deadline-exceeded");
       return;
@@ -304,10 +311,6 @@ class CancellationTokenSource implements CancellationSource {
     this.#timer = setTimeout(() => this.cancel("deadline-exceeded"), delay);
     // Don't keep the process alive solely for a pending deadline timer.
     (this.#timer as { unref?: () => void }).unref?.();
-  }
-
-  cancelAfter(ms: number): void {
-    this.cancelAt(Date.now() + ms);
   }
 
   dispose(): void {

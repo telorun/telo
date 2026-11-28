@@ -180,7 +180,7 @@ steps:
         - !cel "item.userId"
         - !cel "item.title"
         - !cel "item.body"
-        - !cel "nowIso()"
+        - !cel "isoIn(clock.now, 'UTC')"
 ---
 # The pull itself: ask for a page, store it, ask for the next, until one comes
 # back empty or the page bound is reached.
@@ -235,7 +235,7 @@ steps:
         inputs:
           sql: "INSERT INTO sync_runs (finished_at, outcome, pages, records) VALUES (?, 'ok', ?, ?)"
           bindings:
-            - !cel "nowIso()"
+            - !cel "isoIn(clock.now, 'UTC')"
             - !cel "steps.pulled.result.pages"
             - !cel "steps.pulled.result.records"
       - name: say
@@ -250,7 +250,7 @@ steps:
         inputs:
           sql: "INSERT INTO sync_runs (finished_at, outcome, detail) VALUES (?, 'failed', ?)"
           bindings:
-            - !cel "nowIso()"
+            - !cel "isoIn(clock.now, 'UTC')"
             - !cel "error.code + ': ' + error.message"
       - name: rethrow
         throw:

@@ -1,0 +1,4 @@
+units:
+  sdk: Added
+body: The built-in shared fragment `telo://manifest#/$defs/Clock` (`{ now }`, `now` a
+  `Telo.Timestamp`), the type of the `clock` CEL root.

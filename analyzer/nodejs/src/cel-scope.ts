@@ -67,6 +67,7 @@ import {
   plainChainOf,
 } from "@telorun/templating";
 import { bindingExistsAt, bindingsAbsentAt } from "./context-eval.js";
+import { CLOCK_ROOT, clockInScope, clockRootSchema, createdPerScopeRun } from "./clock-root.js";
 import { pathTemplateParams, readFromPathTemplate, valueFromHolder } from "./context-from-path-template.js";
 import { fromReferrerOwnKeywords, readFromReferrer } from "./context-from-referrer.js";
 import { isPartial, partialObject } from "./context-partial.js";
@@ -843,6 +844,8 @@ export class CelScopeResolver {
   /** The context standing in where no `x-telo-context` matched, one per
    *  module's globals. */
   private readonly fallbackContexts = new WeakMap<Record<string, any>, Record<string, any>>();
+  /** Each fallback context with the clock beside its globals, for a per-call site. */
+  private readonly clockedFallbacks = new WeakMap<Record<string, any>, Record<string, any>>();
   private readonly typedEnvironments: TypedEnvironments;
   /** How a context annotation's subpath crosses reference slots, built on first use. */
   private crossingHost: ValueSchemaHost | undefined;
@@ -1428,6 +1431,13 @@ export class CelScopeResolver {
     // Its `steps` accumulator and its `catch:` branches are declared there, and
     // the enclosing definition's (there are none) would say nothing about them.
     const inBody = this.bodyScopes.length > 0 ? bodyForPath(this.bodyScopes, path) : undefined;
+    // The clock is read where the kernel evaluates per call — a body entry's own field
+    // as the entry's kind evaluates it — and never in a parameter scope.
+    const perCall =
+      !parameterScope &&
+      (inBody
+        ? clockInScope(celEvalModeAt(inBody.sites, path.slice(inBody.prefix.length + 1)))
+        : clockInScope(site.mode, this.kindSites, path) || (site.mode === "compile" && createdPerScopeRun(m)));
     const stepContext = parameterScope ? undefined : inBody ? inBody.stepContext : this.stepContext;
     const errorScopes = parameterScope
       ? new Map<string, Record<string, any>>()
@@ -1502,7 +1512,10 @@ export class CelScopeResolver {
         );
         this.fallbackContexts.set(globals, fallback);
       }
-      return fallback;
+      if (!perCall) return fallback;
+      let clocked = this.clockedFallbacks.get(fallback);
+      if (!clocked) this.clockedFallbacks.set(fallback, (clocked = withClock(fallback)));
+      return clocked;
     }
 
     const { defs, aliases, scopes, declarations, kernelGlobals } = this.inputs;
@@ -1656,7 +1669,8 @@ export class CelScopeResolver {
     // Typed in the module that DECLARED this resource — for a manifest
     // forwarded from an imported library, that is its `moduleGlobals` stamp,
     // not the consuming application's block.
-    const merged = parameterScope ? resolved : mergeKernelGlobalsIntoContext(resolved, kernelGlobals.forResource(m, path));
+    const globalsMerged = parameterScope ? resolved : mergeKernelGlobalsIntoContext(resolved, kernelGlobals.forResource(m, path));
+    const merged = perCall ? withClock(globalsMerged) : globalsMerged;
     const placed = nullable(partial(expand(merged)));
     // The engine reads the context with its references intact, through the
     // environment's resolver.
@@ -2020,4 +2034,11 @@ export function stepNamesReadBy(value: unknown): Array<string | undefined> {
   };
   visit(value);
   return out;
+}
+
+/** `context` with the clock root beside its bindings, unless a region already binds the name. */
+function withClock(context: Record<string, any>): Record<string, any> {
+  const properties = (context.properties ?? {}) as Record<string, any>;
+  if (Object.hasOwn(properties, CLOCK_ROOT)) return context;
+  return { ...context, properties: { ...properties, [CLOCK_ROOT]: clockRootSchema() } };
 }

@@ -7,7 +7,7 @@ metadata:
     it recorded.
 
     Plain JSON is not a codec for CEL values, and the failures it produces are the quiet
-    kind: a `timestamp()` comes back as text, so `now() - steps.t.result` stops having an
+    kind: a `timestamp()` comes back as text, so `clock.now - steps.t.result` stops having an
     overload; an `int` comes back as a double, so a 64-bit id loses its last digits with
     nothing reported; `bytes` come back as an object keyed by index; a map with `int` keys
     comes back keyed by text, so `m[2]` resolves to nothing while `m['2']` starts working.
@@ -27,7 +27,7 @@ metadata:
 
     `stamp` covers the other half — a `value:` step whose expression is impure. It is
     pinned by the journal, so the resume reads the instant the FIRST pass saw; the delay
-    before the resume is what gives that claim teeth, since a re-derived `nowMillis()`
+    before the resume is what gives that claim teeth, since a re-derived `clock.now`
     would be the resume's own.
 imports:
   Durable: ../../durable
@@ -92,7 +92,7 @@ steps:
   - name: tagged
     value: !cel "{'$telo': 'not a tag', 'a': 1}"
   - name: stamp
-    value: !cel "nowMillis()"
+    value: !cel "int(clock.now) * 1000 + clock.now.getMilliseconds()"
 
   - name: wait
     invoke: !ref approval
@@ -101,7 +101,7 @@ steps:
 
   # Everything below here runs for the first time on the RESUME.
   - name: fresh
-    value: !cel "nowMillis()"
+    value: !cel "int(clock.now) * 1000 + clock.now.getMilliseconds()"
   - name: check
     value:
       durationSeconds: !cel "steps.d.result.getSeconds()"
@@ -116,7 +116,7 @@ steps:
       # The two instances compared against each other, which is the reading an
       # author actually writes and the one that has no meaning at all once
       # either side has become text.
-      compares: !cel "now() - steps.t.result > steps.d.result"
+      compares: !cel "clock.now - steps.t.result > steps.d.result"
       # The impure `value:` step was pinned rather than re-derived: the delay
       # below is longer than this bound, so a fresh evaluation could not pass.
       stampPinned: !cel "steps.fresh.result - steps.stamp.result > 200"
@@ -131,7 +131,7 @@ steps:
   # One ticket per process, so a journal directory left behind by an earlier run
   # holds nothing this run could replay from.
   - name: ticket
-    value: !cel "'v' + string(nowMillis())"
+    value: !cel "'v' + uuidv4()"
 
   - name: start
     invoke: !ref record
@@ -153,7 +153,7 @@ steps:
         inputs:
           run: !cel "steps.start.result.runId"
 
-  # A REAL gap before the resume. Without it a re-derived `nowMillis()` could
+  # A REAL gap before the resume. Without it a re-derived `clock.now` could
   # land within a millisecond of the recorded one and the pinning assertion would
   # pass whether or not the value was journaled.
   - name: gap

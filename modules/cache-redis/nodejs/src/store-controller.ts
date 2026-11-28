@@ -4,6 +4,7 @@ import {
   type ResourceContext,
   type ResourceInstance,
   durationMs,
+  timestampMillis,
 } from "@telorun/sdk";
 import { type CacheLookupResult, type CacheStore, isCacheStore } from "@telorun/cache";
 import { Redis } from "ioredis";
@@ -89,7 +90,7 @@ class RedisStore implements ResourceInstance, CacheStore {
       await this.exitDegraded();
       if (raw === null) return MISS;
       const env = JSON.parse(raw) as Envelope;
-      const now = Date.now();
+      const now = timestampMillis(this.ctx.now());
       if (now >= env.expireAt) {
         await this.redis.del(this.key(key));
         return MISS;
@@ -101,7 +102,7 @@ class RedisStore implements ResourceInstance, CacheStore {
   }
 
   async set(key: string, value: unknown, ttlMs: number, staleTtlMs: number): Promise<void> {
-    const now = Date.now();
+    const now = timestampMillis(this.ctx.now());
     const env: Envelope = { value, storedAt: now, freshUntil: now + ttlMs, expireAt: now + ttlMs + staleTtlMs };
     const ttlSec = Math.max(1, Math.ceil((ttlMs + staleTtlMs) / 1000));
     try {

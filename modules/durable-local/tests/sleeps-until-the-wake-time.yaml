@@ -70,7 +70,7 @@ kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: ticket
-    value: !cel "'t' + string(nowMillis())"
+    value: !cel "'t' + uuidv4()"
   - name: start
     invoke: !ref nap
     inputs:

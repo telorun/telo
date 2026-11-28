@@ -219,7 +219,7 @@ targets:
   - name: sweep
     invoke: !ref Chat.retentionSweep
     inputs:
-      idleBefore: !cel "now() - duration(string(int(variables.retentionDays) * 24) + 'h')"
+      idleBefore: !cel "clock.now - duration(string(int(variables.retentionDays) * 24) + 'h')"
   - !ref retention
   # Said once, at boot, where an operator reads it: with no token every route
   # answers anyone who reaches the port. Never carries a secret.
@@ -253,7 +253,7 @@ metadata: { name: retention }
 every: 1h
 invoke: !ref Chat.retentionSweep
 inputs:
-  idleBefore: !cel "now() - duration(string(int(variables.retentionDays) * 24) + 'h')"
+  idleBefore: !cel "clock.now - duration(string(int(variables.retentionDays) * 24) + 'h')"
 ---
 kind: Sse.Encoder
 metadata: { name: sseEnc }

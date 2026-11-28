@@ -11,7 +11,7 @@ async function verifierOver(store: FakeStore, extra: object = {}) {
 }
 
 async function issued(store: FakeStore, expiresAt: number | null = null) {
-  const minted = mintKey("tk");
+  const minted = mintKey("tk", Date.now());
   await store.issue({
     id: minted.uuid,
     digest: minted.digest,
@@ -60,8 +60,8 @@ describe("ApiKey.Verifier", () => {
     const verifier = await verifierOver(store);
     const reason = async (value: unknown) => ((await verifier.invoke(value as never)) as { reason?: string }).reason;
     expect(await reason({ presentation: { type: "basic", username: "a", password: "b" } })).toBe("malformed");
-    expect(await reason(token(mintKey("tk").key))).toBe("unknown");
-    expect(await reason(token(mintKey("zz").key))).toBe("malformed");
+    expect(await reason(token(mintKey("tk", Date.now()).key))).toBe("unknown");
+    expect(await reason(token(mintKey("zz", Date.now()).key))).toBe("malformed");
     expect(await reason(token(revoked.key))).toBe("revoked");
     expect(await reason(token(expired.key))).toBe("expired");
   });
@@ -69,7 +69,7 @@ describe("ApiKey.Verifier", () => {
   it("refuses a key whose id exists but whose secret differs", async () => {
     const store = new FakeStore();
     const minted = await issued(store);
-    const other = mintKey("tk");
+    const other = mintKey("tk", Date.now());
     store.keys.set(other.uuid, { ...store.keys.get(minted.uuid)!, id: other.uuid });
     const verifier = await verifierOver(store);
     expect(((await verifier.invoke(token(other.key))) as { reason: string }).reason).toBe("unknown");
@@ -92,8 +92,8 @@ describe("ApiKey.Verifier", () => {
   it("routes by prefix across sources and refuses two with one prefix", async () => {
     const first = new FakeStore("aa");
     const second = new FakeStore("bb");
-    const firstKey = mintKey("aa");
-    const secondKey = mintKey("bb");
+    const firstKey = mintKey("aa", Date.now());
+    const secondKey = mintKey("bb", Date.now());
     for (const [store, minted] of [[first, firstKey], [second, secondKey]] as const) {
       await store.issue({ id: minted.uuid, digest: minted.digest, owner: { type: "user", id: "u" }, scopes: [], label: null, expiresAt: null });
     }

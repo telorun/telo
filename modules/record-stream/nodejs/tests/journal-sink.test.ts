@@ -1,9 +1,11 @@
-import { NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
+import { celTimestampFromMillis, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Journal, type JournalEntry } from "../src/journal.js";
 import type { JournalStore } from "../src/journal-store-contract.js";
 import { create as createSink } from "../src/journal-sink-controller.js";
 import { create as createStore } from "../src/memory-journal-store.js";
+
+const clock = { now: () => celTimestampFromMillis(Date.now()) } as unknown as ResourceContext;
 
 const WRITER_TIMEOUT_MS = 3_000;
 
@@ -43,7 +45,7 @@ describe("RecordStream.JournalSink heartbeat", () => {
   });
 
   it("touches the key every third of the writer timeout while its input is paused, so a reader never fails it", async () => {
-    const { store, writes } = countingHeaderWrites(await createStore());
+    const { store, writes } = countingHeaderWrites(await createStore({}, clock));
     const journal = new TestJournal(store);
     const ctx = { resolveRef: (value: unknown) => value, log: {} } as unknown as ResourceContext;
     const sink = await createSink({ metadata: { name: "sink" }, journal }, ctx);

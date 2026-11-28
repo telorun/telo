@@ -33,6 +33,9 @@ import {
   isCelRecord,
   type CelNode,
   type CelValue,
+  celTimestampFromMillis,
+  isCelTimestamp,
+  type CelTimestamp,
 } from "@telorun/cel";
 import type { ModuleCallDispatch } from "@telorun/templating";
 import { renderChain, type CallableFlags } from "./callable-flags.js";
@@ -320,6 +323,8 @@ export function compileRuleCondition(
         const { [MODULE_CALL_DISPATCH_KEY]: table, ...activation } = ctx;
         return program.evaluate(activation as never, {
           namespaceFunction: namespaceDispatchOf(table as ModuleCallDispatch | undefined),
+          // Decided at load, so a deprecated clock call reads the time it is decided at.
+          now: loadTimeNow(),
         });
       },
       // What the condition reads, a comprehension's iteration variable followed
@@ -364,30 +369,77 @@ function cacheKey(condition: string, moduleNames?: ReadonlySet<string>): string 
  */
 export function conditionRefusals(
   condition: string,
-  moduleNames?: ReadonlySet<string>,
-): string[] {
-  const out: string[] = [];
+  moduleNames: ReadonlySet<string> | undefined,
+  bindings: readonly string[],
+): RuleConditionFinding[] {
+  const out: RuleConditionFinding[] = [];
+  const env = moduleNamesEnvironment(ruleEnv(), moduleNames ?? EMPTY_NAMES).clone();
+  // Exactly the bindings the family's evaluation binds, so any other root is the
+  // engine's unknown identifier at the kind, whether or not a resource exists.
+  for (const name of bindings) if (!env.hasVariable(name)) env.registerVariable(name, "dyn");
   const result = celEngine.analyze(condition, {
-    celEnv: moduleNamesEnvironment(ruleEnv(), moduleNames ?? EMPTY_NAMES),
+    celEnv: env,
     moduleNames,
+    rootsDeclared: true,
   });
-  for (const diagnostic of result.diagnostics) out.push(`Rule condition: ${diagnostic.message}`);
+  for (const diagnostic of result.diagnostics) {
+    if (diagnostic.severity === "warning") continue;
+    out.push({
+      ...(diagnostic.code ? { code: diagnostic.code } : {}),
+      message: `Rule condition: ${diagnostic.message}`,
+      ...(diagnostic.fix ? { fix: diagnostic.fix } : {}),
+    });
+  }
   for (const call of result.calls) {
     const forbidden = forbiddenCatalogCall(call);
     if (forbidden === "host-backed") {
-      out.push(
-        `Rule condition calls '${call.name}()', which the kernel supplies at boot ` +
+      out.push({
+        message:
+          `Rule condition calls '${call.name}()', which the kernel supplies at boot ` +
           "(it needs Node crypto / Buffer). The analyzer registers a throwing stub, so " +
           "the rule cannot run at telo check.",
-      );
+      });
     } else if (forbidden === "non-deterministic") {
-      out.push(
-        `Rule condition calls '${call.name}()', which re-evaluates per call. A check ` +
+      out.push({
+        message:
+          `Rule condition calls '${call.name}()', which re-evaluates per call. A check ` +
           "whose verdict depends on when it ran is not a check.",
-      );
+      });
     }
   }
   return out;
+}
+
+const refusedConditions = new Map<string, boolean>();
+
+/**
+ * Whether {@link conditionRefusals} refuses the condition: such a rule is reported at the
+ * kind that declares it and never evaluated, so its defect is not reported a second time
+ * as a failure to run. Memoized and bounded like the compiled conditions.
+ */
+export function conditionRefused(
+  condition: string,
+  moduleNames: ReadonlySet<string> | undefined,
+  bindings: readonly string[],
+): boolean {
+  const key = `${bindings.join(",")}\u0001${cacheKey(condition, moduleNames)}`;
+  const cached = refusedConditions.get(key);
+  if (cached !== undefined) return cached;
+  const refused = conditionRefusals(condition, moduleNames, bindings).length > 0;
+  if (refusedConditions.size >= RULE_CACHE_LIMIT) {
+    const oldest = refusedConditions.keys().next();
+    if (!oldest.done) refusedConditions.delete(oldest.value);
+  }
+  refusedConditions.set(key, refused);
+  return refused;
+}
+
+/** One refusal of a rule's condition: the engine's verdict under its own code, or the
+ *  rule's own refusal (no code — the family's `*_RULE_INVALID`). */
+export interface RuleConditionFinding {
+  readonly code?: string;
+  readonly message: string;
+  readonly fix?: DiagnosticFix;
 }
 
 /** Why a catalog call cannot appear in an expression the analyzer evaluates
@@ -450,4 +502,10 @@ export function conditionCallRefusals(
     }
   }
   return out;
+}
+
+/** The instant a condition decided at load is evaluated at: the host's clock, read now. */
+export function loadTimeNow(): CelTimestamp | undefined {
+  const now = celTimestampFromMillis(Date.now());
+  return isCelTimestamp(now) ? now : undefined;
 }

@@ -36,6 +36,9 @@ async function check(
   return analyzer.analyze(flattenForAnalyzer(graph), { positions: collectFilePositions(graph) }).map((d) => [String(d.code), d.message]);
 }
 
+/** The warning a body still calling the deprecated `now()` carries beside what a test is about. */
+const DEPRECATED_NOW = ["DEPRECATED_FUNCTION", expect.stringContaining("`now()` is deprecated")];
+
 const NATIVE = "pkg:telo/local/js?path=./nodejs/pricing.mjs&local_path=./nodejs/src/index.ts";
 
 const pricing = (withVatBody: string, extra = "") => `kind: Telo.Library
@@ -112,6 +115,7 @@ describe("a rule condition calling a module function", () => {
       pricing("net + net * rateBps / 10000", priceKind("Self.withVat(self.net, 2300) == self.gross")),
     );
     expect(diagnostics).toEqual([
+      DEPRECATED_NOW,
       ["RESOURCE_RULE_VIOLATED", "Self.Price/wrong: gross must be net plus VAT"],
     ]);
   });
@@ -135,7 +139,7 @@ describe("a rule condition calling a module function", () => {
   it("is refused once the body it calls reaches now(), with no edit to the rule", async () => {
     const analyzer = new StaticAnalyzer();
     const rule = priceKind("Self.withVat(self.net, 2300) >= self.net");
-    expect(await check(pricing("net + net * rateBps / 10000", rule), analyzer)).toEqual([]);
+    expect(await check(pricing("net + net * rateBps / 10000", rule), analyzer)).toEqual([DEPRECATED_NOW]);
 
     const edited = await check(
       pricing("net + (now() > timestamp('2000-01-01T00:00:00Z') ? 0 : rateBps)", rule),
@@ -193,6 +197,7 @@ rate: !ref zero
       ),
     );
     expect(diagnostics).toEqual([
+      DEPRECATED_NOW,
       ["REFERRER_RULE_INVALID", expect.stringContaining("calls 'Self.isStale', which re-evaluates")],
       ["REFERRER_RULE_VIOLATED", expect.stringContaining("a referenced rate must add VAT")],
       ["REFERRER_RULE_VIOLATED", expect.stringContaining("a referenced rate must be fresh")],
@@ -229,6 +234,8 @@ text: !cel "Self.stamp()"
       ),
     );
     expect(diagnostics).toEqual([
+      DEPRECATED_NOW,
+      DEPRECATED_NOW,
       [
         "CEL_NONDETERMINISTIC_IN_COMPILE_FIELD",
         expect.stringContaining("so `Self.stamp → now()` is baked in at load"),
@@ -282,6 +289,7 @@ body: !cel "string(now())"
         "CEL_NONDETERMINISTIC_IN_COMPILE_FIELD",
         expect.stringContaining("so `Clock.stamp → Self.iso → now()` is baked in at load"),
       ],
+      DEPRECATED_NOW,
     ]);
   });
 });
@@ -458,8 +466,8 @@ body: !cel "${body}"`;
     const diagnostics = await check(
       verifier(fn("clocked", "string", "key + message + string(now())"), "stable: !ref clocked"),
     );
-    expect(diagnostics.map(([code]) => code)).toEqual(["REFERENCE_KIND_MISMATCH"]);
-    expect(diagnostics[0]![1]).toContain(
+    expect(diagnostics.map(([code]) => code)).toEqual(["DEPRECATED_FUNCTION", "REFERENCE_KIND_MISMATCH"]);
+    expect(diagnostics[1]![1]).toContain(
       "'Crypto.StableSigner' requires a deterministic function, and 'clocked' is not (clocked → now()).",
     );
   });

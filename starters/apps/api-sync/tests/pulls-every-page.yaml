@@ -76,7 +76,7 @@ with:
       manualSyncsPerMinute: 1
       # Long enough that only the boot sync and this test's own trigger run.
       syncEvery: 1h
-      dbFile: !cel "variables.scratchDir.joinPath('api-sync-test-' + string(nowMillis()) + '.db')"
+      dbFile: !cel "variables.scratchDir.joinPath('api-sync-test-' + uuidv4() + '.db')"
 targets:
   - !ref upstream
   - !ref app

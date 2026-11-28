@@ -70,7 +70,9 @@ export function analyzeHoles(
     for (const c of result.calls) {
       calls.push({ ...c, start: hole.exprStart + c.start, end: hole.exprStart + c.end });
     }
-    if (perHole && result.diagnostics.length === 0) diagnostics.push(...perHole(hole, result, ast, checkedType));
+    if (perHole && result.diagnostics.every((d) => d.severity === "warning")) {
+      diagnostics.push(...perHole(hole, result, ast, checkedType));
+    }
   }
   return { diagnostics, calls };
 }

@@ -148,10 +148,12 @@ catalog functions and other module functions alike — and **host-free** on the
 same terms. Every message about it names the chain to the call that decided it:
 
 ```
-Billing.isStale → now()
+Billing.newInvoiceId → uuidv4()
 ```
 
 An edit to a body a rule calls changes the verdict with no edit to the rule.
+
+**Time is a parameter, never a call.** `clock` does not exist inside a function body, which is evaluated where it is declared and sees only its parameters. A function that needs the current instant takes a `Telo.Timestamp` parameter, and the caller passes `clock.now`; the function stays deterministic, and a test calls it with any instant it likes. `now()`, `today()`, `nowIso()`, `nowMillis()` and `nowSeconds()` are deprecated (`DEPRECATED_FUNCTION` names the replacement) and still make a body non-deterministic.
 
 ## Native functions
 

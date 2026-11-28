@@ -1,7 +1,7 @@
-//! No Node twin: the clock the catalog reads, the role Node's host fills with `Date.now()`
-//! — the system clock as whole milliseconds since the epoch, floored, so an instant before
-//! the epoch reads as a negative count. There is no override: a clock is read, never
-//! supplied.
+//! No Node twin: the clock UUID v1, v6 and v7 stamp themselves with, the role Node's `uuid`
+//! fills with `Date.now()` — the system clock as whole milliseconds since the epoch, floored,
+//! so an instant before the epoch reads as a negative count. The catalog's clock family reads
+//! no clock: it answers from `EvaluateOptions::now`.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

@@ -1,0 +1,69 @@
+kind: Telo.Application
+metadata: { name: SleepsUnderShiftedClock }
+imports:
+  Durable: ../../../../durable
+  Local: ../../../
+  Journal: ../../../../durable-journal-file
+  Assert: ../../../../assert
+variables:
+  journalDir:
+    env: DURABLE_SHIFTED_CLOCK_TEST_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/durable-shifted-clock-test
+targets:
+  - !ref test
+---
+kind: Journal.Journal
+metadata: { name: journal }
+directory: !cel "variables.journalDir"
+---
+kind: Durable.Sleep
+metadata: { name: pause }
+for: 1s
+---
+kind: Local.Workflow
+metadata: { name: nap }
+journal: !ref journal
+runId: !cel "'shifted:' + inputs.ticket"
+inputs:
+  ticket: !cel "inputs.ticket"
+steps:
+  - name: pause
+    invoke: !ref pause
+---
+kind: Local.Result
+metadata: { name: outcome }
+journal: !ref journal
+wait: 300ms
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: ticket
+    value: !cel "uuidv4()"
+  - name: start
+    invoke: !ref nap
+    inputs: { ticket: !cel "steps.ticket.result" }
+  # A submission landing before the wake time parks the run again, so it is
+  # submitted until the run completes.
+  - name: finished
+    invoke: !ref outcome
+    inputs: { run: !cel "steps.start.result.runId" }
+  - name: untilCompleted
+    while: !cel "steps.finished.result.status != 'completed'"
+    maxIterations: 50
+    do:
+      - name: resume
+        invoke: !ref nap
+        inputs: { ticket: !cel "steps.ticket.result" }
+      - name: finished
+        invoke: !ref outcome
+        inputs: { run: !cel "steps.start.result.runId" }
+  - name: verdict
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.finished.result.status"
+        wokeInShiftedWindow: !cel "steps.finished.result.result.steps.pause.result.wokeAt >= 1772355601000 && steps.finished.result.result.steps.pause.result.wokeAt < 1772355630000"
+      expected: { status: completed, wokeInShiftedWindow: true }

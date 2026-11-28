@@ -214,7 +214,7 @@ agent:
               steps: []
               outputs:
                 timezone: !cel "inputs.timezone"
-                now: !cel "nowIso(inputs.timezone)"
+                now: !cel "isoIn(clock.now, inputs.timezone)"
           - name: save_note
             description: Save a Markdown note to the notes folder. The user approves every save before it runs.
             approval: true

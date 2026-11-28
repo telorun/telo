@@ -248,6 +248,7 @@ export {
 } from "./public-address.js";
 export type { HostPattern } from "./public-address.js";
 export { DESKTOP_HOST_TYPE } from "./desktop-host.js";
+export { CLOCK_ROOT } from "./clock-root.js";
 export {
   directoryForwardRefusal,
   directorySizeBytes,

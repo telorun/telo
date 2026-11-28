@@ -71,7 +71,7 @@ export class AuthorizationResource implements ResourceInstance {
       codeVerifier,
       redirectUri: inputs.redirectUri,
       key,
-      expiresAt: Date.now() + this.pendingTtlMs,
+      expiresAt: this.source.now() + this.pendingTtlMs,
     });
 
     const separator = authorizationEndpoint.includes("?") ? "&" : "?";
@@ -156,7 +156,7 @@ export class CallbackResource implements ResourceInstance {
     };
     if (pending.codeVerifier) params.code_verifier = pending.codeVerifier;
 
-    const tokens = await requestTokens(client, params);
+    const tokens = await requestTokens(client, params, source.now);
     await source.writeGrant(pending.key, tokens);
     return { ok: true, reason: null, key: pending.key, scope: tokens.scope };
   }

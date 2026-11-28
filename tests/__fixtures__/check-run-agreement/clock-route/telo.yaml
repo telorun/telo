@@ -1,0 +1,15 @@
+# The clock is `{ now }` and nothing else: the viewer's day is read through
+# `request.timeZone`, never off the clock.
+kind: Telo.Application
+metadata: { name: ClockRoute }
+imports: { Http: ../../../../modules/http-server }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /today, method: GET }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "clock.today"

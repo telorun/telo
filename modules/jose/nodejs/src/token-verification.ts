@@ -24,6 +24,8 @@ export interface VerifyPolicy {
   audience?: string | string[];
   /** Matched against the `typ` header. */
   type?: string;
+  /** The instant `exp` / `nbf` / `maxTokenAge` are judged at: the kernel clock, never the host's. */
+  currentDate: Date;
   clockToleranceSeconds?: number;
   maxTokenAgeSeconds?: number;
   requiredClaims?: string[];
@@ -61,6 +63,7 @@ export async function verifyToken(
         issuer: policy.issuer,
         audience: policy.audience,
         typ: policy.type,
+        currentDate: policy.currentDate,
         clockTolerance: policy.clockToleranceSeconds,
         maxTokenAge: policy.maxTokenAgeSeconds,
         requiredClaims: policy.requiredClaims,

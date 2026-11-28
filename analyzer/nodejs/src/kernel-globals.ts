@@ -22,6 +22,9 @@ import { applyObservedStateNode, applyReadingNode } from "./validate-observed-st
  * `buildTypedCelEnvironment` in cel-environment.ts (CEL type-checking)
  * must stay in sync with this list.
  *
+ * `clock` is not among them: it exists only where the kernel evaluates per call,
+ * so the CEL scope adds it per site (`clock-root.ts`).
+ *
  * Note: there is no `imports` namespace at runtime — import snapshots are
  * stored under `resources.<alias>`. Host environment variables are reached
  * by declaring a typed `variables:`/`secrets:` entry with an `env:` binding

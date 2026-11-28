@@ -44,7 +44,7 @@ application:
 - Every need's variable — derived (`TELO_NEED_…`) or bound with `env:` — is
   hidden by its exact name, from `process.env` and `ctx.env` alike.
 - The host values (`TELO_HOST_STATE_DIR`, `TELO_HOST_SECRET_SEED`, `TELO_HOST_PUBLIC_URL_TEMPLATE`,
-  `TELO_HOST_PUBLIC_URL_SECONDARY_TEMPLATE`, `TELO_HOST_DESKTOP_HELPER`) are hidden the same way, and are
+  `TELO_HOST_PUBLIC_URL_SECONDARY_TEMPLATE`, `TELO_HOST_CLOCK_START`, `TELO_HOST_DESKTOP_HELPER`) are hidden the same way, and are
   also stripped from the environment of an application started with
   `App.Instance`, which is a root of its own. The container-engine values are
   not hidden.
@@ -64,9 +64,10 @@ the manifest declares without naming a place. See
 | `TELO_HOST_SECRET_SEED` | 32 bytes, unpadded base64url, this one application's; `telo run` at a terminal offers to generate one and save it to the sensitive env file, and a desktop app keeps its own in `desktop-host/secret-seed`. Every `Telo.GeneratedSecretKey` / `Telo.GeneratedPassword` need with no variable of its own is derived from it, the same on every restart and never stored. See [Generated keys and passwords](/learn/providing-needs#generated-keys-and-passwords). |
 | `TELO_HOST_PUBLIC_URL_TEMPLATE` | An `http` / `https` origin with `{port}` optional. Answers each `Telo.PublicUrl` need that is the primary of its port. See [Deriving addresses](/learn/providing-needs#deriving-addresses-from-the-templates). |
 | `TELO_HOST_PUBLIC_URL_SECONDARY_TEMPLATE` | The same with `{label}` required in the host. Answers every other `Telo.PublicUrl` need. |
+| `TELO_HOST_CLOCK_START` | An RFC 3339 instant (`2026-03-01T09:00:00Z`). The root kernel's clock starts there when the application loads, then advances at the real rate; `clock.now`, the deprecated clock functions and every controller's current instant follow it, and every application the root starts reads the same clock. Logs and spans keep the host's time. A value that is not an RFC 3339 instant is refused at load; the Rust kernel refuses it whenever it is set. |
 | `TELO_HOST_DESKTOP_HELPER` | The absolute path of a `telo-desktop-host` binary `telo run` uses as the desktop host's helper, instead of the packaged, built or downloaded one. A test and development seam. |
 
-The runtime reads the first five. `TELO_HOST_CONTAINER_ENGINE_URL` and
+The runtime reads the first six. `TELO_HOST_CONTAINER_ENGINE_URL` and
 `TELO_HOST_CONTAINER_ENGINE_TOKEN` are a convention instead: a manifest using
 `Docker.Engine` binds them with `env:` (default `unix:///var/run/docker.sock`, no
 token), and a runner with session containers on sets both to its own engine

@@ -126,8 +126,11 @@ const text = await this.ctx.invoke("Ai.text", { prompt: rows });
 
 There is no separate deadline type — a deadline is just a scheduled cancellation:
 
-- `source.cancelAt(epochMs)` — arm cancellation at an absolute instant.
-- `source.cancelAfter(ms)` — sugar over `cancelAt(now + ms)`.
+- `source.cancelAt(at)` — arm cancellation at an absolute instant, a CEL timestamp on the
+  clock of the kernel that minted the source (`ctx.createCancellationSource()`) — the one
+  `ctx.now()` reads, which `TELO_HOST_CLOCK_START` shifts. A source the SDK's free
+  `createCancellationSource()` made reads the host's clock.
+- `source.cancelAfter(ms)` — arm it `ms` milliseconds of real time from now.
 
 Every honoring leaf gets timeout behavior for free.
 
@@ -140,12 +143,15 @@ await kernel.invoke("Api.handler", inputs, { signal: controller.signal });
 await kernel.invoke("Api.handler", inputs, { deadlineAt: someEpochMs });
 ```
 
+An embedder's `deadlineAt` is the host's real time in epoch milliseconds, whatever
+the kernel's clock says; the kernel turns it into a delay once, where it receives it.
+
 **Trigger modules** mint a source with `ctx.createCancellationSource()` and pass
 `source.context` into `invokeResolved`. Built-in triggers wire it up:
 
 - **`http-server`** holds a per-request source, cancels on client disconnect, and
   returns **499** when a request is cancelled before dispatch.
-- **`lambda`** arms `cancelAt(deadlineMs)` from the AWS budget.
+- **`lambda`** arms `cancelAfter(ms)` from the AWS budget, the time left to the invocation's deadline.
 - **`http-client`** merges the token's signal with its request timeout.
 - **`Ai.Text` / `Ai.TextStream` / `Ai.Agent`** forward the signal into the model
   so an abandoned request stops generating instead of burning tokens.

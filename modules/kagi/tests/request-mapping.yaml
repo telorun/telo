@@ -72,7 +72,7 @@ steps:
   # before the call and again at the assertion, and either is accepted, so a run
   # crossing UTC midnight does not fail.
   - name: windowEve
-    value: !cel "dateIn(now() - duration('192h'))"
+    value: !cel "dateIn(clock.now - duration('192h'))"
   - name: allHints
     invoke: !ref safe
     inputs: { query: rust async, language: en, country: FI, freshness: week }
@@ -93,6 +93,6 @@ steps:
             region: FI
             after: !cel >-
               cel.bind(sent, parseJson(steps.allHints.result.results[0].title).filters.after,
-                sent in [steps.windowEve.result, dateIn(now() - duration('192h'))]
-                  ? sent : dateIn(now() - duration('192h')))
+                sent in [steps.windowEve.result, dateIn(clock.now - duration('192h'))]
+                  ? sent : dateIn(clock.now - duration('192h')))
         - { query: rust async, safe_search: false, page: 1 }

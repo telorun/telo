@@ -48,7 +48,7 @@ pub fn handlers() -> CelCatalogHandlers {
 /// function catalog beside it over the stand-in handlers.
 pub fn catalog_environment() -> CelEnvironment {
     let mut environment = CelEnvironment::new(CelEnvironmentOptions { enable_optional_types: true, ..Default::default() });
-    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers: handlers() });
+    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers: handlers(), ..RegisterCatalogOptions::default() });
     environment
 }
 
@@ -96,6 +96,16 @@ pub fn program_answer(program: &CelProgram, activation: &dyn CelActivation) -> S
 /// What a source answers in an environment, written.
 pub fn source_answer(environment: &CelEnvironment, source: &str, activation: &dyn CelActivation) -> String {
     answer(environment.evaluate(source, activation, &EvaluateOptions::default()))
+}
+
+/// What a source answers in an environment, written, its evaluation handed `now`.
+pub fn source_answer_at(
+    environment: &CelEnvironment,
+    source: &str,
+    activation: &dyn CelActivation,
+    now: telorun_cel_value::CelTimestamp,
+) -> String {
+    answer(environment.evaluate(source, activation, &EvaluateOptions { now: Some(now), ..EvaluateOptions::default() }))
 }
 
 /// Every value written one way, as Node's `written` writes it.

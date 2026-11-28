@@ -46,7 +46,7 @@ pub fn analyze_holes(source: &str, env: &AnalyzeEnv<'_>, per_hole: Option<HoleVe
         HoleReading::Holes(holes) => holes,
         HoleReading::Failed { message, .. } => {
             return CelAnalyzeResult {
-                diagnostics: vec![CelDiagnostic { code: CelDiagnosticCode::CelSyntaxError, message, fix: None }],
+                diagnostics: vec![CelDiagnostic { code: CelDiagnosticCode::CelSyntaxError, message, fix: None, warning: false }],
                 ..CelAnalyzeResult::default()
             };
         }
@@ -69,7 +69,7 @@ pub fn analyze_holes(source: &str, env: &AnalyzeEnv<'_>, per_hole: Option<HoleVe
             });
         }
         if let Some(verdict) = per_hole {
-            if result.diagnostics.is_empty() {
+            if result.diagnostics.iter().all(|diagnostic| diagnostic.warning) {
                 diagnostics.extend(verdict(hole, &result, tree.as_deref(), checked_type.as_ref()));
             }
         }

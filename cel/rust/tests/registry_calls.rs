@@ -14,7 +14,7 @@
 
 mod evaluation_support;
 
-use evaluation_support::{call_source, catalog_environment, source_answer};
+use evaluation_support::{call_source, catalog_environment, source_answer_at};
 
 /// `(source, Node's answer)`, in the listing's order.
 const ROWS: [(&str, &str); 300] = [
@@ -346,7 +346,9 @@ fn answers_every_registered_call_as_node_does() {
     let differences: Vec<String> = ROWS
         .iter()
         .filter_map(|(source, node)| {
-            let answered = source_answer(&environment, source, &());
+            // The clock family answers from the evaluation's instant, so every call is handed one.
+            let now = telorun_cel_value::CelTimestamp::new(1_772_355_600, 0).expect("the instant is in range");
+            let answered = source_answer_at(&environment, source, &(), now);
             let pinned = PINNED.iter().find(|(pinned, _)| pinned == source);
             if let Some((_, pinned)) = pinned {
                 assert_ne!(pinned, node, "{source} is pinned but Node answers it alike");

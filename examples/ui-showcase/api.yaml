@@ -879,7 +879,7 @@ routes:
     handler:
       kind: Run.Value
       outputType: !ref Clock
-      value: { readAt: !cel "nowIso()" }
+      value: { readAt: !cel "isoIn(clock.now, 'UTC')" }
     returns:
       - status: 200
         content:
@@ -1244,7 +1244,7 @@ routes:
         hours: !cel "steps.hours.result"
         tasks: !cel "int(sum(steps.breakdown.result.map(r, r.tasks)))"
         weeks: !cel "steps.weeks.result"
-        finishBy: !cel "dateIn(timestamp(today() + 'T00:00:00Z') + duration(string(steps.weeks.result * 168) + 'h'))"
+        finishBy: !cel "dateIn(timestamp(dateIn(clock.now, 'UTC') + 'T00:00:00Z') + duration(string(steps.weeks.result * 168) + 'h'))"
         breakdown: !cel "steps.breakdown.result"
     returns:
       - status: 200

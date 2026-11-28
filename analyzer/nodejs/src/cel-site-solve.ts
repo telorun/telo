@@ -170,6 +170,8 @@ export interface CelOccurrenceFacts {
   readonly literal?: string;
   readonly produced?: Record<string, any>;
   readonly origins?: unknown;
+  /** Whether the expression reads a value that varies with time (`clock-root.ts`). */
+  readonly timeVarying?: true;
   /** Per referrer typing, when the site was judged under several. */
   readonly variants?: ReadonlyArray<{
     readonly type?: string;

@@ -82,6 +82,8 @@ pub struct EngineDiagnostic {
     pub message: String,
     pub code: Option<String>,
     pub fix: Option<DiagnosticFix>,
+    /// A finding that leaves the value valid, Node's `severity: "warning"`.
+    pub warning: bool,
 }
 
 /// One function call an engine found, whether or not it is valid.

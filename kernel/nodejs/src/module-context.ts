@@ -20,7 +20,7 @@ import type {
   ResourceInstance,
   ResourceManifest,
 } from "@telorun/sdk";
-import type { EmitEvent, InstanceFactory } from "@telorun/sdk";
+import type { CelTimestamp, EmitEvent, InstanceFactory } from "@telorun/sdk";
 import {
   errorTypeOf,
   isCompiledValue,
@@ -29,7 +29,7 @@ import {
   predicateResult,
   redactedTextsOf,
 } from "@telorun/sdk";
-import { MODULE_CALL_DISPATCH_KEY } from "@telorun/templating";
+import { EVALUATION_NOW_KEY, MODULE_CALL_DISPATCH_KEY } from "@telorun/templating";
 import { EvaluationContext } from "./evaluation-context.js";
 import type { DispatchCaller } from "./failure-location.js";
 import { recordDispatchExit } from "./failure-trace.js";
@@ -636,9 +636,13 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
    * is what lets it be typed from its signature and rebuilt precisely by its call
    * edges.
    */
-  evaluateFunctionBody(body: unknown, args: Record<string, unknown>): unknown {
+  evaluateFunctionBody(body: unknown, args: Record<string, unknown>, now?: CelTimestamp): unknown {
     if (!isCompiledValue(body)) return body;
-    return body.call({ ...args, [MODULE_CALL_DISPATCH_KEY]: this.functions.dispatch });
+    return body.call({
+      ...args,
+      [MODULE_CALL_DISPATCH_KEY]: this.functions.dispatch,
+      ...(now === undefined ? {} : { [EVALUATION_NOW_KEY]: now }),
+    });
   }
 
   /**

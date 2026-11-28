@@ -6,6 +6,7 @@ import {
   createCancellationSource,
   deriveContext,
   isInvokeError,
+  timestampMillis,
   type CancellationSource,
   type CelTimestamp,
   type InvokeContext,
@@ -153,7 +154,7 @@ class TurnRunner implements ResourceInstance {
     const endpoint = this.endpoint();
     const spec = await endpoint.provide();
     // An upload registered before this instant has expired, whether or not an expiry pass has run.
-    const expiredBefore = celTimestampFromMillis(Date.now() - endpoint.pendingRetentionMs()) as CelTimestamp;
+    const expiredBefore = celTimestampFromMillis(timestampMillis(this.ctx.now()) - endpoint.pendingRetentionMs()) as CelTimestamp;
     let turn = ids.turn;
     for (let round = 0; round < ADMISSION_ROUNDS; round++) {
       yield { fingerprint, conversation: ids.conversation, turn };

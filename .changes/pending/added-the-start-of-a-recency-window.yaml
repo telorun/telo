@@ -1,0 +1,6 @@
+units:
+  modules/exa: Added
+  modules/kagi: Added
+body: The start of a recency window is computed from `clock.now`, so it reads the same
+  instant as the rest of the expansion and follows a shifted clock under
+  `TELO_HOST_CLOCK_START`.

@@ -1,6 +1,7 @@
 use crate::error::ControllerError;
 use crate::invoke_context::InvokeContext;
 use crate::Value;
+use crate::Timestamp;
 
 pub type Result<T> = std::result::Result<T, ControllerError>;
 
@@ -57,6 +58,13 @@ pub trait ResourceContext {
     /// `None` from a host that carries no such id: a Node kernel released before
     /// it, and the Rust kernel, whose ABI (`abi=telo-3`) carries no session.
     fn kernel_instance_id(&self) -> Result<Option<String>>;
+
+    /// The current instant on the kernel's clock — the one `clock.now` reads, which
+    /// `TELO_HOST_CLOCK_START` shifts — read fresh on each call: the host's real time plus
+    /// the session's clock offset. Mirrors the JS-side `ctx.now()`. A host whose ABI carries
+    /// no session (the Rust kernel's `abi=telo-3`, which refuses a shifted clock) answers
+    /// the system clock.
+    fn now(&self) -> Result<Timestamp>;
 }
 
 /// Schema/type validator. Returned by `ResourceContext::create_type_validator`.

@@ -26,11 +26,7 @@ resources:
   store:
     kind: RecordStream.JournalStore
     description: The SQL store under test, over `connection` and `table`.
-exports:
-  resources:
-    - lostWriter
-    - orphanedKey
-    - resumeStaleWriter
+exports: { resources: [lostWriter, orphanedKey, resumeStaleWriter] }
 ---
 kind: Stream.Of
 metadata: { name: items }
@@ -55,8 +51,7 @@ inputType:
   schema:
     type: object
     required: [keys]
-    properties:
-      keys: { type: array, items: { type: string } }
+    properties: { keys: { type: array, items: { type: string } } }
 steps:
   - name: replayedTable
     invoke: !ref command
@@ -189,7 +184,7 @@ steps:
             inputs:
               sql: !cel "'INSERT INTO ' + variables.table + ' (journal_key, id, record) SELECT \\'orphan\\', id, record FROM ' + variables.table + ' WHERE journal_key = \\'writer\\''"
           - name: started
-            value: !cel "now()"
+            value: !cel "clock.now"
           - name: open
             invoke: { kind: RecordStream.JournalSource, journal: !ref quickJournal }
             inputs: { key: orphan }
@@ -214,7 +209,7 @@ steps:
           # The timeout plus a poll, with room for a loaded machine.
           - name: withinBound
             invoke: !ref Assert.equals
-            inputs: { actual: !cel "now() - steps.started.result < duration('2s')", expected: true }
+            inputs: { actual: !cel "clock.now - steps.started.result < duration('2s')", expected: true }
     inputs: { input: !cel "steps.turn.result.output" }
   - name: write
     invoke: { kind: RecordStream.JournalSink, journal: !ref quickJournal }

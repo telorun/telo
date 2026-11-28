@@ -34,7 +34,7 @@ use telorun_cel::{
     CelEvaluationError, CelExpression, CelNode, CelProgram, CelProgramError, EvaluateOptions, HostFailure,
     NamespaceImplementation, NamespaceOptions,
 };
-use telorun_cel_value::CelValue;
+use telorun_cel_value::{CelTimestamp, CelValue};
 use telorun_sdk_core::host_value_of;
 
 use telorun_cel::{type_value_name, PropertyMap};
@@ -270,15 +270,18 @@ impl CompiledValue {
     }
 
     /// The value against `activation`, in the form a host holds it, with qualified calls
-    /// dispatched through `dispatch`.
+    /// dispatched through `dispatch`, every evaluation of it handed `now` — the instant of the
+    /// host's evaluation pass, which the catalog's clock family answers from.
     pub fn call<E: Any + Send + Sync>(
         &self,
         activation: &dyn CelActivation,
         dispatch: Option<&ModuleCallDispatch<E>>,
+        now: Option<CelTimestamp>,
     ) -> Result<CelValue, CallError<E>> {
         let bound = namespace_dispatch_of(dispatch);
         let options = EvaluateOptions {
             namespace_function: bound.as_ref().map(|bind| bind as &dyn Fn(&str, &str) -> Option<NamespaceImplementation>),
+            now,
         };
         match &self.body {
             Body::Cel(program) => evaluate_program(program, activation, &options),

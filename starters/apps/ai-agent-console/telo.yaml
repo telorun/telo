@@ -133,7 +133,7 @@ tools:
   - tool:
       kind: Run.Value
       value:
-        utc: !cel "nowIso()"
+        utc: !cel "isoIn(clock.now, 'UTC')"
     name: current_time
     description: The current date and time, in UTC.
     parameters: { type: object, additionalProperties: false, properties: {} }

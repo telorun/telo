@@ -1,0 +1,64 @@
+kind: Telo.Application
+metadata:
+  name: ResponseOneInstantTest
+  version: 1.0.0
+  description: >-
+    A route's response mapping is one expansion pass: its headers, its cookies and
+    its body read the same `clock.now`.
+imports:
+  Run: ../../run
+  Http: ../
+  HttpDispatch: ../../http-dispatch
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets:
+  - !ref test
+---
+kind: HttpDispatch.UnprefixedCookie
+metadata: { name: seen }
+name: seen
+httpOnly: false
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 8905 }
+    openapi: { info: { title: One instant, version: 1.0.0 } }
+    mounts:
+      - path: /v1
+        mount: !ref api
+targets:
+  - !ref server
+steps:
+  - name: call
+    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8905/v1/stamp, method: GET }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.call.result.status"
+        sameInstant: !cel "steps.call.result.headers['x-now'] == steps.call.result.body.now && steps.call.result.headers['set-cookie'] == 'seen=' + steps.call.result.body.now + '; Path=/; Secure; SameSite=Lax'"
+      expected: { status: 200, sameInstant: true }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /stamp, method: GET }
+    handler: !ref stamp
+    inputs: {}
+    returns:
+      - status: 200
+        headers:
+          X-Now: !cel "string(clock.now)"
+        cookies:
+          - cookie: !ref seen
+            value: !cel "string(clock.now)"
+        content:
+          application/json:
+            body: { now: !cel "string(clock.now)" }
+---
+kind: Run.Value
+metadata: { name: stamp }
+value: {}

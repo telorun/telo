@@ -1,8 +1,10 @@
-import { NEVER_CANCELLED } from "@telorun/sdk";
+import { celTimestampFromMillis, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { Journal } from "../src/journal.js";
 import type { JournalStore } from "../src/journal-store-contract.js";
 import { create } from "../src/memory-journal-store.js";
+
+const clock = { now: () => celTimestampFromMillis(Date.now()) } as unknown as ResourceContext;
 
 /** Counts every call a journal makes to its store. */
 function counting(store: JournalStore): { store: JournalStore; calls: () => number } {
@@ -32,7 +34,7 @@ class TestJournal extends Journal {
 
 describe("JournalReader", () => {
   it("makes no further store call once its consumer stops, even while waiting", async () => {
-    const { store, calls } = counting(await create());
+    const { store, calls } = counting(await create({}, clock));
     const journal = new TestJournal(store);
     const writer = await journal.claim("live");
     await writer.append({ n: 1 });

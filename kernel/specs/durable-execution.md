@@ -192,6 +192,19 @@ declared `idempotent` may call it, since such a region RE-RUNS its body rather
 than replaying a recorded value (`DURABLE_NONDETERMINISM`, which names the chain
 to the non-deterministic leaf).
 
+**The clock needs no journal of its own, for the same reason.** Every expression the
+kernel evaluates in one expansion reads one instant — `clock.now`, and the deprecated
+`now()` family through the evaluation's instant — and every such expansion at a decision
+point is a decision: the instant it read is inside the value `decide` records. So a
+replayed step evaluates nothing and returns its recorded decision, the instant it used
+included, while a decision first evaluated after a resume reads the time at the resume —
+which is correct, since that is when it is made. A journal therefore holds no clock
+entry, and a backend MUST NOT add one. What carries an instant from one step to a later
+one is data (`steps.<name>.result.issuedAt`), recorded with the step that produced it. A
+region declared `idempotent` re-runs its body rather than replaying it, so a read of a
+value whose type is the built-in `Clock` fragment there is `DURABLE_NONDETERMINISM`, as a
+call of `now()` is.
+
 ## 5. The key scheme and entry format
 
 This section binds any backend that **keys by path**. A backend that assigns its

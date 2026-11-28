@@ -14,7 +14,7 @@ import {
 } from "@telorun/analyzer";
 import { functionSignature } from "@telorun/ide-support";
 import { enableBigIntJson, nodeCelHandlers, nodeHostVersions } from "@telorun/kernel";
-import type { ResourceManifest } from "@telorun/sdk";
+import { celTimestampFromMillis, isCelTimestamp, type ResourceManifest } from "@telorun/sdk";
 import type { Argv } from "yargs";
 import { cacheTargetFor, loadFreshGraph, openSession } from "../check-session.js";
 import { resolveManifestInput } from "../manifest-input.js";
@@ -260,7 +260,9 @@ function evalExpression(expr: string, contextJson: string | undefined, asJson: b
   const env = buildCelEnvironment(nodeCelHandlers);
   let result: unknown;
   try {
-    result = env.evaluate(expr, context as never);
+    // One evaluation, one instant: the host's, which the clock family reads as a run's does.
+    const now = celTimestampFromMillis(Date.now());
+    result = env.evaluate(expr, context as never, isCelTimestamp(now) ? { now } : {});
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     // Prose on stderr plus a non-zero exit — never an envelope on stdout.

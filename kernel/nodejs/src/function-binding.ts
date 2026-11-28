@@ -47,6 +47,7 @@ import {
   type Logger,
   type ResourceContext,
   type ResourceInstance,
+  type CelTimestamp,
 } from "@telorun/sdk";
 import { textRecordOf } from "./text-records.js";
 import { schemaRefusalData } from "./schema-value-issues.js";
@@ -63,7 +64,14 @@ export interface CallWriter {
 
 /** A bound function's checked call over named arguments, before its failures
  *  are classified — what a caller naming the function its own way reaches. */
-export type SignatureBoundCall = (args: Record<string, unknown>, writer?: CallWriter) => unknown;
+/** A call checked against its signature. `now` is the instant of the evaluation making
+ *  the call, which a CEL body evaluates under; a native function's `call` is handed it
+ *  as an argument it does not declare, and reads the time through `ctx.now()` instead. */
+export type SignatureBoundCall = (
+  args: Record<string, unknown>,
+  writer?: CallWriter,
+  now?: CelTimestamp,
+) => unknown;
 
 const bindingRefusals = new WeakSet<object>();
 const boundCalls = new WeakMap<object, SignatureBoundCall>();
@@ -140,7 +148,7 @@ export function bindFunction(
     return error;
   };
 
-  const checked: SignatureBoundCall = (args, writer) => {
+  const checked: SignatureBoundCall = (args, writer, now) => {
     const named = binding.bindNamed(args ?? {});
     try {
       argumentsValidator.validate(named);
@@ -172,7 +180,11 @@ export function bindFunction(
         named[parameter.name] = textRecordOf(value, writer ? writer.lang : null, writer === undefined);
       }
     }
-    const result = (call as (args: Record<string, unknown>) => unknown).call(instance, named);
+    const result = (call as (args: Record<string, unknown>, now?: CelTimestamp) => unknown).call(
+      instance,
+      named,
+      now,
+    );
     if (isThenable(result)) {
       // The refusal is raised now; the promise settles later, and a rejection
       // nothing observes would take the process down rather than be reported.

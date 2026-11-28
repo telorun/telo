@@ -62,7 +62,7 @@ export function uuidFromBytes(bytes: Uint8Array): string {
 }
 
 /** A UUIDv7: 48 bits of millisecond time, then random bits, so keys sort by creation. */
-export function newKeyId(nowMs: number = Date.now()): string {
+export function newKeyId(nowMs: number): string {
   const bytes = randomBytes(16);
   bytes.writeUIntBE(nowMs, 0, 6);
   bytes[6] = (bytes[6]! & 0x0f) | 0x70;
@@ -103,7 +103,7 @@ export interface MintedKey {
   readonly digest: string;
 }
 
-export function mintKey(prefix: string, nowMs: number = Date.now()): MintedKey {
+export function mintKey(prefix: string, nowMs: number): MintedKey {
   const uuid = newKeyId(nowMs);
   const idBytes = Buffer.from(uuid.replaceAll("-", ""), "hex");
   const key = formatKey(prefix, idBytes, randomBytes(32));

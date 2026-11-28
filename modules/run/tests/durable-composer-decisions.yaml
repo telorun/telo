@@ -23,7 +23,7 @@ metadata:
 
     THE ASSERTION IS THE KERNEL'S OWN DISPATCH RECORD, for both. `matched` is dispatched
     only when the element the resumed turn is handed equals the one the FIRST pass
-    recorded, so a re-derived collection — a fresh `nowMillis()` reading, taken after the
+    recorded, so a re-derived collection — a fresh uuid, taken after the
     delay below — skips it. `done` is dispatched only if the loop re-enters turn 0 on the
     resume, which it does only by replaying the condition that was true when the run
     parked: re-evaluated, the cutoff has long passed and the loop would exit having run
@@ -111,18 +111,18 @@ journal: !ref journal
 runId: !cel "'composer:' + inputs.ticket"
 inputs:
   ticket: !cel "inputs.ticket"
-  guardUntil: !cel "nowMillis() + 1000"
+  guardUntil: !cel "int(clock.now) * 1000 + clock.now.getMilliseconds() + 1000"
 steps:
   - name: guarded
-    when: !cel "nowMillis() < inputs.guardUntil"
+    when: !cel "int(clock.now) * 1000 + clock.now.getMilliseconds() < inputs.guardUntil"
     invoke: { kind: Run.Value, value: { guarded: true } }
-  # The collection is a clock reading, so the element the body sees is different
+  # The collection is a fresh uuid, so the element the body sees is different
   # on every evaluation. `before` completes on the first pass and is replayed;
   # `item` on the resume comes from the collection the journal handed back.
   - name: eachStamp
     invoke:
       kind: Run.Iteration
-      collection: !cel "[string(nowMillis())]"
+      collection: !cel "[uuidv4()]"
       steps:
         - name: before
           value: !cel "item"
@@ -135,11 +135,11 @@ steps:
           invoke: !ref matched
     inputs:
       ticket: !cel "inputs.ticket"
-  # The same clock reading as `eachStamp`'s, walked by a projection.
+  # The same fresh uuid as `eachStamp`'s, walked by a projection.
   - name: projectStamp
     invoke:
       kind: Run.Projection
-      collection: !cel "[string(nowMillis())]"
+      collection: !cel "[uuidv4()]"
       steps:
         - name: before
           value: !cel "item"
@@ -159,7 +159,7 @@ steps:
     invoke:
       kind: Run.Loop
       maxIterations: 3
-      condition: !cel "nowMillis() < inputs.cutoff"
+      condition: !cel "int(clock.now) * 1000 + clock.now.getMilliseconds() < inputs.cutoff"
       steps:
         - name: wait
           invoke: !ref secondApproval
@@ -169,7 +169,7 @@ steps:
           invoke: !ref done
     inputs:
       ticket: !cel "inputs.ticket"
-      cutoff: !cel "nowMillis() + 1000"
+      cutoff: !cel "int(clock.now) * 1000 + clock.now.getMilliseconds() + 1000"
 ---
 kind: Local.Status
 metadata: { name: status }
@@ -193,7 +193,7 @@ kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: ticket
-    value: !cel "'c' + string(nowMillis())"
+    value: !cel "'c' + uuidv4()"
 
   - name: start
     invoke: !ref process

@@ -23,7 +23,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use telorun_cel_value::{CelError, CelValue};
+use telorun_cel_value::{CelError, CelTimestamp, CelValue};
 
 use crate::activation::CelActivation;
 use crate::backend_runtime::EnvironmentSnapshot;
@@ -39,12 +39,18 @@ pub struct EvaluateOptions<'a> {
     /// `unbound_function`, decided before any of its arguments is evaluated. The function
     /// is handed the arguments as written, however many.
     pub namespace_function: Option<&'a dyn Fn(&str, &str) -> Option<NamespaceImplementation>>,
+    /// The evaluation's current instant. Every implementation is handed it as
+    /// `CelCallContext::now`, so every call reading the time in one evaluation reads one
+    /// instant; the engine itself reads no clock. Absent, a function answering from it is
+    /// `unbound_function`.
+    pub now: Option<CelTimestamp>,
 }
 
 impl fmt::Debug for EvaluateOptions<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("EvaluateOptions")
             .field("namespace_function", &self.namespace_function.is_some().then_some("dispatch"))
+            .field("now", &self.now)
             .finish()
     }
 }
@@ -111,7 +117,7 @@ impl CelProgram {
         activation: &dyn CelActivation,
         options: &EvaluateOptions<'_>,
     ) -> Result<CelValue, HostFailure> {
-        run(&self.tree, &self.snapshot, activation, options.namespace_function)
+        run(&self.tree, &self.snapshot, activation, options.namespace_function, options.now)
     }
 }
 

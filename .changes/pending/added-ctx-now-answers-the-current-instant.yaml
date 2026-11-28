@@ -1,0 +1,10 @@
+units:
+  sdk: Added
+body: "`ctx.now()` answers the current instant on the kernel's clock as a CEL timestamp,
+  and `timestampMillis` converts one to epoch milliseconds.
+  `CancellationSource.cancelAt(at)` now takes a timestamp, read on the clock of the
+  kernel that minted the source, where it took epoch milliseconds; `cancelAfter(ms)` is
+  unchanged. The Rust SDK's `ResourceContext::now()` answers the same instant as a
+  `Timestamp`. The controller protocol's `Session.Open` carries a required
+  `clockOffsetMs`, the session's clock minus the host's real time, within generation
+  `telo-10`."

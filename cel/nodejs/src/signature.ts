@@ -13,6 +13,7 @@
  * changed at all.
  */
 
+import type { FunctionDeprecation } from "./function-deprecation.js";
 import type { CelType } from "./cel-type.js";
 import type { CelValue } from "./cel-value.js";
 import { exactTypeText } from "./cel-type.js";
@@ -157,4 +158,6 @@ export interface FunctionMetadata {
   readonly description?: string;
   /** Where the registration came from, for a listing a human reads. */
   readonly origin?: string;
+  /** Marks the registration deprecated: each call is the checker's warning `DEPRECATED_FUNCTION`. */
+  readonly deprecated?: FunctionDeprecation;
 }

@@ -35,8 +35,8 @@ with:
     ports: { http: 8117 }
     variables:
       title: Quarterly sales
-      dbFile: !cel "variables.scratchDir.joinPath('report-generator-test-' + string(nowMillis()) + '.db')"
-      reportsDir: !cel "variables.scratchDir.joinPath('report-generator-test-' + string(nowMillis()))"
+      dbFile: !cel "variables.scratchDir.joinPath('report-generator-test-' + uuidv4() + '.db')"
+      reportsDir: !cel "variables.scratchDir.joinPath('report-generator-test-' + uuidv4())"
 targets:
   - !ref app
 steps:

@@ -30,6 +30,8 @@ import {
   readRawReferrerRules,
   readReferrerRules,
   type ReferrerRule,
+  REFERRER_RULE_BINDINGS,
+  referrerRuleBindings,
 } from "./referrer-rule.js";
 import {
   bindingFailureReason,
@@ -52,6 +54,7 @@ import {
   UNTAGGED_CONDITION,
   compileRuleCondition,
   conditionCallRefusals,
+  conditionRefused,
   conditionRefusals,
   untaggedConditionFix,
 } from "./rule-condition.js";
@@ -60,7 +63,8 @@ import { ruleIdentity } from "./rule-inheritance.js";
 import { inheritedCodeMessage, resolvedRuleView } from "./validate-resource-rules.js";
 
 export interface ReferrerRuleIssue {
-  code: "REFERRER_RULE_INVALID";
+  /** The family's own refusal, or the engine's verdict on a condition under its code. */
+  code: string;
   manifest: ResourceManifest;
   path: string;
   message: string;
@@ -238,8 +242,14 @@ export function validateReferrerRuleDeclarations(
     validateResolveSelfDeclaration(entry, at, issue, context);
 
     if (condition) {
-      for (const refusal of conditionRefusals(condition, context.moduleNames)) {
-        issue(`${at}.condition`, refusal);
+      for (const refusal of conditionRefusals(condition, context.moduleNames, referrerRuleBindings(entry))) {
+        issues.push({
+          code: refusal.code ?? "REFERRER_RULE_INVALID",
+          manifest,
+          path: `${at}.condition`,
+          message: refusal.message,
+          ...(refusal.fix ? { fix: refusal.fix } : {}),
+        });
       }
     }
   });
@@ -524,6 +534,8 @@ export function evaluateReferrerRuleAt(
   // its slot, and binds each one's fellows there.
   const coSlot = rule.coReferrers === undefined ? undefined : pointerToPath(rule.coReferrers);
   if (coSlot !== undefined && referrer.path !== coSlot) return undefined;
+  // A condition the kind's own check refuses is reported there, once.
+  if (conditionRefused(rule.condition, context.moduleNames, referrerRuleBindings(rule))) return undefined;
   const compiled = compileRuleCondition(rule.condition, context.moduleNames);
   if ("reason" in compiled) return { kind: "failed", rule, reason: compiled.reason };
   const { parsed, reads: chains } = compiled;
@@ -540,10 +552,13 @@ export function evaluateReferrerRuleAt(
     : { ok: true as const, self: view(referrer.manifest) as unknown as Record<string, unknown> };
   if (!referrerView.ok) return { kind: "unbound", rule, referrer, failure: referrerView.failure };
   if (!selfView.ok) return { kind: "unbound", rule, referrer, failure: selfView.failure };
-  const scope: Record<string, unknown> = {
+  const always = {
     // Each is the declaration it binds: equal only to itself.
     self: markDeclarationIdentity(selfView.self, manifestDeclarationKey(manifest)),
     referrer: markDeclarationIdentity(referrerView.self, manifestDeclarationKey(referrer.manifest)),
+  } satisfies Record<(typeof REFERRER_RULE_BINDINGS)[number], unknown>;
+  const scope: Record<string, unknown> = {
+    ...always,
     ...(context.functions ? { [MODULE_CALL_DISPATCH_KEY]: context.functions } : {}),
   };
   if (rule.peers !== undefined) {

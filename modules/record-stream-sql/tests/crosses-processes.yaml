@@ -75,7 +75,7 @@ steps:
       kind: Stream.Map
       value:
         at: !cel "item.data.at"
-        receivedAt: !cel "now()"
+        receivedAt: !cel "clock.now"
     inputs: { input: !cel "steps.open.result.output" }
   - name: all
     invoke: { kind: Stream.Collect }

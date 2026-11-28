@@ -17,6 +17,7 @@
  * Browser-safe: no Node built-ins.
  */
 import type { ResourceManifest } from "@telorun/sdk";
+import { loadTimeNow } from "./rule-condition.js";
 import { buildCelEnvironment, type ModuleCallDispatch } from "@telorun/templating";
 import { callArgumentBinding, type ShapeResolver } from "./callable-binding.js";
 import { moduleNamesEnvironment, namespaceDispatchOf } from "./cel-environment.js";
@@ -128,6 +129,7 @@ export class FunctionBodyEvaluators {
         evaluate = (activation, dispatch) =>
           program.evaluate(activation as never, {
             namespaceFunction: namespaceDispatchOf(dispatch),
+            now: loadTimeNow(),
           });
       }
     }

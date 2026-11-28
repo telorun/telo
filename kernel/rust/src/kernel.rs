@@ -299,6 +299,9 @@ impl Kernel {
         if options.analyze_only {
             return Ok(());
         }
+        crate::kernel_clock::refuse_clock_start(
+            std::env::var_os(crate::kernel_clock::CLOCK_START_HOST_VALUE).as_deref(),
+        )?;
         let root = load_module(env, path, ControllerPolicy::default(), ModuleRole::Root)?;
         self.root = Some(root);
         Ok(())

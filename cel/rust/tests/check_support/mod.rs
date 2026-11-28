@@ -18,7 +18,7 @@ pub fn range(start: u32, end: u32) -> SourceRange {
 }
 
 pub fn found(code: CelCheckCode, message: &str, start: u32, end: u32) -> CelCheckDiagnostic {
-    CelCheckDiagnostic { code, message: message.into(), range: range(start, end), fix: None, schema_node: None, absent: false }
+    CelCheckDiagnostic { code, message: message.into(), range: range(start, end), fix: None, schema_node: None, absent: false, warning: false }
 }
 
 pub fn fixed(code: CelCheckCode, message: &str, start: u32, end: u32, replacement: &str) -> CelCheckDiagnostic {
@@ -29,6 +29,7 @@ pub fn fixed(code: CelCheckCode, message: &str, start: u32, end: u32, replacemen
         fix: Some(CelDiagnosticFix { replacement: replacement.into() }),
         schema_node: None,
         absent: false,
+        warning: false,
     }
 }
 
@@ -68,7 +69,7 @@ pub fn assert_rows(environment: &CelEnvironment, rows: Vec<Row>) {
     for (source, type_name, diagnostics) in rows {
         let result = environment.check(source);
         assert_eq!((result.type_name.as_str(), &result.diagnostics), (type_name, &diagnostics), "{source}");
-        assert_eq!(result.valid, diagnostics.is_empty(), "{source}");
+        assert_eq!(result.valid, diagnostics.iter().all(|diagnostic| diagnostic.warning), "{source}");
     }
 }
 

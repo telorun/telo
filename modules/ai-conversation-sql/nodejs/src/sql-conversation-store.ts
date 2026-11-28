@@ -27,6 +27,7 @@ import {
   celTimestampFromMillis,
   decodeJsonValue,
   encodeJsonValue,
+  timestampMillis,
   timestampNanos,
   type CelTimestamp,
   type ResourceContext,
@@ -120,6 +121,10 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
     this.prefix = validatePrefix(resource.tablePrefix ?? "ai_conversation_", this.describe);
   }
 
+  private nowMs(): number {
+    return timestampMillis(this.ctx.now());
+  }
+
   private conn(): SqlConnection {
     this.connection ??= this.ctx.resolveRef(
       this.resource.connection,
@@ -195,7 +200,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
   }
 
   async create(request: CreateRequest): Promise<ConversationHeader> {
-    const now = Date.now();
+    const now = this.nowMs();
     const s = this.statement();
     s.sql(`INSERT INTO ${this.n().conversations} (id, title, archived, turn, version, next_sequence, created_at, updated_at) VALUES (`)
       .value(request.id)
@@ -225,7 +230,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
   }
 
   async update(request: UpdateRequest): Promise<ConversationHeader> {
-    const s = this.statement().sql(`UPDATE ${this.n().conversations} SET version = version + 1, updated_at = `).value(Date.now());
+    const s = this.statement().sql(`UPDATE ${this.n().conversations} SET version = version + 1, updated_at = `).value(this.nowMs());
     if (request.title !== undefined) s.sql(", title = ").value(request.title);
     if (request.archived !== undefined) s.sql(", archived = ").value(request.archived ? 1 : 0);
     s.sql(" WHERE id = ").value(request.conversation).sql(" AND version = ").value(request.version);
@@ -246,7 +251,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
     return this.transaction(async (query) => {
       const s = this.statement()
         .sql(`UPDATE ${this.n().conversations} SET version = version + 1, updated_at = `)
-        .value(Date.now())
+        .value(this.nowMs())
         .sql(", turn = ")
         .value(request.turn)
         .sql(" WHERE id = ")
@@ -269,7 +274,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
    * re-checked against the row it committed.
    */
   private async bind(query: Query, conversation: string, ids: readonly string[], expiredBefore?: number): Promise<void> {
-    const now = Date.now();
+    const now = this.nowMs();
     for (const id of ids) {
       const s = this.statement()
         .sql(`UPDATE ${this.n().attachments} SET conversation_id = `)
@@ -299,7 +304,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
       await query(
         this.statement()
           .sql(`UPDATE ${this.n().attachments} SET released_at = `)
-          .value(Date.now())
+          .value(this.nowMs())
           .sql(" WHERE conversation_id = ")
           .value(conversation)
           .sql(" AND released_at IS NULL"),
@@ -329,7 +334,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
       const fenced = await query(
         this.statement()
           .sql(`UPDATE ${this.n().conversations} SET updated_at = `)
-          .value(Date.now())
+          .value(this.nowMs())
           .sql(" WHERE id = ")
           .value(binding.conversation)
           .sql(" AND turn = ")
@@ -348,7 +353,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
     request: RegisterAttachmentRequest,
     conversation: string | null,
   ): Promise<AttachmentRecord> {
-    const now = Date.now();
+    const now = this.nowMs();
     const s = this.statement()
       .sql(`INSERT INTO ${this.n().attachments} (id, conversation_id, name, created_at, bound_at, released_at) VALUES (`)
       .value(request.id)
@@ -392,7 +397,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
     // admission bound is skipped when this statement reaches it.
     const release = this.statement()
       .sql(`UPDATE ${a} SET released_at = `)
-      .value(Date.now())
+      .value(this.nowMs())
       .sql(" WHERE conversation_id IS NULL AND released_at IS NULL AND created_at < ")
       .value(cutoff)
       .sql(` AND id IN (SELECT id FROM ${a} WHERE conversation_id IS NULL AND released_at IS NULL AND created_at < `)
@@ -568,7 +573,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
     return this.transaction(async (query) => {
       const h = this.n().conversations;
       const e = this.n().entries;
-      const now = Date.now();
+      const now = this.nowMs();
       // Fence on the current turn, lock the header row and take the next sequence in one statement.
       const claimed = await query(
         this.statement()
@@ -691,7 +696,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
   async recordApproval(request: RecordApprovalRequest): Promise<ApprovalRecord> {
     return this.transaction(async (query) => {
       const a = this.n().approvals;
-      const now = Date.now();
+      const now = this.nowMs();
       const fenced = await query(
         this.statement()
           .sql(`UPDATE ${this.n().conversations} SET updated_at = `)

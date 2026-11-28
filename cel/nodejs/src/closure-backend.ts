@@ -353,18 +353,18 @@ class Compiler {
     const [first, second, third, fourth] = args;
     switch (args.length) {
       case 0:
-        return () => site.call0();
+        return (frame) => site.call0(frame.now);
       case 1:
         return (frame) => {
           const a = first!(frame);
-          return isCelError(a) ? a : site.call1(a);
+          return isCelError(a) ? a : site.call1(frame.now, a);
         };
       case 2:
         return (frame) => {
           const a = first!(frame);
           if (isCelError(a)) return a;
           const b = second!(frame);
-          return isCelError(b) ? b : site.call2(a, b);
+          return isCelError(b) ? b : site.call2(frame.now, a, b);
         };
       case 3:
         return (frame) => {
@@ -373,7 +373,7 @@ class Compiler {
           const b = second!(frame);
           if (isCelError(b)) return b;
           const c = third!(frame);
-          return isCelError(c) ? c : site.call3(a, b, c);
+          return isCelError(c) ? c : site.call3(frame.now, a, b, c);
         };
       case 4:
         return (frame) => {
@@ -384,7 +384,7 @@ class Compiler {
           const c = third!(frame);
           if (isCelError(c)) return c;
           const d = fourth!(frame);
-          return isCelError(d) ? d : site.call4(a, b, c, d);
+          return isCelError(d) ? d : site.call4(frame.now, a, b, c, d);
         };
       default: {
         // A call written wider than any signature may be. Its arguments are still evaluated
@@ -397,7 +397,7 @@ class Compiler {
             if (isCelError(held)) return held;
             values[at] = held;
           }
-          return site.call(values);
+          return site.call(values, frame.now);
         };
       }
     }
@@ -424,7 +424,7 @@ class Compiler {
         if (isCelError(value)) return value;
         values.push(value);
       }
-      return readHostValue(implementation(values, { range }), range);
+      return readHostValue(implementation(values, { range, now: frame.now }), range);
     };
   }
 

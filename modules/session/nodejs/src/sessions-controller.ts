@@ -3,6 +3,7 @@ import {
   InvokeError,
   isCelTimestamp,
   RuntimeError,
+  timestampMillis,
   type ResourceContext,
   type ResourceInstance,
 } from "@telorun/sdk";
@@ -98,7 +99,7 @@ export class Sessions implements ResourceInstance {
     private readonly backing: KvStore,
     private readonly config: SessionsSettings,
     private readonly describe: string,
-    private readonly clock: () => number = Date.now,
+    private readonly clock: () => number,
   ) {
     this.store = new GuardedStore(backing, describe);
   }
@@ -380,7 +381,7 @@ export async function create(resource: SessionsResource, ctx: ResourceContext): 
   const describe = `Session.Sessions "${resource.metadata.name}"`;
   const settings = settingsOf(resource, describe);
   const store = ctx.resolveRef(resource.store, isKvStore, () => `${describe}: 'store'`, "KvStore.Store");
-  return new Sessions(store, settings, describe);
+  return new Sessions(store, settings, describe, () => timestampMillis(ctx.now()));
 }
 
 export function register(): void {}

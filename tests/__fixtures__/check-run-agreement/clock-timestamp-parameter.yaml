@@ -1,0 +1,22 @@
+# A function handed the instant as a `Telo.Timestamp` parameter stays a function
+# of its arguments, and a per-call site hands it `clock.now`.
+kind: Telo.Application
+metadata: { name: ClockTimestampParameter }
+targets:
+  - name: due
+    invoke: !ref due
+---
+kind: Telo.Function
+metadata: { name: dueFrom }
+params:
+  - { name: issuedAt, schema: { x-telo-type: Telo.Timestamp } }
+returns: { schema: { x-telo-type: Telo.Timestamp } }
+body: !cel "issuedAt + duration('72h')"
+---
+kind: Telo.Sequence
+metadata: { name: due }
+steps:
+  - name: computed
+    value: !cel "Self.dueFrom(clock.now) - clock.now == duration('72h')"
+outputs:
+  holds: !cel "steps.computed.result"

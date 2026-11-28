@@ -136,7 +136,7 @@ targets:
   - !ref resumer
 steps:
   - name: ticket
-    value: !cel "'t' + string(nowMillis())"
+    value: !cel "'t' + uuidv4()"
 
   - name: start
     invoke: !ref onboard

@@ -299,6 +299,9 @@ export class KernelRuntimeSeam implements RuntimeSeam {
       stdin: stdin.readable,
       // A port number the host holds a socket for reaches the child's server.
       ...(this.kernel.hostListeners ? { listeners: this.kernel.hostListeners } : {}),
+      // One application tree reads one clock: the child reads the parent's, unless the
+      // environment handed to it names a clock start of its own.
+      clockOffsetMs: this.kernel.clock.offsetMs,
     });
 
     // Subscribed BEFORE the child is started, or a child that starts within the

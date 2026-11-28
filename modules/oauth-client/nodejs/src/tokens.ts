@@ -54,7 +54,7 @@ export class TokenExchangeResource extends SourceOperation {
       redirect_uri: inputs.redirectUri,
     };
     if (inputs.codeVerifier) params.code_verifier = inputs.codeVerifier;
-    return requestTokens(this.source.client, params, invokeCtx?.cancellation.signal);
+    return requestTokens(this.source.client, params, this.source.now, invokeCtx?.cancellation.signal);
   }
 }
 
@@ -82,10 +82,14 @@ export async function refreshGrant(
         return { tokens: null, reason: "no_refresh_token" };
       }
 
-      const refreshed = await requestTokens(source.client, {
-        grant_type: "refresh_token",
-        refresh_token: existing.tokens.refreshToken,
-      });
+      const refreshed = await requestTokens(
+        source.client,
+        {
+          grant_type: "refresh_token",
+          refresh_token: existing.tokens.refreshToken,
+        },
+        source.now,
+      );
       // A server that rotates refresh tokens returns a new one; one that does not
       // returns none, and the stored token stays valid — dropping it there would
       // end the grant at the next refresh.
@@ -143,7 +147,7 @@ export class ClientCredentialsResource extends SourceOperation {
     const scope = scopeParam(inputs?.scopes ?? this.source.client.scopes);
     if (scope) params.scope = scope;
 
-    const tokens = await requestTokens(this.source.client, params);
+    const tokens = await requestTokens(this.source.client, params, this.source.now);
     await this.source.writeGrant(key, tokens);
     return {
       accessToken: tokens.accessToken,
@@ -170,7 +174,7 @@ export async function currentAccessToken(
     );
   }
 
-  const stale = forceRefresh || isExpired(existing.tokens, Date.now(), source.refreshSkewMs);
+  const stale = forceRefresh || isExpired(existing.tokens, source.now(), source.refreshSkewMs);
   if (!stale) return existing.tokens;
 
   // Which of the two triggers fired matters: `forceRefresh` means the server

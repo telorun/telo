@@ -87,6 +87,7 @@ fn hole_verdict(
                     "'{chain}' may be null, and a null has no text \u{2014} guard it in the hole (e.g. '${{{{ {chain} != null ? {chain} : \"\" }}}}')."
                 ),
                 fix: None,
+                warning: false,
             }];
         }
     }
@@ -99,6 +100,7 @@ fn hole_verdict(
                 hole.expr
             ),
             fix: None,
+            warning: false,
         }],
         _ => Vec::new(),
     }

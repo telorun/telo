@@ -76,7 +76,7 @@ kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: token
-    value: !cel "string(nowMillis())"
+    value: !cel "uuidv4()"
   - name: go
     invoke: !ref run
     inputs:

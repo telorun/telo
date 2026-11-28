@@ -846,6 +846,24 @@ targets:
   - !ref needTypeFieldDangling
   - !ref inputDanglingReference
   - !ref inputDanglingReferenceAtImport
+  - !ref clockInCompileField
+  - !ref clockInCompileFieldAtRuntime
+  - !ref clockUnknownMember
+  - !ref clockUnknownMemberAtRuntime
+  - !ref clockInFunctionBody
+  - !ref clockInFunctionBodyAtRuntime
+  - !ref clockAsTimestampParameter
+  - !ref clockAsTimestampParameterRuns
+  - !ref clockInBranchCondition
+  - !ref clockInBranchConditionAtRuntime
+  - !ref clockInResourceRule
+  - !ref clockInResourceRuleAtRuntime
+  - !ref clockInReferrerRule
+  - !ref clockInReferrerRuleAtRuntime
+  - !ref clockInBootTarget
+  - !ref clockInBootTargetRuns
+  - !ref clockInScopeMember
+  - !ref clockInScopeMemberRuns
 ---
 # The two legacy spellings a published artifact may carry. DEPRECATIONS, not
 # errors: the kernel still reads them, so refusing them statically would be the
@@ -9071,3 +9089,146 @@ expect:
   errors:
     - { code: SCHEMA_COMPILE_ERROR, message: "Telo.Library 'InputDanglingReferenceLib': the schema at 'variables.b' does not compile: its $ref '#/$defs/Nope' names no node of it." }
   runFails: "[SCHEMA_COMPILE_ERROR] Imported library 'InputDanglingReferenceLib', reached through import 'Lib': Telo.Library 'InputDanglingReferenceLib': the schema at 'variables.b' does not compile: its $ref '#/$defs/Nope' names no node of it."
+---
+# The clock exists only where the kernel evaluates per call. An Application's
+# `timeZone:` is resolved once, at load — `telo check` refuses the read…
+kind: Assert.Manifest
+metadata: { name: clockInCompileField }
+source: ./__fixtures__/check-run-agreement/clock-compile-field.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "unknown identifier 'clock'" }
+---
+# …and so does the load, through the analysis it runs.
+kind: Assert.Manifest
+metadata: { name: clockInCompileFieldAtRuntime }
+source: ./__fixtures__/check-run-agreement/clock-compile-field.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "unknown identifier 'clock'" }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Telo.Application/ClockCompileField: !cel: unknown identifier 'clock'"
+---
+# The clock is `{ now }` and nothing else, so a route reading a day off it is
+# refused where it is written…
+kind: Assert.Manifest
+metadata: { name: clockUnknownMember }
+source: ./__fixtures__/check-run-agreement/clock-route/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'clock.today' is not defined (available: now)" }
+---
+# …and at load.
+kind: Assert.Manifest
+metadata: { name: clockUnknownMemberAtRuntime }
+source: ./__fixtures__/check-run-agreement/clock-route/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'clock.today' is not defined (available: now)" }
+  runFails: "[CEL_UNKNOWN_FIELD] Http.Api/api: !cel: 'clock.today' is not defined (available: now)"
+---
+# A function body reads its parameters alone, so the clock is not in its scope…
+kind: Assert.Manifest
+metadata: { name: clockInFunctionBody }
+source: ./__fixtures__/check-run-agreement/clock-function-body.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "unknown identifier 'clock'" }
+---
+# …at check and at load.
+kind: Assert.Manifest
+metadata: { name: clockInFunctionBodyAtRuntime }
+source: ./__fixtures__/check-run-agreement/clock-function-body.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "unknown identifier 'clock'" }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Telo.Function/stamped: !cel: unknown identifier 'clock'"
+---
+# A function handed the instant as a `Telo.Timestamp` parameter stays a function
+# of its arguments: clean where it is written…
+kind: Assert.Manifest
+metadata: { name: clockAsTimestampParameter }
+source: ./__fixtures__/check-run-agreement/clock-timestamp-parameter.yaml
+expect: { errors: [] }
+---
+# …and called per call with `clock.now`.
+kind: Assert.Manifest
+metadata: { name: clockAsTimestampParameterRuns }
+source: ./__fixtures__/check-run-agreement/clock-timestamp-parameter.yaml
+expect: { runs: true }
+---
+# A choice is decided once, at load, so its condition cannot read the clock…
+kind: Assert.Manifest
+metadata: { name: clockInBranchCondition }
+source: ./__fixtures__/check-run-agreement/clock-branch-condition.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "The condition of '!if': unknown identifier 'clock'" }
+---
+# …at check and at load.
+kind: Assert.Manifest
+metadata: { name: clockInBranchConditionAtRuntime }
+source: ./__fixtures__/check-run-agreement/clock-branch-condition.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "The condition of '!if': unknown identifier 'clock'" }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Telo.Sequence/greet: The condition of '!if': unknown identifier 'clock'"
+---
+# A resource rule is judged at load, against the resource as written…
+kind: Assert.Manifest
+metadata: { name: clockInResourceRule }
+source: ./__fixtures__/check-run-agreement/clock-resource-rule.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Rule condition: unknown identifier 'clock'" }
+---
+# …so the load refuses it too.
+kind: Assert.Manifest
+metadata: { name: clockInResourceRuleAtRuntime }
+source: ./__fixtures__/check-run-agreement/clock-resource-rule.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Rule condition: unknown identifier 'clock'" }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Rule condition: unknown identifier 'clock'"
+---
+# A referrer rule is judged at load too, against the referrer as written…
+kind: Assert.Manifest
+metadata: { name: clockInReferrerRule }
+source: ./__fixtures__/check-run-agreement/clock-referrer-rule.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Rule condition: unknown identifier 'clock'" }
+---
+# …so the load refuses it too.
+kind: Assert.Manifest
+metadata: { name: clockInReferrerRuleAtRuntime }
+source: ./__fixtures__/check-run-agreement/clock-referrer-rule.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Rule condition: unknown identifier 'clock'" }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Rule condition: unknown identifier 'clock'"
+---
+# An Application's inline boot target is a step run once per boot, so its
+# `inputs:` and `when:` read the clock: clean where it is written…
+kind: Assert.Manifest
+metadata: { name: clockInBootTarget }
+source: ./__fixtures__/check-run-agreement/clock-boot-target.yaml
+expect: { errors: [] }
+---
+# …and bound when the boot runs it.
+kind: Assert.Manifest
+metadata: { name: clockInBootTargetRuns }
+source: ./__fixtures__/check-run-agreement/clock-boot-target.yaml
+expect: { runs: true }
+---
+# A `with:` member is created per run of its scope, so a creation-time field of
+# it reads the clock: clean where it is written…
+kind: Assert.Manifest
+metadata: { name: clockInScopeMember }
+source: ./__fixtures__/check-run-agreement/clock-scope-member.yaml
+expect: { errors: [] }
+---
+# …and bound when the scope runs.
+kind: Assert.Manifest
+metadata: { name: clockInScopeMemberRuns }
+source: ./__fixtures__/check-run-agreement/clock-scope-member.yaml
+expect: { runs: true }

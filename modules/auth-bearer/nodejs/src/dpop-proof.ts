@@ -58,6 +58,7 @@ export async function checkDpopProof(
     const { payload } = await jwtVerify(request.proof, key, {
       algorithms: [header.alg],
       typ: "dpop+jwt",
+      currentDate: new Date(nowMs),
     });
 
     if (typeof payload.jti !== "string" || payload.jti === "") return invalid;

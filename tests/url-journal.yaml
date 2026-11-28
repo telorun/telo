@@ -76,7 +76,7 @@ steps:
   # One ticket per process, so a journal directory left behind by an earlier run
   # holds nothing this run could replay from.
   - name: ticket
-    value: !cel "'u' + string(nowMillis())"
+    value: !cel "'u' + uuidv4()"
   - name: start
     invoke: !ref record
     inputs:

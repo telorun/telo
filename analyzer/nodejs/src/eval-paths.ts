@@ -501,6 +501,8 @@ export interface WalkedUnion {
 interface Collected {
   eval: EvalSite[];
   regions: string[];
+  /** The regions that are step bodies. */
+  steps: string[];
   contexts: Array<{ path: string; schema: Record<string, any> }>;
   matchFor: Array<{ path: string; pointer: string }>;
   conflicts: EvalModeBranchConflict[];
@@ -512,6 +514,7 @@ interface Collected {
 const emptyCollected = (): Collected => ({
   eval: [],
   regions: [],
+  steps: [],
   contexts: [],
   matchFor: [],
   conflicts: [],
@@ -637,6 +640,7 @@ function walk(
   const deferred = deferredShapeOf(schema, state);
   if (state.defers && !underEval && deferred === undefined) out.nodes.push({ path, node: schema, document });
   if (declaresCelRegion(schema)) out.regions.push(path);
+  if (isStepSlot(schema)) out.steps.push(path);
   if (isContextNode(schema)) out.contexts.push({ path, schema: contextOf(schema, document, state) });
   if (typeof schema[MATCH_FOR_ANNOTATION] === "string") {
     out.matchFor.push({ path, pointer: schema[MATCH_FOR_ANNOTATION] });
@@ -717,6 +721,7 @@ function descendBeyondProperties(
     for (const found of branches) {
       out.eval.push(...found.eval);
       out.regions.push(...found.regions);
+      out.steps.push(...found.steps);
       out.contexts.push(...found.contexts);
       out.matchFor.push(...found.matchFor);
       out.conflicts.push(...found.conflicts);
@@ -958,6 +963,7 @@ function enter(
     inside = {
       eval: absolute.eval.map((site) => ({ ...site, path: relative(site.path) })),
       regions: absolute.regions.map(relative),
+      steps: absolute.steps.map(relative),
       contexts: absolute.contexts.map((context) => ({ ...context, path: relative(context.path) })),
       matchFor: absolute.matchFor.map((site) => ({ ...site, path: relative(site.path) })),
       conflicts: absolute.conflicts.map((found) => ({
@@ -982,6 +988,7 @@ function enter(
     out.eval.push({ ...site, path: at(site.path) });
   }
   for (const region of inside.regions) out.regions.push(at(region));
+  for (const region of inside.steps) out.steps.push(at(region));
   for (const context of inside.contexts) out.contexts.push({ ...context, path: at(context.path) });
   for (const site of inside.matchFor) out.matchFor.push({ ...site, path: at(site.path) });
   for (const found of inside.conflicts) out.conflicts.push({ ...found, path: at(found.path) });
@@ -1043,6 +1050,9 @@ export interface CelEvalSites {
   compile: readonly string[];
   runtime: readonly string[];
   regions: readonly string[];
+  /** The regions that are step bodies, which the kernel evaluates per call whatever the
+   *  kind's capability. */
+  steps?: readonly string[];
   /** The fields whose value is an accessor: named, never evaluated. */
   accessor?: readonly AccessorSite[];
   /** Every `x-telo-context` region, which says what an accessor chain at a
@@ -1068,7 +1078,14 @@ export function celEvalSites(
     else accessor.push(accessorSiteOf(site)!);
   }
   const contexts = found.contexts.map((context) => ({ scope: `$${context.path}`, schema: context.schema }));
-  return { compile, runtime, regions: found.regions.map((path) => `$${path}`), accessor, contexts };
+  return {
+    compile,
+    runtime,
+    regions: found.regions.map((path) => `$${path}`),
+    steps: found.steps.map((path) => `$${path}`),
+    accessor,
+    contexts,
+  };
 }
 
 /**
@@ -1109,6 +1126,7 @@ export function mergeCelEvalSites(...sites: CelEvalSites[]): CelEvalSites {
     compile: sites.flatMap((s) => s.compile),
     runtime: sites.flatMap((s) => s.runtime),
     regions: sites.flatMap((s) => s.regions),
+    steps: sites.flatMap((s) => s.steps ?? []),
     accessor: sites.flatMap((s) => s.accessor ?? []),
     contexts: sites.flatMap((s) => s.contexts ?? []),
   };

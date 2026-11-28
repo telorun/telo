@@ -44,7 +44,8 @@ import { readingsOf } from "./cycle-findings.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { shownDeclaration } from "./generated-name.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
-import { TRUE, type Condition } from "./presence-condition.js";
+import type { ConditionedDeclaration } from "./conditioned-expansion.js";
+import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import { samePattern, patternText } from "./reference-reach.js";
 import { escapingUses, extendsZone, providingSlots } from "./resolve-zone-containment.js";
 import { definitionResolver } from "./resolve-zone-requirements.js";
@@ -90,6 +91,14 @@ export interface ZoneRegionInputs {
   readonly flagsAt: (witness: World) => ModuleCallFlags;
   /** The branches no configuration takes, each walked once. */
   readonly deadBranches: readonly DeadBranchRun[];
+  /** Whether the expressions written at `keys` of `declaration` read a value whose type
+   *  varies with time, as the CEL site judgement typed them at `witness`, and the
+   *  class of configurations that answer holds over. */
+  readonly timeVaryingAt?: (
+    declaration: ConditionedDeclaration,
+    keys: readonly (string | number)[],
+    witness: World,
+  ) => { readonly timeVarying: boolean; readonly condition: Condition } | undefined;
 }
 
 /** One hop of the route to a contained node. */
@@ -122,6 +131,8 @@ interface RegionWorld<T> extends GraphWorld<T> {
   option(option: AlternativeOption): T;
   /** The module-call flags, each reading of the varying functions with where it holds. */
   flags(): readonly { readonly flags: ModuleCallFlags; readonly held: T }[];
+  /** Where, within `held`, the expressions at `keys` of `declaration` read a time-varying value. */
+  timeVarying(declaration: ConditionedDeclaration, keys: readonly (string | number)[], held: T): T;
 }
 
 interface Found<T> {
@@ -574,10 +585,13 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
           for (const reading of world.flags()) {
             const at = L.and(leaf.held, reading.held);
             if (L.isFalse(at)) continue;
-            const fn = impureCalls(leaf.source, names, (qualified) => reading.flags(manifest, qualified))[0];
-            if (fn === undefined) continue;
+            const impure = impureCalls(leaf.source, names, (qualified) => reading.flags(manifest, qualified))[0];
+            // A clock read holds only where the leaf reads a time-varying value.
+            const held = impure !== undefined ? at : L.and(at, world.timeVarying(node.declaration, leaf.keys, at));
+            if (L.isFalse(held)) continue;
+            const fn = impure ?? leaf.source;
             found.push({
-              held: at,
+              held,
               render: (read) =>
                 aboutDeclaration(
                   nondeterminismDiagnostic({
@@ -608,6 +622,26 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
         flags: inputs.flagsAt(World.key(space.firstAssignment(reading.held)!)),
         held: reading.held,
       }))),
+    // Each class of configurations the site judgement types the expressions in, read
+    // at one witness of it, until `held` is covered.
+    timeVarying: (declaration, keys, held) => {
+      let varying: Condition = FALSE;
+      let remaining = held;
+      while (inputs.timeVaryingAt && remaining !== FALSE) {
+        const assignment = space.firstAssignment(remaining);
+        if (!assignment) break;
+        const answer = inputs.timeVaryingAt(declaration, keys, World.key(assignment));
+        if (!answer) break;
+        if (space.and(remaining, answer.condition) === FALSE) {
+          throw new Error(
+            `The CEL site judgement answered whether the expressions at '${keys.join(".")}' read a time-varying value under a condition that does not hold at the configuration it was asked at.`,
+          );
+        }
+        if (answer.timeVarying) varying = space.or(varying, space.and(remaining, answer.condition));
+        remaining = space.and(remaining, space.not(answer.condition));
+      }
+      return varying;
+    },
   };
   const regions = regionsIn(conditionWorld);
   const violations = violationsIn(conditionWorld, regions);
@@ -621,6 +655,7 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
       ...graph.witnessWorld(witness),
       option: (option) => takenAt(space, option.condition, option.path, witness.assignment, witness.forcing),
       flags: () => [{ flags: (flags ??= inputs.flagsAt(witness)), held: true }],
+      timeVarying: (declaration, keys, held) => held && inputs.timeVaryingAt?.(declaration, keys, witness)?.timeVarying === true,
     };
     return [branch, { world, regions: regionsIn(world) }] as const;
   }));

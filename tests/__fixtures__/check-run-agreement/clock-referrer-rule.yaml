@@ -1,0 +1,30 @@
+# A referrer rule is judged at load, against the referrer as written, so it
+# cannot read the clock.
+kind: Telo.Application
+metadata: { name: ClockReferrerRule }
+---
+kind: Telo.Definition
+metadata: { name: Deadline }
+capability: Telo.Type
+schema:
+  type: object
+  properties: { until: { x-telo-type: Telo.Timestamp } }
+  x-telo-referrer-rules:
+    - condition: !cel "clock.now < timestamp('2100-01-01T00:00:00Z')"
+      code: DEADLINE_REFERRED_LATE
+      message: The deadline is referred to after it has passed.
+---
+kind: Telo.Definition
+metadata: { name: Milestone }
+capability: Telo.Type
+schema:
+  type: object
+  properties: { deadline: { x-telo-ref: { kind: Self.Deadline, use: schema } } }
+---
+kind: Self.Deadline
+metadata: { name: Launch }
+until: "2030-01-01T00:00:00Z"
+---
+kind: Self.Milestone
+metadata: { name: Beta }
+deadline: !ref Launch

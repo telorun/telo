@@ -1,0 +1,19 @@
+# A resource rule is judged at load, against the resource as written, so it
+# cannot read the clock.
+kind: Telo.Application
+metadata: { name: ClockResourceRule }
+---
+kind: Telo.Definition
+metadata: { name: Deadline }
+capability: Telo.Type
+schema:
+  type: object
+  properties: { until: { x-telo-type: Telo.Timestamp } }
+  x-telo-resource-rules:
+    - condition: !cel "self.until > clock.now"
+      code: DEADLINE_PASSED
+      message: The deadline has already passed.
+---
+kind: Self.Deadline
+metadata: { name: Launch }
+until: "2030-01-01T00:00:00Z"

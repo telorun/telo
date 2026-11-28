@@ -20,7 +20,7 @@ use crate::{guard, ControllerError};
 use crate::function_controller::{wire as function_wire, Function, FunctionContext};
 use crate::logging::SeverityNumber;
 use crate::{CancellationToken, InvokeContext};
-use crate::{Controller, ControllerContext, DataValidator, ResourceContext, Result};
+use crate::{Controller, ControllerContext, DataValidator, ResourceContext, Result, Timestamp};
 
 pub use telorun_abi::TeloController as Vtable;
 
@@ -87,6 +87,12 @@ impl ResourceContext for NativeResourceContext {
     /// The ABI this backend speaks (`abi=telo-3`) carries no session.
     fn kernel_instance_id(&self) -> Result<Option<String>> {
         Ok(None)
+    }
+
+    /// The ABI this backend speaks carries no session, so no clock offset: the system
+    /// clock, which is the kernel's, since the Rust kernel refuses a shifted one.
+    fn now(&self) -> Result<Timestamp> {
+        system_now()
     }
 }
 
@@ -420,4 +426,13 @@ unsafe fn write_error(out: *mut TeloBuf, err: &ControllerError) {
     let payload = err.payload();
     let bytes = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
     *out = TeloBuf::from_vec(bytes);
+}
+
+/// The system clock, as the SDK's instant.
+fn system_now() -> Result<Timestamp> {
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|err| ControllerError::new("ERR_CLOCK_UNREADABLE", format!("the system clock is before the Unix epoch: {err}")))?;
+    Timestamp::from_unix_nanos(since.as_nanos() as i128)
+        .ok_or_else(|| ControllerError::new("ERR_CLOCK_UNREADABLE", "the system clock is outside the range of a timestamp"))
 }

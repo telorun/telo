@@ -71,7 +71,7 @@ with:
     source: ../example/telo.yaml
     ports: { http: 8851 }
     variables:
-      journal: !cel "variables.scratchDir.joinPath('approval-app-test-' + string(nowMillis()))"
+      journal: !cel "variables.scratchDir.joinPath('approval-app-test-' + uuidv4())"
       # Short enough to watch one lapse, long enough for the reviewed paths.
       reviewDeadline: 3s
 targets:

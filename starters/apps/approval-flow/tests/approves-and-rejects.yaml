@@ -95,7 +95,7 @@ with:
     source: ../telo.yaml
     ports: { http: 8112 }
     variables:
-      journal: !cel "variables.scratchDir.joinPath('approval-flow-test-' + string(nowMillis()))"
+      journal: !cel "variables.scratchDir.joinPath('approval-flow-test-' + uuidv4())"
       # The ledger file outlives the test; its rows are picked out by request id.
       ledgerFile: !cel "variables.scratchDir.joinPath('approval-flow-test.db')"
       # Short enough to watch one lapse, long enough for the reviewed paths.

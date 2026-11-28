@@ -3,7 +3,7 @@
 //!
 //! Each row's `expect` is the `cel` tag engine's whole answer. Of it this driver computes the
 //! part `telorun-cel` gives by itself, the **projection**: the check's diagnostics (`code`,
-//! `message`, `fix`, in order) and its type when clean, then the row's value or its error
+//! `message`, `fix`, `severity`, in order) and its type when no diagnostic is an error, then the row's value or its error
 //! (`code`, `celCode`, `message`), and deep-compares it with the same projection of the row.
 //! What the tag engine adds — calls, regions, refs, volatility — and every range is outside it.
 //!
@@ -39,7 +39,7 @@ use super::conformance_value::{
 use super::language_replay::type_declaration;
 
 pub const CATALOG_FILE: &str = "catalog.json";
-pub const CATALOG_ROWS: usize = 198;
+pub const CATALOG_ROWS: usize = 219;
 pub const TYPES_FILE: &str = "types.json";
 pub const TYPES_ROWS: usize = 75;
 
@@ -99,14 +99,14 @@ pub fn conformance_handlers() -> CelCatalogHandlers {
 /// The dialect environment: the language environment plus the function catalog, with the
 /// conformance handler set installed. The host types are not here: each half registers them
 /// on a clone of its own.
-pub fn dialect_environment() -> CelEnvironment {
+pub fn dialect_environment(placeholders: &[(String, String)]) -> CelEnvironment {
     let mut environment = CelEnvironment::new(CelEnvironmentOptions {
         unlisted_variables_are_dyn: true,
         enable_optional_types: true,
         homogeneous_aggregate_literals: false,
         ..CelEnvironmentOptions::default()
     });
-    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers: conformance_handlers() });
+    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers: conformance_handlers(), placeholders: placeholders.to_vec() });
     environment
 }
 
@@ -235,17 +235,26 @@ pub fn dialect_projection(
                 replacement.insert("replacement".into(), Value::String(fix.replacement.clone()));
                 out.insert("fix".into(), Value::Object(replacement));
             }
+            if diagnostic.warning {
+                out.insert("severity".into(), Value::String("warning".into()));
+            }
             Value::Object(out)
         })
         .collect();
     let mut check = Map::new();
     check.insert("diagnostics".into(), Value::Array(diagnostics));
-    if checked.diagnostics.is_empty() {
+    if checked.valid {
         check.insert("type".into(), Value::String(checked.type_name.clone()));
     }
     let mut answer = Map::new();
     answer.insert("check".into(), Value::Object(check));
-    match runtime.evaluate(source, &activation, &EvaluateOptions::default()) {
+    let now = match row.get("now").map(read_canonical_conformance_value) {
+        None => None,
+        Some(Ok(CelValue::Timestamp(at))) => Some(at),
+        Some(Ok(other)) => return Err(format!("the row's now is {other:?}, not a timestamp")),
+        Some(Err(refusal)) => return Err(format!("the row's now: {refusal}")),
+    };
+    match runtime.evaluate(source, &activation, &EvaluateOptions { now, ..EvaluateOptions::default() }) {
         Ok(value) => {
             let encoded = encode_conformance_value(&value).map_err(|refusal| format!("its value cannot be written: {refusal}"))?;
             answer.insert("value".into(), encoded);
@@ -370,9 +379,14 @@ pub struct DialectReplayReport {
     pub answers: Vec<DialectReplayFailure>,
 }
 
-pub fn replay_dialect_rows(file: &str, rows: &[Value], host_types: &[NominalTypeDefinition]) -> DialectReplayReport {
+pub fn replay_dialect_rows(
+    file: &str,
+    rows: &[Value],
+    host_types: &[NominalTypeDefinition],
+    placeholders: &[(String, String)],
+) -> DialectReplayReport {
     let mut report = DialectReplayReport { file: file.into(), rows: rows.len(), ..DialectReplayReport::default() };
-    let base = dialect_environment();
+    let base = dialect_environment(placeholders);
     let runtime = match runtime_environment(&base, host_types) {
         Ok(runtime) => runtime,
         Err(reason) => {

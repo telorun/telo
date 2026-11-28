@@ -117,6 +117,17 @@ fn host_types() -> Vec<NominalTypeDefinition> {
     derive_host_types(&root().join("sdk/value-types")).unwrap_or_else(|reason| panic!("{reason}"))
 }
 
+/// The host's expressions for the catalog's named placeholders, read from the data Telo's
+/// dialect builder holds — a parameter of the replay, as the host types are.
+fn placeholders() -> Vec<(String, String)> {
+    let held = read_json(&root().join("templating/nodejs/src/cel/catalog-placeholders.json"));
+    held.as_object()
+        .expect("the placeholders are an object")
+        .iter()
+        .map(|(name, source)| (name.clone(), source.as_str().expect("an expression is text").to_string()))
+        .collect()
+}
+
 fn rows_of(file: &str) -> Vec<Value> {
     let held = read_json(&root().join("templating/cel-conformance").join(file));
     let object = held.as_object().expect("the file is an object");
@@ -135,7 +146,7 @@ fn drives_every_row_of_each_file_through_the_projection() {
         if rows.len() != pinned {
             failures.push(format!("{file}: holds {} rows, not the {pinned} pinned", rows.len()));
         }
-        let report = replay_dialect_rows(file, &rows, &host);
+        let report = replay_dialect_rows(file, &rows, &host, &placeholders());
         failures.extend(report.malformed.iter().map(|item| format!("{file}: malformed: {item:?}")));
         failures.extend(report.inputs.iter().map(|item| format!("{file}: input: {item:?}")));
         failures.extend(report.answers.iter().map(|item| format!("{file}: answer: {item:?}")));
@@ -185,7 +196,7 @@ fn a_row_recording_a_wrong_value_fails_naming_the_row() {
         .find(|row| row["expect"].get("value") == Some(&Value::Bool(true)))
         .expect("some row evaluates to true");
     row["expect"]["value"] = Value::Bool(false);
-    let report = replay_dialect_rows(CATALOG_FILE, &[row.clone()], &host);
+    let report = replay_dialect_rows(CATALOG_FILE, &[row.clone()], &host, &placeholders());
     assert_eq!(report.answers.iter().map(|failure| failure.id.as_str()).collect::<Vec<_>>(), [row["id"].as_str().unwrap()]);
     assert_eq!(report.malformed, []);
 }
@@ -205,7 +216,7 @@ fn scratch(extra: Value, source: &str) -> Value {
 
 #[test]
 fn the_input_gate_refuses_a_row_naming_it() {
-    let base = dialect_environment();
+    let base = dialect_environment(&placeholders());
     assert_eq!(input_problems(&base, &scratch(json!({ "tag": "interpolate" }), "1")), ["names the tag \"interpolate\"; these files ask the cel engine alone"]);
     assert_eq!(input_problems(&base, &scratch(json!({ "context": {} }), "1")), ["carries `context`, an input only a tag site has"]);
     let unread = input_problems(&base, &scratch(json!({}), "1 +"));
@@ -214,7 +225,7 @@ fn the_input_gate_refuses_a_row_naming_it() {
     assert_eq!(input_problems(&base, &coded), ["records an error that is not the engine's own: {\"code\":\"ERR_X\",\"celCode\":null,\"message\":\"x\"}"]);
     assert_eq!(input_problems(&base, &scratch(json!({}), "1")), Vec::<String>::new());
 
-    let report = replay_dialect_rows(CATALOG_FILE, &[scratch(json!({ "functions": [] }), "1")], &host_types());
+    let report = replay_dialect_rows(CATALOG_FILE, &[scratch(json!({ "functions": [] }), "1")], &host_types(), &placeholders());
     assert_eq!(report.inputs.iter().map(|failure| failure.id.as_str()).collect::<Vec<_>>(), ["scratch/input"]);
     assert_eq!(report.driven, 0);
 }

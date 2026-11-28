@@ -11,8 +11,11 @@
  * agreement of the two artifacts, and the two seams the registration itself introduces.
  */
 import { describe, expect, it } from "vitest";
+import { replacementProblemsOf } from "../src/function-catalog.js";
 import {
   catalogGuardedNames,
+  catalogPlaceholders,
+  catalogReplacementProblems,
   catalogImplementation,
   catalogImplementedKeys,
   catalogSignatures,
@@ -69,5 +72,41 @@ describe("the function catalog", () => {
     // A computed argument is not judged: the guard is handed `undefined` for it, and the
     // same refusal is the evaluation's where the value turns out to be the same one.
     expect(environment.check("fixed(1.0, digits)").diagnostics).toEqual([]);
+  });
+
+  it("registers no deprecation where the host supplies no expression for a named placeholder", () => {
+    const deprecations = (placeholders?: Record<string, string>) => {
+      const environment = new CelEnvironment();
+      registerFunctionCatalog(environment, placeholders ? { placeholders } : {});
+      return environment.check("now()").diagnostics.map((diagnostic) => diagnostic.message);
+    };
+    expect(deprecations()).toEqual([]);
+    expect(deprecations({ _now: "host.instant" })).toEqual([
+      "`now()` is deprecated: the current instant is a value rather than a call; its replacement `host.instant` reads `host`, which is not declared here",
+    ]);
+  });
+
+  it("names no replacement for a deprecated call in a source that did not read", () => {
+    const environment = new CelEnvironment({ unlistedVariablesAreDyn: true });
+    registerFunctionCatalog(environment, { placeholders: { _now: "clock.now" } });
+    expect(environment.check("nowIso(").diagnostics.map((held) => [held.code, held.message, held.fix])).toEqual([
+      ["CEL_SYNTAX_ERROR", "the expression ends before it is complete", undefined],
+      [
+        "DEPRECATED_FUNCTION",
+        "`nowIso(` is deprecated: the current instant is a value rather than a call, and without a zone it renders the instant in UTC",
+        undefined,
+      ],
+    ]);
+  });
+
+  it("refuses a replacement that does not check against its signature", () => {
+    const entry = functionCatalog().find((fn) => fn.name === "today")!;
+    expect(
+      replacementProblemsOf(
+        [{ ...entry, deprecated: { reason: "it is old", replacedBy: { "today(): string": "dateIn(_now, 'UTC')", "today(string): string": "_now" } } }],
+        catalogPlaceholders(),
+      ),
+    ).toEqual(["the catalog's today(string): string: its replacement is google.protobuf.Timestamp, and the call answers string"]);
+    expect(catalogReplacementProblems()).toEqual([]);
   });
 });

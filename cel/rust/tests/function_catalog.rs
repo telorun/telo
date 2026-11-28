@@ -64,7 +64,7 @@ fn answers_a_host_backed_call_with_no_handler_by_naming_the_function() {
     }
     let mut supplied = CelEnvironment::default();
     let handlers = CelCatalogHandlers { sha256: Some(Arc::new(|text| Ok(format!("hashed:{text}")))), ..Default::default() };
-    register_function_catalog(&mut supplied, RegisterCatalogOptions { handlers });
+    register_function_catalog(&mut supplied, RegisterCatalogOptions { handlers, ..RegisterCatalogOptions::default() });
     assert_eq!(
         supplied.evaluate("sha256('abc')", &(), &EvaluateOptions::default()).unwrap(),
         CelValue::String("hashed:abc".into())
@@ -192,4 +192,59 @@ fn lists_the_catalog_as_node_does() {
     assert_eq!(listed, expected);
     assert!(function_catalog().iter().all(|entry| !entry.summary.is_empty()));
     assert_eq!(catalog_signatures().len(), 86);
+}
+
+#[test]
+fn registers_no_deprecation_where_the_host_supplies_no_expression_for_a_named_placeholder() {
+    let deprecations = |placeholders: Vec<(String, String)>| {
+        let mut environment = CelEnvironment::default();
+        register_function_catalog(&mut environment, RegisterCatalogOptions { placeholders, ..RegisterCatalogOptions::default() });
+        environment.check("now()").diagnostics.into_iter().map(|diagnostic| diagnostic.message).collect::<Vec<_>>()
+    };
+    assert_eq!(deprecations(vec![]), Vec::<String>::new());
+    assert_eq!(
+        deprecations(vec![("_now".into(), "host.instant".into())]),
+        ["`now()` is deprecated: the current instant is a value rather than a call; its replacement `host.instant` reads `host`, which is not declared here"]
+    );
+}
+
+#[test]
+fn names_no_replacement_for_a_deprecated_call_in_a_source_that_did_not_read() {
+    let mut environment = CelEnvironment::default();
+    register_function_catalog(
+        &mut environment,
+        RegisterCatalogOptions { placeholders: vec![("_now".into(), "clock.now".into())], ..RegisterCatalogOptions::default() },
+    );
+    let found: Vec<_> = environment
+        .check("nowIso(")
+        .diagnostics
+        .into_iter()
+        .map(|diagnostic| (diagnostic.message, diagnostic.fix.is_none()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("the expression ends before it is complete".to_string(), true),
+            (
+                "`nowIso(` is deprecated: the current instant is a value rather than a call, and without a zone it renders the instant in UTC".to_string(),
+                true
+            ),
+        ]
+    );
+}
+
+#[test]
+fn refuses_a_replacement_that_does_not_check_against_its_signature() {
+    let deprecation = telorun_cel::CatalogDeprecation {
+        reason: "it is old".into(),
+        replaced_by: vec![
+            ("today(): string".into(), "dateIn(_now, 'UTC')".into()),
+            ("today(string): string".into(), "_now".into()),
+        ],
+    };
+    assert_eq!(
+        telorun_cel::replacement_problems_of(&[Some(deprecation)], telorun_cel::catalog_placeholders()),
+        ["the catalog's today(string): string: its replacement is google.protobuf.Timestamp, and the call answers string"]
+    );
+    assert!(telorun_cel::catalog_replacement_problems().is_empty());
 }

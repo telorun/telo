@@ -1,5 +1,5 @@
 import { randomValue } from "@telorun/crypto";
-import { celTimestampFromMillis, InvokeError, toPlainJson } from "@telorun/sdk";
+import { celTimestampFromMillis, InvokeError, timestampMillis, toPlainJson } from "@telorun/sdk";
 import { SignJWT, type JWTPayload } from "jose";
 import { durationSetting } from "./duration-setting.js";
 import { ERR_JOSE_KEYSET_UNAVAILABLE, isJoseKeySet, type JoseKeySet } from "./key-set-contract.js";
@@ -44,7 +44,7 @@ export const { register, create } = operationController<SignResource, SignInputs
     return async (inputs: SignInputs) => {
       const keys = ctx.resolveRef(config.keys, isJoseKeySet, () => `${describe}: 'keys'`, "Jose.KeySet");
       const signer = await keys.signingKey();
-      const nowMs = Date.now();
+      const nowMs = timestampMillis(ctx.now());
       const nowSeconds = Math.floor(nowMs / 1000);
       const expiresInMs = durationSetting(inputs.expiresIn, defaultExpiresInMs, () => `${describe}: input 'expiresIn'`);
       const expiresAt = nowSeconds + Math.ceil(expiresInMs / 1000);

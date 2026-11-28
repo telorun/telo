@@ -13,7 +13,7 @@ use check_support::{assert_rows, codes, environment, first_code, fixed, found, o
 use telorun_cel::CelCheckCode::*;
 use telorun_cel::{
     parse_expression, CallForm, CelCheckCode, CelEngineError, CelEngineErrorCode, CelEnvironment, CelEnvironmentOptions,
-    FunctionMetadata, NamespaceFunctionDeclaration, NamespaceOptions, NominalTypeDefinition, ParseExpressionOptions,
+    CelCheckDiagnostic, FunctionDeprecation, FunctionMetadata, NamespaceFunctionDeclaration, NamespaceOptions, NominalTypeDefinition, ParseExpressionOptions,
     ResolvedCall, SourceRange, CEL_CHECK_CODES, UNKNOWN_FUNCTION_CANDIDATES,
 };
 
@@ -46,6 +46,10 @@ fn strict() -> CelEnvironment {
     environment.register_function("firstText(Holder<string>): string", FunctionMetadata::default()).unwrap();
     environment.register_variable("request", schema(REQUEST), None).unwrap();
     environment.register_namespace("Billing", vec!["total(int, int): int".into()], NamespaceOptions::default()).unwrap();
+    let deprecated = FunctionDeprecation { reason: "it shouts".into(), replaced_by: "_0.upperAscii()".into() };
+    environment
+        .register_function("string.shout(): string", FunctionMetadata { deprecated: Some(deprecated), ..FunctionMetadata::default() })
+        .unwrap();
     environment
 }
 
@@ -67,6 +71,7 @@ fn causes() -> Vec<(CelCheckCode, check_support::Row)> {
         (FunctionUnresolved, ("Billing.missing(1)", "dyn", vec![found(FunctionUnresolved, "\"Billing\" declares no function named \"missing\"", 0, 18)])),
         (FunctionArityMismatch, ("Billing.total(1)", "int", vec![found(FunctionArityMismatch, "Billing.total takes 2 arguments, and 1 is written", 0, 16)])),
         (FunctionArgumentMismatch, ("Billing.total(1, 'two')", "int", vec![found(FunctionArgumentMismatch, "Billing.total takes int here, and this argument is string", 17, 22)])),
+        (DeprecatedFunction, ("'a'.shout()", "string", vec![CelCheckDiagnostic { warning: true, ..fixed(DeprecatedFunction, "`'a'.shout()` is deprecated: it shouts; write `\"a\".upperAscii()` instead", 0, 11, "\"a\".upperAscii()") }])),
     ]
 }
 
@@ -104,6 +109,7 @@ fn decides_every_code_of_its_declared_vocabulary() {
             "FUNCTION_UNRESOLVED",
             "FUNCTION_ARITY_MISMATCH",
             "FUNCTION_ARGUMENT_MISMATCH",
+            "DEPRECATED_FUNCTION",
         ]
     );
 }

@@ -249,7 +249,7 @@ steps:
 quotes it — an operator asking "why is this at-least-once?" reads your sentence.
 
 A collapsed region **re-runs with its earlier effects intact**, so an impure
-expression inside it — `uuidv4()`, `now()` — yields a different value the second
+expression inside it — `uuidv4()`, `clock.now` — yields a different value the second
 time and falsifies the claim you signed. `telo check` reports that as
 `DURABLE_NONDETERMINISM`; the fix is to pin the value once:
 

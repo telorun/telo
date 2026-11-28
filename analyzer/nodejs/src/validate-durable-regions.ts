@@ -535,5 +535,42 @@ export function validateDurableRegions(args: DurableRegionArgs): AnalysisDiagnos
   return diagnostics;
 }
 
+/**
+ * `DURABLE_NONDETERMINISM` for a READ: an expression inside an idempotent region
+ * reading a value whose type varies with time (the clock), judged where the CEL
+ * scope typed it (`timeVarying`) and named by the expression itself. An expression
+ * the call rule already refuses is left to it, so one expression is one finding.
+ */
+export function validateTimeVaryingReads(
+  args: DurableRegionArgs & { timeVarying: (manifest: ResourceManifest, path: string) => boolean },
+): AnalysisDiagnostic[] {
+  const diagnostics: AnalysisDiagnostic[] = [];
+  for (const region of findZoneRegions(args.graph, args.resolveDef, "idempotent", args.schemaOf)) {
+    for (const { node } of region.contents.values()) {
+      const [manifest, base, prefix] = celScopeOf(node, args.graph);
+      if (!manifest || !owned(manifest, args.reportModules)) continue;
+      const found: Array<[string, string]> = [];
+      celSources(base, prefix, found);
+      const reported = new Set<string>();
+      for (const [path, source] of found) {
+        if (reported.has(path) || !args.timeVarying(manifest, path)) continue;
+        const names = moduleCallNamesOf(args.moduleCallNames, manifest);
+        if (impureCalls(source, names, (qualified) => args.moduleCallFlags(manifest, qualified)).length > 0) continue;
+        reported.add(path);
+        diagnostics.push(
+          nondeterminismDiagnostic({
+            fn: source,
+            provider: region.provider,
+            reason: region.reason,
+            anchor: { kind: manifest.kind as string, name: manifest.metadata?.name as string, manifest },
+            path,
+          }),
+        );
+      }
+    }
+  }
+  return diagnostics;
+}
+
 /** Re-exported so a consumer can name a region without importing two files. */
 export type { ZoneRegion };

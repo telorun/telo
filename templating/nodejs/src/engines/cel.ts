@@ -89,6 +89,15 @@ export function analyzeCelWithTree(
       type = checked.typeName;
       checkedType = checked.type;
       origins = checked.resultOrigins;
+      // A valid check may still warn (a deprecated call), and says so.
+      for (const diagnostic of checked.diagnostics) {
+        out.push({
+          code: diagnostic.code,
+          message: diagnostic.message,
+          ...(diagnostic.fix ? { fix: diagnostic.fix } : {}),
+          severity: "warning",
+        });
+      }
     } else {
       // **Every verdict is the engine's, coded and ranged.** This used to be one opaque
       // sentence — `found no matching overload for 'f(...)'` for three unrelated mistakes —
@@ -102,9 +111,10 @@ export function analyzeCelWithTree(
           code: diagnostic.code,
           message: diagnostic.message,
           ...(diagnostic.fix ? { fix: diagnostic.fix } : {}),
+          ...(diagnostic.severity ? { severity: diagnostic.severity } : {}),
         });
       }
-      checkError = checked.diagnostics[0]?.message;
+      checkError = checked.diagnostics.find((diagnostic) => diagnostic.severity !== "warning")?.message;
     }
   } catch (e) {
     // The checker is now the ONLY type verdict for every CEL expression, so a

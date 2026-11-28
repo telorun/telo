@@ -16,6 +16,7 @@
 import {
   InvokeError,
   durationMs,
+  timestampMillis,
   parkRun,
   assertMaySuspend,
   stepPath,
@@ -51,7 +52,7 @@ class SleepController {
       this.wakeTime(cel),
     )) as number;
 
-    if (Date.now() >= wakeAt) return { wokeAt: wakeAt };
+    if (timestampMillis(this.ctx.now()) >= wakeAt) return { wokeAt: wakeAt };
 
     // Checked only on the path that actually parks. A sleep whose deadline has
     // already passed suspends nothing, so refusing it inside a `noSuspend` zone
@@ -84,7 +85,7 @@ class SleepController {
         { resource: name, value: raw },
       );
     }
-    return Date.now() + ms;
+    return timestampMillis(this.ctx.now()) + ms;
   }
 
   snapshot(): Record<string, unknown> {

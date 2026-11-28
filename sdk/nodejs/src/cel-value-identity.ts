@@ -51,6 +51,7 @@ export {
   isCelUint,
   parseDuration,
   parseTimestamp,
+  timestampMillis,
   timestampNanos,
 } from "@telorun/cel";
 export type {

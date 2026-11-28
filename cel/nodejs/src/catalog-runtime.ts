@@ -223,6 +223,29 @@ function instantOfMillis(what: string, millis: number): CelValue {
   throw new CatalogRefusal(`${what}: the result is outside the range of a timestamp`, "invalid_conversion");
 }
 
+/** The evaluation's instant rendered in a zone, the zone judged before the instant is read. */
+function zonedNow(
+  what: string,
+  ctx: CelCallContext,
+  zone: CelValue | undefined,
+  render: (millis: number, zone: string) => string,
+): string {
+  const named = zoneArg(what, zone);
+  return render(millisOf(evaluationNow(what, ctx)), named);
+}
+
+/**
+ * The evaluation's current instant (`CelCallContext.now`). An evaluation the host started
+ * with none answers `unbound_function` naming the function, as a missing host handler does.
+ */
+function evaluationNow(what: string, ctx: CelCallContext): CelTimestamp {
+  if (ctx.now !== undefined) return ctx.now;
+  throw new CatalogRefusal(
+    `${what}() reads the evaluation's current instant, and this evaluation was given none`,
+    "unbound_function",
+  );
+}
+
 /** A map's entries, whichever container holds them. A list is named rather than joined. */
 function mapEntries(what: string, value: CelValue | undefined): readonly (readonly [CelValue, CelValue])[] {
   if (isCelMap(value)) return [...value.entries.values()].map((entry) => [entry.key, entry.value] as const);
@@ -707,13 +730,15 @@ const IMPLEMENTATIONS = new Map<string, CatalogImplementation>([
   ],
 
   // time
-  ["now()", own(() => instantOfMillis("now", Date.now()))],
-  ["nowIso()", own(() => isoTextIn(Date.now(), "UTC"))],
-  ["nowIso(string)", own((ctx, a) => isoTextIn(Date.now(), zoneArg("nowIso", a)))],
-  ["today()", own(() => dateTextIn(Date.now(), "UTC"))],
-  ["today(string)", own((ctx, a) => dateTextIn(Date.now(), zoneArg("today", a)))],
-  ["nowMillis()", own(() => BigInt(Date.now()))],
-  ["nowSeconds()", own(() => BigInt(Math.floor(Date.now() / 1000)))],
+  // The clock family answers from the evaluation's instant and nothing else: the engine
+  // reads no clock, so one evaluation reads one instant whatever it calls.
+  ["now()", own((ctx) => evaluationNow("now", ctx))],
+  ["nowIso()", own((ctx) => isoTextIn(millisOf(evaluationNow("nowIso", ctx)), "UTC"))],
+  ["nowIso(string)", own((ctx, a) => zonedNow("nowIso", ctx, a, isoTextIn))],
+  ["today()", own((ctx) => dateTextIn(millisOf(evaluationNow("today", ctx)), "UTC"))],
+  ["today(string)", own((ctx, a) => zonedNow("today", ctx, a, dateTextIn))],
+  ["nowMillis()", own((ctx) => BigInt(millisOf(evaluationNow("nowMillis", ctx))))],
+  ["nowSeconds()", own((ctx) => evaluationNow("nowSeconds", ctx).seconds)],
   ["dateIn(google.protobuf.Timestamp)", own((ctx, a) => dateIn(a, undefined))],
   ["dateIn(google.protobuf.Timestamp, string)", own((ctx, a, b) => dateIn(a, b))],
   ["isoIn(google.protobuf.Timestamp)", own((ctx, a) => isoIn(a, undefined))],

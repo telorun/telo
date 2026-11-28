@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use telo_templating::{build_cel_environment, build_cel_language_environment, CelHandlers};
 use telorun_cel::{CelEnvironment, CelEvaluateError, CelHostValue, EvaluateOptions, PropertyMap};
-use telorun_cel_value::CelValue;
+use telorun_cel_value::{CelTimestamp, CelValue};
 
 fn s(text: &str) -> CelValue {
     CelValue::String(text.into())
@@ -111,18 +111,23 @@ fn difference_an_unsupplied_handler_answers_the_engines_unbound_function_error()
 }
 
 #[test]
-fn provides_current_time_functions_utc_by_default_and_zone_aware_on_demand() {
+fn answers_the_current_time_functions_from_the_evaluations_instant_utc_by_default() {
     let env = dialect();
-    assert!(matches!(eval(&env, "now()"), CelValue::Timestamp(_)));
-    let iso = text(eval(&env, "nowIso()"));
-    assert!(iso.ends_with('Z') && shaped(&iso[..19], "dddd-dd-ddTdd:dd:dd"), "{iso}");
-    assert!(shaped(&text(eval(&env, "today()")), "dddd-dd-dd"));
-    assert!(matches!(eval(&env, "nowMillis()"), CelValue::Int(_)));
-    assert!(matches!(eval(&env, "nowSeconds()"), CelValue::Int(_)));
-    let zoned = text(eval(&env, "nowIso('America/New_York')"));
-    assert!(shaped(&zoned[..23], "dddd-dd-ddTdd:dd:dd.ddd") && shaped(&zoned[24..], "dd:dd"), "{zoned}");
-    assert!(matches!(zoned.as_bytes()[23], b'+' | b'-'), "{zoned}");
-    assert!(shaped(&text(eval(&env, "today('Asia/Tokyo')")), "dddd-dd-dd"));
+    let now = CelTimestamp::new(1_772_409_599, 999_000_000).expect("the instant is in range");
+    let at = |source: &str| {
+        env.evaluate(source, &PropertyMap::<CelValue>::new(), &EvaluateOptions { now: Some(now), ..EvaluateOptions::default() })
+            .unwrap_or_else(|error| panic!("{source}: {error}"))
+    };
+    assert_eq!(at("now()"), CelValue::Timestamp(now));
+    assert_eq!(at("nowIso()"), s("2026-03-01T23:59:59.999Z"));
+    assert_eq!(at("today()"), s("2026-03-01"));
+    assert_eq!(at("nowMillis()"), CelValue::Int(1_772_409_599_999));
+    assert_eq!(at("nowSeconds()"), CelValue::Int(1_772_409_599));
+    assert_eq!(at("nowIso('America/New_York')"), s("2026-03-01T18:59:59.999-05:00"));
+    assert_eq!(at("today('Asia/Tokyo')"), s("2026-03-02"));
+    // With no instant, the clock family reads none rather than the host's.
+    let unbound = env.evaluate("now()", &PropertyMap::<CelValue>::new(), &EvaluateOptions::default()).unwrap_err();
+    assert!(unbound.to_string().contains("reads the evaluation's current instant"), "{unbound}");
 }
 
 #[test]

@@ -29,7 +29,7 @@ kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: ticket
-    value: !cel "'g' + string(nowMillis())"
+    value: !cel "'g' + uuidv4()"
   - name: start
     invoke:
       kind: Local.Workflow

@@ -120,7 +120,8 @@ import { isKindDocumentOrImport } from "./system-kinds.js";
 import { resolveRefSentinels } from "./resolve-ref-sentinels.js";
 import { refConstraintIssues as refConstraintIssuesOf, type RefConstraintIssue } from "./resolve-schema-ref-kinds.js";
 import { runZoneAnalysis, type ZoneExportCache } from "./resolve-zone-requirements.js";
-import { validateDurableRegions } from "./validate-durable-regions.js";
+import { validateDurableRegions, validateTimeVaryingReads } from "./validate-durable-regions.js";
+import { CLOCK_ROOT, clockInScope } from "./clock-root.js";
 import { validateZoneViolations } from "./validate-zone-violations.js";
 import { ManifestRootSchema, manifestFragmentRef } from "./manifest-schemas.js";
 import { gatherPropertySchemas, resolveLocalRef, walkStepArray } from "./schema-walk.js";
@@ -298,6 +299,8 @@ import {
   accessorFieldAt,
   accessorSiteAt,
   celEvalModeAt,
+  celEvalSites,
+  concreteEvalPaths,
   governedCelEvalSites,
   kindCelEvalSites,
   NO_CEL_EVAL_SITES,
@@ -4178,6 +4181,24 @@ function callInputFinding(m: ResourceManifest, issue: StepInputIssue): OwnFindin
   };
 }
 
+/** Whether some place of `m` an annotated context covers is one the clock is in scope at. */
+function bindingsReadPerCall(
+  m: ResourceManifest,
+  definition: ResourceDefinition | undefined,
+  effectiveSchema: Record<string, any> | undefined,
+  scopes: readonly string[],
+  defs: DefinitionRegistry,
+): boolean {
+  const governed = governedCelEvalSites(definition, defs, defs.shapeLookup);
+  const own = celEvalSites(effectiveSchema, defs.shapeLookup);
+  return scopes.some((scope) =>
+    concreteEvalPaths(m, scope.replace(/^\$\.?/, "")).some((segments) => {
+      const path = segments.map((segment, i) => (/^\d+$/.test(segment) ? `[${segment}]` : i === 0 ? segment : `.${segment}`)).join("");
+      return clockInScope(governed ? celEvalModeAt(governed, path) : undefined, own, path);
+    }),
+  );
+}
+
 /**
  * The names a declaration's bindings field declares — a cycle among them, a
  * name shadowing one in scope, naming a module or a CEL keyword, or breaking
@@ -4238,10 +4259,9 @@ function bindingChecks(instance: RelationInstance, { identity, value, door }: Re
       // declare, and the two the analyzer merges per site. Shadowing one
       // would leave the binding silently unreachable there — as would
       // naming it after a CEL keyword, which never lexes as a reference.
-      const inScope = new Set<string>([
-        ...KERNEL_GLOBAL_NAMES,
-        ...celBindingSites.scopeNames,
-      ]);
+      const inScope = new Set<string>([...KERNEL_GLOBAL_NAMES, ...celBindingSites.scopeNames]);
+      // The clock is in scope only where a place reading the bindings is evaluated per call.
+      if (bindingsReadPerCall(m, definition, effectiveSchema, celBindingSites.scopes, defs)) inScope.add(CLOCK_ROOT);
       if (stepContext) inScope.add("steps");
       if (collectErrorContextScopes(effectiveSchema).size > 0) inScope.add("error");
       const keywords = new Set<string>(CEL_RESERVED_WORDS);
@@ -6442,6 +6462,16 @@ export class StaticAnalyzer {
             const resolveMarkDef: DefResolver = (k) => defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k);
             const unionManifests = union!.declarations.map((d) => d.manifest);
             const regionTables = zoneRegionFindings({
+              // A read reaching a time-varying value, as the site judgement typed each
+              // expression, class by class of the configurations.
+              ...(solution
+                ? {
+                    timeVaryingAt: (declaration, keys, witness) => {
+                      const read = solution.factsAt({ declaration, unionKeys: keys }, witness);
+                      return read && { timeVarying: read.facts.some((facts) => facts.timeVarying === true), condition: read.condition };
+                    },
+                  }
+                : {}),
               graph: callGraph,
               union: union!,
               defs,
@@ -11130,6 +11160,23 @@ export class StaticAnalyzer {
       );
     };
     walk();
+
+    // A clock read inside a region that re-runs on a resume, judged by the type
+    // the walk above recorded for each expression's reads.
+    if (!configuration?.own) {
+      pushIn(
+        "durableRegions",
+        ...validateTimeVaryingReads({
+          graph: getCallGraph(),
+          resolveDef: regionDefResolver(defs, aliases, aliasesByModule),
+          schemaOf: (def) => defs.effectiveSchemaOf(def) as Record<string, any> | undefined,
+          reportModules: rootModules,
+          moduleCallNames,
+          moduleCallFlags: (caller, qualified) => callableFlags.ofCall(caller, qualified),
+          timeVarying: (manifest, path) => celJudge.timeVaryingByPath.get(manifest)?.get(path) === true,
+        }),
+      );
+    }
 
     // A schema matched against an accessor that it can never hold for — judged
     // against the type the walk above recorded for the accessor's chain, at

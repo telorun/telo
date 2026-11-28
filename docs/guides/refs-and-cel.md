@@ -117,6 +117,7 @@ the single most useful table on the page:
 | `resources.<n>.status.<field>` | only in fields that resolve *after* it has run | what it observed at runtime |
 | `inputs.<n>` | inside a callable's body | the values passed at the call site |
 | `steps.<n>.result` | inside a `Telo.Sequence` | an earlier step's result |
+| `clock.now` | wherever the kernel evaluates per call — a handler, a step, a guard, a worker — and in a `with:` member's creation-time fields, never at load | the current instant, one per expansion |
 | `request.*` | inside an HTTP handler's `inputs:` / `returns:` | query, body, params, headers, path, method |
 | `result.*` | inside a `returns:` block | what the handler returned |
 | `error.*` | inside `catch:` / `finally:` / `catches:` | the caught failure: `code`, `message`, `step`, `data` |
@@ -141,6 +142,32 @@ It is **closed** over the fields the module doc actually declares, so
 `module.verison` is an error rather than an empty string at runtime, and it is
 per **module**: a resource inside an imported library reads that library's
 metadata, not the application's, because a library's version is its own.
+
+### Time
+
+`clock.now` is the current instant, a timestamp. It exists wherever the kernel evaluates an expression per call — an Application's inline boot targets included — and in the fields a `with:` member is created with, which read the instant that member is created at, and nowhere a value is decided once at load (a compile-time field of a resource created at load, a choice, a rule, a `Telo.Function` body, where it is `CEL_UNKNOWN_IDENTIFIER`). Every expression and `!interpolate` hole evaluated in one pass over one value — a step's whole `inputs` map, a `when:`, a route's response — reads the same instant, so two fields written a moment apart are exactly the interval you wrote:
+
+```yaml
+inputs:
+  issuedAt: !cel "clock.now"
+  dueAt: !cel "clock.now + duration('72h')"                  # exactly 72 hours later
+  issuedOn: !cel "dateIn(clock.now, request.timeZone)"       # the viewer's calendar date
+```
+
+A sequence that waits reads fresh time after the wait; a retried step re-sends the inputs it already decided. To carry an instant between steps, read it from the result: `steps.create.result.issuedAt`. A function that needs the time takes a `Telo.Timestamp` parameter and the caller passes `clock.now`. `now()`, `today()`, `nowIso()`, `nowMillis()` and `nowSeconds()` are deprecated, and `telo check` names each replacement.
+
+#### Testing against a shifted clock
+
+Set `TELO_HOST_CLOCK_START` to an RFC 3339 instant and the kernel's clock reads that instant when the application loads, then advances at the real rate, so waits, timeouts and token lifetimes still behave. A suite sets it through `Test.Suite.env`:
+
+```yaml
+kind: Test.Suite
+metadata: { name: billingTests }
+include: ["tests/billing/*.yaml"]
+env: { TELO_HOST_CLOCK_START: "2026-03-01T09:00:00Z" }
+```
+
+Every kernel started beneath the root (an `App.Instance` child, a nested run) reads the root's clock, unless the environment it is handed names the variable, which it then reads as its own. Controllers read it through the same clock, so a signed token carries the shifted `iat`. Logs and traces keep real time. A malformed value is refused at load, and `telo run` with the variable set to a bad value names the variable.
 
 ### Naming an intermediate value
 

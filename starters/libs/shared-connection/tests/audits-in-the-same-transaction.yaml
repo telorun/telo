@@ -33,7 +33,7 @@ with:
     source: ./__fixtures__/orders-app.yaml
     ports: { http: 8205 }
     variables:
-      dbFile: !cel "variables.scratchDir.joinPath('shared-connection-library-test-' + string(nowMillis()) + '.db')"
+      dbFile: !cel "variables.scratchDir.joinPath('shared-connection-library-test-' + uuidv4() + '.db')"
 targets:
   - !ref app
 steps:

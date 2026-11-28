@@ -101,7 +101,7 @@ steps:
   # A fresh run id per process, so a previous run of this test leaves nothing
   # this one could attach to.
   - name: ticket
-    value: !cel "'l' + string(nowMillis())"
+    value: !cel "'l' + uuidv4()"
 
   # THE LEGACY ROWS, written as a deployment made before the codec would hold
   # them: no `codec_version` anywhere, and the wide integer under the `$bigint`
