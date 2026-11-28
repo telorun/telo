@@ -13,6 +13,8 @@ export interface RendererEnvironment {
   pages: string[];
   /** The language the documents are in; `und` when they declare none. */
   lang: string;
+  /** The zone the server delivered; the browser's own for a document that names none. */
+  timeZone?: string;
 }
 
 export const RendererContext = createContext<RendererEnvironment>({

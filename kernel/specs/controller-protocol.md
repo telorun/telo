@@ -95,7 +95,8 @@ written into a native controller's PURL as `abi=telo-<n>`.
   declare one, so each is superseded rather than kept readable.
 - **Generation `10` is the generation this specification defines.** It is `9`'s
   message set plus `Ref.CoReferrers` (§7.1), the three listener messages
-  (§9.4) and `Controller.Run`'s `inputs` (§5.2) — additive within `10`, which no
+  (§9.4), `Controller.Run`'s `inputs` (§5.2) and `TimeZone.Resolve` (§7.8) —
+  additive within `10`, which no
   carrier speaks yet — with the same
   value encoding:
   `durable-execution.md` §6's typed frame, whose timestamp payload is RFC 3339
@@ -306,6 +307,7 @@ One row per message, in the lexical order of the file names in
 | `Span.Settle` | `controller-to-kernel` | `6. Invocation` | no | no |
 | `Status.Set` | `controller-to-kernel` | `5. Lifecycle` | no | no |
 | `Throws.DisplayMessage` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
+| `TimeZone.Resolve` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Translations.Lookup` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Value.Decode` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Value.Expand` | `controller-to-kernel` | `7. Resolution & schema` | yes | yes |
@@ -1115,6 +1117,32 @@ fails with the deferral the kernel's initialization retries —
 import exports — so a controller asking from `Controller.Init` is initialized
 later. A text record that does not read is `ERR_MESSAGE_SYNTAX_INVALID`. It is
 synchronous because a renderer is building the text it is about to show.
+
+### 7.8 Time zones
+
+An application declares its default zone once — the root Application's
+`timeZone:`, an IANA zone name resolved at load (`ERR_TIME_ZONE_UNKNOWN` when it
+names none), `UTC` when it declares none — and every module it runs resolves
+against it, an imported library's included. A child application resolves
+against its own. A zone is a name of IANA tzdata 2026c that is `UTC` or holds a
+`/`, matched in exact case: the `time-zone` format of `sdk/formats/time-zone.json`.
+
+`TimeZone.Resolve` is the one resolution step a transport with a viewer runs. Its
+`candidates` are the zone names the transport has for the viewer, in its order of
+preference, each `{ timeZone, source, suppliedBy }`: the name as received, the
+`source` it was read from, and who supplied it — `application` for a name the
+application's own data or configuration produced, `client` for one the viewer's
+client reported. The answer is the first candidate
+naming a zone, spelled as given and never canonicalised; with none, the
+Application's zone. A candidate naming no zone is skipped and never refused: the
+kernel logs it on the asking resource's logger as the record
+`telo.time_zone.candidate_rejected` (`event_name`), with the attributes
+`time_zone.source` and `time_zone.candidate` — the name, cut to its first 64
+code points — at `warn` for an `application` candidate, whose author must see
+the mistake, and at `debug` for a `client` one, which may be stale or forged.
+The Application's zone is readable through this answer alone, never from CEL.
+It is synchronous because a transport resolves the zone before it handles the
+request.
 
 ## 8. Channels
 

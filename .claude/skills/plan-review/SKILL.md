@@ -13,7 +13,7 @@ Determine whether the proposed plan is sound, sustainable long-term, and aligned
 - **Performance** — the init loop, CEL evaluation, and resource resolution must stay fast; the plan must not introduce unnecessary overhead
 - **Static analysis** — YAML manifests must remain statically analyzable; the plan must preserve the ability to validate references, type-check CEL expressions, and detect errors without running the kernel
 
-The plan's **Constraints** section holds the user's constraints, and they are fixed: never question, weigh or propose changing one, and never offer an option that violates one. A plan whose text contradicts one of its own constraints is an issue.
+The plan's **Constraints** section holds the user's constraints, and they are fixed: never question, weigh or propose changing one, and never offer an option that violates one. A plan whose text contradicts one of its own constraints is an issue. Every other choice the plan makes — its Decisions included, whoever made them — is reviewed like the rest, and one that fails is an issue.
 
 Focus on:
 
@@ -22,6 +22,7 @@ Focus on:
 - encapsulation, modularity, cohesion, and coupling implied by the plan
 - whether the plan reaches for a generic primitive or a use-case-specific shortcut (default should be the generic primitive)
 - whether `JS.Script` is being used where a new resource kind would be a better fit
+- whether every reused tag, annotation or key does what its name says elsewhere (a `!cel` no CEL engine evaluates is an issue), and whether the plan compensates for an earlier decision it should reopen instead
 - scope creep, missing steps, unstated assumptions, and risks
 - adherence to Telo's core goals
 - whether the plan contains redundant text that doesn't add value for implementers

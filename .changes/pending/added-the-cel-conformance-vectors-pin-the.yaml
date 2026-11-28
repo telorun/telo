@@ -1,0 +1,5 @@
+units:
+  templating: Added
+body: "The CEL conformance vectors pin the catalog's zone vocabulary: a zone argument is
+  an IANA Area/Location name or UTC in exact case, so CET, a fixed offset and another
+  letter case are refused."

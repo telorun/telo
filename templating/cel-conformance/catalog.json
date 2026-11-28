@@ -6141,6 +6141,55 @@
       }
     },
     {
+      "id": "catalog/dateIn/single_segment_zone",
+      "tag": "cel",
+      "source": "dateIn(timestamp('2026-03-01T03:00:00Z'), 'CET')",
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_INVALID_ARGUMENT",
+              "message": "dateIn: unknown IANA time zone \"CET\" (in `dateIn(timestamp('2026-03-01T03:00:00Z'), 'CET')`)"
+            }
+          ],
+          "calls": [
+            {
+              "name": "dateIn",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 48,
+              "deterministic": true,
+              "hostBacked": false
+            },
+            {
+              "name": "timestamp",
+              "form": "global",
+              "arity": 1,
+              "start": 7,
+              "end": 40,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 48
+            }
+          ],
+          "refs": [],
+          "volatile": false,
+          "readTypes": []
+        },
+        "error": {
+          "code": null,
+          "celCode": "invalid_argument",
+          "message": "dateIn: unknown IANA time zone \"CET\""
+        }
+      }
+    },
+    {
       "id": "catalog/isoIn/utc",
       "tag": "cel",
       "source": "isoIn(timestamp('2026-06-06T23:30:00Z'))",
@@ -6266,6 +6315,55 @@
           "code": null,
           "celCode": "invalid_argument",
           "message": "isoIn: unknown IANA time zone \"Nowhere/Land\""
+        }
+      }
+    },
+    {
+      "id": "catalog/isoIn/offset_zone",
+      "tag": "cel",
+      "source": "isoIn(timestamp('2026-06-06T23:30:00Z'), z)",
+      "bindings": {
+        "z": "+02:00"
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "isoIn",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 43,
+              "deterministic": true,
+              "hostBacked": false
+            },
+            {
+              "name": "timestamp",
+              "form": "global",
+              "arity": 1,
+              "start": 6,
+              "end": 39,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 43
+            }
+          ],
+          "refs": [
+            "z"
+          ],
+          "volatile": false
+        },
+        "error": {
+          "code": null,
+          "celCode": "invalid_argument",
+          "message": "isoIn: unknown IANA time zone \"+02:00\""
         }
       }
     },
@@ -6401,6 +6499,55 @@
           "code": null,
           "celCode": "invalid_argument",
           "message": "startOfMonth: unknown IANA time zone \"Nowhere/Land\""
+        }
+      }
+    },
+    {
+      "id": "catalog/startOfMonth/zone_in_another_case",
+      "tag": "cel",
+      "source": "startOfMonth(timestamp('2026-03-15T10:30:00Z'), 'europe/paris')",
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_INVALID_ARGUMENT",
+              "message": "startOfMonth: unknown IANA time zone \"europe/paris\" (in `startOfMonth(timestamp('2026-03-15T10:30:00Z'), 'europe/paris')`)"
+            }
+          ],
+          "calls": [
+            {
+              "name": "startOfMonth",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 63,
+              "deterministic": true,
+              "hostBacked": false
+            },
+            {
+              "name": "timestamp",
+              "form": "global",
+              "arity": 1,
+              "start": 13,
+              "end": 46,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 63
+            }
+          ],
+          "refs": [],
+          "volatile": false,
+          "readTypes": []
+        },
+        "error": {
+          "code": null,
+          "celCode": "invalid_argument",
+          "message": "startOfMonth: unknown IANA time zone \"europe/paris\""
         }
       }
     },

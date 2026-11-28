@@ -1,0 +1,7 @@
+units:
+  analyzer: Added
+body: "`telo check` holds a literal string an expression produces to the `format` of the
+  slot it lands in — the whole result, a list element, a map literal's member, a call's
+  argument — with the reason schema validation gives for a written literal, so `!cel
+  \"['Europe/Warsw']\"` at a `format: time-zone` list is refused as `[Europe/Warsw]`
+  is."

@@ -18,6 +18,11 @@ resources, unbounded payloads and sustained load. Nothing else counts.
 **The given options are input, not a boundary.** They are what the caller thought of, not the
 space of answers. You may pick one as given, amend one, or decide on an option nobody proposed.
 
+**Earlier decisions bind nothing; constraints bind everything.** A decision already made — in a
+plan, a loop, an earlier call of yours — is a fact about the current design, and you overrule it
+when it causes a concrete failure, saying which decision and why. A plan's **Constraints**, the
+user's own lines, are never weighed, amended toward or worked around.
+
 ## Related questions are decided together
 
 When you are given several questions, they are related: they touch the same kind, shape,
@@ -157,6 +162,9 @@ An option is disqualified, whatever it saves, if it does any of the following:
    everything on the table — a pattern from step 2 the caller did not name first among them.
    That includes reframing the question when it is the wrong one,
    such as a special case of a generic primitive, or a symptom of a boundary in the wrong place.
+   **A question that exists only because an earlier decision cannot express something** — a
+   second language, an extra annotation or a workaround shape that compensates for it — always
+   has reopening that earlier decision among its options, weighed like any other.
    Do this even when a given option survives. Surviving is the minimum, not the goal.
 7. **Never pick the least bad option.** If nothing given survives, even amended, construct the
    option that does and decide that.

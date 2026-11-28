@@ -1,0 +1,15 @@
+kind: Telo.Library
+metadata: { name: RequestHeadValidFixture, version: 1.0.0 }
+imports: { Http: ../.. }
+---
+kind: Http.Server
+metadata: { name: languages }
+listen: { port: 8080 }
+preferredLanguages: !cel "[request.method]"
+mounts: []
+---
+kind: Http.Server
+metadata: { name: zones }
+listen: { port: 8081 }
+preferredTimeZones: !cel "[request.headers['x-tz']]"
+mounts: []

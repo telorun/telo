@@ -246,6 +246,7 @@ entries share onto a single address, so the page holds one React and one host.
   "digest": "<digest of this document>",
   "title": "Todo Admin",
   "lang": "en",
+  "timeZone": "Europe/Warsaw",
   "pages": [
     { "path": "/", "title": "Todos", "layout": "6d1e0b4a91c2" },
     { "path": "/sign-in", "title": "Sign in" }
@@ -260,7 +261,9 @@ entries share onto a single address, so the page holds one React and one host.
 }
 ```
 
-`lang` is present unless the negotiated language is `und` (the application declares none and serves no other). `stylesheets` is in
+`lang` is present unless the negotiated language is `und` (the application declares none and serves no other). `timeZone` is the zone
+the server resolved for the request, always present: the zone every time is drawn in, and the
+document `Vary`s by `Cookie` for it. `stylesheets` is in
 cascade order — the renderer's layout, each of the theme's control sets'
 stylesheets, the theme's token values and stylesheets, the token set chosen
 for this request, then the application's own — so two requests may get

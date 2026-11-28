@@ -16,6 +16,8 @@ requires: { telo: ">=0.141.0" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "The App reads the application's translations (`ctx.translations`) and the keyed texts its kind names (`x-telo-text-keys`); 0.128.0 has neither and cannot load the `ui` beneath it."
+  - requires: { telo: ">=unreleased" }
+    reason: The App resolves the request's time zone through ctx.resolveTimeZone and the request scope's `timeZone`, which kernels before this release lack.
 imports: { Ui: ../ui, SseCodec: ../sse-codec }
 exports:
   kinds: [App, Theme, Controls]
@@ -151,6 +153,7 @@ schema:
                         headers: { type: object, additionalProperties: { type: string } }
                         ip: { type: string }
                         lang: { type: string, description: The language negotiated for the request. }
+                        timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
     stylesheets:
       title: Stylesheets
       description: Stylesheets of the application's own, applied after everything else.

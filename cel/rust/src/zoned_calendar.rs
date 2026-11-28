@@ -8,10 +8,9 @@
 //! since the epoch, as Node's are; an answer Node cannot give — it throws a `RangeError`
 //! or answers `NaN` — is `None`.
 //!
-//! **A zone** is a name of the bundled database, matched ignoring ASCII case (`UTC` among
-//! them, and `Factory`), or a signed fixed offset `±HH:MM` with hours at most 23 and
-//! minutes at most 59, read arithmetically. Node's host also takes `+05`, `+0530` and ICU's
-//! own names, and refuses `Factory`; those differ by charter.
+//! **A zone** is a name `time_zone_name_refusal` admits, spelled exactly as listed, which
+//! Node's calendar admits too; a listed name the bundled database lacks is a defect of the
+//! engine and panics naming it.
 //!
 //! **Node's readings, reproduced.** The year is read as itself everywhere — the offset, the
 //! solver, `iso_text_in` and `days_in_month` set it as `setUTCFullYear` does, with no 0 to 99
@@ -28,6 +27,7 @@
 use telorun_cel_value::{civil_from_days, utc_fields};
 
 use crate::es_number_text::math_round;
+use crate::time_zone_name::time_zone_name_refusal;
 use crate::zone_database::{zone_named, Zone};
 
 /// A wall clock, to the second: what a zone makes of an instant. Its year is the era year
@@ -47,59 +47,28 @@ const MAX_TIME_VALUE: i64 = 8_640_000_000_000_000;
 
 const MS_PER_DAY: f64 = 86_400_000.0;
 
-enum CalendarZone {
-    /// A fixed offset, in milliseconds east of UTC.
-    Offset(i64),
-    Named(&'static Zone),
-}
-
-impl CalendarZone {
-    fn offset_ms(&self, instant: i64) -> i64 {
-        match self {
-            CalendarZone::Offset(offset) => *offset,
-            CalendarZone::Named(zone) => zone.offset_at(instant.div_euclid(1000)) * 1000,
-        }
-    }
-}
-
-/// `±HH:MM`, signed, hours at most 23 and minutes at most 59.
-fn signed_offset(zone: &str) -> Option<i64> {
-    let bytes = zone.as_bytes();
-    let sign = match bytes.first() {
-        Some(b'+') => 1,
-        Some(b'-') => -1,
-        _ => return None,
-    };
-    let digit = |at: usize| bytes.get(at).filter(|byte| byte.is_ascii_digit()).map(|byte| i64::from(byte - b'0'));
-    if bytes.len() != 6 || bytes[3] != b':' {
+/// The zone a listed name names, or nothing for a name that is not a time zone.
+fn calendar_zone(zone: &str) -> Option<&'static Zone> {
+    if time_zone_name_refusal(zone).is_some() {
         return None;
     }
-    let hours = digit(1)? * 10 + digit(2)?;
-    let minutes = digit(4)? * 10 + digit(5)?;
-    (hours <= 23 && minutes <= 59).then_some(sign * (hours * 3_600_000 + minutes * 60_000))
+    Some(zone_named(zone).unwrap_or_else(|| panic!("the listed time zone {zone} is not in the bundled database")))
 }
 
-fn calendar_zone(zone: &str) -> Option<CalendarZone> {
-    match signed_offset(zone) {
-        Some(offset) => Some(CalendarZone::Offset(offset)),
-        None => zone_named(zone).map(CalendarZone::Named),
-    }
-}
-
-/// Whether the engine knows the zone.
-pub fn known_time_zone(zone: &str) -> bool {
-    calendar_zone(zone).is_some()
+/// The zone's offset from UTC at an instant, in milliseconds.
+fn offset_ms(zone: &Zone, instant: i64) -> i64 {
+    zone.offset_at(instant.div_euclid(1000)) * 1000
 }
 
 fn in_time_range(instant: i64) -> bool {
     (-MAX_TIME_VALUE..=MAX_TIME_VALUE).contains(&instant)
 }
 
-fn civil_in(instant: i64, zone: &CalendarZone) -> Option<CivilTime> {
+fn civil_in(instant: i64, zone: &Zone) -> Option<CivilTime> {
     if !in_time_range(instant) {
         return None;
     }
-    let fields = utc_fields((instant + zone.offset_ms(instant)).div_euclid(1000));
+    let fields = utc_fields((instant + offset_ms(zone, instant)).div_euclid(1000));
     Some(CivilTime {
         year: if fields.year <= 0 { 1 - fields.year } else { fields.year },
         month: fields.month,
@@ -110,10 +79,10 @@ fn civil_in(instant: i64, zone: &CalendarZone) -> Option<CivilTime> {
     })
 }
 
-/// The wall clock an instant reads as in a zone; `None` for a zone the engine does not
-/// know or an instant outside ECMAScript's range.
+/// The wall clock an instant reads as in a zone; `None` for a name that is not a time zone
+/// or an instant outside ECMAScript's range.
 pub fn civil_time_in(instant: i64, zone: &str) -> Option<CivilTime> {
-    civil_in(instant, &calendar_zone(zone)?)
+    civil_in(instant, calendar_zone(zone)?)
 }
 
 /// V8's `MakeDay`: the day number of a year, a zero-based month and a date, or `None` (NaN)
@@ -168,7 +137,7 @@ fn utc_instant_of(fields: &CivilTime) -> Option<i64> {
 
 /// The zone's offset at an instant as Node reads it: the wall clock read as UTC, minus the
 /// instant. `None` where the instant or that reading is NaN.
-fn offset_at(instant: i64, zone: &CalendarZone) -> Option<i64> {
+fn offset_at(instant: i64, zone: &Zone) -> Option<i64> {
     Some(utc_instant_of(&civil_in(instant, zone)?)? - instant)
 }
 
@@ -190,11 +159,11 @@ fn same_wall_clock(left: &CivilTime, right: &CivilTime) -> bool {
 /// database: the earlier instant west of UTC, the later east of it. Otherwise a second
 /// candidate is taken from the offset at the first; the one whose wall clock reads back
 /// wins, the earlier where both do, and the later where neither does, so a wall clock a
-/// gap skips moves forward out of it, keeping its day. `None` where Node throws: an unknown
-/// zone, or a reading outside the time range.
+/// gap skips moves forward out of it, keeping its day. `None` where Node throws: a name that
+/// is not a time zone, or a reading outside the time range.
 pub fn instant_of_civil_time(fields: &CivilTime, zone: &str) -> Option<i64> {
     let zone = calendar_zone(zone)?;
-    solve_wall_clock(fields, |instant| offset_at(instant, &zone), |instant| civil_in(instant, &zone))
+    solve_wall_clock(fields, |instant| offset_at(instant, zone), |instant| civil_in(instant, zone))
 }
 
 /// `instantOfCivilTime`'s algorithm, pure over its two readings: `offset_at`, Node's

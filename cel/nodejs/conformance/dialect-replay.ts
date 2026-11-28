@@ -47,7 +47,7 @@ import {
 
 /** The two files this driver answers for, each with its row count pinned: a row deleted leaves every other count true. */
 export const CATALOG_FILE = "catalog.json";
-export const CATALOG_ROWS = 195;
+export const CATALOG_ROWS = 198;
 export const TYPES_FILE = "types.json";
 export const TYPES_ROWS = 75;
 

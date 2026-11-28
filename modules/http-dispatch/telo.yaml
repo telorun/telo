@@ -24,7 +24,7 @@ imports:
   Codec: ../codec
 exports:
   kinds: [Cookie, HostCookie, Outcomes, Request, SecureCookie, UnprefixedCookie]
-  resources: [CookieAttributeValue]
+  resources: [CookieAttributeValue, RequestHead]
 ---
 # Schema carrier, never instantiated: transports anchor at $defs/Matcher with
 # x-telo-schema-from and keep their own annotations on the field they declare.
@@ -462,3 +462,47 @@ schema:
   description: A cookie attribute value — printable ASCII, no `;`.
   minLength: 1
   pattern: '^[\x20-\x3A\x3C-\x7E]+$'
+---
+kind: Telo.JsonSchema
+metadata:
+  name: RequestHead
+  description: >-
+    What an HTTP transport knows of a request before its body is read: method,
+    path, absolute target URI, host, headers, query, cookies, client address, TLS
+    session and client certificate. The view that negotiation and credential
+    expressions read as `request`.
+schema:
+  type: object
+  required: [method, path, targetUri, host, headers, query, cookies, ip, tls, clientCertificate]
+  properties:
+    method: { type: string }
+    path: { type: string }
+    targetUri:
+      description: >-
+        The absolute target URI, the query exactly as received, its scheme and authority read under the
+        server's `trustProxy`; the path includes the mount's prefix.
+      type: string
+    host: { type: string, description: "The request's host, lowercased and without its port — from X-Forwarded-Host only behind a trusted proxy." }
+    headers: { type: object, additionalProperties: true, description: Header values by lower-case name., x-telo-sensitive: true }
+    query: { type: object, additionalProperties: true, x-telo-sensitive: true }
+    cookies: { type: object, additionalProperties: { type: string }, description: "The request's cookies by name, the first of a repeated name, each value as sent.", x-telo-sensitive: true }
+    ip: { type: string }
+    tls:
+      description: "The TLS session of the socket the request arrived on: `{ protocol }`, null on a plain socket."
+      type: [object, "null"]
+      properties: { protocol: { type: string } }
+    clientCertificate:
+      description: The client certificate the listener received or a trusted proxy forwarded; null when there is none.
+      type: [object, "null"]
+      x-telo-sensitive: true
+      properties:
+        subject: { type: object, additionalProperties: { type: string } }
+        issuer: { type: object, additionalProperties: { type: string } }
+        serialNumber: { type: string }
+        fingerprint256: { type: string }
+        validFrom: { x-telo-type: Telo.Timestamp }
+        validTo: { x-telo-type: Telo.Timestamp }
+        subjectAltNames: { type: array, items: { type: string } }
+        pem: { type: string }
+        verified: { type: boolean }
+        via: { type: string, enum: [listener, proxy] }

@@ -1,10 +1,9 @@
 ---
-status: in-progress
+status: approved
 priority: high
 depends-on: []
 packages: [analyzer, kernel, sdk, modules/durable-local, modules/durable-journal-file, modules/durable-journal-postgres]
 refinement: not-ready
-tracking: feat/durable-remainder
 ---
 
 # Durable execution — code-version protection

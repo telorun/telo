@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata:
+  name: UnsupportedTimeZone
+  version: 1.0.0
+  description: |
+    Declares the application's default time zone. This kernel resolves no viewer's
+    zone, so the load must fail naming the key rather than ignore it.
+timeZone: Europe/Warsaw

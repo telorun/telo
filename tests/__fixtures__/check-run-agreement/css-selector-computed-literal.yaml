@@ -1,0 +1,23 @@
+# An expression whose result is a literal is known at check: refused there by the
+# format's checker, and by the load with the same reason.
+kind: Telo.Application
+metadata: { name: CssSelectorComputedLiteral }
+targets:
+  - name: pick
+    invoke: !ref pick
+---
+kind: Telo.Definition
+metadata: { name: Pick }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { selector: { type: string, format: css-selector, x-telo-eval: compile } }
+invoke: !ref echo
+resources:
+  - kind: Telo.Value
+    metadata: { name: echo }
+    value: !cel "self.selector"
+---
+kind: Self.Pick
+metadata: { name: pick }
+selector: !cel "'svg|a'"

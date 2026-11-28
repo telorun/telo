@@ -201,7 +201,7 @@ steps:
           status: 200
           cache: private, no-cache
           etagIsDigest: true
-          keys: [bundle, compactBelow, controls, digest, lang, pages, specVersion, stylesheets, texts, title, toaster]
+          keys: [bundle, compactBelow, controls, digest, lang, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
           compactBelow: 48rem
           toaster: { side: top, align: center }
           specVersion: 1

@@ -1,0 +1,9 @@
+units:
+  modules/http-server: Added
+body: "Added `Http.Server.preferredTimeZones` and `request.timeZone`: the viewer's time
+  zone is resolved once per request from `preferredTimeZones`, then the `telo-time-zone`
+  cookie, then the Application's `timeZone`, then `UTC`, and a response that read it
+  varies by `Cookie`. `preferredLanguages`, `preferredTimeZones` and
+  `authentication.throttle.key` now read one shared `HttpDispatch.RequestHead`, so
+  `request.method`, `request.ip` and `request.targetUri` are readable in
+  `preferredLanguages` too."

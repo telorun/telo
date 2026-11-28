@@ -54,7 +54,7 @@ steps:
       listing: !cel "steps.projectsPage.result.body.children[1].content[0].children[1]"
 
   # The application: two pages, the stylesheet beside the theme, and a
-  # language read from Accept-Language.
+  # language read from Accept-Language; it varies by Cookie too, which carries the viewer's time zone.
   - name: verifyApp
     invoke: { kind: Assert.Equals }
     inputs:
@@ -73,7 +73,7 @@ steps:
           - { path: /, title: { lang: en, message: [ Reports ] }, layout: "9b0ae41872b4" }
           - { path: /projects, title: { lang: en, message: [ Projects ] }, layout: "9b0ae41872b4" }
         stylesheet: true
-        vary: Accept-Language
+        vary: "Accept-Language, Cookie"
 
   # In Polish: the application's texts, its models' titles and enumeration
   # labels, a plural heading over the answer and ui's own texts.

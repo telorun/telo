@@ -66,12 +66,13 @@ use crate::longest_text::{
 };
 use crate::runtime_library::{base64_length, base64_text, json_as_cel_value, mismatch, CelCallContext, CelImplementation};
 use crate::signature::LiteralArgumentCheck;
+use crate::time_zone_name::time_zone_name_refusal;
 use crate::uri_component::{decode_uri_component, encode_uri_component, UriDecodeFault};
 use crate::uuid::{uuid_v1, uuid_v3, uuid_v4, uuid_v5, uuid_v6, uuid_v7, uuid_validate, uuid_version};
 use crate::value_equality::{cel_equal, ConstructibleFields};
 use crate::value_text::{es_to_lower_case_within, es_to_upper_case_within};
 use crate::zoned_calendar::{
-    civil_time_in, date_text_in, days_in_month, instant_of_civil_time, iso_text_in, known_time_zone, CivilTime,
+    civil_time_in, date_text_in, days_in_month, instant_of_civil_time, iso_text_in, CivilTime,
 };
 
 /// A refusal a catalog function, or a host's handler, makes of its arguments: the message
@@ -552,7 +553,7 @@ fn zone_arg(what: &str, value: Option<&CelValue>) -> Result<String, CatalogRefus
         None => Cow::Borrowed("UTC"),
         Some(value) => text_of(what, value)?,
     };
-    if !known_time_zone(&zone) {
+    if time_zone_name_refusal(&zone).is_some() {
         return Err(refusal_saying(
             what,
             &[Said::Plain(": unknown IANA time zone "), Said::Quoted(&zone)],

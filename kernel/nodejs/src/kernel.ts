@@ -153,7 +153,15 @@ import {
   type BrowserEntryFiles,
   type ApplicationTranslations,
 } from "@telorun/sdk";
-import type { ClaimedListener, HandedConnection, RuntimeDiagnostic, TextRecord } from "@telorun/sdk";
+import type {
+  ClaimedListener,
+  HandedConnection,
+  Logger,
+  RuntimeDiagnostic,
+  TextRecord,
+  TimeZoneCandidate,
+} from "@telorun/sdk";
+import { applicationTimeZone, DEFAULT_TIME_ZONE, resolveTimeZone } from "./time-zone-resolution.js";
 import { TELO_RUNTIME_VERSION } from "./telo-runtime-version.js";
 import { ControllerRegistry } from "./controller-registry.js";
 import { loadBuiltinControllers } from "./builtin-controllers.js";
@@ -2051,6 +2059,7 @@ export class Kernel implements IKernel {
       this.applyLoggingConfig(rootApplicationManifest as Record<string, any>);
       this.listSinks(rootApplicationManifest as Record<string, any>);
       this.listCatalogs(rootApplicationManifest as Record<string, any>);
+      this.resolveApplicationTimeZone(rootApplicationManifest as Record<string, any>);
     }
   }
 
@@ -2082,6 +2091,24 @@ export class Kernel implements IKernel {
       forName.push(sink);
       this.listedSinks.set(sink.name, forName);
     }
+  }
+
+  /** The root Application's `timeZone:`, resolved at load. */
+  private timeZone = DEFAULT_TIME_ZONE;
+
+  private resolveApplicationTimeZone(rootApplicationManifest: Record<string, any>): void {
+    const written = rootApplicationManifest["timeZone"];
+    this.timeZone = applicationTimeZone(
+      String((rootApplicationManifest.metadata as { name?: string } | undefined)?.name ?? "(unnamed)"),
+      written,
+      written === undefined ? undefined : this.rootContext.expandWith(written, {}),
+      rootApplicationManifest["variables"],
+    );
+  }
+
+  /** `ctx.resolveTimeZone`, logging each rejected candidate on the asking resource's `log`. */
+  resolveTimeZone(candidates: readonly TimeZoneCandidate[], log: Logger): string {
+    return resolveTimeZone(candidates, this.timeZone, log);
   }
 
   /** The root Application's `translations.catalogs`, read at load, and its `lang:`. */

@@ -56,7 +56,7 @@ outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalPropertie
 kind: Local.Workflow
 metadata: { name: quick }
 journal: !ref journal
-retainFinished: 1s
+retainFinished: 5s
 runId: !cel "'pgquick:' + inputs.ticket"
 inputs:
   ticket: !cel "inputs.ticket"
@@ -104,10 +104,7 @@ steps:
     invoke: !ref quick
     inputs:
       ticket: !cel "steps.ticket.result"
-  - name: startWaiting
-    invoke: !ref waiting
-    inputs:
-      ticket: !cel "steps.ticket.result"
+  # Read before anything else runs: the resumer purges the run once it has been finished for `retainFinished`.
   - name: completed
     invoke: !ref outcome
     inputs:
@@ -117,6 +114,10 @@ steps:
     inputs:
       actual: !cel "steps.completed.result.status"
       expected: completed
+  - name: startWaiting
+    invoke: !ref waiting
+    inputs:
+      ticket: !cel "steps.ticket.result"
 
   - name: reading
     invoke: !ref status

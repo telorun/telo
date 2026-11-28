@@ -1,0 +1,5 @@
+units:
+  apps/authoring-agent: Added
+body: "The agent's primer teaches the viewer's time zone: the Application's timeZone:,
+  request.timeZone with preferredTimeZones, today(request.timeZone), and time nodes
+  drawn in the zone the server resolved for the request."

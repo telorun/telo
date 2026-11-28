@@ -8,19 +8,26 @@
  * literal is the object holding exactly its literal keys; list `+` is the
  * elements of both operands; `?:` is either branch. Anything else claims
  * nothing, and an element or member that claims nothing is left out rather
- * than guessed at.
+ * than guessed at. A literal string is also held to the `format` the slot
+ * declares where it lands, by the checker schema validation uses.
  *
  * Browser-safe: no Node built-ins.
  */
 import { resolveSchemaReference } from "./schema-reference.js";
 import { parseExpression, type CelNode } from "@telorun/cel";
 import { checkSchemaCompatibility, type CompatibilityConflict } from "./schema-compat.js";
+import { formatValueRefusal } from "./telo-format.js";
 
-/** What is known about a value. `elements` is a list every one of whose listed
- *  shapes occurs in it; `either` is a value that is one of its alternatives. */
+/** What is known about a value. `members` are what a map literal's keys hold;
+ *  `elements` is a list every one of whose listed values occurs in it; `either`
+ *  is a value that is one of its alternatives. */
 export type ProducedValue =
-  | { readonly kind: "schema"; readonly schema: Record<string, any> }
-  | { readonly kind: "elements"; readonly elements: readonly Record<string, any>[] }
+  | {
+      readonly kind: "schema";
+      readonly schema: Record<string, any>;
+      readonly members?: ReadonlyMap<string, ProducedValue>;
+    }
+  | { readonly kind: "elements"; readonly elements: readonly ProducedValue[] }
   | { readonly kind: "either"; readonly alternatives: readonly ProducedValue[] };
 
 /** What reading a producer needs from the site the expression is written at. */
@@ -72,12 +79,13 @@ function produced(node: CelNode, source: string, host: ProducedValueHost): Produ
         kind: "elements",
         elements: node.elements.flatMap((element) => {
           if (element.optional) return [];
-          const schema = schemaOf(produced(element.value, source, host));
-          return schema ? [schema] : [];
+          const value = produced(element.value, source, host);
+          return value ? [value] : [];
         }),
       };
     case "map": {
       const properties: Record<string, Record<string, any>> = {};
+      const members = new Map<string, ProducedValue>();
       const required: string[] = [];
       let closed = true;
       for (const entry of node.entries) {
@@ -86,11 +94,14 @@ function produced(node: CelNode, source: string, host: ProducedValueHost): Produ
           closed = false;
           continue;
         }
-        properties[key] = schemaOf(produced(entry.value, source, host)) ?? {};
+        const member = produced(entry.value, source, host);
+        properties[key] = schemaOf(member) ?? {};
+        if (member && !entry.optional) members.set(key, member);
         if (!entry.optional) required.push(key);
       }
       return {
         kind: "schema",
+        members,
         schema: {
           type: "object",
           properties,
@@ -157,10 +168,10 @@ function schemaOf(value: ProducedValue | undefined): Record<string, any> | undef
   switch (value.kind) {
     case "schema":
       return value.schema;
-    case "elements":
-      return value.elements.length > 0
-        ? { type: "array", items: { anyOf: value.elements } }
-        : { type: "array" };
+    case "elements": {
+      const elements = value.elements.map((element) => schemaOf(element)!);
+      return elements.length > 0 ? { type: "array", items: { anyOf: elements } } : { type: "array" };
+    }
     case "either": {
       const branches = value.alternatives.map(schemaOf);
       return branches.every((b): b is Record<string, any> => b !== undefined)
@@ -170,19 +181,22 @@ function schemaOf(value: ProducedValue | undefined): Record<string, any> | undef
   }
 }
 
-/** The element shapes a `+` operand contributes: a list's elements, or the
- *  declared `items` of an array an operand reads. */
+/** The elements a `+` operand contributes: a list's elements, or the declared
+ *  `items` of an array an operand reads. */
 function elementsOf(
   value: ProducedValue | undefined,
   host: ProducedValueHost,
-): readonly Record<string, any>[] | undefined {
+): readonly ProducedValue[] | undefined {
   if (!value) return undefined;
   if (value.kind === "elements") return value.elements;
   if (value.kind !== "schema") return undefined;
   const schema = deref(value.schema, host.resolveRef);
   const items = schema.items;
-  return items && typeof items === "object" && !Array.isArray(items) ? [items] : undefined;
+  return isSchema(items) ? [{ kind: "schema", schema: items }] : undefined;
 }
+
+const isSchema = (node: unknown): node is Record<string, any> =>
+  !!node && typeof node === "object" && !Array.isArray(node);
 
 function deref(
   schema: Record<string, any>,
@@ -202,9 +216,21 @@ function deref(
  * none when it can. Each element of a list must fit the target's `items`; a
  * value that is one of several alternatives fits when one does, as a union
  * target fits when one of its branches does. A conflict says whether it lies
- * beneath a value type's type argument, as the comparator reports it.
+ * beneath a value type's type argument, as the comparator reports it. A value
+ * whose shape fits is then held to the formats its literal strings land on.
  */
 export function producedValueMisfits(
+  value: ProducedValue,
+  target: Record<string, any>,
+  resolveRef: (ref: string) => Record<string, any> | undefined,
+): CompatibilityConflict[] {
+  const shape = shapeMisfits(value, target, resolveRef);
+  if (shape.length > 0) return shape;
+  const formats = literalFormatMisfits(value, conjoined(target, resolveRef), resolveRef, "");
+  return [...new Set(formats)].map((message) => ({ message, beneathTypeArgument: false }));
+}
+
+function shapeMisfits(
   value: ProducedValue,
   target: Record<string, any>,
   resolveRef: (ref: string) => Record<string, any> | undefined,
@@ -217,25 +243,96 @@ export function producedValueMisfits(
     case "schema":
       return compatible(value.schema, target);
     case "either": {
-      const misfits = value.alternatives.map((alternative) =>
-        producedValueMisfits(alternative, target, resolveRef),
-      );
+      const misfits = value.alternatives.map((alternative) => shapeMisfits(alternative, target, resolveRef));
       return misfits.some((m) => m.length === 0) ? [] : misfits.flat();
     }
     case "elements": {
       const slot = deref(target, resolveRef);
       const branches = Array.isArray(slot.anyOf) ? slot.anyOf : Array.isArray(slot.oneOf) ? slot.oneOf : undefined;
       if (branches) {
-        const misfits = branches.map((branch: Record<string, any>) =>
-          producedValueMisfits(value, branch, resolveRef),
-        );
+        const misfits = branches.map((branch: Record<string, any>) => shapeMisfits(value, branch, resolveRef));
         return misfits.some((m: CompatibilityConflict[]) => m.length === 0) ? [] : misfits.flat();
       }
       const items = slot.items;
-      if (!items || typeof items !== "object" || Array.isArray(items)) return [];
-      return value.elements.flatMap((element) => compatible(element, items));
+      if (!isSchema(items)) return [];
+      return value.elements.flatMap((element) => compatible(schemaOf(element)!, items));
     }
   }
+}
+
+/**
+ * Why the literal strings `value` holds fail the `format` the slot declares
+ * where each lands — each refusal as schema validation words it, after the
+ * string and its place — or none. A union slot refuses only when every branch
+ * that admits the value's JSON type does; a value of several alternatives only
+ * when every alternative is refused.
+ */
+function literalFormatMisfits(
+  value: ProducedValue,
+  target: Record<string, any>,
+  resolveRef: (ref: string) => Record<string, any> | undefined,
+  place: string,
+): string[] {
+  const slot = deref(target, resolveRef);
+  const branches = Array.isArray(slot.anyOf) ? slot.anyOf : Array.isArray(slot.oneOf) ? slot.oneOf : undefined;
+  if (branches) {
+    const misfits = branches
+      .filter((branch: unknown): branch is Record<string, any> => isSchema(branch))
+      .filter((branch: Record<string, any>) => mayAdmit(deref(branch, resolveRef), value))
+      .map((branch: Record<string, any>) => literalFormatMisfits(value, branch, resolveRef, place));
+    return misfits.length === 0 || misfits.some((m: string[]) => m.length === 0) ? [] : misfits.flat();
+  }
+  switch (value.kind) {
+    case "schema": {
+      if (value.members) {
+        const properties = isSchema(slot.properties) ? slot.properties : {};
+        const patterned = isSchema(slot.patternProperties) && Object.keys(slot.patternProperties).length > 0;
+        return [...value.members].flatMap(([key, member]) => {
+          // A key no `properties` entry names is held to `additionalProperties`
+          // only where no pattern could claim it.
+          const memberSlot = isSchema(properties[key])
+            ? properties[key]
+            : !patterned && isSchema(slot.additionalProperties)
+              ? slot.additionalProperties
+              : undefined;
+          return memberSlot ? literalFormatMisfits(member, memberSlot, resolveRef, place ? `${place}.${key}` : key) : [];
+        });
+      }
+      const literal = value.schema.const;
+      if (typeof literal !== "string" || typeof slot.format !== "string") return [];
+      const refusal = formatValueRefusal(slot.format, literal);
+      return refusal ? [`${JSON.stringify(literal)}${place ? ` at '${place}'` : ""} ${refusal}`] : [];
+    }
+    case "elements": {
+      const items = slot.items;
+      if (!isSchema(items)) return [];
+      return value.elements.flatMap((element) => literalFormatMisfits(element, items, resolveRef, `${place}[]`));
+    }
+    case "either": {
+      const misfits = value.alternatives.map((alternative) => literalFormatMisfits(alternative, slot, resolveRef, place));
+      return misfits.some((m) => m.length === 0) ? [] : misfits.flat();
+    }
+  }
+}
+
+/** The JSON type a value is known to have, or undefined where nothing says. */
+function jsonTypeOf(value: ProducedValue): string | undefined {
+  if (value.kind === "elements") return "array";
+  if (value.kind !== "schema") return undefined;
+  if (value.members) return "object";
+  return "const" in value.schema && typeof value.schema.type === "string" ? value.schema.type : undefined;
+}
+
+/** Whether a branch's declared `type`, and the values it lists, may admit `value`. */
+function mayAdmit(branch: Record<string, any>, value: ProducedValue): boolean {
+  const type = jsonTypeOf(value);
+  if (type !== undefined && branch.type !== undefined) {
+    const declared: unknown[] = Array.isArray(branch.type) ? branch.type : [branch.type];
+    if (!declared.some((each) => each === type || (type === "integer" && each === "number"))) return false;
+  }
+  if (value.kind !== "schema" || value.members || !("const" in value.schema)) return true;
+  const allowed = "const" in branch ? [branch.const] : Array.isArray(branch.enum) ? branch.enum : undefined;
+  return allowed === undefined || allowed.includes(value.schema.const);
 }
 
 /** Union keywords whose branches a node's own keywords hold beside. */

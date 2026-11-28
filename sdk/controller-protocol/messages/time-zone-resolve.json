@@ -1,0 +1,68 @@
+{
+  "name": "TimeZone.Resolve",
+  "direction": "controller-to-kernel",
+  "spec": "7. Resolution & schema",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Resolve the zone a viewer is in from the zone names a transport proposes, in its order of preference. The list may be empty: the answer is then the application's own zone.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "candidates": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "timeZone": {
+              "description": "The zone name proposed, as received. One naming no zone is skipped and logged, never refused.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Where the name was read from, as the transport words it; logged with a rejected candidate.",
+              "type": "string"
+            },
+            "suppliedBy": {
+              "description": "Who wrote the name: the application's own data or configuration, or the viewer's client.",
+              "enum": [
+                "application",
+                "client"
+              ]
+            }
+          },
+          "required": [
+            "timeZone",
+            "source",
+            "suppliedBy"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "instance",
+      "candidates"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "The first candidate naming an IANA time zone, spelled as given, else the root Application's `timeZone:`, else `UTC`.",
+    "type": "object",
+    "properties": {
+      "timeZone": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "timeZone"
+    ],
+    "additionalProperties": false
+  },
+  "errors": [],
+  "synchronous": true,
+  "reentrant": false
+}

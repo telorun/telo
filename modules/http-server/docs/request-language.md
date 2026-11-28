@@ -10,7 +10,7 @@ Every request has a language, chosen by the server from the languages the applic
 
 Each candidate is matched against the served languages by RFC 4647 lookup (`pl-PL` finds `pl`). A malformed or unserved tag is skipped, never refused.
 
-`preferredLanguages` is an optional CEL expression evaluated per request over `request` (`headers`, `cookies`, `query`, `path`, `host`, `method`, `ip`, `tls`, `clientCertificate` — no `lang`), returning a list of strings. Any other result, or a list holding a non-string entry, is refused with `ERR_PREFERRED_LANGUAGES_INVALID` (the request is answered 500):
+`preferredLanguages` is an optional CEL expression evaluated per request over `request` — the request head, `HttpDispatch.RequestHead` (`method`, `path`, `targetUri`, `host`, `headers`, `query`, `cookies`, `ip`, `tls`, `clientCertificate`; no `lang`), returning a list of strings. Any other result, or a list holding a non-string entry, is refused with `ERR_PREFERRED_LANGUAGES_INVALID` (the request is answered 500):
 
 ```yaml
 kind: Http.Server

@@ -184,6 +184,10 @@ export async function render(options: {
   layouts?: Record<string, LayoutParts> | false;
   /** The nodes the 404 answer carries; the server's built-in ones when not given. */
   notFound?: unknown[];
+  /** The Application's own zone, which the application document delivers when no cookie names a known zone. */
+  timeZone?: string;
+  /** The zone the application chooses itself, which wins over the cookie. */
+  timeZoneChoice?: string;
 }): Promise<Rendered> {
   const prefix = options.prefix ?? "";
   const pages = { ...options.pages };
@@ -226,10 +230,16 @@ export async function render(options: {
     const forced = answers.find(([start]) => url.pathname.startsWith(start));
     if (forced) return forced[1]({ method, url, init });
     if (url.pathname === `${prefix}/_telo/ui/app`) {
+      const reported = /(?:^|;\s*)telo-time-zone=([^;]*)/.exec(new Headers(init?.headers).get("cookie") ?? document.cookie)?.[1];
+      const known = reported !== undefined && reported !== "" && Intl.supportedValuesOf("timeZone").includes(reported) ? reported : undefined;
+      const zone = options.timeZoneChoice ?? known ?? options.timeZone;
+      const digest = `app-${bundle}-${zone ?? ""}`;
+      if (new Headers(init?.headers).get("if-none-match") === `"${digest}"`) return new Response(null, { status: 304 });
       return json({
         specVersion: 1,
         bundle,
-        digest: "app-1",
+        digest,
+        ...(zone === undefined ? {} : { timeZone: zone }),
         title: wireText("Test App"),
         lang: options.lang ?? "en",
         pages: Object.entries(pages).map(([path, page]) => ({

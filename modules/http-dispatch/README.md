@@ -44,6 +44,7 @@ pattern RE2 cannot read is refused at the pattern.
   renders, and the rules, are in [cookie declarations](docs/cookie-declarations.md);
   how a server sets and reads them is in
   [`modules/http-server/docs/cookies.md`](https://hub.telo.run/module/oci/ghcr.io/telorun/http-server/).
+- **`HttpDispatch.RequestHead`** — a named `Telo.JsonSchema`, exported as an instance: what a transport knows of a request before its body — `method`, `path`, `targetUri`, `host`, `headers`, `query`, `cookies`, `ip`, `tls`, `clientCertificate` (`headers`, `query`, `cookies` and `clientCertificate` are redacted in traces). `Http.Server`'s `preferredLanguages`, `preferredTimeZones` and `authentication.throttle.key` read it as their `request`, and a credential source's input is it plus a `body`. It is open to composition (`allOf`), while a CEL read of a member it does not declare is still refused.
 
 ## Cookies
 
@@ -108,6 +109,7 @@ request's `RequestTrace`:
 
 - `context` — the request span's context, carrying its cancellation.
 - `lang` — the negotiated language; reading it makes the response vary by it.
+- `timeZone` — the viewer's time zone (an IANA name, always present); reading it makes the response vary by `Cookie` and the headers the transport's zone negotiation reads.
 - `tls` — `{ protocol }` (a `RequestTls`) for a request on a TLS socket, `null`
   on a plain one. It describes the socket only.
 - `clientCertificate` — the `ClientCertificate` the listener received or a

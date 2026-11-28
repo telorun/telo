@@ -900,6 +900,7 @@ export {
   teloFormatOf,
 } from "./telo-format.js";
 export type { TeloFormatEntry, TeloFormatFailure } from "./telo-format.js";
+export { timeZoneRefusalReason } from "./time-zone-format.js";
 export {
   applyTextEdits,
   isPlainSafe,

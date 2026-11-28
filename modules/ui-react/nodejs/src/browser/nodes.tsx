@@ -1,5 +1,5 @@
 import { Component, useContext, type CSSProperties, type ReactNode, type Ref } from "react";
-import { conditionHolds, fillAttribute, readBinding, styleAttribute, type Condition, type Style } from "./bindings.js";
+import { conditionHolds, fillAttribute, readBinding, styleAttribute, type Binding, type Condition, type Style } from "./bindings.js";
 import { Displayed, type ButtonSpec } from "./display-button.js";
 import { ChatNode, type ChatNodeSpec } from "./chat/chat-node.js";
 import { CommandNode } from "./command-node.js";
@@ -270,7 +270,16 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
     }
     case "time": {
       const read = readBinding(node.value, roots);
-      return <TimeValue value={read.present ? read.value : undefined} relative={node.relative === true} fill={node.fill === true} style={style} />;
+      const zone = node.timeZone === undefined ? undefined : readBinding(node.timeZone as Binding, roots);
+      return (
+        <TimeValue
+          value={read.present ? read.value : undefined}
+          relative={node.relative === true}
+          timeZone={zone?.present && typeof zone.value === "string" ? zone.value : undefined}
+          fill={node.fill === true}
+          style={style}
+        />
+      );
     }
     case "list":
       return (

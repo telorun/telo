@@ -46,6 +46,7 @@ import type {
   ErrorValue,
   HandedConnection,
   TextRecord,
+  TimeZoneCandidate,
 } from "@telorun/sdk";
 import { EffectScope } from "./effect-scope.js";
 import { declarationOfInstance } from "./instance-declaration.js";
@@ -685,6 +686,10 @@ export class ResourceContextImpl implements ResourceContext {
 
   get translations(): ApplicationTranslations {
     return this.kernel.translationsFor(this.#resolvedKind);
+  }
+
+  resolveTimeZone(candidates: readonly TimeZoneCandidate[]): string {
+    return this.kernel.resolveTimeZone(candidates, this.log);
   }
 
   /** The root context for runtime-driven inbound work — inherits nothing from

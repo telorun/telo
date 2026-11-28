@@ -1,0 +1,4 @@
+# A literal default time zone that names no zone.
+kind: Telo.Application
+metadata: { name: TimeZoneLiteral, version: 1.0.0 }
+timeZone: Europe/Nowhere

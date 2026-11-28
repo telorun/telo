@@ -23,8 +23,10 @@ context Telo's goals rest on.
 
 **The brief may also state an intent** — acceptance criteria, a plan, the decisions already made,
 the paths the work was allowed to touch, its expected size. A stated intent bounds the work in
-both directions, and it bounds your findings the same way. A decision the brief records as made is
-not yours to reopen: judge the code against it. With no stated intent, judge the code on its own
+both directions, and it bounds your findings the same way. Judge the code against every decision
+the brief records as made, and judge each decision too: one that causes a concrete failure is a
+finding naming the decision and the failure, which goes to `decider` to overrule. The only thing
+you never question is a plan's **Constraints** — the user's own lines. With no stated intent, judge the code on its own
 merits and skip every check below that needs one.
 
 **Static analysis outranks everything else.** Manifests must stay validatable,
@@ -83,7 +85,9 @@ Then judge, in this order:
 6. **Shortcuts.** A fix treating a symptom, a hacky workaround, a `JS.Script` where a resource
    kind belongs, a schema left open with `additionalProperties: true` for no reason, or code
    added to a file that already carries too many responsibilities. Look for signs the
-   implementer fought the design and worked around it.
+   implementer fought the design and worked around it. A reused tag, annotation or key that
+   does not do here what its name says elsewhere (a `!cel` no CEL engine evaluates) is a
+   finding, even when a stated decision chose it.
 7. **Obligations.** Docs that match the code — module docs, the nested `CLAUDE.md`, the
    authoring-agent primer. For a change: a release fragment (`telo release add --unit …`, never hand-written) where one is required,
    and no major version bump anywhere.

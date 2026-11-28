@@ -25,7 +25,7 @@ use telorun_cel_value::{CelList, CelRecord, CelValue};
 use telorun_sdk_core::typed_frame::{decode_typed_frame, encode_typed_frame};
 
 /// Every file's row count.
-const FILES: [(&str, usize); 3] = [("draft7.json", 1840), ("telo.json", 195), ("unions.json", 31)];
+const FILES: [(&str, usize); 3] = [("draft7.json", 1840), ("telo.json", 209), ("unions.json", 31)];
 
 const ROW_KEYS: [&str; 9] = ["id", "description", "configuration", "schema", "documents", "value", "standIns", "expect", "deviation"];
 const EXPECT_KEYS: [&str; 5] = ["valid", "errors", "value", "compileError", "issues"];

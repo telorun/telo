@@ -1,0 +1,83 @@
+kind: Telo.Application
+metadata:
+  name: UiTimeZoneTest
+  version: 1.0.0
+  description: |
+    A `time` node and a list's time column take an optional zone to be drawn
+    in: a literal, or a chain to a property declaring `format: time-zone`,
+    delivered as a binding beside `value`. A node writing none delivers none, so
+    the renderer draws it in the zone the application document carries.
+    Refused by `telo check`: a chain to a string without that format, and a
+    literal naming no zone.
+imports: { Ui: ../, Assert: ../../assert }
+targets:
+  - !ref main
+  - !ref refused
+---
+kind: Telo.JsonSchema
+metadata: { name: Event }
+schema:
+  type: object
+  required: [at, rows]
+  properties:
+    at: { type: string, format: date-time }
+    rows:
+      type: array
+      items:
+        type: object
+        required: [at, zone]
+        properties:
+          at: { type: string, format: date-time }
+          zone: { type: string, format: time-zone }
+---
+kind: Ui.Page
+metadata: { name: events }
+path: /events
+children:
+  - type: query
+    query: { kind: Ui.Query, model: !ref Event, url: /api/event }
+    content:
+      - type: time
+        value: !cel "data.at"
+      - type: time
+        value: !cel "data.at"
+        timeZone: Europe/Lisbon
+      - type: list
+        rows: !cel "data.rows"
+        columns:
+          - { type: time, value: !cel "row.at" }
+          - { type: time, value: !cel "row.at", timeZone: !cel "row.zone" }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: page
+    invoke: !ref events
+    inputs: { request: { headers: {} } }
+  - name: zonesAre
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        cel.bind(c, steps.page.result.children[0].content, {
+          'default': has(c[0].timeZone),
+          'literal': c[1].timeZone,
+          'columnDefault': has(c[2].columns[0].timeZone),
+          'columnChain': c[2].columns[1].timeZone
+        })
+      expected:
+        default: false
+        literal: { value: Europe/Lisbon }
+        columnDefault: false
+        columnChain: { root: row, path: [zone] }
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/invalid/time-zone
+expect:
+  errors:
+    - code: CEL_TYPE_ERROR
+      message: "Ui.View/nodeZoneNoFormat: CEL at 'content.content[0].timeZone': 'data.label' is a string with no format; the field takes a string of format time-zone."
+    - code: CEL_TYPE_ERROR
+      message: "Ui.View/columnZoneNoFormat: CEL at 'content.content[0].columns[0].timeZone': 'row.label' is a string with no format; the field takes a string of format time-zone."
+    - code: SCHEMA_VIOLATION
+      message: 'Ui.View/nodeZoneUnknown: /content/content/0/timeZone must be a time-zone: IANA tzdata 2026c has no zone of this name at offset 0 of "Europe/Nowhere"'

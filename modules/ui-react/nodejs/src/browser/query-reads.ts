@@ -2,6 +2,7 @@ import type { ResponseWatcher } from "./host.js";
 import { findingText, type Say } from "./texts.js";
 import { ReloadTimer } from "./timed-reload.js";
 import { requestErrorOf, unansweredError, type RequestError } from "./ui-error.js";
+import { onViewerReturn } from "./viewer-return.js";
 import { validate, type JsonSchema } from "./validation.js";
 
 /** What holds for every request one query makes: its identity and when it is read again. */
@@ -150,14 +151,7 @@ export class QueryReads {
     const { terms, request } = read;
     if (request.changeAt !== undefined) read.stops.push(this.onChanged(request.changeAt, () => this.run(read, false)));
     if (terms.reloadOn.includes("focus")) {
-      const onFocus = () => this.run(read, false);
-      const onShow = (event: PageTransitionEvent) => event.persisted && this.run(read, false);
-      window.addEventListener("focus", onFocus);
-      window.addEventListener("pageshow", onShow);
-      read.stops.push(() => {
-        window.removeEventListener("focus", onFocus);
-        window.removeEventListener("pageshow", onShow);
-      });
+      read.stops.push(onViewerReturn(() => this.run(read, false)));
     }
     if (terms.reloadEvery !== undefined) {
       read.timer = new ReloadTimer(

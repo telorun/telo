@@ -75,7 +75,7 @@ the narrower box. The width is the layout's own, else the
 by `resolvedPageWidth`.
 
 Every region is delivered per request: a node's `when:` and its text values
-read `request` (`headers`, `ip`, `lang`), and a [pane](pane.md) placed in a
+read `request` (`headers`, `ip`, `lang`, `timeZone`), and a [pane](pane.md) placed in a
 region is invoked with it. A composite placed in a region is resolved once,
 when the layout is created.
 

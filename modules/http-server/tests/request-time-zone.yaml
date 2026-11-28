@@ -1,0 +1,132 @@
+kind: Telo.Application
+metadata:
+  name: RequestTimeZoneTest
+  version: 1.0.0
+  description: |
+    The viewer's time zone is resolved once per request and read as
+    `request.timeZone`: `preferredTimeZones` in order, then the `telo-time-zone`
+    cookie, then the Application's `timeZone`. A zone nothing knows is skipped and
+    logged (`warn` when the application named it, `debug` when the client did),
+    never refused. A response that read the zone varies by `Cookie` plus every
+    header `preferredTimeZones` reads; one that did not carries no `Vary`.
+timeZone: Europe/Warsaw
+logging:
+  level: debug
+  sinks:
+    - kind: Telo.FileSink
+      destination: /tmp/telo-http-time-zone.jsonl
+      flush_interval: 20ms
+imports: { Http: ../, HttpClient: ../../http-client, Fs: ../../fs, Timer: ../../timer, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /zone, method: GET }
+    handler: { kind: Telo.Value, value: {} }
+    returns:
+      - status: 200
+        content: { application/json: { body: { timeZone: !cel "request.timeZone" } } }
+  - request: { path: /today, method: GET }
+    handler: { kind: Telo.Value, value: {} }
+    returns:
+      - status: 200
+        content: { application/json: { body: { today: !cel "today(request.timeZone)" } } }
+  - request: { path: /plain, method: GET }
+    handler: { kind: Telo.Value, value: {} }
+    returns:
+      - { status: 200, content: { application/json: { body: { ok: true } } } }
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client:
+  kind: HttpClient.Client
+  baseUrl: http://127.0.0.1:8901
+  throwOnHttpError: false
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 8901 }
+    preferredTimeZones: !cel "'tz' in request.query ? [request.query.tz] : []"
+    mounts: [{ mount: !ref api }]
+  - kind: Http.Server
+    metadata: { name: headerServer }
+    listen: { address: 127.0.0.1, port: 8902 }
+    preferredTimeZones: !cel "'x-tz' in request.headers ? [request.headers['x-tz']] : []"
+    mounts: [{ mount: !ref api }]
+  - kind: Http.Server
+    metadata: { name: invalidServer }
+    listen: { address: 127.0.0.1, port: 8903 }
+    preferredTimeZones: !cel "request.query.tz"
+    mounts: [{ mount: !ref api }]
+  - { kind: Fs.File, metadata: { name: readLog } }
+targets:
+  - !ref server
+  - !ref headerServer
+  - !ref invalidServer
+steps:
+  - { name: tokyo, invoke: !ref call, inputs: { url: "/zone?tz=Asia/Tokyo" } }
+  - { name: nothing, invoke: !ref call, inputs: { url: /zone } }
+  - name: cookie
+    invoke: !ref call
+    inputs: { url: /zone, headers: { cookie: "theme=dark; telo-time-zone=America/Sao_Paulo" } }
+  - name: queryBeatsCookie
+    invoke: !ref call
+    inputs: { url: "/zone?tz=Asia/Tokyo", headers: { cookie: "telo-time-zone=America/Sao_Paulo" } }
+  - { name: run, value: !cel "uuidv4()" }
+  - name: forged
+    invoke: !ref call
+    inputs: { url: /zone, headers: { cookie: !interpolate "telo-time-zone=Mars/${{ steps.run.result }}" } }
+  - name: typo
+    invoke: !ref call
+    inputs: { url: !interpolate "/zone?tz=Europe/Warsw-${{ steps.run.result }}" }
+  - { name: today, invoke: !ref call, inputs: { url: "/today?tz=Pacific/Kiritimati" } }
+  - { name: unread, invoke: !ref call, inputs: { url: "/plain?tz=Asia/Tokyo" } }
+  - name: headerRead
+    invoke:
+      kind: HttpClient.Request
+      client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8902, throwOnHttpError: false }
+    inputs: { url: /zone, headers: { x-tz: Asia/Tokyo } }
+  - name: notAList
+    invoke:
+      kind: HttpClient.Request
+      client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8903, throwOnHttpError: false }
+    inputs: { url: "/zone?tz=Asia/Tokyo" }
+  - { name: settle, invoke: { kind: Timer.Delay }, inputs: { duration: 250ms, value: {} } }
+  - { name: read, invoke: !ref readLog, inputs: { path: /tmp/telo-http-time-zone.jsonl } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        tokyo: !cel "steps.tokyo.result.body"
+        nothing: !cel "steps.nothing.result.body"
+        cookie: !cel "steps.cookie.result.body"
+        queryBeatsCookie: !cel "steps.queryBeatsCookie.result.body"
+        forged: !cel "steps.forged.result.body"
+        typo: !cel "steps.typo.result.body"
+        today: !cel "steps.today.result.body"
+        read:
+          vary: !cel "steps.tokyo.result.headers['vary']"
+        unread: !cel "'vary' in steps.unread.result.headers"
+        headerRead: { body: !cel "steps.headerRead.result.body", vary: !cel "steps.headerRead.result.headers['vary']" }
+        notAList: { status: !cel "steps.notAList.result.status", code: !cel "steps.notAList.result.body.code" }
+        rejectedCookie: !cel "steps.read.result.content.split('\\n').filter(l, l.startsWith('{')).map(l, parseJson(l)).filter(r, 'event_name' in r && r.event_name == 'telo.time_zone.candidate_rejected' && r.attributes['time_zone.candidate'] == 'Mars/' + steps.run.result).map(r, [r.level, r.attributes['time_zone.source']])"
+        rejectedComputed: !cel "steps.read.result.content.split('\\n').filter(l, l.startsWith('{')).map(l, parseJson(l)).filter(r, 'event_name' in r && r.event_name == 'telo.time_zone.candidate_rejected' && r.attributes['time_zone.candidate'] == 'Europe/Warsw-' + steps.run.result).map(r, [r.level, r.attributes['time_zone.source']])"
+      expected:
+        tokyo: { timeZone: Asia/Tokyo }
+        nothing: { timeZone: Europe/Warsaw }
+        cookie: { timeZone: America/Sao_Paulo }
+        queryBeatsCookie: { timeZone: Asia/Tokyo }
+        forged: { timeZone: Europe/Warsaw }
+        typo: { timeZone: Europe/Warsaw }
+        today: { today: !cel "today('Pacific/Kiritimati')" }
+        read: { vary: Cookie }
+        unread: false
+        headerRead: { body: { timeZone: Asia/Tokyo }, vary: "Cookie, X-Tz" }
+        notAList: { status: 500, code: ERR_PREFERRED_TIME_ZONES_INVALID }
+        rejectedCookie: [[DEBUG, "the telo-time-zone cookie"]]
+        rejectedComputed: [[WARN, "preferredTimeZones[0]"]]
