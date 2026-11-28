@@ -3,18 +3,22 @@
  * clock names.
  *
  * An instant is only a date once a zone is chosen, so every calendar function of the
- * function catalog reads its fields through here. The zone's RULES are the host's data
- * (`Intl.DateTimeFormat`, ECMA-402, present in a browser as in Node), never this
- * engine's: what is written here is only how those rules are applied, which is the half
- * a second engine has to reproduce.
+ * function catalog reads its fields through here. WHICH names are zones is this engine's
+ * data (`timeZoneNameRefusal`); a zone's RULES are the host's (`Intl.DateTimeFormat`,
+ * ECMA-402, present in a browser as in Node), asked only for a name the data admits: what is
+ * written here is only how those rules are applied, which is the half a second engine has
+ * to reproduce. A listed name the host's data lacks fails as the host fails, an engine
+ * failure rather than a refusal.
  *
  * It is separate from `timestamp-value.ts` on purpose. That file is the language's own
  * zone reading — cel-spec's getters, which also accept a fixed `HH:MM` offset and word
- * their refusal as the language does. This one is the catalog's: it accepts an IANA name
- * alone, it is millisecond-granular because the functions built on it render
+ * their refusal as the language does. This one is the catalog's: it accepts a listed IANA
+ * name alone, it is millisecond-granular because the functions built on it render
  * milliseconds, and it answers a gap or a repeated wall clock the way a calendar
  * library does. Folding the two would make one of the two behaviours wrong.
  */
+
+import { timeZoneNameRefusal } from "./time-zone-name.js";
 
 /** A wall clock, to the second: what a zone makes of an instant. */
 export interface CivilTime {
@@ -24,20 +28,6 @@ export interface CivilTime {
   hour: number;
   minute: number;
   second: number;
-}
-
-/**
- * Whether the host knows the zone. The catalog's refusal is worded by its caller, so
- * this answers only yes or no — left to `Intl` the failure is a `RangeError` naming
- * neither the function nor what was wrong with the argument.
- */
-export function knownTimeZone(zone: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 const FIELD_OPTIONS: Intl.DateTimeFormatOptions = {
@@ -55,6 +45,9 @@ function zoneParts(
   zone: string,
   options: Intl.DateTimeFormatOptions,
 ): Record<string, string> {
+  if (timeZoneNameRefusal(zone) !== undefined) {
+    throw new RangeError(`${JSON.stringify(zone)} is not a listed time zone`);
+  }
   const parts: Record<string, string> = {};
   for (const part of new Intl.DateTimeFormat("en-US", { timeZone: zone, ...options }).formatToParts(
     new Date(instant),

@@ -29,7 +29,7 @@ const DIR = path.resolve(HERE, "../../../analyzer/schema-validation-conformance/
 const KERNEL_CONFIGURATIONS: ReadonlySet<string> = new Set(["primary", "filling", "locating", "schema-validate"]);
 
 /** How many rows of each file this runner answers. */
-const FILES: Record<string, number> = { "draft7.json": 0, "telo.json": 54, "unions.json": 0 };
+const FILES: Record<string, number> = { "draft7.json": 0, "telo.json": 66, "unions.json": 0 };
 
 interface Row {
   id: string;

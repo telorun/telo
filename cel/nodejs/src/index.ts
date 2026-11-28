@@ -238,9 +238,11 @@ export {
   daysInMonth,
   instantOfCivilTime,
   isoTextIn,
-  knownTimeZone,
 } from "./zoned-calendar.js";
 export type { CivilTime } from "./zoned-calendar.js";
+
+export { timeZoneNameRefusal, TZDATA_RELEASE } from "./time-zone-name.js";
+export type { TimeZoneNameRefusal } from "./time-zone-name.js";
 
 export {
   CelTypeExpressionError,

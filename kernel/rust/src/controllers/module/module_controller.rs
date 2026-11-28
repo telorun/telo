@@ -231,6 +231,7 @@ const UNSUPPORTED_MODULE_FIELDS: &[(&str, &str)] = &[
     ("needs", "needs, which a host or an importer supplies"),
     ("tracing", "exporting trace spans"),
     ("translations", "the application's translations"),
+    ("timeZone", "the application's default time zone"),
 ];
 
 fn reject_unsupported_module_fields(module_doc: &Value, source: &str) -> Result<(), KernelError> {

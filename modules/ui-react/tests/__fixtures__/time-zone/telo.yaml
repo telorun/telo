@@ -1,0 +1,26 @@
+# An application with a default zone and an app-chosen one (a `zone` cookie of
+# its own, ahead of the browser's report), serving a page that draws a time.
+kind: Telo.Application
+metadata: { name: UiTimeZoneFixtureApp, version: 1.0.0 }
+lang: en
+timeZone: Europe/Warsaw
+imports: { Http: ../../../../http-server, Ui: ../../../../ui, UiReact: ../../../ }
+ports: { http: { env: PORT, default: 8136 } }
+targets: [!ref server]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { address: 127.0.0.1, port: !cel "ports.http" }
+preferredTimeZones: !cel "'zone' in request.cookies ? [request.cookies.zone] : []"
+mounts:
+  - path: /
+    mount:
+      kind: UiReact.App
+      title: Clock
+      theme: !ref UiReact.defaultTheme
+      pages:
+        - kind: Ui.Page
+          path: /
+          title: Clock
+          children:
+            - { type: time, value: "2026-11-05T23:30:00Z" }

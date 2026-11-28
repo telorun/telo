@@ -1,0 +1,47 @@
+# Readers whose times name a zone their fields do not take.
+kind: Telo.Application
+metadata: { name: UiInvalidTimeZoneApp, version: 1.0.0 }
+imports: { Ui: ../../../../ }
+---
+kind: Telo.JsonSchema
+metadata: { name: Event }
+schema:
+  type: object
+  required: [at, label, zone, rows]
+  properties:
+    at: { type: string, format: date-time }
+    label: { type: string }
+    zone: { type: string, format: time-zone }
+    rows:
+      type: array
+      items:
+        type: object
+        required: [at, label, zone]
+        properties:
+          at: { type: string, format: date-time }
+          label: { type: string }
+          zone: { type: string, format: time-zone }
+---
+kind: Ui.View
+metadata: { name: nodeZoneNoFormat }
+content:
+  type: query
+  query: { kind: Ui.Query, model: !ref Event, url: /api/event }
+  content: [{ type: time, value: !cel "data.at", timeZone: !cel "data.label" }]
+---
+kind: Ui.View
+metadata: { name: columnZoneNoFormat }
+content:
+  type: query
+  query: { kind: Ui.Query, model: !ref Event, url: /api/event }
+  content:
+    - type: list
+      rows: !cel "data.rows"
+      columns: [{ type: time, value: !cel "row.at", timeZone: !cel "row.label" }]
+---
+kind: Ui.View
+metadata: { name: nodeZoneUnknown }
+content:
+  type: query
+  query: { kind: Ui.Query, model: !ref Event, url: /api/event }
+  content: [{ type: time, value: !cel "data.at", timeZone: Europe/Nowhere }]

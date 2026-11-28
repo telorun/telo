@@ -1,0 +1,4 @@
+# An application importing a library that declares a default time zone.
+kind: Telo.Application
+metadata: { name: TimeZoneLibraryConsumer, version: 1.0.0 }
+imports: { Lib: ./lib }

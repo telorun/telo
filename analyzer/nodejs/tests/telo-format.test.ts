@@ -33,6 +33,13 @@ describe("Telo formats", () => {
     expect(teloFormatFailure("package-url", "pkg:generic/engine?vcs_url=x#sub")?.reason).toMatch(/; write pkg:generic\/engine#sub$/);
   });
 
+  it("time-zone: a name in another letter case is refused naming its spelling", () => {
+    expect(teloFormatFailure("time-zone", "europe/warsaw")).toEqual({
+      reason: "zone names are matched in exact case: write Europe/Warsaw",
+      offset: 0,
+    });
+  });
+
   it("re2-pattern: every conforming value compiles as an ECMAScript u-mode pattern", () => {
     const entry = TELO_FORMATS.get("re2-pattern")!;
     const refused = entry.conformance.valid.filter((value) => {
@@ -59,6 +66,7 @@ describe("Telo formats", () => {
       join(src, "cpe-format.ts"),
       join(src, "vcs-url-format.ts"),
       join(src, "vcs-revision-format.ts"),
+      join(src, "time-zone-format.ts"),
       ...readdirSync(parserDir)
         .filter((f) => f.endsWith(".js"))
         .map((f) => join(parserDir, f)),

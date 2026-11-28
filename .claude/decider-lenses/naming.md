@@ -6,6 +6,11 @@ part of an option is a candidate, never a given — it is weighed like any other
 
 ## Principles, in ranking order
 
+0. **A name is true of the thing.** A name, tag, annotation or key Telo already uses promises
+   something — what runs it, when, over what. Reusing it for a thing that breaks any of those
+   promises is disqualified, however alike the two look (a `!cel` no CEL engine evaluates). This
+   outranks every principle below, "one concept, one word" included: a thing that breaks the
+   promise is a different concept.
 1. **The converged term wins.** When established systems — frameworks, standards, languages —
    independently converge on one word for the concept, that word is the name. Rejecting it needs a
    disqualifier below, never a preference.
@@ -29,6 +34,7 @@ part of an option is a candidate, never a given — it is weighed like any other
 
 ## Disqualified
 
+- a reused name whose existing promise the new thing breaks (principle 0)
 - an exact collision (principle 2) that the decision does not resolve by renaming
 - a synonym chosen to avoid an overlap that is not an exact collision
 - a backend or implementation name in a generic kind, field or module
@@ -38,6 +44,7 @@ part of an option is a candidate, never a given — it is weighed like any other
 
 ## Distinguishing questions
 
+0. For a name Telo already uses: what does it promise, and does the new thing keep every promise?
 1. Do established systems converge on a word for this concept? Which, and which systems?
 2. Is there an identical name in the identical namespace — or only a shared word elsewhere?
 3. If identical: which of the two is less generic, and what does it become?
@@ -50,6 +57,8 @@ palette listing the kind beside its siblings · a second module adopting the sam
 
 ## Verify
 
+0. Every name the decision reuses does at its new place everything it promises where Telo already
+   uses it.
 1. Every name the decision keeps or coins is the converged term where one exists, or states why
    none does.
 2. Every rejection on collision names the identical name and namespace it collides with.

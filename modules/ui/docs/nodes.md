@@ -19,7 +19,7 @@ expression selects nothing.
 | `image` | `src`, `alt` | an image |
 | `svg` | `markup`, `alt` | SVG markup, drawn as an image |
 | `value` | `value`, `text?`, `to?` | one value of a data scope, presented as its schema says |
-| `time` | `value`, `relative?` | a [date or a date-time](#times), relative to now or absolute |
+| `time` | `value`, `relative?`, `timeZone?` | a [date or a date-time](#times), relative to now or absolute |
 | `list` | `rows`, `columns`, `heading?`, `rowStyle?` | the rows of a list one answer holds, a column per value |
 | `markdown` | `value`, `annotations?` | [Markdown text](#markdown), with a control on each item the server names |
 | `button` | `action`, `button?` | a [button running a mutation](#buttons): the [call](mutation.md#uimutationcall) held under `action`, its inputs bound from the data in scope |
@@ -283,7 +283,7 @@ drawn under, and its `shown` reads the roots the list is drawn under, never
 element of what `rows` names, so `row.nmae` is refused by `telo check`.
 
 A column is a value unless it says `type: time`: `{ type: time, header?, value,
-relative?, to?, shown?, style? }` draws its value as a [`time` node](#times)
+relative?, timeZone?, to?, shown?, style? }` draws its value as a [`time` node](#times)
 does, and takes every other member a value column takes.
 
 A list's `rowStyle` and a column's `style` are [style rules](#style-rules) over
@@ -310,6 +310,17 @@ absolute date or time in the viewer's language and time zone:
 
 ```yaml
 - { type: time, value: !cel "data.plan.latestRevision.createdAt", relative: true }
+```
+
+A time is drawn in the zone the application document delivers — the
+[viewer's zone](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/), the
+server's negotiated one, never the browser's own guess — unless it names its
+own with `timeZone`: a literal (`Europe/Lisbon`) or a chain to a property
+declaring `format: time-zone`. A chain to a string without that format is
+`CEL_TYPE_ERROR`, and a literal that names no zone `SCHEMA_VIOLATION`.
+
+```yaml
+- { type: time, value: !cel "data.flight.departs", timeZone: !cel "data.flight.originZone" }
 ```
 
 A chain to a string with no such format is `CEL_TYPE_ERROR` (`'data.plan.title'
@@ -593,7 +604,7 @@ column its `header` and `present`, all resolved on the server, a time column
 `columns` node carry `press`, a [`Ui.PressSpec`](presses.md#what-a-renderer-receives),
 `null` when none is written; a `value` node and a value column carry `labels`, the label of
 each value an enumeration offers (`[]` when none), and a `time` node and a time
-column `relative`, `false` when not written. Every text is a text record, a
+column `relative`, `false` when not written, and `timeZone`, a binding present exactly when written. Every text is a text record, a
 `{ text, values }` text is the record with its `values` beside it, and a text
 `ui` fills itself is a keyed text `{ set: Ui.Translations, key }` — see
 [what a renderer receives](texts.md#what-a-renderer-receives). A composite placed with a `shown` of its own around a

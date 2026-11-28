@@ -1412,6 +1412,40 @@
       }
     },
     {
+      "message": "TimeZone.Resolve",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "candidates": [
+          {
+            "timeZone": "Europe/Warsw",
+            "source": "the profile zone",
+            "suppliedBy": "application"
+          },
+          {
+            "timeZone": "Asia/Tokyo",
+            "source": "the zone cookie",
+            "suppliedBy": "client"
+          }
+        ]
+      }
+    },
+    {
+      "message": "TimeZone.Resolve",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "candidates": []
+      }
+    },
+    {
+      "message": "TimeZone.Resolve",
+      "part": "response",
+      "body": {
+        "timeZone": "Asia/Tokyo"
+      }
+    },
+    {
       "message": "Value.Decode",
       "part": "request",
       "body": {
@@ -2123,6 +2157,22 @@
         "keyed": {}
       },
       "pointer": "/languages"
+    },
+    {
+      "name": "a time zone candidate supplied by no one the protocol names",
+      "message": "TimeZone.Resolve",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "candidates": [
+          {
+            "timeZone": "Asia/Tokyo",
+            "source": "a header",
+            "suppliedBy": "browser"
+          }
+        ]
+      },
+      "pointer": "/candidates/0/suppliedBy"
     },
     {
       "name": "a carrier whose traceparent is not W3C's",

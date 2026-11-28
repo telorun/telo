@@ -1,0 +1,9 @@
+# A default time zone is resolved when the application loads, before any resource
+# exists, so it cannot read one.
+kind: Telo.Application
+metadata: { name: TimeZoneResources, version: 1.0.0 }
+timeZone: !cel "resources.val.zone"
+---
+kind: Telo.Value
+metadata: { name: val }
+value: { zone: Europe/Warsaw }

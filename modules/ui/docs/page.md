@@ -36,7 +36,7 @@ children:
   are paths, and `//reports` or `/\reports` are refused by `telo check`
   (`SCHEMA_VIOLATION`), since a browser reads them as another host.
 - Inside `children`, each node's `when:` and its leaf values may read
-  `request` — `request.headers` (lower-case names), `request.ip` and `request.lang` (the language the server negotiated) — and are
+  `request` — `request.headers` (lower-case names), `request.ip`, `request.lang` (the language the server negotiated) and `request.timeZone` (the zone it resolved) — and are
   evaluated for every request; a [pane](pane.md) placed there is invoked for
   every request with it. A `shown` condition and a `value` or `list`
   node read `query` and `params` in the browser instead, and never `request`

@@ -1,0 +1,6 @@
+# A default time zone read from a variable whose value names no zone. The variable
+# is a plain string, so only the load can refuse it.
+kind: Telo.Application
+metadata: { name: TimeZoneVariable, version: 1.0.0 }
+timeZone: !cel "variables.tz"
+variables: { tz: { env: TIME_ZONE_AGREEMENT_TZ, type: string, default: Nowhere } }

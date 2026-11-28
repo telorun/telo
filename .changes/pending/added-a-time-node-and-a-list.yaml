@@ -1,0 +1,6 @@
+units:
+  modules/ui: Added
+body: "A `time` node and a list's time column take an optional `timeZone` — a literal
+  zone name, or a chain to a property declaring `format: time-zone` — and are drawn in
+  the zone the application document delivers unless they name their own.
+  `request.timeZone` is typed in the request contexts of pages, layouts and navigation."

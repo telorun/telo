@@ -164,7 +164,7 @@ gives each page (`pages[].layout`) and the default (`layout`).
 
 ### What a layout and `notFound` read
 
-A layout's regions and `notFound` read `request` (`headers`, `ip`, `lang`) at run time and withhold `params` and `query` (`x-telo-context-withheld`), because one layout is drawn on pages with different variables: a composite placed there reading `params.id` is `CEL_UNKNOWN_IDENTIFIER`, naming the layout and why. A `query` node
+A layout's regions and `notFound` read `request` (`headers`, `ip`, `lang`, `timeZone`) at run time and withhold `params` and `query` (`x-telo-context-withheld`), because one layout is drawn on pages with different variables: a composite placed there reading `params.id` is `CEL_UNKNOWN_IDENTIFIER`, naming the layout and why. A `query` node
 there still reads the `query` its [`Ui.Query`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) declares itself. A composite and a pane
 inside it are resolved once, when the application starts; a pane placed in a
 region or a page's `children` is invoked for every request. The structure of
@@ -319,12 +319,37 @@ serves languages.
 
 With more than one language served, every shell, application and page response
 carries `Content-Language` and `Vary: Accept-Language`; an application serving
-one language sends neither. Each document's `Vary` also names exactly the other
+one language sends neither. The application document also varies by `Cookie`, since it
+carries the [viewer's time zone](#the-viewers-time-zone). Each document's `Vary` also names exactly the other
 request headers its per-request expressions read — a token set's `when`, a
 navigation entry's `when`, a page's node's `when` and its values — read
 off the expressions themselves: `request.headers.cookie` or
 `'cookie' in request.headers` gives `Cookie`, a header name computed at request
 time `*`, and an application reading no header adds none. A layout document and a page holding a [pane](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) vary by `*`, since a pane is handed the whole request.
+
+## The viewer's time zone
+
+The application document carries `timeZone`: the zone the server resolved for
+the request (`request.timeZone`: `Http.Server.preferredTimeZones`, then the
+`telo-time-zone` cookie, then the Application's `timeZone:`, then `UTC`). The
+page never overrides it: every `time` node and list time column draws in it
+unless it declares its own `timeZone`, so a page and a route agree on the day
+by construction. The document varies by `Cookie` (plus the headers
+`preferredTimeZones` reads), and its digest moves with the zone.
+
+The browser reports its own zone, the `Intl` one, in the `telo-time-zone`
+cookie. The renderer writes it at boot, before its first request, whenever the
+cookie differs (`Path=/`, `SameSite=Lax`, 400 days, `Secure` on https), so a
+navigation, a plain link and a form post carry it too. The renderer writes the
+report before its first request, so every document it holds was resolved with
+it; the shell carries no document. When the cookie changes behind an open page
+— another tab booting in another zone, or the machine's zone changing — the
+documents it holds no longer match what its requests resolve. So the renderer
+remembers the report its documents were requested under, re-reports when the
+viewer returns to the page (focus, or a restore from the back/forward cache),
+compares before every request, and on a difference revalidates every document
+it holds once. Those documents are digest-ETagged, so where the application's
+own choice still wins, the revalidation is a `304` and nothing redraws.
 
 ## What the page draws when a node is wrong
 
@@ -757,10 +782,12 @@ A [`time` node](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), and a `lis
 is a `<time>` whose `datetime` is the machine-readable time — a date-time in
 UTC. `relative: true` draws it relative to now in the page's language
 (`3 hours ago`, `yesterday`, `in 2 weeks`; a date by calendar days in the
-viewer's time zone), its exact date and time in `title`, and draws it again
+time zone it is drawn in), its exact date and time in `title`, and draws it again
 every minute while it is shown and the document is visible, and on the
 document's return to view. `relative: false` draws the date, or the date and
-time in the viewer's time zone, in the page's language. A value of any other
+time in that zone, in the page's language. The zone is the node's own
+`timeZone` when it names one, else the application document's `timeZone`
+([the viewer's time zone](#the-viewers-time-zone)), never the browser's. A value of any other
 shape is drawn as its text in a `span`, and nothing is drawn for no value.
 
 A `list` node's `rowStyle` is on each `table-row` as `data-style` and a

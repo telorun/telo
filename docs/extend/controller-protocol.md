@@ -176,6 +176,10 @@ before every catalog exists, it fails with the deferral the kernel retries. In
 Node it is `ctx.translations` (`negotiate`, `translate`, `translateAll`,
 `languages()`, `fallback`, `keyed()`).
 
+## Resolving the viewer's time zone
+
+The application declares its default zone once, the root Application's `timeZone:` (`UTC` without it). `TimeZone.Resolve` takes the zone names you have for the viewer, in your order of preference, each `{ timeZone, source, suppliedBy }` — `source` the place you read it from, `suppliedBy` `application` for one the application's own data produced or `client` for one the viewer's client reported — and answers the first that names an IANA zone, spelled as given, else the application's zone. A name that is no zone is skipped and logged as `telo.time_zone.candidate_rejected`, at `warn` for an application's and `debug` for a client's, never refused. In Node it is `ctx.resolveTimeZone(candidates)`.
+
 ## Pointing a failure at the input it is about
 
 A failure may carry `inputPointer`, an RFC 6901 pointer into the inputs of the

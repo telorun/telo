@@ -36,7 +36,7 @@ const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../sc
 /** Every file's row count, and how many of them this runner answers. */
 const FILES: Record<string, { rows: number; analysis: number }> = {
   "draft7.json": { rows: 1840, analysis: 1840 },
-  "telo.json": { rows: 195, analysis: 141 },
+  "telo.json": { rows: 209, analysis: 143 },
   "unions.json": { rows: 31, analysis: 31 },
 };
 

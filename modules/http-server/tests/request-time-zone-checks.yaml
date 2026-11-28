@@ -1,0 +1,43 @@
+kind: Telo.Application
+metadata:
+  name: RequestTimeZoneChecksTest
+  version: 1.0.0
+  description: |
+    What `telo check` says about the request negotiation: `preferredTimeZones`
+    refuses a zone name that names no zone, written or produced as a literal by an
+    expression, and `preferredLanguages` and
+    `preferredTimeZones` read one closed request head, so a misspelt member is
+    refused in each while a real one passes.
+imports: { Assert: ../../assert }
+targets:
+  - !ref zoneTypo
+  - !ref computedZoneTypo
+  - !ref headTypo
+  - !ref headValid
+---
+kind: Assert.Manifest
+metadata: { name: zoneTypo }
+source: ./__fixtures__/preferred-time-zone-typo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: Europe/Warsw }
+---
+kind: Assert.Manifest
+metadata: { name: computedZoneTypo }
+source: ./__fixtures__/preferred-time-zone-computed-typo.yaml
+expect:
+  errors:
+    - { code: CEL_TYPE_ERROR, message: '"Europe/Warsw" at ''[]'' must be a time-zone: IANA tzdata 2026c has no zone of this name' }
+---
+kind: Assert.Manifest
+metadata: { name: headTypo }
+source: ./__fixtures__/request-head-typo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: bdy }
+    - { code: CEL_UNKNOWN_FIELD, message: bdy }
+---
+kind: Assert.Manifest
+metadata: { name: headValid }
+source: ./__fixtures__/request-head-valid.yaml
+expect: { errors: [] }

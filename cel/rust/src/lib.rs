@@ -165,6 +165,7 @@ mod signature;
 mod standard_library;
 mod syntax_diagnostic;
 mod syntax_tree;
+mod time_zone_name;
 mod timestamp_value;
 mod tree_equality;
 mod type_expression;
@@ -274,6 +275,7 @@ pub use syntax_tree::{
     CelNode, CelQualifiedCallNode, CelReceiverCallNode, CelSelectNode, CelStructEntry, CelStructNode, CelUnaryNode,
     CelUnaryOperator, CelUnparsedNode, SourceRange, TreeWalk,
 };
+pub use time_zone_name::{time_zone_name_refusal, tzdata_release, TimeZoneNameRefusal};
 pub use timestamp_value::{
     cel_timestamp, cel_timestamp_from_millis, format_timestamp, parse_timestamp, timestamp_field, timestamp_nanos,
     zoned_fields, CivilFields, TimestampField, MAX_TIMESTAMP_SECONDS, MIN_TIMESTAMP_SECONDS,
@@ -284,6 +286,4 @@ pub use type_expression::{
 };
 pub use value_equality::{cel_compare, cel_equal, ConstructibleFields};
 pub use value_text::{bytes_to_text, double_text, es_to_lower_case, es_to_upper_case, text_to_bytes};
-pub use zoned_calendar::{
-    civil_time_in, date_text_in, days_in_month, instant_of_civil_time, iso_text_in, known_time_zone, CivilTime,
-};
+pub use zoned_calendar::{civil_time_in, date_text_in, days_in_month, instant_of_civil_time, iso_text_in, CivilTime};

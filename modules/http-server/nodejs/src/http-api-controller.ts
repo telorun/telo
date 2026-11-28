@@ -36,6 +36,7 @@ import { requestBodyRefused } from "./request-body-limit.js";
 import { requestHostOf } from "./request-host.js";
 import { withConnection } from "./request-connection.js";
 import { withLang } from "./request-language.js";
+import { withTimeZone } from "./request-time-zone.js";
 import { liveEntries, liveThrottle, readingOf, ROUTE_ACCESS, type AuthorizationSetting, type RouteAccess } from "./mount-access.js";
 import {
   plainEncodedIssues,
@@ -211,7 +212,7 @@ export class HttpServerApi implements ResourceInstance {
     const trace = requestScope.forRequest(request);
     return {
       request: withConnection(
-        withLang(
+        withTimeZone(withLang(
           {
             method: request.method,
             path: request.url,
@@ -225,7 +226,7 @@ export class HttpServerApi implements ResourceInstance {
             principal,
           },
           () => trace.lang,
-        ),
+        ), () => trace.timeZone),
         trace,
       ),
     };
@@ -360,7 +361,7 @@ export class HttpServerApi implements ResourceInstance {
           }
         }
         const requestContext = {
-          request: withConnection(withLang({
+          request: withConnection(withTimeZone(withLang({
             method: request.method,
             path: request.url,
             // The host the server routed the request by — `X-Forwarded-Host`
@@ -378,7 +379,7 @@ export class HttpServerApi implements ResourceInstance {
             // server's `trustProxy` setting (Fastify resolves it).
             ip: request.ip,
             principal: trace.principal,
-          }, () => trace.lang), trace),
+          }, () => trace.lang), () => trace.timeZone), trace),
         };
         const acceptHeader = (
           (request.headers as Record<string, string | string[] | undefined>)["accept"] as

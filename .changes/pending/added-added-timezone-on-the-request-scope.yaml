@@ -1,0 +1,5 @@
+units:
+  modules/http-dispatch: Added
+body: Added `timeZone` on the request scope (`forRequest(request).timeZone`) beside
+  `lang`, and the exported `HttpDispatch.RequestHead` shape of what a transport knows of
+  a request before its body.

@@ -1,6 +1,7 @@
 import type { ApplicationTranslations, TextRecord } from "@telorun/sdk";
 import type { FastifyReply } from "fastify";
 import type { HeaderReads } from "./request-header-reads.js";
+import { varyWith } from "./request-vary.js";
 
 /** The tags of an `Accept-Language` header by quality, best first. A malformed entry,
  *  `*` and a zero quality are skipped; whether a tag is served is for the negotiation. */
@@ -23,11 +24,6 @@ export function acceptedLanguages(header: string | string[] | undefined): string
     if (q > 0 && q <= 1) entries.push({ tag, q, order });
   });
   return entries.sort((a, b) => b.q - a.q || a.order - b.order).map((entry) => entry.tag);
-}
-
-/** A header name as HTTP writes it: `accept-language` becomes `Accept-Language`. */
-function headerCase(name: string): string {
-  return name.replace(/(?:^|-)[a-z]/g, (start) => start.toUpperCase());
 }
 
 /**
@@ -73,18 +69,7 @@ export class RequestLanguage {
   }
 
   private vary(): string {
-    const existing = this.reply.getHeader("vary");
-    const tokens = new Map<string, string>();
-    const add = (token: string) => tokens.set(token.toLowerCase(), token);
-    (Array.isArray(existing) ? existing.join(",") : String(existing ?? ""))
-      .split(",")
-      .map((token) => token.trim())
-      .filter(Boolean)
-      .forEach(add);
-    add("Accept-Language");
-    if (this.preferenceReads === "*") add("*");
-    else for (const name of this.preferenceReads) add(headerCase(name));
-    return tokens.has("*") ? "*" : [...tokens.values()].join(", ");
+    return varyWith(this.reply, ["Accept-Language"], this.preferenceReads);
   }
 }
 

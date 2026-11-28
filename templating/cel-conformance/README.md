@@ -18,7 +18,7 @@ The files split along one line:
 - **`module-calls.json`** — calls on a module's name: what resolves as one, how it is typed, and how it is dispatched.
 - **`verdicts.json`** — every diagnostic code and Telo error code the tag engines emit, each in each circumstance it is reported.
 
-Row counts, pinned by the runners: `language.json` 2189 (1814 cel-spec rows and 375 authored), `catalog.json` 195, `types.json` 75, `holes.json` 97, `module-calls.json` 53, `verdicts.json` 120.
+Row counts, pinned by the runners: `language.json` 2189 (1814 cel-spec rows and 375 authored), `catalog.json` 198, `types.json` 75, `holes.json` 97, `module-calls.json` 53, `verdicts.json` 120.
 
 ## Files
 
@@ -220,6 +220,8 @@ The engine reads `context` and a module function's `resultSchema` as it reads ev
 
 The vectors pin how an engine applies time-zone rules, never what the rules are: those are the host's data, which no Telo release fixes. So a row whose answer depends on a zone's rules names a zone present, and an instant on or before 2021-12-31 whose local time is the same, in every tzdata release from `2022a` on. A row over a function that reads the clock names only a zone whose offset is fixed by definition (`Etc/GMT±n`), or asserts only the shape of the result. A row refusing an unknown zone names a zone no release has held. An engine carrying older tzdata is outside the vectors.
 
+Which names the catalog's zone arguments take is not the host's: it is the zone list `@telorun/cel` ships (`cel/nodejs/src/signatures/time-zone-names.json`), the names of IANA tzdata 2026c that are `UTC` or hold a `/`, matched byte for byte. A fixed offset (`+02:00`), a single-segment name (`CET`, `Japan`, `Zulu`) and a listed name in another letter case (`europe/paris`) are each refused as an unknown zone is, in the same words: at evaluation, and statically where `dateIn`, `isoIn`, `startOfMonth` or `addMonths` takes it as a literal.
+
 ### The dialect `check`
 
 A dialect row's `expect.check` is an object with these fields, a field marked optional being absent exactly when the engine gives nothing for it:
@@ -301,7 +303,7 @@ Not yet pinned — no row answers on any of these:
 1. the refusals of `range` (a count too large), `urlDecode`, `urlEncode`, `uuidv3`, `uuidv5`, `uuidVersion`, `hmac` (an unknown algorithm) and `joinPath` (an absolute argument), and of a text built past the longest string — each is still a dependency's or the host's wording;
 2. whether `parseJson` and `bytesFromBase64` refuse a literal argument statically — their refusals at evaluation are pinned, through a bound argument;
 3. what a catalog function answers where its result would hold an unpaired surrogate — `parseJson` for a text whose string holds one, `slice` for a string range that starts or ends inside a surrogate pair, `split` for an empty separator and `replace` for an empty search over a string holding a pair;
-4. whether `Z` names a zone for the catalog's zone arguments — the Node engine asks its host's zone data, which refuses it, and the Rust engine refuses it too, in the same words.
+4. whether `Z` names a zone for the catalog's zone arguments — the zone list holds no such name, so both engines refuse it, in the same words.
 
 Until these are pinned, the Rust engine (`telorun-cel`) answers each with an interim reading of its own, an error value where the Node engine throws its host's or a dependency's exception out of evaluation or answers a string holding half a pair — all `invalid_argument` unless named:
 

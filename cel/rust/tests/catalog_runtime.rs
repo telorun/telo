@@ -6,7 +6,9 @@
 //! values its signature does not take, `catalogImplementation`) answered, executed —
 //! `@telorun/cel 0.129.0 at 2ee5ef49` under Node v24.21.0 (V8 13.6.233.17-node.53, ICU
 //! 78.3, tz 2026c), d3-format 3.1.2, `uuid` 14.0.1, re2js 2.8.3 — in an environment with
-//! unlisted names `dyn`, optional types on and the stand-in handlers. The exceptions are
+//! unlisted names `dyn`, optional types on and the stand-in handlers; the rows naming the
+//! zones `EST` and `europe/brussels`, which the zone list refuses, are Node's answer since it
+//! (`@telorun/cel` 0.141.0 under Node v24.22.0, tz 2026c). The exceptions are
 //! this crate's own, each a named test below holding Node's recorded answer beside this
 //! crate's: where Node throws a host exception out of evaluation, or answers a string
 //! holding half a surrogate pair, this crate answers an error value in the catalog's
@@ -116,7 +118,7 @@ const ROWS: [(&str, &str); 471] = [
     ("md5('Europe/Brussels')", "value string \"md5:Europe/Brussels\""),
     ("isoIn(timestamp('2026-09-06T04:00:00Z'))", "value string \"2026-09-06T04:00:00.000Z\""),
     ("isoIn(timestamp('2026-09-06T04:00:00Z'), '~s')", "error invalid_argument [0, 46] isoIn: unknown IANA time zone \"~s\""),
-    ("isoIn(timestamp('9999-12-31T23:59:59.999999999Z'), 'EST')", "value string \"9999-12-31T18:59:59.999-05:00\""),
+    ("isoIn(timestamp('9999-12-31T23:59:59.999999999Z'), 'EST')", "error invalid_argument [0, 57] isoIn: unknown IANA time zone \"EST\""),
     ("isoIn(timestamp('1970-01-01T00:00:00Z'))", "value string \"1970-01-01T00:00:00.000Z\""),
     ("isoIn(timestamp('2024-02-29T23:30:00Z'), 'ß')", "error invalid_argument [0, 45] isoIn: unknown IANA time zone \"ß\""),
     ("isoIn(timestamp('2026-10-25T00:30:00Z'), 'ab')", "error invalid_argument [0, 46] isoIn: unknown IANA time zone \"ab\""),
@@ -489,7 +491,7 @@ const ROWS: [(&str, &str); 471] = [
     ("parseJson('[1 2]')", "error invalid_conversion [0, 18] parseJson: invalid JSON at offset 3"),
     ("dateIn(timestamp('0050-06-15T12:34:56.789Z'), 'Europe/Brussels')", "value string \"50-06-15\""),
     ("isoIn(timestamp('1850-06-01T12:00:00.5Z'), 'Europe/Brussels')", "value string \"1850-06-01T12:17:30.500+00:17\""),
-    ("isoIn(timestamp('2026-03-29T01:30:00Z'), 'europe/brussels')", "value string \"2026-03-29T03:30:00.000+02:00\""),
+    ("isoIn(timestamp('2026-03-29T01:30:00Z'), 'europe/brussels')", "error invalid_argument [0, 59] isoIn: unknown IANA time zone \"europe/brussels\""),
     ("startOfMonth(timestamp('2026-09-06T04:00:00Z'), 'America/Santiago')", "value timestamp 2026-09-01T04:00:00Z"),
     ("addMonths(timestamp('2024-01-31T12:00:00Z'), 1)", "value timestamp 2024-02-29T12:00:00Z"),
     ("addMonths(timestamp('2024-03-31T12:00:00Z'), -13, 'Asia/Kolkata')", "value timestamp 2023-02-28T12:00:00Z"),

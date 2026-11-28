@@ -1,8 +1,7 @@
 # Building a user interface
 
 `ui` is the vocabulary (pages, listings, forms, actions, filters, surfaces, tokens);
-`ui-react` is a renderer serving it as data a prebuilt React app interprets,
-styled by a swappable theme.
+`ui-react` is a renderer serving it as data a prebuilt React app interprets.
 
 Rules:
 
@@ -14,8 +13,8 @@ Rules:
 
 ## When a screen is the answer
 
-Reach for `ui` when a person browses, filters, creates, edits or deletes
-records or runs an operation.
+Reach for `ui` when a person browses, filters or edits records or runs an
+operation.
 
 The **application** imports `ui`, `ui-react` and `http-server`, mounts the
 renderer on its server and owns the pages. A **library** describing its
@@ -102,7 +101,8 @@ inline; `taskTable` is used twice. List a `Telo.OpenUrl` after the server in
   `{ type: group, text, items }`, each with `when?` and `icon?` (`UiLucide.Icon`
   or `Ui.FileIcon`).
 - Optional: `translations: { catalogs }` of `Telo.TextTranslations` serve texts
-  in the negotiated `request.lang` (`Http.Server.preferredLanguages`); the
+  in the negotiated `request.lang` (`Http.Server.preferredLanguages`; the
+  zone: `request.timeZone`); the
   renderer's own texts are English, so list `ui`'s `Ui.polishTranslations`, …
   to translate them and a `Ui.Translations` (`messages:
   { save: Submit }`) to reword. Also `tokens`, `stylesheets` (`!module-path
@@ -125,7 +125,7 @@ A page's `children` are nodes, plain data with a `type`:
 | `value` | `value` (an accessor), `text?`, `to?` — one value, presented as its schema says |
 | `list` | `rows` (an accessor), `columns: [{ header?, value, shown?, style? }]` (or `{ type: time, value, relative? }`), `heading?`, `rowStyle?` |
 | `markdown` | `value` (an accessor to a string), `annotations?` |
-| `time` | `value` (an accessor to a `date` / `date-time` string), `relative?` ("3 hours ago") |
+| `time` | `value` (an accessor to a `date` / `date-time` string), `relative?` ("3 hours ago"), `timeZone?` (else the viewer's) |
 | `button` | `action`, `inputs`, `confirm?`, `prompt?`, `enabled?`, `button?` |
 | `bar` | `start?`, `center?`, `end?` — node lists |
 | `command` | `command` (a root's command: `!cel "chat.stop"`), `text`, `button?` |
@@ -157,8 +157,7 @@ or `http://`.
 An `href` or request target is a string, or
 `{ path, pathParams, queryParams }`: `path` a template whose `{name}`
 placeholders are whole segments (`/tasks/{id}`), filled from `pathParams`
-(accessors or literals, percent-encoded); `queryParams` the query (null and
-empty left out). An `href`'s `path` may be a `!ref` to a `Ui.Page`. An unbound
+(percent-encoded); `queryParams` the query (null and empty left out). An `href`'s `path` may be a `!ref` to a `Ui.Page`. An unbound
 placeholder or unused `pathParams` entry is refused by `telo check`. A
 parameter may read a nullable value: null leaves the address unresolved.
 

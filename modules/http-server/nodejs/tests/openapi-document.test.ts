@@ -59,6 +59,7 @@ function context(hosts: Record<string, string>, listenPort: number) {
   });
   const ctx = {
     translations: singleLanguageTranslations,
+    resolveTimeZone: () => "UTC",
     log: NOOP_LOGGER,
     effect: (_reason: string, body: (input: unknown) => Promise<any>) => chain([body]),
     acquireHold: () => () => {},

@@ -51,6 +51,10 @@ export interface RequestTrace {
    *  records that the response depends on the language, which is what makes the
    *  transport send `Content-Language` and `Vary`: read it only to use it. */
   readonly lang: string;
+  /** The viewer's time zone for the request: a zone name, always present. Reading it
+   *  records that the response depends on it (the transport then sends `Vary`):
+   *  read it only to use it. */
+  readonly timeZone: string;
   /** The TLS session of this request's socket; null on a plain socket. */
   readonly tls: RequestTls | null;
   /** The client certificate the listener received or a trusted proxy forwarded;

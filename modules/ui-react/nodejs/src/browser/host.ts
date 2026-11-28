@@ -40,6 +40,8 @@ interface Channels {
   writes: Map<string, Set<(record: Record<string, unknown>) => void>>;
   validators: Validators;
   toasts: ToastBoard;
+  /** What looks at the application's state before each request it sends. */
+  beforeRequest: Set<() => void>;
 }
 
 /** The history entry an opening added: the query key of what it opened, none
@@ -101,7 +103,7 @@ export class HostStore {
     readonly prefix: string,
     memory?: { at: HostLocation; shares: HostStore },
   ) {
-    this.channels = memory?.shares.channels ?? { changes: new Map(), kept: new Set(), rereads: new Map(), writes: new Map(), validators: new Validators(), toasts: new ToastBoard() };
+    this.channels = memory?.shares.channels ?? { changes: new Map(), kept: new Set(), rereads: new Map(), writes: new Map(), validators: new Validators(), toasts: new ToastBoard(), beforeRequest: new Set() };
     this.queries = memory?.shares.queries ?? new QueryReads(this.fetch, this.onChanged);
     if (memory) {
       this.host = this.hostAt(memory.at);
@@ -461,8 +463,15 @@ export class HostStore {
     return this.prefix + target.path + target.search + target.hash;
   };
 
+  /** Run `listener` before every request this application sends. */
+  readonly onBeforeRequest = (listener: () => void): (() => void) => {
+    this.channels.beforeRequest.add(listener);
+    return () => this.channels.beforeRequest.delete(listener);
+  };
+
   /** Requests go through the validators: a write carries the kept `If-Match`, an answer's `ETag` is kept, and a refused precondition tells the readers of its path. */
   private readonly fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    for (const listener of [...this.channels.beforeRequest]) listener();
     const address = input instanceof Request ? input.url : String(input);
     const url = new URL(address, window.location.href);
     const sameOrigin = url.origin === window.location.origin;

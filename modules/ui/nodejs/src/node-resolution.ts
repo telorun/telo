@@ -340,7 +340,7 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
     const rows = shapeOf(own.rows as Binding, roots, reader, `${where}.rows`);
     const row = rows && itemsOf(rows, reader, `${where}.rows`);
     const rowRoots: RootShapes = { ...roots, row };
-    const columns = (own.columns as AuthoredColumn[]).map(({ type, header, value, relative, to, shown, style }, index) => {
+    const columns = (own.columns as AuthoredColumn[]).map(({ type, header, value, relative, timeZone, to, shown, style }, index) => {
       const at = `${where}.columns[${index}]`;
       const target = shapeOf(value, rowRoots, reader, `${at}.value`);
       const last = isChain(value) ? value.path[value.path.length - 1] : undefined;
@@ -350,7 +350,7 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
         ...(time ? { type: "time" } : {}),
         header: header ?? headerOf(last ?? "", target),
         value,
-        ...(time ? { relative: relative === true } : { labels: shapeLabels(target) }),
+        ...(time ? { relative: relative === true, ...(timeZone != null ? { timeZone } : {}) } : { labels: shapeLabels(target) }),
         ...(present ? { present } : {}),
         ...(to != null ? { to } : {}),
         ...(shown != null ? { shown } : {}),
@@ -370,6 +370,7 @@ interface AuthoredColumn {
   header?: unknown;
   value: Binding;
   relative?: boolean | null;
+  timeZone?: Binding | null;
   to?: unknown;
   shown?: Condition | null;
   style?: unknown;

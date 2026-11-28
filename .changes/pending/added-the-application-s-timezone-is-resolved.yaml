@@ -1,0 +1,10 @@
+units:
+  kernel: Added
+body: "The Application's `timeZone:` is resolved at load, `UTC` without it; a value that
+  names no time zone refuses the run with `ERR_TIME_ZONE_UNKNOWN`, naming the key, the
+  value and the variable it was read from. A controller resolves a viewer's zone with
+  `ctx.resolveTimeZone(candidates)`: the first candidate naming a zone, else the
+  Application's zone. A candidate naming none is skipped and logged as
+  `telo.time_zone.candidate_rejected` (`time_zone.source`, `time_zone.candidate`), at
+  `warn` when the application supplied it and `debug` when the client did. The Rust
+  kernel refuses `timeZone:` with `ERR_UNSUPPORTED_MANIFEST_FEATURE`."

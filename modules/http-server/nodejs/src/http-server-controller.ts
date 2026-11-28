@@ -35,6 +35,7 @@ import {
   type ResourceContext,
   type ResourceInstance,
   type RuntimeResource,
+  type TimeZoneCandidate,
 } from "@telorun/sdk";
 import Fastify, {
   FastifyInstance,
@@ -75,6 +76,7 @@ import { HostClass, hostClasses, NO_CLASS, type MountHostEntry } from "./host-pr
 import { publishRequestHost, requestHostReader, type RequestHostReader } from "./request-host.js";
 import { headerReads, type HeaderReads } from "./request-header-reads.js";
 import { acceptedLanguages, RequestLanguage, withLang } from "./request-language.js";
+import { RequestTimeZone, TIME_ZONE_COOKIE, withTimeZone } from "./request-time-zone.js";
 import { fastifyValidationIssues, requestValidation } from "./request-validation-problem.js";
 import { accessRefusalOf } from "./access-refusal.js";
 import type { CredentialRequest } from "./credential-source.js";
@@ -198,6 +200,8 @@ type HttpServerResource = RuntimeResource & {
   };
   /** CEL over `request`: tags in preference order, evaluated per request. */
   preferredLanguages?: unknown;
+  /** CEL over `request`: zone names in preference order, evaluated per request. */
+  preferredTimeZones?: unknown;
   mounts?: HttpMount[];
   catches?: CatchEntry[];
   notFoundHandler?: {
@@ -218,6 +222,7 @@ type RequestIntake = {
   refusal?: InvokeError;
   /** Negotiated by the span's hook, once the request span is open. */
   language?: RequestLanguage;
+  timeZone?: RequestTimeZone;
 };
 
 type ResolvedHandler = {
@@ -249,6 +254,8 @@ class HttpServer implements ResourceInstance {
   private readonly requestHost: RequestHostReader;
   /** The headers `preferredLanguages` reads: what a negotiated response also varies by. */
   private readonly preferenceReads: HeaderReads;
+  /** The headers `preferredTimeZones` reads: what a response that read the zone also varies by. */
+  private readonly timeZoneReads: HeaderReads;
   /** The hosts each active mount answers, read from its `hostnames` needs at init. */
   private mountHosts = new Map<HttpMount, MountHostEntry>();
   private readonly hostRoutes: HostRoutes;
@@ -294,6 +301,7 @@ class HttpServer implements ResourceInstance {
     this.resolvedGuards = resolvedGuards;
     this.accessRefs = accessRefs;
     this.preferenceReads = headerReads(resource.preferredLanguages);
+    this.timeZoneReads = headerReads(resource.preferredTimeZones);
     this.address = resource.listen?.address || "0.0.0.0";
     this.port = Number(resource.listen?.port || 0);
     this.scheme = resource.tls ? "https" : "http";
@@ -671,12 +679,16 @@ class HttpServer implements ResourceInstance {
           });
       });
       const language = () => this.languageOf(request);
+      const timeZone = () => this.timeZoneOf(request);
       const connection = this.connectionOf(request);
       const span = await opening;
       this.requestTraces.set(request, {
         context: span.context,
         get lang() {
           return language().lang;
+        },
+        get timeZone() {
+          return timeZone().timeZone;
         },
         get tls() {
           return connection.tls;
@@ -690,10 +702,13 @@ class HttpServer implements ResourceInstance {
         },
       });
       intake.language = this.negotiateLanguage(request, reply);
+      intake.timeZone = this.negotiateTimeZone(request, reply);
     });
     // Covers a response whose headers were set before its language was read.
     this.app.addHook("onSend", async (request) => {
-      this.requestIntakes.get(request)?.language?.apply();
+      const intake = this.requestIntakes.get(request);
+      intake?.language?.apply();
+      intake?.timeZone?.apply();
     });
   }
 
@@ -727,18 +742,7 @@ class HttpServer implements ResourceInstance {
     const preferred: string[] = [];
     if (this.resource.preferredLanguages !== undefined) {
       const evaluated = this.ctx.moduleContext.expandWith(this.resource.preferredLanguages, {
-        request: withConnection(
-          {
-            headers: normalizeHeaders(request.headers),
-            cookies: parseCookieHeader(request.headers.cookie),
-            query: requestBag(request.query),
-            path: request.url,
-            host: this.requestHost(request.raw),
-            method: request.method,
-            ip: request.ip,
-          },
-          this.connectionOf(request),
-        ),
+        request: this.requestHead(request),
       });
       if (!Array.isArray(evaluated)) {
         throw preferredLanguagesInvalid(`produced ${describeKind(evaluated)}, not a list of strings`);
@@ -752,6 +756,59 @@ class HttpServer implements ResourceInstance {
     }
     const tag = translations.negotiate([...preferred, ...acceptedLanguages(request.headers["accept-language"])]);
     return new RequestLanguage(tag, reply, translations, true, this.preferenceReads);
+  }
+
+  /** The zone of a request: the server's `preferredTimeZones` in order, then the
+   *  `telo-time-zone` cookie; the kernel adds the Application's zone and `UTC`. */
+  private negotiateTimeZone(request: FastifyRequest, reply: FastifyReply): RequestTimeZone {
+    const candidates: TimeZoneCandidate[] = [];
+    if (this.resource.preferredTimeZones !== undefined) {
+      const evaluated = this.ctx.moduleContext.expandWith(this.resource.preferredTimeZones, {
+        request: this.requestHead(request),
+      });
+      if (!Array.isArray(evaluated)) {
+        throw preferredTimeZonesInvalid(`produced ${describeKind(evaluated)}, not a list of strings`);
+      }
+      evaluated.forEach((timeZone, index) => {
+        if (typeof timeZone !== "string") {
+          throw preferredTimeZonesInvalid(`produced a list holding ${describeKind(timeZone)}, not a string`);
+        }
+        candidates.push({ timeZone, source: `preferredTimeZones[${index}]`, suppliedBy: "application" });
+      });
+    }
+    const reported = parseCookieHeader(request.headers.cookie)[TIME_ZONE_COOKIE];
+    if (reported !== undefined) {
+      candidates.push({ timeZone: reported, source: `the ${TIME_ZONE_COOKIE} cookie`, suppliedBy: "client" });
+    }
+    return new RequestTimeZone(this.ctx.resolveTimeZone(candidates), reply, this.timeZoneReads);
+  }
+
+  /** The request's zone; a request that failed before it was resolved gets the Application's own. */
+  private timeZoneOf(request: FastifyRequest, reply?: FastifyReply): RequestTimeZone {
+    const held = this.requestIntakes.get(request)?.timeZone;
+    if (held) return held;
+    return new RequestTimeZone(
+      this.ctx.resolveTimeZone([]),
+      reply ?? this.requestIntakes.get(request)!.reply,
+      new Set(),
+    );
+  }
+
+  /** The request head `preferredLanguages` and `preferredTimeZones` read. */
+  private requestHead(request: FastifyRequest) {
+    return withConnection(
+      {
+        method: request.method,
+        path: request.url,
+        targetUri: `${requestOrigin(request)}${request.url}`,
+        host: this.requestHost(request.raw),
+        headers: normalizeHeaders(request.headers),
+        query: requestBag(request.query),
+        cookies: parseCookieHeader(request.headers.cookie),
+        ip: request.ip,
+      },
+      this.connectionOf(request),
+    );
   }
 
   private fallbackLanguage(reply: FastifyReply): RequestLanguage {
@@ -1177,9 +1234,10 @@ class HttpServer implements ResourceInstance {
       for (const [key, value] of Object.entries(request.headers)) {
         normalizedHeaders[key.toLowerCase()] = value;
       }
+      const timeZone = this.timeZoneOf(request, reply);
       const requestContext = {
         request: withConnection(
-          withLang(
+          withTimeZone(withLang(
             {
               method: request.method,
               path: request.url,
@@ -1190,7 +1248,7 @@ class HttpServer implements ResourceInstance {
               principal: this.requestTraces.get(request)?.principal ?? null,
             },
             () => language.lang,
-          ),
+          ), () => timeZone.timeZone),
           this.connectionOf(request),
         ),
       };
@@ -1327,9 +1385,10 @@ class HttpServer implements ResourceInstance {
           normalizedHeaders[key.toLowerCase()] = value;
         }
         const language = this.languageOf(request, reply);
+        const timeZone = this.timeZoneOf(request, reply);
         const requestContext = {
           request: withConnection(
-            withLang(
+            withTimeZone(withLang(
               {
                 method: request.method,
                 path: request.url,
@@ -1342,7 +1401,7 @@ class HttpServer implements ResourceInstance {
                 body: request.body,
               },
               () => language.lang,
-            ),
+            ), () => timeZone.timeZone),
             this.connectionOf(request),
           ),
         };
@@ -1543,7 +1602,8 @@ class HttpServer implements ResourceInstance {
   /** `request` as a mount's `authorization` reads it. */
   private accessRequestContext(request: FastifyRequest, principal: Readonly<Record<string, unknown>> | null) {
     const language = this.languageOf(request);
-    return withLang(
+    const timeZone = this.timeZoneOf(request);
+    return withTimeZone(withLang(
       {
         headers: normalizeHeaders(request.headers),
         query: requestBag(request.query),
@@ -1555,7 +1615,7 @@ class HttpServer implements ResourceInstance {
         principal,
       },
       () => language.lang,
-    );
+    ), () => timeZone.timeZone);
   }
 
   /**
@@ -1569,9 +1629,10 @@ class HttpServer implements ResourceInstance {
   private guardHook(guard: ResolvedGuard, calledAt: string) {
     return async (request: FastifyRequest, reply: FastifyReply) => {
       const language = this.languageOf(request, reply);
+      const timeZone = this.timeZoneOf(request, reply);
       const requestContext = {
         request: withConnection(
-          withLang(
+          withTimeZone(withLang(
             {
               headers: normalizeHeaders(request.headers),
               cookies: parseCookieHeader(request.headers.cookie),
@@ -1583,7 +1644,7 @@ class HttpServer implements ResourceInstance {
               principal: this.requestScope.forRequest(request).principal,
             },
             () => language.lang,
-          ),
+          ), () => timeZone.timeZone),
           this.connectionOf(request),
         ),
       };
@@ -1945,6 +2006,13 @@ function describeKind(value: unknown): string {
   if (typeof value === "bigint") return "an int";
   if (typeof value === "object") return "a map";
   return `a ${typeof value}`;
+}
+
+function preferredTimeZonesInvalid(produced: string): InvokeError {
+  return new InvokeError(
+    "ERR_PREFERRED_TIME_ZONES_INVALID",
+    `'preferredTimeZones' must evaluate to a list of strings, but the expression ${produced}.`,
+  );
 }
 
 function preferredLanguagesInvalid(produced: string): InvokeError {

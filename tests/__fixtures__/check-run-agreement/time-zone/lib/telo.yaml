@@ -1,0 +1,4 @@
+# The default time zone is the application's: a library declaring one is refused.
+kind: Telo.Library
+metadata: { name: TimeZoneLibrary, version: 1.0.0 }
+timeZone: Europe/Warsaw

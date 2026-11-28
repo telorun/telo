@@ -2347,6 +2347,8 @@ fourteen languages) in `translations.catalogs`, one key reworded by a
 `kind: Ui.Translations` (`lang`, `messages: { save: Submit }`) listed after them
 — never by translating ui's English as a `TextTranslations` text.
 
+The viewer's time zone follows the same path. The Application's `timeZone:` is the fallback zone (IANA Area/Location names only — `CET`, `EST`, `+02:00` are refused everywhere, the CEL catalog included). In HTTP, `request.timeZone` is the zone the server resolved for the request: `Http.Server.preferredTimeZones` is CEL over the request returning zone names in preference order (a stored profile choice first), and the `telo-time-zone` cookie is what the UI renderer writes after the browser reports its zone. Catalog functions without a zone are UTC, so write `today(request.timeZone)`. A `time` node and a `list` time column are drawn in the viewer's time zone, the one the server resolved for the request (`request.timeZone`) and delivers in the application document, never the browser's own guess. Write `timeZone: Europe/Lisbon` or `timeZone: !cel "data.flight.originZone"` (a property declaring `format: time-zone`) only to draw one in a fixed zone.
+
 To translate outside a UI, call `I18n.translate(text, lang, values?)` (module
 `i18n`, imported): `text` is written at the call (a message or `{'text': …,
 'context': …}`), `lang` ONE tag passed on every call — usually `request.lang`

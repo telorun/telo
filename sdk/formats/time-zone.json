@@ -1,0 +1,24 @@
+{
+  "name": "time-zone",
+  "grammar": "https://data.iana.org/time-zones/tz-link.html",
+  "standIn": "UTC",
+  "description": "An IANA time zone name of tzdata 2026c: `UTC`, or a Zone or Link name in Area/Location form (`Europe/Warsaw`, `America/Argentina/Buenos_Aires`, `Etc/GMT+5`), matched in exact case. A fixed offset (`+02:00`), an abbreviation or other one-segment name (`CET`, `GMT`, `EST5EDT`) and another letter case (`europe/warsaw`) are refused.",
+  "conformance": {
+    "valid": [
+      "UTC",
+      "Europe/Warsaw",
+      "America/Argentina/Buenos_Aires",
+      "Etc/GMT+5"
+    ],
+    "invalid": [
+      "Europe/Nowhere",
+      "+02:00",
+      "CET",
+      "",
+      "America/Argentina/Buenos_Aires/America/Argentina/Buenos_Aires/Ame",
+      "GMT",
+      "EST5EDT",
+      "europe/warsaw"
+    ]
+  }
+}

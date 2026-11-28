@@ -1,0 +1,16 @@
+kind: Telo.Library
+metadata: { name: RequestHeadTypoFixture, version: 1.0.0 }
+imports: { Http: ../.. }
+---
+# Both negotiations read one closed request head, so a misspelt member is caught.
+kind: Http.Server
+metadata: { name: languages }
+listen: { port: 8080 }
+preferredLanguages: !cel "[request.bdy]"
+mounts: []
+---
+kind: Http.Server
+metadata: { name: zones }
+listen: { port: 8081 }
+preferredTimeZones: !cel "[request.bdy]"
+mounts: []

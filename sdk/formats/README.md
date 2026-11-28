@@ -61,3 +61,9 @@ and that reason is what both `telo check` and the kernel's refusal print.
   entry's `description` lists it). What the two engines read differently — `.`,
   `\s` / `\S`, one engine's escape spellings — is refused, as is everything one
   of them lacks; the conformance set is the authority.
+- **`time-zone`** — an IANA time zone name of the tzdata release `@telorun/cel`
+  bundles (2026c): `UTC`, or a Zone or Link name holding a `/`, matched in exact
+  case. Its checker is `@telorun/cel`'s zone predicate, the one the kernel asks
+  of an Application's `timeZone:` and of every `ctx.resolveTimeZone` candidate,
+  so the three agree; a refusal names why — a fixed offset, an abbreviation, an
+  unknown name — and, for another letter case, the name's own spelling.

@@ -91,6 +91,7 @@ function testContext(behaviours: Record<string, (inputs: any, context: InvokeCon
   };
   const ctx = {
     translations: singleLanguageTranslations,
+    resolveTimeZone: () => "UTC",
     log,
     declaredDisplayMessage: (code: string) => builtinErrorCode(code)?.record,
     effect: (_reason: string, body: (input: unknown) => Promise<any>) => chain([body]),

@@ -132,6 +132,7 @@ async function startServer() {
   });
   const ctx = {
     translations: singleLanguageTranslations,
+    resolveTimeZone: () => "UTC",
     log: NOOP_LOGGER,
     effect: (reason: string, body: (input: unknown) => Promise<any>) => chain([body]),
     acquireHold: () => () => {},

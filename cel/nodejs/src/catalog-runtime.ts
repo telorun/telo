@@ -64,8 +64,8 @@ import {
   daysInMonth,
   instantOfCivilTime,
   isoTextIn,
-  knownTimeZone,
 } from "./zoned-calendar.js";
+import { timeZoneNameRefusal } from "./time-zone-name.js";
 import { formatLocale } from "d3-format";
 import { v1, v3, v4, v5, v6, v7, validate as uuidValidate, version as uuidVersion } from "uuid";
 
@@ -384,10 +384,10 @@ function durationText(minutes: CelValue | undefined, minutesPerDay: CelValue | u
 
 // --- time zones -------------------------------------------------------------
 
-/** Refuse an unknown zone in the catalog's own voice, never as a host `RangeError`. */
+/** Refuse a name that is not a time zone in the catalog's own voice, whatever the reason. */
 function zoneArg(what: string, value: CelValue | undefined): string {
   const zone = value === undefined ? "UTC" : textOf(what, value);
-  if (!knownTimeZone(zone)) {
+  if (timeZoneNameRefusal(zone) !== undefined) {
     throw new CatalogRefusal(`${what}: unknown IANA time zone ${JSON.stringify(zone)}`);
   }
   return zone;

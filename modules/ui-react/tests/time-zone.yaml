@@ -1,0 +1,75 @@
+kind: Telo.Application
+metadata:
+  name: UiReactTimeZoneTest
+  version: 1.0.0
+  description: |
+    The application document carries the zone the server resolved for the
+    request: the application's own `timeZone` with no report, the browser's
+    `telo-time-zone` cookie when it holds one, and the application's own
+    choice (`preferredTimeZones`) ahead of both. The document varies by
+    `Cookie`, and its digest ETag moves with the zone, so a revalidation of
+    an unchanged zone is a 304.
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: fixture }
+    source: ./__fixtures__/time-zone/telo.yaml
+    ports: { http: 8136 }
+targets:
+  - !ref fixture
+steps:
+  - name: noReport
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8136/_telo/ui/app" }
+  - name: reported
+    invoke:
+      kind: HttpClient.Request
+      url: http://127.0.0.1:8136/_telo/ui/app
+      headers: { cookie: telo-time-zone=Asia/Tokyo }
+  - name: chosen
+    invoke:
+      kind: HttpClient.Request
+      url: http://127.0.0.1:8136/_telo/ui/app
+      headers: { cookie: "telo-time-zone=Asia/Tokyo; zone=Europe/Lisbon" }
+  - name: forged
+    invoke:
+      kind: HttpClient.Request
+      url: http://127.0.0.1:8136/_telo/ui/app
+      headers: { cookie: telo-time-zone=Mars/Olympus }
+  - name: revalidatedChosen
+    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8136/_telo/ui/app }
+    inputs:
+      headers:
+        cookie: "telo-time-zone=Asia/Tokyo; zone=Europe/Lisbon"
+        if-none-match: !cel "steps.chosen.result.headers['etag']"
+  - name: revalidatedReported
+    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8136/_telo/ui/app }
+    inputs:
+      headers:
+        cookie: telo-time-zone=Asia/Tokyo
+        if-none-match: !cel "steps.chosen.result.headers['etag']"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        noReport: !cel "steps.noReport.result.body.timeZone"
+        reported: !cel "steps.reported.result.body.timeZone"
+        chosen: !cel "steps.chosen.result.body.timeZone"
+        forged: !cel "steps.forged.result.body.timeZone"
+        vary: !cel "steps.reported.result.headers['vary'].contains('Cookie')"
+        etagsDiffer: !cel "steps.noReport.result.headers['etag'] != steps.reported.result.headers['etag']"
+        sameZoneRevalidates: !cel "steps.revalidatedChosen.result.status"
+        otherZoneRevalidates: !cel "steps.revalidatedReported.result.status"
+      expected:
+        noReport: Europe/Warsaw
+        reported: Asia/Tokyo
+        chosen: Europe/Lisbon
+        forged: Europe/Warsaw
+        vary: true
+        etagsDiffer: true
+        sameZoneRevalidates: 304
+        otherZoneRevalidates: 200

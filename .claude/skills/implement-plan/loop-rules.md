@@ -201,9 +201,11 @@ given as facts. Never run them in parallel and reconcile afterwards.
 
 - A builder receives the decision and its obligations, never the rejected options.
 - The final `auditor` receives every decision the loop made, so it judges the tree against them
-  rather than reopening the approach.
-- A finding that contradicts a decision reopens it only when it brings a fact `decider` did not
-  have. It then goes to a fresh `decider` with that fact. You never overrule a decision yourself.
+  and reports any decision that causes a concrete failure.
+- A finding that contradicts a decision reopens it when it shows a concrete failure the decision
+  causes or brings a fact `decider` did not have. It then goes to a fresh `decider` with that
+  failure or fact, which may overrule the decision. You never overrule a decision yourself, and
+  nobody but the user changes a plan's **Constraints**.
 
 **Obligations become acceptance.** What a decision commits the work to, such as an analyzer twin,
 a `requires:` floor, a migration, docs or the authoring-agent primer, joins the acceptance

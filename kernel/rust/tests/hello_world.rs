@@ -154,6 +154,18 @@ fn refuses_an_application_listing_translations() {
     assert!(err.message.contains("`translations:`"), "{err}");
 }
 
+/// No transport here resolves a viewer's zone, so the default zone is refused
+/// rather than ignored.
+#[test]
+fn refuses_an_application_declaring_a_time_zone() {
+    let mut kernel = Kernel::new();
+    let err = kernel
+        .load(&fixture("unsupported-time-zone"))
+        .expect_err("load must fail");
+    assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
+    assert!(err.message.contains("`timeZone:`"), "{err}");
+}
+
 #[test]
 fn refuses_text_translations() {
     let mut kernel = Kernel::new();

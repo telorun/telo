@@ -29,9 +29,13 @@ Before asking anything, read enough of the codebase to ask informed questions:
 - Check `./plans/` for related prior plans and reuse their conventions.
 - Note constraints from `CLAUDE.md` and any module-level conventions.
 
-A constraint the user states for the plan is final: record it verbatim in the plan's
-**Constraints** section, never weigh it, and never offer or let `decider` pick an option that
-violates it.
+A constraint is a line the user gives as one, and it is final: never weigh it, and never offer or
+let `decider` pick an option that violates it. **Never write a constraint for the user.** Record one
+only when the user's message gives that exact text as a constraint, copied character for character
+— never paraphrased, split, merged or reworded. An answer to one of your questions ("4. no",
+"yes, would be nice"), a requirement stated while discussing, a preference or an approval is never
+a constraint; it goes into Solution or Decisions. When you think a statement should be a
+constraint, ask "Record "<the user's exact words>" as a constraint?" and add it only on a yes.
 
 Do not dump findings — use them to shape better questions.
 
@@ -82,7 +86,7 @@ Write to `./plans/<kebab-case-name>.md`. The plan must be:
 Structure:
 
 1. **Problem** — what we're solving and why it matters, together with examples of the current behavior and its shortcomings.
-2. **Constraints** — the constraints the user gave for this plan, verbatim, one line each; `None.` when there are none. Only the user adds, changes or removes one.
+2. **Constraints** — the lines the user gave as constraints for this plan, copied exactly, one per line; `None.` when there are none. Nothing you worded goes here. Only the user adds, changes or removes one.
 3. **Surface** — a scan list of every observable name the plan adds, changes or removes, under **Added**, **Changed** and **Removed**: one line each, the name exactly as a user sees it (kind, key, annotation, tag, diagnostic code, CLI flag, env var, file path, wire field, ABI member) and a phrase on what it is or what changes. Existing surface the plan only reuses is not listed — check the codebase before listing a name as Added. An internals-only plan writes `None — internal only.`
 4. **Solution** — the chosen approach in prose, with module/file references with examples of how the new feature will be used. Include only public API/manifest surface; internal implementation details are not relevant.
 5. **Decisions** — bullet list of the non-obvious choices made, each with a one-line rationale (and rejected alternative where relevant).

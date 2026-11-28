@@ -25,12 +25,12 @@ function momentOf(value: unknown): Moment | undefined {
 /** The locales a document's language reads in: the viewer's own for `und`. */
 const locales = (lang: string): string[] | undefined => (lang === "und" ? undefined : [lang]);
 
-/** The moment as an absolute date, or date and time, in the viewer's language and time zone; `seconds` for the exact time. */
-function absoluteText(moment: Moment, lang: string, seconds: boolean): string {
+/** The moment as an absolute date, or date and time, in the viewer's language and `zone` (the browser's own when none); `seconds` for the exact time. */
+function absoluteText(moment: Moment, lang: string, zone: string | undefined, seconds: boolean): string {
   if (moment.format === "date") {
     return new Intl.DateTimeFormat(locales(lang), { dateStyle: "medium", timeZone: "UTC" }).format(new Date(Date.UTC(moment.year, moment.month - 1, moment.day)));
   }
-  return new Intl.DateTimeFormat(locales(lang), { dateStyle: "medium", timeStyle: seconds ? "medium" : "short" }).format(moment.at);
+  return new Intl.DateTimeFormat(locales(lang), { dateStyle: "medium", timeStyle: seconds ? "medium" : "short", timeZone: zone }).format(moment.at);
 }
 
 const DAY = 86_400_000;
@@ -44,12 +44,18 @@ function daysText(days: number, format: Intl.RelativeTimeFormat): string {
   return format.format(Math.round(days / 365.25), "year");
 }
 
-/** The moment relative to `now` in the viewer's language: "3 hours ago", "yesterday", "in 2 weeks". */
-function relativeText(moment: Moment, now: number, lang: string): string {
+/** The calendar date `now` falls on in `zone`, as the UTC midnight that date starts. */
+function todayIn(now: number, zone: string | undefined): number {
+  const parts = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "numeric", day: "numeric", timeZone: zone }).formatToParts(new Date(now));
+  const part = (type: string) => Number(parts.find((each) => each.type === type)?.value);
+  return Date.UTC(part("year"), part("month") - 1, part("day"));
+}
+
+/** The moment relative to `now` in the viewer's language: "3 hours ago", "yesterday", "in 2 weeks"; a date is counted from today in `zone`. */
+function relativeText(moment: Moment, now: number, lang: string, zone: string | undefined): string {
   const format = new Intl.RelativeTimeFormat(locales(lang), { numeric: "auto" });
   if (moment.format === "date") {
-    const today = new Date(now);
-    const days = Math.round((Date.UTC(moment.year, moment.month - 1, moment.day) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / DAY);
+    const days = Math.round((Date.UTC(moment.year, moment.month - 1, moment.day) - todayIn(now, zone)) / DAY);
     return daysText(days, format);
   }
   const seconds = (moment.at.getTime() - now) / 1000;
@@ -68,11 +74,26 @@ const REFRESH_MS = 60_000;
  * A date or a date-time, as a `time` node and a time column draw it: relative
  * to now with the exact time as its tooltip, drawn again every minute while it
  * is shown and the document is visible, or absolute. Its `datetime` carries
- * the machine-readable time. A string that is no date is drawn as plain text,
+ * the machine-readable time. Drawn in the node's own zone, else the zone the
+ * server delivered, never the browser's. A string that is no date is drawn as plain text,
  * and nothing as nothing.
  */
-export function TimeValue({ value, relative, fill, style }: { value: unknown; relative: boolean; fill?: boolean; style?: string }): ReactNode {
-  const { lang } = useContext(RendererContext);
+export function TimeValue({
+  value,
+  relative,
+  timeZone,
+  fill,
+  style,
+}: {
+  value: unknown;
+  relative: boolean;
+  /** The zone it is drawn in; the delivered one when the node names none. */
+  timeZone?: string;
+  fill?: boolean;
+  style?: string;
+}): ReactNode {
+  const { lang, timeZone: delivered } = useContext(RendererContext);
+  const zone = timeZone ?? delivered;
   const visible = useContext(VisibleContext);
   const [, redraw] = useState(0);
   const moment = momentOf(value);
@@ -92,9 +113,9 @@ export function TimeValue({ value, relative, fill, style }: { value: unknown; re
       data-fill={fill ? "true" : undefined}
       data-style={style}
       dateTime={machine}
-      title={relative ? absoluteText(moment, lang, true) : undefined}
+      title={relative ? absoluteText(moment, lang, zone, true) : undefined}
     >
-      {relative ? relativeText(moment, Date.now(), lang) : absoluteText(moment, lang, false)}
+      {relative ? relativeText(moment, Date.now(), lang, zone) : absoluteText(moment, lang, zone, false)}
     </time>
   );
 }

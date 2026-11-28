@@ -9,8 +9,9 @@ metadata:
     with context is translated by its context, a press's label is translated,
     an enumeration's labels are translated while its values stay as written, ui's own texts arrive as
     the keyed set the App names, in the language served, and the response
-    says `Content-Language` and `Vary: Accept-Language` plus the headers the
-    negotiation reads. An application serving English only sends neither and
+    says `Content-Language` and `Vary: Accept-Language, Cookie` (the cookie
+    carries the viewer's time zone) plus the headers the
+    negotiation reads. An application serving English only sends no `Content-Language`, and varies by `Cookie` alone, and
     still shows ui's English texts. A catalog of ui's own texts overrides
     them key by key, in English as in Polish, leaving a text the author
     wrote with the same words untouched. A thousand different Accept-Language
@@ -162,7 +163,7 @@ steps:
         englishOnly:
           lang: !cel "steps.englishOnlyApp.result.body.lang"
           save: !cel "steps.englishOnlyApp.result.body.texts.sets['Ui.Translations'].save"
-          varies: !cel "'vary' in steps.englishOnlyApp.result.headers"
+          vary: !cel "steps.englishOnlyApp.result.headers['vary']"
           contentLanguage: !cel "'content-language' in steps.englishOnlyApp.result.headers"
           shellVaries: !cel "'vary' in steps.englishOnlyShell.result.headers"
         keyed:
@@ -176,7 +177,7 @@ steps:
         polish:
           lang: pl
           title: { lang: pl, message: [Faktury] }
-          vary: Accept-Language
+          vary: Accept-Language, Cookie
           contentLanguage: pl
           own: Ui.Translations
           save: { lang: pl, message: [Zapisz] }
@@ -229,13 +230,13 @@ steps:
           badge: { lang: pl, message: [Otwarte] }
           pressLabel: { lang: pl, message: [Pomoc] }
         german: { lang: en, title: { lang: en, message: [Invoices] }, contentLanguage: en }
-        query: { lang: pl, vary: "Accept-Language", contentLanguage: pl }
+        query: { lang: pl, vary: "Accept-Language, Cookie", contentLanguage: pl }
         shell: { lang: true, contentLanguage: pl }
         cookie: { lang: pl, vary: "Accept-Language, Cookie" }
         englishOnly:
           lang: en
           save: { lang: en, message: [Save] }
-          varies: false
+          vary: Cookie
           contentLanguage: false
           shellVaries: false
         keyed:

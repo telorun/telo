@@ -22,6 +22,8 @@ export interface ListColumn {
   to?: DestinationWire;
   /** A time column's: relative to now, or absolute. */
   relative?: boolean;
+  /** A time column's own zone; the delivered one when absent. */
+  timeZone?: Binding;
   style?: StyleRule;
 }
 
@@ -93,12 +95,13 @@ export function ListView({
                     const value = readBinding(column.value, scope);
                     const read = value.present ? value.value : undefined;
                     const to = resolveDestination(column.to, scope, "'list' column to");
+                    const zone = column.timeZone === undefined ? undefined : readBinding(column.timeZone, scope);
                     return (
                       <td key={cell} data-telo-part="table-cell" data-style={styleAttribute(ruleStyle(column.style, scope))}>
                         <RecordLinkContext.Provider value={true}>
                           {column.type === "time" ? (
                             <ValueLink to={to} naming={presentValue(read, column.present, say)}>
-                              <TimeValue value={read} relative={column.relative === true} />
+                              <TimeValue value={read} relative={column.relative === true} timeZone={zone?.present && typeof zone.value === "string" ? zone.value : undefined} />
                             </ValueLink>
                           ) : (
                             <Presented value={read} present={column.present} labels={column.labels} to={to} />

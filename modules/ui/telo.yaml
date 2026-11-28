@@ -1159,6 +1159,8 @@ schema:
           x-telo-eval: accessor
           type: string
           anyOf: [{ type: string, format: date }, { type: string, format: date-time }]
+        # The zone it is drawn in; the application's delivered zone when absent.
+        timeZone: { x-telo-eval: accessor, type: string, format: time-zone }
         relative: { type: boolean, default: false }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
@@ -1243,6 +1245,14 @@ schema:
                     x-telo-eval: accessor
                     type: string
                     anyOf: [{ type: string, format: date }, { type: string, format: date-time }]
+                    x-telo-context:
+                      type: object
+                      properties:
+                        row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: accessor }
+                  timeZone:
+                    x-telo-eval: accessor
+                    type: string
+                    format: time-zone
                     x-telo-context:
                       type: object
                       properties:
@@ -1409,6 +1419,7 @@ schema:
               headers: { type: object, additionalProperties: { type: string } }
               ip: { type: string }
               lang: { type: string, description: The language negotiated for the request. }
+              timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
           params: { $ref: "#/$defs/RegionPageInput", x-telo-context-eval: accessor }
           query: { $ref: "#/$defs/RegionPageInput", x-telo-context-eval: accessor }
     # Styles chosen by a value: `cases` keyed by its plain text, else `default`.
@@ -1727,6 +1738,7 @@ schema:
       properties:
         type: { const: time }
         value: { $ref: "#/$defs/Binding" }
+        timeZone: { $ref: "#/$defs/Binding" }
         relative: { type: boolean }
         present: { type: object }
         style: { $ref: "#/$defs/Style" }
@@ -1763,6 +1775,7 @@ schema:
                   type: { const: time }
                   header: { $ref: "#/$defs/NodeText" }
                   value: { $ref: "#/$defs/Binding" }
+                  timeZone: { $ref: "#/$defs/Binding" }
                   relative: { type: boolean }
                   present: { type: object }
                   to: { $ref: "telo:Ui/DestinationSpec" }
@@ -4002,6 +4015,7 @@ schema:
               headers: { type: object, additionalProperties: { type: string } }
               ip: { type: string }
               lang: { type: string, description: The language negotiated for the request. }
+              timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
           query:
             x-telo-context-eval: accessor
             x-telo-context-from: query
@@ -4109,6 +4123,7 @@ schema:
               headers: { type: object, additionalProperties: { type: string } }
               ip: { type: string }
               lang: { type: string, description: The language negotiated for the request. }
+              timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
   x-telo-resource-rules:
     - resolve: ["/navigation/items(/*/items)*/*/page"]
       in: /navigation/items(/*/items)*
@@ -4179,6 +4194,7 @@ schema:
               headers: { type: object, additionalProperties: { type: string } }
               ip: { type: string }
               lang: { type: string, description: The language negotiated for the request. }
+              timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
           params: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: accessor }
           query: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: accessor }
 ---
@@ -4293,6 +4309,7 @@ schema:
               headers: { type: object, additionalProperties: { type: string } }
               ip: { type: string }
               lang: { type: string, description: The language negotiated for the request. }
+              timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
           params: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: accessor }
           query: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: accessor }
     footer:

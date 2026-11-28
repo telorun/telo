@@ -26,6 +26,7 @@ import type { RuntimeSeam } from "./runtime-seam.js";
 import type { OpenZoneAttributes } from "./zone-attribute.js";
 import type { TextRecord } from "./text-record.js";
 import type { ApplicationTranslations } from "./application-translations.js";
+import type { TimeZoneCandidate } from "./time-zone-resolution.js";
 
 export interface LoadOptions {
   /** When true, `${{ }}` templates are replaced with CompiledValue wrappers
@@ -276,6 +277,14 @@ export interface ResourceContext extends ControllerContext {
   /** The application's translations: its served languages, the negotiation that
    *  chooses one, and every text shown in one (see {@link ApplicationTranslations}). */
   readonly translations: ApplicationTranslations;
+  /**
+   * The zone a viewer is in: the first candidate naming an IANA time zone, spelled
+   * as given, else the root Application's `timeZone:`, else `UTC`. A candidate
+   * naming no zone is skipped and logged as `telo.time_zone.candidate_rejected` —
+   * `warn` when the application supplied it, `debug` when the client did — and
+   * never refused. The protocol's `TimeZone.Resolve`.
+   */
+  resolveTimeZone(candidates: readonly TimeZoneCandidate[]): string;
   /** The root context for runtime-driven inbound work (request, timer, queue
    *  message): inherits nothing from whatever ambient happens to be live at the
    *  registration site — no zones, no trace parent, no caller token. An inbound

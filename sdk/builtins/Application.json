@@ -403,6 +403,24 @@
         "description": "The language this module's own texts are written in, as an RFC 5646 language tag. A plural source text is selected with this language's plural rules; a module without it writes in `und`, whose only category is `other`.",
         "type": "string",
         "format": "language-tag"
+      },
+      "timeZone": {
+        "title": "Time zone",
+        "description": "The application's default time zone, an IANA zone name such as `Europe/Warsaw` or `UTC`, which a transport resolves a viewer's zone to when the viewer states none; `UTC` without it.",
+        "type": "string",
+        "format": "time-zone",
+        "x-telo-eval": "compile",
+        "x-telo-context": {
+          "type": "object",
+          "properties": {
+            "resources": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            }
+          }
+        },
+        "x-telo-unbound-calls": "the Application's timeZone is resolved when the application is loaded, before any resource — any function among them — has been created"
       }
     },
     "required": [

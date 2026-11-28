@@ -25,6 +25,7 @@ describe("Http.Server stop", () => {
     });
     const ctx = {
       translations: singleLanguageTranslations,
+      resolveTimeZone: () => "UTC",
       log: NOOP_LOGGER,
       effect: (reason: string, body: () => Promise<any>) => chain([body]),
       acquireHold: () => () => {},

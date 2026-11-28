@@ -17,6 +17,8 @@ import { RendererContext, RootsContext, type RendererEnvironment } from "./rende
 import { Confirmation } from "./surface.js";
 import { errorSpec, type ErrorSpec } from "./ui-error.js";
 import { DEFAULT_TOASTER, ToasterHost, type ToasterPlacement } from "./toaster-host.js";
+import { readTimeZoneCookie, reportTimeZone } from "./time-zone-report.js";
+import { onViewerReturn } from "./viewer-return.js";
 import { formatOwn, formatText, NO_TEXTS, TextsContext, type Texts, type TranslatedText } from "./texts.js";
 
 interface AppDocument {
@@ -25,6 +27,8 @@ interface AppDocument {
   title: TranslatedText;
   /** The language the documents are in: a catalog's, else the application's own. */
   lang?: string;
+  /** The time zone the server resolved for the request: the one every time is drawn in unless it names its own. */
+  timeZone: string;
   /** Every page the application serves, by its declared path: what a move within it may reach,
    *  and the id of the layout it is drawn in (none: drawn bare). */
   pages: { path: string; title?: TranslatedText; layout?: string }[];
@@ -110,12 +114,14 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
   const asking = useSyncExternalStore(store.subscribe, store.asking);
   const [app, setApp] = useState<AppDocument>();
   const compact = useCompact(app?.compactBelow);
-  const base = useEnvironment(loadModule, prefix, compact, app?.pages, app?.lang);
+  const base = useEnvironment(loadModule, prefix, compact, app?.pages, app?.lang, app?.timeZone);
   // The controls the application draws with, once its theme's sets are loaded.
   const [controls, setControls] = useState<EffectiveControls>();
   const [page, setPage] = useState<PageDocument>();
   const [failure, setFailure] = useState<ErrorSpec>();
   const [refreshes, setRefreshes] = useState(0);
+  // The report the held documents were requested under: the cookie as it stood at boot, after the browser's own report.
+  const [requestedUnder] = useState(() => ({ report: readTimeZoneCookie() }));
   // Nothing is drawn before the first stylesheets are in: an unstyled page is
   // worse than the shell's spinner, which shows while the root is empty.
   const [styled, setStyled] = useState(false);
@@ -154,6 +160,25 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
     });
     return () => source.close();
   }, [prefix, bundle]);
+
+  // When the report changed behind the page, every document it holds is revalidated once.
+  useEffect(() => {
+    const compare = () => {
+      const now = readTimeZoneCookie();
+      if (now === requestedUnder.report) return;
+      requestedUnder.report = now;
+      setRefreshes((count) => count + 1);
+    };
+    const stopRequests = store.onBeforeRequest(compare);
+    const stopReturn = onViewerReturn(() => {
+      reportTimeZone();
+      compare();
+    });
+    return () => {
+      stopRequests();
+      stopReturn();
+    };
+  }, [store]);
 
   useEffect(() => {
     let current = true;
@@ -370,6 +395,7 @@ function useEnvironment(
   compact: boolean,
   declared: AppDocument["pages"] | undefined,
   lang: string | undefined,
+  timeZone: string | undefined,
 ): RendererEnvironment {
   return useMemo(
     () => ({
@@ -378,8 +404,9 @@ function useEnvironment(
       compact,
       pages: (declared ?? []).map((page) => page.path),
       lang: lang ?? "und",
+      timeZone,
     }),
-    [prefix, loadModule, compact, declared, lang],
+    [prefix, loadModule, compact, declared, lang, timeZone],
   );
 }
 
@@ -408,6 +435,10 @@ export interface MountOptions {
  *  is mounted and which renderer it was served with. */
 export function mount(root: HTMLElement, options: MountOptions = {}): Root {
   const rendered = createRoot(root);
-  rendered.render(<App prefix={root.dataset.teloMount ?? ""} bundle={root.dataset.teloBundle ?? ""} loadModule={options.loadModule} />);
+  // Before the first request, so every request after it carries the report.
+  reportTimeZone();
+  rendered.render(
+    <App prefix={root.dataset.teloMount ?? ""} bundle={root.dataset.teloBundle ?? ""} loadModule={options.loadModule} />,
+  );
   return rendered;
 }

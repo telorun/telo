@@ -129,6 +129,7 @@ pub mod sources;
 pub mod system_kinds;
 pub mod telo_format;
 pub mod telo_version;
+pub mod time_zone_format;
 pub mod types;
 pub mod union_outcome;
 pub mod union_tags;

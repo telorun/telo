@@ -81,3 +81,44 @@ describe("a list", () => {
     ]);
   });
 });
+
+describe("the zone a time is drawn in", () => {
+  const AT = "2026-11-05T23:30:00Z";
+  const inZone = (zone: string) => new Intl.DateTimeFormat(["en"], { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(new Date(AT));
+  const tokyo = inZone("Asia/Tokyo");
+  const lisbon = inZone("Europe/Lisbon");
+  const zoned = (children: unknown[], timeZone?: string) =>
+    render({ path: "/", ...(timeZone === undefined ? {} : { timeZone }), pages: { "/": { title: "Times", children: children as never } } });
+
+  it("is the delivered zone for a time node and a time column naming none, and their own when they name one", async () => {
+    const row = (...path: string[]) => ({ root: "row", path });
+    rendered = await zoned(
+      [
+        time(AT, false),
+        { ...time(AT, false), timeZone: { value: "Europe/Lisbon" } },
+        {
+          type: "list",
+          rowActionsDisplay: "auto",
+          rows: { value: [{ at: AT, zone: "Europe/Lisbon" }] },
+          columns: [
+            { type: "time", header: "Delivered", value: row("at"), relative: false },
+            { type: "time", header: "Own", value: row("at"), timeZone: row("zone"), relative: false },
+          ],
+        },
+      ],
+      "Asia/Tokyo",
+    );
+    const cells = [...rendered.parts("table-cell")].map((cell) => cell.textContent);
+    expect([...shown(rendered).slice(0, 2).map((each) => each[1]), ...cells]).toEqual([tokyo, lisbon, tokyo, lisbon]);
+    expect(tokyo).not.toBe(lisbon);
+  });
+
+  it("counts a relative date from today in the delivered zone", async () => {
+    // 12:00 UTC on 2026-11-06 is already the 7th in Auckland and still the 6th in Lisbon.
+    rendered = await zoned([time("2026-11-06", true)], "Pacific/Auckland");
+    expect(rendered.part("time").textContent).toBe("yesterday");
+    rendered.unmount();
+    rendered = await zoned([time("2026-11-06", true)], "Europe/Lisbon");
+    expect(rendered.part("time").textContent).toBe("today");
+  });
+});

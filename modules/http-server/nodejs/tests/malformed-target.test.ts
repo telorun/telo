@@ -85,6 +85,7 @@ function testContext(listenPort: number) {
   };
   const ctx = {
     translations: singleLanguageTranslations,
+    resolveTimeZone: () => "UTC",
     log,
     effect: (_reason: string, body: (input: unknown) => Promise<any>) => chain([body]),
     acquireHold: () => () => {},

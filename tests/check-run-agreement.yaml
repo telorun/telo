@@ -296,6 +296,7 @@ targets:
   - !ref cssSelectorLiteral
   - !ref cssSelectorLiteralAtRuntime
   - !ref cssSelectorComputedAtRuntime
+  - !ref cssSelectorComputedLiteral
   - !ref cssSelectorInputs
   - !ref cssSelectorInputsComputedAtRuntime
   - !ref spanAttributeMarks
@@ -306,6 +307,11 @@ targets:
   - !ref sinkWhenTracingAtRuntime
   - !ref sinkWhenLogging
   - !ref sinkWhenLoggingAtRuntime
+  - !ref timeZoneLiteral
+  - !ref timeZoneVariableAtRuntime
+  - !ref timeZoneReadsResource
+  - !ref timeZoneOnLibrary
+  - !ref timeZoneOnLibraryAtRuntime
   - !ref targetWhenGated
   - !ref targetWhenGatedAtRuntime
   - !ref targetWhenInvoke
@@ -3409,6 +3415,17 @@ expect:
   errors: []
   runFails: 'must be a css-selector: Namespaces are not enabled at offset 4 of "svg|a"'
 ---
+# An expression whose result is a literal is judged at check by the same
+# checker, and the load refuses it with the same reason.
+kind: Assert.Manifest
+metadata: { name: cssSelectorComputedLiteral }
+source: ./__fixtures__/check-run-agreement/css-selector-computed-literal.yaml
+expect:
+  errors:
+    - code: CEL_TYPE_ERROR
+      message: '"svg|a" must be a css-selector: Namespaces are not enabled at offset 4 of "svg|a"'
+  runFails: '"svg|a" must be a css-selector: Namespaces are not enabled at offset 4 of "svg|a"'
+---
 # The same format at a call's `inputs:`, against the invoked kind's inputType —
 # statically for a literal…
 kind: Assert.Manifest
@@ -3576,6 +3593,56 @@ source: ./__fixtures__/check-run-agreement/predicates/sink-when-logging-dyn.yaml
 expect:
   errors: []
   runFails: "logging.sinks[0].when must be a boolean, but the expression produced the string \"false\""
+---
+# The Application's default time zone is held to the `time-zone` format: a literal
+# naming no zone is refused at check and at load…
+kind: Assert.Manifest
+metadata: { name: timeZoneLiteral }
+source: ./__fixtures__/check-run-agreement/time-zone/literal.yaml
+expect:
+  errors:
+    - code: SCHEMA_VIOLATION
+      message: 'Telo.Application/TimeZoneLiteral: /timeZone must be a time-zone: IANA tzdata 2026c has no zone of this name at offset 0 of "Europe/Nowhere"'
+  runFails: '[SCHEMA_VIOLATION] Telo.Application/TimeZoneLiteral: /timeZone must be a time-zone: IANA tzdata 2026c has no zone of this name'
+---
+# …and one read from a plain string variable is known only at load, which refuses it
+# naming the key, the variable and its value.
+kind: Assert.Manifest
+metadata: { name: timeZoneVariableAtRuntime }
+source: ./__fixtures__/check-run-agreement/time-zone/variable.yaml
+expect:
+  errors: []
+  runFails: "Telo.Application/TimeZoneVariable: timeZone reads variable 'tz' (env TIME_ZONE_AGREEMENT_TZ), whose value \"Nowhere\" names no time zone"
+---
+# …and one reading a resource is refused at check too: none exists when it is resolved.
+kind: Assert.Manifest
+metadata: { name: timeZoneReadsResource }
+source: ./__fixtures__/check-run-agreement/time-zone/resources.yaml
+expect:
+  errors:
+    - code: CEL_UNKNOWN_FIELD
+      message: "Telo.Application/TimeZoneResources: !cel: 'resources.val' is not defined (available: none)"
+  runFails: "[CEL_UNKNOWN_FIELD] Telo.Application/TimeZoneResources: !cel: 'resources.val' is not defined"
+---
+# The default time zone is the application's: a library declaring one is refused…
+kind: Assert.Manifest
+metadata: { name: timeZoneOnLibrary }
+source: ./__fixtures__/check-run-agreement/time-zone/lib/telo.yaml
+expect:
+  errors:
+    - code: SCHEMA_VIOLATION
+      message: "Telo.Library/TimeZoneLibrary: / must NOT have additional properties ('timeZone' is not allowed)"
+---
+# …and the kernel refuses it when the import loads the library, from a consumer whose
+# check reports the library's finding at its file.
+kind: Assert.Manifest
+metadata: { name: timeZoneOnLibraryAtRuntime }
+source: ./__fixtures__/check-run-agreement/time-zone/library-consumer.yaml
+expect:
+  errors:
+    - code: SCHEMA_VIOLATION
+      message: "Telo.Library/TimeZoneLibrary: / must NOT have additional properties ('timeZone' is not allowed)"
+  runFails: "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED"
 ---
 kind: Assert.Manifest
 metadata: { name: targetWhenGated }

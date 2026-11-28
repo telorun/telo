@@ -382,12 +382,22 @@ export class UiReactApp {
     for (const [name, value] of Object.entries(request.headers)) {
       headers[name] = Array.isArray(value) ? value.join(", ") : (value ?? "");
     }
-    // Not enumerable: reading the language is what makes the response vary by it.
-    return Object.defineProperty({ headers, ip: request.ip }, "lang", {
+    // Not enumerable: reading the language or the zone is what makes the response vary by it.
+    const view = Object.defineProperty({ headers, ip: request.ip }, "lang", {
       get: () => this.languageOf(request, requestScope),
       enumerable: false,
       configurable: true,
     });
+    return Object.defineProperty(view, "timeZone", {
+      get: () => this.timeZoneOf(request, requestScope),
+      enumerable: false,
+      configurable: true,
+    });
+  }
+
+  /** The zone the server resolved for the request; reading it records that the response depends on it. */
+  private timeZoneOf(request: FastifyRequest, requestScope: RequestScope<FastifyRequest> | undefined): string {
+    return requestScope === undefined ? this.ctx.resolveTimeZone([]) : requestScope.forRequest(request).timeZone;
   }
 
   /** The language the server negotiated for the request; reading it records that the response depends on it. */
@@ -497,6 +507,7 @@ export class UiReactApp {
         bundle: started.bundle,
         title: language.title,
         ...(tag === "und" ? {} : { lang: tag }),
+        timeZone: this.timeZoneOf(request, requestScope),
         pages: this.pages.map(({ layout }, index) => ({
           path: this.pages[index]!.reading.path,
           ...titled(language.pageTitles[index]),

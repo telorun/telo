@@ -20,6 +20,8 @@ restrictions:
     reason: "The server reports `status.localUrl` from `run()`, which an older kernel refuses when a templated kind's `run:` starts the server, so that start fails."
   - requires: { telo: ">=0.133.0" }
     reason: Http.Server serves a socket the host process supplies through ctx.claimListener, which kernels before this release lack.
+  - requires: { telo: ">=unreleased" }
+    reason: Http.Server resolves each request's time zone through ctx.resolveTimeZone, which kernels before this release lack.
 lang: en
 imports:
   # Every returns:/catches: slot anchors at HttpDispatch.Outcomes/$defs/{Returns,Catches}.
@@ -291,47 +293,29 @@ schema:
     preferredLanguages:
       title: Preferred Languages
       description: >-
-        CEL over the request (`headers`, `cookies`, `query`, `path`, `host`, `method`,
-        `ip`, `tls`, `clientCertificate`) returning language tags in preference order,
-        tried before `Accept-Language`; a malformed or unserved tag is skipped. The
+        CEL over the request (`HttpDispatch.RequestHead`: `method`, `path`, `targetUri`, `host`,
+        `headers`, `query`, `cookies`, `ip`, `tls`, `clientCertificate`) returning language tags in
+        preference order, tried before `Accept-Language`; a malformed or unserved tag is skipped. The
         headers it reads are added to the response's `Vary`.
       type: array
       items: { type: string }
       x-telo-context:
         type: object
         additionalProperties: false
-        properties:
-          request:
-            type: object
-            additionalProperties: false
-            properties:
-              headers: { type: object, additionalProperties: true }
-              query: { type: object, additionalProperties: true }
-              path: { type: string }
-              host: { type: string, description: "The request's host, lowercased and without its port — from X-Forwarded-Host only behind a trusted proxy." }
-              cookies: { type: object, additionalProperties: { type: string }, description: "The request's cookies by name, the first of a repeated name, each value as sent." }
-              tls:
-                description: "The TLS session of the socket the request arrived on: `{ protocol }`, null on a plain socket."
-                type: [object, "null"]
-                additionalProperties: false
-                properties: { protocol: { type: string } }
-              clientCertificate:
-                description: "The client certificate the listener received or a trusted proxy forwarded; null when there is none."
-                type: [object, "null"]
-                additionalProperties: false
-                properties:
-                  subject: { type: object, additionalProperties: { type: string } }
-                  issuer: { type: object, additionalProperties: { type: string } }
-                  serialNumber: { type: string }
-                  fingerprint256: { type: string }
-                  validFrom: { x-telo-type: Telo.Timestamp }
-                  validTo: { x-telo-type: Telo.Timestamp }
-                  subjectAltNames: { type: array, items: { type: string } }
-                  pem: { type: string }
-                  verified: { type: boolean }
-                  via: { type: string, enum: [listener, proxy] }
-              method: { type: string }
-              ip: { type: string }
+        properties: { request: { $ref: "telo://HttpDispatch/RequestHead" } }
+    preferredTimeZones:
+      title: Preferred Time Zones
+      description: >-
+        CEL over the request (as `preferredLanguages`) returning IANA zone names in preference order,
+        tried before the `telo-time-zone` cookie, then the Application's `timeZone`, then `UTC`; an
+        unknown name is skipped and logged. A response that read `request.timeZone` varies by `Cookie`
+        and the headers this reads.
+      type: array
+      items: { type: string, format: time-zone }
+      x-telo-context:
+        type: object
+        additionalProperties: false
+        properties: { request: { $ref: "telo://HttpDispatch/RequestHead" } }
     maxBodyBytes:
       title: Max Body Bytes
       description: >-
@@ -400,6 +384,7 @@ schema:
                 host: { type: string, description: "The request's host, lowercased and without its port — from X-Forwarded-Host only behind a trusted proxy." }
                 cookies: { type: object, additionalProperties: { type: string }, description: "The request's cookies by name, the first of a repeated name, each value as sent." }
                 lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+                timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                 method: { type: string }
                 ip: { type: string }
                 principal:
@@ -550,6 +535,7 @@ schema:
                             verified: { type: boolean }
                             via: { type: string, enum: [listener, proxy] }
                         lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+                        timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                         method: { type: string }
                         ip: { type: string }
                         principal: { $ref: "telo://Auth/Principal", description: "The authenticated caller; null where the mount allows anonymous callers.", x-telo-context-nullable-when: { at: "1/authentication/anonymous", equals: [allow], absent: true } }
@@ -596,6 +582,7 @@ schema:
                             verified: { type: boolean }
                             via: { type: string, enum: [listener, proxy] }
                         lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+                        timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                         method: { type: string }
                         ip: { type: string }
                         principal: { $ref: "telo://Auth/Principal", description: "The authenticated caller; null where the mount allows anonymous callers.", x-telo-context-nullable-when: { at: "1/authentication/anonymous", equals: [allow], absent: true } }
@@ -679,6 +666,7 @@ schema:
                   verified: { type: boolean }
                   via: { type: string, enum: [listener, proxy] }
               lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+              timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
               method: { type: string }
               ip: { type: string }
               principal: { description: "The authenticated caller; null when the request was refused before authenticating, or is anonymous.", anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
@@ -877,6 +865,7 @@ schema:
                       verified: { type: boolean }
                       via: { type: string, enum: [listener, proxy] }
                   lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+                  timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                   method: { type: string }
                   ip: { type: string }
         returns:
@@ -916,6 +905,7 @@ schema:
                       verified: { type: boolean }
                       via: { type: string, enum: [listener, proxy] }
                   lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+                  timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                   params: { type: object, additionalProperties: true }
                   query: { type: object, additionalProperties: true }
                   headers: { type: object, additionalProperties: true }
@@ -961,6 +951,7 @@ schema:
                       verified: { type: boolean }
                       via: { type: string, enum: [listener, proxy] }
                   lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+                  timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                   method: { type: string }
                   ip: { type: string }
                   query: { type: object, additionalProperties: true }
@@ -1190,6 +1181,7 @@ schema:
                   verified: { type: boolean }
                   via: { type: string, enum: [listener, proxy] }
               lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+              timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
               method: { type: string }
               ip: { type: string }
               principal: { description: "The authenticated caller; null when the request was refused before authenticating, or is anonymous.", anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
@@ -1278,6 +1270,7 @@ schema:
                     host: { type: string, description: "The request's host, lowercased and without its port — from X-Forwarded-Host only behind a trusted proxy." }
                     cookies: { type: object, additionalProperties: { type: string }, description: "The request's cookies by name, the first of a repeated name, each value as sent." }
                     lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+                    timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                     method: { type: string }
                     ip: { type: string }
                     principal: { description: "The authenticated caller, as the mounts reaching this route authenticate it; null where anonymous callers are allowed.", x-telo-context-from-referrer: request/principal, type: [object, "null"], x-telo-context-nullable-when: { at: "0/authentication/anonymous", equals: [allow], absent: false } }
@@ -1334,6 +1327,7 @@ schema:
                         verified: { type: boolean }
                         via: { type: string, enum: [listener, proxy] }
                     lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+                    timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                     method: { type: string }
                     ip: { type: string }
                     principal: { description: "The authenticated caller, as the mounts reaching this route authenticate it; null where anonymous callers are allowed.", x-telo-context-from-referrer: request/principal, type: [object, "null"], x-telo-context-nullable-when: { at: "0/authentication/anonymous", equals: [allow], absent: false } }
@@ -1392,6 +1386,7 @@ schema:
                         verified: { type: boolean }
                         via: { type: string, enum: [listener, proxy] }
                     lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+                    timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                     method: { type: string }
                     ip: { type: string }
                     principal: { description: "The authenticated caller, as the mounts reaching this route authenticate it; null where anonymous callers are allowed.", x-telo-context-from-referrer: request/principal, type: [object, "null"], x-telo-context-nullable-when: { at: "0/authentication/anonymous", equals: [allow], absent: false } }
@@ -1440,6 +1435,7 @@ schema:
                         verified: { type: boolean }
                         via: { type: string, enum: [listener, proxy] }
                     lang: { type: string, description: "The language negotiated for the request: a served language tag, always present." }
+                    timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                     method: { type: string }
                     ip: { type: string }
                     principal: { description: "The authenticated caller; null when the request was refused before authenticating, or is anonymous.", anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
@@ -1733,21 +1729,7 @@ schema:
           type: string
           x-telo-context:
             type: object
-            properties:
-              request:
-                type: object
-                required: [method, path, host, headers, query, cookies, ip, tls, clientCertificate]
-                properties:
-                  method: { type: string }
-                  path: { type: string }
-                  targetUri: { type: string }
-                  host: { type: string }
-                  headers: { type: object, additionalProperties: true, x-telo-sensitive: true }
-                  query: { type: object, additionalProperties: true, x-telo-sensitive: true }
-                  cookies: { type: object, additionalProperties: { type: string }, x-telo-sensitive: true }
-                  ip: { type: string }
-                  tls: { type: [object, "null"], properties: { protocol: { type: string } } }
-                  clientCertificate: { type: [object, "null"], x-telo-sensitive: true }
+            properties: { request: { $ref: "telo://HttpDispatch/RequestHead" } }
 ---
 kind: Telo.JsonSchema
 metadata:
@@ -1778,34 +1760,17 @@ kind: Telo.JsonSchema
 metadata:
   name: CredentialRequest
   description: >-
-    What a credential source reads from an HTTP request: method, path, host, the
-    absolute target URI, headers, query, cookies, client address, TLS session and
-    client certificate, and the body for a source that reads it.
+    What a credential source reads from an HTTP request: the request head, and the
+    body for a source that reads it.
 schema:
-  type: object
-  required: [method, path, host, headers, query, cookies, ip, tls, clientCertificate]
-  properties:
-    method: { type: string }
-    path: { type: string }
-    targetUri:
-      description: >-
-        The absolute target URI, the query exactly as received, its scheme and authority read under the
-        server's `trustProxy`; the path includes the mount's prefix.
-      type: string
-    body:
-      description: The body's bytes, set only for a source whose reading publishes `readsBody`.
-      x-telo-type: Telo.Bytes
-      x-telo-sensitive: true
-    host: { type: string }
-    headers: { type: object, additionalProperties: true, description: Header values by lower-case name., x-telo-sensitive: true }
-    query: { type: object, additionalProperties: true, x-telo-sensitive: true }
-    cookies: { type: object, additionalProperties: { type: string }, x-telo-sensitive: true }
-    ip: { type: string }
-    tls: { type: [object, "null"], properties: { protocol: { type: string } } }
-    clientCertificate:
-      description: The client certificate the listener received or a trusted proxy forwarded; null when there is none.
-      type: [object, "null"]
-      x-telo-sensitive: true
+  allOf:
+    - { $ref: "telo://HttpDispatch/RequestHead" }
+    - type: object
+      properties:
+        body:
+          description: The body's bytes, set only for a source whose reading publishes `readsBody`.
+          x-telo-type: Telo.Bytes
+          x-telo-sensitive: true
 ---
 # A source's reading publishes `schemes`, and may publish `originCheck`,
 # `requiresTrustedProxy`, `bearerMethod` and `readsBody`. Normative: docs/authentication.md.
