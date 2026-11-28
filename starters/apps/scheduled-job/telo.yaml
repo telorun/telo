@@ -125,7 +125,7 @@ kind: Telo.Sequence
 metadata: { name: recordedRun }
 steps:
   - name: started
-    value: !cel "nowIso()"
+    value: !cel "isoIn(clock.now, 'UTC')"
   - name: attempt
     try:
       - name: work
@@ -136,7 +136,7 @@ steps:
           sql: "INSERT INTO job_runs (started_at, finished_at, outcome, detail) VALUES (?, ?, 'ok', ?)"
           bindings:
             - !cel "steps.started.result"
-            - !cel "nowIso()"
+            - !cel "isoIn(clock.now, 'UTC')"
             - !cel "json(steps.work.result)"
       - name: say
         invoke: !ref Console.writeLine
@@ -151,7 +151,7 @@ steps:
           sql: "INSERT INTO job_runs (started_at, finished_at, outcome, detail) VALUES (?, ?, 'failed', ?)"
           bindings:
             - !cel "steps.started.result"
-            - !cel "nowIso()"
+            - !cel "isoIn(clock.now, 'UTC')"
             - !cel "error.code + ': ' + error.message"
       - name: rethrow
         throw:

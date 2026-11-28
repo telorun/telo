@@ -116,7 +116,7 @@ steps:
   # One token per process: the journal tables outlive this run, so a fixed id
   # would attach to what a previous run recorded instead of executing.
   - name: token
-    value: !cel "string(nowMillis())"
+    value: !cel "uuidv4()"
 
   - name: startPostgres
     invoke: !ref onPostgres

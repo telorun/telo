@@ -106,7 +106,7 @@ fn keeps_the_receiver_out_of_the_access_chains_and_the_root_references() {
 #[test]
 fn fails_naming_the_qualified_function_when_nothing_bound_it() {
     let compiled = compile_expression("Billing.format(1)", &cel_env(), Some(&names())).unwrap();
-    match compiled.call::<String>(&(), None) {
+    match compiled.call::<String>(&(), None, None) {
         Err(CallError::Templating(error)) => assert!(error.message.contains("unbound function 'Billing.format'"), "{}", error.message),
         other => panic!("answered {other:?}"),
     }
@@ -119,7 +119,7 @@ fn dispatches_through_the_table_handed_beside_the_activation() {
         ("Billing.format", function(|args| s(&format!("#{}", int(&args[0]))))),
         ("Self.y", function(|args| s(&format!("!{}", int(&args[0]))))),
     ]);
-    assert_eq!(compiled.call(&(), Some(&dispatch)).unwrap(), s("#1!2"));
+    assert_eq!(compiled.call(&(), Some(&dispatch), None).unwrap(), s("#1!2"));
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn hands_a_module_function_its_arguments_in_the_form_a_host_holds_them() {
             s("ok")
         }),
     )]);
-    assert_eq!(compiled.call(&(), Some(&dispatch)).unwrap(), s("ok"));
+    assert_eq!(compiled.call(&(), Some(&dispatch), None).unwrap(), s("ok"));
     let seen = seen.lock().unwrap();
     assert_eq!(
         *seen,
@@ -154,7 +154,7 @@ fn reaches_the_table_through_a_comprehension_and_a_cel_bind_overlay() {
     let activation: PropertyMap<CelValue> =
         [("items", CelValue::List(vec![CelValue::Int(1), CelValue::Int(2)].into()))].into_iter().collect();
     assert_eq!(
-        compiled.call(&activation, Some(&dispatch)).unwrap(),
+        compiled.call(&activation, Some(&dispatch), None).unwrap(),
         CelValue::List(vec![CelValue::Int(30), CelValue::Int(40)].into())
     );
 }
@@ -177,7 +177,7 @@ fn ends_the_evaluation_at_a_module_functions_failure_whatever_operator_surrounds
             Ok(args[0].clone())
         });
         let dispatch = table(vec![("Billing.refuse", refuse), ("Billing.total", total)]);
-        match compiled.call(&(), Some(&dispatch)) {
+        match compiled.call(&(), Some(&dispatch), None) {
             Err(CallError::Module(code)) => assert_eq!(code, "ERR_LEDGER_CLOSED", "{source}"),
             other => panic!("{source} answered {other:?}"),
         }
@@ -277,7 +277,7 @@ fn hands_a_module_function_plain_host_values_whichever_host_bound_the_table() {
             CelValue::Int(1)
         }),
     )]);
-    compile_expression("Billing.total({'a': 1})", &cel_env(), Some(&names())).unwrap().call(&(), Some(&dispatch)).unwrap();
+    compile_expression("Billing.total({'a': 1})", &cel_env(), Some(&names())).unwrap().call(&(), Some(&dispatch), None).unwrap();
 
     for seen in [direct, compiled_seen] {
         let seen = seen.lock().unwrap();

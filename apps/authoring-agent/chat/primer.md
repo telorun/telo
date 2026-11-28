@@ -1853,7 +1853,7 @@ When you AUTHOR a durable manifest:
     `Lease.Critical` with `detach: true`). Progress is recorded when a step
     COMPLETES, so a detached dispatch would be recorded as done while still
     running — `telo check` rejects it (DURABLE_DETACH_FORBIDDEN).
-  - Do NOT use an impure expression (`uuidv4()`, `nowMillis()`) inside a
+  - Do NOT use an impure expression (`uuidv4()`, a read of `clock`) inside a
     `Durable.Idempotent` region — it makes the no-op claim false, and
     `telo check` rejects it (DURABLE_NONDETERMINISM). The same expression in an
     ordinary durable step is FINE: it is recorded once and replayed.
@@ -2128,7 +2128,7 @@ One annotation says what the value at a slot is, beyond what JSON Schema's
   - `Telo.TcpPort` / `Telo.UdpPort` — nominal identity over an integer, so
     wiring a UDP port into a TCP slot is a static error.
   - `Telo.Timestamp` / `Telo.Duration` — CEL's own timestamp and duration, held
-    as the value in CEL (`at + duration('1h')`, `now() - at > ttl`). Written as
+    as the value in CEL (`at + duration('1h')`, `clock.now - at > ttl`). Written as
     text: RFC 3339 for a timestamp (any offset and one to nine fractional
     digits read; UTC `Z` written, with the fraction absent when the instant is
     whole and otherwise carrying no trailing zero — `2026-01-15T07:30:00Z`,
@@ -2347,7 +2347,7 @@ fourteen languages) in `translations.catalogs`, one key reworded by a
 `kind: Ui.Translations` (`lang`, `messages: { save: Submit }`) listed after them
 — never by translating ui's English as a `TextTranslations` text.
 
-The viewer's time zone follows the same path. The Application's `timeZone:` is the fallback zone (IANA Area/Location names only — `CET`, `EST`, `+02:00` are refused everywhere, the CEL catalog included). In HTTP, `request.timeZone` is the zone the server resolved for the request: `Http.Server.preferredTimeZones` is CEL over the request returning zone names in preference order (a stored profile choice first), and the `telo-time-zone` cookie is what the UI renderer writes after the browser reports its zone. Catalog functions without a zone are UTC, so write `today(request.timeZone)`. A `time` node and a `list` time column are drawn in the viewer's time zone, the one the server resolved for the request (`request.timeZone`) and delivers in the application document, never the browser's own guess. Write `timeZone: Europe/Lisbon` or `timeZone: !cel "data.flight.originZone"` (a property declaring `format: time-zone`) only to draw one in a fixed zone.
+The viewer's time zone follows the same path. The Application's `timeZone:` is the fallback zone (IANA Area/Location names only — `CET`, `EST`, `+02:00` are refused everywhere, the CEL catalog included). In HTTP, `request.timeZone` is the zone the server resolved for the request: `Http.Server.preferredTimeZones` is CEL over the request returning zone names in preference order (a stored profile choice first), and the `telo-time-zone` cookie is what the UI renderer writes after the browser reports its zone. Catalog functions without a zone are UTC, so write `dateIn(clock.now, request.timeZone)`. A `time` node and a `list` time column are drawn in the viewer's time zone, the one the server resolved for the request (`request.timeZone`) and delivers in the application document, never the browser's own guess. Write `timeZone: Europe/Lisbon` or `timeZone: !cel "data.flight.originZone"` (a property declaring `format: time-zone`) only to draw one in a fixed zone.
 
 To translate outside a UI, call `I18n.translate(text, lang, values?)` (module
 `i18n`, imported): `text` is written at the call (a message or `{'text': …,
@@ -2523,8 +2523,11 @@ body: !cel "net * (1.0 + rate)"
   - A body sees ONLY its parameters, the CEL catalog and other functions — no
     `variables`, `resources`, `steps` or `request`. Pass what it needs.
   - NEVER write `deterministic:` on a `Telo.Function` — its determinism is
-    DERIVED from what it calls (a body reaching `now()` is
-    non-deterministic, and messages name the chain `Billing.isStale → now()`).
+    DERIVED from what it calls (a body reaching `uuidv4()` is
+    non-deterministic, and messages name the chain `Billing.newId → uuidv4()`).
+  - A function that needs the time takes a `Telo.Timestamp` PARAMETER and the
+    caller passes `clock.now` — `clock` does not exist in a function body, so
+    the function stays deterministic.
     Only a native callable kind (`Telo.Definition` with `capability:
     Telo.Callable` and `controllers:`) may claim `deterministic: true`.
   - NO recursion: a function calling itself, directly or through another, is
@@ -4620,17 +4623,33 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   incompletely gets a system that works until the omitted entry matters. Write
   `merge({'access_type': 'offline'}, self.?params.orValue({}))` so the default
   survives whatever the caller passes.
-- `now()` is the current time as a TIMESTAMP — use it for date arithmetic:
-  `now() + duration('24h')`, `now() - at > duration('1h')`. `nowIso()` (RFC
-  3339 string), `nowMillis()` / `nowSeconds()` (epoch integers) and `today()`
-  remain for text and numbers. There is NO `uuid()`: UUIDs are `uuidv4()`,
-  `uuidv7()`, `uuidv1()`, `uuidv5(name, ns)`. `timestamp(n)` takes epoch
-  SECONDS — never pass `nowMillis()` to it: both are integers so it
-  type-checks, then fails at runtime on the unit.
+- `clock.now` is the current time as a TIMESTAMP — use it for date arithmetic:
+  `clock.now + duration('24h')`, `clock.now - at > duration('1h')`. Every
+  expression and `!interpolate` hole evaluated in one pass (one step's whole
+  `inputs`, one `when:`, a route's response) reads the SAME instant, so
+  `issuedAt: !cel "clock.now"` and `dueAt: !cel "clock.now + duration('72h')"`
+  are exactly 72 hours apart. Text and numbers come from it:
+  `isoIn(clock.now, 'UTC')` (RFC 3339 string), `int(clock.now)` (epoch
+  seconds), `dateIn(clock.now, request.timeZone)` (the viewer's calendar date;
+  a context with no viewer — a worker, a schedule — passes a zone from data).
+  `clock` has only `now` (`clock.today` does not exist) and exists ONLY where
+  the kernel evaluates per call — handlers, step bodies, an Application's
+  inline `targets:` steps, guards, queue workers, schedules — and in the
+  fields a `with:` member is created with (each run creates it, so they read
+  that run's instant). At load (an `x-telo-eval: compile` field of a resource
+  created at load, a choice, a rule, a `Telo.Function` body) it is
+  `CEL_UNKNOWN_IDENTIFIER`: take a `Telo.Timestamp` parameter and pass
+  `clock.now`. NEVER write the deprecated
+  `now()`, `today()`, `nowIso()`, `nowMillis()` or `nowSeconds()` (they warn
+  `DEPRECATED_FUNCTION` with the replacement). To carry an instant across
+  steps read the step's result (`steps.create.result.issuedAt`). A test shifts
+  the clock with `TELO_HOST_CLOCK_START: "2026-03-01T09:00:00Z"` in
+  `Test.Suite.env`. There is NO `uuid()`: UUIDs are `uuidv4()`, `uuidv7()`,
+  `uuidv1()`, `uuidv5(name, ns)`. `timestamp(n)` takes epoch SECONDS.
 - A non-deterministic function in a field annotated `x-telo-eval: compile` is
-  evaluated ONCE at load and frozen for the process's life. Put `nowIso()` /
-  `uuidv4()` where the call happens (a step's `inputs:`, a handler) unless
-  freezing at boot is genuinely what you want.
+  evaluated ONCE at load and frozen for the process's life. Put `uuidv4()`
+  where the call happens (a step's `inputs:`, a handler) unless freezing at
+  boot is genuinely what you want.
 - A CEL integer is int64 and needs NO cast to cross a boundary: `!cel
   "size(group)"` serializes to JSON as its exact digits, satisfies a declared
   `type: integer`, and compares equal to an integer literal in an assertion.

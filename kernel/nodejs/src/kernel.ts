@@ -180,6 +180,7 @@ import {
   stateDirectoryAnswers,
 } from "./durable-directories.js";
 import { KERNEL_HOST_VALUES } from "./host-values.js";
+import { clockOf, kernelClock, type KernelClock } from "./kernel-clock.js";
 import { attachListeners, type HostListeners, type KernelListeners } from "./host-listeners.js";
 
 /** One resolved inbound port of the root Application, as a runner is told it. */
@@ -429,6 +430,10 @@ export interface KernelOptions {
   /** When the process started, in epoch milliseconds — where the `startup <name>`
    *  span begins. Without it the span begins at this kernel's creation. */
   processStartedAt?: number;
+  /** The clock of the kernel starting this one, as its offset from the host's real
+   *  time in milliseconds: a child application reads its parent's clock, unless the
+   *  environment it is handed names `TELO_HOST_CLOCK_START`. */
+  clockOffsetMs?: number;
 }
 
 /** What `Kernel.load` is told beyond the manifest's URL. */
@@ -632,6 +637,11 @@ export class Kernel implements IKernel {
   readonly logging: KernelLogging;
   /** The host's sockets, handed on to a child application this kernel starts. */
   readonly hostListeners?: HostListeners;
+  /** The offset a starting kernel handed this one; read only when the environment
+   *  names no clock start. */
+  private readonly inheritedClockOffsetMs: number | undefined;
+  /** The application tree's clock, fixed by the first `load()` and kept across a reconcile. */
+  private _clock: KernelClock | undefined;
   private readonly listenerClaims?: KernelListeners;
 
   constructor(options: KernelOptions) {
@@ -690,6 +700,13 @@ export class Kernel implements IKernel {
     this.hostRedactedValues = options.redactedValues ?? [];
     this.hostListeners = options.listeners;
     this.listenerClaims = options.listeners && attachListeners(options.listeners, this.kernelInstanceId);
+    this.inheritedClockOffsetMs = options.clockOffsetMs;
+  }
+
+  /** The clock every expansion, `ctx.now()` and every child application of this
+   *  kernel reads. Before the first `load()` it is the one the starter handed over. */
+  get clock(): KernelClock {
+    return this._clock ?? kernelClock(this.inheritedClockOffsetMs ?? 0);
   }
 
   async registerController(
@@ -1101,6 +1118,8 @@ export class Kernel implements IKernel {
   }
 
   private async loadManifest(url: string, options?: KernelLoadOptions): Promise<void> {
+    // The clock is read before anything else of the load, once for the kernel's life.
+    this._clock ??= clockOf(this.env, this.inheritedClockOffsetMs);
     // `writeCache: false` (`telo run --no-cache-write`) keeps the cache
     // READ-only: compiled validators, parsed YAML and the analysis stamp are
     // still loaded from disk, but never written back — so an ephemeral,
@@ -1147,6 +1166,7 @@ export class Kernel implements IKernel {
       ),
     );
     this.rootContext.tracer = this.tracer;
+    this.rootContext.clock = this._clock;
     // Initialize built-in Runtime definitions first
     await this.loadBuiltinDefinitions();
 
@@ -3133,9 +3153,9 @@ export class Kernel implements IKernel {
       .kernelLogger()
       .warn(
         KERNEL_HOST_VALUES.includes(key)
-          ? `controller read ${through}.${key} — ${key} is a host value the kernel answers the ` +
-            `application's needs from, hidden from every controller; a need's fields are read as ` +
-            `resources.<need>.<field> in the module that declares it.`
+          ? `controller read ${through}.${key} — ${key} is a host value the kernel reads itself, ` +
+            `hidden from every controller; a need's fields are read as resources.<need>.<field> in ` +
+            `the module that declares it, and the current instant as ctx.now().`
           : `controller read ${through}.${key} — ${key} is a need's environment name, hidden from ` +
             `every controller; the need's fields are read as resources.<need>.<field> in the ` +
             `module that declares it.`,

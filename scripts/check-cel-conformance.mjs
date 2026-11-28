@@ -78,6 +78,7 @@ const result = spawnSync("pnpm", ["--filter", "@telorun/cel", "run", "test:confo
     ...process.env,
     CEL_CONFORMANCE_DIR: vectors,
     CEL_CONFORMANCE_HOST_TYPES: JSON.stringify(hostTypes),
+    CEL_CONFORMANCE_PLACEHOLDERS: readFileSync(new URL("../templating/nodejs/src/cel/catalog-placeholders.json", import.meta.url), "utf8"),
   },
   stdio: "inherit",
 });

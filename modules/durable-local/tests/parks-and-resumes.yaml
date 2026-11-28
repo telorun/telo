@@ -133,7 +133,7 @@ steps:
   # One ticket per process, so a journal directory left behind by an earlier run
   # holds nothing this run could replay from.
   - name: ticket
-    value: !cel "'t' + string(nowMillis())"
+    value: !cel "'t' + uuidv4()"
 
   - name: start
     invoke: !ref onboard

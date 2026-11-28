@@ -3,7 +3,8 @@ import { celHostScopeValue } from "./cel-host-scope-value.js";
 import { formatSpanCounter } from "./logging/span-id.js";
 import { settleNeedObservations } from "./need-observation.js";
 import { parseTraceParent } from "./logging/trace-parent.js";
-import { isTaggedSentinel } from "@telorun/templating";
+import { EVALUATION_NOW_KEY, isTaggedSentinel } from "@telorun/templating";
+import { SYSTEM_CLOCK, type KernelClock } from "./kernel-clock.js";
 import {
   deriveContext,
   getRefIdentity,
@@ -35,6 +36,7 @@ import {
   type ScopeHandle,
   type SpanSettleDetail,
   nowUnixNano,
+  type CelTimestamp,
 } from "@telorun/sdk";
 import { carryFailureFrames, errorTypeOf, membersEntryOfValue, moveFailureFrames, RuntimeError } from "@telorun/sdk";
 import {
@@ -47,6 +49,7 @@ import {
   type CelEvalSites,
   type EffectiveKind,
   type LoadedGraph,
+  CLOCK_ROOT,
 } from "@telorun/analyzer";
 import { authoredDeclarationOf, recordDeclarationScope } from "./declaration-scope.js";
 import { boundInputOf, boundOutputOf } from "./invocation-contract-binding.js";
@@ -557,6 +560,15 @@ type Walker = (ctx: Record<string, unknown>) => unknown;
  *  Per-call overhead is one closure invocation per node — no isCompiledValue /
  *  Array.isArray / typeof / Object.entries checks at runtime. */
 function compileWalker(value: unknown): Walker {
+  const walker = buildWalker(value);
+  if (isCompiledValue(value)) evaluatingWalkers.add(walker);
+  return walker;
+}
+
+/** The walkers whose subtree holds an expression: only they open an evaluation pass. */
+const evaluatingWalkers = new WeakSet<Walker>();
+
+function buildWalker(value: unknown): Walker {
   if (isCompiledValue(value)) {
     const compiled = value;
     return (ctx) => {
@@ -600,11 +612,13 @@ function compileWalker(value: unknown): Walker {
   if (Array.isArray(value)) {
     const childWalkers = value.map(compileWalker);
     const n = childWalkers.length;
-    return (ctx) => {
+    const walker: Walker = (ctx) => {
       const out = new Array(n);
       for (let i = 0; i < n; i++) out[i] = childWalkers[i]!(ctx);
       return out;
     };
+    if (childWalkers.some((child) => evaluatingWalkers.has(child))) evaluatingWalkers.add(walker);
+    return walker;
   }
   // Only PLAIN objects are rebuilt. Anything else — a `Uint8Array` embedded by
   // `!include-bytes`, a branded CEL value, a class instance — is opaque and passes
@@ -620,7 +634,7 @@ function compileWalker(value: unknown): Walker {
       ([k, v]) => [k, compileWalker(v)] as const,
     );
     const n = entries.length;
-    return (ctx) => {
+    const walker: Walker = (ctx) => {
       const out: Record<string, unknown> = {};
       for (let i = 0; i < n; i++) {
         const [k, fn] = entries[i]!;
@@ -628,6 +642,8 @@ function compileWalker(value: unknown): Walker {
       }
       return out;
     };
+    if (entries.some(([, child]) => evaluatingWalkers.has(child))) evaluatingWalkers.add(walker);
+    return walker;
   }
   return () => value;
 }
@@ -882,6 +898,18 @@ export class EvaluationContext implements IEvaluationContext {
    * and receives every finished span for the attached trace sinks.
    */
   tracer?: KernelTracer;
+
+  /** The clock this context's expansions read: its own when the kernel set one, else its
+   *  parent's, else the host's. */
+  get clock(): KernelClock {
+    return this.ownClock ?? (this.parent as EvaluationContext | undefined)?.clock ?? SYSTEM_CLOCK;
+  }
+
+  set clock(clock: KernelClock | undefined) {
+    this.ownClock = clock;
+  }
+
+  private ownClock: KernelClock | undefined;
 
   /**
    * The resource that owns this context's resources — stamped by a template
@@ -2403,13 +2431,15 @@ export class EvaluationContext implements IEvaluationContext {
   }
 
   transientChild(context: Record<string, any>): EvaluationContext {
-    return new EvaluationContext(
+    const child = new EvaluationContext(
       this.source,
       { ...this.context, ...context },
       this._createInstance,
       this._secretValues,
       this.emit,
     );
+    child.clock = this.clock;
+    return child;
   }
 
   /**
@@ -3329,11 +3359,38 @@ export class EvaluationContext implements IEvaluationContext {
    */
   expand(value: unknown): unknown {
     if (value === null || typeof value !== "object") return value;
-    const cached = this.walkerCache.get(value as object);
-    if (cached) return cached(this._context);
-    const walker = compileWalker(value);
-    this.walkerCache.set(value as object, walker);
-    return walker(this._context);
+    let walker = this.walkerCache.get(value as object);
+    if (!walker) {
+      walker = compileWalker(value);
+      this.walkerCache.set(value as object, walker);
+    }
+    const ctx = this._context as Record<string, unknown>;
+    if (!evaluatingWalkers.has(walker)) return walker(ctx);
+    return this.inOnePass(() => walker!(ctx));
+  }
+
+  /**
+   * **One instant per expansion.** The outermost pass over a value tree reads the clock
+   * once; every expression and hole it evaluates — a nested expansion, a lazy binding, a
+   * module function's body — reads that instant, as `clock.now` and as the deprecated
+   * clock functions alike. A scope built by `bindScope` carries the instant of its own
+   * pass, and a region binding its own `clock` keeps it.
+   */
+  private inOnePass<T>(run: () => T): T {
+    const ctx = this._context as Record<string, unknown>;
+    const held = ctx[EVALUATION_NOW_KEY] as CelTimestamp | undefined;
+    const opensPass = held === undefined;
+    const bindsClock = !(CLOCK_ROOT in ctx);
+    if (!opensPass && !bindsClock) return run();
+    const now = held ?? this.clock.now();
+    if (opensPass) ctx[EVALUATION_NOW_KEY] = now;
+    if (bindsClock) ctx[CLOCK_ROOT] = { now };
+    try {
+      return run();
+    } finally {
+      if (opensPass) delete ctx[EVALUATION_NOW_KEY];
+      if (bindsClock) delete ctx[CLOCK_ROOT];
+    }
   }
 
   /**
@@ -3451,6 +3508,11 @@ export class EvaluationContext implements IEvaluationContext {
     if (names.length === 0) return base;
 
     const scope: Record<string, unknown> = { ...base };
+    // The scope is one pass: every binding it resolves, whenever, reads the instant of
+    // the pass that built it.
+    if (scope[EVALUATION_NOW_KEY] === undefined) {
+      scope[EVALUATION_NOW_KEY] = this._context[EVALUATION_NOW_KEY] ?? this.clock.now();
+    }
     const resolved = new Map<string, unknown>();
     const resolving = new Set<string>();
     for (const name of names) {
@@ -3500,6 +3562,16 @@ export class EvaluationContext implements IEvaluationContext {
     paths: string[],
     excludePaths: string[] = [],
     holes: readonly string[] = [],
+  ): Record<string, unknown> {
+    // Every path of one resource is one pass, so its fields read one instant.
+    return this.inOnePass(() => this.expandEachPath(value, paths, excludePaths, holes));
+  }
+
+  private expandEachPath(
+    value: Record<string, unknown>,
+    paths: string[],
+    excludePaths: string[],
+    holes: readonly string[],
   ): Record<string, unknown> {
     const around = holes.length > 0 ? holesIn(value, holes) : undefined;
     const expandAt = (node: unknown, parts: readonly string[]): unknown =>

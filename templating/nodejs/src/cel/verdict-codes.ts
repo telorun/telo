@@ -32,6 +32,7 @@ export const CEL_VERDICT_CODES = {
     "CEL_UNKNOWN_IDENTIFIER",
     "CEL_UNKNOWN_TYPE",
     "CEL_WRONG_CALL_FORM",
+    "DEPRECATED_FUNCTION",
     // Forwarded from the engine's checker, which decides them. Whether a module call
     // REACHES a function, and whether its arity and arguments fit, is still the analyzer's
     // verdict against its own environment — these engines register a module's names open and

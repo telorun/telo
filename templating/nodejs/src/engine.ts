@@ -107,6 +107,8 @@ export interface EngineDiagnostic {
   readonly message: string;
   readonly code?: string;
   readonly fix?: DiagnosticFix;
+  /** `warning` on a finding that leaves the expression valid; absent, an error. */
+  readonly severity?: "warning";
 }
 
 /** One function call an engine found in the source it analyzed. Reported

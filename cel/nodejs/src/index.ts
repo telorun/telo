@@ -214,12 +214,21 @@ export type { StandardConstant } from "./standard-library.js";
 
 export {
   catalogCategories,
+  catalogPlaceholders,
+  catalogReplacementProblems,
   catalogSignatures,
   FUNCTION_CATALOG_GENERATION,
   functionCatalog,
   registerFunctionCatalog,
 } from "./function-catalog.js";
-export type { CatalogFunction, RegisterCatalogOptions } from "./function-catalog.js";
+export type {
+  CatalogDeprecation,
+  CatalogFunction,
+  CatalogPlaceholder,
+  CatalogPlaceholderOptions,
+  RegisterCatalogOptions,
+} from "./function-catalog.js";
+export type { FunctionDeprecation } from "./function-deprecation.js";
 
 export {
   catalogGuardedNames,
@@ -410,6 +419,7 @@ export {
   MIN_TIMESTAMP_SECONDS,
   parseTimestamp,
   timestampField,
+  timestampMillis,
   timestampNanos,
   zonedFields,
 } from "./timestamp-value.js";

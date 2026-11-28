@@ -1,6 +1,7 @@
 import {
   decodeJsonValue,
   encodeJsonValue,
+  timestampMillis,
   type ResourceContext,
   type ResourceInstance,
 } from "@telorun/sdk";
@@ -119,14 +120,14 @@ class SqlKvStore implements ResourceInstance, KvStore {
     const result = await this.conn().execute<Row>(
       `SELECT value, version FROM ${this.table}
        WHERE store_key = ${this.ph(1)} AND expires_at > ${this.ph(2)}`,
-      [key, Date.now()],
+      [key, timestampMillis(this.ctx.now())],
     );
     const row = result.rows[0];
     return row ? { value: decodeJsonValue(row.value), version: row.version } : null;
   }
 
   async putIfAbsent(key: string, value: unknown, ttlMs: number): Promise<VersionedValue | null> {
-    const now = Date.now();
+    const now = timestampMillis(this.ctx.now());
     const version = randomUUID();
     const encoded = encodeJsonValue(value);
     const result = await this.conn().execute(
@@ -146,7 +147,7 @@ class SqlKvStore implements ResourceInstance, KvStore {
     value: unknown,
     ttlMs: number,
   ): Promise<VersionedValue | null> {
-    const now = Date.now();
+    const now = timestampMillis(this.ctx.now());
     const version = randomUUID();
     const result = await this.conn().execute(
       `UPDATE ${this.table}

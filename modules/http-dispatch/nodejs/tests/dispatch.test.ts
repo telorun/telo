@@ -149,6 +149,33 @@ describe("dispatchReturns", () => {
     ]);
   });
 
+  it("expands an entry's headers, cookies and body in one pass", async () => {
+    const session = await HostCookieController.create({ name: "session" });
+    const returns = [
+      {
+        status: 200,
+        headers: { "X-Seen": "$result.seen" },
+        cookies: [{ cookie: session, value: "$result.seen" }],
+        content: { "application/json": { headers: { "X-Mime": "$result.seen" }, body: { seen: "$result.seen" } } },
+      },
+    ] as unknown as ReturnEntry[];
+    const { expandWith } = makeModuleContext();
+    let expansions = 0;
+    const counting: ModuleLikeContext = {
+      expandWith: (value, ctx) => {
+        expansions++;
+        return expandWith(value, ctx);
+      },
+    };
+    const { sink, result } = makeInMemorySink();
+    await dispatchReturns(returns, { seen: "t" }, {}, undefined, counting, noopValidate, sink);
+    const captured = await result;
+    expect(expansions).toBe(1);
+    expect(captured.headers["x-seen"]).toBe("t");
+    expect(captured.headers["x-mime"]).toBe("t");
+    expect(JSON.parse(new TextDecoder().decode(captured.body))).toEqual({ seen: "t" });
+  });
+
   it("writes no Expires or Max-Age for a null expiry, a browser-session cookie", async () => {
     const session = await HostCookieController.create({ name: "session" });
     const returns = [

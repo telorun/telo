@@ -2,6 +2,7 @@ import {
   getRefIdentity,
   type CancellationSource,
   type InvokeContext,
+  timestampMillis,
   type ResourceContext,
   type ResourceInstance,
   type ZoneEntry,
@@ -366,7 +367,7 @@ export class DraftedLayerStore implements DraftedGraphStore, ResourceInstance {
             `INSERT INTO ${l.table} (${l.id}, ${l.name}, ${l.head_revision}, ${l.created_at}, ` +
               `${l.created_by_type}, ${l.created_by_id}) VALUES (`,
           )
-          .value(newInternalId())
+          .value(newInternalId(timestampMillis(this.ctx.now())))
           .text(", ")
           .value(this.layer)
           .text(`, 0, ${this.now}, `)
@@ -381,7 +382,7 @@ export class DraftedLayerStore implements DraftedGraphStore, ResourceInstance {
       }
     }
     const ids = new Map(known.map((row) => [String(row.name), String(row.id)]));
-    const stack = this.stack.map((name) => ids.get(name) ?? newInternalId());
+    const stack = this.stack.map((name) => ids.get(name) ?? newInternalId(timestampMillis(this.ctx.now())));
     const names = new Map(stack.map((id, index) => [id, this.stack[index]]));
     const layers: Layers = {
       own: stack[0],
@@ -1461,7 +1462,7 @@ export class DraftedLayerStore implements DraftedGraphStore, ResourceInstance {
           `INSERT INTO ${d.table} (${d.id}, ${d.public_id}, ${d.layer_id}, ${d.parent_revision}, ` +
             `${d.message}, ${d.created_at}, ${d.created_by_type}, ${d.created_by_id}) VALUES (`,
         )
-        .value(newInternalId())
+        .value(newInternalId(timestampMillis(this.ctx.now())))
         .text(", ")
         .value(newDraftPublicId())
         .text(", ")

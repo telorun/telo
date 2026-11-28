@@ -76,6 +76,15 @@ pub fn analyze_cel_with_tree(source: &str, env: &AnalyzeEnv<'_>) -> (CelAnalyzeR
     if checked.valid {
         type_name = Some(checked.type_name.clone());
         checked_type = Some(checked.ty.clone());
+        // A valid check may still warn (a deprecated call), and says so.
+        for diagnostic in &checked.diagnostics {
+            out.push(CelDiagnostic {
+                code: diagnostic.code.into(),
+                message: diagnostic.message.clone(),
+                fix: diagnostic.fix.as_ref().map(|fix| DiagnosticFix { replacement: fix.replacement.clone() }),
+                warning: true,
+            });
+        }
     } else {
         // Every verdict is the engine's, coded and ranged; a member read gets one finding,
         // worded from the node the verdict names.
@@ -84,9 +93,10 @@ pub fn analyze_cel_with_tree(source: &str, env: &AnalyzeEnv<'_>) -> (CelAnalyzeR
                 code: diagnostic.code.into(),
                 message: diagnostic.message.clone(),
                 fix: diagnostic.fix.as_ref().map(|fix| DiagnosticFix { replacement: fix.replacement.clone() }),
+                warning: diagnostic.warning,
             });
         }
-        check_error = checked.diagnostics.first().map(|diagnostic| diagnostic.message.clone());
+        check_error = checked.diagnostics.iter().find(|diagnostic| !diagnostic.warning).map(|diagnostic| diagnostic.message.clone());
     }
 
     if env.roots_declared {
@@ -138,7 +148,7 @@ pub fn analyze_cel_with_tree(source: &str, env: &AnalyzeEnv<'_>) -> (CelAnalyzeR
 }
 
 fn diagnostic_of(code: CelDiagnosticCode, message: String) -> CelDiagnostic {
-    CelDiagnostic { code, message, fix: None }
+    CelDiagnostic { code, message, fix: None, warning: false }
 }
 
 /// The checked type of each distinct plain chain the expression reads, first seen first.

@@ -10,7 +10,10 @@ import type {
 } from "../src/store-contract.js";
 
 /** A context whose references are the objects themselves. */
-export const directCtx = { resolveRef: (value: unknown) => value } as unknown as ResourceContext;
+export const directCtx = {
+  resolveRef: (value: unknown) => value,
+  now: () => timestampOfMillis(Date.now()),
+} as unknown as ResourceContext;
 
 export class FakeStore implements ApiKeyStore {
   readonly keys = new Map<string, StoredKey>();

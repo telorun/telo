@@ -11,7 +11,7 @@ metadata:
     publication date for a query, with location, recency and content-moderation
     settings. Up to 100 results per query, sliced with an opaque cursor.
     Authenticated with an API key on a configurable HTTP client.
-requires: { telo: ">=0.128.0" }
+requires: { telo: ">=unreleased" }
 imports: { WebSearch: ../web-search, Http: ../http-client }
 exports: { kinds: [WebSearchEngine] }
 ---
@@ -96,7 +96,7 @@ resources:
               'moderation': self.safeSearch,
               'userLocation': has(inputs.country) ? inputs.country : null,
               'startPublishedDate': has(inputs.freshness)
-                ? dyn(string(WebSearch.freshnessStart(inputs.freshness, now()))) : null
+                ? dyn(string(WebSearch.freshnessStart(inputs.freshness, clock.now))) : null
             })
       - name: slice
         value: !cel >-

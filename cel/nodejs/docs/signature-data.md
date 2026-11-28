@@ -152,7 +152,7 @@ An entry:
 - `category`, `summary` — what a listing prints. They are the whole of what `telo cel functions` reads
   beyond the flags, so the data carries them rather than a consumer re-deriving them.
 - `deterministic` — `false` where two calls with the same arguments may answer differently (the clock
-  and the UUID families).
+  family, which answers from the instant each evaluation is handed, and the UUID families).
 - `hostBacked` — `true` for the nine functions the host implements, each needing a facility this
   package may not reach: `sha256`, `md5`, `sha1`, `sha512`, `hmac`, `base64Encode`, `base64Decode`,
   `json` and `joinPath`. A registration made with no handler still type-checks, and evaluating one
@@ -162,6 +162,20 @@ An entry:
   specifier, a decimal count out of range, an unknown time zone, a pattern RE2 refuses — is reported
   without running the expression. The guard is the registration's (`LiteralArgumentCheck`), asked by
   the checker where the call resolves, and it runs the very code the evaluation runs.
+- `deprecated` — `{ reason, replacedBy }` on a function that stays registered and should no longer be
+  written. `reason` says what is wrong with it, in the catalog's voice; `replacedBy` maps each of the
+  entry's `signatures` to the CEL expression written in its place. In it `_0`, `_1`, … are the call's
+  values in written order, a receiver first, and a named placeholder (`_` and a lowercase letter) is a
+  value the host supplies an expression for: `"today(string): string": "dateIn(_now, _0)"`. Each
+  replacement must read, name only placeholders the file declares and values the call has, and check to
+  a type the signature's return admits. A host registering the catalog with `placeholders` (CEL source per
+  named placeholder) gets each signature whose named placeholders it supplies registered deprecated;
+  each call is then the checker's warning `DEPRECATED_FUNCTION`, with a fix where every name the
+  substituted replacement reads is declared at the site.
+
+The file also declares `placeholders`: each named placeholder a replacement may read, with its `type`
+(in the type-expression grammar) and its `summary` — `_now`, a `google.protobuf.Timestamp`, the current
+instant as the host reads it.
 
 What each function DOES is `src/catalog-runtime.ts`, keyed by the same dispatch key, and the two are
 held to each other in both directions (`tests/function-catalog.test.ts`). The behaviour itself is

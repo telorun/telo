@@ -37,7 +37,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use telorun_cel_value::{
-    cel_error, cel_map_from_entries, cel_none, cel_some, json_quote, CelEvaluationCode, CelList, CelValue, SourceRange,
+    cel_error, cel_map_from_entries, cel_none, cel_some, json_quote, CelEvaluationCode, CelList, CelTimestamp, CelValue, SourceRange,
 };
 
 use crate::activation::CelActivation;
@@ -670,6 +670,7 @@ pub(crate) fn run(
     snapshot: &EnvironmentSnapshot,
     activation: &dyn CelActivation,
     namespace_function: Option<NamespaceDispatch<'_>>,
+    now: Option<CelTimestamp>,
 ) -> Result<CelValue, HostFailure> {
     let code = &tree.instructions;
     let mut stack: Vec<CelValue> = Vec::with_capacity(8);
@@ -789,7 +790,7 @@ pub(crate) fn run(
             },
             Instruction::Call { site, count } => {
                 let at = stack.len() - count;
-                let answer = tree.sites[*site].call(&stack[at..], snapshot);
+                let answer = tree.sites[*site].call(&stack[at..], snapshot, now);
                 stack.truncate(at);
                 stack.push(answer);
             }
@@ -812,7 +813,7 @@ pub(crate) fn run(
             Instruction::CallBound { count, range } => {
                 let implementation = bound.pop().expect("a namespaced call's function was bound");
                 let at = stack.len() - count;
-                let answer = implementation(&CelCallContext::new(Some(*range)), &stack[at..])?;
+                let answer = implementation(&CelCallContext::new(Some(*range)).at(now), &stack[at..])?;
                 stack.truncate(at);
                 stack.push(answer);
             }

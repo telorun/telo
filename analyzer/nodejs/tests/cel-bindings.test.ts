@@ -119,6 +119,21 @@ describe("named CEL bindings", () => {
     const scoped = analyze(runValue({ inputs: "1.0" }, { out: "1.0" }));
     expect(scoped.filter((d) => d.code === "BINDING_NAME_RESERVED")).toHaveLength(1);
   });
+
+  it("reserves the clock only where the bindings are read per call", () => {
+    const perCall = analyze(runValue({ clock: "inputs.qty" }, { out: "1.0" }));
+    expect(perCall.filter((d) => d.code === "BINDING_NAME_RESERVED").map((d) => d.message)).toEqual([
+      expect.stringContaining("binding 'clock' shadows a variable already in scope here"),
+    ]);
+    // A provider evaluates its fields once, at load, where the clock is not in scope.
+    const atLoad = new StaticAnalyzer().analyze(
+      withSyntheticPositions([
+        { ...valueDef, metadata: { name: "Config", module: "run" }, capability: "Telo.Provider" } as unknown as ResourceManifest,
+        { ...runValue({ clock: "1.0" }, { out: "clock" }), kind: "run.Config" } as unknown as ResourceManifest,
+      ]),
+    );
+    expect(atLoad.filter((d) => d.code === "BINDING_NAME_RESERVED")).toEqual([]);
+  });
 });
 
 describe("resolveBindingOrder", () => {

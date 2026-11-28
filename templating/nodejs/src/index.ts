@@ -1,5 +1,6 @@
 export {
   buildCelEnvironment,
+  CATALOG_PLACEHOLDERS,
   buildCelLanguageEnvironment,
   celBuiltinFunctions,
   celFunctionCatalog,
@@ -47,6 +48,7 @@ export {
 // interface whose field type cannot be named is not usable from outside.
 export {
   celNamespaceNames,
+  EVALUATION_NOW_KEY,
   MODULE_CALL_DISPATCH_KEY,
   moduleCallNames,
   moduleCallOf,

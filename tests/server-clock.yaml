@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata:
+  name: ServerClockTest
+  version: 1.0.0
+  description: |
+    `TELO_HOST_CLOCK_START` shifts the kernel's clock, and every expansion reads
+    one instant of it: `clock.now`, the deprecated clock functions and a
+    function body's `now()` alike. Each fixture runs in a kernel of its own,
+    started at the instant its suite names.
+imports: { Test: ../modules/test }
+targets:
+  - !ref morning
+  - !ref midnight
+---
+kind: Test.Suite
+metadata: { name: morning }
+include: ["__fixtures__/server-clock/morning/*.yaml"]
+# These fixtures ARE the test, so the default fixture exclusion is dropped.
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2026-03-01T09:00:00Z" }
+---
+kind: Test.Suite
+metadata: { name: midnight }
+include: ["__fixtures__/server-clock/midnight/*.yaml"]
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2026-03-01T23:59:59.999Z" }

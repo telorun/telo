@@ -208,8 +208,8 @@ steps:
       large: '{"padding":"well over sixteen bytes"}'
   - name: clock
     value:
-      now: !cel "string(int(now()))"
-      stale: !cel "string(int(now() - duration('360s')))"
+      now: !cel "string(int(clock.now))"
+      stale: !cel "string(int(clock.now - duration('360s')))"
   - name: githubMac
     invoke: { kind: Crypto.Hmac }
     inputs: { op: sign, key: github-secret, input: !cel "steps.bodies.result.github", encoding: hex }

@@ -106,7 +106,7 @@ targets:
   - !ref waitingResumer
 steps:
   - name: ticket
-    value: !cel "'t' + string(nowMillis())"
+    value: !cel "'t' + uuidv4()"
   - name: startQuick
     invoke: !ref quick
     inputs:

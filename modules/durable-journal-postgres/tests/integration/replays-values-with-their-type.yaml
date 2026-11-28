@@ -129,7 +129,7 @@ steps:
       tagKeyed: !cel "steps.tagged.result['$telo']"
       awkward: !cel "steps.awkward.result"
       delivered: !cel "steps.wait.result.ok"
-      compares: !cel "now() - steps.t.result > steps.d.result"
+      compares: !cel "clock.now - steps.t.result > steps.d.result"
 ---
 kind: Local.Status
 metadata: { name: status }
@@ -160,7 +160,7 @@ kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: ticket
-    value: !cel "'v' + string(nowMillis())"
+    value: !cel "'v' + uuidv4()"
 
   - name: start
     invoke: !ref record

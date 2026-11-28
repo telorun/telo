@@ -30,6 +30,7 @@ import {
   receiverMacroBinding,
   RESERVED_NAMESPACES,
   type CelNode,
+  type CelTimestamp,
 } from "@telorun/cel";
 
 /**
@@ -41,8 +42,20 @@ import {
  */
 export const MODULE_CALL_DISPATCH_KEY = "@telo:module-functions";
 
-/** A scope's module functions, keyed by qualified name. */
-export type ModuleCallDispatch = ReadonlyMap<string, (args: readonly unknown[]) => unknown>;
+/**
+ * Where the instant of the evaluation pass hangs on the activation, the
+ * `EvaluateOptions.now` every evaluation of a compiled value is handed — a key outside CEL's
+ * identifier grammar, like the dispatch table's. Binding it is the host's, once per pass;
+ * absent, a catalog function reading the time answers `unbound_function`.
+ */
+export const EVALUATION_NOW_KEY = "@telo:now";
+
+/** A scope's module functions, keyed by qualified name. Each is handed the call's
+ *  arguments and the instant of the evaluation calling it, which a CEL body evaluates under. */
+export type ModuleCallDispatch = ReadonlyMap<
+  string,
+  (args: readonly unknown[], now: CelTimestamp | undefined) => unknown
+>;
 
 /**
  * What the host says a module call's RESULT is, as a CEL type expression. The engine types

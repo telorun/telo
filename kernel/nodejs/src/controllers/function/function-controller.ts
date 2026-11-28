@@ -1,4 +1,4 @@
-import type { ResourceContext, ResourceInstance, ResourceManifest } from "@telorun/sdk";
+import type { CelTimestamp, ResourceContext, ResourceInstance, ResourceManifest } from "@telorun/sdk";
 import type { ModuleContext } from "../../module-context.js";
 
 /**
@@ -22,7 +22,8 @@ export async function create(
   const module = ctx.moduleContext as unknown as ModuleContext;
   const body = (resource as { body?: unknown }).body;
   const instance = {
-    call: (args: Record<string, unknown>) => module.evaluateFunctionBody(body, args),
+    // `now` is the calling evaluation's instant, so a body's deprecated `now()` reads its caller's.
+    call: (args: Record<string, unknown>, now?: CelTimestamp) => module.evaluateFunctionBody(body, args, now),
   };
   return instance as unknown as ResourceInstance;
 }

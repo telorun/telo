@@ -1,4 +1,4 @@
-import type { CancellationToken, ResourceInstance } from "@telorun/sdk";
+import { timestampMillis, type CancellationToken, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import type {
   JournalPage,
   JournalScan,
@@ -28,6 +28,12 @@ class MemoryJournalStore implements JournalStore, ResourceInstance {
   private readonly waiters = new Map<string, Set<() => void>>();
   private revision = 0;
 
+  constructor(private readonly ctx: ResourceContext) {}
+
+  private nowMs(): number {
+    return timestampMillis(this.ctx.now());
+  }
+
   private write(key: string, cell: Cell | undefined): string | null {
     if (cell) this.cells.set(key, cell);
     else this.cells.delete(key);
@@ -56,7 +62,7 @@ class MemoryJournalStore implements JournalStore, ResourceInstance {
       header: {
         value: cell.value,
         version: cell.version,
-        ageMs: Date.now() - cell.writtenAt,
+        ageMs: this.nowMs() - cell.writtenAt,
         lastId: cell.entries.length,
       },
       entries: cell.entries.slice(fromId, fromId + limit),
@@ -65,13 +71,13 @@ class MemoryJournalStore implements JournalStore, ResourceInstance {
 
   async putIfAbsent(key: string, value: string): Promise<string | null> {
     if (this.cells.has(key)) return null;
-    return this.write(key, { value, version: this.nextVersion(), writtenAt: Date.now(), entries: [] });
+    return this.write(key, { value, version: this.nextVersion(), writtenAt: this.nowMs(), entries: [] });
   }
 
   async compareAndSet(key: string, version: string, value: string): Promise<string | null> {
     const cell = this.at(key, version);
     if (!cell) return null;
-    return this.write(key, { ...cell, value, version: this.nextVersion(), writtenAt: Date.now() });
+    return this.write(key, { ...cell, value, version: this.nextVersion(), writtenAt: this.nowMs() });
   }
 
   async compareAndAppend(
@@ -90,7 +96,7 @@ class MemoryJournalStore implements JournalStore, ResourceInstance {
   async compareAndTruncate(key: string, version: string, value: string): Promise<string | null> {
     const cell = this.at(key, version);
     if (!cell) return null;
-    return this.write(key, { value, version: this.nextVersion(), writtenAt: Date.now(), entries: [] });
+    return this.write(key, { value, version: this.nextVersion(), writtenAt: this.nowMs(), entries: [] });
   }
 
   async compareAndDelete(key: string, version: string): Promise<boolean> {
@@ -100,7 +106,7 @@ class MemoryJournalStore implements JournalStore, ResourceInstance {
   }
 
   async scan(minAgeMs: number, cursor: string | null, limit: number): Promise<JournalScan> {
-    const now = Date.now();
+    const now = this.nowMs();
     const after = cursor === null ? null : (JSON.parse(cursor) as [number, string]);
     const eligible: Array<{ header: ScannedHeader; writtenAt: number }> = [];
     for (const [key, cell] of this.cells) {
@@ -160,6 +166,6 @@ class MemoryJournalStore implements JournalStore, ResourceInstance {
 
 export function register(): void {}
 
-export async function create(): Promise<MemoryJournalStore> {
-  return new MemoryJournalStore();
+export async function create(resource: unknown, ctx: ResourceContext): Promise<MemoryJournalStore> {
+  return new MemoryJournalStore(ctx);
 }

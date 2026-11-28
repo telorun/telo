@@ -20,9 +20,10 @@ class Issue implements ResourceInstance<IssueInputs, Record<string, unknown>> {
     const settings = store.settings();
     const expiresAt = optionalTimestamp(inputs.expiresAt, this.bound.describe, "expiresAt");
     this.bound.checkScopes(inputs.scopes, settings);
-    this.bound.checkLifetime(expiresAt, settings, Date.now());
+    const nowMs = this.bound.nowMs();
+    this.bound.checkLifetime(expiresAt, settings, nowMs);
 
-    const minted = mintKey(settings.prefix);
+    const minted = mintKey(settings.prefix, nowMs);
     const outcome = await this.bound.call(() =>
       store.issue(
         {

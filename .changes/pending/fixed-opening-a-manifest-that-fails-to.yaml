@@ -1,0 +1,5 @@
+units:
+  apps/studio: Fixed
+body: "Opening a manifest that fails to parse no longer takes time quadratic in its
+  length while Studio reads its module kind: a file holding a long run of blank lines is
+  read in linear time."

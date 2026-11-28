@@ -28,6 +28,7 @@ use std::sync::Arc;
 
 use telorun_cel_value::{compare_code_units, json_quote, CelValue};
 
+use crate::function_deprecation::{instantiate_replacement, read_replacement};
 use crate::cel_expression::CelExpression;
 use crate::cel_type::{
     admits_null, assignable, format_type, is_dyn, is_numeric, list_of, map_of, optional_of, parameter_of, types_equal, unify, union_of,
@@ -259,7 +260,7 @@ impl MacroHost for Checker<'_, '_> {
 
     fn report_at(&mut self, code: CelCheckCode, message: String, range: SourceRange, node: Option<SchemaNodeAt>) {
         let schema_node = node.map(|node| node.dependency());
-        self.diagnostics.push(CelCheckDiagnostic { code, message, range, fix: None, schema_node, absent: false });
+        self.diagnostics.push(CelCheckDiagnostic { code, message, range, fix: None, schema_node, absent: false, warning: false });
     }
 
     fn read_member(&mut self, container: &CelType, key: &str) {
@@ -311,7 +312,7 @@ impl<'a> Checker<'a, '_> {
         let result_origins =
             self.nodes.as_ref().map(|nodes| nodes.origins(node_key(&expression.root), expression.root.range(), answered));
         CheckResult {
-            valid: self.diagnostics.is_empty(),
+            valid: self.diagnostics.iter().all(|diagnostic| diagnostic.warning),
             type_name: format_type(&ty, true),
             ty,
             diagnostics: self.diagnostics,
@@ -347,7 +348,7 @@ impl<'a> Checker<'a, '_> {
     }
 
     fn report_with_fix(&mut self, code: CelCheckCode, message: String, range: SourceRange, fix: Option<CelDiagnosticFix>) {
-        self.diagnostics.push(CelCheckDiagnostic { code, message, range, fix, schema_node: None, absent: false });
+        self.diagnostics.push(CelCheckDiagnostic { code, message, range, fix, schema_node: None, absent: false, warning: false });
     }
 
     /// The first of several subexpressions located at a schema node: what a verdict over
@@ -1297,6 +1298,7 @@ impl<'a> Checker<'a, '_> {
                 fix: None,
                 schema_node: node.or(subject).map(|node| node.dependency()),
                 absent: true,
+                warning: false,
             });
             return DYN;
         }
@@ -1782,6 +1784,7 @@ impl<'a> Checker<'a, '_> {
             Ok(resolution) => {
                 self.push_dispatched(node, &resolution.resolved, &resolution.returns, args.len());
                 self.check_literal_arguments(node, &resolution.resolved);
+                self.check_deprecation(node, &resolution.resolved);
                 resolution.returns
             }
             Err(failure) => {
@@ -1796,6 +1799,11 @@ impl<'a> Checker<'a, '_> {
                     }
                     for overload in overloads {
                         if self.check_literal_arguments(node, &overload.resolved) {
+                            break;
+                        }
+                    }
+                    for overload in overloads {
+                        if self.check_deprecation(node, &overload.resolved) {
                             break;
                         }
                     }
@@ -1838,6 +1846,71 @@ impl<'a> Checker<'a, '_> {
             argument_types: None,
             argument_type_names: None,
         });
+    }
+
+    /// A call of a deprecated registration: a warning naming the replacement written with the
+    /// call's own values, whose fix puts that replacement in the call's place — offered only
+    /// where every name the replacement reads beside its placeholders is declared and unbound.
+    fn check_deprecation(&mut self, node: &CelNode, resolved: &RegisteredFunction) -> bool {
+        let Some(deprecation) = &resolved.metadata.deprecated else { return false };
+        let read = read_replacement(deprecation);
+        let mut values: Vec<Arc<CelNode>> = Vec::new();
+        if let CelNode::ReceiverCall(call) = node {
+            values.push(call.receiver.clone());
+        }
+        values.extend(call_arguments(node).iter().cloned());
+        let replaced = instantiate_replacement(&read.root, &values);
+        let range = node.range();
+        let expression = self.expression;
+        // A source read with no diagnostic writes back, so a refusal here is the engine's own
+        // defect; one that did not read may hold a call value no text writes, and the warning
+        // then names no replacement.
+        if expression.diagnostic.is_some() {
+            let units = self.source_units.get_or_insert_with(|| expression.source.encode_utf16().collect());
+            let call = utf16_slice(units, range.start, range.end);
+            self.diagnostics.push(CelCheckDiagnostic {
+                code: CelCheckCode::DeprecatedFunction,
+                message: format!("`{call}` is deprecated: {}", deprecation.reason),
+                range,
+                fix: None,
+                schema_node: None,
+                absent: false,
+                warning: true,
+            });
+            return true;
+        }
+        let written = serialize_tree(&replaced).expect("a source read with no diagnostic is written back");
+        let undeclared: Vec<&String> = read
+            .reads
+            .iter()
+            .filter(|name| {
+                (self.context.variable)(name).is_none() || self.scopes.get(name.as_str()).is_some_and(|held| !held.is_empty())
+            })
+            .collect();
+        let fix = if undeclared.is_empty() { self.replacement(node, replaced) } else { None };
+        let units = self.source_units.get_or_insert_with(|| expression.source.encode_utf16().collect());
+        let call = utf16_slice(units, range.start, range.end);
+        let message = if undeclared.is_empty() {
+            format!("`{call}` is deprecated: {}; write `{written}` instead", deprecation.reason)
+        } else {
+            let names: Vec<String> = undeclared.iter().map(|name| format!("`{name}`")).collect();
+            let verb = if undeclared.len() == 1 { "is" } else { "are" };
+            format!(
+                "`{call}` is deprecated: {}; its replacement `{written}` reads {}, which {verb} not declared here",
+                deprecation.reason,
+                names.join(", ")
+            )
+        };
+        self.diagnostics.push(CelCheckDiagnostic {
+            code: CelCheckCode::DeprecatedFunction,
+            message,
+            range,
+            fix,
+            schema_node: None,
+            absent: false,
+            warning: true,
+        });
+        true
     }
 
     /// A registration's own guard over the arguments written as literals, asked where the

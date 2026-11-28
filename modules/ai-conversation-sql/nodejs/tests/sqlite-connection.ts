@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import type { ResourceContext } from "@telorun/sdk";
+import { celTimestampFromMillis, type ResourceContext } from "@telorun/sdk";
 
 interface Database {
   exec(sql: string): void;
@@ -44,6 +44,7 @@ export function sqliteConnection() {
 
 export const context = {
   resolveRef: (value: unknown) => value,
+  now: () => celTimestampFromMillis(Date.now()),
   self: { id: "store", ref: { kind: "AiConversationSql.Store", name: "store" } },
 } as unknown as ResourceContext;
 

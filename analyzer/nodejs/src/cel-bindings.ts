@@ -26,6 +26,8 @@ export interface BindingSites {
   fields: string[];
   /** Variable names the annotated contexts declare — a binding may not shadow one. */
   scopeNames: Set<string>;
+  /** The scopes of the annotated contexts, where the bindings are read. */
+  scopes: string[];
 }
 
 // CEL keywords live in `identifier-name.ts` — a binding named after one is
@@ -41,13 +43,15 @@ export function findBindingSites(
   if (!definitionSchema) return undefined;
   const fields: string[] = [];
   const scopeNames = new Set<string>();
-  for (const { schema } of extractContextsFromSchema(definitionSchema, shapes)) {
+  const scopes: string[] = [];
+  for (const { scope, schema } of extractContextsFromSchema(definitionSchema, shapes)) {
     const declared = schema?.[BINDINGS_ANNOTATION];
     if (typeof declared !== "string" || declared.length === 0) continue;
     if (!fields.includes(declared)) fields.push(declared);
     for (const name of Object.keys(schema.properties ?? {})) scopeNames.add(name);
+    scopes.push(scope);
   }
-  return fields.length > 0 ? { field: fields[0]!, fields, scopeNames } : undefined;
+  return fields.length > 0 ? { field: fields[0]!, fields, scopeNames, scopes } : undefined;
 }
 
 /**

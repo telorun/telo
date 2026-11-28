@@ -79,7 +79,7 @@ steps:
   # One batch id per process, so a journal directory left behind by an earlier
   # run holds nothing this run could replay from.
   - name: batch
-    value: !cel "'b' + string(nowMillis())"
+    value: !cel "'b' + uuidv4()"
   - name: start
     invoke: !ref process
     inputs:

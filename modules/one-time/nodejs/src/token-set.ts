@@ -55,7 +55,7 @@ export abstract class TokenSet implements ResourceInstance {
     private readonly backing: KvStore,
     protected readonly config: TokenSettings,
     protected readonly describe: string,
-    protected readonly clock: () => number = Date.now,
+    protected readonly clock: () => number,
   ) {
     this.store = new GuardedStore(backing, describe);
   }
@@ -182,7 +182,7 @@ export class LinkSet extends TokenSet {
     config: TokenSettings,
     private readonly bytes: number,
     describe: string,
-    clock?: () => number,
+    clock: () => number,
   ) {
     super(backing, config, describe, clock);
   }
@@ -224,7 +224,7 @@ export class CodeSet extends TokenSet {
     private readonly digits: number,
     private readonly maxAttempts: number,
     describe: string,
-    clock?: () => number,
+    clock: () => number,
   ) {
     super(backing, config, describe, clock);
   }

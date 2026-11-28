@@ -5,7 +5,7 @@ import { create } from "../src/verifier-controller.js";
 import type { KeyResource } from "../src/signature-keys.js";
 
 const BASE = new TextEncoder().encode('"@method": POST\n"@signature-params": ("@method")');
-const ctx = {} as never;
+const ctx = { now: () => celTimestampFromMillis(Date.now()) } as never;
 const secret = "shared-secret";
 const mac = (key: string, base = BASE) => new Uint8Array(createHmac("sha256", key).update(base).digest());
 const seconds = (n: number) => celDurationFromNanos(BigInt(n) * 1_000_000_000n);

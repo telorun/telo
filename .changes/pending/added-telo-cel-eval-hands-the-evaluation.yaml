@@ -1,0 +1,5 @@
+units:
+  cli: Added
+body: "`telo cel eval` hands the evaluation the host's current instant, which the
+  catalog's clock functions now read from the evaluation rather than from a clock of
+  their own."

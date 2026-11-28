@@ -37,6 +37,13 @@ if (!declared) {
   );
 }
 const hostTypes = JSON.parse(declared) as readonly NominalTypeDefinition[];
+const placeholdersDeclared = process.env.CEL_CONFORMANCE_PLACEHOLDERS;
+if (!placeholdersDeclared) {
+  throw new Error(
+    "CEL_CONFORMANCE_PLACEHOLDERS must carry the host's expressions for the catalog's named placeholders as JSON; the rows pin the deprecations they complete",
+  );
+}
+const placeholders = JSON.parse(placeholdersDeclared) as Readonly<Record<string, string>>;
 
 function rowsOf(file: string): readonly DialectRow[] {
   const held = JSON.parse(readFileSync(join(directory!, file), "utf8")) as {
@@ -51,7 +58,7 @@ for (const held of [
   { file: TYPES_FILE, rows: TYPES_ROWS },
 ]) {
   const rows = rowsOf(held.file);
-  const report = replayDialectRows(held.file, rows, hostTypes);
+  const report = replayDialectRows(held.file, rows, hostTypes, placeholders);
 
   describe(`CEL conformance — ${held.file} through the engine's projection`, () => {
     it("is given a host type for every type its rows declare", () => {

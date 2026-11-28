@@ -27,6 +27,7 @@ import type { OpenZoneAttributes } from "./zone-attribute.js";
 import type { TextRecord } from "./text-record.js";
 import type { ApplicationTranslations } from "./application-translations.js";
 import type { TimeZoneCandidate } from "./time-zone-resolution.js";
+import type { CelTimestamp } from "@telorun/cel";
 
 export interface LoadOptions {
   /** When true, `${{ }}` templates are replaced with CompiledValue wrappers
@@ -285,6 +286,12 @@ export interface ResourceContext extends ControllerContext {
    * never refused. The protocol's `TimeZone.Resolve`.
    */
   resolveTimeZone(candidates: readonly TimeZoneCandidate[]): string;
+  /**
+   * The current instant on the kernel's clock — the one `clock.now` and every expansion
+   * reads, which `TELO_HOST_CLOCK_START` shifts — read fresh on each call. A controller
+   * reads the current instant here and nowhere else; logs and spans keep the host's time.
+   */
+  now(): CelTimestamp;
   /** The root context for runtime-driven inbound work (request, timer, queue
    *  message): inherits nothing from whatever ambient happens to be live at the
    *  registration site — no zones, no trace parent, no caller token. An inbound

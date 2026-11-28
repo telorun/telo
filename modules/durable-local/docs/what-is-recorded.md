@@ -65,7 +65,7 @@ Recording *what* is only half of it; the other half is that a replayed value is 
 
 | First pass | Plain JSON replays it as |
 | --- | --- |
-| `timestamp('2026-01-15T09:30:00.250Z')` | a string — `now() - steps.t.result` has no overload for it |
+| `timestamp('2026-01-15T09:30:00.250Z')` | a string — `clock.now - steps.t.result` has no overload for it |
 | `9007199254740993` (an `int`) | a `double`, one digit short, silently |
 | `duration('90m')` | a string — `.getSeconds()` is gone |
 | bytes from `!include-bytes` | an object keyed by index |

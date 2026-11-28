@@ -41,6 +41,7 @@ import { DYN, exactTypeText, formatType, optionalOf } from "./cel-type.js";
 import { CelEngineError } from "./check-diagnostic.js";
 import type { CheckResult, NamespaceFunction } from "./checker.js";
 import { checkExpression } from "./checker.js";
+import { deprecationRefusal } from "./function-deprecation.js";
 import { FunctionRegistry } from "./function-registry.js";
 import type {
   FieldDeclaration,
@@ -386,6 +387,8 @@ export class CelEnvironment {
   registerFunction(signature: string | CelSignature, metadata: FunctionMetadata = {}): this {
     const read = this.signatureOf(signature);
     this.refuseConstructibleEquality(read);
+    const deprecation = metadata.deprecated && deprecationRefusal(read, metadata.deprecated);
+    if (deprecation) throw new CelTypeRegistrationError(`${formatSignature(read)} cannot be registered: ${deprecation}`);
     this.registry.register(read, metadata);
     this.compiled.clear();
     return this;

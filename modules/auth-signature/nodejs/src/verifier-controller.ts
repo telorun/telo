@@ -3,6 +3,7 @@ import {
   durationMs,
   isCelTimestamp,
   RuntimeError,
+  timestampMillis,
   timestampNanos,
   type ResourceContext,
   type ResourceInstance,
@@ -53,7 +54,6 @@ const refuse = (reason: RefusalReason) => ({ refused: true as const, reason, cha
 export function register(): void {}
 
 export async function create(resource: VerifierResource, ctx: ResourceContext): Promise<ResourceInstance> {
-  void ctx;
   const name = String(resource.metadata.name);
   const describe = `AuthSignature.Verifier "${name}"`;
   const keys = resource.keys.map((entry, index) => prepareKey(entry, `${describe}: keys[${index}]`));
@@ -69,7 +69,7 @@ export async function create(resource: VerifierResource, ctx: ResourceContext): 
   return {
     async invoke(inputs: Record<string, any>) {
       const { presentation } = inputs as SignatureInputs;
-      const nowMs = Date.now();
+      const nowMs = timestampMillis(ctx.now());
 
       const named = candidates(presentation.keyId);
       if (named.length === 0) return refuse("unknownKey");

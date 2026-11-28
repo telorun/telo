@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import {
   CelEnvironment,
   catalogImplementation,
+  catalogReplacementProblems,
   functionCatalog,
   parseSignature,
   parseTypeExpression,
@@ -148,7 +149,7 @@ try {
 const catalogPath = new URL("../src/signatures/function-catalog.json", import.meta.url);
 const catalog = JSON.parse(readFileSync(catalogPath, "utf8"));
 
-const CATALOG_FILE_KEYS = ["generation", "description", "spec", "reason", "categories", "functions"];
+const CATALOG_FILE_KEYS = ["generation", "description", "spec", "reason", "categories", "placeholders", "functions"];
 const CATALOG_ENTRY_KEYS = [
   "name",
   "signature",
@@ -158,6 +159,7 @@ const CATALOG_ENTRY_KEYS = [
   "deterministic",
   "hostBacked",
   "checksLiteralArguments",
+  "deprecated",
 ];
 
 for (const key of Object.keys(catalog)) {
@@ -202,6 +204,19 @@ for (const entry of catalog.functions) {
     problems.push(`${entry.name}: declares no signature to register`);
     continue;
   }
+  if (entry.deprecated !== undefined) {
+    const { reason, replacedBy, ...rest } = entry.deprecated;
+    if (Object.keys(rest).length > 0) problems.push(`${entry.name}: deprecated holds only reason and replacedBy`);
+    if (typeof reason !== "string" || reason.length === 0) problems.push(`${entry.name}: deprecated names no reason`);
+    if (replacedBy === null || typeof replacedBy !== "object" || Array.isArray(replacedBy)) {
+      problems.push(`${entry.name}: deprecated.replacedBy maps each signature to its replacement`);
+    } else {
+      const written = Object.keys(replacedBy);
+      if (written.length !== entry.signatures.length || !entry.signatures.every((text) => written.includes(text))) {
+        problems.push(`${entry.name}: deprecated.replacedBy names exactly the signatures the entry registers`);
+      }
+    }
+  }
   for (const text of entry.signatures) {
     let signature;
     try {
@@ -228,6 +243,14 @@ for (const entry of catalog.functions) {
     }
   }
 }
+
+for (const [name, placeholder] of Object.entries(catalog.placeholders ?? {})) {
+  if (!/^_[a-z][A-Za-z0-9_]*$/.test(name)) problems.push(`placeholder ${name}: a named placeholder is _ and a lowercase letter`);
+  if (typeof placeholder?.type !== "string" || typeof placeholder?.summary !== "string" || placeholder.summary.length === 0) {
+    problems.push(`placeholder ${name}: declares its type and a summary`);
+  }
+}
+problems.push(...catalogReplacementProblems());
 
 // The catalog must load onto an environment through the public registration surface, which
 // is the one reader that matters — and it is the only reader that sees a host's own

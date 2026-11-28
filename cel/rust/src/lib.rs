@@ -100,7 +100,7 @@
 //! - `function_catalog.rs`       — `function-catalog.ts`
 //! - `catalog_runtime.rs`        — `catalog-runtime.ts`
 //! - `zoned_calendar.rs`         — `zoned-calendar.ts`
-//! - `host_clock.rs`             — no twin: the clock Node's host reads, `Date.now()`
+//! - `host_clock.rs`             — no twin: the clock `uuid` reads, `Date.now()`
 //! - `host_random.rs`            — no twin: the random source Node's host reads, `crypto`
 //! - `uuid.rs`                   — no twin: `uuid` 14.0.1, the UUIDs
 //! - `uuid_digests.rs`           — no twin: MD5 and SHA-1, which `uuid` takes from `node:crypto`
@@ -125,6 +125,7 @@ mod construction;
 mod declared_chain;
 mod environment;
 mod function_catalog;
+mod function_deprecation;
 mod function_registry;
 mod host_clock;
 mod host_random;
@@ -220,7 +221,9 @@ pub use environment::{
     SignatureDeclaration, TypeDeclaration, TypeDefinitionListing, VariableDefinition, WithheldReturns,
 };
 pub use function_catalog::{
-    catalog_categories, catalog_signatures, function_catalog, register_function_catalog, CatalogFunction,
+    catalog_categories, catalog_placeholders, catalog_replacement_problems, catalog_signatures, function_catalog,
+    function_catalog_with, register_function_catalog, replacement_problems_of, CatalogDeprecation, CatalogFunction,
+    CatalogPlaceholder,
     RegisterCatalogOptions, FUNCTION_CATALOG_GENERATION,
 };
 pub use function_registry::{
@@ -260,6 +263,7 @@ pub use runtime_library::{
     base64_text, cel_type_value_of, implementation_of, implemented_keys, json_as_cel_value, optional_of_non_zero,
     standard_constant_values, type_value_name, CelCallContext, CelImplementation, CALL_SITE_DIRECT_ARITY,
 };
+pub use function_deprecation::{deprecation_refusal, FunctionDeprecation};
 pub use serializer::{serialize_tree, CelSerializeError};
 pub use signature::{
     format_signature, parse_signature, signature_key, CallForm, CelSignature, FunctionMetadata, LiteralArgumentCheck,

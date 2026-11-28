@@ -1,0 +1,14 @@
+{
+  "title": "Clock",
+  "description": "The kernel's clock where a value is evaluated per call: every expression of one expansion reads the same instant. A read of it varies with time, so it is not in scope where a value is fixed at load.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["now"],
+  "properties": {
+    "now": {
+      "title": "Now",
+      "description": "The current instant, read once for the whole expansion.",
+      "x-telo-type": "Telo.Timestamp"
+    }
+  }
+}

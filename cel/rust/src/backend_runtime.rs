@@ -43,7 +43,7 @@ use std::num::NonZeroUsize;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use telorun_cel_value::{
-    cel_error, cel_none, cel_some, cel_type_name_of, json_quote, CelEvaluationCode, CelHostValue, CelValue, PropertyMap,
+    cel_error, cel_none, cel_some, cel_type_name_of, json_quote, CelEvaluationCode, CelHostValue, CelTimestamp, CelValue, PropertyMap,
     SourceRange,
 };
 
@@ -398,7 +398,7 @@ impl CallSite {
 
     /// The call, over arguments already evaluated and free of errors — the receiver of a
     /// call written on a value first.
-    pub(crate) fn call(&self, args: &[CelValue], snapshot: &EnvironmentSnapshot) -> CelValue {
+    pub(crate) fn call(&self, args: &[CelValue], snapshot: &EnvironmentSnapshot, now: Option<CelTimestamp>) -> CelValue {
         if args.len() > CALL_SITE_DIRECT_ARITY {
             return self.wide(args);
         }
@@ -412,7 +412,7 @@ impl CallSite {
         let names = &held[..args.len()];
         if let Some(first) = self.first.get() {
             if first.names.len() == names.len() && first.names.iter().zip(names).all(|(held, name)| **held == **name) {
-                return self.answer(first.dispatch.as_ref(), names, args);
+                return self.answer(first.dispatch.as_ref(), names, args, now);
             }
         }
         let key = names.join(",");
@@ -428,7 +428,7 @@ impl CallSite {
                 dispatch
             }
         };
-        self.answer(dispatch.as_ref(), names, args)
+        self.answer(dispatch.as_ref(), names, args, now)
     }
 
     fn no_cel_type(&self) -> CelValue {
@@ -457,9 +457,11 @@ impl CallSite {
         dispatch_of(&self.name, resolution)
     }
 
-    fn answer(&self, dispatch: Option<&CelImplementation>, names: &[&str], args: &[CelValue]) -> CelValue {
+    /// The answer, the implementation handed the evaluation's instant through its context.
+    fn answer(&self, dispatch: Option<&CelImplementation>, names: &[&str], args: &[CelValue], now: Option<CelTimestamp>) -> CelValue {
         match dispatch {
-            Some(implementation) => implementation(&self.context, args),
+            Some(implementation) if now.is_none() => implementation(&self.context, args),
+            Some(implementation) => implementation(&self.context.at(now), args),
             None => self.no_overload(names),
         }
     }

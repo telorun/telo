@@ -43,7 +43,7 @@ fn dispatches_a_namespaced_call_through_what_the_host_bound_and_fails_where_noth
         }
     });
     let bind = |namespace: &str, name: &str| (namespace == "Billing" && name == "total").then(|| Arc::clone(&total));
-    let answered = program.evaluate(&(), &EvaluateOptions { namespace_function: Some(&bind) });
+    let answered = program.evaluate(&(), &EvaluateOptions { namespace_function: Some(&bind), ..Default::default() });
     assert_eq!(answered, Ok(i(7)));
     assert_eq!(*dispatched.lock().unwrap(), vec![vec![i(2), i(3)]]);
     assert_eq!(
@@ -58,7 +58,7 @@ fn decides_an_unbound_namespaced_call_before_evaluating_any_argument() {
     let environment = billing();
     let one: NamespaceImplementation = Arc::new(|context: &CelCallContext, args: &[CelValue]| Ok(i(1)));
     let bind = |namespace: &str, name: &str| Some(Arc::clone(&one));
-    let bound = EvaluateOptions { namespace_function: Some(&bind) };
+    let bound = EvaluateOptions { namespace_function: Some(&bind), ..Default::default() };
     let run = |source: &str, options: &EvaluateOptions<'_>| answer(environment.evaluate(source, &(), options));
     assert_eq!(
         run("Billing.total(1 / 0, 2)", &EvaluateOptions::default()),
@@ -114,7 +114,7 @@ fn a_namespaced_host_failure_ends_the_evaluation_wherever_it_is_raised() {
             "count" => Some(Arc::clone(&count)),
             _ => None,
         };
-        let answered = environment.compile(source).unwrap().evaluate(&(), &EvaluateOptions { namespace_function: Some(&bind) });
+        let answered = environment.compile(source).unwrap().evaluate(&(), &EvaluateOptions { namespace_function: Some(&bind), ..Default::default() });
         match answered {
             Err(CelEvaluationError::Host(failure)) => assert_eq!(failure.downcast::<&str>().ok(), Some("refused"), "{source}"),
             other => panic!("{source} answered {other:?}"),
@@ -125,7 +125,7 @@ fn a_namespaced_host_failure_ends_the_evaluation_wherever_it_is_raised() {
         Some(Arc::new(|context: &CelCallContext, args: &[CelValue]| Err(HostFailure::new(7_u8))))
     };
     assert!(matches!(
-        environment.evaluate("Ns.fail(1)", &(), &EvaluateOptions { namespace_function: Some(&bind) }),
+        environment.evaluate("Ns.fail(1)", &(), &EvaluateOptions { namespace_function: Some(&bind), ..Default::default() }),
         Err(CelEvaluateError::Host(failure)) if failure.downcast_ref::<u8>() == Some(&7)
     ));
 }

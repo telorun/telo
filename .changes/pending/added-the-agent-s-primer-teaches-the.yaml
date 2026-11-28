@@ -1,5 +1,9 @@
 units:
   apps/authoring-agent: Added
-body: "The agent's primer teaches the viewer's time zone: the Application's timeZone:,
-  request.timeZone with preferredTimeZones, today(request.timeZone), and time nodes
-  drawn in the zone the server resolved for the request."
+body: "The agent's primer teaches the viewer's time zone (the Application's `timeZone:`,
+  `request.timeZone` with `preferredTimeZones`, time nodes drawn in the zone the server
+  resolved) and the clock: `clock.now` is one instant per expansion and exists only
+  where a value is evaluated per call, a function needing time takes a `Telo.Timestamp`
+  parameter, `dateIn(clock.now, request.timeZone)` is the viewer's date,
+  `TELO_HOST_CLOCK_START` shifts a test's clock, and the deprecated `now()` family is
+  never written. The boot retention sweep reads `clock.now`."

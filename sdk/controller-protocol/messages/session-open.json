@@ -11,6 +11,10 @@
         "type": "string",
         "minLength": 1
       },
+      "clockOffsetMs": {
+        "description": "The session's clock minus the host's real time, in whole milliseconds, fixed for the session: the clock a controller's current instant and an absolute deadline are read on. 0 when the clock is not shifted.",
+        "type": "integer"
+      },
       "application": {
         "description": "The application the session runs.",
         "type": "object",
@@ -30,7 +34,8 @@
       }
     },
     "required": [
-      "session"
+      "session",
+      "clockOffsetMs"
     ],
     "additionalProperties": false
   },

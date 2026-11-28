@@ -2,6 +2,7 @@ import {
   getRefIdentity,
   type CancellationSource,
   type InvokeContext,
+  timestampMillis,
   type ResourceContext,
   type ResourceInstance,
   type ZoneEntry,
@@ -500,7 +501,7 @@ export class RevisionedLayerStore implements RevisionedGraphStore, ResourceInsta
   private async layerId(run: Run, joined: boolean, register: boolean): Promise<string> {
     const known = await this.registeredId(run, joined);
     if (known) return known;
-    if (!register) return newInternalId();
+    if (!register) return newInternalId(timestampMillis(this.ctx.now()));
     const l = this.layersTable;
     await run(
       new SqlFragments()
@@ -508,7 +509,7 @@ export class RevisionedLayerStore implements RevisionedGraphStore, ResourceInsta
           `INSERT INTO ${l.table} (${l.id}, ${l.name}, ${l.head_revision}, ${l.created_at}, ` +
             `${l.created_by_type}, ${l.created_by_id}) VALUES (`,
         )
-        .value(newInternalId())
+        .value(newInternalId(timestampMillis(this.ctx.now())))
         .text(", ")
         .value(this.layer)
         .text(`, 0, ${this.now}, `)
@@ -1054,7 +1055,7 @@ export class RevisionedLayerStore implements RevisionedGraphStore, ResourceInsta
       }
       const head = await this.holdLayer(run, own);
       const stack = await this.stackAt(run, settled, own, head);
-      const writing = this.writing(run, stack, newInternalId(), head + 1n);
+      const writing = this.writing(run, stack, newInternalId(timestampMillis(this.ctx.now())), head + 1n);
       const result = await body(writing);
       if (writing.changed) {
         await this.advanceLayer(run, own);
@@ -1194,7 +1195,7 @@ export class RevisionedLayerStore implements RevisionedGraphStore, ResourceInsta
   private newVersion(writing: Writing, stamp: VersionStamp): NewVersion {
     return {
       ...stamp,
-      id: newInternalId(),
+      id: newInternalId(timestampMillis(this.ctx.now())),
       layer: writing.own,
       changeset: writing.changeset,
       from: writing.revision,
@@ -1916,7 +1917,7 @@ export class RevisionedLayerStore implements RevisionedGraphStore, ResourceInsta
           `${c.bases_changeset}, ${c.message}, ${c.created_at}, ${c.created_by_type}, ` +
           `${c.created_by_id}) SELECT `,
       )
-      .value(newInternalId())
+      .value(newInternalId(timestampMillis(this.ctx.now())))
       .text(", ")
       .value(newDraftPublicId())
       .text(
@@ -2038,7 +2039,7 @@ export class RevisionedLayerStore implements RevisionedGraphStore, ResourceInsta
             `INSERT INTO ${b.table} (${b.id}, ${b.changeset_id}, ${b.position}, ` +
               `${b.base_layer_id}, ${b.base_revision}) VALUES (`,
           )
-          .valueList([newInternalId(), changeset, position, pin.layer, pin.revision], ", ")
+          .valueList([newInternalId(timestampMillis(this.ctx.now())), changeset, position, pin.layer, pin.revision], ", ")
           .text(")"),
       );
     }
@@ -2531,7 +2532,7 @@ export class RevisionedLayerStore implements RevisionedGraphStore, ResourceInsta
       // The move is then judged again under the layer's row, so a first write
       // that raced this one is seen.
       if (!(await this.registeredId(run, !settled))) {
-        const unregistered = newInternalId();
+        const unregistered = newInternalId(timestampMillis(this.ctx.now()));
         const wanted = await next(run, []);
         if (isRefusal<Refusal>(wanted)) return wanted;
         if (wanted.length === 0) return answer([], 0, 0);
@@ -2547,7 +2548,7 @@ export class RevisionedLayerStore implements RevisionedGraphStore, ResourceInsta
       if (sameBaseList(wanted, current)) return answer(current, 0, 0);
       const legal = await this.legalStack(run, settled, own, wanted);
       if (isRefusal<BaseCycle | BaseRevisionConflict | BaseLimit>(legal)) return legal;
-      const changeset = newInternalId();
+      const changeset = newInternalId(timestampMillis(this.ctx.now()));
       const pointer = wanted.length === 0 ? null : changeset;
       const stack = await this.stackOver(run, settled, own, head, wanted, pointer);
       const scope = this.scopeOf(stack, changeset);
@@ -2818,7 +2819,7 @@ export class RevisionedLayerStore implements RevisionedGraphStore, ResourceInsta
         copyVersion(
           table,
           {
-            id: newInternalId(),
+            id: newInternalId(timestampMillis(this.ctx.now())),
             layer: own,
             changeset: scope.changeset,
             from: null,

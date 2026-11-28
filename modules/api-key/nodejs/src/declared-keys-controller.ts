@@ -1,5 +1,4 @@
-import { RuntimeError, type CelTimestamp, type ResourceInstance } from "@telorun/sdk";
-import { timestampOfMillis } from "./instants.js";
+import { RuntimeError, type CelTimestamp, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import { DIGEST_PATTERN, PUBLIC_ID_PATTERN, uuidOfPublicId } from "./key-format.js";
 import { keySourceSettingsOf } from "./key-source-settings.js";
 import type { KeyOwner, KeySource, KeySourceSettings, StoredKey } from "./store-contract.js";
@@ -49,12 +48,12 @@ class DeclaredKeys implements ResourceInstance, KeySource {
 
 // The creation-time twins of the kind's resource rules (API_KEY_SCOPE_UNKNOWN,
 // API_KEY_ID_DUPLICATE), for a manifest that was not checked.
-export async function create(resource: DeclaredKeysResource): Promise<DeclaredKeys> {
+export async function create(resource: DeclaredKeysResource, ctx: ResourceContext): Promise<DeclaredKeys> {
   const describe = `ApiKey.DeclaredKeys "${resource.metadata.name}"`;
   const settings = keySourceSettingsOf(resource, describe);
   const vocabulary = new Set(settings.scopes);
   const entries = new Map<string, StoredKey>();
-  const createdAt = timestampOfMillis(Date.now());
+  const createdAt = ctx.now();
 
   for (const [index, entry] of resource.keys.entries()) {
     const at = `${describe}: keys[${index}]`;

@@ -39,6 +39,8 @@ import {
   refSentinelTarget,
   parseCanonicalTypeSchemaId,
   canonicalTypeSchemaId,
+  timestampMillis,
+  type CelTimestamp,
 } from "@telorun/sdk";
 import type {
   ApplicationTranslations,
@@ -108,6 +110,7 @@ import type { LoggingHost } from "./logging/logging-host.js";
 import type { ScopeConfig } from "./logging/scope-config.js";
 import type { LibraryAnalysisHost } from "./internal-context.js";
 import type { EvaluationContext } from "./evaluation-context.js";
+import type { KernelClock } from "./kernel-clock.js";
 import type { ModuleContext as KernelModuleContextImpl } from "./module-context.js";
 
 /** The kernel's `ModuleContext` as far as logging is concerned. Declared
@@ -574,7 +577,9 @@ export class ResourceContextImpl implements ResourceContext {
       token: source.token,
       context: deriveContext(source.context, { owner }),
       cancel: (reason?: string) => source.cancel(reason),
-      cancelAt: (epochMs: number) => source.cancelAt(epochMs),
+      // A deadline on the kernel's clock becomes a delay on the host's, which timers run on.
+      cancelAt: (at: CelTimestamp) =>
+        source.cancelAfter(timestampMillis(at) - timestampMillis(this.kernelClock().now())),
       cancelAfter: (ms: number) => source.cancelAfter(ms),
       dispose: () => {
         source.dispose();
@@ -686,6 +691,15 @@ export class ResourceContextImpl implements ResourceContext {
 
   get translations(): ApplicationTranslations {
     return this.kernel.translationsFor(this.#resolvedKind);
+  }
+
+  now(): CelTimestamp {
+    return this.kernelClock().now();
+  }
+
+  /** The clock the owning context's expansions read. */
+  private kernelClock(): KernelClock {
+    return (this.owningContext as unknown as EvaluationContext).clock;
   }
 
   resolveTimeZone(candidates: readonly TimeZoneCandidate[]): string {

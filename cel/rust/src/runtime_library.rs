@@ -75,18 +75,26 @@ use crate::value_text::{
 pub struct CelCallContext {
     /// The span of the call, carried into any error value it produces.
     pub range: Option<SourceRange>,
+    /// The evaluation's current instant (`EvaluateOptions::now`), the one an implementation
+    /// reading the time answers from; `None` when the host gave the evaluation none.
+    pub now: Option<CelTimestamp>,
     constructible: Option<Arc<HashMap<String, NominalRuntime>>>,
 }
 
 impl CelCallContext {
     /// The context of a call over `range`.
     pub fn new(range: Option<SourceRange>) -> Self {
-        Self { range, constructible: None }
+        Self { range, now: None, constructible: None }
+    }
+
+    /// The same context carrying the evaluation's instant.
+    pub fn at(&self, now: Option<CelTimestamp>) -> Self {
+        Self { now, ..self.clone() }
     }
 
     /// The context an engine call site builds, carrying its environment's named types.
     pub(crate) fn of_site(range: SourceRange, types: Arc<HashMap<String, NominalRuntime>>) -> Self {
-        Self { range: Some(range), constructible: Some(types) }
+        Self { range: Some(range), now: None, constructible: Some(types) }
     }
 
     /// The constructible types the context carries, where an engine site built it.

@@ -24,6 +24,7 @@ use std::sync::Arc;
 use telorun_cel_value::{es_trim, is_es_whitespace, json_quote, CelValue};
 
 use crate::cel_type::{exact_type_text, CelType};
+use crate::function_deprecation::FunctionDeprecation;
 use crate::runtime_library::CelImplementation;
 use crate::type_expression::{parse_type_expression, CelTypeExpressionError, CelTypeTextError, NominalResolver};
 
@@ -181,6 +182,8 @@ pub struct FunctionMetadata {
     pub description: Option<String>,
     /// Where the registration came from, for a listing a human reads.
     pub origin: Option<String>,
+    /// Marks the registration deprecated: each call is the checker's warning `DEPRECATED_FUNCTION`.
+    pub deprecated: Option<FunctionDeprecation>,
 }
 
 impl Default for FunctionMetadata {
@@ -193,6 +196,7 @@ impl Default for FunctionMetadata {
             throws: None,
             description: None,
             origin: None,
+            deprecated: None,
         }
     }
 }
@@ -207,6 +211,7 @@ impl fmt::Debug for FunctionMetadata {
             .field("throws", &self.throws)
             .field("description", &self.description)
             .field("origin", &self.origin)
+            .field("deprecated", &self.deprecated)
             .finish()
     }
 }

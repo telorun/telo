@@ -176,7 +176,7 @@ fn forgets_what_it_compiled_when_a_namespace_is_registered() {
     assert!(!Arc::ptr_eq(&held, &compiled));
     let seven: NamespaceImplementation = Arc::new(|context: &CelCallContext, args: &[CelValue]| Ok(i(7)));
     let bind = |namespace: &str, name: &str| Some(Arc::clone(&seven));
-    let options = EvaluateOptions { namespace_function: Some(&bind) };
+    let options = EvaluateOptions { namespace_function: Some(&bind), ..Default::default() };
     let answer = |program: &CelProgram| evaluation_support::answer(program.evaluate(&(), &options).map_err(Into::into));
     assert_eq!(answer(&compiled), "value int 7");
     assert_eq!(answer(&held), "error no_such_variable [0, 7] no such variable: Billing");

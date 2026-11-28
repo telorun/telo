@@ -9119,6 +9119,172 @@
           "message": "no type named \"Shop\" is registered"
         }
       }
+    },
+    {
+      "id": "verdicts/DEPRECATED_FUNCTION/replacement_undeclared",
+      "tag": "cel",
+      "source": "nowMillis() + 1 > 0",
+      "now": {
+        "$telo": "google.protobuf.Timestamp",
+        "value": "2026-03-01T23:59:59.999Z"
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "DEPRECATED_FUNCTION",
+              "message": "`nowMillis()` is deprecated: the current instant is a value rather than a call; its replacement `int(clock.now) * 1000 + clock.now.getMilliseconds()` reads `clock`, which is not declared here",
+              "severity": "warning"
+            }
+          ],
+          "type": "bool",
+          "calls": [
+            {
+              "name": "nowMillis",
+              "form": "global",
+              "arity": 0,
+              "start": 0,
+              "end": 11,
+              "deterministic": false,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 19
+            }
+          ],
+          "refs": [],
+          "volatile": true
+        },
+        "value": true
+      }
+    },
+    {
+      "id": "verdicts/DEPRECATED_FUNCTION/fix",
+      "tag": "cel",
+      "source": "size(today(z)) == 10",
+      "declarations": {
+        "z": "string",
+        "clock": {
+          "fields": {
+            "now": "google.protobuf.Timestamp"
+          }
+        }
+      },
+      "bindings": {
+        "z": "Etc/GMT-5"
+      },
+      "now": {
+        "$telo": "google.protobuf.Timestamp",
+        "value": "2026-03-01T23:59:59.999Z"
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "DEPRECATED_FUNCTION",
+              "message": "`today(z)` is deprecated: the current instant is a value rather than a call, and without a zone it answers the date in UTC; write `dateIn(clock.now, z)` instead",
+              "fix": {
+                "replacement": "size(dateIn(clock.now, z)) == 10"
+              },
+              "severity": "warning"
+            }
+          ],
+          "type": "bool",
+          "calls": [
+            {
+              "name": "size",
+              "form": "global",
+              "arity": 1,
+              "start": 0,
+              "end": 14,
+              "deterministic": true,
+              "hostBacked": false
+            },
+            {
+              "name": "today",
+              "form": "global",
+              "arity": 1,
+              "start": 5,
+              "end": 13,
+              "deterministic": false,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 20
+            }
+          ],
+          "refs": [
+            "z"
+          ],
+          "volatile": true
+        },
+        "value": true
+      }
+    },
+    {
+      "id": "verdicts/DEPRECATED_FUNCTION/replacement_rebound",
+      "tag": "cel",
+      "source": "[1].map(clock, now() > timestamp('2020-01-01T00:00:00Z'))",
+      "declarations": {
+        "clock": {
+          "fields": {
+            "now": "google.protobuf.Timestamp"
+          }
+        }
+      },
+      "now": {
+        "$telo": "google.protobuf.Timestamp",
+        "value": "2026-03-01T23:59:59.999Z"
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "DEPRECATED_FUNCTION",
+              "message": "`now()` is deprecated: the current instant is a value rather than a call; its replacement `clock.now` reads `clock`, which is not declared here",
+              "severity": "warning"
+            }
+          ],
+          "type": "list<bool>",
+          "calls": [
+            {
+              "name": "now",
+              "form": "global",
+              "arity": 0,
+              "start": 15,
+              "end": 20,
+              "deterministic": false,
+              "hostBacked": false
+            },
+            {
+              "name": "timestamp",
+              "form": "global",
+              "arity": 1,
+              "start": 23,
+              "end": 56,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 57
+            }
+          ],
+          "refs": [],
+          "volatile": true
+        },
+        "value": [
+          true
+        ]
+      }
     }
   ]
 }

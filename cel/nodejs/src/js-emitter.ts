@@ -488,8 +488,8 @@ export class ModuleEmitter {
     // so a width no signature can declare is still something an author may write.
     return this.carrying(args, fn, (values) =>
       values.length <= CALL_SITE_DIRECT_ARITY
-        ? `${site}.call${values.length}(${values.join(", ")})`
-        : `${site}.call([${values.join(", ")}])`,
+        ? `${site}.call${values.length}(${["frame.now", ...values].join(", ")})`
+        : `${site}.call([${values.join(", ")}], frame.now)`,
     );
   }
 
@@ -500,7 +500,6 @@ export class ModuleEmitter {
   ): string {
     const args = node.args.map((argument) => this.node(argument, scope, fn));
     const at = this.range(node.range);
-    const context = this.hoist(`{ range: ${at} }`);
     const bound = fn.next();
     // The arguments are evaluated only once something IS bound, which is the closure
     // backend's order: a call nothing bound is `unbound_function` even where an argument
@@ -508,7 +507,7 @@ export class ModuleEmitter {
     const dispatched = this.carrying(
       args,
       fn,
-      (values) => `readHostValue(${bound}([${values.join(", ")}], ${context}), ${at})`,
+      (values) => `readHostValue(${bound}([${values.join(", ")}], { range: ${at}, now: frame.now }), ${at})`,
     );
     const refusal = `celError("unbound_function", ${textSource(
       `unbound function '${node.namespace}.${node.name}' — nothing is bound under that name here`,

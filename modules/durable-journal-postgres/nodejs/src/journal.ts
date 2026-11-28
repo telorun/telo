@@ -27,6 +27,7 @@ import {
   decodeJsonValue,
   encodeJsonValue,
   InvokeError,
+  timestampMillis,
   type ResourceContext,
   type ResourceInstance,
   type ResourceManifest,
@@ -537,7 +538,7 @@ class PostgresJournalController {
         init?.inputsCodecVersion ?? null,
         // Claimed in the insert, so the row never exists unclaimed.
         init?.claim?.holder ?? null,
-        init?.claim ? Date.now() + init.claim.ttlMs : null,
+        init?.claim ? timestampMillis(this.ctx.now()) + init.claim.ttlMs : null,
         init?.workflow ?? null,
       ],
     );
@@ -673,7 +674,7 @@ class PostgresJournalController {
         outcome.collapseReasons === undefined ? null : encodeJsonValue(outcome.collapseReasons),
         outcome.replayedSteps ?? null,
         outcome.resultCodecVersion ?? null,
-        Date.now(),
+        timestampMillis(this.ctx.now()),
       ],
     );
   }
@@ -806,7 +807,7 @@ class PostgresJournalController {
    */
   async claimRun(run: string, holder: string, ttlMs: number): Promise<boolean> {
     await this.ready();
-    const now = Date.now();
+    const now = timestampMillis(this.ctx.now());
     const conn = this.conn();
     const result = await this.executeOutsideTransaction(
       `UPDATE ${this.#runs}

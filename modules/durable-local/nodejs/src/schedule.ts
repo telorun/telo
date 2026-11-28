@@ -18,7 +18,7 @@ import {
   type ResourceContext,
   type ResourceManifest,
 } from "@telorun/sdk";
-import { RECORDED_VALUE_CODEC_VERSION, writeRecordedValue } from "@telorun/sdk";
+import { RECORDED_VALUE_CODEC_VERSION, timestampMillis, writeRecordedValue } from "@telorun/sdk";
 import type { WorkflowController } from "./workflow.js";
 
 interface ScheduleManifest extends ResourceManifest {
@@ -93,7 +93,7 @@ class ScheduleController {
         { resource: name, value: raw },
       );
     }
-    return Date.now() + ms;
+    return timestampMillis(this.ctx.now()) + ms;
   }
 
   private workflow(): WorkflowController {

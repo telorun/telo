@@ -389,10 +389,39 @@ admits; a listed name the host's `Intl` lacks fails as the host fails, an engine
 propagates and is never reworded as the catalog's refusal. The list ships in the entry, browser build
 included.
 
-**Two of its families reach a host facility, by declaration.** The clock (`now`, `nowIso`, `today`,
-`nowMillis`, `nowSeconds`) and the random source behind `uuidv1`/`v4`/`v6`/`v7` are what
-`deterministic: false` MEANS, and both are present in a browser as in Node, so the browser-safety gate
-is unaffected. The language itself still reaches neither.
+**A catalog function may be DEPRECATED, and the checker says so from the data alone.** An entry's
+`deprecated: { reason, replacedBy }` maps each of its signatures to the CEL written in its place. Two
+kinds of placeholder stand in it: `_0`, `_1`, … are the call's values (a receiver first), substituted per
+call; a NAMED placeholder (`_` and a lowercase letter, `_now`) is a value the host names, declared once in
+the file's `placeholders` with its type and summary. **No host name is in the data**: the host hands
+`registerFunctionCatalog` (and `functionCatalog`, for the listing) `placeholders` — CEL source per named
+placeholder — and each deprecated signature whose named placeholders are all supplied is registered with
+its replacement's named placeholders replaced by the supplied expressions' parsed trees (so precedence
+holds), as the ordinary `deprecated` of `function-deprecation.ts`, which knows only positional ones; a
+signature a supplied map does not complete registers with no deprecation. The replacements are judged
+once (`catalogReplacementProblems`, also run by `check:signatures`): each reads, names only declared
+named placeholders and the call's own values, and checks — the values as the signature's parameter
+types, a named placeholder as its declared type — to a type the signature's return admits; a supplied
+expression that does not read is refused at registration. Each resolved call of a deprecated
+registration is `DEPRECATED_FUNCTION`, a diagnostic with `severity: "warning"`, the one verdict that
+leaves `CheckResult.valid` true: where every name the replacement reads (placeholders aside) is declared
+and not rebound by a macro, `` `<call>` is deprecated: <reason>; write `<replacement>` instead `` with
+the fix replacing the call; otherwise `` …; its replacement `<replacement>` reads `<names>`, which is not
+declared here `` and no fix. Nothing in the checker names a function, and the clock family is
+deprecated by its data alone over `_now`.
+
+**The clock family reads the evaluation's instant, never a clock.** `now`, `nowIso`, `today`,
+`nowMillis` and `nowSeconds` answer from `EvaluateOptions.now` — the instant the host hands one
+evaluation, carried on the frame and given to every implementation as `CelCallContext.now` (each call
+site keeps one context per instant it was last called at, so a site costs one compare per call) — and
+from nothing else, so every call of one evaluation reads one instant and the engine reads no clock at
+all. An evaluation with none answers `unbound_function`, `<fn>() reads the evaluation's current instant,
+and this evaluation was given none`, the zone argument of `nowIso` / `today` judged first. A namespaced
+call's context carries the same instant, so a host can hand it to the function it dispatches. The random
+source behind `uuidv1`/`v4`/`v6`/`v7` (and v1/v6/v7's own timestamp) is the one host facility the catalog
+still reaches, present in a browser as in Node; the clock family and the UUID family are what
+`deterministic: false` MEANS. The language itself reaches neither. The conformance rows hand an
+instant as a row's `now`.
 
 **`telo cel functions` reads one surface** — `functionCatalog()`, which answers each function with its
 display signature, its category, its summary, its two flags and whether it guards its literals. A
@@ -794,8 +823,8 @@ text, a nominal type's parameter list — which is what a definition listing sti
 
 ## The checker
 
-**It decides every verdict, with a range, and nothing reads a message.** The twelve CEL codes plus the
-three namespaced-call codes are each decided where the cause is known — an unknown name, a call written
+**It decides every verdict, with a range, and nothing reads a message.** The twelve CEL codes, the
+three namespaced-call codes and the one warning (`DEPRECATED_FUNCTION`) are each decided where the cause is known — an unknown name, a call written
 in the other form, an argument type no overload takes — which is what lets the after-the-fact classifier
 beside the engine being replaced disappear. **A fix is a whole-source replacement**, built by rewriting
 the tree and writing it back out, so a repair always parses and never depends on an offset that
@@ -1407,7 +1436,7 @@ The vectors are the cross-engine contract, and this package drives the files a N
 
 **`language.json`: one table-free whole-row driver** (`conformance/language-replay.ts`). `languageAnswer` computes the whole `expect` of a row — the check half in the environment with the row's types, declarations and functions (`diagnostics` with ranges, `type` only when clean, every call the checker lowered, resolved or not), the evaluation half in the environment with the types and functions alone, which checks first and records a refusal as the first diagnostic's `CEL_*` code with its range, and otherwise evaluates with the bindings — and the driver deep-compares it with the row. Beside it: the row-key gates (`divergence` refused by name), the two classes (the cel-spec import, then authored `telo/` rows with neither `provenance` nor `deviation`), the `celCode` membership check (`conformance-error.ts` holds the vocabulary, the engine-error codes held complete by their type; no new export from this package), the `deviation` checks above, and the round trip of every source that reads — it writes back and reads again to an equal tree. `LANGUAGE_ROWS` pins the count (2,189). A row's `types` — type definitions as data, in registration order, with no builder — are registered before its declarations and functions in both halves. The error classifier reads the error that left the seam: an evaluation error or an engine error gives `celCode`, an `ERR_*` gives `code`, no code gives both null — which in `language.json` is the engine failing, never an answer, and fails the row — and any other code fails the row naming it.
 
-**`catalog.json` and `types.json`: the table-free projection driver** (`conformance/dialect-replay.ts`). These files hold the `cel` tag engine's whole answer, which the templating package's test reproduces; this driver computes the part this engine gives by itself — the projection: the check's diagnostics (`code`, `message`, `fix`, in order, no range) and its type when clean, then the row's value or its error (`code`, `celCode`, `message`) — and deep-compares it with the same projection of the row. Before that a row is held to the **input gate**: the tag `cel`, no `context`, `explain`, `rootsDeclared`, `couldNameModule`, `modules` or `functions`, a source that reads, and only the engine's own errors (`code: null`, a `celCode`). Its static half checks in the dialect environment plus the host's types plus the row's declarations; its runtime half evaluates unchecked in the dialect environment plus the host's types, **without** the declarations, with the bindings — so a row can record a refusal at check and a value at evaluation (`p + 1` over a port). Every conversion and member a host type declares is bound at runtime to a conformance implementation answering `<name>(<conformance text of each argument>)`, the handler set's rule, and the nine host-backed functions answer by the handler set. `CATALOG_ROWS` (195) and `TYPES_ROWS` (75) pin the counts. **Its blind spot:** it sees nothing outside the projection — calls, regions, refs, volatility, a site's context — which only the templating test holds, and its deep equality pins whatever this engine answered.
+**`catalog.json` and `types.json`: the table-free projection driver** (`conformance/dialect-replay.ts`). These files hold the `cel` tag engine's whole answer, which the templating package's test reproduces; this driver computes the part this engine gives by itself — the projection: the check's diagnostics (`code`, `message`, `fix`, `severity`, in order, no range) and its type when none is an error, then the row's value or its error (`code`, `celCode`, `message`) — and deep-compares it with the same projection of the row. Before that a row is held to the **input gate**: the tag `cel`, no `context`, `explain`, `rootsDeclared`, `couldNameModule`, `modules` or `functions`, a source that reads, and only the engine's own errors (`code: null`, a `celCode`). Its static half checks in the dialect environment plus the host's types plus the row's declarations; its runtime half evaluates unchecked in the dialect environment plus the host's types, **without** the declarations, with the bindings — so a row can record a refusal at check and a value at evaluation (`p + 1` over a port). Every conversion and member a host type declares is bound at runtime to a conformance implementation answering `<name>(<conformance text of each argument>)`, the handler set's rule, and the nine host-backed functions answer by the handler set. `CATALOG_ROWS` (211) and `TYPES_ROWS` (75) pin the counts. **Its blind spot:** it sees nothing outside the projection — calls, regions, refs, volatility, a site's context — which only the templating test holds, and its deep equality pins whatever this engine answered.
 
 **The host's vocabulary is a PARAMETER, never a name written here.** The driver takes `NominalTypeDefinition`s (`CEL_CONFORMANCE_HOST_TYPES`), which `scripts/check-cel-conformance.mjs` derives from `sdk/value-types/*.json` by rule and naming no type: a `json` entry with no `celType` is a brand over its `base` (its base conversion and `string(Self)`); `fromHost` adds `Self.joinPath(string): Self`; `members` become fields plus `string(Self)`; and `Stream` over `dyn`. The driver fails naming any type a row declares that the list does not carry, which is what lets the gate be driven by the host's rows while the package stays free of a host type name.
 

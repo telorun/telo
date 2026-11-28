@@ -1,4 +1,4 @@
-import { type ResourceContext } from "@telorun/sdk";
+import { timestampMillis, type ResourceContext } from "@telorun/sdk";
 import { CronExpressionParser } from "cron-parser";
 import { ScheduleRunner, type ScheduleResource } from "./schedule-runner.js";
 
@@ -29,9 +29,10 @@ export const cron = {
     // next fire must be computed against the current clock, not stepped from
     // the schedule's start.
     const nextDelay = () => {
-      const next = CronExpressionParser.parse(resource.cron, { tz, currentDate: new Date() });
+      const nowMs = timestampMillis(ctx.now());
+      const next = CronExpressionParser.parse(resource.cron, { tz, currentDate: new Date(nowMs) });
       try {
-        return Math.max(0, next.next().toDate().getTime() - Date.now());
+        return Math.max(0, next.next().toDate().getTime() - nowMs);
       } catch {
         // A bounded expression can run out of occurrences — end the schedule
         // rather than re-arming forever.

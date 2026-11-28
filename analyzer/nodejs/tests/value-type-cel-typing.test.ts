@@ -22,7 +22,7 @@ describe("time and unsigned value types in CEL", () => {
     });
 
   it("types a timestamp with duration arithmetic, and a uint with unsigned arithmetic", () => {
-    expect(analyze("variables.opens + variables.lasts > now()")).toMatchObject({
+    expect(analyze("variables.opens + variables.lasts > timestamp('2020-01-01T00:00:00Z')")).toMatchObject({
       diagnostics: [],
       type: "bool",
     });

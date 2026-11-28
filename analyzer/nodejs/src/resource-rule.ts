@@ -1011,3 +1011,13 @@ export function resourceRuleReads(rules: readonly ResourceRule[], moduleNames?: 
     targets,
   };
 }
+
+/** Every name a resource rule's condition is evaluated with — the activation
+ *  `evaluateResourceRules` builds: the resource, the subject, its key, and the
+ *  co-referrers where the rule asks for them. */
+export const RESOURCE_RULE_BINDINGS = ["self", "this", "key"] as const;
+
+/** The bindings one resource rule's condition reads from. */
+export function resourceRuleBindings(rule: { readonly coReferrers?: unknown }): readonly string[] {
+  return rule.coReferrers === undefined ? RESOURCE_RULE_BINDINGS : [...RESOURCE_RULE_BINDINGS, "coReferrers"];
+}

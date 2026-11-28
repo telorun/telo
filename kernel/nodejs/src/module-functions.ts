@@ -37,6 +37,7 @@ import {
   type ResourceDefinition,
   type ResourceInstance,
   type ResourceManifest,
+  type CelTimestamp,
 } from "@telorun/sdk";
 import {
   CALLABLE_CAPABILITY,
@@ -56,8 +57,9 @@ import {
 import type { ModuleCallDispatch } from "@telorun/templating";
 import { functionFailure, signatureBoundCallOf, type CallWriter } from "./function-binding.js";
 
-/** One dispatch entry: the positional arguments of one call site. */
-export type ModuleFunction = (args: readonly unknown[]) => unknown;
+/** One dispatch entry: the positional arguments of one call site, and the instant of the
+ *  evaluation making it. */
+export type ModuleFunction = (args: readonly unknown[], now?: CelTimestamp) => unknown;
 
 /** A qualified call resolved to a callable. */
 export interface BoundFunction {
@@ -455,7 +457,7 @@ export function callableEntry(
   }
   const binding = callArgumentBinding(qualified, params, undefined, lookup);
 
-  return (args) => {
+  return (args, now) => {
     const refused = binding.arityRefusal(args.length);
     if (refused) {
       // Structured, so a `try:` sees the code; not ambient, since no kind raises
@@ -468,7 +470,7 @@ export function callableEntry(
       });
     }
     try {
-      return checked(binding.name(args), writer);
+      return checked(binding.name(args), writer, now);
     } catch (error) {
       throw functionFailure(qualified, error);
     }

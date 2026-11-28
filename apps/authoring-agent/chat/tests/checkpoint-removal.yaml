@@ -216,7 +216,7 @@ steps:
   # Nothing is idle: this sweep only finishes what was left marked.
   - name: finishing
     invoke: !ref Chat.retentionSweep
-    inputs: { idleBefore: !cel "now() - duration('24h')" }
+    inputs: { idleBefore: !cel "clock.now - duration('24h')" }
   - name: afterFinishing
     invoke: !ref left
     inputs: { turnIds: !cel "[steps.marked.result.turnId]" }
@@ -247,7 +247,7 @@ steps:
   # ── the retention sweep: everything is idle ────────────────────────────────
   - name: sweep
     invoke: !ref Chat.retentionSweep
-    inputs: { idleBefore: !cel "now() + duration('1h')" }
+    inputs: { idleBefore: !cel "clock.now + duration('1h')" }
   - name: afterSweep
     invoke: !ref left
     inputs: { turnIds: !cel "[steps.swept.result.turnId, string(steps.copy.result.turns[0].turnId)]" }

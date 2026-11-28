@@ -1377,7 +1377,7 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
         contextSchema: context,
         moduleNames,
       } as never);
-      const out = analysis.diagnostics.map((d) => d.message);
+      const out = analysis.diagnostics.filter((d) => d.severity !== "warning").map((d) => d.message);
       for (const call of analysis.calls) {
         const forbidden = forbiddenCatalogCall(call);
         if (forbidden) {

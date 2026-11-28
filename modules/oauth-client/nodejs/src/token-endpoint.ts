@@ -111,10 +111,11 @@ export async function postToTokenEndpoint(
 export async function requestTokens(
   client: ClientResource,
   params: Record<string, string>,
+  now: () => number,
   signal?: AbortSignal,
 ): Promise<TokenSet> {
   const payload = await postToTokenEndpoint(client, params, signal);
-  return parseTokenSet(payload, Date.now());
+  return parseTokenSet(payload, now());
 }
 
 /**

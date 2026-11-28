@@ -42,6 +42,7 @@ use std::sync::{Arc, Mutex};
 
 use telorun_cel_value::{compare_code_units, json_quote, CelError, CelValue, PropertyMap, CEL_VALUE_KEYS};
 
+use crate::function_deprecation::deprecation_refusal;
 use crate::activation::CelActivation;
 use crate::backend_runtime::{CelCompileError, CompileTarget, EnvironmentSnapshot, NominalRuntime};
 use crate::bounded_cache::BoundedCache;
@@ -803,6 +804,11 @@ impl CelEnvironment {
     ) -> Result<(), CelRegistrationError> {
         let signature = self.signature_of(signature.into())?;
         self.refuse_constructible_equality(&signature)?;
+        if let Some(refusal) = metadata.deprecated.as_ref().and_then(|deprecation| deprecation_refusal(&signature, deprecation)) {
+            return Err(CelRegistrationError::Registration(CelTypeRegistrationError {
+                message: format!("{} cannot be registered: {refusal}", format_signature(&signature)),
+            }));
+        }
         self.compiled.clear();
         Arc::make_mut(&mut self.registry).register(signature, metadata)?;
         Ok(())

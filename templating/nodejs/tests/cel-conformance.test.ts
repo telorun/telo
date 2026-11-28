@@ -54,6 +54,7 @@ const DIALECT_ROW_KEYS = new Set([
   "declarations",
   "functions",
   "bindings",
+  "now",
   "context",
   "explain",
   "rootsDeclared",

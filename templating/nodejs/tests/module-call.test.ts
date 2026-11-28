@@ -192,7 +192,7 @@ describe("names a module call takes over", () => {
     const dispatch = namespaceDispatchOf(
       new Map([["Billing.total", (args: readonly unknown[]) => (direct.push(...args), 1n)]]),
     );
-    dispatch?.("Billing", "total")?.([celMapFromEntries(["a", 1n])] as never);
+    dispatch?.("Billing", "total")?.([celMapFromEntries(["a", 1n])] as never, {});
 
     // And through a compiled value — the shape the kernel reaches it in.
     const compiled: unknown[] = [];

@@ -37,7 +37,7 @@ pub use cel::compile::{
     CallError, CompiledCall, CompiledValue,
 };
 pub use cel::environment::{
-    build_cel_environment, build_cel_language_environment, cel_builtin_functions, cel_function_catalog, CelHandlers,
+    build_cel_environment, build_cel_language_environment, catalog_placeholders, cel_builtin_functions, cel_function_catalog, CelHandlers,
 };
 pub use telorun_cel::CelEnvironment;
 pub use cel::literal_argument::WrittenArgument;

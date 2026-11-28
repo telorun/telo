@@ -1,0 +1,26 @@
+# A `with:` member is created per run of its scope, so its creation-time fields —
+# here a base-form child's own — read the clock.
+kind: Telo.Application
+metadata: { name: ClockScopeMember }
+targets:
+  - !ref job
+---
+kind: Telo.Definition
+metadata: { name: Stamp }
+extends: Telo.Value
+schema:
+  type: object
+  required: [at]
+  properties: { at: { x-telo-type: Telo.Timestamp } }
+base:
+  value: !cel "string(self.at)"
+---
+kind: Telo.Sequence
+metadata: { name: job }
+with:
+  - kind: Self.Stamp
+    metadata: { name: stamp }
+    at: !cel "clock.now"
+steps:
+  - name: read
+    invoke: !ref stamp

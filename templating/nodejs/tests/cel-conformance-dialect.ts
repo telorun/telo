@@ -27,7 +27,11 @@ import {
 } from "@telorun/cel";
 import { builtinEngines } from "../src/builtins.js";
 import { buildCelEnvironment, buildCelLanguageEnvironment, type CelHandlers } from "../src/cel/environment.js";
-import { MODULE_CALL_DISPATCH_KEY, type ModuleCallDispatch } from "../src/cel/module-call.js";
+import {
+  EVALUATION_NOW_KEY,
+  MODULE_CALL_DISPATCH_KEY,
+  type ModuleCallDispatch,
+} from "../src/cel/module-call.js";
 import type { AnalyzeEnv, TemplatingEngine } from "../src/engine.js";
 import { typedFrameText, type ConformanceValue, type ConformanceValueCodec } from "./cel-conformance-value.js";
 
@@ -98,6 +102,7 @@ export interface DialectRow {
   declarations?: Record<string, Declaration>;
   functions?: ConformanceFunction[];
   bindings?: Record<string, ConformanceValue>;
+  now?: ConformanceValue;
   context?: Record<string, unknown>;
   explain?: Record<string, unknown>;
   rootsDeclared?: true;
@@ -110,6 +115,7 @@ export interface DialectDiagnostic {
   code: string | null;
   message: string;
   fix?: { replacement: string };
+  severity?: "warning";
 }
 
 export interface DialectCall {
@@ -337,6 +343,7 @@ export function analyzeDialectRow(
       code: d.code ?? null,
       message: d.message,
       ...(d.fix ? { fix: { replacement: d.fix.replacement } } : {}),
+      ...(d.severity ? { severity: d.severity } : {}),
     })),
     ...(result.type === undefined ? {} : { type: result.type }),
     calls: result.calls.map((call) => ({
@@ -416,6 +423,7 @@ export async function evaluateDialectRow(
     Object.entries(row.bindings ?? {}).map(([name, value]) => [name, codec.decode(value)]),
   );
   if (modules) activation[MODULE_CALL_DISPATCH_KEY] = dispatchTableOf(modules, codec, dispatched);
+  if (row.now !== undefined) activation[EVALUATION_NOW_KEY] = codec.decode(row.now);
   const refusals: string[] = [];
   const answer = await handlerRefusals.run(
     refusals,

@@ -248,7 +248,7 @@ steps:
       actual:
         estimate: !cel "[steps.estimate.result.status, steps.estimate.result.body.projectCode, steps.estimate.result.body.hours, steps.estimate.result.body.tasks, steps.estimate.result.body.weeks, steps.estimate.result.body.breakdown]"
         # Three weeks from today, in the server's calendar.
-        finishBy: !cel "steps.estimate.result.body.finishBy == dateIn(timestamp(today() + 'T00:00:00Z') + duration('504h'))"
+        finishBy: !cel "steps.estimate.result.body.finishBy == dateIn(timestamp(dateIn(clock.now, 'UTC') + 'T00:00:00Z') + duration('504h'))"
         narrow: !cel "[steps.narrowEstimate.result.body.hours, steps.narrowEstimate.result.body.tasks, steps.narrowEstimate.result.body.weeks, steps.narrowEstimate.result.body.breakdown]"
         # What the days action reads: the answer has no `days`, so its output
         # model refuses it in the page.

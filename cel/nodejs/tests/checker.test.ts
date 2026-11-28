@@ -20,7 +20,8 @@ function strict(): CelEnvironment {
         properties: { body: { type: ["object", "null"], properties: { id: { type: "string" } } } },
       },
     })
-    .registerNamespace("Billing", ["total(int, int): int"]);
+    .registerNamespace("Billing", ["total(int, int): int"])
+    .registerFunction("string.shout(): string", { deprecated: { reason: "it shouts", replacedBy: "_0.upperAscii()" } });
 }
 
 /** One cause per code: every code this engine decides, decided by the checker. */
@@ -40,6 +41,7 @@ const CAUSES: readonly [CelCheckCode, string][] = [
   ["FUNCTION_UNRESOLVED", "Billing.missing(1)"],
   ["FUNCTION_ARITY_MISMATCH", "Billing.total(1)"],
   ["FUNCTION_ARGUMENT_MISMATCH", "Billing.total(1, 'two')"],
+  ["DEPRECATED_FUNCTION", "'a'.shout()"],
 ];
 
 describe("the checker decides every verdict, with a range", () => {

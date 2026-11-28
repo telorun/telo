@@ -63,7 +63,7 @@ describe("key operations over a store", () => {
     store.now += 5000;
     const again = (await revoke.invoke({ id, by: "someone-else" })) as { revokedAt: unknown; revokedBy: string };
     expect(again).toEqual({ id, revokedAt: first.revokedAt, revokedBy: "admin" });
-    await expect(revoke.invoke({ id: publicIdOf(mintKey("tk").uuid) })).rejects.toMatchObject({ code: "ERR_API_KEY_NOT_FOUND" });
+    await expect(revoke.invoke({ id: publicIdOf(mintKey("tk", Date.now()).uuid) })).rejects.toMatchObject({ code: "ERR_API_KEY_NOT_FOUND" });
     await expect(revoke.invoke({ id: "apk_!!" })).rejects.toMatchObject({ code: "ERR_API_KEY_NOT_FOUND" });
   });
 
@@ -84,7 +84,7 @@ describe("key operations over a store", () => {
     expect(out.label).toBe("ci");
     expect(out.previous.id).toBe(old.id);
     expect(millisOfTimestamp(out.previous.expiresAt)).toBe(store.now + 60_000);
-    await expect(rotate.invoke({ id: publicIdOf(mintKey("tk").uuid) })).rejects.toMatchObject({ code: "ERR_API_KEY_NOT_FOUND" });
+    await expect(rotate.invoke({ id: publicIdOf(mintKey("tk", Date.now()).uuid) })).rejects.toMatchObject({ code: "ERR_API_KEY_NOT_FOUND" });
 
     const revoke = await createRevoke(resourceOver(store), directCtx);
     await revoke.invoke({ id: out.id });
@@ -92,26 +92,26 @@ describe("key operations over a store", () => {
   });
 
   it("generates a key whose entry a declared source accepts and the verifier passes", async () => {
-    const generate = await createGenerate();
+    const generate = await createGenerate({}, directCtx);
     const { key, id, digest } = await generate.invoke({ prefix: "dk" });
     const source = await createDeclared({
       metadata: { name: "declared" },
       prefix: "dk",
       scopes: ["read"],
       keys: [{ id, digest, owner, scopes: ["read"] }],
-    });
+    }, directCtx);
     const verifier = await createVerifier({ metadata: { name: "v" }, sources: [source] }, directCtx);
     const out = await verifier.invoke({ presentation: { type: "token", token: key } });
     expect(out).toMatchObject({ principal: { subject: "alice", kind: "user", claims: { apiKeyId: id } } });
   });
 
   it("refuses a declared scope outside the vocabulary and a repeated id at creation", async () => {
-    const { id, digest } = await (await createGenerate()).invoke({ prefix: "dk" });
+    const { id, digest } = await (await createGenerate({}, directCtx)).invoke({ prefix: "dk" });
     const base = { metadata: { name: "declared" }, prefix: "dk", scopes: ["read"] };
-    await expect(createDeclared({ ...base, keys: [{ id, digest, owner, scopes: ["admin"] }] })).rejects.toMatchObject({
+    await expect(createDeclared({ ...base, keys: [{ id, digest, owner, scopes: ["admin"] }] }, directCtx)).rejects.toMatchObject({
       code: "ERR_API_KEY_SCOPE_UNKNOWN",
     });
     const entry = { id, digest, owner, scopes: ["read"] };
-    await expect(createDeclared({ ...base, keys: [entry, entry] })).rejects.toMatchObject({ code: "ERR_API_KEY_ID_DUPLICATE" });
+    await expect(createDeclared({ ...base, keys: [entry, entry] }, directCtx)).rejects.toMatchObject({ code: "ERR_API_KEY_ID_DUPLICATE" });
   });
 });

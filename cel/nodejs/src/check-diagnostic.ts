@@ -52,6 +52,8 @@ export const CEL_CHECK_CODES = [
   "FUNCTION_ARITY_MISMATCH",
   /** A namespaced call whose argument is not the declared type. */
   "FUNCTION_ARGUMENT_MISMATCH",
+  /** A call of a registration marked deprecated — a warning, naming what to write instead. */
+  "DEPRECATED_FUNCTION",
 ] as const;
 
 export type CelCheckCode = (typeof CEL_CHECK_CODES)[number];
@@ -66,6 +68,11 @@ export interface CelCheckDiagnostic {
   readonly message: string;
   readonly range: SourceRange;
   readonly fix?: CelDiagnosticFix;
+  /**
+   * `warning` on a verdict that does not make the expression wrong (`DEPRECATED_FUNCTION`);
+   * absent on every other, which is an error. A check is valid when it holds no error.
+   */
+  readonly severity?: "warning";
   /**
    * Present only when the host asked (`schema-nodes.ts`): on a `CEL_UNKNOWN_FIELD`, a
    * `CEL_TYPE_ERROR` or a `CEL_NULLABLE_ACCESS`, the schema node the verdict was judged at —

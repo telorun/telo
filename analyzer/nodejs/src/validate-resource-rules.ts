@@ -29,6 +29,7 @@ import {
   UNTAGGED_CONDITION,
   compileRuleCondition,
   conditionCallRefusals,
+  conditionRefused,
   conditionRefusals,
   untaggedConditionFix,
 } from "./rule-condition.js";
@@ -61,6 +62,8 @@ import {
   type RulePointerStep,
   type RuleSubject,
   unfoldOnce,
+  RESOURCE_RULE_BINDINGS,
+  resourceRuleBindings,
 } from "./resource-rule.js";
 import { resolveSchemaReference } from "./schema-reference.js";
 
@@ -68,7 +71,8 @@ import { resolveSchemaReference } from "./schema-reference.js";
 export const RESOURCE_RULE_BUDGET_MS = RULE_BUDGET_MS;
 
 export interface ResourceRuleIssue {
-  code: "RESOURCE_RULE_INVALID";
+  /** The family's own refusal, or the engine's verdict on a condition under its code. */
+  code: string;
   manifest: ResourceManifest;
   path: string;
   message: string;
@@ -581,8 +585,14 @@ export function validateResourceRuleDeclarations(
     }
 
     if (condition) {
-      for (const refusal of conditionRefusals(condition, moduleNames)) {
-        issue(`${at}.condition`, refusal);
+      for (const refusal of conditionRefusals(condition, moduleNames, resourceRuleBindings(entry))) {
+        issues.push({
+          code: refusal.code ?? "RESOURCE_RULE_INVALID",
+          manifest,
+          path: `${at}.condition`,
+          message: refusal.message,
+          ...(refusal.fix ? { fix: refusal.fix } : {}),
+        });
       }
     }
   });
@@ -786,6 +796,8 @@ export function evaluateResourceRules(
     // against the consumer instead.
     if (subjects === undefined) continue;
 
+    // A condition the kind's own check refuses is reported there, once.
+    if (conditionRefused(rule.condition, moduleNames, resourceRuleBindings(rule))) continue;
     const compiled = compileRuleCondition(rule.condition, moduleNames);
     if ("reason" in compiled) {
       findings.push({ kind: "failed", rule, path: "", reason: compiled.reason });
@@ -839,10 +851,13 @@ export function evaluateResourceRules(
       }
       let held: unknown;
       try {
-        held = parsed({
+        const activation = {
           self,
           this: subject.value,
           key: subject.key ?? null,
+        } satisfies Record<(typeof RESOURCE_RULE_BINDINGS)[number], unknown>;
+        held = parsed({
+          ...activation,
           ...bindings,
           ...(functions ? { [MODULE_CALL_DISPATCH_KEY]: functions } : {}),
         });

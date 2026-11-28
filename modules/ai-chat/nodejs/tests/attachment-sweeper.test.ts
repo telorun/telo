@@ -1,3 +1,4 @@
+import { celTimestampFromMillis } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { create } from "../src/attachment-sweeper-controller.js";
 
@@ -26,6 +27,7 @@ function endpoint(released: string[], failOnce?: string) {
   };
   const ctx = {
     resolveRef: (value: unknown) => value,
+    now: () => celTimestampFromMillis(Date.now()),
     invokeResolved: (kind: string, name: string, instance: any, inputs: any, invokeCtx: unknown) =>
       instance.invoke(inputs, invokeCtx),
   };

@@ -33,6 +33,17 @@ describe("registration", () => {
     ]);
   });
 
+  it("refuses a deprecation whose replacement does not read or names a value the call lacks", () => {
+    const deprecated = (replacedBy: string) => () =>
+      new CelEnvironment().registerFunction("old(int): int", { deprecated: { reason: "it is old", replacedBy } });
+    expect(deprecated("_0 +")).toThrow(
+      'old(int): int cannot be registered: its replacement "_0 +" does not read: the expression ends before it is complete',
+    );
+    expect(deprecated("_0 + _1")).toThrow(
+      "old(int): int cannot be registered: its replacement names _1, and the call has 1 value",
+    );
+  });
+
   it("removes every overload of a name, so a call to it is unknown", () => {
     const environment = new CelEnvironment();
     expect(environment.removeFunctionsNamed("size")).toBeGreaterThan(1);

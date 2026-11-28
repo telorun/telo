@@ -116,7 +116,7 @@ with:
       model: test-model
       openaiBaseUrl: http://127.0.0.1:8068/openai/v1
       weatherBaseUrl: http://127.0.0.1:8068/weather
-      historyFile: !cel "variables.scratchDir.joinPath('ai-agent-console-test-' + string(nowMillis()) + '.sqlite')"
+      historyFile: !cel "variables.scratchDir.joinPath('ai-agent-console-test-' + uuidv4() + '.sqlite')"
     secrets: { openaiApiKey: not-a-real-key }
     # It blocks on its first prompt, so its targets never all finish dispatching.
     awaitStart: false

@@ -1,0 +1,18 @@
+# An Application's inline boot target is a step the kernel runs once per boot, so
+# its `inputs:` and `when:` read the clock.
+kind: Telo.Application
+metadata: { name: ClockBootTarget }
+targets:
+  - name: stamp
+    invoke: !ref echo
+    inputs:
+      at: !cel "clock.now"
+    when: !cel "clock.now > timestamp('2000-01-01T00:00:00Z')"
+---
+kind: Telo.Value
+metadata: { name: echo }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { at: { x-telo-type: Telo.Timestamp } }, required: [at] }
+outputType: { kind: Telo.JsonSchema, schema: { type: string } }
+value: !cel "string(inputs.at)"

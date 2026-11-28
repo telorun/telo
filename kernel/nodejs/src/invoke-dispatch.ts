@@ -12,7 +12,8 @@ import {
 export function seedInvokeSource(opts?: InvokeOptions): CancellationSource | undefined {
   if (!opts?.signal && opts?.deadlineAt === undefined) return undefined;
   const source = createCancellationSource();
-  if (opts.deadlineAt !== undefined) source.cancelAt(opts.deadlineAt);
+  // An embedder's deadline is the host's real time, converted to a delay once, here.
+  if (opts.deadlineAt !== undefined) source.cancelAfter(opts.deadlineAt - Date.now());
   const signal = opts.signal;
   if (signal && !signal.aborted) {
     const onAbort = () => source.cancel(String(signal.reason ?? "aborted"));

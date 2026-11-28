@@ -32,7 +32,7 @@ routes:
     handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 200
-        content: { application/json: { body: { today: !cel "today(request.timeZone)" } } }
+        content: { application/json: { body: { today: !cel "dateIn(clock.now, request.timeZone)" } } }
   - request: { path: /plain, method: GET }
     handler: { kind: Telo.Value, value: {} }
     returns:
@@ -123,7 +123,7 @@ steps:
         queryBeatsCookie: { timeZone: Asia/Tokyo }
         forged: { timeZone: Europe/Warsaw }
         typo: { timeZone: Europe/Warsaw }
-        today: { today: !cel "today('Pacific/Kiritimati')" }
+        today: { today: !cel "dateIn(clock.now, 'Pacific/Kiritimati')" }
         read: { vary: Cookie }
         unread: false
         headerRead: { body: { timeZone: Asia/Tokyo }, vary: "Cookie, X-Tz" }

@@ -63,6 +63,11 @@ export function celTimestampFromMillis(millis: number, range?: SourceRange): Cel
   return celTimestamp(BigInt(whole), Math.round((millis - whole * 1000) * 1_000_000), range);
 }
 
+/** The instant's whole milliseconds since the epoch, floored — a host clock's own unit. */
+export function timestampMillis(value: CelTimestamp): number {
+  return Number(value.seconds) * 1000 + Math.floor(value.nanos / 1_000_000);
+}
+
 /** The instant's nanoseconds since the epoch — what arithmetic and ordering compare. */
 export function timestampNanos(value: CelTimestamp): bigint {
   return value.seconds * NANOS_PER_SECOND + BigInt(value.nanos);

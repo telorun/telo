@@ -31,7 +31,7 @@ with:
     source: ./__fixtures__/notes-app.yaml
     ports: { http: 8201 }
     variables:
-      dbFile: !cel "variables.scratchDir.joinPath('repository-library-test-' + string(nowMillis()) + '.db')"
+      dbFile: !cel "variables.scratchDir.joinPath('repository-library-test-' + uuidv4() + '.db')"
 targets:
   - !ref app
 steps:

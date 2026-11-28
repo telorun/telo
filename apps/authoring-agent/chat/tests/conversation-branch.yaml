@@ -345,7 +345,7 @@ steps:
                   - name: sweep
                     invoke: !ref Chat.retentionSweep
                     inputs:
-                      idleBefore: !cel "now() - duration('1m')"
+                      idleBefore: !cel "clock.now - duration('1m')"
       outputs:
         conversationId: !cel "has(steps.branched) ? dyn(steps.branched.result.conversation.id) : null"
         messageCount: !cel "has(steps.branched) ? dyn(steps.branched.result.conversation.messageCount) : null"

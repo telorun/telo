@@ -135,7 +135,7 @@ fn evaluates_calls_and_namespaced_calls_a_hundred_thousand_deep() {
         let bind = |namespace: &str, name: &str| Some(Arc::clone(&next));
         let environment = deep_environment();
         let program = environment.compile(&format!("{}0{}", "Ns.f(".repeat(DEEP), ")".repeat(DEEP))).unwrap();
-        assert_eq!(program.evaluate(&(), &EvaluateOptions { namespace_function: Some(&bind) }), Ok(i(DEEP as i64)));
+        assert_eq!(program.evaluate(&(), &EvaluateOptions { namespace_function: Some(&bind), ..Default::default() }), Ok(i(DEEP as i64)));
     });
 }
 

@@ -22,10 +22,16 @@
 import data from "./signatures/function-catalog.json" with { type: "json" };
 import type { CelCatalogHandlers } from "./catalog-runtime.js";
 import { catalogImplementation, catalogLiteralCheck } from "./catalog-runtime.js";
-import type { CelEnvironment } from "./environment.js";
+import { parseExpression } from "./cel-expression.js";
+import { assignable, exactTypeText, formatType } from "./cel-type.js";
+import { CelEnvironment } from "./environment.js";
+import { deprecationRefusal, replaceIdents, type FunctionDeprecation } from "./function-deprecation.js";
+import { rootReferences } from "./root-references.js";
+import { serializeTree } from "./serializer.js";
+import type { CelNode } from "./syntax-tree.js";
 import { parseSignature, signatureKey } from "./signature.js";
 
-interface CatalogEntryData {
+export interface CatalogEntryData {
   readonly name: string;
   readonly signature: string;
   readonly signatures: readonly string[];
@@ -34,6 +40,23 @@ interface CatalogEntryData {
   readonly deterministic: boolean;
   readonly hostBacked: boolean;
   readonly checksLiteralArguments?: boolean;
+  readonly deprecated?: CatalogDeprecation;
+}
+
+/**
+ * A deprecated catalog function: why, and per signature the CEL written in its place, in
+ * which `_0`, `_1`, … are the call's values and a named placeholder (`_now`) a value the
+ * host supplies an expression for at registration.
+ */
+export interface CatalogDeprecation {
+  readonly reason: string;
+  readonly replacedBy: Readonly<Record<string, string>>;
+}
+
+/** A named placeholder the catalog's replacements may read: its type and what it stands for. */
+export interface CatalogPlaceholder {
+  readonly type: string;
+  readonly summary: string;
 }
 
 interface CatalogData {
@@ -41,6 +64,7 @@ interface CatalogData {
   readonly spec: boolean;
   readonly reason: string;
   readonly categories: readonly string[];
+  readonly placeholders: Readonly<Record<string, CatalogPlaceholder>>;
   readonly functions: readonly CatalogEntryData[];
 }
 
@@ -71,10 +95,19 @@ export interface CatalogFunction {
   readonly hostBacked: boolean;
   /** Whether the function refuses an argument written as a literal, at check. */
   readonly checksLiteralArguments: boolean;
+  /** Present on a function that should no longer be written. */
+  readonly deprecated?: CatalogDeprecation;
 }
 
-/** The catalog, as the one surface a listing reads. */
-export function functionCatalog(): readonly CatalogFunction[] {
+/** The named placeholders the catalog's replacements may read. */
+export function catalogPlaceholders(): Readonly<Record<string, CatalogPlaceholder>> {
+  return DATA.placeholders;
+}
+
+/** The catalog, as the one surface a listing reads: each deprecation with the host's
+ *  placeholders substituted, listed only for the signatures whose placeholders it supplies. */
+export function functionCatalog(options: CatalogPlaceholderOptions = {}): readonly CatalogFunction[] {
+  const supplied = suppliedPlaceholders(options.placeholders);
   return DATA.functions.map((entry) => ({
     name: entry.name,
     signature: entry.signature,
@@ -84,6 +117,7 @@ export function functionCatalog(): readonly CatalogFunction[] {
     deterministic: entry.deterministic,
     hostBacked: entry.hostBacked,
     checksLiteralArguments: entry.checksLiteralArguments ?? false,
+    ...listedDeprecation(entry, supplied),
   }));
 }
 
@@ -92,7 +126,16 @@ export function catalogSignatures(): readonly string[] {
   return DATA.functions.flatMap((entry) => entry.signatures);
 }
 
-export interface RegisterCatalogOptions {
+/** The expressions a host supplies for the catalog's named placeholders. */
+export interface CatalogPlaceholderOptions {
+  /**
+   * CEL source per named placeholder (`{ _now: "<expression>" }`). A deprecated signature is
+   * registered deprecated only where every named placeholder its replacement reads is here.
+   */
+  readonly placeholders?: Readonly<Record<string, string>>;
+}
+
+export interface RegisterCatalogOptions extends CatalogPlaceholderOptions {
   /**
    * The implementations of the nine host-backed functions. Each may be left out — the
    * registration is still made, so an expression calling it still type-checks, and
@@ -114,6 +157,11 @@ export function registerFunctionCatalog(
   options: RegisterCatalogOptions = {},
 ): void {
   const handlers = options.handlers ?? {};
+  const supplied = suppliedPlaceholders(options.placeholders);
+  if (supplied.size > 0) {
+    const problem = catalogReplacementProblems()[0];
+    if (problem !== undefined) throw new Error(problem);
+  }
   for (const entry of DATA.functions) {
     const check = entry.checksLiteralArguments ? catalogLiteralCheck(entry.name) : undefined;
     if (entry.checksLiteralArguments && check === undefined) {
@@ -134,7 +182,110 @@ export function registerFunctionCatalog(
         description: entry.summary,
         origin: "function-catalog",
         ...(check === undefined ? {} : { checkArguments: check }),
+        ...deprecationOf(entry, signature, supplied),
       });
     }
   }
+}
+
+/** Named placeholders are `_` and a lowercase letter; `_0`, `_1`, … are the call's values. */
+const NAMED_PLACEHOLDER = /^_[a-z][A-Za-z0-9_]*$/;
+
+/** The host's expressions, read; one that does not read is refused. */
+function suppliedPlaceholders(placeholders: Readonly<Record<string, string>> | undefined): ReadonlyMap<string, CelNode> {
+  const out = new Map<string, CelNode>();
+  for (const [name, source] of Object.entries(placeholders ?? {})) {
+    const parsed = parseExpression(source);
+    if (parsed.diagnostics.length > 0) {
+      throw new Error(`the catalog placeholder ${name}'s expression ${JSON.stringify(source)} does not read: ${parsed.diagnostics[0]!.message}`);
+    }
+    out.set(name, parsed.root);
+  }
+  return out;
+}
+
+/** The named placeholders a replacement reads. */
+function namedPlaceholdersOf(root: CelNode): readonly string[] {
+  return rootReferences(root).filter((name) => NAMED_PLACEHOLDER.test(name));
+}
+
+/** A signature's replacement with the host's expressions in place of its named placeholders,
+ *  or undefined when the host supplies not every one it reads. */
+function substitutedReplacement(template: string, supplied: ReadonlyMap<string, CelNode>): string | undefined {
+  const root = parseExpression(template).root;
+  if (!namedPlaceholdersOf(root).every((name) => supplied.has(name))) return undefined;
+  return serializeTree(replaceIdents(root, (node) => (node.absolute ? undefined : supplied.get(node.name))));
+}
+
+function deprecationOf(
+  entry: CatalogEntryData,
+  signature: string,
+  supplied: ReadonlyMap<string, CelNode>,
+): { deprecated?: FunctionDeprecation } {
+  const template = entry.deprecated?.replacedBy[signature];
+  if (entry.deprecated === undefined) return {};
+  if (template === undefined) throw new Error(`the catalog deprecates ${entry.name} and names no replacement for ${signature}`);
+  const replacedBy = substitutedReplacement(template, supplied);
+  return replacedBy === undefined ? {} : { deprecated: { reason: entry.deprecated.reason, replacedBy } };
+}
+
+function listedDeprecation(entry: CatalogEntryData, supplied: ReadonlyMap<string, CelNode>): { deprecated?: CatalogDeprecation } {
+  if (entry.deprecated === undefined) return {};
+  const replacedBy: Record<string, string> = {};
+  for (const [signature, template] of Object.entries(entry.deprecated.replacedBy)) {
+    const replacement = substitutedReplacement(template, supplied);
+    if (replacement !== undefined) replacedBy[signature] = replacement;
+  }
+  return Object.keys(replacedBy).length === 0 ? {} : { deprecated: { reason: entry.deprecated.reason, replacedBy } };
+}
+
+let replacementProblems: readonly string[] | undefined;
+
+/**
+ * What is wrong with the catalog's replacements, as data: each one must read, name only
+ * declared named placeholders and the call's own values, and type-check — the call's values
+ * as the signature's parameter types, a named placeholder as its declared type — to a type
+ * the signature's return admits. Judged once, in an environment of CEL's library and the
+ * catalog itself.
+ */
+export function catalogReplacementProblems(): readonly string[] {
+  return (replacementProblems ??= replacementProblemsOf(DATA.functions, DATA.placeholders));
+}
+
+/** {@link catalogReplacementProblems} over entries and placeholder declarations given. */
+export function replacementProblemsOf(
+  functions: readonly CatalogEntryData[],
+  placeholders: Readonly<Record<string, CatalogPlaceholder>>,
+): readonly string[] {
+  const problems: string[] = [];
+  const scratch = new CelEnvironment();
+  registerFunctionCatalog(scratch);
+  for (const entry of functions) {
+    if (entry.deprecated === undefined) continue;
+    for (const [signature, template] of Object.entries(entry.deprecated.replacedBy)) {
+      const read = parseSignature(signature);
+      const refusal = deprecationRefusal(read, { reason: entry.deprecated.reason, replacedBy: template });
+      if (refusal !== undefined) {
+        problems.push(`the catalog's ${signature}: ${refusal}`);
+        continue;
+      }
+      const root = parseExpression(template).root;
+      const undeclared = namedPlaceholdersOf(root).filter((name) => placeholders[name] === undefined);
+      if (undeclared.length > 0) {
+        problems.push(`the catalog's ${signature}: its replacement names ${undeclared.join(", ")}, which the catalog does not declare`);
+        continue;
+      }
+      const site = scratch.clone();
+      const values = [...(read.receiver ? [read.receiver] : []), ...read.parameters];
+      values.forEach((type, at) => site.registerVariable(`_${at}`, exactTypeText(type)));
+      for (const name of namedPlaceholdersOf(root)) site.registerVariable(name, placeholders[name]!.type);
+      const checked = site.check(template);
+      if (!checked.valid) {
+        problems.push(`the catalog's ${signature}: its replacement does not check: ${checked.diagnostics.find((d) => d.severity !== "warning")!.message}`);
+      } else if (!assignable(checked.type, read.returns)) {
+        problems.push(`the catalog's ${signature}: its replacement is ${checked.typeName}, and the call answers ${formatType(read.returns)}`);
+      }
+    }
+  }
+  return problems;
 }

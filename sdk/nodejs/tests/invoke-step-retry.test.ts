@@ -66,6 +66,33 @@ describe("step retry", () => {
     expect(s.steps.Target).toEqual({ result: { ok: 3 } });
   });
 
+  it("re-dispatches the inputs it already expanded, so an instant read there is one on every attempt", async () => {
+    // Each expansion reads the clock afresh; a re-attempt must not expand the inputs again.
+    let expansions = 0;
+    const ctx: InvokeStepContext = {
+      ...fakeContext(),
+      expandValue: (value: unknown) =>
+        value !== null && typeof value === "object" && "issuedAt" in value ? { issuedAt: ++expansions } : value,
+    };
+    const seen: unknown[] = [];
+    const step: InvokeStep = {
+      name: "Target",
+      invoke: {
+        invoke: async (inputs: unknown) => {
+          seen.push(inputs);
+          if (seen.length < 3) throw new Error(`attempt ${seen.length}`);
+          return { ok: true };
+        },
+      } as unknown as InvokeStep["invoke"],
+      inputs: { issuedAt: "clock.now" },
+      retry: { attempts: 3, initialDelay: 1, jitter: "none" },
+    };
+    await executeInvokeStep(step, ctx, state());
+
+    expect(expansions).toBe(1);
+    expect(seen).toEqual([{ issuedAt: 1 }, { issuedAt: 1 }, { issuedAt: 1 }]);
+  });
+
   it("propagates the failure once the budget is exhausted", async () => {
     const { step, calls } = stepCalling(() => new Error("always"), {
       attempts: 2,

@@ -12,6 +12,7 @@
  * `buildCelLanguageEnvironment()` is CEL under Telo's options and nothing else, and
  * `buildCelEnvironment(handlers?)` is the dialect built on it.
  */
+import catalogPlaceholders from "./catalog-placeholders.json" with { type: "json" };
 import {
   CelEnvironment,
   functionCatalog,
@@ -81,11 +82,21 @@ export function celBuiltinFunctions(): ReturnType<CelEnvironment["definitions"]>
   return buildCelLanguageEnvironment().definitions().functions;
 }
 
+/**
+ * The expressions Telo supplies for the catalog's named placeholders — `_now` is the
+ * manifest's `clock.now` — so a deprecated clock function's replacement names Telo's root.
+ * Data, read in place by both templating twins and the CEL conformance gate.
+ */
+export const CATALOG_PLACEHOLDERS: Readonly<Record<string, string>> = catalogPlaceholders;
+
 /** Telo's dialect: the language, the function catalog, every value type's CEL face, and
  *  the live `Stream` type. */
 export function buildCelEnvironment(handlers: Partial<CelHandlers> = {}): CelEnvironment {
   const environment = buildCelLanguageEnvironment();
-  registerFunctionCatalog(environment, { handlers: { ...STUB_HANDLERS, ...handlers } });
+  registerFunctionCatalog(environment, {
+    handlers: { ...STUB_HANDLERS, ...handlers },
+    placeholders: CATALOG_PLACEHOLDERS,
+  });
   registerValueTypes(environment);
   // A live handle: `dyn` underneath with no conversion and no member, so reading anything
   // off one is refused at check. It needs no constructor — identity by class is what the
@@ -95,5 +106,5 @@ export function buildCelEnvironment(handlers: Partial<CelHandlers> = {}): CelEnv
 
 /** The dialect's functions as the one listing surface answers them. */
 export function celFunctionCatalog(): ReturnType<typeof functionCatalog> {
-  return functionCatalog();
+  return functionCatalog({ placeholders: CATALOG_PLACEHOLDERS });
 }

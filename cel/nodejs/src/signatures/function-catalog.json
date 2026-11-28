@@ -15,6 +15,12 @@
     "time",
     "uuid"
   ],
+  "placeholders": {
+    "_now": {
+      "type": "google.protobuf.Timestamp",
+      "summary": "the current instant as the host reads it"
+    }
+  },
   "functions": [
     {
       "name": "join",
@@ -534,7 +540,13 @@
       "category": "time",
       "summary": "Current instant as a native timestamp, for comparison and duration arithmetic.",
       "deterministic": false,
-      "hostBacked": false
+      "hostBacked": false,
+      "deprecated": {
+        "reason": "the current instant is a value rather than a call",
+        "replacedBy": {
+          "now(): google.protobuf.Timestamp": "_now"
+        }
+      }
     },
     {
       "name": "nowIso",
@@ -546,7 +558,14 @@
       "category": "time",
       "summary": "Current time as ISO-8601; UTC by default, or in the given IANA timezone.",
       "deterministic": false,
-      "hostBacked": false
+      "hostBacked": false,
+      "deprecated": {
+        "reason": "the current instant is a value rather than a call, and without a zone it renders the instant in UTC",
+        "replacedBy": {
+          "nowIso(): string": "isoIn(_now, 'UTC')",
+          "nowIso(string): string": "isoIn(_now, _0)"
+        }
+      }
     },
     {
       "name": "today",
@@ -558,7 +577,14 @@
       "category": "time",
       "summary": "Current calendar date (YYYY-MM-DD); UTC by default, or in the given IANA timezone.",
       "deterministic": false,
-      "hostBacked": false
+      "hostBacked": false,
+      "deprecated": {
+        "reason": "the current instant is a value rather than a call, and without a zone it answers the date in UTC",
+        "replacedBy": {
+          "today(): string": "dateIn(_now, 'UTC')",
+          "today(string): string": "dateIn(_now, _0)"
+        }
+      }
     },
     {
       "name": "nowMillis",
@@ -569,7 +595,13 @@
       "category": "time",
       "summary": "Current time as epoch milliseconds (absolute; timezone-independent).",
       "deterministic": false,
-      "hostBacked": false
+      "hostBacked": false,
+      "deprecated": {
+        "reason": "the current instant is a value rather than a call",
+        "replacedBy": {
+          "nowMillis(): int": "int(_now) * 1000 + _now.getMilliseconds()"
+        }
+      }
     },
     {
       "name": "nowSeconds",
@@ -580,7 +612,13 @@
       "category": "time",
       "summary": "Current time as epoch seconds (absolute; timezone-independent).",
       "deterministic": false,
-      "hostBacked": false
+      "hostBacked": false,
+      "deprecated": {
+        "reason": "the current instant is a value rather than a call",
+        "replacedBy": {
+          "nowSeconds(): int": "int(_now)"
+        }
+      }
     },
     {
       "name": "format",

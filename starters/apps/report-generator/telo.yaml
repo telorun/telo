@@ -233,7 +233,7 @@ steps:
       rows: !cel "steps.sales.result.rows"
   - name: report
     value:
-      name: !cel "replace(replace(nowIso(), ':', '-'), '.', '-')"
+      name: !cel "replace(replace(isoIn(clock.now, 'UTC'), ':', '-'), '.', '-')"
       total: !cel "int(sum(steps.sales.result.rows.map(r, r.revenue)))"
 
   # One self-contained page: the charts are markup, so they go straight in.
@@ -249,7 +249,7 @@ steps:
           'h1{color:#0072B2}.charts{display:flex;flex-wrap:wrap;gap:1.5rem}table{border-collapse:collapse;margin-top:1.5rem}' +
           'th,td{padding:.4rem 1rem;border-bottom:1px solid #d1d5db;text-align:left}td.n,th.n{text-align:right}' +
           'tfoot td{font-weight:700;color:#0072B2}</style></head><body>' +
-          '<h1>' + variables.title + '</h1><p>Built ' + nowIso() + '</p>' +
+          '<h1>' + variables.title + '</h1><p>Built ' + isoIn(clock.now, 'UTC') + '</p>' +
           '<div class="charts">' + steps.regionChart.result.svg + steps.channelChart.result.svg + '</div>' +
           '<table><thead><tr><th>Region</th><th>Channel</th><th class="n">Revenue</th></tr></thead><tbody>' +
           steps.sales.result.rows.map(r,
@@ -274,7 +274,7 @@ steps:
       sql: "INSERT INTO reports (name, built_at, total) VALUES (?, ?, ?)"
       bindings:
         - !cel "steps.report.result.name"
-        - !cel "nowIso()"
+        - !cel "isoIn(clock.now, 'UTC')"
         - !cel "steps.report.result.total"
   - name: say
     invoke: !ref Console.writeLine

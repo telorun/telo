@@ -1,4 +1,4 @@
-import { celTimestampFromMillis, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
+import { celTimestampFromMillis, timestampMillis, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import { attachmentKey } from "./chat-ids.js";
 import { isChatEndpoint } from "./conversation-controller.js";
 import { operationsOf, type OperationCall } from "./operation-call.js";
@@ -38,7 +38,7 @@ class AttachmentSweeper implements ResourceInstance {
       () => `${this.label}: 'conversation'`,
       "AiChat.Conversation",
     );
-    const expiredBefore = celTimestampFromMillis(Date.now() - endpoint.pendingRetentionMs());
+    const expiredBefore = celTimestampFromMillis(timestampMillis(this.ctx.now()) - endpoint.pendingRetentionMs());
     let count = 0;
     for (;;) {
       const { ids } = (await this.ops.expire.invoke({ expiredBefore, limit: BATCH }, ctx)) as { ids: string[] };

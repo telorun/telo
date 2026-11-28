@@ -15,7 +15,7 @@
 //! the entry.
 
 use telorun_cel::{
-    function_catalog, register_function_catalog, CatalogFunction, CelCatalogHandlers, CelEnvironment,
+    function_catalog_with, register_function_catalog, CatalogFunction, CelCatalogHandlers, CelEnvironment,
     CelEnvironmentOptions, FunctionDefinition, NominalTypeDefinition, RegisterCatalogOptions,
 };
 
@@ -49,7 +49,7 @@ pub fn cel_builtin_functions() -> Vec<FunctionDefinition> {
 /// CEL face, and the live `Stream` type.
 pub fn build_cel_environment(handlers: CelHandlers) -> CelEnvironment {
     let mut environment = build_cel_language_environment();
-    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers });
+    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers, placeholders: catalog_placeholders() });
     register_value_types(&mut environment);
     // A live handle: `dyn` underneath with no conversion and no member, so reading anything
     // off one is refused at check.
@@ -59,7 +59,25 @@ pub fn build_cel_environment(handlers: CelHandlers) -> CelEnvironment {
     environment
 }
 
-/// The dialect's functions as the one listing surface answers them.
-pub fn cel_function_catalog() -> &'static [CatalogFunction] {
-    function_catalog()
+/// The dialect's functions as the one listing surface answers them, each deprecation with
+/// Telo's placeholders substituted.
+pub fn cel_function_catalog() -> Vec<CatalogFunction> {
+    function_catalog_with(&catalog_placeholders())
+}
+
+const CATALOG_PLACEHOLDERS_TEXT: &str = include_str!("../../../nodejs/src/cel/catalog-placeholders.json");
+
+/// The expressions Telo supplies for the catalog's named placeholders — `_now` is the
+/// manifest's `clock.now` — read in place from the data the Node twin reads.
+pub fn catalog_placeholders() -> Vec<(String, String)> {
+    let held: serde_json::Value =
+        serde_json::from_str(CATALOG_PLACEHOLDERS_TEXT).unwrap_or_else(|cause| panic!("catalog-placeholders.json is not JSON: {cause}"));
+    held.as_object()
+        .unwrap_or_else(|| panic!("catalog-placeholders.json is not an object"))
+        .iter()
+        .map(|(name, source)| {
+            let text = source.as_str().unwrap_or_else(|| panic!("catalog-placeholders.json: {name} is not text"));
+            (name.clone(), text.to_string())
+        })
+        .collect()
 }

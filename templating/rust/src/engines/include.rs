@@ -194,7 +194,7 @@ pub(crate) fn path_analysis(path: Result<String, IncludePathError>) -> AnalyzeRe
     AnalyzeResult {
         diagnostics: path
             .err()
-            .map(|error| EngineDiagnostic { message: error.message, code: Some(error.code.into()), fix: None })
+            .map(|error| EngineDiagnostic { message: error.message, code: Some(error.code.into()), fix: None, warning: false })
             .into_iter()
             .collect(),
         ..AnalyzeResult::default()

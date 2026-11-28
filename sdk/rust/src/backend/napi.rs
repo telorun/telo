@@ -1,14 +1,14 @@
 //! N-API backend: bridges the Rust [`Controller`] contract to JS-callable
 //! exports via napi-rs. Active when the `napi` feature is enabled.
 
-use napi::{Env, JsError, JsFunction, JsObject, JsUnknown, Property, PropertyAttributes, Ref};
+use napi::{Env, JsBigInt, JsError, JsFunction, JsObject, JsUnknown, Property, PropertyAttributes, Ref};
 use serde_json::Value;
 
 use crate::{guard, ControllerError};
 use crate::function_controller::{wire as function_wire, Function, FunctionContext};
 use crate::{CancellationToken, InvokeContext};
 use crate::logging::SeverityNumber;
-use crate::{ControllerContext, DataValidator, ResourceContext, Result};
+use crate::{ControllerContext, DataValidator, ResourceContext, Result, Timestamp};
 
 // A function, not `From`: `ControllerError` lives in `telorun-sdk-core`, and the
 // orphan rule forbids implementing a foreign trait between two foreign types.
@@ -138,6 +138,26 @@ impl ResourceContext for NapiResourceContext {
             }
         })()
         .map_err(napi_failure)
+    }
+
+    /// `ctx.now()`, the Node kernel's clock: a CEL timestamp, read as its seconds and nanos.
+    fn now(&self) -> Result<Timestamp> {
+        let read = (|| -> napi::Result<(i64, u32)> {
+            let ctx_obj: JsObject = self.env.get_reference_value(&self.ctx_ref)?;
+            let now_fn: JsFunction = ctx_obj.get_named_property("now")?;
+            let instant = now_fn.call_without_args(Some(&ctx_obj))?.coerce_to_object()?;
+            let seconds: JsBigInt = instant.get_named_property("seconds")?;
+            let (seconds, lossless) = seconds.get_i64()?;
+            if !lossless {
+                return Err(napi::Error::new(napi::Status::InvalidArg, "ctx.now().seconds is not an int64"));
+            }
+            let nanos: napi::JsNumber = instant.get_named_property("nanos")?;
+            Ok((seconds, nanos.get_uint32()?))
+        })()
+        .map_err(napi_failure)?;
+        Timestamp::new(read.0, read.1).ok_or_else(|| {
+            ControllerError::new("ERR_CONTROLLER_INVALID", "ctx.now() answered an instant outside the range of a timestamp")
+        })
     }
 }
 

@@ -1,5 +1,5 @@
 import type { KvStore } from "@telorun/kv-store";
-import { RuntimeError, type ResourceContext } from "@telorun/sdk";
+import { RuntimeError, timestampMillis, type ResourceContext } from "@telorun/sdk";
 import { durationSetting } from "./duration-setting.js";
 import { ManagedKeySet } from "./managed-key-set.js";
 import { sealingKey } from "./sealing.js";
@@ -43,6 +43,7 @@ export async function create(resource: KeySetResource, ctx: ResourceContext) {
   return managed
     ? new ManagedKeySet({
         describe,
+        now: () => timestampMillis(ctx.now()),
         store: () =>
           ctx.resolveRef(resource.store, isKvStore, () => `${describe}: 'store'`, "KvStore.Store"),
         storeKey: `jose/keyset/${resource.name}`,

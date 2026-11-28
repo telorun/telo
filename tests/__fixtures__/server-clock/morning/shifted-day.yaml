@@ -1,0 +1,29 @@
+kind: Telo.Application
+metadata: { name: ShiftedDay }
+imports: { Assert: ../../../../modules/assert }
+targets:
+  - !ref verifyShiftedDay
+---
+kind: Telo.Function
+metadata: { name: stamp }
+returns: { schema: { x-telo-type: Telo.Timestamp } }
+body: !cel "now()"
+---
+kind: Telo.Sequence
+metadata: { name: verifyShiftedDay }
+steps:
+  - name: assertShiftedDay
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        day: !cel "dateIn(clock.now, 'UTC')"
+        legacyDay: !cel "today()"
+        sameInstant: !cel "now() == clock.now"
+        functionInstant: !cel "Self.stamp() == clock.now"
+        sinceStart: !cel "clock.now - timestamp('2026-03-01T09:00:00Z') < duration('1h')"
+      expected:
+        day: "2026-03-01"
+        legacyDay: "2026-03-01"
+        sameInstant: true
+        functionInstant: true
+        sinceStart: true

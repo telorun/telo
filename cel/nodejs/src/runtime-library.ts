@@ -77,6 +77,11 @@ import { bytesToText, doubleText, textToBytes } from "./value-text.js";
 export interface CelCallContext {
   /** The span of the call, carried into any error value it produces. */
   readonly range?: SourceRange;
+  /**
+   * The evaluation's current instant (`EvaluateOptions.now`), the one an implementation
+   * reading the time answers from. Absent when the host gave the evaluation none.
+   */
+  readonly now?: CelTimestamp;
 }
 
 /**

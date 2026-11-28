@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata:
+  name: JoseShiftedClockTest
+  version: 1.0.0
+  description: |
+    A token signed under `TELO_HOST_CLOCK_START` carries the shifted `iat` and
+    `exp`, and verifies under the same clock although the real time is long
+    past its expiry.
+imports: { Test: ../../test }
+targets:
+  - !ref shifted
+---
+kind: Test.Suite
+metadata: { name: shifted }
+include: ["__fixtures__/shifted-clock/*.yaml"]
+# The fixture IS the test, so the default fixture exclusion is dropped.
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2026-03-01T09:00:00Z" }

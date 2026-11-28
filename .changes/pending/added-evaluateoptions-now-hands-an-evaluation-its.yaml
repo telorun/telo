@@ -1,0 +1,7 @@
+units:
+  cel: Added
+body: "`EvaluateOptions.now` hands an evaluation its current instant, given to every
+  implementation as `CelCallContext.now`; the clock family (`now`, `nowIso`, `today`,
+  `nowMillis`, `nowSeconds`) answers from it and nothing else, so one evaluation reads
+  one instant and the engine reads no clock. An evaluation given none answers
+  `unbound_function`. Both engines."

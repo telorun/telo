@@ -38,7 +38,7 @@ describe("key format", () => {
   });
 
   it("refuses a key with any one character changed, or a wrong shape", () => {
-    const { key } = mintKey("tk");
+    const { key } = mintKey("tk", Date.now());
     expect(parseKey(key).ok).toBe(true);
     const last = key.length - 1;
     expect(parseKey(key.slice(0, last) + (key[last] === "0" ? "1" : "0")).ok).toBe(false);

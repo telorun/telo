@@ -10,7 +10,7 @@
 import type { CelActivation } from "./activation.js";
 import type { CelStep, CompileTarget, NamespaceDispatch } from "./backend-runtime.js";
 import { compileTree } from "./closure-backend.js";
-import type { CelError, CelEvaluationCode, CelValue } from "./cel-value.js";
+import type { CelError, CelEvaluationCode, CelTimestamp, CelValue } from "./cel-value.js";
 import { celError, isCelError, isThenable } from "./cel-value.js";
 import type { CelExpression } from "./cel-expression.js";
 import type { SourceRange } from "./syntax-tree.js";
@@ -35,6 +35,13 @@ export interface EvaluateOptions {
    * call nothing binds is `unbound_function`.
    */
   readonly namespaceFunction?: NamespaceDispatch;
+  /**
+   * The evaluation's current instant. Every implementation is handed it as
+   * `CelCallContext.now`, so every call reading the time in one evaluation reads one
+   * instant; the engine itself reads no clock. Absent, a function answering from it is
+   * `unbound_function`.
+   */
+  readonly now?: CelTimestamp;
 }
 
 export interface CelProgram {
@@ -88,6 +95,7 @@ class Program implements CelProgram {
       activation,
       slots: this.slots === 0 ? NO_SLOTS : new Array<CelValue>(this.slots),
       namespaceFunction: options.namespaceFunction,
+      now: options.now,
     });
     // The backstop, one check per evaluation: every door refuses a thenable where the value
     // enters, and this is what catches a door nobody has thought of yet rather than handing a

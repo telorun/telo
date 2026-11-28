@@ -22,7 +22,7 @@ fn env() -> CelEnvironment {
 fn evaluated(source: &str, activation: &PropertyMap<CelValue>) -> CelValue {
     let env = env();
     match CelEngine.compile(source, &CompileEnv { cel_env: &env, module_names: None }).unwrap() {
-        CompileOutcome::Compiled(compiled) => compiled.call::<String>(activation, None).unwrap(),
+        CompileOutcome::Compiled(compiled) => compiled.call::<String>(activation, None, None).unwrap(),
         other => panic!("{source} compiled to {other:?}"),
     }
 }
@@ -128,7 +128,7 @@ fn sql_value(source: &str, activation: &PropertyMap<CelValue>) -> ParameterizedS
 fn evaluated_by(engine: &dyn TemplatingEngine, source: &str, activation: &PropertyMap<CelValue>) -> CelValue {
     let env = env();
     match engine.compile(source, &CompileEnv { cel_env: &env, module_names: None }).unwrap() {
-        CompileOutcome::Compiled(compiled) => compiled.call::<String>(activation, None).unwrap(),
+        CompileOutcome::Compiled(compiled) => compiled.call::<String>(activation, None, None).unwrap(),
         other => panic!("{source} compiled to {other:?}"),
     }
 }

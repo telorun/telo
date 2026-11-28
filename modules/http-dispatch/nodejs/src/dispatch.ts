@@ -136,19 +136,54 @@ function headerText(name: string, value: unknown, status: number): string {
   );
 }
 
-/** Apply entry-level + per-MIME headers, with per-MIME winning on conflict.
- *  CEL templates in either map are expanded against `celCtx`. */
-function applyHeaders(
-  entryHeaders: Record<string, unknown> | undefined,
-  contentHeaders: Record<string, unknown> | undefined,
+interface ResponseMapping {
+  headers: Record<string, unknown>[];
+  cookies: Record<string, unknown>[];
+  body?: unknown;
+}
+
+/** One mapping per written entry, so the expansion walker is compiled once, not per response. */
+const MAPPINGS = new WeakMap<object, WeakMap<object, ResponseMapping>>();
+const NO_CONTENT = {};
+
+function mappingOf(
+  entry: { headers?: Record<string, unknown>; cookies?: CookieEntry[] },
+  contentEntry: ContentEntry | undefined,
+  withBody: boolean,
+): ResponseMapping {
+  let byContent = MAPPINGS.get(entry);
+  if (!byContent) MAPPINGS.set(entry, (byContent = new WeakMap()));
+  const key = contentEntry ?? NO_CONTENT;
+  let mapping = byContent.get(key);
+  if (!mapping) {
+    mapping = {
+      headers: [entry.headers, contentEntry?.headers].filter((h): h is Record<string, unknown> => !!h),
+      cookies: (entry.cookies ?? []).map((cookie) => {
+        const written: Record<string, unknown> = {};
+        for (const field of COOKIE_WRITE_FIELDS) if (cookie[field] !== undefined) written[field] = cookie[field];
+        return written;
+      }),
+      ...(withBody && contentEntry?.body !== undefined ? { body: contentEntry.body } : {}),
+    };
+    byContent.set(key, mapping);
+  }
+  return mapping;
+}
+
+/** Headers, cookies and body of one response are ONE expansion pass, so they read one `clock.now`. */
+function expandResponse(
+  entry: { headers?: Record<string, unknown>; cookies?: CookieEntry[] },
+  contentEntry: ContentEntry | undefined,
+  withBody: boolean,
   celCtx: Record<string, unknown>,
   moduleContext: ModuleLikeContext,
-  sink: ResponseSink,
-  status: number,
-): void {
-  for (const headers of [entryHeaders, contentHeaders]) {
-    if (!headers) continue;
-    const expanded = moduleContext.expandWith(headers, celCtx) as Record<string, unknown>;
+): ResponseMapping {
+  return moduleContext.expandWith(mappingOf(entry, contentEntry, withBody), celCtx) as ResponseMapping;
+}
+
+/** Apply entry-level + per-MIME headers, with per-MIME winning on conflict. */
+function applyHeaders(headers: Record<string, unknown>[], sink: ResponseSink, status: number): void {
+  for (const expanded of headers) {
     for (const [key, value] of Object.entries(expanded)) {
       sink.setHeader(key, headerText(key, value, status));
     }
@@ -162,14 +197,13 @@ const COOKIE_WRITE_FIELDS = ["value", "maxAge", "expires"] as const;
  *  record it publishes; only value and lifetime are expanded per response. */
 async function applyCookies(
   cookies: CookieEntry[] | undefined,
-  celCtx: Record<string, unknown>,
-  moduleContext: ModuleLikeContext,
+  writes: Record<string, unknown>[],
   sink: ResponseSink,
   status: number,
 ): Promise<void> {
   if (!cookies || cookies.length === 0) return;
   const lines: string[] = [];
-  for (const entry of cookies) {
+  for (const [index, entry] of cookies.entries()) {
     const declaration = entry.cookie as unknown as { snapshot?: () => unknown };
     if (typeof declaration?.snapshot !== "function") {
       throw new Error(
@@ -177,14 +211,7 @@ async function applyCookies(
       );
     }
     const attributes = (await declaration.snapshot()) as CookieAttributes;
-    const written: Record<string, unknown> = {};
-    for (const key of COOKIE_WRITE_FIELDS) if (entry[key] !== undefined) written[key] = entry[key];
-    const write = moduleContext.expandWith(written, celCtx) as {
-      value?: unknown;
-      maxAge?: unknown;
-      expires?: unknown;
-    };
-    lines.push(setCookieLine(attributes, write));
+    lines.push(setCookieLine(attributes, writes[index] as { value?: unknown; maxAge?: unknown; expires?: unknown }));
   }
   sink.setHeader("Set-Cookie", lines);
 }
@@ -215,8 +242,9 @@ export async function dispatchReturns(
   // Status codes with no body (204, 304, etc.) — entry has no `content:` map.
   if (!entry.content || Object.keys(entry.content).length === 0) {
     sink.setStatus(entry.status);
-    applyHeaders(entry.headers, undefined, celCtx, moduleContext, sink, entry.status);
-    await applyCookies(entry.cookies, celCtx, moduleContext, sink, entry.status);
+    const mapped = expandResponse(entry, undefined, false, celCtx, moduleContext);
+    applyHeaders(mapped.headers, sink, entry.status);
+    await applyCookies(entry.cookies, mapped.cookies, sink, entry.status);
     await sink.send();
     return;
   }
@@ -236,8 +264,9 @@ export async function dispatchReturns(
 
   sink.setStatus(entry.status);
   sink.setHeader("Content-Type", matchedMime);
-  applyHeaders(entry.headers, contentEntry.headers, celCtx, moduleContext, sink, entry.status);
-  await applyCookies(entry.cookies, celCtx, moduleContext, sink, entry.status);
+  const mapped = expandResponse(entry, contentEntry, entry.mode !== "stream", celCtx, moduleContext);
+  applyHeaders(mapped.headers, sink, entry.status);
+  await applyCookies(entry.cookies, mapped.cookies, sink, entry.status);
 
   if (entry.mode === "stream") {
     await dispatchStream(entry.status, matchedMime, contentEntry, result, sink, streamError);
@@ -246,7 +275,7 @@ export async function dispatchReturns(
 
   // Buffer mode (default).
   if (contentEntry.body !== undefined) {
-    const mappedBody = moduleContext.expandWith(contentEntry.body, celCtx);
+    const mappedBody = mapped.body;
     if (contentEntry.schema) validateSchema(mappedBody, contentEntry.schema);
     await sink.send(mappedBody);
     return;
@@ -388,8 +417,9 @@ export async function dispatchCatches(
 
   if (!entry.content || Object.keys(entry.content).length === 0) {
     sink.setStatus(entry.status);
-    applyHeaders(entry.headers, undefined, celCtx, moduleContext, sink, entry.status);
-    await applyCookies(entry.cookies, celCtx, moduleContext, sink, entry.status);
+    const mapped = expandResponse(entry, undefined, false, celCtx, moduleContext);
+    applyHeaders(mapped.headers, sink, entry.status);
+    await applyCookies(entry.cookies, mapped.cookies, sink, entry.status);
     await sink.send();
     return true;
   }
@@ -402,11 +432,11 @@ export async function dispatchCatches(
   // the catches schema refuses a bodiless entry under any other key, but
   // statically only, so a dependency's entry still reaches here.
   sink.setHeader("Content-Type", contentEntry.body !== undefined ? matchedMime : PROBLEM_MEDIA_TYPE);
-  applyHeaders(entry.headers, contentEntry.headers, celCtx, moduleContext, sink, entry.status);
-  await applyCookies(entry.cookies, celCtx, moduleContext, sink, entry.status);
+  const mapped = expandResponse(entry, contentEntry, true, celCtx, moduleContext);
+  applyHeaders(mapped.headers, sink, entry.status);
+  await applyCookies(entry.cookies, mapped.cookies, sink, entry.status);
 
-  const body =
-    contentEntry.body !== undefined ? moduleContext.expandWith(contentEntry.body, celCtx) : problemOf(entry);
+  const body = contentEntry.body !== undefined ? mapped.body : problemOf(entry);
   if (contentEntry.schema) validateSchema(body, contentEntry.schema);
   await sink.send(body);
   return true;

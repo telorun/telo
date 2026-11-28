@@ -236,7 +236,7 @@ steps:
   - name: pastWindow
     invoke: !ref Chat.retentionSweep
     inputs:
-      idleBefore: !cel "now() + duration('1h')"
+      idleBefore: !cel "clock.now + duration('1h')"
   - name: forgotten
     try:
       - name: readForgotten

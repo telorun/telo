@@ -37,7 +37,7 @@ import {
   TYPE,
   UINT,
 } from "./cel-type.js";
-import type { CelError, CelOptional, CelValue } from "./cel-value.js";
+import type { CelError, CelOptional, CelTimestamp, CelValue } from "./cel-value.js";
 import {
   asyncValueRefused,
   CEL_VALUE_TYPE,
@@ -93,6 +93,8 @@ export interface EvaluationFrame {
   readonly slots: CelValue[];
   /** Absent rather than optional: one frame shape, however the evaluation was started. */
   readonly namespaceFunction: NamespaceDispatch | undefined;
+  /** The evaluation's instant (`EvaluateOptions.now`), handed to every call's context. */
+  readonly now: CelTimestamp | undefined;
 }
 
 /**
@@ -446,6 +448,8 @@ function equalityFallback(name: string): CelImplementation | null {
 export class CallSite {
   private readonly resolved = new BoundedCache<string, Dispatch | null>(CALL_SITE_CACHE_CAPACITY);
   private readonly context: EngineCallContext;
+  /** The context last built for an evaluation carrying an instant, reused while it holds. */
+  private timed: EngineCallContext | undefined;
   /** The arity the last resolution was made under; `-1` until there is one. */
   private count = -1;
   private t0: string | undefined;
@@ -465,36 +469,42 @@ export class CallSite {
     this.context = { range, constructible };
   }
 
-  call0(): CelValue {
-    if (this.count === 0) return this.answer(this.lastDispatch);
-    return this.resolve(0, undefined, undefined, undefined, undefined);
+  /**
+   * Each entry point takes the evaluation's instant first — `frame.now`, `undefined` when
+   * the host gave none — so an implementation reading the time answers from the one
+   * instant of its evaluation, and a site shared by evaluations at different instants
+   * hands each its own.
+   */
+  call0(now: CelTimestamp | undefined): CelValue {
+    if (this.count === 0) return this.answer(this.lastDispatch, now);
+    return this.resolve(now, 0, undefined, undefined, undefined, undefined);
   }
 
-  call1(a: CelValue): CelValue {
-    if (this.count === 1 && celTypeNameOf(a) === this.t0) return this.answer(this.lastDispatch, a);
-    return this.resolve(1, a, undefined, undefined, undefined);
+  call1(now: CelTimestamp | undefined, a: CelValue): CelValue {
+    if (this.count === 1 && celTypeNameOf(a) === this.t0) return this.answer(this.lastDispatch, now, a);
+    return this.resolve(now, 1, a, undefined, undefined, undefined);
   }
 
-  call2(a: CelValue, b: CelValue): CelValue {
+  call2(now: CelTimestamp | undefined, a: CelValue, b: CelValue): CelValue {
     if (this.count === 2 && celTypeNameOf(a) === this.t0 && celTypeNameOf(b) === this.t1) {
-      return this.answer(this.lastDispatch, a, b);
+      return this.answer(this.lastDispatch, now, a, b);
     }
-    return this.resolve(2, a, b, undefined, undefined);
+    return this.resolve(now, 2, a, b, undefined, undefined);
   }
 
-  call3(a: CelValue, b: CelValue, c: CelValue): CelValue {
+  call3(now: CelTimestamp | undefined, a: CelValue, b: CelValue, c: CelValue): CelValue {
     if (
       this.count === 3 &&
       celTypeNameOf(a) === this.t0 &&
       celTypeNameOf(b) === this.t1 &&
       celTypeNameOf(c) === this.t2
     ) {
-      return this.answer(this.lastDispatch, a, b, c);
+      return this.answer(this.lastDispatch, now, a, b, c);
     }
-    return this.resolve(3, a, b, c, undefined);
+    return this.resolve(now, 3, a, b, c, undefined);
   }
 
-  call4(a: CelValue, b: CelValue, c: CelValue, d: CelValue): CelValue {
+  call4(now: CelTimestamp | undefined, a: CelValue, b: CelValue, c: CelValue, d: CelValue): CelValue {
     if (
       this.count === 4 &&
       celTypeNameOf(a) === this.t0 &&
@@ -502,9 +512,9 @@ export class CallSite {
       celTypeNameOf(c) === this.t2 &&
       celTypeNameOf(d) === this.t3
     ) {
-      return this.answer(this.lastDispatch, a, b, c, d);
+      return this.answer(this.lastDispatch, now, a, b, c, d);
     }
-    return this.resolve(4, a, b, c, d);
+    return this.resolve(now, 4, a, b, c, d);
   }
 
   /**
@@ -513,18 +523,18 @@ export class CallSite {
    * the conformance and identity gates, and a host comparing a site cold against warm. It
    * routes to the same entry points, so there is one dispatch path and not two.
    */
-  call(values: readonly CelValue[]): CelValue {
+  call(values: readonly CelValue[], now?: CelTimestamp): CelValue {
     switch (values.length) {
       case 0:
-        return this.call0();
+        return this.call0(now);
       case 1:
-        return this.call1(values[0]!);
+        return this.call1(now, values[0]!);
       case 2:
-        return this.call2(values[0]!, values[1]!);
+        return this.call2(now, values[0]!, values[1]!);
       case 3:
-        return this.call3(values[0]!, values[1]!, values[2]!);
+        return this.call3(now, values[0]!, values[1]!, values[2]!);
       case 4:
-        return this.call4(values[0]!, values[1]!, values[2]!, values[3]!);
+        return this.call4(now, values[0]!, values[1]!, values[2]!, values[3]!);
       default:
         return this.wide(values);
     }
@@ -556,6 +566,7 @@ export class CallSite {
   }
 
   private resolve(
+    now: CelTimestamp | undefined,
     count: number,
     a: CelValue | undefined,
     b: CelValue | undefined,
@@ -600,11 +611,12 @@ export class CallSite {
     this.t2 = names[2];
     this.t3 = names[3];
     this.lastDispatch = dispatch;
-    return this.answer(dispatch, a, b, c, d);
+    return this.answer(dispatch, now, a, b, c, d);
   }
 
   private answer(
     dispatch: Dispatch | null,
+    now: CelTimestamp | undefined,
     a?: CelValue,
     b?: CelValue,
     c?: CelValue,
@@ -618,8 +630,15 @@ export class CallSite {
         this.range,
       );
     }
-    const value = dispatch.implementation(this.context, a, b, c, d);
+    const value = dispatch.implementation(now === undefined ? this.context : this.contextAt(now), a, b, c, d);
     return dispatch.foreign ? readHostValue(value, this.range) : value;
+  }
+
+  /** The site's context carrying `now`, rebuilt only when the instant changes. */
+  private contextAt(now: CelTimestamp): EngineCallContext {
+    const held = this.timed;
+    if (held !== undefined && held.now === now) return held;
+    return (this.timed = { ...this.context, now });
   }
 }
 

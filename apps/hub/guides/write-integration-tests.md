@@ -387,6 +387,15 @@ on, never written down:
         path: /postgres
   ```
 
+## Testing against a chosen time
+
+A test asserting a date or an expiry never works around the real clock. Set
+`TELO_HOST_CLOCK_START` (an RFC 3339 instant) in `Test.Suite.env:` and the
+kernel's clock reads that instant when the application loads, then advances at
+the real rate, so waits and timeouts still run. Every application the test
+starts (`App.Instance`) reads the same clock; a child whose own `env` names the
+variable reads that value instead. Write the time in manifests as `clock.now`.
+
 ## Keeping tests independent
 
 - **One server per test file.** Import the fixture in each test; never share

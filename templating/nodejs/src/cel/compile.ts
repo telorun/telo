@@ -20,11 +20,13 @@ import {
   type CelExpression,
   type CelNode,
   type CelProgram,
+  type CelTimestamp,
   type NamespaceImplementation,
 } from "@telorun/cel";
 import { writtenCalls } from "./literal-argument.js";
 import {
   celNamespaceNames,
+  EVALUATION_NOW_KEY,
   MODULE_CALL_DISPATCH_KEY,
   type ModuleCallDispatch,
 } from "./module-call.js";
@@ -171,6 +173,7 @@ export function compiledValueOf(
       hostValueOf(
         (program ??= environment.compile(parsed)).evaluate(ctx as never, {
           namespaceFunction: dispatchFrom(ctx),
+          now: ctx[EVALUATION_NOW_KEY] as CelTimestamp | undefined,
         }),
       ),
   };
@@ -225,6 +228,7 @@ export function namespaceDispatchOf(
   if (!table) return undefined;
   return (namespace, name) => {
     const bound = table.get(`${namespace}.${name}`);
-    return bound ? (args) => bound(args.map(hostValueOf)) as never : undefined;
+    // The caller's instant is the callee's: a CEL body reads the time of the pass calling it.
+    return bound ? (args, ctx) => bound(args.map(hostValueOf), ctx.now) as never : undefined;
   };
 }

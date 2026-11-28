@@ -114,8 +114,8 @@ with:
     variables:
       model: test-model
       openaiBaseUrl: http://127.0.0.1:8069/v1
-      history: !cel "variables.scratchDir.joinPath('ai-agent-service-test-' + string(nowMillis()) + '.sqlite')"
-      shopFile: !cel "variables.scratchDir.joinPath('ai-agent-service-test-shop-' + string(nowMillis()) + '.db')"
+      history: !cel "variables.scratchDir.joinPath('ai-agent-service-test-' + uuidv4() + '.sqlite')"
+      shopFile: !cel "variables.scratchDir.joinPath('ai-agent-service-test-shop-' + uuidv4() + '.db')"
     secrets: { openaiApiKey: not-a-real-key }
 targets:
   - !ref provider

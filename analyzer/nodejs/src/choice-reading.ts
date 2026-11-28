@@ -1016,9 +1016,13 @@ export function readChoices(
     // The engine's verdict on the expression, typed against the module's inputs
     // and read against the module's own names, so a module call is one.
     const names = scope?.moduleNames(site.holder);
+    const contextSchema = globals.forResource(site.holder, pathOf(site.keys));
     const analysis = celEngine.analyze(decision.expression.source, {
-      celEnv: names ? moduleNamesEnvironment(ruleEnv(), names) : ruleEnv(),
-      contextSchema: globals.forResource(site.holder, pathOf(site.keys)),
+      celEnv: loadTimeRootsEnvironment(names ? moduleNamesEnvironment(ruleEnv(), names) : ruleEnv(), contextSchema, site.holder),
+      contextSchema,
+      // The roots that exist before boot are declared, so any other name is the
+      // engine's unknown identifier rather than an undecidable read.
+      rootsDeclared: true,
       ...(names ? { moduleNames: names } : {}),
     } as never);
     staticTypes.set(site, analysis.checkedType);
@@ -1027,7 +1031,15 @@ export function readChoices(
       refused = true;
       if (site.own) refusalAt(site, conditionKeys, "BRANCH_CONDITION_INVALID", message);
     };
-    for (const diagnostic of analysis.diagnostics) refuse(`The ${what} of ${label}: ${diagnostic.message}`);
+    // The engine's verdict keeps its own code and fix.
+    for (const diagnostic of analysis.diagnostics) {
+      if (diagnostic.severity === "warning") continue;
+      refused = true;
+      if (!site.own) continue;
+      const found = reportAt(site, conditionKeys, diagnostic.code ?? "ENGINE_DIAGNOSTIC", `The ${what} of ${label}: ${diagnostic.message}`);
+      if (diagnostic.fix) (found.diagnostic.data as Record<string, unknown>).fix = diagnostic.fix;
+      standInRefusals.add(found);
+    }
     for (const call of analysis.calls) {
       const forbidden = forbiddenCatalogCall(call);
       if (!forbidden) continue;
@@ -2070,4 +2082,23 @@ function collectSites(
   }
   for (const doc of documents) walk(doc, doc, [], undefined, true);
   return sites;
+}
+
+/**
+ * The environment a choice is checked in: every root that exists before boot — the
+ * holder's kernel globals as its context lists them, and `self` on a kind document —
+ * declared `dyn`, the typing a choice's condition already had; per-call bindings
+ * (`request`, `inputs`, `steps`, `error`, `clock`) are not among them.
+ */
+function loadTimeRootsEnvironment(
+  base: ReturnType<typeof ruleEnv>,
+  context: Record<string, any> | undefined,
+  holder: ResourceManifest,
+): ReturnType<typeof ruleEnv> {
+  const env = base.clone();
+  for (const name of Object.keys((context?.properties ?? {}) as Record<string, unknown>)) {
+    if (!env.hasVariable(name)) env.registerVariable(name, "dyn");
+  }
+  if (isKindDocument(holder) && !env.hasVariable("self")) env.registerVariable("self", "dyn");
+  return env;
 }

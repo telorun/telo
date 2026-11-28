@@ -64,7 +64,7 @@ export async function buildFailureManifest(
     // will show an empty editor and the banner will still explain the error.
   }
 
-  const kindMatch = /^\s*kind:\s*Telo\.(Library|Application)\b/m.exec(rawYaml);
+  const kindMatch = /^[^\S\n]*kind:\s*Telo\.(Library|Application)\b/m.exec(rawYaml);
   const kind: ModuleKind = kindMatch?.[1] === "Library" ? "Library" : "Application";
 
   const nameMatch = /metadata:[^\S\n]*\n(?:(?:(?:[^\S\n]*\n)+[^\S\n]*|[^\S\n]+)\S[^\n]*\n)*?(?:(?:[^\S\n]*\n)+[^\S\n]*|[^\S\n]+)name:\s*["']?([^"'\n]+)["']?/m.exec(rawYaml);

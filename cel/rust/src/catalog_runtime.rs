@@ -55,7 +55,6 @@ use telorun_cel_value::{
 
 use crate::d3_format::{d3_formatter, D3Format, TooLong};
 use crate::es_number_text::{math_round, to_fixed};
-use crate::host_clock::now_millis;
 use crate::json_text_scan::{read_json_text, JsonTextError};
 use crate::re2_matcher::{replace_all, Re2Matcher};
 use crate::re2_program::Re2Program;
@@ -1707,7 +1706,7 @@ fn named_uuid(name: &str, made: Result<String, crate::uuid::InvalidUuid>, namesp
 }
 
 /// The implementations needing nothing of the host, by dispatch key, in Node's order.
-const OWN: [(&str, Own); 76] = [
+const OWN: [(&str, Own); 69] = [
     // collections
     ("join(list<dyn>, string)", |args| {
         arity(args, 2)?;
@@ -1948,38 +1947,6 @@ const OWN: [(&str, Own); 76] = [
         Ok(list("coalesce", &args[0])?.iter().find(|held| !matches!(held, CelValue::Null)).cloned().unwrap_or(CelValue::Null))
     }),
     // time
-    ("now()", |args| {
-        arity(args, 0)?;
-        Ok(instant_of_millis("now", Some(now_millis()))?)
-    }),
-    ("nowIso()", |args| {
-        arity(args, 0)?;
-        string_value(iso_text_in(now_millis(), "UTC").ok_or_else(|| outside_range("nowIso"))?)
-    }),
-    ("nowIso(string)", |args| {
-        arity(args, 1)?;
-        let now = now_millis();
-        let zone = zone_arg("nowIso", Some(&args[0]))?;
-        string_value(iso_text_in(now, &zone).ok_or_else(|| outside_range("nowIso"))?)
-    }),
-    ("today()", |args| {
-        arity(args, 0)?;
-        string_value(date_text_in(now_millis(), "UTC").ok_or_else(|| outside_range("today"))?)
-    }),
-    ("today(string)", |args| {
-        arity(args, 1)?;
-        let now = now_millis();
-        let zone = zone_arg("today", Some(&args[0]))?;
-        string_value(date_text_in(now, &zone).ok_or_else(|| outside_range("today"))?)
-    }),
-    ("nowMillis()", |args| {
-        arity(args, 0)?;
-        Ok(CelValue::Int(now_millis()))
-    }),
-    ("nowSeconds()", |args| {
-        arity(args, 0)?;
-        Ok(CelValue::Int(now_millis().div_euclid(1000)))
-    }),
     ("dateIn(google.protobuf.Timestamp)", |args| {
         arity(args, 1)?;
         date_in(args)
@@ -2193,10 +2160,59 @@ const KEYS: [&str; 86] = [
 static OWN_TABLE: LazyLock<HashMap<&'static str, Own>> = LazyLock::new(|| OWN.into_iter().collect());
 
 /// The implementations reading their call context, by dispatch key.
-const OWN_IN_CONTEXT: [(&str, OwnInContext); 1] = [("distinct(list<dyn>)", |ctx, args| {
-    arity(args, 1)?;
-    Ok(distinct(list("distinct", &args[0])?, ctx.constructible()))
-})];
+const OWN_IN_CONTEXT: [(&str, OwnInContext); 8] = [
+    ("distinct(list<dyn>)", |ctx, args| {
+        arity(args, 1)?;
+        Ok(distinct(list("distinct", &args[0])?, ctx.constructible()))
+    }),
+    // The clock family answers from the evaluation's instant and nothing else: the engine
+    // reads no clock, so one evaluation reads one instant whatever it calls.
+    ("now()", |ctx, args| {
+        arity(args, 0)?;
+        Ok(CelValue::Timestamp(evaluation_now("now", ctx)?))
+    }),
+    ("nowIso()", |ctx, args| {
+        arity(args, 0)?;
+        let now = millis_of(evaluation_now("nowIso", ctx)?);
+        string_value(iso_text_in(now, "UTC").ok_or_else(|| outside_range("nowIso"))?)
+    }),
+    ("nowIso(string)", |ctx, args| {
+        arity(args, 1)?;
+        let zone = zone_arg("nowIso", Some(&args[0]))?;
+        let now = millis_of(evaluation_now("nowIso", ctx)?);
+        string_value(iso_text_in(now, &zone).ok_or_else(|| outside_range("nowIso"))?)
+    }),
+    ("today()", |ctx, args| {
+        arity(args, 0)?;
+        let now = millis_of(evaluation_now("today", ctx)?);
+        string_value(date_text_in(now, "UTC").ok_or_else(|| outside_range("today"))?)
+    }),
+    ("today(string)", |ctx, args| {
+        arity(args, 1)?;
+        let zone = zone_arg("today", Some(&args[0]))?;
+        let now = millis_of(evaluation_now("today", ctx)?);
+        string_value(date_text_in(now, &zone).ok_or_else(|| outside_range("today"))?)
+    }),
+    ("nowMillis()", |ctx, args| {
+        arity(args, 0)?;
+        Ok(CelValue::Int(millis_of(evaluation_now("nowMillis", ctx)?)))
+    }),
+    ("nowSeconds()", |ctx, args| {
+        arity(args, 0)?;
+        Ok(CelValue::Int(evaluation_now("nowSeconds", ctx)?.seconds()))
+    }),
+];
+
+/// The evaluation's current instant (`CelCallContext::now`). An evaluation the host started
+/// with none answers `unbound_function` naming the function, as a missing host handler does.
+fn evaluation_now(what: &str, ctx: &CelCallContext) -> Result<CelTimestamp, CatalogRefusal> {
+    ctx.now.ok_or_else(|| {
+        CatalogRefusal::coded(
+            format!("{what}() reads the evaluation's current instant, and this evaluation was given none"),
+            CelEvaluationCode::UnboundFunction,
+        )
+    })
+}
 
 /// The function's name a dispatch key is written over.
 fn name_of(key: &str) -> &str {

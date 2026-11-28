@@ -12,6 +12,7 @@
  *
  * Browser-safe.
  */
+import { chainReadsTimeVarying, createdPerScopeRun } from "./clock-root.js";
 import type { CelType } from "@telorun/cel";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { OBSERVED_STATE_KEY } from "@telorun/sdk";
@@ -135,12 +136,21 @@ export interface CelSiteFacts {
   produced?: Record<string, any>;
   /** Every place the value may come from, in written order. */
   origins?: readonly SlotOrigin[];
+  /** Whether the expression reads a value that varies with time. */
+  timeVarying?: true;
 }
 
 /** What each expression of a set was typed as, by declaration and path. */
 export type CelFactMaps = Pick<
   CelJudge,
-  "typeByPath" | "checkedTypeByPath" | "sourceByPath" | "literalByPath" | "sourceSchemaByPath" | "originsByPath" | "variantFacts"
+  | "typeByPath"
+  | "checkedTypeByPath"
+  | "sourceByPath"
+  | "literalByPath"
+  | "sourceSchemaByPath"
+  | "originsByPath"
+  | "timeVaryingByPath"
+  | "variantFacts"
 >;
 
 /** No expression's facts yet. */
@@ -152,6 +162,7 @@ export function emptyCelFactMaps(): CelFactMaps {
     literalByPath: new Map(),
     sourceSchemaByPath: new Map(),
     originsByPath: new Map(),
+    timeVaryingByPath: new Map(),
     variantFacts: new Map(),
   };
 }
@@ -176,6 +187,7 @@ export function replayCelFacts(
   put(maps.literalByPath, facts.literal);
   put(maps.sourceSchemaByPath, facts.produced);
   put(maps.originsByPath, facts.origins as readonly SlotOrigin[] | undefined);
+  put(maps.timeVaryingByPath, facts.timeVarying);
   put(maps.variantFacts, facts.variants as ReadonlyArray<CelSiteFacts & { label: string | undefined }> | undefined);
 }
 
@@ -194,6 +206,8 @@ export class CelJudge {
   readonly sourceSchemaByPath = new Map<ResourceManifest, Map<string, Record<string, any>>>();
   /** Where each expression's value may come from, as the slot fit reads it. */
   readonly originsByPath = new Map<ResourceManifest, Map<string, readonly SlotOrigin[]>>();
+  /** The expressions reading a value that varies with time. */
+  readonly timeVaryingByPath = new Map<ResourceManifest, Map<string, true>>();
   /** What a site judged under several referrer typings found under each. */
   readonly variantFacts = new Map<
     ResourceManifest,
@@ -271,6 +285,7 @@ export class CelJudge {
       literal: this.literalByPath.get(m)?.get(path),
       produced: this.sourceSchemaByPath.get(m)?.get(path),
       origins: this.originsByPath.get(m)?.get(path),
+      ...(this.timeVaryingByPath.get(m)?.get(path) ? { timeVarying: true as const } : {}),
       ...(variants ? { variants } : {}),
     };
   }
@@ -561,6 +576,20 @@ export class CelJudge {
           byPath.set(path, origins);
         }
       }
+      // A read reaching a value whose type varies with time, for the durable
+      // regions that must not re-read one.
+      if (
+        celExpressionsOf(engineName, expr).some((expression) =>
+          accessChains(expression, siteModuleNames).some((read) => chainReadsTimeVarying(read, effectiveContext)),
+        )
+      ) {
+        facts.timeVarying = true;
+        if (primary) {
+          let byPath = this.timeVaryingByPath.get(m);
+          if (!byPath) this.timeVaryingByPath.set(m, (byPath = new Map()));
+          byPath.set(path, true);
+        }
+      }
       const chain = plainChainOf(makeTaggedSentinel(engineName, expr));
       if (chain) {
         // A forward carries its node read where it sits in its document.
@@ -608,7 +637,8 @@ export class CelJudge {
       // intent (a boot timestamp, a run id), so it warns rather than
       // blocking. The engine reports which calls re-evaluate; the eval mode
       // is manifest policy and stays here.
-      if (evalMode === "compile") {
+      // A `with:` member's creation-time fields are evaluated per run of its scope.
+      if (evalMode === "compile" && !createdPerScopeRun(m)) {
         // A module call is named by the chain to the leaf that makes it
         // volatile (`Self.stamp → now()`), so the author sees which call did.
         const volatile = [
@@ -713,7 +743,7 @@ export class CelJudge {
           // `data.path`, which every host anchors on — quoted in the text it
           // would name a generated path wherever the value was extracted.
           diagnostics.push({
-            severity: DiagnosticSeverity.Error,
+            severity: f.severity === "warning" ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error,
             code: f.code,
             source: SOURCE,
             message:

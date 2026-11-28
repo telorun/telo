@@ -105,6 +105,7 @@ describe("an emitted module's text", () => {
     const structural = new Set([
       "activation",
       "namespaceFunction",
+      "now",
       "present",
       "held",
       "push",

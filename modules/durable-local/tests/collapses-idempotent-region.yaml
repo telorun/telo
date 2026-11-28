@@ -79,7 +79,7 @@ steps:
   # One token per process, computed at RUNTIME, so a journal left behind by an
   # earlier run of this test holds no entry this run's id could replay from.
   - name: token
-    value: !cel "string(nowMillis())"
+    value: !cel "uuidv4()"
   - name: run
     invoke: !ref importer
     inputs:

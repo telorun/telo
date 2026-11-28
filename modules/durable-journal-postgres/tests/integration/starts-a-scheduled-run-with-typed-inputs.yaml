@@ -78,7 +78,7 @@ targets:
   - !ref resumer
 steps:
   - name: ticket
-    value: !cel "'s' + string(nowMillis())"
+    value: !cel "'s' + uuidv4()"
   - name: scheduled
     invoke: !ref scheduleLater
     inputs:

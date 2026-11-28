@@ -1,6 +1,6 @@
 import { isCacheStore } from "@telorun/cache";
 import type { InvokeContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
-import { toPlainJson } from "@telorun/sdk";
+import { timestampMillis, toPlainJson } from "@telorun/sdk";
 import {
   issuerText,
   readAccessTokenSettings,
@@ -58,7 +58,7 @@ export async function create(
       const { presentation, confirmation, resource: target } = inputs as VerifierInputs;
       const audience = resolveAudience(ctx, settings, target);
       if (audience.length === 0) return refuse("audience", defaultChallenge(settings));
-      const nowMs = Date.now();
+      const nowMs = timestampMillis(ctx.now());
 
       const cache =
         resource.cache === undefined

@@ -977,7 +977,7 @@ steps:
   - name: laterWindow
     invoke: !ref Chat.retentionSweep
     inputs:
-      idleBefore: !cel "now() + duration('1h')"
+      idleBefore: !cel "clock.now + duration('1h')"
   - name: removed
     invoke: !ref hiddenState
     inputs:

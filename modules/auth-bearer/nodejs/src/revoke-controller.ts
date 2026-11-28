@@ -1,6 +1,7 @@
 import {
   isCelTimestamp,
   RuntimeError,
+  timestampMillis,
   timestampNanos,
   type ResourceContext,
   type ResourceInstance,
@@ -30,7 +31,7 @@ export async function create(resource: RevokeResource, ctx: ResourceContext): Pr
       }
       const store = ctx.resolveRef(resource.store, isKvStore, () => `${describe}: 'store'`, "KvStore.Store");
       const untilMs = Number(timestampNanos(until) / 1_000_000n);
-      return { revoked: await revoke(store, jti, untilMs, Date.now()) };
+      return { revoked: await revoke(store, jti, untilMs, timestampMillis(ctx.now())) };
     },
     snapshot() {
       return {};

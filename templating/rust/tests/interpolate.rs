@@ -30,7 +30,7 @@ fn value_of(source: &str, env: &CelEnvironment) -> CelValue {
 fn run(engine: &dyn TemplatingEngine, source: &str, activation: &PropertyMap<CelValue>) -> Result<CelValue, TemplatingError> {
     let env = env();
     match engine.compile(source, &CompileEnv { cel_env: &env, module_names: None }).unwrap() {
-        CompileOutcome::Compiled(compiled) => compiled.call::<String>(activation, None).map_err(|error| match error {
+        CompileOutcome::Compiled(compiled) => compiled.call::<String>(activation, None, None).map_err(|error| match error {
             CallError::Templating(error) => error,
             CallError::Module(_) => unreachable!("no module table is bound"),
         }),

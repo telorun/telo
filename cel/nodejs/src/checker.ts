@@ -53,6 +53,7 @@ import { splitDeclaredChain } from "./declared-chain.js";
 import { DiagnosticList } from "./check-diagnostic.js";
 import type { Expansion, FunctionRegistry, RegisteredFunction, ResolutionFailure } from "./function-registry.js";
 import { describeArguments, describeCandidates, expandedMembers, UNION_EXPANSION_LIMIT } from "./function-registry.js";
+import { instantiateReplacement, readReplacement } from "./function-deprecation.js";
 import { checkMacro, isMacroCall, type MacroHost } from "./macro-check.js";
 import { macroShapeFindings } from "./macro-shape.js";
 import {
@@ -193,6 +194,7 @@ export interface CheckResult {
 /** What a verdict carries beside its code, message and range. */
 interface ReportDetail {
   readonly fix?: CelDiagnosticFix;
+  readonly severity?: "warning";
   readonly schemaNode?: SchemaDependency;
   readonly absent?: true;
 }
@@ -240,7 +242,7 @@ class Checker implements MacroHost {
     const checked = this.typeOf(this.expression.root);
     const type = withoutParameters(checked);
     return {
-      valid: this.diagnostics.length === 0,
+      valid: this.diagnostics.list().every((diagnostic) => diagnostic.severity === "warning"),
       type,
       typeName: formatType(type, true),
       diagnostics: this.diagnostics.list(),
@@ -280,6 +282,7 @@ class Checker implements MacroHost {
       message,
       range,
       ...(detail.fix ? { fix: detail.fix } : {}),
+      ...(detail.severity ? { severity: detail.severity } : {}),
       ...(detail.schemaNode ? { schemaNode: detail.schemaNode } : {}),
       ...(detail.absent ? { absent: true as const } : {}),
     });
@@ -1340,6 +1343,7 @@ class Checker implements MacroHost {
     if ("resolved" in resolution) {
       this.calls.push(this.dispatched(node, form, args.length, resolution.resolved, resolution.returns));
       this.checkLiteralArguments(node, resolution.resolved);
+      this.checkDeprecation(node, resolution.resolved);
       return resolution.returns;
     }
     const expansion =
@@ -1350,6 +1354,7 @@ class Checker implements MacroHost {
         this.calls.push(this.dispatched(node, form, args.length, overload.resolved, overload.returns));
       }
       for (const overload of expansion.overloads) if (this.checkLiteralArguments(node, overload.resolved)) break;
+      for (const overload of expansion.overloads) if (this.checkDeprecation(node, overload.resolved)) break;
       return expansion.returns;
     }
     this.calls.push({ name: node.name, form, arity: args.length, range: node.range });
@@ -1379,6 +1384,46 @@ class Checker implements MacroHost {
     if (refusal === undefined) return false;
     const source = this.expression.source.slice(node.range[0], node.range[1]);
     this.report("CEL_INVALID_ARGUMENT", `${refusal} (in \`${source}\`)`, node.range);
+    return true;
+  }
+
+  /**
+   * A call of a deprecated registration: a warning naming the replacement written with the
+   * call's own values, whose fix puts that replacement in the call's place — offered only
+   * where every name the replacement reads beside its placeholders is declared.
+   */
+  private checkDeprecation(node: CelCallNode | CelReceiverCallNode, resolved: RegisteredFunction): boolean {
+    const deprecation = resolved.metadata.deprecated;
+    if (deprecation === undefined) return false;
+    const read = readReplacement(deprecation);
+    const replaced = instantiateReplacement(read.root, node.kind === "receiverCall" ? [node.receiver, ...node.args] : node.args);
+    const call = this.expression.source.slice(node.range[0], node.range[1]);
+    // A source read with no diagnostic writes back, so a refusal here is the engine's own
+    // defect and propagates; one that did not read may hold a call value no text writes,
+    // and the warning then names no replacement.
+    if (this.expression.diagnostics.length > 0) {
+      this.report("DEPRECATED_FUNCTION", `\`${call}\` is deprecated: ${deprecation.reason}`, node.range, { severity: "warning" });
+      return true;
+    }
+    const written = serializeTree(replaced);
+    const undeclared = read.reads.filter(
+      (name) => this.context.variable(name) === undefined || this.scopes.some((scope) => scope.has(name)),
+    );
+    if (undeclared.length > 0) {
+      const names = undeclared.map((name) => `\`${name}\``).join(", ");
+      this.report(
+        "DEPRECATED_FUNCTION",
+        `\`${call}\` is deprecated: ${deprecation.reason}; its replacement \`${written}\` reads ${names}, which ${undeclared.length === 1 ? "is" : "are"} not declared here`,
+        node.range,
+        { severity: "warning" },
+      );
+      return true;
+    }
+    const fix = this.replacement(node, replaced);
+    this.report("DEPRECATED_FUNCTION", `\`${call}\` is deprecated: ${deprecation.reason}; write \`${written}\` instead`, node.range, {
+      severity: "warning",
+      ...(fix ? { fix } : {}),
+    });
     return true;
   }
 

@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata: { name: OneInstant }
+imports: { Assert: ../../../../modules/assert }
+targets:
+  - !ref verifyOneInstant
+---
+kind: Telo.Sequence
+metadata: { name: issue }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [issuedAt, dueAt, issuedText]
+    properties:
+      issuedAt: { x-telo-type: Telo.Timestamp }
+      dueAt: { x-telo-type: Telo.Timestamp }
+      issuedText: { type: string }
+steps:
+  - name: gap
+    value: !cel "inputs.dueAt - inputs.issuedAt"
+  - name: rendered
+    value: !cel "inputs.issuedText == isoIn(inputs.issuedAt, 'UTC')"
+outputs:
+  gap: !cel "string(steps.gap.result)"
+  rendered: !cel "steps.rendered.result"
+---
+kind: Telo.Sequence
+metadata: { name: verifyOneInstant }
+steps:
+  # One step's whole `inputs` map is one expansion: both fields read one instant,
+  # however close to midnight it starts.
+  - name: issued
+    invoke: !ref issue
+    inputs:
+      issuedAt: !cel "clock.now"
+      dueAt: !cel "clock.now + duration('72h')"
+      issuedText: !interpolate "${{ nowIso() }}"
+  - name: assertOneInstant
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.issued.result"
+      expected: { gap: "259200s", rendered: true }

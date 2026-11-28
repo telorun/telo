@@ -170,7 +170,7 @@ Looks `hint` up in `table` (a map from tags to the engine's own values): an exac
 
 ### `WebSearch.freshnessStart(freshness, at) → timestamp`
 
-The start of a recency window ending at `at`: 24 hours, 168 hours, 744 hours (31 days) or 8784 hours (366 days) earlier, so the window covers any calendar day, week, month or year. For an API whose recency filter is a start date; pass `now()`.
+The start of a recency window ending at `at`: 24 hours, 168 hours, 744 hours (31 days) or 8784 hours (366 days) earlier, so the window covers any calendar day, week, month or year. For an API whose recency filter is a start date; pass `clock.now`.
 
 ### `WebSearch.windowRequest(offset, count, window) → int`
 

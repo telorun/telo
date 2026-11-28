@@ -1,3 +1,4 @@
+import { celTimestampFromMillis } from "@telorun/sdk";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,12 +8,14 @@ import type { DurableJournal } from "../src/journal.js";
 import { ResumerController } from "../src/resumer.js";
 import { LocalRunHandle } from "../src/run-handle.js";
 
+const clock = { now: () => celTimestampFromMillis(Date.now()) };
+
 let dir: string;
 let journal: DurableJournal;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "telo-resumer-"));
-  const controller = await createJournal({ directory: dir, metadata: { name: "j" } } as never, {} as never);
+  const controller = await createJournal({ directory: dir, metadata: { name: "j" } } as never, clock as never);
   await controller.init();
   journal = controller as unknown as DurableJournal;
 });
@@ -41,6 +44,7 @@ describe("DurableLocal.Resumer", () => {
     };
     const ctx = {
       resolveRef: () => workflow,
+      now: clock.now,
       log: { info() {}, warn() {}, error: (message: string, attributes: unknown) => errors.push({ message, attributes }) },
     };
     const resumer = new ResumerController({ metadata: { name: "resumer" }, workflow: {} } as never, ctx as never);

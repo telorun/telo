@@ -21,9 +21,9 @@ export function isDraftPublicId(value: unknown): value is string {
 
 /** A UUIDv7 (RFC 9562): 48 bits of Unix milliseconds, then random bits, so
  *  internal ids index in creation order. */
-export function newInternalId(): string {
+export function newInternalId(nowMs: number): string {
   const bytes = randomBytes(16);
-  const millis = BigInt(Date.now());
+  const millis = BigInt(nowMs);
   for (let index = 0; index < 6; index++) {
     bytes[index] = Number((millis >> BigInt(8 * (5 - index))) & 0xffn);
   }

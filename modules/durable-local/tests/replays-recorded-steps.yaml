@@ -137,7 +137,7 @@ steps:
   # configuration is evaluated once at load — and a clock there would be a value
   # that looks fresh and is not.
   - name: token
-    value: !cel "string(nowMillis())"
+    value: !cel "uuidv4()"
 
   # First execution: everything runs. The start reports that it STARTED one —
   # the outcome is asked for separately, below.

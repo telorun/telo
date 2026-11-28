@@ -1,5 +1,6 @@
 import {
   RuntimeError,
+  timestampMillis,
   type Logger,
   type ResourceContext,
   type ResourceInstance,
@@ -63,12 +64,15 @@ export class TokenSourceResource implements ResourceInstance {
    *  only the source, so the logger is reached through it — and the source is
    *  the right identity on the record, since the refresh is its operation. */
   readonly log: Logger;
+  /** The kernel clock, in epoch milliseconds. */
+  readonly now: () => number;
 
   constructor(
     private readonly manifest: TokenSourceManifest,
     ctx: ResourceContext,
   ) {
     this.log = ctx.log;
+    this.now = () => timestampMillis(ctx.now());
     const describe = () => `OAuthClient.TokenSource "${manifest.metadata?.name ?? ""}"`;
     this.client = ctx.resolveRef(
       manifest.client,
@@ -133,7 +137,7 @@ export class TokenSourceResource implements ResourceInstance {
     const written = await this.store.putIfAbsent(
       `oauth/pending/${state}`,
       pending,
-      pending.expiresAt - Date.now() + EXPIRY_GRACE_MS,
+      pending.expiresAt - this.now() + EXPIRY_GRACE_MS,
     );
     if (!written) {
       throw new RuntimeError(
@@ -153,7 +157,7 @@ export class TokenSourceResource implements ResourceInstance {
     const taken = await this.store.compareAndDelete(`oauth/pending/${state}`, record.version);
     if (!taken) return { state: "missing" };
     const pending = record.value as PendingAuthorization;
-    return Date.now() > pending.expiresAt ? { state: "expired" } : { state: "found", pending };
+    return this.now() > pending.expiresAt ? { state: "expired" } : { state: "found", pending };
   }
 
   /**

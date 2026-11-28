@@ -19,6 +19,7 @@
 import {
   InvokeError,
   durationMs,
+  timestampMillis,
   parkRun,
   assertMaySuspend,
   stepPath,
@@ -71,7 +72,7 @@ class AwaitController {
       timeout === undefined
         ? undefined
         : ((await handle.decide(stepPath(path, "deadline"), "value", () =>
-            Date.now() + timeout,
+            timestampMillis(this.ctx.now()) + timeout,
           )) as number);
 
     // The deadline having passed is how a timeout FIRES. This is the re-entry
@@ -81,7 +82,7 @@ class AwaitController {
     // an author who declared a deadline declared that not being answered is a
     // failure — returning some empty value would hand the steps after it a
     // result that looks like an answer.
-    if (deadline !== undefined && Date.now() >= deadline) {
+    if (deadline !== undefined && timestampMillis(this.ctx.now()) >= deadline) {
       throw new InvokeError(
         "ERR_DURABLE_AWAIT_TIMEOUT",
         `Durable.Await '${name}' waited until its deadline without a delivery. Nothing ` +

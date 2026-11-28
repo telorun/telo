@@ -33,7 +33,7 @@ fn environment_with(handlers: CelCatalogHandlers) -> CelEnvironment {
         enable_optional_types: true,
         ..Default::default()
     });
-    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers });
+    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers, ..RegisterCatalogOptions::default() });
     environment
 }
 

@@ -41,7 +41,7 @@ use telorun_sdk_core::value_type::{cel_type_of_value_type, value_brand_bases, va
 
 /// The dialect files: every row of each is answered here, with the rows each holds.
 const DRIVEN_FILES: [(&str, usize); 5] =
-    [("catalog.json", 198), ("types.json", 75), ("holes.json", 97), ("module-calls.json", 53), ("verdicts.json", 120)];
+    [("catalog.json", 219), ("types.json", 75), ("holes.json", 97), ("module-calls.json", 53), ("verdicts.json", 123)];
 /// The engine's own file; read here only for the file-set, surrogate and `celCode` gates.
 const LANGUAGE_FILE: &str = "language.json";
 /// The two files the engine's projection also answers, which hold no tag-only site input.
@@ -51,13 +51,14 @@ const TAG_SITE_INPUTS: [&str; 6] = ["context", "explain", "rootsDeclared", "coul
 const ERROR_KEYS: [&str; 3] = ["code", "celCode", "message"];
 /// An evaluation code no row can reach: evaluation is synchronous, so no thenable reaches it.
 const UNREACHABLE_EVALUATION_CODES: [&str; 1] = ["async_value_unsupported"];
-const DIALECT_ROW_KEYS: [&str; 12] = [
+const DIALECT_ROW_KEYS: [&str; 13] = [
     "id",
     "tag",
     "source",
     "declarations",
     "functions",
     "bindings",
+    "now",
     "context",
     "explain",
     "rootsDeclared",
@@ -462,6 +463,9 @@ fn non_canonical_values(row: &Value) -> Vec<String> {
     let mut positions: Vec<(String, &Value)> = Vec::new();
     for (name, value) in row.get("bindings").and_then(Value::as_object).into_iter().flatten() {
         positions.push((format!("bindings.{name}"), value));
+    }
+    if let Some(now) = row.get("now") {
+        positions.push(("now".to_string(), now));
     }
     for (name, function) in row["modules"].get("functions").and_then(Value::as_object).into_iter().flatten() {
         if let Some(result) = function.get("result") {

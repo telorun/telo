@@ -23,13 +23,14 @@ import { assertNotSwallowed, parkRun } from "@telorun/sdk";
 import { recordedRunInputs, recordedRunResult } from "../src/journal-codec.js";
 import { LocalRunHandle } from "../src/run-handle.js";
 import { create as createJournal } from "../../../durable-journal-file/nodejs/src/journal.js";
+import { celTimestampFromMillis } from "@telorun/sdk";
 import type { DurableJournal } from "../src/journal.js";
 
 let dir: string;
 let journal: DurableJournal;
 
 /** The slice of `ResourceContext` a journal controller actually touches. */
-const journalCtx = {} as never;
+const journalCtx = { now: () => celTimestampFromMillis(Date.now()) } as never;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "telo-durable-"));

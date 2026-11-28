@@ -1,4 +1,4 @@
-import { InvokeError, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
+import { InvokeError, timestampMillis, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import type { KvStore, VersionedValue } from "@telorun/kv-store";
 import { randomUUID } from "node:crypto";
 
@@ -28,7 +28,10 @@ class MemoryKvStore implements ResourceInstance, KvStore {
   private readonly cells = new Map<string, Cell>();
   private readonly maxEntries: number;
 
-  constructor(private readonly resource: StoreResource) {
+  constructor(
+    private readonly resource: StoreResource,
+    private readonly ctx: ResourceContext,
+  ) {
     this.maxEntries = resource.maxEntries ?? 100000;
   }
 
@@ -36,7 +39,7 @@ class MemoryKvStore implements ResourceInstance, KvStore {
   private live(key: string): Cell | undefined {
     const cell = this.cells.get(key);
     if (!cell) return undefined;
-    if (Date.now() >= cell.expiresAt) {
+    if (timestampMillis(this.ctx.now()) >= cell.expiresAt) {
       this.cells.delete(key);
       return undefined;
     }
@@ -45,7 +48,7 @@ class MemoryKvStore implements ResourceInstance, KvStore {
 
   private write(key: string, value: unknown, ttlMs: number): VersionedValue {
     const version = randomUUID();
-    this.cells.set(key, { value, version, expiresAt: Date.now() + ttlMs });
+    this.cells.set(key, { value, version, expiresAt: timestampMillis(this.ctx.now()) + ttlMs });
     return { value, version };
   }
 
@@ -103,7 +106,7 @@ class MemoryKvStore implements ResourceInstance, KvStore {
 
 export const store = {
   schema: { type: "object", additionalProperties: true },
-  async create(resource: StoreResource, _ctx: ResourceContext) {
-    return new MemoryKvStore(resource);
+  async create(resource: StoreResource, ctx: ResourceContext) {
+    return new MemoryKvStore(resource, ctx);
   },
 };

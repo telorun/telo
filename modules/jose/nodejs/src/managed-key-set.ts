@@ -39,6 +39,8 @@ interface Held {
 
 export interface ManagedKeySetOptions {
   describe: string;
+  /** The kernel clock, in epoch milliseconds. */
+  now: () => number;
   store: () => KvStore;
   /** The record's key in the store. */
   storeKey: string;
@@ -81,7 +83,7 @@ export class ManagedKeySet implements JoseKeySet {
     if (
       found.length === 0 &&
       hint.kid !== undefined &&
-      Date.now() - held.readAt >= UNKNOWN_KID_REREAD_MS
+      this.options.now() - held.readAt >= UNKNOWN_KID_REREAD_MS
     ) {
       held = await this.current(0);
       found = this.candidates(held, hint);
@@ -99,7 +101,7 @@ export class ManagedKeySet implements JoseKeySet {
   async publicKeys(): Promise<JsonWebKeySet> {
     const held = await this.current(this.options.cacheTtlMs);
     return {
-      keys: liveKeys(held.record, Date.now())
+      keys: liveKeys(held.record, this.options.now())
         .filter((stored) => stored.publicJwk !== null)
         .map((stored) => stored.publicJwk!),
     };
@@ -128,7 +130,7 @@ export class ManagedKeySet implements JoseKeySet {
       }
       startedFrom = record.current;
 
-      const now = Date.now();
+      const now = this.options.now();
       const current = record.keys.find((key) => key.kid === record.current)!;
       const retired = record.keys.filter((key) => !isLive(key, now));
       const due =
@@ -175,7 +177,7 @@ export class ManagedKeySet implements JoseKeySet {
   }
 
   private candidates(held: Held, hint: KeyHint): StoredKey[] {
-    const live = liveKeys(held.record, Date.now()).map((stored) => ({
+    const live = liveKeys(held.record, this.options.now()).map((stored) => ({
       ...stored,
       jwk: (stored.publicJwk ?? { kty: "oct", alg: stored.alg }) as JWK,
     }));
@@ -184,7 +186,7 @@ export class ManagedKeySet implements JoseKeySet {
 
   /** The held record when it is younger than `maxAgeMs`, else a fresh read shared by concurrent callers. */
   private async current(maxAgeMs: number): Promise<Held> {
-    if (this.held && Date.now() - this.held.readAt < maxAgeMs) return this.held;
+    if (this.held && this.options.now() - this.held.readAt < maxAgeMs) return this.held;
     this.reading ??= this.read()
       .then(({ held }) => (this.held = held))
       .finally(() => (this.reading = undefined));
@@ -200,7 +202,7 @@ export class ManagedKeySet implements JoseKeySet {
     const found = await this.attempt("get", (store) => store.get(key));
     if (found) return { held: this.heldFrom(found), created: false, wasAbsent: false };
 
-    const now = Date.now();
+    const now = this.options.now();
     const first = await this.generate(now);
     const record: KeySetRecord = { format: 1, current: first.kid, keys: [first] };
     const put = await this.attempt("putIfAbsent", (store) => store.putIfAbsent(key, record, RECORD_TTL_MS));
@@ -219,7 +221,7 @@ export class ManagedKeySet implements JoseKeySet {
   private heldFrom(found: VersionedValue): Held {
     const record = this.parse(found);
     this.pruneUnwrapped(record);
-    return { record, version: found.version, readAt: Date.now() };
+    return { record, version: found.version, readAt: this.options.now() };
   }
 
   /** Forgets unwrapped keys the record no longer holds. */

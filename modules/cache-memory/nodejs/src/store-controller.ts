@@ -1,4 +1,4 @@
-import type { ControllerContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
+import { timestampMillis, type ControllerContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import type { CacheLookupResult, CacheStore } from "@telorun/cache";
 
 interface StoreResource {
@@ -22,13 +22,16 @@ class MemoryStore implements ResourceInstance, CacheStore {
   private readonly entries = new Map<string, Envelope>();
   private readonly maxEntries: number;
 
-  constructor(resource: StoreResource) {
+  constructor(
+    resource: StoreResource,
+    private readonly ctx: ResourceContext,
+  ) {
     this.maxEntries = resource.maxEntries ?? 10000;
   }
 
   async get(key: string): Promise<CacheLookupResult> {
     const entry = this.entries.get(key);
-    const now = Date.now();
+    const now = timestampMillis(this.ctx.now());
     if (!entry || now >= entry.expireAt) {
       if (entry) this.entries.delete(key);
       return { state: "miss", value: null, age: null };
@@ -38,7 +41,7 @@ class MemoryStore implements ResourceInstance, CacheStore {
   }
 
   async set(key: string, value: unknown, ttlMs: number, staleTtlMs: number): Promise<void> {
-    const now = Date.now();
+    const now = timestampMillis(this.ctx.now());
     // Re-insert at the tail so recency reflects the latest write.
     this.entries.delete(key);
     this.entries.set(key, {
@@ -62,7 +65,7 @@ class MemoryStore implements ResourceInstance, CacheStore {
   // and the write, so concurrent increments can't interleave. The expiry is set
   // only when the counter is first created this window (fixed window).
   async increment(key: string, delta: number, ttlMs: number): Promise<number> {
-    const now = Date.now();
+    const now = timestampMillis(this.ctx.now());
     const entry = this.entries.get(key);
     if (!entry || now >= entry.expireAt) {
       this.entries.delete(key);
@@ -97,7 +100,7 @@ export function register(_ctx: ControllerContext): void {}
 
 export async function create(
   resource: StoreResource,
-  _ctx: ResourceContext,
+  ctx: ResourceContext,
 ): Promise<MemoryStore> {
-  return new MemoryStore(resource);
+  return new MemoryStore(resource, ctx);
 }
