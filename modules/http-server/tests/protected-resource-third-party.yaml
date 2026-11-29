@@ -22,7 +22,7 @@ routes:
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:8981
+baseUrl: http://127.0.0.1:8982
 throwOnHttpError: false
 ---
 kind: HttpClient.Request
@@ -34,7 +34,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8981 }
+    listen: { address: 127.0.0.1, port: 8982 }
     mounts:
       - path: /api
         mount: !ref api
@@ -54,6 +54,6 @@ steps:
     inputs:
       actual: !cel "steps.document.result.body"
       expected:
-        resource: http://127.0.0.1:8981/api
+        resource: http://127.0.0.1:8982/api
         authorization_servers: ["https://sso.third.test"]
         bearer_methods_supported: [header]
