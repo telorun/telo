@@ -1,6 +1,0 @@
-units:
-  apps/docker-runner: Added
-  apps/k8s-runner: Added
-  apps/hub-web: Added
-body: The image build carries the CEL function catalog's data, which the built-in
-  vocabulary is now rendered from.

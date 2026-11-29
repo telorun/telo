@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.142.0 - 2026-11-29
+### Added
+* Every delivery of telo carries the browser entries the release ships (the @telorun/cel engine): the npm package places browser-entries/ in its prepack and refuses a file that is not a fresh build of the same sources, the images and the single-file executable (so a telo package output) carry it too, and telo publish of the built-in vocabulary adds them as a browser layer of oci://ghcr.io/telorun/telo. telo builtins prints the new browserEntries section, and telo builtins @telorun/cel one entry.
+* `telo cel eval` hands the evaluation the host's current instant, which the catalog's clock functions now read from the evaluation rather than from a clock of their own.
+* telo release apply writes a restrictions: entry's `<unreleased` ceiling as the telo line's planned surface, telo release check refuses one in a plan that moves no telo version (RESTRICTION_CEILING_STRANDED), and telo publish refuses an unresolved one, an entry whose versions upper bound admits the version being published, and accepts a bound at the line's surface while a candidate CLI of it is published.
+### Fixed
+* A published `telo.yaml` separates its documents with one `---`. Publishing used to add a second marker on every pass, leaving several empty documents between each pair. Published versions keep their bytes and pins and load as before. A manifest that publishes several documents — its `include:` partials counted — or that ships a nested library which does, builds to a different pin than before, so publishing unchanged source under an already published version is refused, and so is publishing a module whose relatively imported sibling is still at such a version: give each a new `metadata.version`.
+* Two checks of the same library in one process no longer lose its stored dependency verdict to each other's temporary file.
+
 ## 0.141.0 - 2026-11-27
 ### Added
 * A cold start now says what it is waiting for: telo run reports each module fetch and the debug UI download on stderr as it starts and again with its duration, and controller downloads and bundling do the same when output is piped, so a first run in an empty cache no longer looks hung. A warm start prints nothing new.

@@ -1,5 +1,0 @@
-units:
-  apps/studio: Fixed
-body: "Typing quickly in a CEL or code field no longer loses characters or closes the
-  completion popup: the editor owns its text while it is typed in, and a late re-render
-  of the form cannot write an older value over it."

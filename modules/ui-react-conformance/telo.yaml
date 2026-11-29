@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: UiReactConformance
-  version: 0.14.0
+  version: 0.15.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [UI, Testing]
@@ -15,12 +15,12 @@ metadata:
 requires:
   # The checks resolve the renderer's built entries through ui-react;
   # its floor is this module's.
-  telo: ">=unreleased"
+  telo: ">=0.142.0"
 restrictions:
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.142.0" }
     reason: The checks load the renderer's CEL engine through ctx.resolveBuiltinBrowserEntry, which kernels before this release lack.
   - versions: ">=0.14.0 <=0.14.0"
-    requires: { telo: "<unreleased" }
+    requires: { telo: "<0.142.0" }
     reason: >-
       This release pins a `ui` this telo does not read: ui 0.17.0 declares
       `x-telo-eval: accessor-template`, which the telo carrying the delegated-field

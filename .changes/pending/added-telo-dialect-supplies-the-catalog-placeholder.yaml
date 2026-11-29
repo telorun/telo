@@ -1,4 +1,0 @@
-units:
-  templating: Added
-body: Telo dialect supplies the catalog placeholder `_now` as `clock.now`, so the
-  deprecated clock functions warn with a replacement reading `clock.now`.

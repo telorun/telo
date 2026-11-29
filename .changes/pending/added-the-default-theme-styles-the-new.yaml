@@ -1,4 +1,0 @@
-units:
-  modules/ui-react: Added
-body: The default theme styles the new `value-error` part, which the styling contract
-  lists with the other status parts.

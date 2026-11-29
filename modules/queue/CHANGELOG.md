@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-11-29
+### Added
+* Queue.GroupBy is written !path: groupBy: !path "message.customerId" replaces the !cel a plain-chain accessor took, and a later telo refuses !cel at an accessor field.
+
 ## 0.4.0 - 2026-11-24
 ### Added
 * The receiving-webhooks guide now shows how to verify a provider's signature with Http.FromBodySignature and AuthSignature.Verifier, and pairs it with Idempotency.Once keyed on the delivery id.

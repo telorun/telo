@@ -1,6 +1,0 @@
-units:
-  packages/ide-support: Added
-  packages/language-server: Added
-body: "`!path` is offered, completed and highlighted at an accessor field, a delegated
-  field is offered exactly the roots and functions its evaluator supplies, and the quick
-  fix rewriting a chain behind `!cel` to `!path` replaces the written tag."

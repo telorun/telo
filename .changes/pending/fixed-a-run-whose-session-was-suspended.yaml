@@ -1,6 +1,0 @@
-units:
-  apps/studio: Fixed
-body: "A run whose session was suspended, restarted or failed under it reads \"Ended —
-  the session was restarted\" instead of staying live: Run is offered again, its address
-  is no longer shown as reachable, and Stop on a run that is not live settles it. A
-  request that meets the session's workload being replaced is sent again."

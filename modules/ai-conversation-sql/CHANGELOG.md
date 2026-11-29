@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3 - 2026-11-29
+### Fixed
+* Reads the current instant from the kernel clock, so its expiries, leeways, wake times and stored timestamps follow TELO_HOST_CLOCK_START like the rest of the application.
+
 ## 0.3.0 - 2026-11-09
 ### Fixed
 * `requires.telo` now holds the measured floor, raised to the highest floor among the workspace modules this module imports.

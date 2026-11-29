@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.48.0 - 2026-11-29
+### Added
+* Added `Http.Server.preferredTimeZones` and `request.timeZone`: the viewer's time zone is resolved once per request from `preferredTimeZones`, then the `telo-time-zone` cookie, then the Application's `timeZone`, then `UTC`, and a response that read it varies by `Cookie`. `preferredLanguages`, `preferredTimeZones` and `authentication.throttle.key` now read one shared `HttpDispatch.RequestHead`, so `request.method`, `request.ip` and `request.targetUri` are readable in `preferredLanguages` too.
+* The request time zone guide writes the viewer's calendar date as `dateIn(clock.now, request.timeZone)` and explains that one response reads one `clock.now`.
+### Fixed
+* Http.Reference's browser page title now defaults to the API title of the server's openapi.info, as documented, instead of "Scalar API Reference".
+* The OpenAPI document lists each response status under exactly the media types the route's returns: declares, each with its schema when it declares one. A text/plain response was documented as application/json.
+
 ## 0.47.0 - 2026-11-27
 ### Added
 * The request validator reads a route schema's `pattern`, `patternProperties` keys and `format: regex` as RE2, through the same seam as every Telo validator, and a route's request and response schemas are judged before the app runs: a pattern RE2 cannot read (a lookahead, a backreference) is refused by `telo check` at the pattern, and the load is refused with it. Breaking: such a route no longer starts, and `.`, `\s` and `\S` in a request pattern match as RE2 matches them.

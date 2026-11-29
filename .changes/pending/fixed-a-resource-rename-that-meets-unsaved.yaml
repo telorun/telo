@@ -1,5 +1,0 @@
-units:
-  apps/studio: Fixed
-body: A resource rename that meets unsaved text, a paused editor or a failed save
-  changes nothing and says why, instead of renaming the wrong place or reporting
-  success; Enter while it runs asks once.

@@ -1,8 +1,0 @@
-units:
-  modules/ui-react: Added
-body: The application document carries `timeZone`, the zone the server resolved for the
-  request, and the document varies by `Cookie`. The renderer reports the browser's zone
-  in the `telo-time-zone` cookie before its first request, revalidates the documents it
-  holds when the report they were requested under has changed — another tab, or a zone
-  change while the page is open — and draws `time` nodes and list time columns in the
-  delivered zone, not the browser's.

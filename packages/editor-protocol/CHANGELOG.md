@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-11-29
+### Added
+* A diagnostic's `fix.tag` may be `path`, and a tagged fix of a value already behind a tag replaces that tag.
+
 ## 0.3.2 - 2026-11-15
 ### Fixed
 * The handshake section of the README states the engine identity as the tree's recorded version, `X+unreleased` in every build but the published package.

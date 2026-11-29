@@ -1,3 +1,0 @@
-units:
-  analyzer: Added
-body: "`CLOCK_ROOT`, the name of the clock root, is exported for a host binding it."

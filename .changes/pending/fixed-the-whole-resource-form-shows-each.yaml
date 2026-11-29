@@ -1,5 +1,0 @@
-units:
-  apps/studio: Fixed
-body: The whole-resource form shows each diagnostic at its field, a missing required
-  field included, and a removal made from an entry list no longer comes back when a
-  field is edited before the editor re-reads the resource.

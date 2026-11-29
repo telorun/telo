@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-11-29
+### Added
+* The engine authoring guide tells an engine author to pass `clock.now` as the end of a recency window.
+
 ## 0.3.2 - 2026-11-09
 ### Fixed
 * `requires.telo` now holds the measured floor: the lowest published telo that reads this module.
