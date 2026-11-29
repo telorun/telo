@@ -55,6 +55,7 @@ import {
   isPinnedFile,
   readOwnerManifest,
   readPayloadFile,
+  serializeManifestDocs,
   type LayerEntry,
   type PayloadLayer,
   type SiblingLibrary,
@@ -493,7 +494,7 @@ export class ModulePayloadBuilder {
     // Unconditional. Whether a manifest was rewritten is a property of its own
     // content, and letting it decide the serializer meant one commit produced two
     // different byte sequences for the same document.
-    const canonical = docs.map((doc) => doc.toString()).join("---\n");
+    const canonical = serializeManifestDocs(docs);
     return {
       text: expandAndInlineIncludes(canonical, manifestDir),
       relativeImports,
@@ -642,10 +643,7 @@ export class ModulePayloadBuilder {
       }
     }
     moduleDoc?.delete("sources");
-    const manifest = expandAndInlineIncludes(
-      docs.map((doc) => doc.toString()).join("---\n"),
-      manifestDir,
-    );
+    const manifest = expandAndInlineIncludes(serializeManifestDocs(docs), manifestDir);
     const build: RootBuild = {
       scope: rootScopeOf(path.resolve(root ?? key)),
       modules: new Map(),

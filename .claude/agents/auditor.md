@@ -90,8 +90,17 @@ Then judge, in this order:
    finding, even when a stated decision chose it.
 7. **Obligations.** Docs that match the code — module docs, the nested `CLAUDE.md`, the
    authoring-agent primer. For a change: a release fragment (`telo release add --unit …`, never hand-written) where one is required,
-   and no major version bump anywhere.
-8. **Overreach.** Only against a stated intent: any edit outside the paths the work was allowed to
+   and no major version bump anywhere. A guide needs an edit only where the change makes a line
+   of it wrong or leaves out something a reader working there must know; a change that does
+   neither owes it nothing, and you never ask for one.
+8. **Noise.** Text that adds nothing: a `CLAUDE.md` or doc sentence telling what one function
+   does, how a bug happened or why it was fixed; a comment or doc comment restating the code,
+   the name or another text; a rationale written twice; history of what used to be. For each
+   added sentence, name the mistake a reader would make without it — no mistake, and it is a
+   finding whose failure is the reader's time and whose fix is deletion, with the exact text to
+   delete. Guides are read whole on every task there, so noise in a `CLAUDE.md` is blocking;
+   elsewhere it is non-blocking.
+9. **Overreach.** Only against a stated intent: any edit outside the paths the work was allowed to
    touch, and a change well past its stated size that the intent does not require.
 
 Where a finding rests on behaviour you can run — a manifest that checks clean and fails at boot, a

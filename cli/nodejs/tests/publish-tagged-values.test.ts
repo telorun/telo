@@ -355,6 +355,56 @@ describe("ModulePayloadBuilder — authored pins", () => {
   });
 });
 
+describe("ModulePayloadBuilder — document separators", () => {
+  it("separates documents with one marker, partials and the layer index included", async () => {
+    const manifestPath = path.join(workdir, "telo.yaml");
+    const definition = (name: string) =>
+      ["kind: Telo.Definition", "metadata:", `  name: ${name}`, "capability: Telo.Type", ""].join("\n");
+    const shape = (name: string) =>
+      ["kind: Telo.JsonSchema", "metadata:", `  name: ${name}`, "schema: { type: object }", ""].join("\n");
+    fs.writeFileSync(
+      manifestPath,
+      [
+        "kind: Telo.Library",
+        "metadata:",
+        "  name: Shapes",
+        "  version: 1.0.0",
+        "include: [./plain.yaml, ./comments.yaml, ./marked.yaml]",
+        "files: [notes.txt]",
+        "---",
+        "# The first shape.",
+        definition("First") + "---",
+        definition("Second"),
+      ].join("\n"),
+    );
+    fs.writeFileSync(path.join(workdir, "notes.txt"), "shipped\n");
+    fs.writeFileSync(
+      path.join(workdir, "plain.yaml"),
+      `# A partial.\n${shape("Third")}---\n${shape("Fourth")}`,
+    );
+    fs.writeFileSync(path.join(workdir, "comments.yaml"), "# kind: Telo.JsonSchema\n");
+    fs.writeFileSync(path.join(workdir, "marked.yaml"), `---\n${shape("Fifth")}`);
+
+    const { manifest } = await new ModulePayloadBuilder({
+      cacheRoot: path.join(workdir, ".telo"),
+    }).payload(manifestPath, "oci://registry.example/test/shapes");
+
+    const docs = parseAllDocuments(manifest, { customTags: defaultCustomTags() });
+    expect(docs.map((doc) => doc.toJSON()?.metadata?.name)).toEqual([
+      "Shapes",
+      "First",
+      "Second",
+      "Third",
+      "Fourth",
+      "Fifth",
+    ]);
+    expect(docs[0].toJSON().layers.length).toBeGreaterThan(0);
+    expect(manifest.match(/^---/gm)).toHaveLength(5);
+    expect(manifest).toContain("---\n# The first shape.\n");
+    expect(manifest).toContain("---\n# A partial.\n");
+  });
+});
+
 describe("ModulePayloadBuilder — the payload guard", () => {
   it("names every missing file, aggregated", async () => {
     // `partitionLayers` puts a claimed path into a layer whether or not the file
