@@ -24,6 +24,13 @@ export function parseManifestDocs(text: string): Document[] {
   return parseAllDocuments(text, { customTags: defaultCustomTags() });
 }
 
+/** A parsed manifest's documents as text, the inverse of {@link parseManifestDocs}:
+ *  a document after the first prints the `---` it was parsed with, so the texts
+ *  are concatenated and a separator added here would be an empty document. */
+export function serializeManifestDocs(docs: readonly Document[]): string {
+  return docs.map((doc) => doc.toString()).join("");
+}
+
 /** The owner document of a manifest — the single `Telo.Application` /
  *  `Telo.Library` doc (or a `Telo.Builtins` root) that carries its identity,
  *  `files:` / `assets:`, and the published `layers:` index. The one place that selects it, shared by every

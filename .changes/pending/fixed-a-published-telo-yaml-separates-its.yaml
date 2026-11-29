@@ -1,0 +1,10 @@
+units:
+  cli: Fixed
+body: "A published `telo.yaml` separates its documents with one `---`. Publishing used
+  to add a second marker on every pass, leaving several empty documents between each
+  pair. Published versions keep their bytes and pins and load as before. A manifest that
+  publishes several documents — its `include:` partials counted — or that ships a nested
+  library which does, builds to a different pin than before, so publishing unchanged
+  source under an already published version is refused, and so is publishing a module
+  whose relatively imported sibling is still at such a version: give each a new
+  `metadata.version`."

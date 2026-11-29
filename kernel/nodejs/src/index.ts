@@ -75,7 +75,11 @@ export {
   type MaterializedLayer,
   type ResolvedControllerLayer,
 } from "./bundle/module-artifact.js";
-export { readOwnerManifest, type OwnerManifest } from "./bundle/module-manifest.js";
+export {
+  readOwnerManifest,
+  serializeManifestDocs,
+  type OwnerManifest,
+} from "./bundle/module-manifest.js";
 export {
   buildSiblingLibraries,
   NO_SIBLING_LIBRARIES,

@@ -2,7 +2,7 @@ import { DEFAULT_MANIFEST_FILENAME, sha256Base64Url, type ArtifactLayer } from "
 import * as fs from "fs/promises";
 import * as path from "path";
 
-import { findOwnerDoc, parseManifestDocs } from "./module-manifest.js";
+import { findOwnerDoc, parseManifestDocs, serializeManifestDocs } from "./module-manifest.js";
 
 /** A regular file of a payload layer; `executable` when it ships with its
  *  execute bit set. */
@@ -131,5 +131,5 @@ export function injectLayerIndex(manifest: string, layers: readonly ArtifactLaye
       integrity: layer.integrity,
     })),
   );
-  return docs.map((d) => d.toString()).join("---\n");
+  return serializeManifestDocs(docs);
 }

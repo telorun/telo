@@ -9,6 +9,7 @@
  */
 
 import { readAssetPatterns as readOwnerAssetPatterns } from "@telorun/analyzer";
+import { serializeManifestDocs } from "@telorun/kernel";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { defaultCustomTags } from "@telorun/templating";
@@ -70,11 +71,13 @@ export function expandAndInlineIncludes(content: string, manifestDir: string): s
   for (const filePath of resolvedFiles) {
     const partialContent = fs.readFileSync(filePath, "utf-8").trim();
     if (!partialContent) continue;
-    inlined += "\n---\n" + partialContent + "\n";
+    const [first] = parseAllDocuments(partialContent, { customTags: defaultCustomTags() });
+    // A partial of comments alone holds no document to separate.
+    const separator = first && !first.directives?.docStart ? "---\n" : "";
+    inlined += separator + partialContent + "\n";
   }
 
-  const serialized = docs.map((d) => d.toString()).join("---\n");
-  return serialized + inlined;
+  return serializeManifestDocs(docs) + inlined;
 }
 
 /** The owner doc's `files:` globs — the payload set the manifest cannot
