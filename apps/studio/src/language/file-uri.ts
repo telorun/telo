@@ -22,6 +22,18 @@ export function pathToFileUri(path: string): string {
   return `file://${posix.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/** Whether a module is keyed by a URI of its own (`oci://`, `https://`) rather
+ *  than by a path: no engine analyses it, and no adapter holds its file. */
+export function isRemoteModule(key: string): boolean {
+  return /^[A-Za-z][A-Za-z0-9+.-]+:\/\//.test(key);
+}
+
+/** The URI of the document studio keys as `key` — the inverse of
+ *  {@link fileUriToPath}. */
+export function documentUri(key: string): string {
+  return isRemoteModule(key) ? key : pathToFileUri(key);
+}
+
 /** The workspace path a `file:` URI names; any other URI (`oci://`, `https://`)
  *  is returned as written — that is how studio keys a remote module. */
 export function fileUriToPath(uri: string): string {

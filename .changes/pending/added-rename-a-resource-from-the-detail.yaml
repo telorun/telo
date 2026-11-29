@@ -1,0 +1,5 @@
+units:
+  apps/studio: Added
+body: "Rename a resource from the detail panel: the language engine renames every
+  reference to it in the module, the new name is checked first, and a refusal is shown
+  in words."

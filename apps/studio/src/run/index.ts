@@ -27,7 +27,13 @@ export type {
 } from "./types";
 export { TeloVersionRefusedError, TermsRequiredError } from "./types";
 export { runVersionFor } from "./run-version";
-export { desiredAppSet, referenceOutsideWorkspace, type DesiredAppSet, type WorkspaceApplication } from "./session-apps";
+export {
+  desiredAppSet,
+  referenceOutsideWorkspace,
+  workspaceApplications,
+  type DesiredAppSet,
+  type WorkspaceApplication,
+} from "./session-apps";
 export { AGENT_APP_NAME, type WorkspaceIdentity, type WorkspaceSessionState } from "./workspace-session";
 export {
   entryResumeSecretStore,
@@ -44,6 +50,7 @@ export { desktopResumeSecretStore } from "./desktop-resume-secret-store";
 export { adoptDeviceSessions, type AdoptionTarget } from "./session-adoption";
 export { pageDpopKeyStore, pageWorkspaceIdentity } from "./page-workspace-identity";
 export { registry } from "./registry";
+export { runBarShowsSession } from "./ui/SessionStatusChip";
 export { RunBar } from "./ui/RunBar";
 export { RunDock } from "./ui/RunDock";
 export { RunSettingsSection } from "./ui/RunSettingsSection";

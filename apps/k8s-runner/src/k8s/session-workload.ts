@@ -8,6 +8,7 @@ import {
   SessionStartError,
   SupervisedApp,
   STOP_GRACE_MS,
+  WorkloadUnreachable,
   WorkspaceClient,
   workspaceMarkerWrite,
   type AdoptedWorkload,
@@ -757,7 +758,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
   // ---- Lookups ----------------------------------------------------------------
 
   private requireRuntime(): PodRuntime {
-    if (!this.runtime) throw new Error("the session's pod is being replaced");
+    if (!this.runtime) throw new WorkloadUnreachable("the session's pod is being replaced");
     return this.runtime;
   }
 

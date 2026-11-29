@@ -11,9 +11,14 @@ import {
   worstUnder,
   type FieldDiagnostic,
 } from "./field-diagnostics";
-import { offeredValueTags } from "./value-tag";
+import { moduleFilesLegalAt, offeredValueTags } from "./value-tag";
 import { ValueTagField } from "./value-tag-field";
 import { getCelEvalMode, isAccessorField, type CelEvalMode } from "./cel-utils";
+import {
+  ControlNamingProvider,
+  controlIdOf,
+  useFieldIdPrefix,
+} from "./field-naming";
 import { JsonSchemaField } from "./json-schema-field";
 import { MapField } from "./map-field";
 import { ObjectField } from "./object-field";
@@ -24,7 +29,7 @@ import { ReferenceSelectField } from "./reference-select-field";
 import { ScalarField } from "./scalar-field";
 import { TypeField } from "./type-field";
 import { isValueOrReferenceSlot, ValueOrReferenceField } from "./value-or-reference-field";
-import { resolveLocalSchemaRef, useLocalSchemaRoot } from "./local-schema-ref";
+import { resolveField, SchemaScopeContext, useSchemaScope, type ResolvedField } from "./schema-scope";
 import { branchDescends, branchIndexOf, UnionField, unionBranches } from "./union-field";
 import type {
   CelFieldTarget,
@@ -32,6 +37,7 @@ import type {
   ResolvedResourceOption,
   TypeKindOption,
 } from "./types";
+import { UnresolvedShapeField } from "./unresolved-shape-field";
 import { UnsupportedField } from "./unsupported-field";
 
 /** A slot the picker can actually offer candidates for. Gates on the accepted
@@ -108,6 +114,9 @@ interface FieldControlProps {
    *  value: the union's field carries the value tags, the diagnostics and the
    *  description, so the branch draws its control alone. */
   asBranch?: boolean;
+  /** Names the control where no visible label points at it — a map entry's
+   *  value, a list item. */
+  accessibleName?: string;
 }
 
 export function inferType(prop: JsonSchemaProperty): string {
@@ -118,14 +127,22 @@ export function inferType(prop: JsonSchemaProperty): string {
 }
 
 /** The type a field's label names: each type a union's branches take, else the
- *  field's own. */
-export function fieldKindLabel(
-  prop: JsonSchemaProperty,
-  root: Record<string, unknown> | undefined,
-): string {
+ *  field's own; none where its shape could not be read. */
+export function fieldKindLabel({ prop, root, problem }: ResolvedField): string | undefined {
+  if (problem && !isSchemaFragmentSlot(prop)) return undefined;
   const branches = unionBranches(prop, root);
-  if (branches.length === 0) return inferType(prop);
-  return [...new Set(branches.map(inferType))].join(" | ");
+  if (branches.length === 0) return typeNames(prop).join(" | ");
+  return [...new Set(branches.flatMap(typeNames))].join(" | ");
+}
+
+/** The type names a schema declares: a `type` list is each of its entries. */
+function typeNames(prop: JsonSchemaProperty): string[] {
+  const declared: unknown = prop.type;
+  if (Array.isArray(declared)) {
+    const names = declared.filter((name): name is string => typeof name === "string");
+    if (names.length > 0) return names;
+  }
+  return [inferType(prop)];
 }
 
 const MAP_VALUE_QUALIFIERS = [
@@ -135,6 +152,7 @@ const MAP_VALUE_QUALIFIERS = [
   "properties",
   "x-telo-ref",
   "$ref",
+  "x-telo-schema-from",
   "const",
   "enum",
 ] as const;
@@ -157,19 +175,32 @@ export function isSchemaFragmentSlot(prop: JsonSchemaProperty): boolean {
   return isSchemaFragment(manifestFragmentOf(prop));
 }
 
+/** True for an object with no declared members that holds VALUES: it is
+ *  evaluated (inside a CEL region or at an eval mode) or says outright what its
+ *  entries are (`additionalProperties: true` or a schema). A bare `{ type:
+ *  object }` stays a schema position, as published modules write them. */
+export function isValueMap(prop: JsonSchemaProperty, evalMode: CelEvalMode | null): boolean {
+  if (inferType(prop) !== "object" || prop.properties || isSchemaFragmentSlot(prop)) return false;
+  const extra = prop.additionalProperties;
+  return evalMode !== null || extra === true || (typeof extra === "object" && extra !== null);
+}
+
 /** True when the renderer draws its own field title. Callers should omit the
- *  parent label when this is true. */
-export function ownsLabel(prop: JsonSchemaProperty): boolean {
+ *  parent label when this is true. `evalMode` is the one in force at the field. */
+export function ownsLabel(prop: JsonSchemaProperty, evalMode: CelEvalMode | null = null): boolean {
   if (isPickableRefSlot(prop)) return false;
   if (inferType(prop) !== "object") return false;
   if (prop.properties) return true;
-  return isMapValueSchema(prop.additionalProperties);
+  return isMapValueSchema(prop.additionalProperties) || isValueMap(prop, evalMode);
 }
 
 /** True when the renderer draws `prop.description` itself. Callers should skip
  *  the bottom description row when this is true. */
-export function ownsDescription(prop: JsonSchemaProperty): boolean {
-  return ownsLabel(prop);
+export function ownsDescription(
+  prop: JsonSchemaProperty,
+  evalMode: CelEvalMode | null = null,
+): boolean {
+  return ownsLabel(prop, evalMode);
 }
 
 export function FieldControl({
@@ -194,9 +225,16 @@ export function FieldControl({
   required,
   flat,
   asBranch,
+  accessibleName,
 }: FieldControlProps) {
-  const schemaRoot = useLocalSchemaRoot();
-  const prop = resolveLocalSchemaRef(writtenProp, schemaRoot);
+  const scope = useSchemaScope();
+  const controlId = controlIdOf(useFieldIdPrefix(), fieldPath);
+  const { prop, root: schemaRoot, problem } = resolveField(writtenProp, scope);
+  // An item is read where the list is, with no object holding it.
+  const itemField = prop.items
+    ? resolveField(prop.items, { ...scope, root: schemaRoot, holder: undefined })
+    : undefined;
+  const items = itemField?.prop;
   const kind = inferType(prop);
   const address = addressPath ?? fieldPath;
   const onBlur = () => onFieldBlur?.(rootFieldName);
@@ -219,6 +257,8 @@ export function FieldControl({
     if (isSchemaFragmentSlot(prop)) {
       return <JsonSchemaField value={value} onValueChange={onValueChange} onBlur={onBlur} />;
     }
+
+    if (problem) return <UnresolvedShapeField problem={problem} />;
 
     if (isPickableRefSlot(prop)) {
       // A slot unioning a CLOSED value branch with a reference branch is one
@@ -316,6 +356,7 @@ export function FieldControl({
               // members are drawn in place rather than behind a second header.
               flat
               asBranch
+              accessibleName={accessibleName}
             />
           )}
         />
@@ -375,13 +416,17 @@ export function FieldControl({
       );
     }
 
-    if (kind === "array" && prop.items?.type === "object" && prop.items.properties) {
+    if (kind === "array" && itemField?.problem && !isSchemaFragmentSlot(itemField.prop)) {
+      return <UnresolvedShapeField problem={itemField.problem} />;
+    }
+
+    if (kind === "array" && items?.type === "object" && items.properties) {
       descends = true;
       return (
         <ArrayObjectField
           rootFieldName={rootFieldName}
           fieldPath={fieldPath}
-          prop={prop}
+          itemSchema={items}
           value={value}
           onValueChange={onValueChange}
           onFieldBlur={onFieldBlur}
@@ -400,7 +445,7 @@ export function FieldControl({
       );
     }
 
-    if (kind === "object" && isMapValueSchema(prop.additionalProperties)) {
+    if (kind === "object" && (isMapValueSchema(prop.additionalProperties) || isValueMap(prop, evalMode))) {
       descends = true;
       return (
         <MapField
@@ -432,13 +477,13 @@ export function FieldControl({
       return <JsonSchemaField value={value} onValueChange={onValueChange} onBlur={onBlur} />;
     }
 
-    if (kind === "array" && prop.items && !["object", "array"].includes(inferType(prop.items))) {
+    if (kind === "array" && items && !["object", "array"].includes(inferType(items))) {
       descends = true;
       return (
         <ScalarArrayField
           rootFieldName={rootFieldName}
           fieldPath={fieldPath}
-          prop={prop}
+          itemSchema={items}
           value={value}
           onValueChange={onValueChange}
           onFieldBlur={onFieldBlur}
@@ -453,6 +498,7 @@ export function FieldControl({
           addressPath={address}
           typeKinds={typeKinds}
           registry={registry}
+          label={label}
         />
       );
     }
@@ -472,7 +518,20 @@ export function FieldControl({
     );
   }
 
-  const inner = renderInner();
+  const rendered = (
+    <ControlNamingProvider value={{ id: controlId, name: accessibleName, label }}>
+      {renderInner()}
+    </ControlNamingProvider>
+  );
+  // A shape taken from another document is read there, all the way down.
+  const inner =
+    schemaRoot === scope.root ? (
+      rendered
+    ) : (
+      <SchemaScopeContext.Provider value={{ ...scope, root: schemaRoot }}>
+        {rendered}
+      </SchemaScopeContext.Provider>
+    );
   if (asBranch) return inner;
 
   // A container's children carry their own messages, so it says only what names
@@ -485,7 +544,17 @@ export function FieldControl({
   // Offered tags, not the eval mode, decide whether the field gets a picker: an
   // `!include-bytes` slot need not be CEL-eligible at all, and gating on eval
   // would leave a byte slot with no way to author it.
-  const tagOptions = offeredValueTags(prop, evalMode, isAccessorField(prop, rootCelEval));
+  // A field whose shape could not be read offers none: they follow its type.
+  const fieldConcretePath = pointerToConcretePath(fieldPointer(celTarget?.pointer ?? "", address));
+  const tagOptions =
+    problem && !isSchemaFragmentSlot(prop)
+      ? []
+      : offeredValueTags(
+          prop,
+          evalMode,
+          isAccessorField(prop, rootCelEval),
+          moduleFilesLegalAt(celTarget?.resource, scope.resource, fieldConcretePath),
+        );
   const wrapped = tagOptions.length > 0 ? (
     <ValueTagField
       options={tagOptions}
@@ -497,10 +566,7 @@ export function FieldControl({
       // it. Composed here because `fieldPath` is this component's to know.
       celTarget={
         celTarget
-          ? {
-              ...celTarget,
-              path: pointerToConcretePath(fieldPointer(celTarget.pointer, address)),
-            }
+          ? { ...celTarget, path: fieldConcretePath }
           : undefined
       }
     >
@@ -512,8 +578,7 @@ export function FieldControl({
 
   // Self-headed fields render their own description inside the collapsible
   // trigger; everything else gets a description row below.
-  const showDescription = !ownsDescription(prop) && typeof prop.description === "string";
-  if (!showDescription && own.length === 0) return wrapped;
+  const showDescription = !ownsDescription(prop, evalMode) && typeof prop.description === "string";
 
   // Colour the control itself, and only for a LEAF: a container's `own` holds
   // just what names it exactly, and a descendant selector there would paint
@@ -521,13 +586,20 @@ export function FieldControl({
   const worst = own.length ? worstUnder(own, address) : null;
   const tint = !descends && worst != null ? severityFieldClass(worst) : null;
 
+  // One wrapper whatever is around the control: a diagnostic arriving or leaving
+  // while the user types must not change the control's place in the tree, or
+  // React would mount it afresh and take the focus and the text with it.
   return (
     <div className={cn("flex flex-col gap-1", tint)}>
-      {wrapped}
+      {/* The value tag's own controls (the CEL editor, the tag text box) are
+          named by THIS field, not by the field enclosing it. */}
+      <ControlNamingProvider value={{ id: controlId, name: accessibleName, label }}>
+        {wrapped}
+      </ControlNamingProvider>
       {/* Before the description: what is WRONG with the value outranks what the
           field is for, and the help text is long enough to push a message out
           of sight. */}
-      <FieldDiagnostics diagnostics={own} />
+      {own.length > 0 && <FieldDiagnostics diagnostics={own} />}
       {showDescription && (
         <span className="text-xs text-zinc-400 dark:text-zinc-500">{prop.description}</span>
       )}

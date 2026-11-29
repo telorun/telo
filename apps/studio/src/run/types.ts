@@ -201,7 +201,9 @@ export interface RunnerSession {
   setAgent(name: string | null): Promise<void>;
   /** Starts one app; resolves with the run's id. */
   runApp(app: string, request: RunAppRequest): Promise<string>;
-  stopApp(app: string): Promise<void>;
+  /** Asks for the app's live run to end; resolves with its id, or null when
+   *  the runner runs nothing there. */
+  stopApp(app: string): Promise<string | null>;
   /** Re-runs a live app with no file change. */
   reload(app: string): Promise<void>;
   workspaceTree(): Promise<WorkspaceFileEntry[]>;

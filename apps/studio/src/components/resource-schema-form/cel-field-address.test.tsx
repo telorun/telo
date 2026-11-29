@@ -1,5 +1,6 @@
 import { makeTaggedSentinel } from "@telorun/templating";
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fieldPointer } from "../../lib/json-pointer";
 import { pointerToConcretePath } from "../../lib/concrete-path";
@@ -85,6 +86,43 @@ describe("the address a CEL field is completed for", () => {
     );
     expect(screen.queryByTestId("cel-editor")).not.toBeInTheDocument();
     expect(screen.getByDisplayValue("Hello ${{ x }}")).toBeInTheDocument();
+  });
+});
+
+describe("the editor under a scalar's expression", () => {
+  const scalars = {
+    type: "object",
+    properties: {
+      port: { type: "integer", "x-telo-eval": "compile" },
+      ratio: { type: "number", "x-telo-eval": "runtime" },
+      on: { type: "boolean", "x-telo-eval": "runtime" },
+      listen: {
+        type: "object",
+        properties: {
+          port: { type: "integer", "x-telo-type": "Telo.TcpPort", "x-telo-eval": "compile" },
+        },
+      },
+      either: { anyOf: [{ type: "integer" }, { type: "string" }], "x-telo-eval": "compile" },
+    },
+  };
+
+  it("is the completing editor whatever the field's type", async () => {
+    render(
+      <ResourceSchemaForm
+        schema={scalars}
+        values={{
+          port: makeTaggedSentinel("cel", "variables."),
+          ratio: makeTaggedSentinel("cel", "a"),
+          on: makeTaggedSentinel("cel", "b"),
+          listen: { port: makeTaggedSentinel("cel", "ports.") },
+          either: makeTaggedSentinel("cel", "c"),
+        }}
+        onChange={() => undefined}
+        celTarget={target}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /listen/i }));
+    expect(screen.getAllByTestId("cel-editor")).toHaveLength(5);
   });
 });
 

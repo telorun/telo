@@ -1,4 +1,4 @@
-import type { WorkspaceAccess } from "../backend.js";
+import { WorkloadUnreachable, type WorkspaceAccess } from "../backend.js";
 import type { WorkspaceChangeSet, WorkspaceTree } from "../contract.js";
 
 /**
@@ -47,14 +47,7 @@ export class WorkspaceClient implements WorkspaceAccess {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      const response = await fetch(`${this.baseUrl}${path}`, {
-        method,
-        signal: controller.signal,
-        ...(body === undefined
-          ? {}
-          : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
-      });
-      const text = await response.text();
+      const { response, text } = await this.exchange(method, path, body, controller.signal);
       if (!response.ok) {
         // Surfaced, never swallowed: a workspace that has stopped answering is
         // the one failure that makes every later edit silently do nothing.
@@ -63,6 +56,27 @@ export class WorkspaceClient implements WorkspaceAccess {
       return JSON.parse(text) as T;
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  private async exchange(
+    method: string,
+    path: string,
+    body: unknown,
+    signal: AbortSignal,
+  ): Promise<{ response: Response; text: string }> {
+    try {
+      const response = await fetch(`${this.baseUrl}${path}`, {
+        method,
+        signal,
+        ...(body === undefined
+          ? {}
+          : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      });
+      return { response, text: await response.text() };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      throw new WorkloadUnreachable(`workspace ${method} ${path} could not be reached: ${reason}`, { cause: err });
     }
   }
 }

@@ -1,36 +1,45 @@
 import type { AvailableKind } from "../model";
 
 export interface KindGroup {
-  key: string;
-  /** The contract every kind in the group implements, or the import alias the
-   *  kinds came from when they implement none. */
-  label: string;
-  contract: boolean;
+  /** The import alias the kinds came from. */
+  alias: string;
   kinds: AvailableKind[];
 }
 
-/** Groups the resource picker by contract first, import alias otherwise.
- *
- *  The contract is the axis an author actually chooses along: with `Cache`,
- *  `CacheRedis` and `CacheMemory` imported, the question is never "which of
- *  these nine kinds" but "which backend of `Cache.Store`". Kinds implementing
- *  no contract have nothing to nest under, so they group by where they came
- *  from — the only other thing the author already knows about them. */
+/** Entry points first, then by name — the order every list of creatable kinds
+ *  uses. A capability that starts on its own (a service, a runnable) is what an
+ *  author reaches for first; the rest are things those use. */
+export function compareKinds(a: AvailableKind, b: AvailableKind): number {
+  const rank = (kind: AvailableKind) =>
+    kind.capability === "Telo.Service" || kind.capability === "Telo.Runnable" ? 0 : 1;
+  return rank(a) - rank(b) || a.kindName.localeCompare(b.kindName);
+}
+
+/** Groups the resource picker by the import the kinds came from — the one thing
+ *  an author already knows about them. */
 export function groupKinds(kinds: AvailableKind[]): KindGroup[] {
   const groups = new Map<string, KindGroup>();
   for (const kind of kinds) {
-    const key = kind.contract ?? kind.alias;
-    let group = groups.get(key);
+    let group = groups.get(kind.alias);
     if (!group) {
-      group = { key, label: key, contract: kind.contract != null, kinds: [] };
-      groups.set(key, group);
+      group = { alias: kind.alias, kinds: [] };
+      groups.set(kind.alias, group);
     }
     group.kinds.push(kind);
   }
-  for (const group of groups.values()) {
-    group.kinds.sort((a, b) => a.fullKind.localeCompare(b.fullKind));
-  }
-  return Array.from(groups.values()).sort((a, b) => a.label.localeCompare(b.label));
+  for (const group of groups.values()) group.kinds.sort(compareKinds);
+  return Array.from(groups.values()).sort((a, b) => a.alias.localeCompare(b.alias));
+}
+
+/** The kinds whose name, import or description holds every word of `query`,
+ *  case-insensitively. An empty query keeps them all. */
+export function searchKinds(kinds: AvailableKind[], query: string): AvailableKind[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return kinds;
+  return kinds.filter((kind) => {
+    const text = `${kind.fullKind} ${kind.description ?? ""}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
 }
 
 /** The category chips to offer: whatever the reachable kinds declare, an open

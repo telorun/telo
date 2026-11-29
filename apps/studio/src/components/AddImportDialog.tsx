@@ -6,7 +6,7 @@ import {
   type ModuleVersionLookup,
   type VersionCompatibilityCheck,
 } from "@telorun/ide-support";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Box, Check, FolderOpen, Loader2, Search, TriangleAlert } from "lucide-react";
 import { type ImportableLibrary, toPascalCase } from "../loader";
 import { type HubModuleHit, hubHitTitle, importSourceForHit, matchChips, searchHubModules } from "../hub-search";
@@ -111,6 +111,7 @@ export function AddImportDialog({
   isCompatible,
   onSubmit,
 }: AddImportDialogProps) {
+  const searchId = useId();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<HubModuleHit[]>([]);
   const [searching, setSearching] = useState(false);
@@ -279,7 +280,11 @@ export function AddImportDialog({
         <div className="flex flex-col gap-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
+            <label htmlFor={searchId} className="sr-only">
+              Search modules
+            </label>
             <Input
+              id={searchId}
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -300,6 +305,7 @@ export function AddImportDialog({
                     <button
                       key={lib.filePath}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => select(candidateForLibrary(lib))}
                       className={cardCls(active)}
                     >
@@ -309,7 +315,7 @@ export function AddImportDialog({
                         </span>
                         <span className="shrink-0 text-xs text-zinc-400">{lib.source}</span>
                         {active && (
-                          <Check className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                          <Check aria-hidden className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                         )}
                       </span>
                     </button>
@@ -349,6 +355,7 @@ export function AddImportDialog({
                 <button
                   key={hit.module.ref}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => select(candidate)}
                   className={cardCls(active)}
                 >
@@ -357,7 +364,7 @@ export function AddImportDialog({
                       {hubHitTitle(hit)}
                     </span>
                     {active && (
-                      <Check className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      <Check aria-hidden className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                     )}
                   </span>
                   <span className="truncate text-xs text-zinc-400">

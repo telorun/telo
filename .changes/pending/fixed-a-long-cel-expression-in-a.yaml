@@ -1,0 +1,4 @@
+units:
+  apps/studio: Fixed
+body: A long CEL expression in a form field wraps, and the box grows with it up to eight
+  lines before it scrolls.

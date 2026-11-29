@@ -1,0 +1,7 @@
+units:
+  analyzer: Fixed
+body: "A resource or referrer rule that fails to evaluate on data the declaration's own
+  schema already refuses (a required field left out, on a condition the rule's own reads
+  decide included, or a refused value the failing operation was handed) no longer
+  reports RESOURCE_RULE_INVALID or REFERRER_RULE_INVALID: the schema finding is the
+  report. A rule failing on data the schema admits is reported as before."

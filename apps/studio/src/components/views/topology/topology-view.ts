@@ -99,6 +99,8 @@ export interface TopologyViewProps {
     name: string,
   ) => void;
   onCreateResource?: () => void;
+  /** Opens the add-import dialog, from the empty canvas. Absent with `onCreateResource`. */
+  onRequestAddImport?: () => void;
   onBackgroundClick: () => void;
   /** False where the root's boot sequence cannot be written from this canvas —
    *  a template body whose kind starts nothing. Defaults to true. */
@@ -106,9 +108,16 @@ export interface TopologyViewProps {
   /** Opens a templated kind's body as a canvas of its own, by kind id. Absent
    *  where the host offers no drill-in. */
   onOpenTemplate?: (kindId: string) => void;
-  /** Suppresses a view's own header where the host already renders one (the
-   *  detail-panel peek). */
+  /** Suppresses a view's own resource header where the host already renders one
+   *  (the detail panel). The view still draws its add action, under
+   *  `sectionTitle` when given. */
   hideHeader?: boolean;
+  /** The heading the host draws the view's field under, which the view's
+   *  add action sits beside and its empty state names. */
+  sectionTitle?: string;
+  /** Fields of the resource drawn by another editor beside this one, which the
+   *  ordinary form leaves out. */
+  excludeFields?: readonly string[];
 }
 
 /**
@@ -173,16 +182,12 @@ export interface TopologyViewDescriptor {
   /**
    * Which of the focused kind's own properties this view RENDERS.
    *
-   * The property rail lists everything else, so this is what keeps one field
-   * from being edited in two places — and, more importantly, what keeps one
-   * from being editable in NEITHER. The rail used to exclude any field carrying
-   * an `x-telo-topology-role`, which is a guess that a view is drawing it: a
-   * kind annotating an array no view claims would have had that field vanish
-   * from the rail and never appear on a canvas.
+   * The detail panel draws these as a section of the view and every other field
+   * in the ordinary resource form, so this is what keeps one field from being
+   * edited in two places — and from being editable in neither.
    *
    * Declared by the view because the view is what knows. Absent means "renders
-   * none of them by name" — right for the containment views, which draw the
-   * reference graph rather than any particular field.
+   * none of them by name".
    */
   consumes?: (schema: Record<string, unknown>) => readonly string[];
 }

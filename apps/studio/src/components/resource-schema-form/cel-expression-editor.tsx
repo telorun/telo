@@ -9,6 +9,8 @@ import {
   type CelFieldBinding,
 } from "../../language/cel-field-provider";
 import { useMonacoTheme } from "../../theme/color-mode";
+import { useOwnedEditorText } from "../use-owned-editor-text";
+import { useControlName } from "./field-naming";
 import type { CelFieldTarget } from "./types";
 
 type MonacoEditor = Parameters<OnMount>[0];
@@ -34,6 +36,9 @@ const PADDING_Y = 4;
  *  off, the decorations gutter is the only thing between the border and the
  *  first character, and zeroing it put the text flush against the border. */
 const PADDING_X = 8;
+/** Lines shown before the box stops growing and scrolls. */
+const MAX_LINES = 8;
+const MAX_HEIGHT = LINE_HEIGHT * MAX_LINES + PADDING_Y * 2;
 
 /**
  * A tagged scalar holding CEL — a `!cel` body, or text with `${{ }}` holes —
@@ -55,6 +60,8 @@ export function CelExpressionEditor({
   className,
 }: CelExpressionEditorProps) {
   const monacoTheme = useMonacoTheme();
+  const owned = useOwnedEditorText(value, onValueChange);
+  const name = useControlName();
   const [height, setHeight] = useState(LINE_HEIGHT + PADDING_Y * 2);
   const onBlurRef = useRef(onBlur);
   onBlurRef.current = onBlur;
@@ -93,9 +100,12 @@ export function CelExpressionEditor({
       bindCelField(model.uri.toString(), bindingRef.current);
       monaco.editor.setModelLanguage(model, CEL_FIELD_LANGUAGE_ID);
     }
+    owned.attach(editor);
     editor.onDidBlurEditorWidget(() => onBlurRef.current?.());
     const fit = () =>
-      setHeight(Math.max(LINE_HEIGHT + PADDING_Y * 2, editor.getContentHeight()));
+      setHeight(
+        Math.min(MAX_HEIGHT, Math.max(LINE_HEIGHT + PADDING_Y * 2, editor.getContentHeight())),
+      );
     fit();
     editor.onDidContentSizeChange(fit);
   };
@@ -114,11 +124,12 @@ export function CelExpressionEditor({
         height={height}
         language={CEL_FIELD_LANGUAGE_ID}
         theme={monacoTheme}
-        value={value}
-        onChange={(next) => onValueChange(next ?? "")}
+        defaultValue={value}
+        onChange={owned.onChange}
         onMount={handleMount}
         options={{
           minimap: { enabled: false },
+          ariaLabel: name,
           fontSize: 13,
           lineNumbers: "off",
           folding: false,
@@ -128,7 +139,8 @@ export function CelExpressionEditor({
           overviewRulerLanes: 0,
           padding: { top: PADDING_Y, bottom: PADDING_Y },
           scrollBeyondLastLine: false,
-          scrollbar: { vertical: "hidden", horizontalScrollbarSize: 6 },
+          wordWrap: "on",
+          scrollbar: { vertical: "auto", horizontal: "hidden", verticalScrollbarSize: 6 },
           renderLineHighlight: "none",
           automaticLayout: true,
           // Only the scope's names, never words scraped from the buffer: a

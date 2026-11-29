@@ -5,10 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { deriveChildSeed, encodeSecretSeed } from "@telorun/secret-seed";
 
+import { WorkloadUnreachable } from "../backend.js";
 import { AGENT_NAME, loadAgentFromEnv } from "../config.js";
 import type { RunEvent } from "../contract.js";
 import { openInspectSocket } from "../debug/inspect-socket.js";
 import { resumeSecretHash } from "../session/session-credentials.js";
+import { SessionRefusal } from "../session/session-refusal.js";
 import {
   bootTestServer,
   FakeWorkloadBackend,
@@ -315,6 +317,108 @@ describe("the session lifecycle", () => {
     expect(b.backend.created).toHaveLength(2);
     expect(await b.store.store.get(s.id)).toMatchObject({ status: "running", suspendedAt: null });
     expect((await call(b, s, "GET", "")).json().apps).toMatchObject([{ name: "web", state: "ready" }]);
+  });
+
+  it("reports a run lost with its workload as ended, with the reason, once the app is ready again", async () => {
+    const b = await boot();
+    const s = await create(b);
+    const { runId } = (await call(b, s, "POST", "/apps/web/run", { env: {}, io: "tty" })).json();
+
+    await call(b, s, "POST", "/suspend");
+    await call(b, s, "POST", "/resume");
+    await expect.poll(async () => (await call(b, s, "GET", "")).json().apps[0].state).toBe("ready");
+
+    expect(events(b, s.id).filter((e) => e.type === "app")).toEqual([
+      { type: "app", app: "web", state: "ready" },
+      { type: "app", app: "web", state: "running", runId },
+      { type: "app", app: "web", state: "ready", ended: { runId, reason: "the session was suspended" } },
+      { type: "app", app: "web", state: "ready" },
+    ]);
+    expect((await call(b, s, "POST", "/apps/web/stop")).json()).toEqual({ runId: null });
+    expect((await call(b, s, "POST", "/apps/web/run", { env: {}, io: "tty" })).statusCode).toBe(202);
+  });
+
+  it("reports the ending the backend saw rather than one of its own", async () => {
+    const b = await boot();
+    const s = await create(b);
+    const workload = b.backend.workloadOf(s.id);
+    const { runId } = (await call(b, s, "POST", "/apps/web/run", { env: {}, io: "tty" })).json();
+    workload.onSetApps = () => workload.end("web", { runId, signal: "SIGTERM" });
+
+    await call(b, s, "PUT", "/apps", { apps: APPS });
+
+    const ended = events(b, s.id).flatMap((e) => (e.type === "app" && e.state === "ready" && e.ended ? [e.ended] : []));
+    expect(ended).toEqual([{ runId, signal: "SIGTERM" }]);
+  });
+
+  it("answers the workspace routes with the retryable session_busy while the workload is removed or replaced", async () => {
+    const b = await boot({ agent: AGENT });
+    const s = await create(b);
+    const workload = b.backend.workloadOf(s.id);
+    let finish: () => void = () => undefined;
+    const held = () => new Promise<void>((resolve) => (finish = resolve));
+    const gone = async () => {
+      throw new WorkloadUnreachable("the session's containers are being replaced");
+    };
+    Object.assign(workload.workspace, { tree: gone, readFile: gone, apply: gone });
+    const answers = async () => {
+      const all = await Promise.all([
+        call(b, s, "GET", "/workspace"),
+        call(b, s, "GET", "/workspace/file?path=a.txt"),
+        call(b, s, "POST", "/workspace", { delete: ["a.txt"] }),
+      ]);
+      return all.map((res) => [res.statusCode, res.json().error]);
+    };
+    const busy = [
+      [409, "session_busy"],
+      [409, "session_busy"],
+      [409, "session_busy"],
+    ];
+
+    const setAgent = workload.setAgent.bind(workload);
+    workload.setAgent = async (...args) => {
+      await held();
+      await setAgent(...args);
+    };
+    const changing = call(b, s, "PUT", "/agent", { name: AGENT_NAME });
+    await expect.poll(() => b.server.registry.get(s.id)?.busy).toBe("agent");
+    expect(await answers()).toEqual(busy);
+
+    // What the workspace itself answered is no replacement, whatever is going on.
+    const answered = {
+      tree: async () => {
+        throw new Error("workspace GET /workspace failed: 500 disk full");
+      },
+      readFile: async () => {
+        throw new SessionRefusal(404, "not_found", "no such file");
+      },
+      apply: gone,
+    };
+    Object.assign(workload.workspace, answered);
+    expect((await call(b, s, "GET", "/workspace")).statusCode).toBe(500);
+    expect((await call(b, s, "GET", "/workspace/file?path=a.txt")).statusCode).toBe(404);
+
+    // A write that never reached the workload costs no reload: past the limit of
+    // them, the first one that does is still taken.
+    for (let i = 0; i < 40; i++) {
+      const res = await call(b, s, "POST", "/workspace", { delete: ["a.txt"] });
+      expect([res.statusCode, res.json().error]).toEqual([409, "session_busy"]);
+    }
+    finish();
+    await changing;
+    Object.assign(workload.workspace, { apply: async () => ({ written: 0, deleted: 1 }) });
+    expect((await call(b, s, "POST", "/workspace", { delete: ["a.txt"] })).statusCode).toBe(200);
+    Object.assign(workload.workspace, { tree: gone, readFile: gone, apply: gone });
+
+    // With nothing in progress, a failing workspace is an error of its own.
+    expect((await call(b, s, "GET", "/workspace")).statusCode).toBe(500);
+
+    workload.suspend = held;
+    const suspending = call(b, s, "POST", "/suspend");
+    await expect.poll(() => b.server.registry.get(s.id)?.busy).toBe("suspending");
+    expect(await answers()).toEqual(busy);
+    finish();
+    await suspending;
   });
 
   it("suspends a session idle for the idle window, and not one a client is attached to", async () => {

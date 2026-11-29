@@ -1,0 +1,4 @@
+units:
+  apps/studio: Fixed
+body: A new port's suggested environment variable avoids the ones the application's
+  variables and secrets already bind.

@@ -1,7 +1,8 @@
-import type { RefSlot } from "@telorun/analyzer";
+import { isLinkedDefKey, type RefSlot } from "@telorun/analyzer";
 import type { JsonSchema, OutputRefusals, ViewModel } from "@telorun/editor-protocol";
 import { outputSlotSites } from "@telorun/ide-support";
 import type { RefCandidate, RefResolver } from "../components/resource-schema-form/ref-candidates";
+import { isRecord } from "../lib/utils";
 import type { AvailableKind } from "../model";
 
 /**
@@ -102,6 +103,17 @@ function build(
   };
 }
 
+/** A kind's schema without the documents linked into it: their slots are
+ *  addressed where they are declared. */
+function ownSchema(schema: JsonSchema): JsonSchema {
+  const { $defs } = schema;
+  if (!isRecord($defs) || !Object.keys($defs).some(isLinkedDefKey)) return schema;
+  return {
+    ...schema,
+    $defs: Object.fromEntries(Object.entries($defs).filter(([key]) => !isLinkedDefKey(key))),
+  };
+}
+
 /** Each output-constrained slot of the module's kinds, by the `outputType`
  *  object a reader of that schema holds, addressed `<canonical kind>#<pointer>`
  *  as the view model addresses its verdicts. A kind the model cannot resolve
@@ -114,7 +126,7 @@ function slotAddresses(
   for (const [spelling, kind] of kinds) {
     const canonical = resolveKind(spelling);
     if (!canonical) continue;
-    for (const { pointer, slot } of outputSlotSites(kind.schema)) {
+    for (const { pointer, slot } of outputSlotSites(ownSchema(kind.schema))) {
       if (slot.outputType && !out.has(slot.outputType)) out.set(slot.outputType, `${canonical}#${pointer}`);
     }
   }

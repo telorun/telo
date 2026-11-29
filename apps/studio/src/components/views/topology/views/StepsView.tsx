@@ -117,6 +117,7 @@ export function StepsView({
   onRemoveField,
   onBackgroundClick,
   hideHeader,
+  sectionTitle,
 }: TopologyViewProps) {
   const diagState = useDiagnosticsState();
   const filePaths = useActiveFilePaths();
@@ -292,6 +293,7 @@ export function StepsView({
       resource: target,
       pointer: `${containerPointer}/${current.length}`,
       schema: buildEditableSchema(stepSchema, variant, schema),
+      document: schema,
     });
   }
 
@@ -314,6 +316,7 @@ export function StepsView({
       resource: target,
       pointer: entry.pointer,
       schema: buildEditableSchema(stepSchema, variant, schema),
+      document: schema,
     });
   }
 
@@ -373,7 +376,17 @@ export function StepsView({
       onClick={onBackgroundClick}
     >
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
-        {!hideHeader && (
+        {hideHeader ? (
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="min-w-0 truncate text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+              {sectionTitle ?? field}
+              <span className="ml-2 font-normal text-zinc-400">{entries.length}</span>
+            </h3>
+            {variants.length > 0 && (
+              <AddStepMenu variants={variants} invokeCandidates={invokeCandidates} onAdd={addStep} />
+            )}
+          </div>
+        ) : (
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
               <h2 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -383,11 +396,7 @@ export function StepsView({
               <span className="shrink-0 font-mono text-[10px] text-zinc-400">{resource.kind}</span>
             </div>
             {variants.length > 0 && (
-              <AddStepMenu
-                variants={variants}
-                invokeCandidates={invokeCandidates}
-                onAdd={addStep}
-              />
+              <AddStepMenu variants={variants} invokeCandidates={invokeCandidates} onAdd={addStep} />
             )}
           </div>
         )}
@@ -659,7 +668,12 @@ function StepCard({
 
   /** Opens the step's own fields in the detail panel. */
   function openStep() {
-    onSelect({ resource: target, pointer: entry.pointer, schema: entry.schema });
+    onSelect({
+      resource: target,
+      pointer: entry.pointer,
+      schema: entry.schema,
+      document: entry.document,
+    });
   }
 
   /** Shows the resource this step invokes, in this panel. It used to also
@@ -984,6 +998,7 @@ function typeLabel(sig: TypeSignature): string {
   if (!schema) return "";
   const props = schema.properties;
   if (props && typeof props === "object") return Object.keys(props).join(", ") || "object";
+  if (Array.isArray(schema.type)) return schema.type.join(" | ") || "object";
   return typeof schema.type === "string" ? schema.type : "object";
 }
 

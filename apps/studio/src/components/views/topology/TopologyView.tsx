@@ -49,6 +49,7 @@ export function TopologyView({
   selection,
   onUpdateResource,
   onDeleteResource: deleteNow,
+  onRenameResource,
   onWriteRef,
   onCreateAndLink,
   onCreateResource,
@@ -63,12 +64,11 @@ export function TopologyView({
   onSourceEdit,
   onExtractInline,
   onInlineReference,
-  onAddImport,
+  onRequestAddImport,
   onRenameField,
   onRemoveImport,
   onUpgradeImport,
   onUpgradeAllImports,
-  importableLibraries,
   hubUrl,
   manifestCacheUrl,
   topology,
@@ -184,7 +184,9 @@ export function TopologyView({
           onDeleteResource,
           justDeleted,
           onWriteRef,
-          onCreateResource,
+          // Neither is offered where nothing may be written.
+          onCreateResource: readOnly ? undefined : onCreateResource,
+          onRequestAddImport: readOnly ? undefined : onRequestAddImport,
           onMoveField,
           onRelocateField,
           onRemoveField,
@@ -205,9 +207,8 @@ export function TopologyView({
         readOnly={readOnly}
         hubUrl={hubUrl}
         manifestCacheUrl={manifestCacheUrl}
-        importableLibraries={importableLibraries}
         selection={selection}
-        onAddImport={onAddImport}
+        onRequestAddImport={onRequestAddImport}
         onRenameField={onRenameField}
         onRemoveImport={onRemoveImport}
         onUpgradeImport={onUpgradeImport}
@@ -299,7 +300,15 @@ export function TopologyView({
         onSelectResource={onSelectResource}
         onSelect={onSelect}
         onCreateAndLink={onCreateAndLink}
+        onMoveField={onMoveField}
+        onRelocateField={onRelocateField}
+        onRemoveField={onRemoveField}
         onClose={onClearSelection}
+        onRename={
+          selectedResource && onRenameResource
+            ? (newName) => onRenameResource(selectedResource, newName)
+            : undefined
+        }
         onDelete={
           selectedResource && !readOnly && canDeleteSelection(selectedResource, "")
             ? () => onDeleteResource(selectedResource.kind, selectedResource.name)

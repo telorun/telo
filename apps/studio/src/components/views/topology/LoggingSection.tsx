@@ -36,6 +36,7 @@ export function LoggingSection({
                   resource: { kind: root.kind, name: root.name },
                   pointer: "/logging",
                   schema: loggingSchema,
+                  document: moduleSchema,
                   // The whole block resolves once, at load.
                   celEval: "compile",
                 })

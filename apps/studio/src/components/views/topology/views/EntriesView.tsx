@@ -64,6 +64,7 @@ export function EntriesView({
   onRemoveField,
   onBackgroundClick,
   hideHeader,
+  sectionTitle,
 }: TopologyViewProps) {
   const diagState = useDiagnosticsState();
   const filePaths = useActiveFilePaths();
@@ -112,6 +113,7 @@ export function EntriesView({
       resource: target,
       pointer: `/${list.name}/${entries.length}`,
       schema: list.itemSchema,
+      document: schema,
     });
   }
 
@@ -128,6 +130,7 @@ export function EntriesView({
   }
 
   const label = typeof list.itemSchema.title === "string" ? list.itemSchema.title : "entry";
+  const listTitle = sectionTitle ?? list.name;
 
   return (
     <div
@@ -135,7 +138,15 @@ export function EntriesView({
       onClick={onBackgroundClick}
     >
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
-        {!hideHeader && (
+        {hideHeader ? (
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="min-w-0 truncate text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+              {listTitle}
+              <span className="ml-2 font-normal text-zinc-400">{rows.length}</span>
+            </h3>
+            {editable && <AddEntryButton label={label} onClick={addEntry} />}
+          </div>
+        ) : (
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
               <h2 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -144,18 +155,13 @@ export function EntriesView({
               <DiagnosticBadge summary={summary} size="sm" stopPropagation={false} />
               <span className="shrink-0 font-mono text-[10px] text-zinc-400">{resource.kind}</span>
             </div>
-            {editable && (
-              <Button size="xs" variant="outline" onClick={addEntry}>
-                <Plus className="size-3" />
-                Add {label.toLowerCase()}
-              </Button>
-            )}
+            {editable && <AddEntryButton label={label} onClick={addEntry} />}
           </div>
         )}
 
         {rows.length === 0 ? (
           <p className="rounded-lg border border-dashed border-zinc-300 bg-white px-3 py-4 text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-400">
-            No entries yet.
+            No {listTitle.toLowerCase()} yet.{editable ? ` Use Add ${label.toLowerCase()} to create one.` : ""}
           </p>
         ) : (
           <DndContext
@@ -180,7 +186,12 @@ export function EntriesView({
                     open={selection?.pointer === row.pointer}
                     focusable={!!row.target}
                     onOpen={() =>
-                      onSelect({ resource: target, pointer: row.pointer, schema: row.schema })
+                      onSelect({
+                        resource: target,
+                        pointer: row.pointer,
+                        schema: row.schema,
+                        document: schema,
+                      })
                     }
                     // Shows the dispatched resource in this panel. It used to
                     // re-root the main canvas onto it as well, which replaced
@@ -203,6 +214,15 @@ export function EntriesView({
         )}
       </div>
     </div>
+  );
+}
+
+function AddEntryButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button size="xs" variant="outline" onClick={onClick}>
+      <Plus className="size-3" />
+      Add {label.toLowerCase()}
+    </Button>
   );
 }
 

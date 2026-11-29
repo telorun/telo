@@ -1,0 +1,4 @@
+units:
+  apps/studio: Fixed
+body: A field whose schema type is a list now shows its label as "object | boolean"
+  instead of the names run together.

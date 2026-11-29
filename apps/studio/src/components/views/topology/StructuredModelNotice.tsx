@@ -4,8 +4,8 @@ import { Button } from "../../ui/button";
 
 /**
  * What the canvas shows while the module's view model is not ready: still
- * being read, not analysed, served by an engine that predates structured
- * editing, or failed with its reason.
+ * being read, not analysed, remote, served by an engine that predates
+ * structured editing, or failed with its reason.
  */
 export function StructuredModelNotice({
   status,
@@ -25,6 +25,19 @@ export function StructuredModelNotice({
             The language engine is not analysing this module yet.
           </span>
         )}
+      </div>
+    );
+  }
+  if (status.state === "remote") {
+    return (
+      <div className="flex h-full flex-1 flex-col items-center justify-center gap-2 bg-zinc-50 px-6 text-center dark:bg-zinc-900">
+        <p className="max-w-md text-sm text-zinc-700 dark:text-zinc-300">
+          A remote module has no graph here — read it in the source view.
+        </p>
+        <Button variant="outline" size="sm" onClick={onOpenSource}>
+          <Code />
+          Open source view
+        </Button>
       </div>
     );
   }

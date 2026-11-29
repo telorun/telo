@@ -1,4 +1,10 @@
-import { collectProperties, selectUnionBranch } from "@telorun/analyzer";
+import {
+  collectProperties,
+  isLinkedReference,
+  isSchemaFragment,
+  manifestFragmentOf,
+  selectUnionBranch,
+} from "@telorun/analyzer";
 import { isRecord } from "../../../../lib/utils";
 import { parseConcretePath } from "../../../../lib/concrete-path";
 import { resolveRef } from "../../../../schema-utils";
@@ -30,26 +36,29 @@ function deref(node: unknown, root: Record<string, unknown>): Record<string, unk
 }
 
 /**
- * Does anything under here still point somewhere?
+ * Does anything under here reach back into its kind's own document?
  *
- * The form resolves a reference only against the schema it is given, and an
- * entry's schema is a branch cut out of its kind's, holding no `$defs` of its
- * own — so a schema still carrying one renders as whatever
- * `inferType` guesses, which for a nested step body is a single-line text box
- * where a list of statements belongs. A control-flow step is the real case:
- * its arms are arrays of the step grammar, which is recursive and reaches
- * itself by reference.
+ * A control-flow step is the real case: its arms are arrays of the step
+ * grammar, which is recursive and reaches itself by reference, and a form draws
+ * no list of statements. Such an entry is not rendered at all, and the click
+ * falls back to the host.
  *
- * So this is the honest gate: a schema the form cannot render in full is not
- * rendered at all, and the click falls back to the host.
+ * A shape another module declares is not that, and neither is a slot holding a
+ * JSON Schema: the form draws the one and has an editor for the other.
  */
-function hasUnresolvedRef(node: unknown, depth = 0): boolean {
+function reachesOwnDocument(node: unknown, depth = 0): boolean {
   if (depth > 12 || !isRecord(node)) return false;
-  if (typeof node.$ref === "string") return true;
+  if (typeof node.$ref === "string") {
+    return (
+      node.$ref.startsWith("#") &&
+      !isLinkedReference(node.$ref) &&
+      !isSchemaFragment(manifestFragmentOf(node))
+    );
+  }
   return Object.values(node).some((child) =>
     Array.isArray(child)
-      ? child.some((item) => hasUnresolvedRef(item, depth + 1))
-      : hasUnresolvedRef(child, depth + 1),
+      ? child.some((item) => reachesOwnDocument(item, depth + 1))
+      : reachesOwnDocument(child, depth + 1),
   );
 }
 
@@ -91,6 +100,6 @@ export function entrySchemaFor(
   // to show — and a union nothing selected is still the union, which the form
   // would render as no fields at all.
   if (!isRecord(branch) || !isRecord(branch.properties)) return undefined;
-  if (hasUnresolvedRef(branch)) return undefined;
+  if (reachesOwnDocument(branch)) return undefined;
   return branch;
 }

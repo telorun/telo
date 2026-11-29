@@ -41,6 +41,7 @@ import {
   type PeerBindingFailure,
 } from "./peer-binding.js";
 import type { DiagnosticFix } from "./types.js";
+import { failedOnRefusedData, typedWithin, type DeclarationTyping } from "./rule-failing-read.js";
 import { readRefSlot, REF_USES, isRefUse } from "./ref-slot.js";
 import type { ReachAnchor } from "./reachable-walk.js";
 import { manifestDeclarationKey, markDeclarationIdentity } from "./rule-binding-marks.js";
@@ -743,6 +744,9 @@ export function evaluateResourceRules(
   /** The groups a `coReferrers:` rule binds. Without one such a rule reports as
    *  unbound. */
   coReferrersOf?: CoReferrerGroup,
+  /** What types the declarations a rule binds: a failure on data a schema
+   *  already refuses is that schema finding's, not the rule's. */
+  typing?: DeclarationTyping,
 ): ResourceRuleFinding[] {
   const rules = Array.isArray(definitionSchema)
     ? (definitionSchema as readonly ResourceRule[])
@@ -803,7 +807,7 @@ export function evaluateResourceRules(
       findings.push({ kind: "failed", rule, path: "", reason: compiled.reason });
       continue;
     }
-    const { parsed, reads: chains, identityReads } = compiled;
+    const { parsed, reads: chains, identityReads, root } = compiled;
     // A reference a dependency wrote is reported at the slot the walk entered
     // it through, once per declaration it reaches there.
     const reported = new Set<string>();
@@ -862,6 +866,14 @@ export function evaluateResourceRules(
           ...(functions ? { [MODULE_CALL_DISPATCH_KEY]: functions } : {}),
         });
       } catch (err) {
+        if (typing && failedOnRefusedData(err, root, {
+          self: { value: self },
+          this: {
+            value: subject.value,
+            ...(subject.reached ? {} : { typed: typedWithin(self, subject.path, subject.value, typing) }),
+          },
+          ...Object.fromEntries(Object.entries(bindings).map(([name, value]) => [name, { value }])),
+        }, typing)) continue;
         findings.push({
           kind: "failed",
           rule,

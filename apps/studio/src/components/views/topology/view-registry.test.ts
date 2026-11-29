@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TopologyViewContext } from "./topology-view";
 import {
+  bodyViewFor,
   candidateViews,
   consumedFields,
   resolveView,
@@ -84,7 +85,7 @@ describe("what a view consumes", () => {
 
   const view = (id: string) => TOPOLOGY_VIEWS.find((v) => v.id === id) ?? null;
 
-  it("names the one field the entry list draws, so the rail keeps the rest", () => {
+  it("names the one field the entry list draws, so the form beside it keeps the rest", () => {
     expect(consumedFields(view("entries"), serverSchema)).toEqual(["mounts"]);
   });
 
@@ -93,8 +94,14 @@ describe("what a view consumes", () => {
     expect(consumedFields(view("sequence"), schema)).toEqual(["body"]);
   });
 
-  it("has the form view consume everything, which is what empties the rail", () => {
-    expect(consumedFields(view("form"), serverSchema)).toEqual(["port", "mounts"]);
+  it("names the one body view a kind gets beside its form, and the fields it draws", () => {
+    const server = ctx({ kind: { fullKind: "Http.Server" }, hasEntries: true });
+    expect(bodyViewFor(server, serverSchema)?.view.id).toBe("entries");
+    expect(bodyViewFor(server, serverSchema)?.fields).toEqual(["mounts"]);
+  });
+
+  it("gives a kind with no body nothing beside its form", () => {
+    expect(bodyViewFor(ctx({ kind: { fullKind: "Sql.Query" } }), serverSchema)).toBeNull();
   });
 
   it("consumes nothing for a view that declares nothing", () => {

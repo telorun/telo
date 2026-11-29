@@ -29,7 +29,7 @@ import {
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import type { DeclarationIdentity, RelationDoor, RelationFinding, RelationReaderScope, RelationReads } from "./relation-sites.js";
 import { isResolvedReference } from "./resolved-reference.js";
-import { binderOf, RULE_CLAIM, ruleCarrier, type ReferrerVerdict, type RuleDoor } from "./resource-rule-relation.js";
+import { binderOf, declarationTypingOf, RULE_CLAIM, ruleCarrier, type ReferrerVerdict, type RuleDoor } from "./resource-rule-relation.js";
 import { compileRuleCondition, RULE_BUDGET_MS } from "./rule-condition.js";
 import { withQuotedPath } from "./quoted-place.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
@@ -290,7 +290,7 @@ export function referrerRuleFindings(anchor: ReadKeys, value: unknown, door: Rul
     const module = (declarer.metadata as { module?: string } | undefined)?.module;
     const ours = !module || door.rootModules.has(module);
     const moduleNames = door.moduleNames(identityOfDeclarer(declarer));
-    const context = { peerBinder: binder, moduleNames, functions: door.functions(declarerManifest) };
+    const context = { peerBinder: binder, moduleNames, functions: door.functions(declarerManifest), typing: declarationTypingOf(door) };
     const definition = {
       kind: declarerManifest.kind,
       name: declarer.metadata?.name as string,

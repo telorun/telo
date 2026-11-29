@@ -1,11 +1,10 @@
+import { declarableBuiltinKinds } from "@telorun/analyzer";
 import { moduleRootKind, moduleRootResource } from "./application-adapter";
 import {
-  canonicalizeSchemaRefs,
   getAvailableKinds,
   getImportedConfig,
   normalizePath,
   resolveCapability,
-  resolveContract,
 } from "./loader";
 import type {
   AvailableKind,
@@ -14,12 +13,35 @@ import type {
   ParsedManifest,
   Workspace,
 } from "./model";
+import { workspaceSchemas } from "./loader/module-schemas";
 import { moduleParseError } from "./yaml-document";
+
+let builtinKinds: AvailableKind[] | undefined;
+
+/** The kinds the built-in vocabulary lets a module declare, as the analyzer
+ *  registers them: no import brings them in, so they are read from it. */
+function builtinAvailableKinds(): AvailableKind[] {
+  return (builtinKinds ??= declarableBuiltinKinds().map((definition) => {
+    const name = definition.metadata.name as string;
+    const metadata = definition.metadata as { description?: string; categories?: string[] };
+    return {
+      fullKind: `Telo.${name}`,
+      alias: "Telo",
+      kindName: name,
+      capability: (definition as { capability?: string }).capability ?? "",
+      topology: (definition as { topology?: string }).topology,
+      schema: (definition.schema ?? {}) as Record<string, unknown>,
+      categories: metadata.categories ?? [],
+      description: metadata.description,
+      builtin: true,
+    };
+  }));
+}
 
 /**
  * Builds the stable view data contract from application state.
  *
- * Merges imported kinds (from `getAvailableKinds`) and locally-defined kinds
+ * Merges the built-in kinds, imported kinds (from `getAvailableKinds`) and locally-defined kinds
  * (from `Telo.Definition` resources in the manifest) into a single map.
  */
 export function buildModuleViewData(
@@ -27,6 +49,9 @@ export function buildModuleViewData(
   manifest: ParsedManifest,
 ): ModuleViewData {
   const kinds = new Map<string, AvailableKind>();
+  const schemas = workspaceSchemas(workspace);
+
+  for (const kind of builtinAvailableKinds()) kinds.set(kind.fullKind, kind);
 
   // Imported kinds
   for (const kind of getAvailableKinds(workspace, manifest)) {
@@ -43,15 +68,14 @@ export function buildModuleViewData(
       kindName: resource.name,
       capability: resolveCapability(workspace, manifest, resource.fields),
       topology: typeof resource.fields.topology === "string" ? resource.fields.topology : undefined,
-      // Canonicalized in this module's own alias scope, exactly as an imported
-      // kind's is — a local kind's constraints are alias-qualified too.
-      schema: canonicalizeSchemaRefs(
-        workspace,
+      // Read in this module's own alias scope, exactly as an imported kind's is
+      // — a local kind's constraints are alias-qualified too.
+      schema: schemas.kindSchema(
         manifest,
         (resource.fields.schema ?? {}) as Record<string, unknown>,
       ),
       categories: resource.categories ?? manifest.metadata.categories ?? [],
-      contract: resolveContract(workspace, manifest, resource.fields.extends),
+      description: resource.description,
     });
   }
 
@@ -71,6 +95,7 @@ export function buildModuleViewData(
     manifest: projectedManifest,
     kinds,
     importedConfig: getImportedConfig(workspace, manifest),
+    schemas: schemas.forModule(manifest),
     sourceFiles: collectSourceFiles(workspace, manifest),
   };
 }

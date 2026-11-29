@@ -69,6 +69,10 @@ export interface ViewProps {
   onUpdateResource: (kind: string, name: string, fields: Record<string, unknown>) => void;
   /** Removes a resource from the active module (overview-canvas Delete key). */
   onDeleteResource: (kind: string, name: string) => void;
+  /** Renames a resource through the module's language engine, references
+   *  included; answers the reason it was refused, null once done. Absent where
+   *  no engine serves the module or editing is paused. */
+  onRenameResource?: (host: { kind: string; name: string }, newName: string) => Promise<string | null>;
   /** Applies reference writes from the overview graph (drag-to-wire, edge
    *  deletion, picker selection) — set or clear a ref slot at a concrete path on
    *  any resource, the Application root's `targets` included. */
@@ -128,6 +132,9 @@ export interface ViewProps {
    *  reads a candidate version's own `telo.yaml` to find out whether this telo
    *  can host it. Undefined resolves to the public default. */
   manifestCacheUrl: string | undefined;
+  /** Opens the add-import dialog — the one the module bar's Imports + and an
+   *  empty canvas both reach. */
+  onRequestAddImport: () => void;
   /** Adds an import to the active module (Imports view). */
   onAddImport: (source: string, alias: string) => Promise<void>;
   /** Workspace-local libraries the active module can import directly, offered

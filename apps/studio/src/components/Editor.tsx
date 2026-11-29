@@ -48,6 +48,7 @@ import {
   workspaceOpenMode,
 } from "../loader";
 import { pathBasename, pathDirname, pathJoin } from "../loader/paths";
+import { landRename, type SourceEdit } from "./resource-rename";
 import { moduleParseError, parseModuleDocument } from "../yaml-document";
 import type { CanvasViewport, ModuleDocument, ParsedManifest } from "../model";
 import type {
@@ -65,6 +66,7 @@ import { resolveDeclaredPorts } from "./views/run/declared-ports";
 import {
   AGENT_APP_NAME,
   desiredAppSet,
+  workspaceApplications,
   adoptDeviceSessions,
   desktopResumeSecretStore,
   entryResumeSecretStore,
@@ -75,6 +77,7 @@ import {
   pageWorkspaceIdentity,
   referenceOutsideWorkspace,
   registry as runRegistry,
+  runBarShowsSession,
   runVersionFor,
   saveWorkspaceSessionEntry,
   useRun,
@@ -127,6 +130,7 @@ import {
 } from "./ui/toast";
 import { AppLifecyclePanel } from "./AppLifecyclePanel";
 import { CreateModuleDialog } from "./CreateModuleDialog";
+import { AddImportDialog } from "./AddImportDialog";
 import { CreateResourceModal } from "./CreateResourceModal";
 import { EditorTabs } from "./EditorTabs";
 import type { TabItem } from "./EditorTabs";
@@ -136,6 +140,7 @@ import { RegionErrorBoundary } from "./RegionErrorBoundary";
 import { useLanguageSession } from "../hooks/useLanguageSession";
 import { useViewModel } from "../hooks/useViewModel";
 import { CelFieldContext, type CelFieldSource } from "../language/cel-field-context";
+import { locateSlice } from "./detail-yaml-slice";
 import { LanguageModelsContext } from "../language/language-models-context";
 import { moduleGraphFromData } from "../language/module-graph-from-data";
 import { structuredModelOf } from "../language/structured-model";
@@ -244,6 +249,9 @@ export function Editor() {
       : cloudLock === "updating"
         ? "Editing is paused while the workspace is updated."
         : null;
+  // The workspace as it is now, for a step that resumes after waiting.
+  const workspaceRef = useRef(state.workspace);
+  workspaceRef.current = state.workspace;
   const editingPausedRef = useRef(editingPaused);
   editingPausedRef.current = editingPaused;
   const [error, setError] = useState<string | null>(null);
@@ -272,6 +280,7 @@ export function Editor() {
     resume: { kind: "run"; filePath: string } | { kind: "session" };
   } | null>(null);
   const [createResourceOpen, setCreateResourceOpen] = useState(false);
+  const [addImportOpen, setAddImportOpen] = useState(false);
   const [createModuleKind, setCreateModuleKind] = useState<ModuleKind | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   /** Why an inlining was refused — checked on the click rather than to grey a
@@ -504,8 +513,7 @@ export function Editor() {
     let cancelled = false;
     void (async () => {
       const ports = new Map<string, SessionPort[]>();
-      for (const manifest of workspace.modules.values()) {
-        if (manifest.kind !== "Application") continue;
+      for (const manifest of workspaceApplications(workspace)) {
         let env: Record<string, string> = {};
         try {
           env = (await resolveApplicationEnv(adapter, workspace.rootDir, manifest.filePath)).values;
@@ -959,16 +967,17 @@ export function Editor() {
   async function persistModule(
     workspace: Workspace,
     filePath: string,
-    opts?: { skipHistory?: boolean },
+    opts?: { skipHistory?: boolean; onFailure?: (reason: string) => void },
   ): Promise<Workspace> {
     const adapter = workspaceAdapterRef.current;
     if (!adapter) return workspace;
+    const failed = opts?.onFailure ?? setError;
     // Single chokepoint for every manifest write (form edits, source edits,
     // undo/redo, import ops): while an agent turn holds the workspace, nothing
     // may land — a mid-turn write isn't in the agent's seeded tree and the
     // end-of-turn reconcile would silently revert it.
     if (editingPausedRef.current) {
-      setError(editingPausedRef.current);
+      failed(editingPausedRef.current);
       return workspace;
     }
 
@@ -996,7 +1005,7 @@ export function Editor() {
     try {
       next = await persistWorkspaceModule(workspace, filePath, adapter);
     } catch (err) {
-      setError(`Failed to save ${filePath}: ${err instanceof Error ? err.message : String(err)}`);
+      failed(`Failed to save ${filePath}: ${err instanceof Error ? err.message : String(err)}`);
       return workspace;
     }
 
@@ -1602,8 +1611,7 @@ export function Editor() {
   let desiredApps: DesiredAppSet | null = null;
   if (sessionWorkspaceModules && appPorts) {
     const applications: WorkspaceApplication[] = [];
-    for (const manifest of sessionWorkspaceModules.modules.values()) {
-      if (manifest.kind !== "Application") continue;
+    for (const manifest of workspaceApplications(sessionWorkspaceModules)) {
       const version = runVersionFor(teloLanguage, manifest.filePath);
       applications.push({
         filePath: manifest.filePath,
@@ -1658,7 +1666,10 @@ export function Editor() {
     [state.workspace, activeManifest],
   );
 
-  const availableKinds = viewData ? [...viewData.kinds.values()] : [];
+  // What the module can create: the kinds it imports or defines, never its own root.
+  const availableKinds = viewData
+    ? [...viewData.kinds.values()].filter((kind) => !isModuleRootKind(kind.fullKind))
+    : [];
   const structuredModel = activeModel && viewData ? structuredModelOf(activeModel, viewData.kinds) : null;
 
   // A module's file, by the `metadata.name` a reference crosses the boundary
@@ -2181,38 +2192,109 @@ export function Editor() {
   ) {
     // The edited file's own module, not the one on screen: an edit to a nested
     // module's manifest must update that module.
-    const owner = state.workspace ? moduleOwningFile(state.workspace, filePath) : undefined;
-    if (!state.workspace || !owner) return;
+    const base = state.workspace;
+    const owner = base ? moduleOwningFile(base, filePath) : null;
+    if (!base || !owner) return;
+    const workspace = await commitOwnerSourceEdits(base, owner, [{ filePath, moduleDoc }], opts);
+    setState((s) => ({ ...s, workspace }));
+  }
 
+  /** Commits edits to several files in ONE workspace mutation, or not at all —
+   *  what a rename touching a partial or another module needs, since each commit
+   *  starts from the workspace in state and a second would overwrite the first.
+   *  Answers why it could not, null once every file is saved. */
+  async function commitSourceEdits(edits: SourceEdit[]): Promise<string | null> {
+    const base = workspaceRef.current;
+    if (!base) return "No workspace is open.";
+    const byOwner = new Map<string, SourceEdit[]>();
+    for (const edit of edits) {
+      const owner = moduleOwningFile(base, edit.filePath);
+      if (!owner) return `${edit.filePath} belongs to no module of this workspace.`;
+      byOwner.set(owner, [...(byOwner.get(owner) ?? []), edit]);
+    }
+    let workspace: Workspace = base;
+    const saved: SourceEdit[] = [];
+    for (const [owner, group] of byOwner) {
+      let failure: string | null = null;
+      workspace = await commitOwnerSourceEdits(workspace, owner, group, {
+        skipHistory: true,
+        onFailure: (reason) => {
+          failure = reason;
+        },
+      });
+      if (failure !== null) return putBack(base, [...saved, ...group], failure);
+      saved.push(...group);
+    }
+    if (historyManager) {
+      const timestamp = Date.now();
+      for (const [owner, group] of byOwner) {
+        for (const { filePath } of group) {
+          const before = base.documents.get(normalizePath(filePath))?.loaded.text;
+          const after = workspace.documents.get(normalizePath(filePath))?.loaded.text;
+          if (before === undefined || after === undefined || after === before) continue;
+          historyManager.recordEdit(owner, { filePath, before, after, timestamp });
+        }
+      }
+      setHistoryVersion((v) => v + 1);
+    }
+    setState((s) => ({ ...s, workspace }));
+    return null;
+  }
+
+  /** Writes the files a commit may have saved back to their earlier text, and answers the
+   *  failure with what that could not undo. */
+  async function putBack(base: Workspace, saved: SourceEdit[], failure: string): Promise<string> {
+    const left: string[] = [];
+    for (const { filePath } of saved) {
+      const text = base.documents.get(normalizePath(filePath))?.loaded.text;
+      try {
+        if (text !== undefined) await workspaceAdapterRef.current?.writeFile(filePath, text);
+      } catch (err) {
+        left.push(`${filePath} could not be put back: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    return [failure, ...left].join(" ");
+  }
+
+  async function commitOwnerSourceEdits(
+    base: Workspace,
+    owner: string,
+    edits: SourceEdit[],
+    opts?: { skipHistory?: boolean; onFailure?: (reason: string) => void },
+  ): Promise<Workspace> {
     // All writes to `documents` go through the canonical `normalizePath`
     // key, matching every other mutation site. The `ModuleDocument.filePath`
     // field carries the display path for disk writes (adapter.writeFile),
     // but lookups only ever use the canonical key.
-    const key = normalizePath(filePath);
-    const documents = new Map(state.workspace.documents);
-    // Preserve the previous LoadedFile's text/manifests/positions as the
-    // load-time snapshot — those fields drive the no-op-save guard in
-    // `saveModuleFromDocuments`. A source-edit produces a fresh
-    // `parseModuleDocument` whose snapshot matches its own current docs,
-    // which would make the guard see "no change" and skip the disk write —
-    // silently dropping the edit on the next workspace reload.
-    const prevDoc = state.workspace.documents.get(key);
-    const merged: ModuleDocument = prevDoc
-      ? {
-          filePath: moduleDoc.filePath,
-          loaded: {
-            ...moduleDoc.loaded,
-            text: prevDoc.loaded.text,
-            manifests: prevDoc.loaded.manifests,
-            positions: prevDoc.loaded.positions,
-          },
-          dirty: true,
-        }
-      : { ...moduleDoc, dirty: true };
-    documents.set(key, merged);
+    const documents = new Map(base.documents);
+    for (const { filePath, moduleDoc } of edits) {
+      // Preserve the previous LoadedFile's text/manifests/positions as the
+      // load-time snapshot — those fields drive the no-op-save guard in
+      // `saveModuleFromDocuments`. A source-edit produces a fresh
+      // `parseModuleDocument` whose snapshot matches its own current docs,
+      // which would make the guard see "no change" and skip the disk write —
+      // silently dropping the edit on the next workspace reload.
+      const key = normalizePath(filePath);
+      const prevDoc = base.documents.get(key);
+      documents.set(
+        key,
+        prevDoc
+          ? {
+              filePath: moduleDoc.filePath,
+              loaded: {
+                ...moduleDoc.loaded,
+                text: prevDoc.loaded.text,
+                manifests: prevDoc.loaded.manifests,
+                positions: prevDoc.loaded.positions,
+              },
+              dirty: true,
+            }
+          : { ...moduleDoc, dirty: true },
+      );
+    }
 
-    let workspace: Workspace = { ...state.workspace, documents };
-    const prevInclude = state.workspace.modules.get(owner)?.include ?? [];
+    let workspace: Workspace = { ...base, documents };
+    const prevInclude = base.modules.get(owner)?.include ?? [];
     workspace = rebuildManifestFromDocuments(workspace, owner);
     const nextInclude = workspace.modules.get(owner)?.include ?? [];
 
@@ -2228,6 +2310,7 @@ export function Editor() {
 
     workspace = await persistModule(workspace, owner, {
       skipHistory: opts?.skipHistory,
+      onFailure: opts?.onFailure,
     });
 
     // `saveModuleFromDocuments` re-parses the just-written text, producing
@@ -2239,14 +2322,17 @@ export function Editor() {
     // text in `loaded.text` so the buffer stays stable; disk holds the
     // serialized form, and `loaded.manifests` already reflects the
     // persisted snapshot for future change detection.
-    const persistedDoc = workspace.documents.get(key);
-    if (persistedDoc && persistedDoc.loaded.text !== moduleDoc.loaded.text) {
-      const patched = new Map(workspace.documents);
-      patched.set(key, {
-        ...persistedDoc,
-        loaded: { ...persistedDoc.loaded, text: moduleDoc.loaded.text },
-      });
-      workspace = { ...workspace, documents: patched };
+    for (const { filePath, moduleDoc } of edits) {
+      const key = normalizePath(filePath);
+      const persistedDoc = workspace.documents.get(key);
+      if (persistedDoc && persistedDoc.loaded.text !== moduleDoc.loaded.text) {
+        const patched = new Map(workspace.documents);
+        patched.set(key, {
+          ...persistedDoc,
+          loaded: { ...persistedDoc.loaded, text: moduleDoc.loaded.text },
+        });
+        workspace = { ...workspace, documents: patched };
+      }
     }
 
     // A source-edit that changed the owner's `include:` list can pull in
@@ -2271,7 +2357,40 @@ export function Editor() {
       }
     }
 
-    setState((s) => ({ ...s, workspace }));
+    return workspace;
+  }
+
+  /**
+   * Renames the resource `host` through the language engine, so every
+   * reference it finds follows (`!ref`, CEL reads of `resources.<name>`,
+   * `exports`). Answers the reason for a refusal, null once it landed.
+   *
+   * The engine's edit goes into the open models and the workspace together, as
+   * one commit, or into neither (`landRename`).
+   */
+  async function handleRenameResource(
+    host: { kind: string; name: string },
+    newName: string,
+  ): Promise<string | null> {
+    if (editingPausedRef.current) return editingPausedRef.current;
+    if (!languageSession || !viewData) return "No language engine is serving this module.";
+    const located = locateSlice(viewData.sourceFiles, host.kind, host.name, "/metadata/name");
+    if (!located) return "The source of this resource's name was not found.";
+    const { start, end } = located.slice;
+    const plan = await languageSession.planRename(
+      located.filePath,
+      { offset: start, written: located.fileText.slice(start, end) },
+      newName,
+    );
+    if (!plan.ok) return plan.reason;
+    const refusal = await landRename(plan, {
+      paused: () => editingPausedRef.current,
+      ownerOf: (filePath) => (workspaceRef.current ? moduleOwningFile(workspaceRef.current, filePath) : null),
+      commit: commitSourceEdits,
+    });
+    if (refusal) return refusal;
+    handleSelectResource(host.kind, newName);
+    return null;
   }
 
   // ---------------------------------------------------------------------------
@@ -2385,6 +2504,16 @@ export function Editor() {
         canUndo={canUndo}
         canRedo={canRedo}
         session={runContext.session}
+        sessionShownByRunBar={
+          // The run bar is drawn only with an open Application tab.
+          sessionMode !== null &&
+          activeAppPath !== null &&
+          activeTab?.type === "module" &&
+          viewData !== null &&
+          viewEnvironment !== null &&
+          runContext.session !== null &&
+          runBarShowsSession(runContext.session, runContext.liveRunForApp(activeAppPath) !== null)
+        }
         onRetrySession={runContext.retrySession}
         importUpgrade={
           importUpgradesOffered && importUpgradeCount > 0
@@ -2551,6 +2680,7 @@ export function Editor() {
                       onOpenModule: handleOpenModule,
                       onUpdateResource: handleUpdateResource,
                       onDeleteResource: handleDeleteResource,
+                      onRenameResource: languageSession && editingPaused === null ? handleRenameResource : undefined,
                       onWriteRef: handleWriteRef,
                       onCreateAndLink: handleCreateAndLink,
                       onRenameField: handleRenameField,
@@ -2562,6 +2692,7 @@ export function Editor() {
                       hubUrl: settings.hubUrl,
                       manifestCacheUrl: settings.manifestCacheUrl,
                       onAddImport: handleAddImport,
+                      onRequestAddImport: () => setAddImportOpen(true),
                       importableLibraries,
                       onRemoveImport: handleRemoveImport,
                       onUpgradeImport: handleUpgradeImport,
@@ -2656,7 +2787,19 @@ export function Editor() {
         open={createResourceOpen}
         onOpenChange={setCreateResourceOpen}
         kinds={availableKinds}
+        takenNames={(viewData?.manifest.resources ?? []).map((r) => r.name)}
         onCreate={handleCreateResource}
+        onAddImport={readOnlyReason === null ? () => setAddImportOpen(true) : undefined}
+      />
+      <AddImportDialog
+        open={addImportOpen}
+        onOpenChange={setAddImportOpen}
+        hubUrl={settings.hubUrl}
+        listVersions={listVersions}
+        isCompatible={isCompatible}
+        libraries={importableLibraries}
+        existingAliases={viewData?.manifest.imports.map((imp) => imp.name) ?? []}
+        onSubmit={handleAddImport}
       />
       <CreateModuleDialog
         open={createModuleKind !== null}

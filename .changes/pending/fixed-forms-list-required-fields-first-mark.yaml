@@ -1,0 +1,6 @@
+units:
+  apps/studio: Fixed
+body: Forms list required fields first, mark them, open a required object field, show a
+  field its schema deprecates only while it holds a value, and keep long object and map
+  descriptions inside the card. Every control is named by its field's label (or by what
+  it is a part of), and icon-only buttons carry a name.

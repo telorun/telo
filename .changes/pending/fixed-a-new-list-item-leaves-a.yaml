@@ -1,0 +1,5 @@
+units:
+  apps/studio: Fixed
+body: A new list item leaves a required number, string or boolean unset unless the
+  schema gives a default, const or single enum value, instead of inventing 0 or an empty
+  string.

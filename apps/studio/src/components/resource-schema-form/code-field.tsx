@@ -1,6 +1,7 @@
 import { makeTaggedSentinel } from "@telorun/templating";
 import { CodeEditor } from "../code-editor";
 import { getTaggedSentinel } from "./cel-utils";
+import { useControlName } from "./field-naming";
 import type { JsonSchemaProperty } from "./types";
 
 interface CodeFieldProps {
@@ -11,6 +12,7 @@ interface CodeFieldProps {
 }
 
 export function CodeField({ prop, value, onValueChange, onBlur }: CodeFieldProps) {
+  const name = useControlName();
   const mimeType =
     typeof prop.contentMediaType === "string" ? prop.contentMediaType : undefined;
 
@@ -31,6 +33,7 @@ export function CodeField({ prop, value, onValueChange, onBlur }: CodeFieldProps
     <CodeEditor
       value={text}
       mimeType={mimeType}
+      ariaLabel={name}
       // Cleared code → "" (not undefined). Matches ScalarField's
       // null-vs-missing-key convention: backspace-clear preserves the key
       // as an explicit empty string.

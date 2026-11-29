@@ -58,6 +58,7 @@ import {
   conditionRefusals,
   untaggedConditionFix,
 } from "./rule-condition.js";
+import { failedOnRefusedData, typedElementAt, type DeclarationTyping, type RuleRoot } from "./rule-failing-read.js";
 import type { DiagnosticFix } from "./types.js";
 import { ruleIdentity } from "./rule-inheritance.js";
 import { inheritedCodeMessage, resolvedRuleView } from "./validate-resource-rules.js";
@@ -104,6 +105,9 @@ export interface ReferrerRuleContext {
   /** The functions the condition may call, evaluated by the analyzer
    *  (`function-body-evaluator.ts`). */
   readonly functions?: ModuleCallDispatch;
+  /** What types the declarations a rule binds: a failure on data a schema
+   *  already refuses is that schema finding's, not the rule's. */
+  readonly typing?: DeclarationTyping;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -585,6 +589,14 @@ export function evaluateReferrerRuleAt(
   try {
     held = parsed(scope);
   } catch (err) {
+    const { typing } = context;
+    if (typing) {
+      const element = rule.peers === undefined ? undefined : typedElementAt(always.referrer, rule.peers, typing);
+      const roots: Record<string, RuleRoot> = Object.fromEntries(Object.entries(scope).map(([name, value]) => [name, { value }]));
+      if (roots.peers) roots.peers = { value: scope.peers, element };
+      if (roots.entry) roots.entry = { value: scope.entry, typed: element };
+      if (failedOnRefusedData(err, compiled.root, roots, typing)) return undefined;
+    }
     return { kind: "failed", rule, referrer, reason: err instanceof Error ? err.message : String(err) };
   }
   return held === true ? undefined : { kind: "violation", rule, referrer, message: rule.message };

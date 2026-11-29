@@ -36,6 +36,25 @@ export function toSegments(path: string): string[] {
   return path.split(/[./[\]]/).filter((s) => s.length > 0);
 }
 
+/** The diagnostics of a located list that fall under `pointer`, positioned
+ *  relative to it — a form's own, whether it edits the whole resource (`""`) or
+ *  one pointer of it. A diagnostic with no path names no field and is left out. */
+export function fieldDiagnosticsUnder(
+  located: readonly { diagnostic: NormalizedDiagnostic; filePath?: string }[],
+  pointer: string,
+): FieldDiagnostic[] {
+  const scope = toSegments(pointer);
+  const out: FieldDiagnostic[] = [];
+  for (const { diagnostic, filePath } of located) {
+    const path = (diagnostic.data as { path?: string } | undefined)?.path;
+    if (!path) continue;
+    const segments = toSegments(path);
+    if (!startsWith(segments, scope)) continue;
+    out.push({ segments: segments.slice(scope.length), diagnostic, filePath });
+  }
+  return out;
+}
+
 /** True when `segments` begins with every element of `prefix`. */
 export function startsWith(segments: string[], prefix: string[]): boolean {
   if (prefix.length > segments.length) return false;

@@ -49,6 +49,9 @@ export interface AppChannel {
   state: "pending" | "ready" | "running";
   /** The live (or requested) run; null when nothing runs. */
   run: AppRunState | null;
+  /** A started run that went away with its workload: its ending is published
+   *  when the app's slot is next ready, unless the backend reports it. */
+  lostRun: { runId: string; reason: string } | null;
 }
 
 /**
@@ -188,6 +191,7 @@ export class SessionRegistry {
       ports: app.ports ?? [],
       state: "pending",
       run: null,
+      lostRun: null,
     };
     channel.byteEmitter.setMaxListeners(256);
     entry.apps.set(app.name, channel);

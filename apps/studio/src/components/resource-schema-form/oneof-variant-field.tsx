@@ -2,7 +2,9 @@ import { isRecord } from "../../lib/utils";
 import type { CelEvalMode } from "./cel-utils";
 import { buildEditorDefaultValue } from "./default-value";
 import { FieldControl } from "./field-control";
+import { useControlName } from "./field-naming";
 import type { RefResolver } from "./ref-candidates";
+import { resolveField, SchemaScopeContext, useSchemaScope, type SchemaScope } from "./schema-scope";
 import type { FieldDiagnostic } from "./field-diagnostics";
 import type {
   CelFieldTarget,
@@ -55,9 +57,10 @@ export function isOneOfVariantSchema(prop: JsonSchemaProperty): boolean {
   );
 }
 
-function variantLabel(prop: JsonSchemaProperty, variant: Variant): string {
+function variantLabel(prop: JsonSchemaProperty, variant: Variant, scope: SchemaScope): string {
   const key = variant.keys[0];
-  const title = prop.properties?.[key]?.title;
+  const member = prop.properties?.[key];
+  const title = member && resolveField(member, scope).prop.title;
   return typeof title === "string" ? title : key;
 }
 
@@ -85,6 +88,7 @@ export function OneOfVariantField({
     keys: (b.required as string[] | undefined) ?? [],
   }));
   const record = isRecord(value) ? value : {};
+  const scope = { ...useSchemaScope(), holder: record };
 
   const activeIndex = (() => {
     const present = variants.findIndex((v) => v.keys.some((k) => k in record));
@@ -96,16 +100,26 @@ export function OneOfVariantField({
     const next: Record<string, unknown> = {};
     for (const key of variants[index].keys) {
       next[key] =
-        record[key] ?? buildEditorDefaultValue(properties[key], resolvedResources, registry);
+        record[key] ??
+        buildEditorDefaultValue(
+          resolveField(properties[key], scope).prop,
+          resolvedResources,
+          registry,
+        );
     }
     onValueChange(next);
   }
 
   const active = variants[activeIndex];
+  const name = useControlName();
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="inline-flex w-fit rounded border border-zinc-200 p-0.5 dark:border-zinc-700">
+      <div
+        role="group"
+        aria-label={`${name ?? "Value"} variant`}
+        className="inline-flex w-fit rounded border border-zinc-200 p-0.5 dark:border-zinc-700"
+      >
         {variants.map((variant, index) => (
           <button
             key={variant.keys.join(",")}
@@ -117,33 +131,35 @@ export function OneOfVariantField({
                 : "rounded px-2 py-0.5 text-xs text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
             }
           >
-            {variantLabel(prop, variant)}
+            {variantLabel(prop, variant, scope)}
           </button>
         ))}
       </div>
 
-      {active.keys.map((key) => (
-        <FieldControl
-          key={`${fieldPath}.${key}`}
-          rootFieldName={rootFieldName}
-          fieldPath={`${fieldPath}.${key}`}
-          prop={properties[key]}
-          value={record[key]}
-          onValueChange={(next) => onValueChange({ ...record, [key]: next })}
-          onFieldBlur={onFieldBlur}
-          onErrorChange={onErrorChange}
-          resolvedResources={resolvedResources}
-          rootCelEval={rootCelEval}
-          onSelectResource={onSelectResource}
-          onOpenInline={onOpenInline}
-          onMoveDeclaration={onMoveDeclaration}
-          celTarget={celTarget}
-          fieldDiagnostics={fieldDiagnostics}
-          addressPath={`${addressPath ?? fieldPath}.${key}`}
-          typeKinds={typeKinds}
-          registry={registry}
-        />
-      ))}
+      <SchemaScopeContext.Provider value={scope}>
+        {active.keys.map((key) => (
+          <FieldControl
+            key={`${fieldPath}.${key}`}
+            rootFieldName={rootFieldName}
+            fieldPath={`${fieldPath}.${key}`}
+            prop={properties[key]}
+            value={record[key]}
+            onValueChange={(next) => onValueChange({ ...record, [key]: next })}
+            onFieldBlur={onFieldBlur}
+            onErrorChange={onErrorChange}
+            resolvedResources={resolvedResources}
+            rootCelEval={rootCelEval}
+            onSelectResource={onSelectResource}
+            onOpenInline={onOpenInline}
+            onMoveDeclaration={onMoveDeclaration}
+            celTarget={celTarget}
+            fieldDiagnostics={fieldDiagnostics}
+            addressPath={`${addressPath ?? fieldPath}.${key}`}
+            typeKinds={typeKinds}
+            registry={registry}
+          />
+        ))}
+      </SchemaScopeContext.Provider>
     </div>
   );
 }

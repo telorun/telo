@@ -160,10 +160,12 @@ class HttpReference implements ResourceInstance {
         if (!url.pathname.endsWith("/")) {
           return reply.redirect(`${url.pathname}/`, 301);
         }
+        // Escaped by the renderer, whichever of the two it is given.
+        const pageTitle = title ?? (document(request) as { info?: { title?: string } }).info?.title;
         return reply
           .header("Content-Type", "text/html; charset=utf-8")
           // Relative, so the page works behind a proxy that rewrites the prefix.
-          .send(renderApiReference({ cdn: BUNDLE_ROUTE, pageTitle: title, config: { ...configuration, url: "./openapi.json" } }));
+          .send(renderApiReference({ cdn: BUNDLE_ROUTE, pageTitle, config: { ...configuration, url: "./openapi.json" } }));
       },
     });
     app.route({

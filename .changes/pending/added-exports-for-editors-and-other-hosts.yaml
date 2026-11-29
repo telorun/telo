@@ -1,0 +1,9 @@
+units:
+  analyzer: Added
+body: "Exports for editors and other hosts that draw schemas without a registry:
+  `declarableBuiltinKinds` (the built-in kinds a manifest may declare as resources),
+  `isNeverInstantiated`, `resolvedPositions` and `isAtOrBeneathPath`; `SchemaLinker`,
+  which links every named shape, pointer and kind-anchored `x-telo-schema-from` a schema
+  reaches into one self-contained document and derives the sibling form of
+  `x-telo-schema-from` from the values written; and `readSchemaFrom`, the one parse of
+  that expression."

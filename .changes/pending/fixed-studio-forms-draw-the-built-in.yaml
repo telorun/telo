@@ -1,0 +1,5 @@
+units:
+  apps/studio: Fixed
+body: Studio forms draw the built-in kinds (Telo.Value, Telo.Sequence, Telo.OpenUrl and
+  the rest the vocabulary lets a module declare) from their definition, and the
+  create-resource dialog offers them under a Telo group.

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { RunProvider, useRun, type WorkspaceBinding } from "../context";
-import { FakeRunner, emptyBridge, memoryResumeSecretStore } from "./fake-runner";
+import { FakeRunner, emptyBridge, memoryResumeSecretStore, settle } from "./fake-runner";
 
 const APP_A = "/workspace/a/telo.yaml";
 const APP_B = "/workspace/b/telo.yaml";
@@ -160,5 +160,72 @@ describe("an Application that no longer exists", () => {
     expect(result.current.liveRunForApp(APP_A)).toBeNull();
     expect(result.current.dockForApp(APP_A).open).toBe(false);
     expect(result.current.liveRunForApp(APP_B)?.runId).toBe("run-2");
+  });
+
+  it("ends a run whose session was suspended and resumed, and offers Run again", async () => {
+    const { result } = renderHook(() => useRun(), { wrapper });
+    const { fake } = await bound(() => result.current);
+    await runApp(() => result.current, APP_A);
+
+    act(() => fake.emit({ type: "status", status: { kind: "suspended" } }));
+    const ended = { kind: "ended", reason: "the session was restarted" };
+    expect(result.current.runsForApp(APP_A)[0]?.status).toEqual(ended);
+
+    // The runner's account of the same ending, as the app is ready again.
+    act(() => {
+      fake.emit({ type: "status", status: { kind: "starting" } });
+      fake.emit({ type: "status", status: { kind: "running" } });
+      fake.emit({ type: "app", app: "a", state: "ready", ended: { runId: "run-1", reason: "the session was suspended" } });
+      fake.emit({ type: "app", app: "a", state: "ready" });
+    });
+    expect(result.current.runsForApp(APP_A)[0]?.status).toEqual(ended);
+    expect(result.current.liveRunForApp(APP_A)).toBeNull();
+  });
+
+  it("ends a run of a replayed stream whose app is ready again without having said so", async () => {
+    const { result } = renderHook(() => useRun(), { wrapper });
+    const { fake } = await bound(() => result.current);
+
+    act(() => {
+      fake.emit({ type: "app", app: "a", state: "running", runId: "before-the-reload" });
+      fake.emit({ type: "run", app: "a", generation: 1, phase: "failed", reason: "the session was suspended" });
+      fake.emit({ type: "app", app: "a", state: "ready" });
+    });
+
+    expect(result.current.runsForApp(APP_A)[0]?.status).toEqual({ kind: "ended", reason: "the session was restarted" });
+  });
+
+  it("reads a run the session's own app-set change ended as ended, not failed", async () => {
+    const { result } = renderHook(() => useRun(), { wrapper });
+    await bound(() => result.current);
+    await runApp(() => result.current, APP_A);
+
+    await act(async () => {
+      result.current.setDesiredApps({
+        settled: true,
+        versioned: false,
+        apps: [
+          { appPath: APP_A, spec: { name: "a", entryRelativePath: "a/telo.yaml" } },
+          { appPath: APP_B, spec: { name: "b", entryRelativePath: "b/other.yaml" } },
+        ],
+      });
+      await settle();
+    });
+
+    expect(result.current.runsForApp(APP_A)[0]?.status).toEqual({ kind: "ended", reason: "the session was restarted" });
+  });
+
+  it("settles a run Stop finds is not live on the runner", async () => {
+    const { result } = renderHook(() => useRun(), { wrapper });
+    const { fake } = await bound(() => result.current);
+    await runApp(() => result.current, APP_A);
+    fake.dropRun("a");
+
+    await act(async () => {
+      await result.current.stopRun(result.current.liveRunForApp(APP_A)!.id);
+    });
+
+    expect(result.current.liveRunForApp(APP_A)).toBeNull();
+    expect(result.current.runsForApp(APP_A)[0]?.status).toEqual({ kind: "ended", reason: "the runner no longer runs it" });
   });
 });

@@ -1,0 +1,101 @@
+kind: Telo.Application
+metadata:
+  name: OpenApiResponseMediaTest
+  version: 1.0.0
+  description: |
+    The OpenAPI document lists each status of a route under the media types the
+    route declares, each with its schema when it declares one, and says nothing
+    of how a response is sent.
+imports: { Http: ../, HttpClient: ../../http-client, Run: ../../run, Assert: ../../assert }
+targets: [ !ref test ]
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /greeting, method: GET }
+    handler: { kind: Run.Value, value: { text: Hello } }
+    returns:
+      - status: 200
+        content:
+          text/plain:
+            body: !cel "result.text"
+            schema: { type: string, description: The greeting. }
+  - request: { path: /both, method: GET }
+    handler: { kind: Run.Value, value: { text: Hello } }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: { text: !cel "result.text" }
+            schema: { type: object, properties: { text: { type: string } } }
+          text/html:
+            body: !cel "result.text"
+  - request: { path: /json, method: GET }
+    handler: { kind: Run.Value, value: { text: Hello } }
+    returns:
+      - status: 404
+        when: !cel "result.text == ''"
+        content: { text/plain: { body: none } }
+      - status: 200
+        content:
+          application/json:
+            body: { text: !cel "result.text" }
+            schema: { type: object, properties: { text: { type: string } }, examples: [ { text: Hi } ] }
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8919, throwOnHttpError: false }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 8919 }
+    openapi: { info: { title: Response media, version: 1.0.0 } }
+    mounts:
+      - { path: /v1, mount: !ref api }
+      - { path: /docs, mount: { kind: Http.Reference } }
+targets: [ !ref server ]
+steps:
+  - name: document
+    invoke: !ref call
+    inputs: { url: /docs/openapi.json }
+  - name: greeting
+    invoke: !ref call
+    inputs: { url: /v1/greeting }
+  - name: both
+    invoke: !ref call
+    inputs: { url: /v1/both, headers: { accept: text/html } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        greeting: !cel "steps.document.result.body.paths['/v1/greeting'].get.responses"
+        both: !cel "steps.document.result.body.paths['/v1/both'].get.responses"
+        json: !cel "steps.document.result.body.paths['/v1/json'].get.responses"
+        operation: !cel "steps.document.result.body.paths['/v1/json'].get.map(k, k)"
+        sent: [ !cel "steps.greeting.result.body", !cel "steps.both.result.body" ]
+        sentAs: [ !cel "steps.greeting.result.headers['content-type']", !cel "steps.both.result.headers['content-type']" ]
+      expected:
+        greeting:
+          "200":
+            description: The greeting.
+            content: { text/plain: { schema: { type: string, description: The greeting. } } }
+        both:
+          "200":
+            description: Default Response
+            content:
+              application/json: { schema: { type: object, properties: { text: { type: string } } } }
+              text/html: {}
+        json:
+          "200":
+            description: Default Response
+            content:
+              application/json:
+                schema: { type: object, properties: { text: { type: string } } }
+                example: { text: Hi }
+          "404": { description: Default Response, content: { text/plain: {} } }
+        operation: [responses]
+        sent: [Hello, Hello]
+        sentAs: [text/plain, text/html]

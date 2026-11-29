@@ -57,7 +57,29 @@ describe("binding blocks", () => {
       region: { type: "string" },
     });
     // A port's value is implicitly an integer — no `type:` to declare.
-    expect(withBinding({}, "ports", "http", true).ports).toEqual({ http: { env: "" } });
+    expect(withBinding({}, "ports", "http", true).ports).toEqual({
+      http: { env: "PORT", default: 8080 },
+    });
+  });
+
+  it("derives a further port's env from its key and takes the next free number", () => {
+    const first = withBinding({}, "ports", "http", true);
+    expect(withBinding(first, "ports", "adminApi", true).ports).toEqual({
+      http: { env: "PORT", default: 8080 },
+      adminApi: { env: "ADMIN_API_PORT", default: 8081 },
+    });
+    // PORT is taken, so a second `http`-named port reads the longer form.
+    expect(
+      withBinding(
+        { variables: { p: { env: "PORT", type: "integer" } }, secrets: { s: { env: "HTTP_PORT", type: "string" } } },
+        "ports",
+        "http",
+        true,
+      ).ports,
+    ).toEqual({ http: { env: "HTTP_PORT_2", default: 8080 } });
+    expect(withBinding(first, "ports", "http2", true).ports).toMatchObject({
+      http2: { env: "HTTP2_PORT", default: 8081 },
+    });
   });
 
   it("rejects a name no CEL expression could read", () => {

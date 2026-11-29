@@ -327,7 +327,11 @@ rule, which then judges nothing more of that resource. See
 [Resource rules](./resource-rules.md#restrictions).
 
 Guard optional fields — `has(referrer.openapi)`, `referrer.?tls.orValue(false)` —
-because an unguarded missing key throws rather than yielding false.
+because an unguarded missing key throws rather than yielding false. A field the
+referrer's, the entry's or the referenced resource's own schema requires needs no
+guard: where it is missing, or its value is refused, the schema finding is the
+report and the rule is not blamed
+([where a failure lands](./resource-rules.md#where-a-failure-lands)).
 
 Write `condition:` with the `!cel` tag. The reader is lenient and a bare string
 still runs, but untagged the expression is not CEL to the editor's colouring,

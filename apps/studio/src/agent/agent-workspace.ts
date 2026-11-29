@@ -9,6 +9,7 @@
  * `/v1/sessions/:id/workspace` surface. Same directory, two ways in.
  */
 
+import { withBusyRetry } from "../run/busy-retry";
 import type { RunnerSession } from "../run/types";
 import type { AgentClient } from "./client";
 import type { AgentWorkspace, TreeFile } from "./types";
@@ -38,18 +39,21 @@ export function ownWorkspace(client: AgentClient): AgentWorkspace {
  * A runner session's workspace, over its session routes — what the co-resident
  * agent writes with its own filesystem tools. The editor's seed, its saves and
  * an agent turn's sync all reach the files the same way, and the runner counts
- * each write as a reload cause, which it is.
+ * each write as a reload cause, which it is. A request that meets the workload
+ * being replaced (`session_busy`) is sent again once the runner takes it.
  */
 export function sessionWorkspace(session: RunnerSession): AgentWorkspace {
   return {
-    tree: (): Promise<TreeFile[]> => session.workspaceTree(),
-    readFile: (path) => session.readWorkspaceFile(path),
+    tree: (): Promise<TreeFile[]> => withBusyRetry(() => session.workspaceTree()),
+    readFile: (path) => withBusyRetry(() => session.readWorkspaceFile(path)),
     apply: async (write, remove) => {
       if (write.length === 0 && remove.length === 0) return;
-      await session.applyWorkspace({
-        ...(write.length > 0 ? { write } : {}),
-        ...(remove.length > 0 ? { delete: remove } : {}),
-      });
+      await withBusyRetry(() =>
+        session.applyWorkspace({
+          ...(write.length > 0 ? { write } : {}),
+          ...(remove.length > 0 ? { delete: remove } : {}),
+        }),
+      );
     },
     excludedPaths: new Set([WORKSPACE_MARKER_FILENAME]),
   };

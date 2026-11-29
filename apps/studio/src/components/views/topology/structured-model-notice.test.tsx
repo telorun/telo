@@ -37,4 +37,13 @@ describe("StructuredModelNotice", () => {
     expect(screen.getByText("Analyzing module…")).toBeInTheDocument();
     expect(screen.getByText("The language engine is not analysing this module yet.")).toBeInTheDocument();
   });
+
+  it("sends a remote module's reader to the source view", () => {
+    const onOpenSource = vi.fn();
+    render(<StructuredModelNotice status={{ state: "remote" }} onOpenSource={onOpenSource} />);
+
+    expect(screen.getByText(/A remote module has no graph here/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open source view" }));
+    expect(onOpenSource).toHaveBeenCalledOnce();
+  });
 });

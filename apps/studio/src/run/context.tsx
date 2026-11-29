@@ -21,18 +21,20 @@ import { openWithoutGesture } from "./open-url-launch";
 import type { ResumeSecretStore } from "./runner-credentials";
 import type { DesiredAppSet } from "./session-apps";
 import { TerminalBuffer } from "./terminal-buffer";
-import type {
-  AvailabilityAction,
-  RunAdapter,
-  RunAppRequest,
-  RunEvent,
-  RunnerEndpoint,
-  RunnerTerms,
-  RunOutcomeEvent,
-  RunPhase,
-  RunReachabilityState,
-  RunRouteState,
-  SequencedRunIo,
+import {
+  RunnerRefusal,
+  SessionGoneError,
+  type AvailabilityAction,
+  type RunAdapter,
+  type RunAppRequest,
+  type RunEvent,
+  type RunnerEndpoint,
+  type RunnerTerms,
+  type RunOutcomeEvent,
+  type RunPhase,
+  type RunReachabilityState,
+  type RunRouteState,
+  type SequencedRunIo,
 } from "./types";
 import type { WorkspaceSessionEntry } from "./workspace-session-entry";
 import {
@@ -63,7 +65,11 @@ export type AppRunStatus =
   | { kind: "exited"; code: number }
   | { kind: "signalled"; signal: string }
   | { kind: "failed"; message: string }
-  | { kind: "stopped" };
+  | { kind: "stopped" }
+  /** Over without this page seeing how: the session under it went away. */
+  | { kind: "ended"; reason: string };
+
+const SESSION_RESTARTED = "the session was restarted";
 
 export function isRunLive(status: AppRunStatus): boolean {
   return status.kind === "queued" || status.kind === "starting" || status.kind === "running";
@@ -430,9 +436,52 @@ export function RunProvider({ children }: { children: ReactNode }) {
 
   const runnerName = () => bindingRef.current?.runner.name ?? "";
 
+  /** The app's byte channel goes on to its next run: an ended run's terminal
+   *  stops listening once its trailing output has arrived, keeping what it
+   *  recorded. */
+  const releaseTerminal = useCallback((recordId: string) => {
+    setTimeout(() => {
+      for (const records of runsRef.current.values()) {
+        const record = records.find((r) => r.id === recordId);
+        // A replay of the session's stream may have shown it live again.
+        if (record && isRunLive(record.status)) return;
+      }
+      terminalTable.current.get(recordId)?.dispose();
+    }, RUN_OUTPUT_GRACE_MS);
+  }, []);
+
+  /** A run that is over without an ending this page saw. A queued one waits on
+   *  the session and is not over. */
+  const endLost = useCallback(
+    (record: RunRecord, reason: string) => {
+      if (record.status.kind !== "running" && record.status.kind !== "starting") return;
+      releaseTerminal(record.id);
+      updateRecord(record.id, (r) => ({
+        ...r,
+        progress: null,
+        status: r.stopRequested ? { kind: "stopped" } : { kind: "ended", reason },
+      }));
+    },
+    [releaseTerminal, updateRecord],
+  );
+  const endLostRef = useRef(endLost);
+  endLostRef.current = endLost;
+
   const applyEvent = useCallback(
     (event: RunEvent) => {
-      if (event.type === "status" || (event.type === "progress" && event.app === undefined)) return;
+      if (event.type === "status") {
+        // A session that is not running runs nothing.
+        if (event.status.kind === "running") return;
+        const reason =
+          event.status.kind === "failed"
+            ? `the session failed: ${event.status.message}`
+            : event.status.kind === "stopped"
+              ? "the session was deleted"
+              : SESSION_RESTARTED;
+        for (const records of runsRef.current.values()) for (const record of records) endLost(record, reason);
+        return;
+      }
+      if (event.type === "progress" && event.app === undefined) return;
       const appPath = appsRef.current.byName.get(event.app ?? "");
       if (!appPath) return;
 
@@ -468,13 +517,19 @@ export function RunProvider({ children }: { children: ReactNode }) {
           return;
         }
         const ended = event.ended;
-        if (!ended) return;
+        if (!ended) {
+          // A ready slot runs nothing, whatever became of the run it held.
+          for (const record of runsRef.current.get(appPath) ?? []) {
+            if (record.status.kind === "running") endLost(record, SESSION_RESTARTED);
+          }
+          return;
+        }
         const record = (runsRef.current.get(appPath) ?? []).find((r) => r.runId === ended.runId);
         if (!record) return;
-        // The app's byte channel goes on to its next run: this run's terminal
-        // stops listening once its trailing output has arrived, keeping what
-        // it recorded.
-        setTimeout(() => terminalTable.current.get(record.id)?.dispose(), RUN_OUTPUT_GRACE_MS);
+        // The runner's own account of a run lost with its session says no more
+        // than what is already shown.
+        if (record.status.kind === "ended" && ended.code === undefined && ended.signal === undefined) return;
+        releaseTerminal(record.id);
         updateRecord(record.id, (r) => ({
           ...r,
           progress: null,
@@ -550,7 +605,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
           return;
       }
     },
-    [addRecord, attachRun, attachTerminal, currentRecord, updateRecord],
+    [addRecord, attachRun, attachTerminal, currentRecord, endLost, releaseTerminal, updateRecord],
   );
   const drainOpenRef = useRef<() => void>(() => undefined);
   const applyEventRef = useRef(applyEvent);
@@ -781,6 +836,12 @@ export function RunProvider({ children }: { children: ReactNode }) {
         event: (event) => {
           if (controllerRef.current === controller) applyEventRef.current(event);
         },
+        runLost: (app, runId) => {
+          const appPath = appsRef.current.byName.get(app);
+          if (!appPath || controllerRef.current !== controller) return;
+          const record = (runsRef.current.get(appPath) ?? []).find((r) => r.runId === runId);
+          if (record) endLostRef.current(record, SESSION_RESTARTED);
+        },
         rerun: (app) => {
           const appPath = appsRef.current.byName.get(app);
           const current = bindingRef.current;
@@ -880,7 +941,8 @@ export function RunProvider({ children }: { children: ReactNode }) {
   };
 
   /** Stop a run: a waiting one is withdrawn, a live one is ended by the runner
-   *  and reads as stopped when its ending arrives. A Stop that fails says so. */
+   *  and reads as stopped when its ending arrives. One the runner does not run
+   *  is over already, and says so. A Stop that fails says so. */
   const stopRun = useCallback(
     async (recordId: string) => {
       const record = findRecord(recordId);
@@ -889,13 +951,24 @@ export function RunProvider({ children }: { children: ReactNode }) {
       if (record.status.kind === "queued" && controller.withdraw(record.app)) return;
       updateRecord(recordId, (r) => ({ ...r, stopRequested: true }));
       try {
-        await controller.stop(record.app);
+        const stopped = await controller.stop(record.app);
+        if (stopped === null || (record.runId !== undefined && stopped !== record.runId)) {
+          updateRecord(recordId, (r) => ({ ...r, stopRequested: false }));
+          const current = findRecord(recordId);
+          if (current) endLost(current, "the runner no longer runs it");
+        }
       } catch (err) {
         updateRecord(recordId, (r) => ({ ...r, stopRequested: false }));
+        // Not in the session, or the session gone: nothing of it can be running.
+        if (err instanceof SessionGoneError || (err instanceof RunnerRefusal && err.code === "unknown_app")) {
+          const current = findRecord(recordId);
+          if (current) endLost(current, "the session no longer holds this application");
+          return;
+        }
         toast.error("Couldn't stop the run", { description: message(err), duration: 10_000 });
       }
     },
-    [updateRecord],
+    [endLost, updateRecord],
   );
 
   const reloadRun = useCallback(async (recordId: string) => {

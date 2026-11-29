@@ -51,13 +51,13 @@ describe("ValueTagField", () => {
 
   it("qualifies only `!cel` by when it is evaluated", () => {
     // The same expression means different things at load and per invocation.
-    // `!literal` is never evaluated, so saying "compile" beside it would
+    // `!literal` is never evaluated, so saying "at start" beside it would
     // describe the field rather than the value.
     renderField(makeTaggedSentinel("cel", "variables.port"));
-    expect(screen.getByText("compile")).toBeDefined();
+    expect(screen.getByText("at start")).toBeDefined();
     cleanup();
     renderField(makeTaggedSentinel("literal", "text"));
-    expect(screen.queryByText("compile")).toBeNull();
+    expect(screen.queryByText("at start")).toBeNull();
   });
 
   it("reports a bad embed path as it is typed", () => {

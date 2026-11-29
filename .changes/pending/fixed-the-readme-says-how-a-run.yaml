@@ -1,0 +1,5 @@
+units:
+  packages/runner-protocol: Fixed
+body: The README says how a run that went away with its workload is reported, and that
+  the workspace routes answer 409 session_busy while the workload is being removed or
+  replaced.

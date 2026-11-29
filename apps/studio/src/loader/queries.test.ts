@@ -73,50 +73,16 @@ function consumer(modules: ParsedManifest[]): { workspace: Workspace; manifest: 
 }
 
 describe("getAvailableKinds", () => {
-  it("resolves a contract through the DECLARING library's aliases, not the consumer's", () => {
-    const cache = library("/ws/cache/telo.yaml", "cache", {
-      categories: ["storage"],
-      resources: [definition("Store", { capability: "Telo.Provider" })],
-    });
-    // The backend calls its import `Upstream`; the consumer below never uses
-    // that alias, so a consumer-scoped lookup would resolve to nothing.
+  it("gives a kind its module's categories where it declares none", () => {
     const redis = library("/ws/cache-redis/telo.yaml", "cache-redis", {
       categories: ["storage", "performance"],
-      imports: [{ name: "Upstream", resolvedPath: "/ws/cache/telo.yaml" }],
-      resources: [definition("Store", { capability: "Telo.Provider", extends: "Upstream.Store" })],
+      resources: [definition("Store", { capability: "Telo.Provider" })],
     });
 
-    const { workspace, manifest } = consumer([cache, redis]);
-    const kinds = getAvailableKinds(workspace, manifest);
-    const backend = kinds.find((k) => k.fullKind === "CacheRedis.Store");
-
-    expect(backend?.contract).toBe("cache.Store");
-    expect(backend?.categories).toEqual(["storage", "performance"]);
-  });
-
-  it("resolves `Self` to the declaring library itself", () => {
-    const codec = library("/ws/codec/telo.yaml", "codec", {
-      resources: [
-        definition("Encoder", { capability: "Telo.Invocable" }),
-        definition("JsonEncoder", { capability: "Telo.Invocable", extends: "Self.Encoder" }),
-      ],
-    });
-
-    const { workspace, manifest } = consumer([codec]);
+    const { workspace, manifest } = consumer([redis]);
     const kinds = getAvailableKinds(workspace, manifest);
 
-    expect(kinds.find((k) => k.fullKind === "Codec.JsonEncoder")?.contract).toBe("codec.Encoder");
-  });
-
-  it("leaves the contract unset for a built-in abstract, which owns no module", () => {
-    const stream = library("/ws/record-stream/telo.yaml", "record-stream", {
-      resources: [definition("Sink", { capability: "Telo.Sink", extends: "Telo.LogSink" })],
-    });
-
-    const { workspace, manifest } = consumer([stream]);
-    const kinds = getAvailableKinds(workspace, manifest);
-
-    expect(kinds.find((k) => k.fullKind === "RecordStream.Sink")?.contract).toBeUndefined();
+    expect(kinds.find((k) => k.fullKind === "CacheRedis.Store")?.categories).toEqual(["storage", "performance"]);
   });
 
   it("inherits the capability an implementation kind omits, across library boundaries", () => {

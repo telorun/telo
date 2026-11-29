@@ -13,9 +13,9 @@ import {
   normalizePath,
   pathJoin,
 } from "./loader/paths";
-import { buildFailureManifest, buildParsedManifest } from "./loader/parse";
+import { buildFailureManifest, buildParsedManifest, remoteLoadError } from "./loader/parse";
 import { buildResourceDocIndex } from "./loader/ast-ops";
-import { createEditorLoader, resolveDepPath } from "./loader/subgraph";
+import { createEditorLoader, loadImportClosure, resolveDepPath, type ImportTargets } from "./loader/subgraph";
 import { moduleDocumentFromLoaded } from "./yaml-document";
 
 export {
@@ -100,7 +100,6 @@ export {
   moduleOwningFile,
   moduleSubtree,
   resolveCapability,
-  resolveContract,
 } from "./loader/queries";
 export type { ImportableLibrary } from "./loader/queries";
 export { buildFileTree } from "./loader/file-tree";
@@ -236,8 +235,8 @@ export async function loadWorkspace(
   // local modules and streams these in later via `loadWorkspaceDependencies` —
   // external fetches dominate (and vary wildly with) load time, so keeping them
   // off the first-paint path is the difference between ~100ms and 1s+.
-  const canonicalByRawInput = opts.deferExternalDeps
-    ? new Map<string, string>()
+  const resolution = opts.deferExternalDeps
+    ? noResolution()
     : await loadExternalDeps(modules, loader, manifestAdapter, workspaceAdapter, modules, documents);
 
   return finalizeWorkspace(
@@ -245,9 +244,21 @@ export async function loadWorkspace(
     modules,
     documents,
     manifestAdapter,
-    canonicalByRawInput,
+    resolution,
     opts.deferExternalDeps ?? false,
   );
+}
+
+/** What loading the external graphs learned about where imports lead. */
+interface DependencyResolution {
+  /** A raw import ref → the canonical source it was read from. */
+  canonicalByRawInput: Map<string, string>;
+  /** Where each import of a loaded dependency leads. */
+  importTargets: ImportTargets;
+}
+
+function noResolution(): DependencyResolution {
+  return { canonicalByRawInput: new Map(), importTargets: new Map() };
 }
 
 /** The external dependency graphs fetched for a workspace, ready to be merged
@@ -255,7 +266,7 @@ export async function loadWorkspace(
 export interface WorkspaceDependencies {
   depModules: Map<string, ParsedManifest>;
   depDocuments: Map<string, ModuleDocument>;
-  canonicalByRawInput: Map<string, string>;
+  resolution: DependencyResolution;
 }
 
 /** Background companion to `loadWorkspace(..., { deferExternalDeps: true })`:
@@ -271,7 +282,7 @@ export async function loadWorkspaceDependencies(
   const loader = createEditorLoader(manifestAdapter, extraAdapters);
   const depModules = new Map<string, ParsedManifest>();
   const depDocuments = new Map<string, ModuleDocument>();
-  const canonicalByRawInput = await loadExternalDeps(
+  const resolution = await loadExternalDeps(
     base.modules,
     loader,
     manifestAdapter,
@@ -279,7 +290,7 @@ export async function loadWorkspaceDependencies(
     depModules,
     depDocuments,
   );
-  return { depModules, depDocuments, canonicalByRawInput };
+  return { depModules, depDocuments, resolution };
 }
 
 /** Folds background-loaded dependency graphs into the current workspace.
@@ -295,7 +306,7 @@ export function mergeWorkspaceDependencies(
   for (const [key, value] of deps.depModules) if (!modules.has(key)) modules.set(key, value);
   const documents = new Map(current.documents);
   for (const [key, value] of deps.depDocuments) if (!documents.has(key)) documents.set(key, value);
-  return finalizeWorkspace(current.rootDir, modules, documents, manifestAdapter, deps.canonicalByRawInput, false);
+  return finalizeWorkspace(current.rootDir, modules, documents, manifestAdapter, deps.resolution, false);
 }
 
 /**
@@ -308,10 +319,11 @@ export function mergeWorkspaceDependencies(
  *
  * Registry/remote sources may resolve a raw input ref (`acme/foo@1.0.0`) to a
  * different canonical URL (e.g. `registry://acme/foo@1.0.0/telo.yaml`). The
- * returned `canonicalByRawInput` map lets `finalizeWorkspace` set each import's
- * `resolvedPath` to the canonical key — otherwise the imported library is
- * looked up by the raw ref and missed, leaving every imported
- * `Telo.Definition` out of the module's available kinds.
+ * returned resolution lets `finalizeWorkspace` set each import's `resolvedPath`
+ * to the canonical key — otherwise the imported library is looked up by the raw
+ * ref and missed, leaving every imported `Telo.Definition` out of the module's
+ * available kinds, and every schema a dependency's kind reads from a module of
+ * ITS imports unreadable.
  */
 async function loadExternalDeps(
   knownModules: Map<string, ParsedManifest>,
@@ -320,8 +332,8 @@ async function loadExternalDeps(
   workspaceAdapter: WorkspaceAdapter,
   outModules: Map<string, ParsedManifest>,
   outDocuments: Map<string, ModuleDocument>,
-): Promise<Map<string, string>> {
-  const canonicalByRawInput = new Map<string, string>();
+): Promise<DependencyResolution> {
+  const { canonicalByRawInput, importTargets } = noResolution();
   const has = (path: string) => knownModules.has(path) || outModules.has(path);
 
   const externalDepPaths: string[] = [];
@@ -342,11 +354,11 @@ async function loadExternalDeps(
       async (
         depPath,
       ): Promise<
-        | { depPath: string; graph: Awaited<ReturnType<typeof loader.loadGraph>> }
+        | { depPath: string; graph: Awaited<ReturnType<typeof loadImportClosure>> }
         | { depPath: string; error: unknown }
       > => {
         try {
-          return { depPath, graph: await loader.loadGraph(depPath) };
+          return { depPath, graph: await loadImportClosure(loader, depPath) };
         } catch (err) {
           return { depPath, error: err };
         }
@@ -357,7 +369,8 @@ async function loadExternalDeps(
     if ("graph" in entry) {
       const { depPath, graph } = entry;
       canonicalByRawInput.set(depPath, graph.rootSource);
-      for (const [, subModule] of graph.modules) {
+      for (const [source, targets] of graph.importTargets) importTargets.set(source, targets);
+      for (const subModule of graph.modules) {
         const subOwner = subModule.owner.source;
         if (!has(subOwner)) registerLoadedModule(subModule, outDocuments, outModules, subOwner);
       }
@@ -372,7 +385,7 @@ async function loadExternalDeps(
       );
     }
   }
-  return canonicalByRawInput;
+  return { canonicalByRawInput, importTargets };
 }
 
 /** Phase 2b + index: rebuild each module's imports with `resolvedPath` set
@@ -383,20 +396,26 @@ function finalizeWorkspace(
   modules: Map<string, ParsedManifest>,
   documents: Map<string, ModuleDocument>,
   manifestAdapter: ManifestSource,
-  canonicalByRawInput: Map<string, string>,
+  resolution: DependencyResolution,
   dependenciesPending: boolean,
 ): Workspace {
+  const { canonicalByRawInput, importTargets } = resolution;
   const importGraph = new Map<string, Set<string>>();
   const importedBy = new Map<string, Set<string>>();
   for (const [filePath, parsed] of [...modules.entries()]) {
     const deps = new Set<string>();
     const resolvedImports = parsed.imports.map((imp) => {
       const rawDep = resolveDepPath(manifestAdapter, filePath, imp.source);
-      const depPath = canonicalByRawInput.get(rawDep) ?? rawDep;
+      const depPath =
+        importTargets.get(filePath)?.get(imp.name) ??
+        // A module another load resolved keeps where that load led it.
+        (imp.resolvedPath && modules.has(imp.resolvedPath) ? imp.resolvedPath : undefined) ??
+        canonicalByRawInput.get(rawDep) ??
+        rawDep;
       deps.add(depPath);
       if (!importedBy.has(depPath)) importedBy.set(depPath, new Set());
       importedBy.get(depPath)!.add(filePath);
-      return { ...imp, resolvedPath: depPath };
+      return { ...imp, resolvedPath: depPath, loadError: remoteLoadError(modules, depPath) };
     });
     modules.set(filePath, { ...parsed, imports: resolvedImports });
     importGraph.set(filePath, deps);

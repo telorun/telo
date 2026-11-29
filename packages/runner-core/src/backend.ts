@@ -238,6 +238,17 @@ export class AppRunRefused extends Error {
   }
 }
 
+/** A workload that cannot be reached: it is being removed or replaced, or its
+ *  container went away under the request. Core answers a workspace request that
+ *  meets it during such a change with the retryable `session_busy`; anything the
+ *  workspace itself answered is a failure of its own. */
+export class WorkloadUnreachable extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "WorkloadUnreachable";
+  }
+}
+
 /** A live workload: one per running session. */
 export interface BackendWorkload {
   /** The workspace surface: everything outside the workload writes through it,

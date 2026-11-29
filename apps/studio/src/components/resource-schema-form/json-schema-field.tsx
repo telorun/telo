@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { TELO_AJV_FORMATS } from "@telorun/analyzer";
+import { useId, useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { isRecord } from "../../lib/utils";
+import { useControlName } from "./field-naming";
 
 interface JsonSchemaFieldProps {
   value: unknown;
@@ -9,6 +11,25 @@ interface JsonSchemaFieldProps {
 }
 
 const PROPERTY_TYPES = ["string", "number", "integer", "boolean", "array", "object"] as const;
+
+/** The formats schema validation checks a string against, read from the
+ *  runtime's own table; the entries judging numbers are left out. */
+const STRING_FORMATS: readonly string[] = Object.entries(TELO_AJV_FORMATS)
+  .filter(([, entry]) => !(isRecord(entry) && entry.type === "number"))
+  .map(([name]) => name)
+  .sort();
+
+const TYPE_SPECIFIC_KEYS = [
+  "default",
+  "enum",
+  "format",
+  "minLength",
+  "maxLength",
+  "pattern",
+  "minimum",
+  "maximum",
+  "items",
+] as const;
 
 interface PropertyDef {
   name: string;
@@ -91,6 +112,7 @@ function DefaultValueInput({
         <label className="inline-flex items-center gap-1.5 text-xs text-zinc-700 dark:text-zinc-300">
           <input
             type="checkbox"
+            aria-label="default"
             checked={value === true}
             onChange={(e) => onChange(e.target.checked ? true : undefined)}
             onBlur={onBlur}
@@ -106,7 +128,7 @@ function DefaultValueInput({
     return (
       <div className="flex flex-col gap-0.5">
         <span className={labelClass}>default</span>
-        <input
+        <input aria-label="default"
           type="number"
           value={typeof value === "number" ? String(value) : ""}
           onChange={(e) => {
@@ -129,7 +151,7 @@ function DefaultValueInput({
   return (
     <div className="flex flex-col gap-0.5">
       <span className={labelClass}>default</span>
-      <input
+      <input aria-label="default"
         type="text"
         value={typeof value === "string" ? value : value == null ? "" : String(value)}
         onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
@@ -141,14 +163,44 @@ function DefaultValueInput({
   );
 }
 
+function FormatSelect({ schema, setField, onBlur }: FieldSetterProps) {
+  const id = useId();
+  const current = typeof schema.format === "string" ? schema.format : "";
+  // A format written by hand that the runtime does not list stays visible.
+  const names = current && !STRING_FORMATS.includes(current) ? [current, ...STRING_FORMATS] : STRING_FORMATS;
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      <label htmlFor={id} className={labelClass}>
+        format
+      </label>
+      <select
+        id={id}
+        value={current}
+        onChange={(e) => setField("format", e.target.value === "" ? undefined : e.target.value)}
+        onBlur={onBlur}
+        className={selectClass}
+      >
+        <option value="">(none)</option>
+        {names.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 function StringValidation({ schema, setField, onBlur }: FieldSetterProps) {
   const enumValue = Array.isArray(schema.enum) ? schema.enum.map(String).join(", ") : "";
 
   return (
     <>
+      <FormatSelect schema={schema} setField={setField} onBlur={onBlur} />
       <div className="flex flex-col gap-0.5">
         <span className={labelClass}>enum (comma-separated)</span>
-        <input
+        <input aria-label="enum (comma-separated)"
           type="text"
           value={enumValue}
           onChange={(e) => {
@@ -173,7 +225,7 @@ function StringValidation({ schema, setField, onBlur }: FieldSetterProps) {
       <div className="flex gap-2">
         <div className="flex flex-1 flex-col gap-0.5">
           <span className={labelClass}>minLength</span>
-          <input
+          <input aria-label="minLength"
             type="number"
             value={typeof schema.minLength === "number" ? String(schema.minLength) : ""}
             onChange={(e) => {
@@ -186,7 +238,7 @@ function StringValidation({ schema, setField, onBlur }: FieldSetterProps) {
         </div>
         <div className="flex flex-1 flex-col gap-0.5">
           <span className={labelClass}>maxLength</span>
-          <input
+          <input aria-label="maxLength"
             type="number"
             value={typeof schema.maxLength === "number" ? String(schema.maxLength) : ""}
             onChange={(e) => {
@@ -200,7 +252,7 @@ function StringValidation({ schema, setField, onBlur }: FieldSetterProps) {
       </div>
       <div className="flex flex-col gap-0.5">
         <span className={labelClass}>pattern</span>
-        <input
+        <input aria-label="pattern"
           type="text"
           value={typeof schema.pattern === "string" ? schema.pattern : ""}
           onChange={(e) => setField("pattern", e.target.value === "" ? undefined : e.target.value)}
@@ -218,7 +270,7 @@ function NumberValidation({ schema, setField, onBlur }: FieldSetterProps) {
     <div className="flex gap-2">
       <div className="flex flex-1 flex-col gap-0.5">
         <span className={labelClass}>minimum</span>
-        <input
+        <input aria-label="minimum"
           type="number"
           value={typeof schema.minimum === "number" ? String(schema.minimum) : ""}
           onChange={(e) => {
@@ -231,7 +283,7 @@ function NumberValidation({ schema, setField, onBlur }: FieldSetterProps) {
       </div>
       <div className="flex flex-1 flex-col gap-0.5">
         <span className={labelClass}>maximum</span>
-        <input
+        <input aria-label="maximum"
           type="number"
           value={typeof schema.maximum === "number" ? String(schema.maximum) : ""}
           onChange={(e) => {
@@ -253,7 +305,7 @@ function ArrayItemsConfig({ schema, setField, onBlur }: FieldSetterProps) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className={labelClass}>items type</span>
-      <select
+      <select aria-label="items type"
         value={itemType}
         onChange={(e) => setField("items", { type: e.target.value })}
         onBlur={onBlur}
@@ -270,6 +322,7 @@ function ArrayItemsConfig({ schema, setField, onBlur }: FieldSetterProps) {
 }
 
 export function JsonSchemaField({ value, onValueChange, onBlur }: JsonSchemaFieldProps) {
+  const name = useControlName();
   const { properties, required } = parseProperties(value);
   const [expandedIndices, setExpandedIndices] = useState<Set<number>>(new Set());
 
@@ -338,8 +391,9 @@ export function JsonSchemaField({ value, onValueChange, onBlur }: JsonSchemaFiel
 
   function changeType(index: number, newType: string) {
     const old = properties[index].schema;
-    const schema: Record<string, unknown> = { type: newType };
-    if (typeof old.description === "string") schema.description = old.description;
+    // Only what the previous type's controls drew goes; any other key stays.
+    const schema: Record<string, unknown> = { ...old, type: newType };
+    for (const key of TYPE_SPECIFIC_KEYS) delete schema[key];
     setPropertySchema(index, schema);
   }
 
@@ -360,7 +414,7 @@ export function JsonSchemaField({ value, onValueChange, onBlur }: JsonSchemaFiel
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div role="group" aria-label={name ?? "Schema properties"} className="flex flex-col gap-2">
       {properties.map((prop, index) => {
         const isExpanded = expandedIndices.has(index);
         const propType = typeof prop.schema.type === "string" ? prop.schema.type : "string";
@@ -372,6 +426,8 @@ export function JsonSchemaField({ value, onValueChange, onBlur }: JsonSchemaFiel
               <button
                 type="button"
                 onClick={() => toggleExpanded(index)}
+                aria-label={isExpanded ? "Collapse property" : "Expand property"}
+                aria-expanded={isExpanded}
                 className="shrink-0 p-0.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300"
               >
                 {isExpanded ? (
@@ -382,12 +438,14 @@ export function JsonSchemaField({ value, onValueChange, onBlur }: JsonSchemaFiel
               </button>
               <input
                 type="text"
+                aria-label="Property name"
                 value={prop.name}
                 onChange={(e) => updatePropertyName(index, e.target.value)}
                 onBlur={onBlur}
                 className={`min-w-0 flex-1 ${inputBaseClass}`}
               />
               <select
+                aria-label="Property type"
                 value={propType}
                 onChange={(e) => changeType(index, e.target.value)}
                 onBlur={onBlur}
@@ -412,6 +470,7 @@ export function JsonSchemaField({ value, onValueChange, onBlur }: JsonSchemaFiel
               <button
                 type="button"
                 onClick={() => removeProperty(index)}
+                aria-label="Remove property"
                 onBlur={onBlur}
                 className="shrink-0 rounded p-0.5 text-zinc-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/40"
               >
@@ -423,7 +482,7 @@ export function JsonSchemaField({ value, onValueChange, onBlur }: JsonSchemaFiel
               <div className="flex flex-col gap-2 border-t border-zinc-100 p-2 dark:border-zinc-800">
                 <div className="flex flex-col gap-0.5">
                   <span className={labelClass}>description</span>
-                  <input
+                  <input aria-label="description"
                     type="text"
                     value={
                       typeof prop.schema.description === "string" ? prop.schema.description : ""

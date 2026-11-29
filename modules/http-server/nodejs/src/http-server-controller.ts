@@ -68,7 +68,7 @@ import {
   requestBodyTooLarge,
 } from "./request-body-limit.js";
 import { createFastifyTeloLogger } from "./fastify-telo-logger.js";
-import { OPENAPI_VERSION } from "./openapi-document.js";
+import { mergeResponseMedia, OPENAPI_VERSION } from "./openapi-document.js";
 import { publishSpecServerUrlPolicy } from "./openapi-spec-servers.js";
 import { HostRoutes, publishHostRoutes } from "./host-routes.js";
 import { MalformedTargets } from "./malformed-target.js";
@@ -1296,6 +1296,8 @@ class HttpServer implements ResourceInstance {
           info: this.resource.openapi.info,
           servers,
         },
+        transformObject: (document) =>
+          "openapiObject" in document ? mergeResponseMedia(document.openapiObject) : document.swaggerObject,
       });
       // A trusted proxy upgrades the relative default to the request's own
       // origin, built per request from the forwarded headers. The rewrite itself

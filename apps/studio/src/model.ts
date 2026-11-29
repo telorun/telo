@@ -1,5 +1,5 @@
 import type { DirectoryEntryKind } from "@telorun/editor-protocol";
-import type { AstDocument, LoadedFile, Range } from "@telorun/analyzer";
+import type { AstDocument, LoadedFile, Range, SiblingSchema } from "@telorun/analyzer";
 import { DEFAULT_RUNNER } from "./run/adapters/http-runner/default-runner";
 import type { WorkspaceDiagnostics } from "./language/engine-diagnostics";
 
@@ -57,15 +57,14 @@ export interface AvailableKind {
   kindName: string;
   capability: string;
   topology?: string;
+  /** Self-contained: a shape another module declares is in its `$defs`. */
   schema: Record<string, unknown>;
   /** Effective category labels — the kind's own, else its module's. */
   categories: string[];
-  /** The contract this kind implements, as `<owning module>.<Kind>`. Derived
-   *  from `extends` by resolving its alias prefix inside the DECLARING library
-   *  (whose aliases are private to it), so backends of one abstract share a key
-   *  no matter which module each lives in. Absent when the kind extends
-   *  nothing, or when the target can't be resolved (a `Telo.*` built-in). */
-  contract?: string;
+  /** The kind doc's `metadata.description`, when it has one. */
+  description?: string;
+  /** Declared by the built-in vocabulary: no import brings it in. */
+  builtin?: true;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -189,6 +188,8 @@ export interface ParsedResource {
    *  replace (not extend) the module's — declaring them says where this kind
    *  belongs, which is the point when it sits outside its module's domain. */
   categories?: string[];
+  /** The doc's `metadata.description`. */
+  description?: string;
   fields: Record<string, unknown>;
   sourceFile?: string;
 }
@@ -322,6 +323,20 @@ export interface ImportedModuleConfig {
   secrets?: Record<string, unknown>;
 }
 
+/** How a module's views read a schema that points outside itself. */
+export interface ModuleSchemas {
+  /** A schema written in the module, with every shape it names in a loaded
+   *  module linked into its `$defs`. */
+  link(schema: Record<string, unknown>): Record<string, unknown>;
+  /** The schema a field typed by what a sibling reference names derives.
+   *  `holder` is the object holding the field, `resource` the resource's fields.
+   *  Undefined for an expression that names no sibling. */
+  schemaFrom(
+    expression: string,
+    at: { holder?: Record<string, unknown>; resource?: Record<string, unknown> },
+  ): SiblingSchema | undefined;
+}
+
 /** Stable data contract consumed by all editor views. */
 export interface ModuleViewData {
   manifest: ParsedManifest;
@@ -331,6 +346,7 @@ export interface ModuleViewData {
    *  Resolved from the workspace here for the same reason `kinds` is: a view
    *  holds one module, and the answer lives in another one. */
   importedConfig: Map<string, ImportedModuleConfig>;
+  schemas: ModuleSchemas;
   /** Per-file source text for every file the module spans (owner + partials).
    *  Populated from `workspace.documents`; consumed by the source view to
    *  seed its per-tab Monaco buffers. */
@@ -414,6 +430,9 @@ export interface Selection {
   /** JSON pointer into the resource fields, e.g. "/steps/0" or "/entries/2/handler" */
   pointer: string;
   schema: Record<string, unknown>;
+  /** The schema `schema` was cut out of, which its `#/…` references resolve
+   *  against. Absent when `schema` is a document of its own. */
+  document?: Record<string, unknown>;
   /** CEL evaluation mode for the rendered form — overrides the capability-based
    *  default. An edge's `inputs` selection sets `"runtime"` so every input field
    *  offers a CEL-expression toggle. */

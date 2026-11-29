@@ -398,6 +398,19 @@ and its severity follows from whether that reader can fix it:
   workspace's own modules: here the reader *is* the author, and a declared rule
   that cannot run is checking nothing.
 
+**A field the schema requires needs no guard.** When the read that failed is of a
+required member the declaration leaves out, or the operation that failed was
+handed a value the schema refuses (the value itself, what it lies beneath, or
+what it was computed from), the `SCHEMA_VIOLATION` is the whole report and the
+rule is not blamed; the entries an `in:` or `reachable:` rule visits after it are
+still judged. Each read is held to the declaration it lands in, so this covers
+what `resolve:`, `reachable:` and `coReferrers:` reach. A rule failing on anything
+the schema admits is reported as above, whatever else is wrong with the resource,
+and so is one whose failure cannot be told from that: a value is certainly refused
+only where every element a comprehension passes is, and a field required on a
+condition (`if` / `then` / `else`, `dependencies`, a union's branch) is required
+only where members the rule itself reads decide it — guard such a field otherwise.
+
 The message names the first resource the failure was seen at, as the example. Per
 site, one upstream defect produced 107 diagnostics across 99 lines, every one
 pointing at a line the reader does not own and cannot fix: a count that grows

@@ -1,4 +1,4 @@
-import type { ManifestSource } from "@telorun/analyzer";
+import type { GraphLoadError, LoadedModule, ManifestSource } from "@telorun/analyzer";
 import {
   HttpSource,
   Loader,
@@ -21,7 +21,7 @@ import {
   setInlineImportSource,
 } from "../yaml-document";
 import { normalizePath } from "./paths";
-import { buildParsedManifest, classifyImport } from "./parse";
+import { buildParsedManifest, classifyImport, remoteLoadError } from "./parse";
 import {
   buildResourceDocIndex,
   rebuildManifestFromDocuments,
@@ -53,6 +53,38 @@ export function createEditorLoader(
     localAdapter,
     new HttpSource(),
   ]);
+}
+
+/** Where each import of a loaded module leads: module source → alias → the
+ *  target's canonical source. */
+export type ImportTargets = Map<string, Map<string, string>>;
+
+export interface ImportClosure {
+  rootSource: string;
+  modules: LoadedModule[];
+  importTargets: ImportTargets;
+  /** Imports inside the closure that could not be loaded. */
+  errors: GraphLoadError[];
+}
+
+/**
+ * The module at `url` and everything its imports reach.
+ *
+ * Walked with the `imports:` maps read as imports, which is what reaches a
+ * module's own dependencies, while each module is handed over as written: the
+ * editor pairs a module's documents with its YAML by index, so it must not see
+ * the import documents that reading the maps adds.
+ */
+export async function loadImportClosure(loader: Loader, url: string): Promise<ImportClosure> {
+  const graph = await loader.loadGraph(url, { desugarImports: true });
+  const modules = await Promise.all(
+    [...graph.modules.keys()].map((source) => loader.loadModule(source)),
+  );
+  const importTargets: ImportTargets = new Map();
+  for (const [source, edges] of graph.importEdges) {
+    importTargets.set(source, new Map([...edges].map(([alias, edge]) => [alias, edge.targetSource])));
+  }
+  return { rootSource: graph.rootSource, modules, importTargets, errors: graph.errors };
 }
 
 // ---------------------------------------------------------------------------
@@ -106,26 +138,30 @@ export async function reconcileImports(
     // Why this import did not resolve, when it did not. Carried onto the import
     // so the Imports view can say so; the workspace still opens either way,
     // since one unreachable dependency must not stop the author editing.
-    let loadError: string | undefined;
+    let loadError = remoteLoadError(modules, resolvedPath);
 
     if (!modules.has(resolvedPath)) {
       try {
-        // `graph.errors` here are failures of imports declared INSIDE the
+        // Its `errors` are failures of imports declared INSIDE the
         // sub-graph. They belong to the files that declare them, where the
         // analysis pass reports them on their own line — repeating them against
         // this import would attribute them to the wrong file, which is the same
         // mistake as inventing an identity for one.
-        const graph = await loader.loadGraph(resolvedPath);
+        const graph = await loadImportClosure(loader, resolvedPath);
         // Registry/remote adapters may resolve `resolvedPath` to a different URL.
         resolvedPath = graph.rootSource;
-        for (const [canonical, lm] of graph.modules) {
+        const loaded = new Set(graph.modules.map((lm) => lm.owner.source));
+        for (const lm of graph.modules) {
+          const canonical = lm.owner.source;
           if (modules.has(canonical)) continue;
           const flat = flattenLoadedModule(lm);
           const parsed = buildParsedManifest(canonical, flat);
           const subDeps = new Set<string>();
           const subResolvedImports = parsed.imports.map((subImp) => {
-            const depPath = resolveDepPath(adapter, canonical, subImp.source);
-            if (graph.modules.has(depPath)) {
+            const depPath =
+              graph.importTargets.get(canonical)?.get(subImp.name) ??
+              resolveDepPath(adapter, canonical, subImp.source);
+            if (loaded.has(depPath)) {
               subDeps.add(depPath);
               if (!importedBy.has(depPath)) importedBy.set(depPath, new Set());
               importedBy.get(depPath)!.add(canonical);

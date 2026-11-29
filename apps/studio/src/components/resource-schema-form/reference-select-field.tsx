@@ -1,4 +1,5 @@
 import { Box, FileInput, FileOutput } from "lucide-react";
+import { useControlAttributes } from "./field-naming";
 import {
   CREATE_REF_OPTION_PREFIX,
   collectRefTargets,
@@ -80,6 +81,7 @@ export function ReferenceSelectField({
         name: selectedName,
       })
     : null;
+  const naming = useControlAttributes();
   const selectedKey = selected ? toRefString(selected) : "";
   const hasOptions = options.length > 0;
   const canCreate = createKinds.length > 0;
@@ -123,6 +125,7 @@ export function ReferenceSelectField({
           <button
             type="button"
             onClick={() => onMoveDeclaration(inlineKind ? "extract" : "inline")}
+            aria-label={inlineKind ? "Extract to its own resource" : "Inline the referenced resource"}
             title={
               inlineKind
                 ? "Extract to its own resource and reference it here"
@@ -138,6 +141,7 @@ export function ReferenceSelectField({
           </button>
         )}
         <select
+          {...naming}
           value={selectedKey}
           onChange={(e) => {
             const next = e.target.value;

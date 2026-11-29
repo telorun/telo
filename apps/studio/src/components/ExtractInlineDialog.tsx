@@ -20,9 +20,8 @@ interface ExtractInlineDialogProps {
 /**
  * Names the resource an inline declaration becomes.
  *
- * Asked rather than generated, because studio has no way to rename a resource
- * afterwards: a generated `crudResource2` would be permanent. The name is
- * checked with the analyzer's own rule, so a name this dialog accepts is one
+ * Asked rather than generated: the name is how every reference reads, and a
+ * generated `crudResource2` says nothing. The name is checked with the analyzer's own rule, so a name this dialog accepts is one
  * `telo check` accepts — a second spelling of that rule here would drift.
  */
 export function ExtractInlineDialog({

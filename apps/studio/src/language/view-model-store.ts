@@ -1,5 +1,6 @@
 import type { ViewModel, ViewModelChangedParams } from "@telorun/editor-protocol";
 import { describeTeloStatus, type TeloStatus } from "@telorun/language-host";
+import { isRemoteModule } from "./file-uri";
 import { STUDIO_TELO_STATUS_HOST } from "./telo-status-host";
 
 /** What the structured views of one module can read. */
@@ -11,6 +12,8 @@ export type ViewModelStatus =
   | { state: "unsupported"; version?: string }
   /** The engine is not analysing the module. */
   | { state: "absent" }
+  /** The module is not a file of the workspace, so no engine analyses it. */
+  | { state: "remote" }
   /** The request for the model failed, or the engine the module is edited
    *  against cannot run; `error` is why. */
   | { state: "failed"; error: string };
@@ -49,6 +52,7 @@ interface Entry {
 }
 
 const LOADING: ViewModelStatus = { state: "loading" };
+const REMOTE: ViewModelStatus = { state: "remote" };
 
 /**
  * The last view model of each module a structured view reads, per workspace.
@@ -79,11 +83,13 @@ export class ViewModelStore {
 
   /** What the module's structured views can read now. */
   get(modulePath: string): ViewModelStatus {
+    if (isRemoteModule(modulePath)) return REMOTE;
     return this.entries.get(this.source.ownerOf(modulePath))?.status ?? LOADING;
   }
 
   /** Read the module: `listener` is called whenever its status changes. */
   subscribe(modulePath: string, listener: () => void): { dispose(): void } {
+    if (isRemoteModule(modulePath)) return { dispose: () => undefined };
     const owner = this.source.ownerOf(modulePath);
     let entry = this.entries.get(owner);
     if (!entry) {
