@@ -279,6 +279,7 @@ jobs:
       integration_mode: ${{ steps.integration.outputs.integration_mode }}
       integration_args: ${{ steps.integration.outputs.integration_args }}
       kernel_image: ${{ steps.kernel-image.outputs.scan }}
+      app_image: ${{ steps.app-image.outputs.scan }}
 
     steps:
       - name: Checkout code
@@ -357,6 +358,31 @@ jobs:
                 if ! changed=$(git diff --name-only "origin/$BASE_REF...HEAD"); then
                   scan=true
                 elif grep -qE '^(cli/nodejs/Dockerfile|\.trivyignore\.yaml|\.github/actions/build-scan-push-image/.*)$' <<<"$changed"; then
+                  scan=true
+                fi
+                ;;
+            esac
+          fi
+          echo "scan=$scan" >> "$GITHUB_OUTPUT"
+
+      # The same for the app images.
+      - name: Decide whether to scan the app images
+        id: app-image
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          scan=false
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            case "$HEAD_REF" in
+              release-version/*) scan=true ;;
+              *)
+                git fetch --no-tags origin "$BASE_REF" || true
+                if ! changed=$(git diff --name-only "origin/$BASE_REF...HEAD"); then
+                  scan=true
+                elif grep -qE '^(apps/(docker-runner|hub-web|k8s-runner|studio)/Dockerfile(\.dockerignore)?|\.trivyignore\.yaml|\.github/actions/build-scan-push-image/.*)$' <<<"$changed"; then
                   scan=true
                 fi
                 ;;
@@ -1761,4 +1787,44 @@ jobs:
           platforms: linux/amd64,linux/arm64
           repository: telorun/node
           variant: ${{ matrix.target }}
+          push: "false"
+
+  # The app images built from a public base, scanned as the kernel images are. The hub and
+  # authoring-agent images are layers over `telorun/node`, whose release the merge publishes.
+  app-image-scan:
+    name: "Scan ${{ matrix.repository }}"
+    needs: select
+    if: needs.select.outputs.app_image == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { repository: telorun/docker-runner, app: docker-runner, platforms: linux/amd64 }
+          - { repository: telorun/hub-web, app: hub-web, platforms: linux/amd64 }
+          - { repository: telorun/k8s-runner, app: k8s-runner, platforms: linux/amd64 }
+          - { repository: telorun/studio-web, app: studio, platforms: "linux/amd64,linux/arm64" }
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build and scan
+        uses: $/.github/actions/build-scan-push-image
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          target: production
+          platforms: ${{ matrix.platforms }}
+          repository: ${{ matrix.repository }}
           push: "false"

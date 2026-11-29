@@ -1,5 +1,5 @@
 import type { LoadedGraph } from "@telorun/analyzer";
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { statSync } from "fs";
 import * as fs from "fs/promises";
 import * as path from "path";
@@ -234,7 +234,7 @@ export async function writeAnalysisStamp(
   // path. A torn stamp is read as a miss rather than as a wrong verdict, so the
   // cost is a silent re-validation, but rename makes it unrepresentable for the
   // price of one syscall.
-  const tmp = `${target}.${process.pid}.tmp`;
+  const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(stamp), "utf-8");
   await fs.rename(tmp, target);
 }

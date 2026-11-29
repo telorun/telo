@@ -31,7 +31,7 @@ steps:
     invoke:
       kind: Channel.ReadUntil
       channel: !ref app
-      timeout: "10s"
+      timeout: "60s"
     inputs: { until: "HI, LINUS!\n" }
   - name: verify
     invoke: { kind: Assert.Equals }

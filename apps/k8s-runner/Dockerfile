@@ -43,6 +43,11 @@ RUN pnpm deploy --legacy --filter=@telorun/k8s-runner --prod /out
 
 FROM node:24-slim AS production
 
+# The base is rebuilt upstream less often than Debian publishes fixes, so the release
+# scan would refuse it between rebuilds.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
 # The base image's npm bundles dependencies fixed only in a later npm 11 release.
 RUN npm install -g npm@^11.21.3 && npm cache clean --force
 
