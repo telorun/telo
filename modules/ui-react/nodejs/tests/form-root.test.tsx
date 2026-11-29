@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type Rendered } from "./harness.js";
 import { address, defaultFailure, formNode, listingNode, memoryState, todos } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -12,7 +13,7 @@ afterEach(() => {
 });
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const form = (...path: string[]) => ({ root: "form", path });
+const form = (...path: string[]) => boundTo("form", ...path);
 
 const previewSchema = {
   type: "object",
@@ -60,7 +61,7 @@ const previewQuery = (query: Record<string, unknown> = {}, node: Record<string, 
     reloadOn: [],
     ...query,
   },
-  content: [{ type: "list", rows: { root: "data", path: ["items"] }, columns: [{ header: "Name", value: { root: "row", path: ["name"] }, present: { type: "string" } }] }],
+  content: [{ type: "list", rows: boundTo("data", "items"), columns: [{ header: "Name", value: boundTo("row", "name"), present: { type: "string" } }] }],
   loading: [{ type: "text", text: "Loading…" }],
   failure: [defaultFailure],
   fill: false,
@@ -206,7 +207,7 @@ describe("a listing following a form", () => {
       fields: [{ type: "input", property: "status", label: "Status", control: "options" }],
       state: memoryState(["status"]),
     });
-  const following = listingNode({ form: "Test/team", filters: { status: form("status") }, columns: [{ header: "Task", value: { root: "row", path: ["text"] }, present: { type: "string" } }] });
+  const following = listingNode({ form: "Test/team", filters: { status: form("status") }, columns: [{ header: "Task", value: boundTo("row", "text"), present: { type: "string" } }] });
   const reads = (r: Rendered) => r.requests.filter((request) => request.startsWith("GET /api/todos?"));
 
   it("reads nothing while the form has never held a valid record, then once per settled change, under what it holds", async () => {

@@ -90,7 +90,7 @@ with `REQUIRES_FLOOR_TOO_LOW` (the floor is below the measured one, or missing) 
 by hand, a floor nothing needs), each naming the measured value. After a rebase over the release that
 carries your syntax, the check tells you to run `telo release floor` again.
 
-`telo publish` refuses a manifest holding `>=unreleased` anywhere: publish after the telo release
+`telo publish` refuses a manifest holding `>=unreleased` or `<unreleased` anywhere: publish after the telo release
 that carries it. It also runs the published CLI at the floor, which is the only verification an
 author outside a release workspace gets; those authors write their floors by hand, against
 released versions.
@@ -105,8 +105,8 @@ write instead. `requires.host.node` keeps both bounds. Bounds use explicit compa
   as minors, so the caret reading is correct and useless. Write `>=0.40.0`.
 - **A bare version is rejected.** Semver reads `0.80.0` as an exact pin.
 - **`||`, hyphen ranges and wildcards are rejected.**
-- **An upper bound must name a version that already exists.** Predicting a future break is a claim
-  nobody can make honestly.
+- **An upper bound must name a version that already exists**, or be `<unreleased`, the release this
+  change ships in (below). Predicting a future break is a claim nobody can make honestly.
 
 A published manifest that still carries a `telo` upper bound from before this rule is read as it
 was written, and honoured as a restriction covering that version only.
@@ -119,13 +119,37 @@ An entry has three keys:
   version speaks for itself and earlier ones, never for a later one: a range with no upper bound is
   closed at the declaring document's own version, so `">=1.2.0"` means "1.2.0 through this
   version". An explicit upper bound above the current `metadata.version` is refused. Without
-  `versions`, the entry covers only the declaring version.
+  `versions`, the entry covers only the declaring version. A range with an explicit upper bound
+  covers the versions it admits and not the declaring document, even when the bound equals its
+  `metadata.version`: in a working copy that version names the last release, while the document
+  holds the next one. So `"<=0.17.0"` in a copy at 0.17.0 restricts the released 0.17.0 and
+  leaves the copy alone; `telo publish` refuses a bounded range that admits the version it is
+  publishing (leave the upper bound off to cover it).
 - `requires` — the same shape as `requires:`, stating at least one bound. Floors and ceilings are
-  both allowed; `>=unreleased` is allowed only as a `telo` floor.
+  both allowed; `>=unreleased` is allowed only as a `telo` floor, and `<unreleased` only as the
+  whole `telo` range of an entry (never in `requires:`, where it is `REQUIRES_INVALID`).
 - `reason` — required, shown to whoever is held back.
 
 A malformed entry, or one that leaves the declaring version usable by no runtime, is
 `RESTRICTIONS_INVALID`, refused by `telo check` and by the kernel at load.
+
+**A ceiling at the release this change ships in.** "My earlier published versions stop reading on
+the next telo" cannot name that release before it exists. Write the entry's `telo` as `<unreleased`:
+
+```yaml
+restrictions:
+  - versions: "<=0.17.0"
+    requires: { telo: "<unreleased" }
+    reason: A later telo reads none of the earlier spellings.
+```
+
+It is met by every runtime whose version lacks `+unreleased`, overlaps any numbered floor and
+never `>=unreleased`. When the release PR versions the telo line, `telo release apply` writes the
+surface it gave the line (`<0.142.0`), as it does for the floor; the release record carries the
+resolved ceiling to main. A `<unreleased` in a plan that moves no telo version fails
+`telo release check` (`RESTRICTION_CEILING_STRANDED`), and `telo publish` refuses one still
+unresolved. A ceiling at the line's own surface is accepted by `telo publish` while a candidate
+CLI of that release is published.
 
 **A floor measurement cannot see.** `CachedLookup` keeps its cache across a reload, which only the
 unreleased kernel supports. Static checking accepts the module on 0.121.0, so the measured

@@ -16,7 +16,14 @@ metadata:
     and tab bars.
 requires:
   # Imports ui, whose floor it takes.
-  telo: ">=0.141.0"
+  telo: ">=unreleased"
+restrictions:
+  - versions: ">=0.14.0 <=0.14.0"
+    requires: { telo: "<unreleased" }
+    reason: >-
+      This release pins a `ui` this telo does not read: ui 0.17.0 declares
+      `x-telo-eval: accessor-template`, which the telo carrying the delegated-field
+      change refuses when the kind registers.
 imports: { Ui: ../ui }
 exports: { kinds: [Icon] }
 # Every glyph ships in the assets layer; a resource reads only the one it names.

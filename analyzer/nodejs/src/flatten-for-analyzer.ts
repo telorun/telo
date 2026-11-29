@@ -2,6 +2,7 @@ import { isCompiledValue, parseCanonicalTypeSchemaId, parseTeloTypeRef, type Res
 import { moduleInputBlock } from "./text-parameter.js";
 import { inheritSchemaPlace, recordDocumentPlaces } from "./schema-provenance.js";
 import { carryAuthoredSchemaRef } from "./authored-schema-refs.js";
+import { isCelEnvironmentDoc } from "./cel-environment-document.js";
 import { isKindDocument } from "./kind-declaration.js";
 import type { ImportEdge, LoadedGraph, LoadedModule, ScopedImportEdge } from "./loaded-types.js";
 import type { LoadedFile } from "./loaded-types.js";
@@ -62,8 +63,8 @@ function declaresKindOrImport(m: { kind?: unknown }): boolean {
  *
  *  - **Root module** — every manifest is local; returned unchanged. The root's
  *    internals (CEL / schema / refs) are validated in full.
- *  - **Imported module** — only `Telo.Definition` / `Telo.Abstract` /
- *    `Telo.NeedType` / `Telo.Import` docs cross unconditionally, plus the instances named in the
+ *  - **Imported module** — only its kind documents, `Telo.CelEnvironment` and
+ *    `Telo.Import` docs cross unconditionally, plus the instances named in the
  *    module's `exports.resources` (stamped `metadata.forwardedExport: true`).
  *    The module doc and internal (unexported) instances are dropped — they
  *    belong to that module's own analysis pass.
@@ -942,6 +943,50 @@ export function stampExportedKinds(
   }
 }
 
+/** Every library's exported evaluation environments, `suffix → canonical
+ *  <owningModule>.<Name>`: an `exports.resources` entry naming an environment the
+ *  library declares, or — `Alias.Name`, followed transitively — one its import
+ *  exports. `aliasToModule` maps one of a module's import aliases to the module
+ *  it imports. */
+export function resolveExportedEnvironments(
+  modules: ReadonlyArray<{ module: string; exported: readonly unknown[]; declared: ReadonlySet<string> }>,
+  aliasToModule: (module: string, alias: string) => string | undefined,
+): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>(modules.map(({ module }) => [module, new Map()]));
+  for (let pass = 0; pass <= modules.length; pass++) {
+    let changed = false;
+    for (const { module, exported, declared } of modules) {
+      const table = out.get(module)!;
+      for (const entry of exported) {
+        if (typeof entry !== "string") continue;
+        const { name, alias } = parseExportEntry(entry);
+        if (table.has(name)) continue;
+        const source = alias ? aliasToModule(module, alias) : undefined;
+        const canonical = alias ? source && out.get(source)?.get(name) : declared.has(name) ? `${module}.${name}` : undefined;
+        if (!canonical) continue;
+        table.set(name, canonical);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  return out;
+}
+
+/** Stamp `metadata.exportedEnvironments` (name → canonical environment) onto every
+ *  `Telo.Import` whose target exports evaluation environments, on `metadata` for the
+ *  reason `exportedKinds` is. */
+export function stampExportedEnvironments(
+  imports: ReadonlyArray<{ manifest: ResourceManifest; targetModule: string }>,
+  environments: ReadonlyMap<string, ReadonlyMap<string, string>>,
+): void {
+  for (const { manifest, targetModule } of imports) {
+    const table = environments.get(targetModule);
+    if (!table || table.size === 0) continue;
+    (manifest.metadata as Record<string, unknown>).exportedEnvironments = Object.fromEntries(table);
+  }
+}
+
 /** CLI/kernel adapter: collect re-export specs + alias map from a LoadedGraph. */
 function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void {
   const ownerSourceOf = new Map<string, string>();
@@ -951,6 +996,7 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
   // the kernel parses them. A module that declares none is absent, leaving importers ungated
   // (see stampExportedKinds).
   const declaredKinds = new Map<string, readonly string[]>();
+  const environmentModules: Array<{ module: string; exported: readonly unknown[]; declared: ReadonlySet<string> }> = [];
   /** Each library's declared `resources:` block, by module name — the inward
    *  half, stamped onto its importers below. */
   const requiredResources = new Map<string, readonly ResourceInput[]>();
@@ -974,6 +1020,15 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
     ownerSourceOf.set(moduleName, mod.owner.source);
     specs.push(...reExportSpecsFromExports(moduleName, libDoc.exports?.resources));
     kindModules.push({ module: moduleName, exportsKinds: libDoc.exports?.kinds });
+    environmentModules.push({
+      module: moduleName,
+      exported: libDoc.exports?.resources ?? [],
+      declared: new Set(
+        collectModuleManifests(mod)
+          .filter(isCelEnvironmentDoc)
+          .map((m) => m.metadata?.name as string),
+      ),
+    });
     const inputs = readResourceInputs(libDoc);
     if (inputs.length > 0) requiredResources.set(moduleName, inputs);
     const needs = readNeeds(libDoc);
@@ -1023,6 +1078,7 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
   stampResolvedSource(sources);
   stampReExportedKinds(imports, exportedKinds);
   stampExportedKinds(imports, declaredKinds);
+  stampExportedEnvironments(imports, resolveExportedEnvironments(environmentModules, aliasToModule));
   stampRequiredResources(imports, requiredResources, aliasToModule);
   stampRequiredNeeds(imports, requiredNeeds);
   stampSharedLifecycle(imports, sharedModules);

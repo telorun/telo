@@ -50,8 +50,8 @@ model: !ref Todo
 label: !cel "variables.column"
 value: !if
   if: !cel "variables.column == 'status'"
-  then: !cel "row.status"
-  else: !cel "row.text"
+  then: !path "row.status"
+  else: !path "row.text"
 ---
 kind: Telo.Sequence
 metadata: { name: main }

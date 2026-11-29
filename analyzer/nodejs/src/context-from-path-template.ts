@@ -13,7 +13,7 @@
  * expression, a malformed one — the node is an open map of strings.
  *
  * This file is the one reader of the value, of the type it gives and of its
- * strict half (`validate-match-for.ts` reports it). The scope rule applies it
+ * strict half (`annotation-declarations.ts` reports it). The scope rule applies it
  * (`cel-scope.ts`). Analyzer-only: the kernel reads no context.
  *
  * Browser-safe: no Node built-ins.

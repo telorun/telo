@@ -1,0 +1,3 @@
+kind: Telo.Application
+metadata: { name: DelegatedVariablesUrlApp, version: 1.0.0 }
+imports: { Lib: { source: ./lib, variables: { site: "https://example.com" } } }

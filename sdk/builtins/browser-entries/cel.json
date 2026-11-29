@@ -1,0 +1,20 @@
+{
+  "specifier": "@telorun/cel",
+  "abi": "cel-1",
+  "exports": [
+    "CelCompileError",
+    "CelEnvironment",
+    "CelEvaluationError",
+    "celResultToPlainJson",
+    "celUint",
+    "isCelUint",
+    "jsonAsCelValue",
+    "parseExpression",
+    "plainMemberChain",
+    "registerFunctionCatalog",
+    "registerStandardLibrary",
+    "representBySchema",
+    "rootReferences",
+    "serializeTree"
+  ]
+}

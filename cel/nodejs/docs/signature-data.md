@@ -157,6 +157,17 @@ An entry:
   package may not reach: `sha256`, `md5`, `sha1`, `sha512`, `hmac`, `base64Encode`, `base64Decode`,
   `json` and `joinPath`. A registration made with no handler still type-checks, and evaluating one
   answers `unbound_function` **naming the function**.
+- `library` — `{ name, version }`, on every host-backed or non-deterministic function and on no pure
+  one: the versioned library it belongs to and the version it JOINED at. Version 1 holds `base64`
+  (`base64Encode`, `base64Decode`), `json`, `hashing` (`sha256`, `md5`, `sha1`, `sha512`, `hmac`),
+  `clock` (`now`, `nowIso`, `today`, `nowMillis`, `nowSeconds`), `random` (`uuidv1`, `uuidv4`,
+  `uuidv6`, `uuidv7`) and `filePath` (`joinPath`). A host that evaluates outside the engine's own
+  runtime names the libraries it supplies as `{ name: version }`; a function is supplied only when its
+  library is named at a version at or above the one it joined at (`catalogFunctionSupply`), so a
+  function added later never widens what an older declaration admits. A released version's membership
+  never changes — `tests/__fixtures__/catalog-libraries.json` pins it — and a new such function opens a
+  library or joins one at its next version. The validator fails a host-backed or non-deterministic
+  function with no library and a pure one with one.
 - `checksLiteralArguments` — `true` where the function refuses an argument written as a literal at
   CHECK (`CEL_INVALID_ARGUMENT`), which is the only way a refusal over a VALUE — an unparseable format
   specifier, a decimal count out of range, an unknown time zone, a pattern RE2 refuses — is reported

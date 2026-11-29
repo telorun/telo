@@ -52,6 +52,11 @@ const AUTHORABLE: Record<string, Omit<ValueTag, "id">> = {
     hint: "Text with `${{ }}` holes, each a CEL expression; always a string.",
     requiresEvalSlot: true,
   },
+  path: {
+    label: "!path",
+    hint: "Names a place for this field's consumer to resolve: a binding and the members read from it.",
+    requiresEvalSlot: true,
+  },
   literal: {
     label: "!literal",
     hint: "Opaque text. `${{ }}` inside it is not interpolated.",
@@ -104,8 +109,9 @@ export function valueTag(id: string): ValueTag | undefined {
  *
  * An ACCESSOR field is neither: its value is named for the resource's consumer
  * and never evaluated, so what may be written there is the accessor reader's to
- * say — one `!cel` chain as the field's whole value, and no tag at all beneath
- * it. `accessorField` says which of the two the position is.
+ * say — one `!path` as the field's whole value, and no tag at all beneath it.
+ * `accessorField` says which of the two the position is. A `!path` is offered
+ * nowhere else, and a DELEGATED field takes what any evaluated one does.
  */
 export function offeredValueTags(
   prop: Record<string, unknown> | undefined,
@@ -116,8 +122,9 @@ export function offeredValueTags(
     return accessorTagEngines(accessorField).flatMap((id) => valueTag(id) ?? []);
   }
   const out: ValueTag[] = [];
+  const accessorOnly = accessorTagEngines(true);
   for (const engine of builtinEngines) {
-    const tag = valueTag(engine.name);
+    const tag = accessorOnly.includes(engine.name) ? undefined : valueTag(engine.name);
     if (!tag) continue;
     const produced = producedTypeOf(engine.name);
     const fitsSlot = produced && prop ? producedFits(produced, prop) : true;

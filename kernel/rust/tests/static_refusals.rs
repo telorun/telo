@@ -55,7 +55,7 @@ fn a_construct_this_kernel_cannot_read_is_refused_first() {
     assert_eq!(
         err.message,
         format!(
-            "'{}', document 3, line 10, column 14: unsupported YAML tag `!nope`; this kernel recognises: !cel, !include-bytes, !include-text, !interpolate, !literal, !module-path, !ref, !sql",
+            "'{}', document 3, line 10, column 14: unsupported YAML tag `!nope`; this kernel recognises: !cel, !include-bytes, !include-text, !interpolate, !literal, !module-path, !path, !ref, !sql",
             source(dir.path(), "app/telo.yaml")
         )
     );

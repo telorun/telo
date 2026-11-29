@@ -103,6 +103,9 @@ pub enum RequirementPlace {
 /// The `>=unreleased` floor: the telo release that will carry it, met only by a build of it.
 pub const UNRELEASED_FLOOR: &str = ">=unreleased";
 
+/// The `<unreleased` ceiling: legal only as the whole `telo` range of a `restrictions:` entry.
+pub const UNRELEASED_CEILING: &str = "<unreleased";
+
 /// Read and parse the block off a module doc.
 pub fn read_requires(doc: &Value) -> ReadRequiresResult {
     let Some(raw) = doc.get("requires") else { return ReadRequiresResult::default() };
@@ -210,12 +213,19 @@ fn parse_telo_at(value: &Value, path: &str, place: RequirementPlace, issues: &mu
     if let Some(text) = names_unreleased(value) {
         let text = js_trim(text);
         if text == UNRELEASED_FLOOR {
-            return Some(VersionRange { raw: text.to_string(), comparators: Vec::new(), unreleased: true });
+            return Some(VersionRange { raw: text.to_string(), comparators: Vec::new(), unreleased: true, unreleased_ceiling: false });
         }
-        issues.push(RequiresIssue::new(
-            path.to_string(),
-            format!("{path} '{text}': unreleased is allowed only as the whole range '{UNRELEASED_FLOOR}'."),
-        ));
+        if text == UNRELEASED_CEILING && place == RequirementPlace::Restriction {
+            return Some(VersionRange { raw: text.to_string(), comparators: Vec::new(), unreleased: false, unreleased_ceiling: true });
+        }
+        let message = if place == RequirementPlace::Restriction {
+            format!("{path} '{text}': unreleased is allowed only as the whole range '{UNRELEASED_FLOOR}' or '{UNRELEASED_CEILING}'.")
+        } else if text == UNRELEASED_CEILING {
+            format!("{path} '{text}': '{UNRELEASED_CEILING}' is a ceiling and belongs to a restrictions: entry; requires.telo is a floor only.")
+        } else {
+            format!("{path} '{text}': unreleased is allowed only as the whole range '{UNRELEASED_FLOOR}'.")
+        };
+        issues.push(RequiresIssue::new(path.to_string(), message));
         return None;
     }
     let range = parse_range_at(value, path, issues)?;
@@ -366,7 +376,7 @@ mod tests {
         assert_eq!(floor.issues, []);
         assert_eq!(
             floor.block.telo,
-            Some(VersionRange { raw: ">=unreleased".into(), comparators: Vec::new(), unreleased: true })
+            Some(VersionRange { raw: ">=unreleased".into(), comparators: Vec::new(), unreleased: true, unreleased_ceiling: false })
         );
         let combined = read(json!({ "telo": ">=unreleased <0.200.0" }));
         assert!(combined.block.telo.is_none());

@@ -1,5 +1,8 @@
 import { Fragment, useContext, useId, useRef, useState, type ReactNode } from "react";
-import { conditionHolds, readBinding } from "./bindings.js";
+import { clockBindings, useClockOutcomes, useClockPlace } from "./clock-site.js";
+import { evaluate, type Binding } from "./delegated.js";
+import { failingRule } from "./enablement.js";
+import { extendRoots, metaOf, type Roots } from "./scope.js";
 import type { KeptState } from "./form-state.js";
 import { useDestinationContext } from "./destination.js";
 import { useHost } from "./host.js";
@@ -9,12 +12,12 @@ import { RowMenu, type RowMenuEntry } from "./row-menu.js";
 import { useRecordEntry } from "./record-entry.js";
 import { Fields, refusalOf } from "./record-fields.js";
 import { RendererContext, RootsContext } from "./renderer-context.js";
+import { Reasoned, unavailable } from "./reasoned.js";
 import { Confirmation } from "./surface.js";
-import type { RequestError } from "./ui-error.js";
-import { useSay, useText } from "./texts.js";
+import { REQUEST_ERROR_SCHEMA, type RequestError } from "./ui-error.js";
+import { useSay, useText, type Say } from "./texts.js";
 
 type Row = Record<string, unknown>;
-type Roots = Readonly<Record<string, unknown>>;
 
 /** A call whose confirmation is open: being asked about, sent, or refused. */
 interface Asking {
@@ -27,16 +30,21 @@ interface Asking {
   failure?: RequestError;
 }
 
-/** The record a call sends: each input it binds, read over the row and the
- *  roots in scope when it is pressed — what its prompt entered as `prompt`; a
- *  path that leads nowhere is left out. */
-export function boundRecord(entry: Pick<MutationCallSpec, "inputs">, roots: Roots): Record<string, unknown> {
+/** What the inputs a call binds come to: the record sent, or the input whose expression failed, which sends nothing. */
+export type BoundRecord = { ok: true; record: Record<string, unknown> } | { ok: false; error: RequestError };
+
+/** The record a call sends: each input it binds, evaluated over the row and the
+ *  roots in scope when it is pressed — what its prompt entered as `prompt`. An
+ *  input holding nothing is left out, a literal is sent as written, and one
+ *  that fails sends nothing at all. */
+export function boundRecord(entry: Pick<MutationCallSpec, "inputs">, roots: Roots, say: Say): BoundRecord {
   const record: Record<string, unknown> = {};
   for (const [property, binding] of Object.entries(entry.inputs)) {
-    const read = readBinding(binding, roots);
-    if ("value" in binding || (read.present && read.value !== null)) record[property] = read.present ? read.value : undefined;
+    const outcome = evaluate(binding, roots);
+    if (outcome.kind === "failure") return { ok: false, error: { code: "ERR_UI_MUTATION_INPUT_INVALID", message: `${property}: ${say("valueUnavailable")}` } };
+    if (outcome.kind === "value") record[property] = outcome.value;
   }
-  return record;
+  return { ok: true, record };
 }
 
 const answerKey = (index: number, key: string) => `${index}\u0000${key}`;
@@ -47,7 +55,10 @@ const UNKEPT: KeptState = { address: false, store: { type: "memory" }, fields: [
 /** A button of an entry, as a place drawing it in its own way is told of it. */
 export interface EntryButton {
   label: string;
+  /** The button cannot be pressed at all: busy, or its place says so. */
   disabled: boolean;
+  /** Why the call is not available now: the first failing rule's message, `null` while every rule holds. The button stays focusable, and pressing it does nothing. */
+  reason: string | null;
   /** Whether this entry's press of the row is the one pending. */
   submitting: boolean;
   press(): void;
@@ -68,7 +79,7 @@ export interface MutationCalls {
    *  button, what `beside` holds, why it is disabled and what its last press failed with. */
   control(index: number, row: Row, key: string, options?: ControlOptions): ReactNode;
   /** The same, folded into a menu: the answers of pressed actions, then one button opening each action followed by `after`. */
-  menuCell(row: Row, key: string, disabled?: boolean, after?: RowMenuEntry[]): ReactNode;
+  menuCell(row: Row, key: string, disabled?: boolean, after?: RowMenuAfter): ReactNode;
   /** The confirmation of the press being asked about, when one is open. */
   dialog: ReactNode;
   /** Press an entry for a row, its inputs read over `extra` beside the row: a move's `to`. */
@@ -100,6 +111,8 @@ export function useMutationCalls(
   succeeded: (result: Record<string, unknown> | undefined, key: string) => void,
   /** The element a page the success opens is placed against, where the entries are drawn as one element. */
   opener?: () => HTMLElement | null,
+  /** The schema of one row, where the model the rows come from is known. */
+  rowSchema?: unknown,
 ): MutationCalls {
   const host = useHost();
   const destinations = useDestinationContext();
@@ -107,7 +120,7 @@ export function useMutationCalls(
   const text = useText();
   const { prefix } = useContext(RendererContext);
   /** What names a call: its label; a layout's move has none and is the "Move to" gesture. */
-  const labelOf = (entry: MutationCallSpec): string => (entry.label === undefined ? say("moveTo") : text(entry.label));
+  const labelOf = (entry: MutationCallSpec, over?: Roots): string => (entry.label === undefined ? say("moveTo") : text(entry.label, undefined, over));
   const runner = useContext(MutationRunnerContext);
   const [answers, setAnswers] = useState<ReadonlyMap<string, Outcome>>(new Map());
   // The row action pending or queued per row, by row key. Read on the press
@@ -130,14 +143,15 @@ export function useMutationCalls(
   };
 
   /** Send a press's record; what it came to, or nothing when the row's last press is still pending. */
-  const send = async (index: number, row: Row, key: string, extra: Roots, input: Record<string, unknown>, inDialog: boolean): Promise<Outcome | undefined> => {
+  const send = async (index: number, row: Row, key: string, extra: Roots, bound: BoundRecord, inDialog: boolean): Promise<Outcome | undefined> => {
     if (pending.current.has(key)) return undefined;
     const entry = entries[index];
     hold(key, index);
     answer(answerKey(index, key), undefined);
     if (inDialog) setAsking({ index, row, key, extra, busy: true });
+    const env = { host, prefix, say, destinations, naming: labelOf(entry, extendRoots(roots, { ...extra, row }, { row: rowSchema ?? metaOf(roots).schemas.row })), opener, placed: extendRoots(roots, { ...extra, row }, { row: rowSchema ?? metaOf(roots).schemas.row }) };
     // What follows a success is the runner's, so it happens whether or not this place is still drawn.
-    const outcome = await runner.execute(entry, input, { host, prefix, say, destinations, naming: labelOf(entry), opener, placed: { ...roots, ...extra, row } });
+    const outcome = bound.ok ? await runner.execute(entry, bound.record, env) : runner.refuse(entry, bound.error, env);
     hold(key, undefined);
     if (outcome.ok) {
       setAsking(undefined);
@@ -160,7 +174,7 @@ export function useMutationCalls(
   const press = (index: number, row: Row, key: string, extra: Roots = {}) => {
     if (pending.current.has(key)) return;
     const entry = entries[index];
-    if (entry.confirm === undefined && entry.prompt === null) return void send(index, row, key, extra, boundRecord(entry, { ...roots, ...extra, row }), false);
+    if (entry.confirm === undefined && entry.prompt === null) return void send(index, row, key, extra, boundRecord(entry, extendRoots(roots, { ...extra, row }, { row: rowSchema ?? metaOf(roots).schemas.row }), say), false);
     setAsking({ index, row, key, extra, busy: false });
   };
 
@@ -169,7 +183,7 @@ export function useMutationCalls(
     if (!outcome || outcome.ok) return null;
     return (
       <div data-telo-part="mutation-failure">
-        <RootsContext.Provider value={{ error: outcome.error, input: outcome.input }}>
+        <RootsContext.Provider value={extendRoots(roots, { error: outcome.error, input: outcome.input }, { error: REQUEST_ERROR_SCHEMA, input: entries[index].mutation.schema })}>
           <Node node={entries[index].failure} />
         </RootsContext.Provider>
       </div>
@@ -183,78 +197,38 @@ export function useMutationCalls(
     if (!outcome?.ok || result === undefined) return null;
     return (
       <div data-telo-part="mutation-result">
-        <RootsContext.Provider value={{ result: outcome.result, input: outcome.input }}>
+        <RootsContext.Provider value={extendRoots(roots, { result: outcome.result, input: outcome.input }, { result: entries[index].mutation.answer, input: entries[index].mutation.schema })}>
           <Node node={result} />
         </RootsContext.Provider>
       </div>
     );
   };
 
-  const control = (index: number, row: Row, key: string, options: ControlOptions = {}): ReactNode => {
-    const answered = answerOf(index, key);
-    if (answered) return answered;
-    const entry = entries[index];
-    const rowRoots = { ...roots, row };
-    const allowed = conditionHolds(entry.enabled, rowRoots);
-    const button: EntryButton = {
-      label: labelOf(entry),
-      disabled: busyKeys.has(key) || options.disabled === true || !allowed,
-      submitting: busyKeys.get(key) === index,
-      press: () => press(index, row, key),
-    };
-    return (
-      <>
-        {options.button ? (
-          options.button(button)
-        ) : (
-          <button data-telo-part="row-action" type="button" data-state={button.submitting ? "submitting" : undefined} disabled={button.disabled} onClick={button.press}>
-            {button.label}
-          </button>
-        )}
-        {options.beside}
-        {!allowed && entry.enabled && <span data-telo-part="disabled-text">{text(entry.enabled.disabledText, undefined, rowRoots)}</span>}
-        {failureOf(index, key)}
-      </>
-    );
+  const scopeOf = (row: Row): Roots => extendRoots(roots, { row }, { row: rowSchema ?? metaOf(roots).schemas.row });
+  const state: CallState = {
+    entries,
+    labelOf,
+    scopeOf,
+    answerOf,
+    failureOf,
+    busyKeys,
+    press: (index, row, key) => press(index, row, key),
   };
+
+  const control = (index: number, row: Row, key: string, options: ControlOptions = {}): ReactNode => (
+    <EntryControl calls={state} index={index} row={row} rowKey={key} options={options} />
+  );
 
   const cell = (row: Row, key: string, disabled = false): ReactNode =>
     entries.map((_, index) => <Fragment key={index}>{control(index, row, key, { disabled })}</Fragment>);
 
-  const menuCell = (row: Row, key: string, disabled = false, after: RowMenuEntry[] = []): ReactNode => {
-    const rowRoots = { ...roots, row };
-    const busy = busyKeys.has(key);
-    const answered: ReactNode[] = [];
-    const offered: RowMenuEntry[] = [];
-    entries.forEach((entry, index) => {
-      const drawn = answerOf(index, key);
-      if (drawn) {
-        answered.push(<Fragment key={index}>{drawn}</Fragment>);
-        return;
-      }
-      const allowed = conditionHolds(entry.enabled, rowRoots);
-      offered.push({
-        key: `action:${index}`,
-        label: labelOf(entry),
-        disabled: busy || disabled || !allowed,
-        ...(!allowed && entry.enabled ? { hint: text(entry.enabled.disabledText, undefined, rowRoots) } : {}),
-        run: () => press(index, row, key),
-      });
-    });
-    return (
-      <>
-        {answered}
-        <RowMenu entries={[...offered, ...after]} />
-        {[...entries.keys()].map((index) => (
-          <Fragment key={index}>{failureOf(index, key)}</Fragment>
-        ))}
-      </>
-    );
-  };
+  const menuCell = (row: Row, key: string, disabled = false, after: RowMenuAfter = NO_ENTRIES_AFTER): ReactNode => (
+    <RowMenuCell calls={state} row={row} rowKey={key} disabled={disabled} after={after} />
+  );
 
   let dialog: ReactNode = null;
   if (asking) {
-    const rowRoots = { ...roots, ...asking.extra, row: asking.row };
+    const rowRoots = extendRoots(roots, { ...asking.extra, row: asking.row }, { row: rowSchema ?? metaOf(roots).schemas.row });
     dialog = (
       <RootsContext.Provider value={rowRoots}>
         <PressDialog
@@ -262,7 +236,7 @@ export function useMutationCalls(
           entry={entries[asking.index]}
           busy={asking.busy}
           failure={asking.failure}
-          onSend={(input) => send(asking.index, asking.row, asking.key, asking.extra, input, true)}
+          onSend={(bound) => send(asking.index, asking.row, asking.key, asking.extra, bound, true)}
           onClose={() => asking.busy || setAsking(undefined)}
         />
       </RootsContext.Provider>
@@ -286,12 +260,120 @@ export function useMutationCalls(
   };
 }
 
+/** What the places drawing a call's control read: the call's entries, answers and pending presses, as of the last draw of whoever holds them. */
+interface CallState {
+  entries: MutationCallSpec[];
+  labelOf(entry: MutationCallSpec, over: Roots): string;
+  /** The roots a row's rules and inputs are read over. */
+  scopeOf(row: Row): Roots;
+  answerOf(index: number, key: string): ReactNode;
+  failureOf(index: number, key: string): ReactNode;
+  busyKeys: ReadonlyMap<string, number>;
+  press(index: number, row: Row, key: string): void;
+}
+
+/**
+ * One entry's control for one row, a place of its own: it evaluates the
+ * entry's `enabled` rules over the row, so a tick that changes one redraws
+ * this control alone, whoever holds the answers around it.
+ */
+function EntryControl({ calls, index, row, rowKey, options }: { calls: CallState; index: number; row: Row; rowKey: string; options: ControlOptions }): ReactNode {
+  const text = useText();
+  const entry = calls.entries[index];
+  const scope = calls.scopeOf(row);
+  const answered = calls.answerOf(index, rowKey);
+  // The rules and the label are this control's: it draws them.
+  useClockOutcomes(answered ? [] : clockBindings([entry.enabled, entry.label]), scope);
+  if (answered) return answered;
+  const disabledBy = failingRule(entry.enabled, scope);
+  const button: EntryButton = {
+    label: calls.labelOf(entry, scope),
+    disabled: calls.busyKeys.has(rowKey) || options.disabled === true,
+    reason: disabledBy === undefined ? null : text(disabledBy.message, undefined, scope),
+    submitting: calls.busyKeys.get(rowKey) === index,
+    press: () => {
+      if (disabledBy === undefined) calls.press(index, row, rowKey);
+    },
+  };
+  return (
+    <>
+      {options.button ? (
+        options.button(button)
+      ) : (
+        <Reasoned reason={button.reason}>
+          <button
+            data-telo-part="row-action"
+            type="button"
+            data-state={button.submitting ? "submitting" : undefined}
+            disabled={button.disabled}
+            {...unavailable(button.reason)}
+            onClick={button.press}
+          >
+            {button.label}
+          </button>
+        </Reasoned>
+      )}
+      {options.beside}
+      {calls.failureOf(index, rowKey)}
+    </>
+  );
+}
+
+/**
+ * One row's calls folded into a menu, a place of its own: every entry's rules
+ * are evaluated here, so an entry that becomes unavailable is redrawn in the
+ * open menu, in place.
+ */
+/** The entries a row's menu holds after its calls: made where the menu is drawn, over the row's roots, with the values they read. */
+export interface RowMenuAfter {
+  reads: readonly unknown[];
+  entries(scope: Roots): RowMenuEntry[];
+}
+
+const NO_ENTRIES_AFTER: RowMenuAfter = { reads: [], entries: () => [] };
+
+function RowMenuCell({ calls, row, rowKey, disabled, after }: { calls: CallState; row: Row; rowKey: string; disabled: boolean; after: RowMenuAfter }): ReactNode {
+  const text = useText();
+  const scope = calls.scopeOf(row);
+  const busy = calls.busyKeys.has(rowKey);
+  const answered: ReactNode[] = [];
+  const offered: RowMenuEntry[] = [];
+  const reads: Binding[] = [];
+  calls.entries.forEach((entry, index) => {
+    const drawn = calls.answerOf(index, rowKey);
+    if (drawn) {
+      answered.push(<Fragment key={index}>{drawn}</Fragment>);
+      return;
+    }
+    reads.push(...clockBindings([entry.enabled, entry.label]));
+    const disabledBy = failingRule(entry.enabled, scope);
+    offered.push({
+      key: `action:${index}`,
+      label: calls.labelOf(entry, scope),
+      disabled: busy || disabled || disabledBy !== undefined,
+      ...(disabledBy ? { hint: text(disabledBy.message, undefined, scope) } : {}),
+      run: () => calls.press(index, row, rowKey),
+    });
+  });
+  reads.push(...clockBindings(after.reads));
+  useClockOutcomes(reads, scope);
+  return (
+    <>
+      {answered}
+      <RowMenu entries={[...offered, ...after.entries(scope)]} />
+      {[...calls.entries.keys()].map((index) => (
+        <Fragment key={index}>{calls.failureOf(index, rowKey)}</Fragment>
+      ))}
+    </>
+  );
+}
+
 interface PressDialogProps {
   entry: MutationCallSpec;
   busy: boolean;
   failure?: RequestError;
   /** Send the record; what it came to, or nothing when it was not sent. */
-  onSend(input: Record<string, unknown>): Promise<Outcome | undefined>;
+  onSend(bound: BoundRecord): Promise<Outcome | undefined>;
   onClose(): void;
 }
 
@@ -310,6 +392,8 @@ function PressDialog({ entry, busy, failure, onSend, onClose }: PressDialogProps
   const id = useId();
   const { prompt } = entry;
   const entered = useRecordEntry({ schema: prompt?.schema ?? {}, fields: prompt?.fields ?? [], groups: prompt?.groups ?? [], state: UNKEPT });
+  // The label and the confirmation are this dialog's: it draws them.
+  useClockPlace([entry.label, entry.confirm]);
   const label = entry.label === undefined ? say("moveTo") : text(entry.label);
 
   const submit = async () => {
@@ -318,9 +402,9 @@ function PressDialog({ entry, busy, failure, onSend, onClose }: PressDialogProps
     if (prompt) {
       const checked = entered.check();
       if (!checked.ok) return;
-      scope = { ...roots, prompt: checked.record };
+      scope = extendRoots(roots, { prompt: checked.record }, { prompt: prompt.schema });
     }
-    const outcome = await onSend(boundRecord(entry, scope));
+    const outcome = await onSend(boundRecord(entry, scope, say));
     if (prompt && outcome && !outcome.ok && outcome.error.status === 400) {
       const { byField, other } = refusalOf(outcome.body, entered.shown, say);
       entered.refuse(byField, other);

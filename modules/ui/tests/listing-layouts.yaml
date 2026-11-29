@@ -245,8 +245,8 @@ steps:
             fill: false
             press: null
             children:
-              - { type: value, fill: false, value: { root: row, path: [title] }, style: strong, present: { type: string }, labels: [] }
-              - { type: value, fill: false, value: { root: row, path: [assigneeId] }, present: { type: integer }, labels: [] }
+              - { type: value, fill: false, value: { expression: row.title, chain: { root: row, path: [title] } }, style: strong, present: { type: string }, labels: [] }
+              - { type: value, fill: false, value: { expression: row.assigneeId, chain: { root: row, path: [assigneeId] } }, present: { type: integer }, labels: [] }
           reads:
             groups:
               property: status
@@ -257,7 +257,7 @@ steps:
                 - { value: doing, label: { text: doing, context: null, lang: und, computed: false } }
                 - { value: done, label: { text: done, context: null, lang: und, computed: false } }
           move:
-            inputs: { id: { root: row, path: [id] }, status: { root: to, path: [status] } }
+            inputs: { id: { expression: row.id, chain: { root: row, path: [id] } }, status: { expression: to.status, chain: { root: to, path: [status] } } }
             prompt: null
             onSuccess: []
             mutation: { method: POST, path: /api/tasks/move, consumed: [] }
@@ -271,15 +271,15 @@ steps:
             fill: false
             press: null
             children:
-              - { type: value, fill: false, value: { root: row, path: [title] }, present: { type: string }, labels: [] }
+              - { type: value, fill: false, value: { expression: row.title, chain: { root: row, path: [title] } }, present: { type: string }, labels: [] }
               - type: value
                 fill: false
-                value: { root: row, path: [status] }
+                value: { expression: row.status, chain: { root: row, path: [status] } }
                 labels:
                   - { value: open, label: { text: open, context: null, lang: und, computed: false } }
                   - { value: doing, label: { text: doing, context: null, lang: und, computed: false } }
                   - { value: done, label: { text: done, context: null, lang: und, computed: false } }
-              - { type: value, fill: false, value: { root: row, path: [assigneeId] }, present: { type: integer }, labels: [] }
+              - { type: value, fill: false, value: { expression: row.assigneeId, chain: { root: row, path: [assigneeId] } }, present: { type: integer }, labels: [] }
         presentGroups:
           groups:
             property: status
@@ -304,9 +304,9 @@ steps:
           fill: false
           press: null
           children:
-            - { type: value, fill: false, value: { root: row, path: [title] }, present: { type: string }, labels: [] }
-            - { type: value, fill: false, value: { root: row, path: [startsOn] }, present: { type: string, format: date }, labels: [] }
-            - { type: value, fill: false, value: { root: row, path: [endsOn] }, present: { type: [string, "null"], format: date }, labels: [] }
+            - { type: value, fill: false, value: { expression: row.title, chain: { root: row, path: [title] } }, present: { type: string }, labels: [] }
+            - { type: value, fill: false, value: { expression: row.startsOn, chain: { root: row, path: [startsOn] } }, present: { type: string, format: date }, labels: [] }
+            - { type: value, fill: false, value: { expression: row.endsOn, chain: { root: row, path: [endsOn] } }, present: { type: [string, "null"], format: date }, labels: [] }
   - name: checkTree
     invoke: { kind: Assert.Equals }
     inputs:
@@ -314,7 +314,7 @@ steps:
       expected:
         type: tree
         reads: { parent: managerId }
-        content: { type: value, fill: false, value: { root: row, path: [name] }, present: { type: string }, labels: [] }
+        content: { type: value, fill: false, value: { expression: row.name, chain: { root: row, path: [name] } }, present: { type: string }, labels: [] }
   - name: checkComponent
     invoke: { kind: Assert.Equals }
     inputs:
@@ -337,6 +337,6 @@ steps:
           stylesheets: []
           props: { title: { value: Rooms } }
           reads: { groups: { property: roomId, values: present, labels: [] } }
-        props: { title: { root: row, path: [guest] } }
+        props: { title: { expression: row.guest, chain: { root: row, path: [guest] } } }
         reads: {}
         assets: [room-plan.js]

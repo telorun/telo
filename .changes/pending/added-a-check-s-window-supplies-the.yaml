@@ -1,0 +1,5 @@
+units:
+  modules/ui-react-conformance: Added
+body: A check's window supplies the renderer the running telo's CEL engine as
+  `@telorun/cel`, resolved through `ctx.resolveBuiltinBrowserEntry`, and draws the
+  `value-error` part among the scenes of the styling contract.

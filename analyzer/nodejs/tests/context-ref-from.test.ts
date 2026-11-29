@@ -31,12 +31,12 @@ describe("x-telo-context-ref-from", () => {
   it("types a binding where its path names something and withholds it where it names nothing", async () => {
     expect(findings(await analysis("telo.yaml"))).toEqual([
       // The write declares no answer: the node's own keywords, closed and empty.
-      "CEL_UNKNOWN_FIELD closedEmpty effects[0]: RefKinds.Editor/closedEmpty: !cel: 'result.id' is not defined (available: none)",
+      "CEL_UNKNOWN_FIELD closedEmpty effects[0]: RefKinds.Editor/closedEmpty: !path: 'result.id' is not defined (available: none)",
       "CEL_UNKNOWN_FIELD misspelt url: RefKinds.Lookup/misspelt: !cel: 'sheet.titel' is not defined (available: id, title)",
       // The first alternative holds a type.
-      "CEL_UNKNOWN_FIELD typedFirst effects[1]: RefKinds.Editor/typedFirst: !cel: 'result.titel' is not defined (available: id, title)",
+      "CEL_UNKNOWN_FIELD typedFirst effects[1]: RefKinds.Editor/typedFirst: !path: 'result.titel' is not defined (available: id, title)",
       // The first alternative's data prefix is absent: the second types it.
-      "CEL_UNKNOWN_FIELD typedSecond effects[1]: RefKinds.Editor/typedSecond: !cel: 'result.nmae' is not defined (available: id, name)",
+      "CEL_UNKNOWN_FIELD typedSecond effects[1]: RefKinds.Editor/typedSecond: !path: 'result.nmae' is not defined (available: id, name)",
       "CEL_UNKNOWN_IDENTIFIER noSheet url: RefKinds.Lookup/noSheet: !cel: 'sheet' is not available here: the lookup names no sheet in `sheet`.",
     ]);
   }, 120_000);
@@ -56,8 +56,8 @@ describe("x-telo-context-ref-from", () => {
 
   it("withholds a binding a nested region shadows where its own path crosses a reference naming nothing", async () => {
     expect(findings(await analysis("board/telo.yaml"))).toEqual([
-      "CEL_UNKNOWN_FIELD board nodes[0].content[2].label: Self.Board/board: !cel: 'sheet.titel' is not defined (available: id, title)",
-      "CEL_UNKNOWN_IDENTIFIER board nodes[0].content[1].label: Self.Board/board: !cel: 'sheet' is not available here: the node's lookup names no sheet in `sheet`.",
+      "CEL_UNKNOWN_FIELD board nodes[0].content[2].label: Self.Board/board: !path: 'sheet.titel' is not defined (available: id, title)",
+      "CEL_UNKNOWN_IDENTIFIER board nodes[0].content[1].label: Self.Board/board: !path: 'sheet' is not available here: the node's lookup names no sheet in `sheet`.",
     ]);
   }, 120_000);
 

@@ -59,6 +59,7 @@ import {
   textRecordOf,
   textSites,
   type KnownValues,
+  type MessageValueKind,
   type TextFragment,
   type TextProblem,
   type TextSite,
@@ -66,6 +67,7 @@ import {
   type TextWalkOptions,
   type ValuePath,
 } from "@telorun/analyzer";
+import { isTaggedSentinel } from "@telorun/templating";
 import { instanceDeclaration } from "./instance-declaration.js";
 
 export { textRecordOf };
@@ -328,14 +330,14 @@ export interface SettledTexts {
  * pairing judged against its text, and — for a controller that receives them —
  * the resource with each `Text` replaced by its record on a copy, and the
  * expressions still compiled that bear text, to settle when they are evaluated.
- * `accessorPaths` are the resource's accessor fields, which hold bindings.
+ * `written` holds what the author wrote at each accessor and delegated field.
  */
 export function settleResourceTexts(
   resource: ResourceManifest,
   site: ResourceTextSite,
   provenance: TextProvenance,
   receivesRecords: boolean,
-  accessorPaths: ReadonlySet<string>,
+  written: WrittenFields,
 ): SettledTexts | undefined {
   const walk = textSites(site.schema, resource, walkOptions(site, isCompiledValue));
   const records: { path: ValuePath; record: TextRecord }[] = [];
@@ -369,13 +371,13 @@ export function settleResourceTexts(
       lateFound = true;
       continue;
     }
-    judgePairing(site, pairing.path, pairing.textPath, pairing.values, pairing.text, accessorPaths);
+    judgePairing(site, pairing.path, pairing.textPath, pairing.values, pairing.text, written);
   }
   let copy: unknown = resource;
   for (const { path, record } of records) copy = setCopied(copy, path, record);
   const held = copy as ResourceManifest;
   const late =
-    receivesRecords && lateFound ? lateTextsOf(walk, held, site, provenance, accessorPaths) : undefined;
+    receivesRecords && lateFound ? lateTextsOf(walk, held, site, provenance, written) : undefined;
   if (records.length === 0 && !late) return undefined;
   return {
     ...(records.length > 0 ? { copy: { resource: held, textPaths: records.map(({ path }) => path) } } : {}),
@@ -436,37 +438,55 @@ function messageOf(text: unknown): Message | undefined {
   return read.ok ? read.text.message : undefined;
 }
 
-/** What each value bound to a message is. An accessor field holds a binding: a
- *  literal's `{ value }` is that value, a chain's `{ root, path }` a value its
- *  consumer resolves. Undefined when the values themselves are not known. */
-function knownValuesOf(
-  values: unknown,
-  path: ValuePath,
-  accessorPaths: ReadonlySet<string>,
-): KnownValues | undefined {
-  let map = values;
-  if (accessorPaths.has(renderValuePath(path))) {
-    if (!isBinding(map) || !("value" in map)) return undefined;
-    map = map.value;
+/** What the author wrote at each accessor and delegated field, by the field's
+ *  key list (never its rendered path: `a.b` and a key named `a.b` render alike). */
+export class WrittenFields {
+  private readonly values = new Map<string, unknown>();
+
+  constructor(fields: readonly { keys: readonly (string | number)[]; value: unknown }[] = []) {
+    for (const { keys, value } of fields) this.values.set(WrittenFields.keyOf(keys), value);
   }
+
+  private static keyOf(keys: readonly (string | number)[]): string {
+    return JSON.stringify(keys.map(String));
+  }
+
+  has(keys: readonly (string | number)[]): boolean {
+    return this.values.has(WrittenFields.keyOf(keys));
+  }
+
+  get(keys: readonly (string | number)[]): unknown {
+    return this.values.get(WrittenFields.keyOf(keys));
+  }
+}
+
+function isExpression(value: unknown): boolean {
+  return isCompiledValue(value) || isTaggedSentinel(value);
+}
+
+/** A value judged by what was written: an expression is a value its consumer
+ *  resolves, anything else is the literal it is. */
+function writtenValueKind(value: unknown): { kind: MessageValueKind; describe: string } {
+  return isExpression(value)
+    ? { kind: "unknown", describe: "a value its consumer resolves" }
+    : runtimeValueKind(value);
+}
+
+/** What each value bound to a message is, judged by what was written at an
+ *  accessor or delegated field, never by what the controller receives. Undefined
+ *  when the values themselves are not known. */
+function knownValuesOf(values: unknown, path: ValuePath, written: WrittenFields): KnownValues | undefined {
+  const isField = written.has(path);
+  const map = isField ? written.get(path) : values;
+  if (isField && isExpression(map)) return undefined;
   if (!map || typeof map !== "object" || Array.isArray(map) || isCompiledValue(map)) return undefined;
   return new Map(
     Object.entries(map as Record<string, unknown>).map(([key, value]) => {
-      if (!accessorPaths.has(renderValuePath([...path, key])) || !isBinding(value)) {
-        return [key, runtimeValueKind(value)];
-      }
-      return [
-        key,
-        "value" in value
-          ? runtimeValueKind(value.value)
-          : { kind: "unknown" as const, describe: "a value its consumer resolves" },
-      ];
+      const at = [...path, key];
+      if (isField) return [key, writtenValueKind(value)];
+      return [key, written.has(at) ? writtenValueKind(written.get(at)) : runtimeValueKind(value)];
     }),
   );
-}
-
-function isBinding(value: unknown): value is { value: unknown } | { root: string; path: string[] } {
-  return !!value && typeof value === "object" && !Array.isArray(value) && ("value" in value || "root" in value);
 }
 
 /** A message's values judged against its text — `ERR_MESSAGE_PLACEHOLDER_UNBOUND`,
@@ -477,10 +497,10 @@ function judgePairing(
   textPath: ValuePath,
   values: unknown,
   text: unknown,
-  accessorPaths: ReadonlySet<string>,
+  written: WrittenFields,
 ): void {
   const message = messageOf(text);
-  const known = message ? knownValuesOf(values, path, accessorPaths) : undefined;
+  const known = message ? knownValuesOf(values, path, written) : undefined;
   if (!message || !known) return;
   refuseFirst(site, judgeValues(message, known), path, `the values for the text at '${renderValuePath(textPath)}'`);
 }
@@ -541,7 +561,7 @@ function lateTextsOf(
   held: ResourceManifest,
   site: ResourceTextSite,
   provenance: TextProvenance,
-  accessorPaths: ReadonlySet<string>,
+  written: WrittenFields,
 ): LateTexts | undefined {
   const nodes = new Map<object, (LateText | LateRegion)[]>();
   const add = (path: ValuePath, role: LateText | LateRegion) => {
@@ -587,7 +607,7 @@ function lateTextsOf(
   }
   for (const region of regions.values()) add(region.path, region);
   if (nodes.size === 0 && pairings.length === 0) return undefined;
-  return new LateTexts(site, nodes, pairings, accessorPaths);
+  return new LateTexts(site, nodes, pairings, written);
 }
 
 /**
@@ -605,7 +625,7 @@ export class LateTexts {
     private readonly site: ResourceTextSite,
     private readonly nodes: ReadonlyMap<object, readonly (LateText | LateRegion)[]>,
     private readonly pairings: readonly LatePairing[],
-    private readonly accessorPaths: ReadonlySet<string>,
+    private readonly written: WrittenFields,
   ) {
     for (const pairing of pairings) {
       if (pairing.values.node) this.halves.add(pairing.values.node);
@@ -684,7 +704,7 @@ export class LateTexts {
           [...role.path, ...pairing.textPath],
           pairing.values,
           pairing.text,
-          this.accessorPaths,
+          this.written,
         );
       }
     }
@@ -700,7 +720,7 @@ export class LateTexts {
     const values = read(pairing.values);
     const text = read(pairing.text);
     if (!values.known || !text.known || (!values.produced && !text.produced)) return;
-    judgePairing(this.site, pairing.path, pairing.textPath, values.value, text.value, this.accessorPaths);
+    judgePairing(this.site, pairing.path, pairing.textPath, values.value, text.value, this.written);
   }
 }
 

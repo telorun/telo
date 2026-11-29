@@ -76,6 +76,7 @@ messages:
   requestUnauthorized: Oturum açmadınız ya da oturumunuz sona erdi.
   requestForbidden: Bunu yapma izniniz yok.
   requestPreconditionFailed: Kayıt başka biri tarafından değiştirildi. Kontrol edip yeniden kaydedin.
+  valueUnavailable: Kullanılamıyor
   requestFailedStatus: "İstek başarısız oldu, durum kodu: {$status}."
   requestFailed: "İstek başarısız oldu: {$reason}"
   recordRefused: Kayıt reddedildi.

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import abi from "../src/contract/abi.json" with { type: "json" };
 import { loadFixtureComponents, render, type Page, type Rendered } from "./harness.js";
 import { component, formNode, listingNode, todos, address, navigateTo } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
@@ -170,7 +171,7 @@ describe("a hosted component", () => {
   });
 
   it("gets a row-bound property only inside a table cell, and its stylesheet in the component layer", async () => {
-    rendered = await show([component("StatusPill", { done: { root: "row", path: ["isDone"] } }), listingNode()]);
+    rendered = await show([component("StatusPill", { done: boundTo("row", "isDone") }), listingNode()]);
     const pills = [...document.querySelectorAll(".fixture-pill")].map((pill) => pill.textContent);
     expect(pills).toEqual(["Open", "Done", "Open"]);
     const styles = [...document.head.querySelectorAll("style[data-telo-component-style]")].map((style) => style.textContent);

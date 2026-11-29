@@ -12,6 +12,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
  *  for a chain, `{ value }` for a literal — in every declaration it binds. */
 
 const cel = (source: string) => makeTaggedSentinel("cel", source);
+const path = (source: string) => makeTaggedSentinel("path", source);
 const ref = (name: string) => makeTaggedSentinel("ref", name);
 const doc = (value: unknown) => value as ResourceManifest;
 
@@ -116,7 +117,7 @@ const table = definition("Table", {
 const drawing = doc({
   kind: "Own.Action",
   metadata: { name: "drawing" },
-  lists: [{ rows: cel("result.files") }],
+  lists: [{ rows: path("result.files") }],
 });
 
 const plain = doc({ kind: "Own.Action", metadata: { name: "plain" } });
@@ -143,7 +144,7 @@ const ruleReports = (...resources: ResourceManifest[]) =>
 
 describe("a rule reads an accessor field as its binding", () => {
   it("sees a chain as { root, path } and evaluates", () => {
-    expect(ruleReports(tableOf({ sort: cel("row.name") }))).toEqual([
+    expect(ruleReports(tableOf({ sort: path("row.name") }))).toEqual([
       { code: "RESOURCE_RULE_VIOLATED", rule: "SORT_NAMES_ID", path: undefined },
     ]);
   });
@@ -158,7 +159,7 @@ describe("a rule reads an accessor field as its binding", () => {
     expect(
       ruleReports(
         drawing,
-        tableOf({ rowActions: [{ action: ref("drawing"), inputs: { id: cel("row.id") } }] }),
+        tableOf({ rowActions: [{ action: ref("drawing"), inputs: { id: path("row.id") } }] }),
       ),
     ).toEqual([
       { code: "RESOURCE_RULE_VIOLATED", rule: "ROW_ACTION_DRAWS_LISTS", path: "rowActions[0]" },
@@ -170,7 +171,7 @@ describe("a rule reads an accessor field as its binding", () => {
       ruleReports(
         plain,
         tableOf({
-          rowActions: [{ action: ref("plain"), inputs: { id: cel("row.id") } }].map((entry) => ({
+          rowActions: [{ action: ref("plain"), inputs: { id: path("row.id") } }].map((entry) => ({
             ...entry,
             note: cel("variables.note"),
           })),
@@ -185,7 +186,7 @@ describe("a rule reads an accessor field as its binding", () => {
         plain,
         tableOf({
           rowActions: [
-            { action: ref("plain"), inputs: { id: cel("row.id") }, note: cel("variables.note") },
+            { action: ref("plain"), inputs: { id: path("row.id") }, note: cel("variables.note") },
           ],
         }),
       ).filter((report) => report.rule === "ROW_NOTE_EMPTY"),
@@ -213,7 +214,7 @@ describe("a rule reads an accessor field as its binding", () => {
   });
 
   it("reads an inline declaration beneath it through the inline's own kind", () => {
-    const preview = { kind: "Own.Action", lists: [{ rows: cel("result.files") }] };
+    const preview = { kind: "Own.Action", lists: [{ rows: path("result.files") }] };
     expect(ruleReports(tableOf({ preview }))).toEqual([
       { code: "RESOURCE_RULE_VIOLATED", rule: "PREVIEW_READS_ROW", path: undefined },
     ]);
@@ -223,11 +224,29 @@ describe("a rule reads an accessor field as its binding", () => {
     expect(
       ruleReports(
         plain,
-        tableOf({ rowActions: [{ action: ref("plain"), inputs: { id: cel("row.name") } }] }),
+        tableOf({ rowActions: [{ action: ref("plain"), inputs: { id: path("row.name") } }] }),
       ),
     ).toEqual([
       { code: "REFERRER_RULE_VIOLATED", rule: "INPUT_NAMES_ID", path: "rowActions[0].action" },
     ]);
+  });
+});
+
+describe("a rule reads a delegated field as what its controller receives", () => {
+  const sites = kindCelEvalSites(
+    definition("Cell", {
+      properties: { value: { "x-telo-eval": { mode: "delegated", environment: "Own.Painter" }, "x-telo-context": rowContext } },
+    }) as never,
+    { effectiveKindOf: () => undefined, resolve: () => undefined },
+    () => undefined,
+  );
+  const read = (value: unknown) =>
+    (new RuleDeclarationViews(() => ({ sites })).of(doc({ kind: "Own.Cell", metadata: { name: "c" }, value })) as unknown as { value: unknown }).value;
+
+  it("with its chain exactly when it is a plain member chain", () => {
+    expect(read(cel("row.x"))).toEqual({ expression: "row.x", chain: { root: "row", path: ["x"] } });
+    expect(read(cel("row.x + 1"))).toEqual({ expression: "row.x + 1" });
+    expect(read({ a: cel("row.x") })).toEqual({ map: { a: { expression: "row.x", chain: { root: "row", path: ["x"] } } } });
   });
 });
 
@@ -277,7 +296,7 @@ describe("an accessor field of a template body's entry", () => {
   });
 
   it("still reads a chain rooted at a binding as { root, path }", () => {
-    expect(read(cel("row.x"))).toEqual({
+    expect(read(path("row.x"))).toEqual({
       sort: { root: "row", path: ["x"] },
       reports: [["RESOURCE_RULE_VIOLATED", "SORT_IS_A_CHAIN"]],
     });

@@ -49,7 +49,7 @@ schema:
 kind: Self.Layout
 metadata: { name: layout }
 inputs:
-  shown: !cel "to.a"
+  shown: !path "to.a"
 ---
 kind: Self.Lister
 metadata: { name: alphas }

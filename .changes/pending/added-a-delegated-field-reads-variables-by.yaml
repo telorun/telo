@@ -1,0 +1,10 @@
+units:
+  analyzer: Added
+  kernel: Added
+body: A delegated field reads `variables` by name only, and each read is written into
+  the expression as exactly the value its literal path reaches (`variables.config.limit`
+  ships that member alone, `has(variables.x)` ships none); `variables` as a whole or
+  with a computed first key is refused (`CEL_UNKNOWN_IDENTIFIER`), and an unspellable
+  value (a `Telo.Url`) is refused only where a path reaches, ends above or goes beneath
+  it, so the variables beside it stay readable. `telo check` and the kernel judge the
+  same reads.

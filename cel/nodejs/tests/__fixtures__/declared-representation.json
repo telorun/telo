@@ -1,0 +1,43 @@
+{
+  "representation": [
+    { "name": "an integer node holding an exact whole number", "schema": { "type": "integer" }, "value": 3, "expect": { "int": "3" } },
+    { "name": "an integer node holding a number int64 reads inexactly", "schema": { "type": "integer" }, "value": 1e300, "expect": { "double": 1e300 } },
+    { "name": "a number node", "schema": { "type": "number" }, "value": 3, "expect": { "double": 3 } },
+    { "name": "no schema for the member", "schema": { "type": "object" }, "value": { "a": 3 }, "expect": { "map": { "a": { "double": 3 } } } },
+    {
+      "name": "object properties and additionalProperties",
+      "schema": { "type": "object", "properties": { "n": { "type": "integer" } }, "additionalProperties": { "type": "integer" } },
+      "value": { "n": 1, "m": 2 },
+      "expect": { "map": { "n": { "int": "1" }, "m": { "int": "2" } } }
+    },
+    {
+      "name": "items and a tuple",
+      "schema": { "type": "array", "prefixItems": [{ "type": "string" }], "items": { "type": "integer" } },
+      "value": ["a", 1, 2],
+      "expect": { "list": ["a", { "int": "1" }, { "int": "2" }] }
+    },
+    {
+      "name": "a union read through the branch holding the value's shape",
+      "schema": { "anyOf": [{ "type": "string" }, { "type": "integer" }, { "type": "null" }] },
+      "value": 7,
+      "expect": { "int": "7" }
+    },
+    {
+      "name": "a local reference",
+      "schema": { "$ref": "#/$defs/n", "$defs": { "n": { "type": "integer" } } },
+      "value": 4,
+      "expect": { "int": "4" }
+    },
+    { "name": "a reference leaving the document", "schema": { "$ref": "https://example.test/x" }, "value": 4, "expect": { "double": 4 } }
+  ],
+  "plain": [
+    { "name": "an int in the safe range", "value": { "int": "5" }, "expect": 5 },
+    { "name": "an int past the safe range", "value": { "int": "9007199254740993" }, "expect": "9007199254740993" },
+    { "name": "a uint", "value": { "uint": "7" }, "expect": 7 },
+    { "name": "a timestamp", "value": { "timestamp": "2026-01-02T03:04:05Z" }, "expect": "2026-01-02T03:04:05Z" },
+    { "name": "a duration", "value": { "duration": "90s" }, "expect": "90s" },
+    { "name": "bytes", "value": { "bytes": [251, 255, 191] }, "expect": "-_-_" },
+    { "name": "a map with int keys", "value": { "intMap": [[1, "a"], [2, "b"]] }, "expect": { "1": "a", "2": "b" } },
+    { "name": "NaN", "value": { "double": "NaN" }, "expect": "NaN" }
+  ]
+}

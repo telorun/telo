@@ -1,0 +1,4 @@
+kind: Telo.Application
+metadata: { name: DelegatedHiddenApp, version: 1.0.0 }
+imports:
+  User: ./user

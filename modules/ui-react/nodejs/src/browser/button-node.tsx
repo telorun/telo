@@ -5,6 +5,7 @@ import type { MutationCallSpec } from "./mutation-call.js";
 import { anchorRef } from "./node-anchors.js";
 import { RootsContext } from "./renderer-context.js";
 import { useMutationCalls } from "./mutation-calls.js";
+import { unavailable } from "./reasoned.js";
 
 /** A `button` node: a call of a mutation, and how its button is drawn. */
 export interface ButtonNodeSpec {
@@ -31,8 +32,8 @@ export function ButtonNode({ node }: { node: ButtonNodeSpec }): ReactNode {
   return (
     <>
       {actions.control(0, row, "button", {
-        button: ({ label, disabled, submitting, press }) => (
-          <Displayed display={node.button} text={label} glyph="go">
+        button: ({ label, disabled, reason, submitting, press }) => (
+          <Displayed display={node.button} text={label} glyph="go" reason={reason}>
             <button
               ref={(element) => {
                 drawn.current = element;
@@ -45,6 +46,7 @@ export function ButtonNode({ node }: { node: ButtonNodeSpec }): ReactNode {
               data-style={styleAttribute(node.style)}
               type="button"
               disabled={disabled}
+              {...unavailable(reason)}
               onClick={press}
             />
           </Displayed>

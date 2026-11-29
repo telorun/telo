@@ -22,6 +22,7 @@ function tags(fn: CelFunctionInfo): string {
   if (!fn.deterministic) t.push("non-deterministic");
   if (fn.hostBacked) t.push("host");
   if (fn.deprecated) t.push("deprecated");
+  if (fn.library) t.push(`library ${fn.library.name} ${fn.library.version}`);
   return t.length ? ` _(${t.join(", ")})_` : "";
 }
 
@@ -70,6 +71,9 @@ export function generateCelReference(outFile: string): void {
     "compile` field they bake once at load, which `telo check` warns about).",
     "`deprecated` functions still work and warn `DEPRECATED_FUNCTION`; the current",
     "instant is read as the `clock.now` value instead of called.",
+    "`library <name> <n>` marks a function of a versioned library, the version it joined at: an",
+    "evaluator outside the kernel (the browser renderer of a page) supplies a function only when it",
+    "names that library at that version or later, and a function with no library is always available.",
     "`host` functions need the kernel's host handlers (Node `crypto` / `Buffer`).",
     "",
     "## Call form",

@@ -1,11 +1,13 @@
 /**
- * A DECLARATION AS A RULE READS IT — each `x-telo-eval: accessor` field replaced
- * by its binding.
+ * A DECLARATION AS A RULE READS IT — each accessor and each delegated field
+ * replaced by what a controller receives for it.
  *
  * An accessor field names a value for the resource's consumer and is never
  * evaluated, so what it holds is known when the manifest is written: `{ root,
  * path }` for a chain, `{ value }` for a literal — what the kernel delivers to
- * the controller. A rule reading the tag instead met a "value not known until
+ * the controller. A delegated field is evaluated by that consumer, and reads as
+ * `{ expression, chain? }`, `{ value }`, `{ map }` or `{ list }`: a rule compares
+ * the place its `chain` names. A rule reading the tag instead met a "value not known until
  * creation" and skipped, on every resource that fills such a field.
  *
  * Both rule families read every declaration they bind through this view, and
@@ -36,6 +38,8 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { accessorFields, readsOnlySelf, withAccessorBindings } from "./accessor-binding.js";
+import { delegatedFields, withDelegatedBindings } from "./delegated-binding.js";
+import { expandedAtTemplateInit } from "./template-body-lookup.js";
 import type { CelEvalSites } from "./eval-paths.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { refSentinelTarget, type RefSentinelTarget } from "./ref-sentinel-target.js";
@@ -70,16 +74,18 @@ export type ForwardedReference = (
   writer: Record<string, unknown>,
 ) => ResolvedReference | undefined;
 
-/** Each view's accessor fields, by concrete path from the view's own root. */
-const accessorPaths = new WeakMap<object, ReadonlySet<string>>();
+/** Each view's accessor and delegated fields, by concrete path from the view's
+ *  own root. */
+const deliveredPaths = new WeakMap<object, ReadonlySet<string>>();
 
 /**
  * The concrete paths of `view` (a view {@link RuleDeclarationViews.of} built,
- * an inline declaration's included) holding an accessor binding — a site, never
- * a shape: a `{ value }` the author wrote at another field is data.
+ * an inline declaration's included) holding what a controller receives for an
+ * accessor or a delegated field — a site, never a shape: a `{ value }` the author
+ * wrote at another field is data.
  */
-export function accessorSitePaths(view: object): ReadonlySet<string> {
-  return accessorPaths.get(view) ?? EMPTY;
+export function deliveredSitePaths(view: object): ReadonlySet<string> {
+  return deliveredPaths.get(view) ?? EMPTY;
 }
 
 const EMPTY: ReadonlySet<string> = new Set();
@@ -131,12 +137,15 @@ export class RuleDeclarationViews {
         ? this.sitesOf(declaration as Record<string, unknown> & { kind: string }, module)
         : undefined;
     const fields = reading?.sites ? accessorFields(declaration, reading.sites) : [];
-    const bound = withAccessorBindings(
-      declaration,
-      fields,
-      reading?.bodyEntry ? readsOnlySelf : undefined,
+    const delegated = reading?.sites ? delegatedFields(declaration, reading.sites) : [];
+    const bound = withDelegatedBindings(
+      withAccessorBindings(declaration, fields, reading?.bodyEntry ? readsOnlySelf : undefined),
+      delegated,
+      reading?.bodyEntry
+        ? { resolvedEarlier: (tag) => readsOnlySelf(tag) && expandedAtTemplateInit({ tag: tag.engine, source: tag.source }) }
+        : {},
     );
-    const written = new Set(fields.map((field) => field.path));
+    const written = new Set([...fields, ...delegated].map((field) => field.path));
     // Inline declarations beneath it, each through its own kind.
     const resolve =
       writer && typeof module === "string" ? this.forwardedReference : undefined;
@@ -165,7 +174,7 @@ export class RuleDeclarationViews {
       if (kind && kind !== view.kind) view = { ...view, kind };
     }
     this.views.set(declaration, view);
-    if (written.size > 0) accessorPaths.set(view, written);
+    if (written.size > 0) deliveredPaths.set(view, written);
     return view;
   }
 }

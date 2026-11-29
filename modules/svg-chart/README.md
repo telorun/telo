@@ -102,7 +102,7 @@ run them, and a page that wants interaction wraps the SVG itself.
 
 An *interactive* chart for a browser is a different vocabulary, not this module
 with another output format. Its accessors would have to be evaluated in the
-client, and no CEL engine ships there.
+client, per interaction, which this module's kinds do not declare.
 
 ## Rasterizing
 

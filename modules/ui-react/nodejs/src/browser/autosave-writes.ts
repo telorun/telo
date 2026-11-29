@@ -81,6 +81,14 @@ export class AutosaveWrites {
     this.host.changed();
   }
 
+  /** The input the record is bound from cannot be read: nothing is sent until it can. */
+  refuse(): void {
+    this.settling.cancel();
+    this.held = undefined;
+    this.failing = false;
+    this.host.changed();
+  }
+
   /** A commit of typed text: what waits is sent now. */
   commit(): void {
     if (this.settling.waiting) this.settling.now();

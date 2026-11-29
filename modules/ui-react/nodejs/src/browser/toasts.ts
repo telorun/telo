@@ -1,5 +1,6 @@
 import { resolveAddress } from "./address-wire.js";
-import { readBinding, type Binding } from "./bindings.js";
+import { evaluate, type Binding } from "./delegated.js";
+import type { Roots } from "./scope.js";
 import type { DestinationWire } from "./destination.js";
 import type { EffectSpec, MutationSpec } from "./mutation-call.js";
 import type { WireText } from "./texts.js";
@@ -28,7 +29,7 @@ export interface ToastWire {
 export interface PostedToast {
   key: string;
   effect: ToastWire;
-  roots: Readonly<Record<string, unknown>>;
+  roots: Roots;
   /** Closes the opened surface the posting call ran in, if it is still open. */
   close?: () => void;
   /** Whether its call is pending. */
@@ -45,10 +46,16 @@ export const TOAST_LIMIT = 3;
 export const isTimed = (effect: ToastWire): boolean => (effect.tone === "info" || effect.tone === "success") && effect.link === undefined && effect.call === undefined;
 
 /** How a text is formatted, which two toasts are equal by. */
-export type ToastFormat = (text: WireText, roots: Readonly<Record<string, unknown>>) => string;
+export type ToastFormat = (text: WireText, roots: Roots) => string;
+
+/** What a binding came to, as two toasts are told apart by it: its value, nothing, or a failure. */
+const outcomeOf = (binding: Binding, roots: Roots): unknown => {
+  const outcome = evaluate(binding, roots);
+  return outcome.kind === "value" ? { present: true, value: outcome.value } : { present: false, failed: outcome.kind === "failure" };
+};
 
 const structural: ToastFormat = (text, roots) => {
-  const values = "set" in text ? undefined : Object.fromEntries(Object.entries(text.values ?? {}).map(([name, binding]) => [name, readBinding(binding, roots)]));
+  const values = "set" in text ? undefined : Object.fromEntries(Object.entries(text.values ?? {}).map(([name, binding]) => [name, outcomeOf(binding, roots)]));
   return JSON.stringify([text, values]);
 };
 
@@ -101,7 +108,7 @@ export class ToastBoard {
    * to a toast shown is not added again, and the shown one restarts its timer.
    * A fourth drops the oldest timed toast, else the oldest.
    */
-  post(effect: ToastWire, roots: Readonly<Record<string, unknown>>, close?: () => void): string {
+  post(effect: ToastWire, roots: Roots, close?: () => void): string {
     const identity = this.identity(effect, roots);
     const equal = this.shown.find((toast) => this.identity(toast.effect, toast.roots) === identity);
     if (equal !== undefined) {
@@ -156,14 +163,14 @@ export class ToastBoard {
     this.notify();
   }
 
-  private identity(effect: ToastWire, roots: Readonly<Record<string, unknown>>): string {
+  private identity(effect: ToastWire, roots: Roots): string {
     const link = effect.link && {
       to: [effect.link.to.type, resolveAddress(effect.link.to.href, roots, "toast link")],
       label: this.format(effect.link.label, roots),
     };
     const call = effect.call && {
       mutation: effect.call.mutation.id,
-      inputs: Object.fromEntries(Object.entries(effect.call.inputs).map(([name, binding]) => [name, readBinding(binding, roots)])),
+      inputs: Object.fromEntries(Object.entries(effect.call.inputs).map(([name, binding]) => [name, outcomeOf(binding, roots)])),
       label: this.format(effect.call.label, roots),
     };
     return JSON.stringify([effect.tone, this.format(effect.text, roots), link, call]);

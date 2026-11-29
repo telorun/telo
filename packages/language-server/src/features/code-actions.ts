@@ -1,5 +1,5 @@
 import type { TeloDiagnosticData } from "@telorun/editor-protocol";
-import { firedLibraryMigrationCodes, libraryMigrationFix, renderFixReplacement } from "@telorun/ide-support";
+import { firedLibraryMigrationCodes, fixSpanStart, libraryMigrationFix, renderFixReplacement } from "@telorun/ide-support";
 import { CodeActionKind, type CodeAction, type Diagnostic, type TextEdit } from "vscode-languageserver/browser";
 import type { FeatureContext } from "./context.js";
 import { canonicalDocumentUri, sourceOfUri, uriOfSource } from "../document-uri.js";
@@ -27,6 +27,13 @@ export function registerCodeActions({ connection, documents, session }: FeatureC
         fix.tag,
       );
       if (replacement === undefined) continue;
+      // A tagged repair of a value already behind a tag replaces that tag too.
+      const range = fix.tag
+        ? {
+            start: document.positionAt(fixSpanStart(document.getText(), document.offsetAt(diagnostic.range.start))),
+            end: diagnostic.range.end,
+          }
+        : diagnostic.range;
       actions.push({
         title: `Replace with ${singleLine(replacement)}`,
         kind: CodeActionKind.QuickFix,
@@ -36,7 +43,7 @@ export function registerCodeActions({ connection, documents, session }: FeatureC
         isPreferred: true,
         edit: {
           changes: {
-            [canonicalDocumentUri(params.textDocument.uri)]: [{ range: diagnostic.range, newText: replacement }],
+            [canonicalDocumentUri(params.textDocument.uri)]: [{ range, newText: replacement }],
           },
         },
       });

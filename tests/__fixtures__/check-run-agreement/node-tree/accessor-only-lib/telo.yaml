@@ -12,6 +12,5 @@ kind: Kinds.Probe
 metadata:
   name: labelled
 condition:
-  at: !cel "row.amount"
-  matches: { type: integer }
+  at: !path "row.amount"
   label: !cel "string(row.amount)"

@@ -2,6 +2,7 @@ import { useContext, type ReactNode } from "react";
 import { DestinationAnchor, DetailContext, resolveDestination, type DestinationWire } from "./destination.js";
 import { useHostStore } from "./host.js";
 import { linkAddress } from "./link-address.js";
+import { useClockPlace } from "./clock-site.js";
 import { RootsContext } from "./renderer-context.js";
 import { useText, type WireText } from "./texts.js";
 
@@ -24,6 +25,7 @@ export function Press({ press, roots }: { press: PressSpec; roots?: Readonly<Rec
   const text = useText();
   const detailOf = useContext(DetailContext);
   const over = roots ?? scope;
+  useClockPlace([press], over);
   const destination = resolveDestination(press.to, over, "'press' to");
   const href = destination === undefined ? undefined : linkAddress(store, destination.address);
   if (destination === undefined || href === undefined) return null;

@@ -1,3 +1,4 @@
+import { useClockPlace } from "./clock-site.js";
 import { anchorRef } from "./node-anchors.js";
 import { Settling } from "./typing-pause.js";
 import { Fragment, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -208,6 +209,9 @@ export function Filters({ node }: { node: SpecNode }) {
   const base = resolveBasePath(node.basePath as BasePath, useContext(RootsContext), "'filters' basePath");
   const basePath = base.ok ? base.address : addressFailure(base.error);
   const presets = node.presets as FilterPreset[];
+  // The texts of its fields and presets are this bar's: it draws them (its listings and sources are read elsewhere).
+  const fieldTexts = useMemo(() => fields.map((field) => [field.label, field.labels]), [fields]);
+  useClockPlace([fieldTexts, presets]);
   const state = node.state as BarState;
   const declared = node.placement as Placement;
   const chosen = environment.compact && declared.compact ? declared.compact : declared;

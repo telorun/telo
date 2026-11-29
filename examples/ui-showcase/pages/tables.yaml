@@ -136,6 +136,8 @@ content:
             - value: !cel "row.title"
             - value: !cel "row.projectCode"
             - value: !cel "row.status"
+            - header: Rank
+              value: !cel "'P' + string(row.priority) + (row.status == 'review' ? ' · waiting for review' : '')"
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: tables.yaml, anchor: fixedFilter } } }
 
     # ---- Where a form opens ----

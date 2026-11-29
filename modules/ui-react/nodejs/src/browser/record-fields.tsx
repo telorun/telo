@@ -1,6 +1,8 @@
-import { useContext, type ReactNode } from "react";
+import { useContext, useMemo, type ReactNode } from "react";
+import { useClockPlace } from "./clock-site.js";
 import type { Option, Semantics } from "../contract/ui-react-controls.js";
-import { conditionHolds, type Condition } from "./bindings.js";
+import { holds, type Binding } from "./delegated.js";
+import { extendRoots, type Roots } from "./scope.js";
 import { MultiSelectList, SelectList } from "./choice-lists.js";
 import { presetRange, rangeLongerThan, rangeReversed, type Preset, type Range, type Unit } from "./date-range.js";
 import { useControl, useControls } from "./effective-controls.js";
@@ -23,7 +25,7 @@ const LONGER_THAN: Record<Unit, string> = {
 };
 
 /** One field of a record being entered, as the page document says: tagged by
- *  `type`, drawn while `shown` holds, in the group it names. */
+ *  `type`, drawn while `visible` holds, in the group it names. */
 export interface Field {
   type: "input" | "choice" | "picker" | "dateRange";
   property: string;
@@ -33,7 +35,7 @@ export interface Field {
   /** What each value the model labels is shown as. */
   labels?: ValueLabel[];
   group?: string;
-  shown?: Condition;
+  visible?: Binding;
   control?: "auto" | "select" | "options" | "toggle" | "slider" | "tags";
   options?: OptionSourceSpec;
   surface?: SurfaceSpec;
@@ -44,12 +46,12 @@ export interface Field {
   warnLongerThan?: { unit: Unit; count: number };
 }
 
-/** A labelled section of a form, drawn while `shown` holds. */
+/** A labelled section of a form, drawn while `visible` holds. */
 export interface Group {
   name: string;
   label: WireText;
   description?: WireText;
-  shown?: Condition;
+  visible?: Binding;
 }
 
 type Widget =
@@ -124,6 +126,7 @@ function listedOptions(element: JsonSchema, show: ShowValue = String): { value: 
 /** How a field shows a value of its property: the label the model gives it,
  *  yes or no, or its text. */
 export function useShowValue(labels: readonly ValueLabel[] | undefined): ShowValue {
+  useClockPlace([labels]);
   const text = useText();
   const say = useSay();
   return (value) => {
@@ -242,12 +245,12 @@ export function shownFields(
   schema: JsonSchema,
   fields: Field[],
   values: EnteredValues,
-  roots: Readonly<Record<string, unknown>> = {},
+  roots: Roots = {},
   groups: Group[] = [],
 ): Field[] {
-  const scope = { ...roots, values: enteredRecord(schema, fields, values) };
-  const hiddenGroups = new Set(groups.filter((group) => !conditionHolds(group.shown, scope)).map((group) => group.name));
-  return fields.filter((field) => conditionHolds(field.shown, scope) && (field.group === undefined || !hiddenGroups.has(field.group)));
+  const scope = extendRoots(roots, { values: enteredRecord(schema, fields, values) }, { values: schema });
+  const hiddenGroups = new Set(groups.filter((group) => !holds(group.visible, scope)).map((group) => group.name));
+  return fields.filter((field) => holds(field.visible, scope) && (field.group === undefined || !hiddenGroups.has(field.group)));
 }
 
 /** What the model refuses of a hidden field's property — its value is neither
@@ -322,7 +325,7 @@ interface FieldsProps {
   groups?: Group[];
   values: EnteredValues;
   /** The roots in scope, `values` among them: what option sources read. */
-  roots: Readonly<Record<string, unknown>>;
+  roots: Roots;
   /** What is wrong with a field, by property. */
   errors: Record<string, string>;
   /** A field's value changed: by a choice, which is whole when it is made, or by typing. */
@@ -335,6 +338,7 @@ const TYPED = ["number", "date", "datetime-local", "time"] as const;
 
 /** A choice from what a source offers: a list, or options side by side. */
 function Choice({ semantics, field, schema, roots, value, onChange }: ControlProps) {
+  useClockPlace([field.label]);
   const text = useText();
   const say = useSay();
   const control = useControls();
@@ -375,7 +379,7 @@ interface ControlProps {
   semantics: Semantics;
   field: Field;
   schema: JsonSchema;
-  roots: Readonly<Record<string, unknown>>;
+  roots: Roots;
   value: unknown;
   /** A choice: whole when it is made. */
   onChange: (next: any) => void;
@@ -386,6 +390,7 @@ interface ControlProps {
 
 /** An input field's control, as it names it or as its property calls for. */
 function Input({ semantics, field, schema, value, onChange, onType, onCommit }: ControlProps) {
+  useClockPlace([field.label]);
   const text = useText();
   const say = useSay();
   const show = useShowValue(field.labels);
@@ -488,6 +493,7 @@ function Input({ semantics, field, schema, value, onChange, onType, onCommit }: 
 /** A date range field's control: its presets as the ranges they set today, in
  *  the viewer's time zone. */
 function DateRangeField({ semantics, field, value, onChange }: ControlProps) {
+  useClockPlace([field.label, field.presets]);
   const text = useText();
   const say = useSay();
   const { lang } = useContext(RendererContext);
@@ -515,6 +521,7 @@ function DateRangeField({ semantics, field, value, onChange }: ControlProps) {
 
 /** One labelled field. */
 function FieldControl({ id, schema, field, values, roots, errors, onChange, onCommit }: Omit<FieldsProps, "fields" | "groups"> & { field: Field }) {
+  useClockPlace([field.label, field.description]);
   const text = useText();
   const say = useSay();
   const name = text(field.label);
@@ -588,6 +595,8 @@ function FieldControl({ id, schema, field, values, roots, errors, onChange, onCo
 /** A labelled control per field, each in the group it names; a group is drawn
  *  where its fields are, under its label. */
 export function Fields({ groups = [], fields, ...shared }: FieldsProps) {
+  const groupTexts = useMemo(() => groups.map((group) => [group.label, group.description]), [groups]);
+  useClockPlace([groupTexts]);
   const text = useText();
   const drawn: ReactNode[] = [];
   for (let at = 0; at < fields.length; ) {

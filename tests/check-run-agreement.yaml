@@ -435,9 +435,6 @@ targets:
   - !ref accessorRecursiveRuns
   - !ref accessorRecursiveOutside
   - !ref accessorRecursiveOutsideAtRuntime
-  - !ref accessorTemplateRuns
-  - !ref accessorTemplateNotPlainChain
-  - !ref accessorTemplateNotPlainChainAtRuntime
   - !ref browserEntryRuns
   - !ref browserEntryUnknown
   - !ref browserEntryUnknownAtRuntime
@@ -661,9 +658,6 @@ targets:
   - !ref textKeysOutsideSchema
   - !ref textKeysOutsideSchemaAtRuntime
   - !ref textValuesClean
-  - !ref matchUnsatisfiable
-  - !ref matchUnsatisfiableAtRun
-  - !ref matchUnsatisfiableInDependency
   - !ref contextFillCycle
   - !ref contextFillCycleAtRun
   - !ref contextFillCycleInDependency
@@ -786,10 +780,32 @@ targets:
   - !ref pathParamsForInvalidAtRuntime
   - !ref evalModeBranchConflict
   - !ref evalModeBranchConflictAtRuntime
-  - !ref evalModeTemplateConflict
-  - !ref evalModeTemplateConflictAtRuntime
   - !ref evalModeRegionConflict
   - !ref evalModeRegionConflictAtRuntime
+  - !ref delegatedRuns
+  - !ref delegatedUnbound
+  - !ref delegatedUnboundAtRuntime
+  - !ref delegatedUnknownRoots
+  - !ref delegatedUnknownRootsAtRuntime
+  - !ref delegatedUnknownFields
+  - !ref delegatedUnknownFieldsRun
+  - !ref delegatedEnvironmentDocument
+  - !ref delegatedEnvironmentUnexported
+  - !ref delegatedEnvironmentUnexportedAtRuntime
+  - !ref delegatedEnvironmentReExported
+  - !ref delegatedRemovedEvalMode
+  - !ref delegatedRemovedEvalModeAtRuntime
+  - !ref delegatedMisplaced
+  - !ref delegatedMisplacedAtRuntime
+  - !ref delegatedTextValueLiteral
+  - !ref delegatedVariablesRead
+  - !ref delegatedVariablesUrl
+  - !ref delegatedVariablesUrlAtRuntime
+  - !ref delegatedVariablesWhole
+  - !ref delegatedVariablesWholeAtRuntime
+  - !ref delegatedVariablesComputed
+  - !ref delegatedVariablesComputedAtRuntime
+  - !ref delegatedResourcesAtRuntime
   - !ref kindUndeclared
   - !ref kindUndeclaredInLibrary
   - !ref scopeInputsUndeclaredField
@@ -4826,25 +4842,25 @@ source: ./__fixtures__/check-run-agreement/accessor/invalid/lib/telo.yaml
 expect:
   errors:
     - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Acc.Table/notChains: 'columns[0].value: !cel \"row.text.upperAscii()\"' is not a plain chain"
+      message: "Acc.Table/notChains: 'columns[0].value: !path \"row.text.upperAscii()\"' is not a plain chain"
     - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Acc.Table/notChains: 'columns[1].value: !cel \"row.text + '!'\"' is not a plain chain"
+      message: "Acc.Table/notChains: 'columns[1].value: !path \"row.text + '!'\"' is not a plain chain"
     - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Acc.Table/notChains: 'columns[2].value: !cel \"row.tags[0]\"' is not a plain chain"
+      message: "Acc.Table/notChains: 'columns[2].value: !path \"row.tags[0]\"' is not a plain chain"
     - code: ACCESSOR_NOT_PLAIN_CHAIN
       message: "Acc.Table/notChains: 'columns[3].value: !interpolate"
     - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Acc.Table/notChains: 'columns[4].value.label: !cel \"row.text\"' is written beneath the accessor field 'columns[4].value'"
+      message: "Acc.Table/notChains: 'columns[4].value.label: !path \"row.text\"' is written beneath the accessor field 'columns[4].value'"
     - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Acc.Table/notChains: 'rowStyle: !cel \"variables.style\"' is not a plain chain the field can name: it starts at 'variables'"
+      message: "Acc.Table/notChains: 'rowStyle: !path \"variables.style\"' is not a plain chain the field can name: it starts at 'variables'"
     - code: CEL_UNKNOWN_FIELD
-      message: "Acc.Table/mistyped: !cel: 'row.txt' is not defined (available: text, done, tags)"
+      message: "Acc.Table/mistyped: !path: 'row.txt' is not defined (available: text, done, tags)"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Acc.Table/mistyped: !cel: unknown identifier 'rwo'"
+      message: "Acc.Table/mistyped: !path: unknown identifier 'rwo'"
     - code: CEL_TYPE_ERROR
       message: "Acc.Table/mistyped: CEL at 'rowStyle' reads 'row.done'"
     - code: CEL_UNKNOWN_FIELD
-      message: "Acc.Table/mistypedInline: !cel: 'row.txt' is not defined (available: text)"
+      message: "Acc.Table/mistypedInline: !path: 'row.txt' is not defined (available: text)"
 ---
 # …and the kernel refuses the resource at creation.
 kind: Assert.Manifest
@@ -4852,17 +4868,17 @@ metadata: { name: accessorNotPlainChainAtRuntime }
 source: ./__fixtures__/check-run-agreement/accessor/invalid/telo.yaml
 expect:
   errors:
-    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Table/notChains: 'columns[0].value: !cel \"row.text.upperAscii()\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so only identifiers joined by dots can be written there as an expression — rooted at one of the field's bindings ('row'). A call, an operator, an index or interpolation has nothing to run it. Write a plain chain, or a literal value." }
-    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Table/notChains: 'columns[1].value: !cel \"row.text + '!'\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so only identifiers joined by dots can be written there as an expression — rooted at one of the field's bindings ('row'). A call, an operator, an index or interpolation has nothing to run it. Write a plain chain, or a literal value." }
-    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Table/notChains: 'columns[2].value: !cel \"row.tags[0]\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so only identifiers joined by dots can be written there as an expression — rooted at one of the field's bindings ('row'). A call, an operator, an index or interpolation has nothing to run it. Write a plain chain, or a literal value." }
-    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: !literal "Acc.Table/notChains: 'columns[3].value: !interpolate \"${{ row.text }}!\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so only identifiers joined by dots can be written there as an expression — rooted at one of the field's bindings ('row'). A call, an operator, an index or interpolation has nothing to run it. Write a plain chain, or a literal value." }
-    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Table/notChains: 'columns[4].value.label: !cel \"row.text\"' is written beneath the accessor field 'columns[4].value', so it is not a plain chain the field names. An accessor field is never evaluated: it holds one plain chain as its whole value, or a literal with no tag inside it." }
-    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Table/notChains: 'rowStyle: !cel \"variables.style\"' is not a plain chain the field can name: it starts at 'variables', which the field's context does not declare at an accessor ('row'). An accessor field is never evaluated, so a chain there starts at one of its own bindings." }
-    - { code: CEL_UNKNOWN_FIELD, message: "Acc.Table/mistyped: !cel: 'row.txt' is not defined (available: text, done, tags)" }
-    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Acc.Table/mistyped: !cel: unknown identifier 'rwo' — nothing by that name is in scope here." }
-    - { code: CEL_UNKNOWN_FIELD, message: "Acc.Table/mistypedInline: !cel: 'row.txt' is not defined (available: text)" }
+    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Table/notChains: 'columns[0].value: !path \"row.text.upperAscii()\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so it holds a '!path' — a name and the members read from it, rooted at one of the field's bindings ('row') — or a literal value. A call, an operator or interpolation has nothing to run it." }
+    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Table/notChains: 'columns[1].value: !path \"row.text + '!'\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so it holds a '!path' — a name and the members read from it, rooted at one of the field's bindings ('row') — or a literal value. A call, an operator or interpolation has nothing to run it." }
+    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Table/notChains: 'columns[2].value: !path \"row.tags[0]\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so it holds a '!path' — a name and the members read from it, rooted at one of the field's bindings ('row') — or a literal value. A call, an operator or interpolation has nothing to run it." }
+    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: !literal "Acc.Table/notChains: 'columns[3].value: !interpolate \"${{ row.text }}!\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so it holds a '!path' — a name and the members read from it, rooted at one of the field's bindings ('row') — or a literal value. A call, an operator or interpolation has nothing to run it." }
+    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Table/notChains: 'columns[4].value.label: !path \"row.text\"' is written beneath the accessor field 'columns[4].value', so it is not a plain chain the field names. An accessor field is never evaluated: it holds one plain chain as its whole value, or a literal with no tag inside it." }
+    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Table/notChains: 'rowStyle: !path \"variables.style\"' is not a plain chain the field can name: it starts at 'variables', which the field's context does not declare at an accessor ('row'). An accessor field is never evaluated, so a chain there starts at one of its own bindings." }
+    - { code: CEL_UNKNOWN_FIELD, message: "Acc.Table/mistyped: !path: 'row.txt' is not defined (available: text, done, tags)" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Acc.Table/mistyped: !path: unknown identifier 'rwo' — nothing by that name is in scope here." }
+    - { code: CEL_UNKNOWN_FIELD, message: "Acc.Table/mistypedInline: !path: 'row.txt' is not defined (available: text)" }
     - { code: CEL_TYPE_ERROR, message: "Acc.Table/mistyped: CEL at 'rowStyle' reads 'row.done', declared 'boolean', but the field expects 'string'." }
-  runFails: "AccessorKinds.Table/notChains: 'rowStyle: !cel \"variables.style\"' is not a plain chain the field can name"
+  runFails: "AccessorKinds.Table/notChains: 'rowStyle: !path \"variables.style\"' is not a plain chain the field can name"
 ---
 # The names an accessor chain may start at are read at its concrete place: a
 # region a recursive shape declares on a list binds its name in a node of the
@@ -4878,7 +4894,7 @@ metadata: { name: accessorRecursiveOutside }
 source: ./__fixtures__/check-run-agreement/accessor/recursive/invalid/lib/telo.yaml
 expect:
   errors:
-    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Acc.Tree/outside: !cel: unknown identifier 'row' — nothing by that name is in scope here." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Acc.Tree/outside: !path: unknown identifier 'row' — nothing by that name is in scope here." }
 ---
 # …which the kernel refuses at creation.
 kind: Assert.Manifest
@@ -4886,8 +4902,8 @@ metadata: { name: accessorRecursiveOutsideAtRuntime }
 source: ./__fixtures__/check-run-agreement/accessor/recursive/invalid/telo.yaml
 expect:
   errors:
-    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Acc.Tree/outside: !cel: unknown identifier 'row' — nothing by that name is in scope here." }
-  runFails: "AccessorKinds.Tree/outside: 'root.label: !cel \"row.name\"' is not a plain chain the field can name: it starts at 'row'"
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Acc.Tree/outside: !path: unknown identifier 'row' — nothing by that name is in scope here." }
+  runFails: "AccessorKinds.Tree/outside: 'root.label: !path \"row.name\"' is not a plain chain the field can name: it starts at 'row'"
 ---
 # A templated kind's own accessor field, forwarded to the entry it composes, is
 # judged where its consumer wrote it: no plain chain is refused there, and a
@@ -4898,9 +4914,9 @@ source: ./__fixtures__/check-run-agreement/accessor/forwarded/lib/telo.yaml
 expect:
   errors:
     - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Acc.Styled/notChain: 'rowStyle: !cel \"row.text + '!'\"' is not a plain chain"
+      message: "Acc.Styled/notChain: 'rowStyle: !path \"row.text + '!'\"' is not a plain chain"
     - code: CEL_UNKNOWN_FIELD
-      message: "Acc.Styled/mistyped: 'rowStyle' is forwarded into the Self.Table entry 'table' as 'rowStyle', which checks it as its own field — !cel: 'row.txt' is not defined (available: text)"
+      message: "Acc.Styled/mistyped: 'rowStyle' is forwarded into the Self.Table entry 'table' as 'rowStyle', which checks it as its own field — !path: 'row.txt' is not defined (available: text)"
 ---
 # …and the kernel refuses the forwarder at creation, before anything is handed on.
 kind: Assert.Manifest
@@ -4908,45 +4924,9 @@ metadata: { name: accessorForwardedAtRuntime }
 source: ./__fixtures__/check-run-agreement/accessor/forwarded/telo.yaml
 expect:
   errors:
-    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Styled/notChain: 'rowStyle: !cel \"row.text + '!'\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so only identifiers joined by dots can be written there as an expression — rooted at one of the field's bindings ('row'). A call, an operator, an index or interpolation has nothing to run it. Write a plain chain, or a literal value." }
-    - { code: CEL_UNKNOWN_FIELD, message: "Acc.Styled/mistyped: 'rowStyle' is forwarded into the Self.Table entry 'table' as 'rowStyle', which checks it as its own field — !cel: 'row.txt' is not defined (available: text)" }
-  runFails: "AccessorKinds.Styled/notChain: 'rowStyle: !cel \"row.text + '!'\"' is not a plain chain"
----
-# An accessor template (`x-telo-eval: accessor-template`) may hold a map or a
-# list of accessors at any depth: a structure holding a chain reaches the
-# controller as `{ map }` / `{ list }` of its entries' bindings, one holding
-# none as `{ value }`.
-kind: Assert.Manifest
-metadata: { name: accessorTemplateRuns }
-source: ./__fixtures__/check-run-agreement/accessor-template/telo.yaml
-expect: { errors: [], runs: true }
----
-# Each value in it is a literal or a plain chain, at any depth…
-kind: Assert.Manifest
-metadata: { name: accessorTemplateNotPlainChain }
-source: ./__fixtures__/check-run-agreement/accessor-template/invalid/lib/telo.yaml
-expect:
-  errors:
-    - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Search.Criteria/notChains: 'criteria.match.title: !cel \"query.q.upperAscii()\"' is not a plain chain"
-    - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Search.Criteria/notChains: 'criteria.tags[1]: !cel \"query.tag + '!'\"' is not a plain chain"
-    - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: !literal "Search.Criteria/notChains: 'criteria.tags[2]: !interpolate \"${{ query.tag }}!\"' is not a plain chain"
-    - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Search.Criteria/notChains: 'criteria.nested.deeper[0].first: !cel \"query.tags[0]\"' is not a plain chain"
----
-# …and the kernel refuses the resource at creation.
-kind: Assert.Manifest
-metadata: { name: accessorTemplateNotPlainChainAtRuntime }
-source: ./__fixtures__/check-run-agreement/accessor-template/invalid/telo.yaml
-expect:
-  errors:
-    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Search.Criteria/notChains: 'criteria.match.title: !cel \"query.q.upperAscii()\"' is not a plain chain. An accessor template names values for its consumer to resolve and is never evaluated, so each value in it is a literal or a plain chain — identifiers joined by dots, rooted at one of the field's bindings ('query'). A call, an operator, an index or interpolation has nothing to run it. Write a plain chain, or a literal value." }
-    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Search.Criteria/notChains: 'criteria.tags[1]: !cel \"query.tag + '!'\"' is not a plain chain. An accessor template names values for its consumer to resolve and is never evaluated, so each value in it is a literal or a plain chain — identifiers joined by dots, rooted at one of the field's bindings ('query'). A call, an operator, an index or interpolation has nothing to run it. Write a plain chain, or a literal value." }
-    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: !literal "Search.Criteria/notChains: 'criteria.tags[2]: !interpolate \"${{ query.tag }}!\"' is not a plain chain. An accessor template names values for its consumer to resolve and is never evaluated, so each value in it is a literal or a plain chain — identifiers joined by dots, rooted at one of the field's bindings ('query'). A call, an operator, an index or interpolation has nothing to run it. Write a plain chain, or a literal value." }
-    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Search.Criteria/notChains: 'criteria.nested.deeper[0].first: !cel \"query.tags[0]\"' is not a plain chain. An accessor template names values for its consumer to resolve and is never evaluated, so each value in it is a literal or a plain chain — identifiers joined by dots, rooted at one of the field's bindings ('query'). A call, an operator, an index or interpolation has nothing to run it. Write a plain chain, or a literal value." }
-  runFails: "Search.Criteria/notChains: 'criteria.match.title: !cel \"query.q.upperAscii()\"' is not a plain chain. An accessor template"
+    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Acc.Styled/notChain: 'rowStyle: !path \"row.text + '!'\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so it holds a '!path' — a name and the members read from it, rooted at one of the field's bindings ('row') — or a literal value. A call, an operator or interpolation has nothing to run it." }
+    - { code: CEL_UNKNOWN_FIELD, message: "Acc.Styled/mistyped: 'rowStyle' is forwarded into the Self.Table entry 'table' as 'rowStyle', which checks it as its own field — !path: 'row.txt' is not defined (available: text)" }
+  runFails: "AccessorKinds.Styled/notChain: 'rowStyle: !path \"row.text + '!'\"' is not a plain chain"
 ---
 # A browser entry is resolved by its specifier — the one a resource names
 # against the module that declared the resource, the controller's own against
@@ -7007,35 +6987,6 @@ metadata: { name: textValuesClean }
 source: ./__fixtures__/check-run-agreement/text-vocabulary/text-values/clean/telo.yaml
 expect: { errors: [], runs: true }
 ---
-# A schema matched against the value an accessor names, which it can never hold
-# for: refused where the condition is written…
-kind: Assert.Manifest
-metadata: { name: matchUnsatisfiable }
-source: ./__fixtures__/check-run-agreement/node-tree/match-lib/telo.yaml
-expect:
-  errors:
-    - code: MATCH_UNSATISFIABLE
-      message: "Kinds.Probe/overdue: the schema at 'condition.matches' can never hold for 'condition.at' — it requires string, and the value is integer."
----
-# …by the load analysis of an application holding it…
-kind: Assert.Manifest
-metadata: { name: matchUnsatisfiableAtRun }
-source: ./__fixtures__/check-run-agreement/node-tree/match-app/telo.yaml
-expect:
-  errors:
-    - code: MATCH_UNSATISFIABLE
-      message: "it requires \"billing\", and the value is integer"
-  runFails: "Kinds.Probe/overdue: the schema at 'condition.matches' can never hold for 'condition.at'"
----
-# …and not in a consumer of the library holding it, which checks clean and runs.
-kind: Assert.Manifest
-metadata: { name: matchUnsatisfiableInDependency }
-source: ./__fixtures__/check-run-agreement/node-tree/match-consumer/telo.yaml
-expect:
-  errors:
-    - { code: MATCH_UNSATISFIABLE, message: "Kinds.Probe/overdue: the schema at 'condition.matches' can never hold for 'condition.at' — it requires string, and the value is integer." }
-  runs: true
----
 # Entries of a list that fill a record's members and read each other's in a
 # cycle — here a field drawn only once its own member holds a value — are
 # refused where the cycle is written…
@@ -7092,7 +7043,7 @@ source: ./__fixtures__/check-run-agreement/node-tree/runtime-root-lib/telo.yaml
 expect:
   errors:
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Kinds.Probe/byAddress: !cel: unknown identifier 'request'"
+      message: "Kinds.Probe/byAddress: !path: unknown identifier 'request'"
 ---
 # …and the kernel refuses the chain when it delivers the field.
 kind: Assert.Manifest
@@ -7100,8 +7051,8 @@ metadata: { name: accessorRootRuntimeOnlyAtRuntime }
 source: ./__fixtures__/check-run-agreement/node-tree/runtime-root-app/telo.yaml
 expect:
   errors:
-    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Kinds.Probe/byAddress: !cel: unknown identifier 'request' — nothing by that name is in scope here." }
-  runFails: "[ERR_ACCESSOR_NOT_PLAIN_CHAIN] RuntimeError: NodeTreeKinds.Probe/byAddress: 'condition.at: !cel \"request.ip\"' is not a plain chain the field can name: it starts at 'request'"
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Kinds.Probe/byAddress: !path: unknown identifier 'request' — nothing by that name is in scope here." }
+  runFails: "[ERR_ACCESSOR_NOT_PLAIN_CHAIN] RuntimeError: NodeTreeKinds.Probe/byAddress: 'condition.at: !path \"request.ip\"' is not a plain chain the field can name: it starts at 'request'"
 ---
 # A binding a region names and withholds is read by no expression, a guarded
 # one included — refused where it is written and by the load that runs it.
@@ -7868,7 +7819,7 @@ source: ./__fixtures__/check-run-agreement/configurations/shape-accessor/telo.ya
 expect:
   errors:
     - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "is not a plain chain the field can name: it starts at 'variables'"
+      message: "'result.at: !cel \"variables.mode\"' is not a plain chain. An accessor field names a value"
   runFails: "[ACCESSOR_NOT_PLAIN_CHAIN] Self.Probe/probe: 'result.at: !cel \"variables.mode\"' is not a plain chain"
 ---
 # A context at a kind's schema root, inherited by a merge-form child declaring
@@ -8493,24 +8444,6 @@ expect:
   errors:
     - { code: EVAL_MODE_BRANCH_CONFLICT, message: "Telo.Definition 'Card' declares a union at 'schema.properties.content' whose branches give 'text' two eval modes: oneOf[0] makes it an accessor (`x-telo-eval: accessor`), and oneOf[1] makes it a literal (no `x-telo-eval`). Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-eval` in every branch declaring it, or another name where it means something else." }
   runFails: "[EVAL_MODE_BRANCH_CONFLICT] Imported library 'EvalModeBranchConflictLib', reached through import 'Lib': Telo.Definition 'Card' declares a union at 'schema.properties.content' whose branches give 'text' two eval modes"
----
-# An accessor and an accessor template are two eval modes too…
-kind: Assert.Manifest
-metadata: { name: evalModeTemplateConflict }
-source: ./__fixtures__/check-run-agreement/eval-mode-branch-conflict/template/lib/telo.yaml
-expect:
-  errors:
-    - code: EVAL_MODE_BRANCH_CONFLICT
-      message: "Telo.Definition 'Card' declares a union at 'schema.properties.content' whose branches give 'text' two eval modes: oneOf[1] makes it an accessor template (`x-telo-eval: accessor-template`), and oneOf[0] makes it an accessor (`x-telo-eval: accessor`)."
----
-# …refused by the kernel when the import registers the kind.
-kind: Assert.Manifest
-metadata: { name: evalModeTemplateConflictAtRuntime }
-source: ./__fixtures__/check-run-agreement/eval-mode-branch-conflict/template/telo.yaml
-expect:
-  errors:
-    - { code: EVAL_MODE_BRANCH_CONFLICT, message: "Telo.Definition 'Card' declares a union at 'schema.properties.content' whose branches give 'text' two eval modes: oneOf[1] makes it an accessor template (`x-telo-eval: accessor-template`), and oneOf[0] makes it an accessor (`x-telo-eval: accessor`). Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-eval` in every branch declaring it, or another name where it means something else." }
-  runFails: "[EVAL_MODE_BRANCH_CONFLICT] Imported library 'EvalModeTemplateConflictLib', reached through import 'Lib': Telo.Definition 'Card' declares a union at 'schema.properties.content' whose branches give 'text' two eval modes"
 ---
 # A CEL context is an eval meaning too: one branch declaring a region on a key
 # another branch declares without one is refused at the kind…
@@ -9232,3 +9165,231 @@ kind: Assert.Manifest
 metadata: { name: clockInScopeMemberRuns }
 source: ./__fixtures__/check-run-agreement/clock-scope-member.yaml
 expect: { runs: true }
+---
+# A delegated field is judged where the kernel creates its resource and arrives
+# as the expression it holds — canonical, `variables` written in, where it was
+# written — and never as a value: one reading no root stays an expression, a
+# literal beside it is `{ value }`. The same body's accessor field still
+# arrives as its chain, a wrapper forwards the expression to the card it
+# composes, and an environment its library exports is never an instance.
+kind: Assert.Manifest
+metadata: { name: delegatedRuns }
+source: ./__fixtures__/check-run-agreement/delegated/telo.yaml
+expect: { errors: [], runs: true }
+---
+# A function of a library the environment does not supply, and a module's own
+# function, cannot be handed on…
+kind: Assert.Manifest
+metadata: { name: delegatedUnbound }
+source: ./__fixtures__/check-run-agreement/delegated/unbound/lib/telo.yaml
+expect:
+  errors:
+    - { code: FUNCTION_CALL_UNBOUND, message: "Deleg.Card/hashed: `sha256` belongs to the `hashing` library, which `DelegatedKinds.Painter` does not supply." }
+    - { code: FUNCTION_CALL_UNBOUND, message: "Deleg.Card/clocked: `now` belongs to the `clock` library, which `DelegatedKinds.Painter` does not supply." }
+    - { code: FUNCTION_CALL_UNBOUND, message: "Deleg.Card/dated: `today` belongs to the `clock` library, which `DelegatedKinds.Painter` does not supply." }
+    - { code: FUNCTION_CALL_UNBOUND, message: "Deleg.Card/signed: `hmac` belongs to the `hashing` library, which `DelegatedKinds.Painter` does not supply." }
+    - { code: FUNCTION_CALL_UNBOUND, message: "Deleg.Card/pathed: `joinPath` belongs to the `filePath` library, which `DelegatedKinds.Painter` does not supply." }
+    - { code: FUNCTION_CALL_UNBOUND, message: "Deleg.Card/called: CEL at 'body.title' calls 'Self.shout', but the expression is delegated to `DelegatedKinds.Painter`" }
+  warnings:
+    - { code: DEPRECATED_FUNCTION, message: "Deleg.Card/clocked: !cel: `now()` is deprecated" }
+    - { code: DEPRECATED_FUNCTION, message: "Deleg.Card/dated: !cel: `today()` is deprecated" }
+---
+# …and the kernel refuses each when it creates the library's resource.
+kind: Assert.Manifest
+metadata: { name: delegatedUnboundAtRuntime }
+source: ./__fixtures__/check-run-agreement/delegated/unbound/telo.yaml
+expect:
+  errors:
+    - { code: FUNCTION_CALL_UNBOUND, message: "Deleg.Card/hashed: `sha256` belongs to the `hashing` library" }
+    - { code: FUNCTION_CALL_UNBOUND, message: "Deleg.Card/called: CEL at 'body.title' calls 'Self.shout'" }
+  runFails: "[ERR_FUNCTION_CALL_UNBOUND] RuntimeError: DelegatedKinds.Card/hashed: 'body.visible: !cel \"sha256(data.title) != ''\"' cannot be evaluated: `sha256` belongs to the `hashing` library, which `DelegatedKinds.Painter` does not supply."
+---
+# Kernel state is never in scope at a delegated field — no secret, resource
+# reading, request or port can reach what the field's consumer evaluates…
+kind: Assert.Manifest
+metadata: { name: delegatedUnknownRoots }
+source: ./__fixtures__/check-run-agreement/delegated/unknown/lib/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/secretive: !cel: 'secrets' is not available here" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/resourceful: !cel: 'resources' is not available here" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/requesting: !cel: 'request' is not available here" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/portly: !cel: 'ports' is not available here" }
+---
+# …and the kernel refuses the read at creation, naming the root and never a value.
+kind: Assert.Manifest
+metadata: { name: delegatedUnknownRootsAtRuntime }
+source: ./__fixtures__/check-run-agreement/delegated/unknown/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/secretive: !cel: 'secrets' is not available here" }
+  runFails: "[ERR_CEL_UNKNOWN_IDENTIFIER] RuntimeError: DelegatedKinds.Card/secretive: 'body.title: !cel \"secrets.key\"' reads 'secrets', which is not in scope: the expression is delegated to 'DelegatedKinds.Painter', which evaluates it over 'clock', 'data', 'locale' and the module's variables."
+---
+# The clock holds `now` alone and `locale` a language and a zone: a member
+# either lacks is refused where it is written. The kernel types no member, so a
+# dependency's reading boots, and its consumer is told by the check.
+kind: Assert.Manifest
+metadata: { name: delegatedUnknownFields }
+source: ./__fixtures__/check-run-agreement/delegated/fields/lib/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Deleg.Card/misspelled: !cel: 'clock.nwo' is not defined (available: now)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Deleg.Card/dated: !cel: 'clock.today' is not defined (available: now)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Deleg.Card/zoned: !cel: 'clock.timeZone' is not defined (available: now)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Deleg.Card/subject: !cel: 'locale.subject' is not defined (available: lang, timeZone)" }
+---
+kind: Assert.Manifest
+metadata: { name: delegatedUnknownFieldsRun }
+source: ./__fixtures__/check-run-agreement/delegated/fields/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Deleg.Card/misspelled: !cel: 'clock.nwo' is not defined" }
+  runs: true
+---
+# An environment cannot declare a root the kernel binds, a clock that is not the
+# built-in one, a library that does not exist or a version that does not.
+kind: Assert.Manifest
+metadata: { name: delegatedEnvironmentDocument }
+source: ./__fixtures__/check-run-agreement/delegated/envdoc/lib/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Telo.CelEnvironment/BadClock: /context/properties/clock must be equal to constant" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.CelEnvironment/BadRequest: /context/properties/request is not allowed here" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.CelEnvironment/BadSecrets: /context/properties/secrets is not allowed here" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.CelEnvironment/BadLibrary: /libraries must NOT have additional properties ('crypto' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.CelEnvironment/BadVersion: /libraries/json must be equal to one of the allowed values (1)" }
+---
+# An environment another module declared and did not export names nothing here…
+kind: Assert.Manifest
+metadata: { name: delegatedEnvironmentUnexported }
+source: ./__fixtures__/check-run-agreement/delegated/withheld/user/telo.yaml
+expect:
+  errors:
+    - { code: EVAL_ENVIRONMENT_INVALID, message: "names the environment 'Hidden.Private', and module 'DelegatedHiddenEnv' exports no environment of that name" }
+---
+# …and the kernel refuses the kind when the import registers it.
+kind: Assert.Manifest
+metadata: { name: delegatedEnvironmentUnexportedAtRuntime }
+source: ./__fixtures__/check-run-agreement/delegated/withheld/telo.yaml
+expect:
+  errors:
+    - { code: EVAL_ENVIRONMENT_INVALID, message: "names the environment 'Hidden.Private'" }
+  runFails: "[ERR_EVAL_ENVIRONMENT_INVALID] RuntimeError: Telo.Definition 'Card': 'schema.properties.text.x-telo-eval' names the environment 'Hidden.Private'"
+---
+# An environment a library re-exports is the one its importer's kind names.
+kind: Assert.Manifest
+metadata: { name: delegatedEnvironmentReExported }
+source: ./__fixtures__/check-run-agreement/delegated/reexport/telo.yaml
+expect: { errors: [], runs: true }
+---
+# `x-telo-eval: accessor-template` is gone: a field that takes a structure is
+# delegated.
+kind: Assert.Manifest
+metadata: { name: delegatedRemovedEvalMode }
+source: ./__fixtures__/check-run-agreement/delegated/removed/lib/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "'schema.properties.criteria.x-telo-eval' must be 'compile', 'runtime', 'accessor' or '{ mode: delegated, environment: <Alias>.<Name> }'." }
+---
+kind: Assert.Manifest
+metadata: { name: delegatedRemovedEvalModeAtRuntime }
+source: ./__fixtures__/check-run-agreement/delegated/removed/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "'schema.properties.criteria.x-telo-eval' must be 'compile'" }
+  runFails: "[ERR_RESOURCE_SCHEMA_VALIDATION_FAILED] RuntimeError: Telo.Definition 'Template': 'schema.properties.criteria.x-telo-eval' must be 'compile'"
+---
+# A `!path` stands only as the whole value of an accessor field, and an
+# accessor field takes nothing but a place or a literal…
+kind: Assert.Manifest
+metadata: { name: delegatedMisplaced }
+source: ./__fixtures__/check-run-agreement/delegated/misplaced/lib/telo.yaml
+expect:
+  errors:
+    - { code: PATH_OUTSIDE_ACCESSOR, message: "Deleg.Card/pathAtLiteral: 'body.note: !path \"data.title\"' names a place, and nothing resolves it here" }
+    - { code: ACCESSOR_NOT_PLAIN_CHAIN, message: "Deleg.Card/celAtAccessor: 'body.mark: !cel \"data.title\"' is not a plain chain" }
+---
+# …and the kernel refuses each when it creates the library's resource.
+kind: Assert.Manifest
+metadata: { name: delegatedMisplacedAtRuntime }
+source: ./__fixtures__/check-run-agreement/delegated/misplaced/telo.yaml
+expect:
+  errors:
+    - { code: PATH_OUTSIDE_ACCESSOR, message: "Deleg.Card/pathAtLiteral" }
+  runFails: "[ERR_PATH_OUTSIDE_ACCESSOR] RuntimeError: DelegatedKinds.Card/pathAtLiteral: 'body.note: !path \"data.title\"' names a place"
+---
+# A text's value written as a `{ value }` literal at a delegated member is a map,
+# however a wrapper forwards it: the check and the run refuse it alike.
+kind: Assert.Manifest
+metadata: { name: delegatedTextValueLiteral }
+source: ./__fixtures__/check-run-agreement/delegated/texts/telo.yaml
+expect:
+  errors:
+    - { code: MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED, message: "Self.Wrap/subject: the values for the text at 'text' at 'values.who' is refused: the value given for who is neither a string nor a number, and a placeholder takes a string or a number." }
+  runFails: "[MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED] Self.Wrap/subject: the values for the text at 'text' at 'values.who' is refused: the value given for who is neither a string nor a number, and a placeholder takes a string or a number."
+---
+# What a delegated field reads of `variables` is the value its path reaches: a variable of a
+# type with no CEL literal, and an object holding one, stay out of a card reading others.
+kind: Assert.Manifest
+metadata: { name: delegatedVariablesRead }
+source: ./__fixtures__/check-run-agreement/delegated/variables/read/telo.yaml
+expect: { errors: [], runs: true }
+---
+# A variable no CEL literal spells cannot be read…
+kind: Assert.Manifest
+metadata: { name: delegatedVariablesUrl }
+source: ./__fixtures__/check-run-agreement/delegated/variables/url/lib/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/card: !cel: 'variables.site' is not available here" }
+---
+# …and the kernel refuses the read when it creates the card.
+kind: Assert.Manifest
+metadata: { name: delegatedVariablesUrlAtRuntime }
+source: ./__fixtures__/check-run-agreement/delegated/variables/url/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/card: !cel: 'variables.site' is not available here" }
+  runFails: "[ERR_CEL_UNKNOWN_IDENTIFIER] RuntimeError: DelegatedKinds.Card/card: 'body.title: !cel \"string(variables.site)\"' reads 'variables.site', which cannot be written into an expression delegated to 'DelegatedKinds.Painter': a value of this kind has no CEL literal."
+---
+# `variables` read as a whole would write every variable into what the evaluator is handed…
+kind: Assert.Manifest
+metadata: { name: delegatedVariablesWhole }
+source: ./__fixtures__/check-run-agreement/delegated/variables/whole/lib/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/card: !cel: reads `variables` as a whole" }
+---
+# …and the kernel refuses it alike.
+kind: Assert.Manifest
+metadata: { name: delegatedVariablesWholeAtRuntime }
+source: ./__fixtures__/check-run-agreement/delegated/variables/whole/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/card: !cel: reads `variables` as a whole" }
+  runFails: "[ERR_CEL_UNKNOWN_IDENTIFIER] RuntimeError: DelegatedKinds.Card/card: 'body.visible: !cel \"json(variables) != ''\"' reads `variables` as a whole; every value an expression delegated to 'DelegatedKinds.Painter' reads is written into what it is handed, so name the variable (`variables.<name>`)."
+---
+# A computed first step names no variable, so it reads them all: refused the same way.
+kind: Assert.Manifest
+metadata: { name: delegatedVariablesComputed }
+source: ./__fixtures__/check-run-agreement/delegated/variables/computed/lib/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/card: !cel: reads `variables` as a whole" }
+---
+kind: Assert.Manifest
+metadata: { name: delegatedVariablesComputedAtRuntime }
+source: ./__fixtures__/check-run-agreement/delegated/variables/computed/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/card: !cel: reads `variables` as a whole" }
+  runFails: "[ERR_CEL_UNKNOWN_IDENTIFIER] RuntimeError: DelegatedKinds.Card/card: 'body.title: !cel \"string(variables[data.title])\"' reads `variables` as a whole; every value an expression delegated to 'DelegatedKinds.Painter' reads is written into what it is handed, so name the variable (`variables.<name>`)."
+---
+# A resource reading is kernel state: the check and the kernel refuse it alike.
+kind: Assert.Manifest
+metadata: { name: delegatedResourcesAtRuntime }
+source: ./__fixtures__/check-run-agreement/delegated/unknown/resources/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/resourceful: !cel: 'resources' is not available here" }
+  runFails: "[ERR_CEL_UNKNOWN_IDENTIFIER] RuntimeError: DelegatedKinds.Card/resourceful: 'body.title: !cel \"resources.other.name\"' reads 'resources', which is not in scope: the expression is delegated to 'DelegatedKinds.Painter', which evaluates it over 'clock', 'data', 'locale' and the module's variables."

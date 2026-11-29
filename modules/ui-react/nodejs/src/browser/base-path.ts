@@ -1,5 +1,6 @@
 import { resolveRequest, type AddressUnresolvedError, type Resolution } from "./address-wire.js";
-import type { Binding } from "./bindings.js";
+import type { Binding } from "./delegated.js";
+import type { Roots } from "./scope.js";
 import type { ErrorSpec } from "./ui-error.js";
 
 /** Where a collection's list endpoint is, as the page document carries it: a
@@ -12,7 +13,7 @@ export type BasePath = string | { path: string; pathParams: Record<string, Bindi
  * target is. One that does not resolve sends nothing; it is reported once in
  * the console.
  */
-export function resolveBasePath(basePath: BasePath, roots: Readonly<Record<string, unknown>>, where: string): Resolution {
+export function resolveBasePath(basePath: BasePath, roots: Roots, where: string): Resolution {
   if (typeof basePath === "string") return { ok: true, address: basePath };
   return resolveRequest({ path: { value: basePath.path }, pathParams: basePath.pathParams, queryParams: {} }, roots, where);
 }

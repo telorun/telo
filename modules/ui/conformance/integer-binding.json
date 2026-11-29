@@ -1,0 +1,216 @@
+{
+  "description": "How a root's JSON values are put in the representation its schema declares before an expression reads them, one row per case. A number at an `integer` node that is a whole number int64 can hold exactly (a JavaScript number within the safe-integer range) is an int, so `row.count + 1` is integer arithmetic; every other number is a double \u2014 a fraction, a number past the safe range, a number at a `number` node or at a node no schema describes \u2014 and mixing the two kinds in one operator is an evaluation failure, as everywhere in CEL. `schemas` says what each root is typed from, `result` is the plain JSON the expression yields, or `outcome: failure` where it does not evaluate.",
+  "rows": [
+    {
+      "name": "an integer property is an int",
+      "expression": "row.count + 1",
+      "roots": {
+        "row": {
+          "count": 41
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "result": 42
+    },
+    {
+      "name": "integer division stays integer",
+      "expression": "row.count / 2",
+      "roots": {
+        "row": {
+          "count": 7
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "result": 3
+    },
+    {
+      "name": "a number property is a double",
+      "expression": "row.price + 1.0",
+      "roots": {
+        "row": {
+          "price": 1.5
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "price": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "result": 2.5
+    },
+    {
+      "name": "a whole number at a number node stays a double",
+      "expression": "row.price + 1",
+      "roots": {
+        "row": {
+          "price": 2
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "price": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "outcome": "failure"
+    },
+    {
+      "name": "a fraction at an integer node stays a double",
+      "expression": "row.count + 1.0",
+      "roots": {
+        "row": {
+          "count": 1.5
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "result": 2.5
+    },
+    {
+      "name": "a number past the safe range stays a double",
+      "expression": "row.big + 1",
+      "roots": {
+        "row": {
+          "big": 9007199254740992
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "big": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "outcome": "failure"
+    },
+    {
+      "name": "a list's items are typed by items",
+      "expression": "row.items[0].qty * 2",
+      "roots": {
+        "row": {
+          "items": [
+            {
+              "qty": 7
+            }
+          ]
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "qty": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "result": 14
+    },
+    {
+      "name": "a nullable integer is an int when it holds one",
+      "expression": "row.count + 1",
+      "roots": {
+        "row": {
+          "count": 3
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "result": 4
+    },
+    {
+      "name": "a root no schema describes keeps JSON numbers as doubles",
+      "expression": "data.n + 1.0",
+      "roots": {
+        "data": {
+          "n": 1
+        }
+      },
+      "schemas": {},
+      "result": 2
+    },
+    {
+      "name": "a referenced definition types its use",
+      "expression": "row.count + 1",
+      "roots": {
+        "row": {
+          "count": 1
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "$ref": "#/$defs/Count"
+            }
+          },
+          "$defs": {
+            "Count": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "result": 2
+    }
+  ]
+}

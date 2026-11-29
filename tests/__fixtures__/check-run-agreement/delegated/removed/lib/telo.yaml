@@ -1,0 +1,14 @@
+# Spellings that no longer exist.
+kind: Telo.Library
+metadata: { name: DelegatedRemovedLib, version: 1.0.0, description: Fixture library declaring a field with a removed eval mode. }
+exports: { kinds: [Template] }
+---
+kind: Telo.Definition
+metadata: { name: Template, description: A kind with an accessor template field. }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Card]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    criteria: { x-telo-eval: accessor-template }

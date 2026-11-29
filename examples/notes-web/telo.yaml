@@ -547,9 +547,7 @@ children:
       - type: stack
         children:
           - type: stack
-            shown:
-              at: !cel "data.user"
-              matches: { minLength: 1 }
+            visible: !cel "size(data.user) > 0"
             children:
               - { type: text, text: Signed in as, style: muted }
               - type: value
@@ -571,9 +569,7 @@ children:
                   edit: { to: { kind: Ui.OpenPage, page: !ref notePage, pathParams: { id: !cel "row.id" } } }
                   delete: true
           - type: stack
-            shown:
-              at: !cel "data.user"
-              matches: { maxLength: 0 }
+            visible: !cel "size(data.user) == 0"
             children:
               - { type: text, text: Sign in to see your notes., style: muted }
               - type: link
@@ -586,9 +582,7 @@ children:
       - type: stack
         children:
           - type: stack
-            shown:
-              at: !cel "error.status"
-              matches: { const: 401 }
+            visible: !cel "has(error.status) && error.status == 401"
             children:
               - type: text
                 text: Your session has ended. Sign in again to see your notes.
@@ -600,9 +594,7 @@ children:
                 style: accent
           - type: value
             value: !cel "error.message"
-            shown:
-              at: !cel "error"
-              matches: { not: { required: [status], properties: { status: { const: 401 } } } }
+            visible: !cel "!has(error.status) || error.status != 401"
 ---
 # The home page reads the session and shows either the user and their notes or the
 # way in. The user's name is drawn as text, whatever it holds.

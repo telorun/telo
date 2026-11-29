@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "REQUIRES_INVALID",
+      "source": "telo-analyzer",
+      "message": "requires.telo '<unreleased': '<unreleased' is a ceiling and belongs to a restrictions: entry; requires.telo is a floor only.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "CeilingApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "requires.telo"
+      },
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 18
+        },
+        "end": {
+          "line": 2,
+          "character": 31
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [REQUIRES_INVALID] requires.telo '<unreleased': '<unreleased' is a ceiling and belongs to a restrictions: entry; requires.telo is a floor only."
+}

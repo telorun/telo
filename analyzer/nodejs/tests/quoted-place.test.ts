@@ -296,8 +296,7 @@ const SHIFTED = [
   '      if: !cel "variables.flag2"',
   "      then:",
   "        shown:",
-  '          at: !cel "row.amount"',
-  "          matches: { const: billing }",
+  '          at: !path "row.amount"',
   "",
 ].join("\n");
 
@@ -344,9 +343,9 @@ describe("a message quoting its place quotes its data.path", () => {
       const message = (d: AnalysisDiagnostic) => [d.code, d.message, (d.data as { path?: unknown }).path];
       expect(found.map(message).sort((x, y) => String(x[2]).localeCompare(String(y[2])))).toEqual([
         [
-          "MATCH_UNSATISFIABLE",
-          "Tree.View/page: the schema at 'content.children[1].then.shown.matches' can never hold for 'content.children[1].then.shown.at' — it requires \"billing\", and the value is integer.",
-          "content.children[1].then.shown.matches",
+          "CEL_TYPE_ERROR",
+          "Tree.View/page: CEL at 'content.children[1].then.shown.at' reads 'row.amount', declared 'integer', but the field expects 'string'.",
+          "content.children[1].then.shown.at",
         ],
         [
           "REFERENCE_KIND_MISMATCH",

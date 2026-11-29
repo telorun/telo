@@ -124,12 +124,3 @@ export function validate(schema: JsonSchema, value: unknown, path: string[] = []
   }
   return findings;
 }
-
-/** A value the place a condition reads may hold — or nothing there at all. */
-export type Read = { present: true; value: unknown } | { present: false };
-
-/** Whether a condition holds: a missing value never satisfies one, even under
- *  `not`; `null` is a value. */
-export function holds(matches: JsonSchema, read: Read): boolean {
-  return read.present && validate(matches, read.value).length === 0;
-}

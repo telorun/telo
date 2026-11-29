@@ -1,4 +1,5 @@
 import { isCelRecord, isCompiledValue } from "@telorun/sdk";
+import { isTaggedSentinel } from "@telorun/templating";
 import {
   celPlaceholderForSchema,
   memberSlotSchemas,
@@ -141,7 +142,7 @@ export function stripCompiledValues(
     // shape. A tag whose produced type is a constant of the tag
     // (`!interpolate` is always a string) stands in as THAT type, so
     // `!interpolate` at an integer slot is refused here as it is statically.
-    const reading = isCompiledValue(value) ? readStandIn(value) : undefined;
+    const reading = isCompiledValue(value) || isTaggedSentinel(value) ? readStandIn(value) : undefined;
     if (reading?.kind === "stand-in") {
       standIns?.set(pointer, reading);
       const references = { root: nodeRoot as Record<string, any>, external };

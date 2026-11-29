@@ -1,0 +1,9 @@
+units:
+  modules/ui: Added
+body: "Every schema a node delivers for a root (a listing's records, a form's values, a
+  query's data, a call's input and result, a prompt, a list's and a markdown
+  annotation's row) is self-contained: references are followed and inlined, a shape that
+  leads back to itself is a local entry of $defs, and a value type or a numeric enum
+  with no type says its integer type, so an integer property of a nested named shape is
+  an integer in a delegated expression. A markdown node's annotations carry row, the
+  schema of one annotated item."

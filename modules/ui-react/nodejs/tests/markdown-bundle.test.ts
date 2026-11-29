@@ -63,4 +63,10 @@ describe("the renderer entry as built", () => {
       expect(holds(outputs[file], "lowlight")).toBe(false);
     }
   });
+
+  it("leaves the running telo's CEL engine external, so no copy of it is bundled", () => {
+    expect(entry.external).toContain("@telorun/cel");
+    const inputs = Object.values(outputs).flatMap((output) => Object.keys(output.inputs));
+    expect(inputs.filter((input) => /(^|\/)cel\/nodejs\/|@telorun\/cel/.test(input))).toEqual([]);
+  });
 });

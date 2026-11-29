@@ -1,0 +1,24 @@
+{
+  "title": "Locale",
+  "description": "How things are shown to the person looking: the language a delivered document is drawn in and the time zone its dates are read in. Fixed for the life of the document, and it holds nothing about who they are.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lang",
+    "timeZone"
+  ],
+  "properties": {
+    "lang": {
+      "title": "Language",
+      "description": "The language the document is drawn in.",
+      "type": "string",
+      "format": "language-tag"
+    },
+    "timeZone": {
+      "title": "Time zone",
+      "description": "The time zone resolved for the request the document answers.",
+      "type": "string",
+      "format": "time-zone"
+    }
+  }
+}

@@ -30,8 +30,6 @@ expect:
       message: "Ui.Listing/rowMemberUnknown: !cel: 'row.missing' is not defined (available: id, name)"
     - code: CEL_TYPE_ERROR
       message: "Ui.Listing/chainMistyped: CEL at 'rowActions[0].inputs.id' reads 'row.name', declared 'string', but archive's declared inputType expects 'integer'."
-    - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Ui.Listing/inputComputed: 'rowActions[0].inputs.id: !cel \"row.id + 1\"' is not a plain chain"
     - code: SCHEMA_VIOLATION
       message: "Ui.Listing/inputsAbsent: /rowActions/0 is missing required property 'inputs'"
     - code: CONTRACT_INPUTS_MISMATCH

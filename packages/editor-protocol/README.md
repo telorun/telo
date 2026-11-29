@@ -299,14 +299,15 @@ A **module graph** is `{ root?, nodes, edges, regions, kinds }`:
 Every diagnostic the engine publishes may carry:
 
 ```ts
-{ fix?: { replacement: string; tag?: "ref" | "cel" | "module-path" },
+{ fix?: { replacement: string; tag?: "ref" | "cel" | "module-path" | "path" },
   resource?: { kind: string; name: string },
   path?: string,
   configurations?: Array<Record<string, unknown>> }
 ```
 
 `fix` is a mechanically applicable repair — the whole corrected value at the
-diagnostic's range, written behind the YAML tag `tag` when present. A host
+diagnostic's range, written behind the YAML tag `tag` when present, in place of the
+tag the value is already written behind, if any. A host
 returns the diagnostic unchanged in a `textDocument/codeAction` request's
 context, and the engine answers with the quick fix that applies it. `resource`
 and `path` locate the offending value inside a manifest (a host may use them to

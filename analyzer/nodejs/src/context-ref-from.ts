@@ -13,7 +13,7 @@
  * value, a declaration outside the analysis, a library's kind-only input) reads
  * as unknown. The typing is `validate-cel-context.ts`'s; this file is the one
  * reader of the value, of the slot positions a path crosses, and of its strict
- * half (`validate-match-for.ts` reports it). Analyzer-only: the kernel reads no
+ * half (`annotation-declarations.ts` reports it). Analyzer-only: the kernel reads no
  * context.
  *
  * Browser-safe: no Node built-ins.

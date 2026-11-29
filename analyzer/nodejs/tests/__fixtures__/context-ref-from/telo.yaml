@@ -53,19 +53,19 @@ feed: !ref peopleFeed
 kind: RefKinds.Editor
 metadata: { name: typedFirst }
 a: { write: !ref saveDraft }
-effects: [!cel "result.title", !cel "result.titel"]
+effects: [!path "result.title", !path "result.titel"]
 ---
 # The write declares no answer: closed and empty.
 kind: RefKinds.Editor
 metadata: { name: closedEmpty }
 a: { write: !ref saveBare }
-effects: [!cel "result.id"]
+effects: [!path "result.id"]
 ---
 # The first alternative's prefix is absent: typed from the second.
 kind: RefKinds.Editor
 metadata: { name: typedSecond }
 b: { view: !ref peopleView }
-effects: [!cel "result.name", !cel "result.nmae"]
+effects: [!path "result.name", !path "result.nmae"]
 ---
 kind: RefKinds.Write
 metadata: { name: saveInline }
@@ -77,4 +77,4 @@ kind: RefKinds.Editor
 metadata: { name: bothNamed }
 a: { write: !ref saveInline }
 b: { view: !ref peopleView }
-effects: [!cel "result.title", !cel "sample.title"]
+effects: [!path "result.title", !path "sample.title"]

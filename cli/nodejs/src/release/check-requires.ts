@@ -55,7 +55,7 @@ import {
 } from "./floor-propagation.js";
 import type { DiscoveredModule, Workspace } from "./workspace.js";
 
-export type FloorFailureCode = "REQUIRES_FLOOR_TOO_LOW" | "REQUIRES_FLOOR_TOO_HIGH";
+export type FloorFailureCode = "REQUIRES_FLOOR_TOO_LOW" | "REQUIRES_FLOOR_TOO_HIGH" | "RESTRICTION_CEILING_STRANDED";
 
 export interface FloorFailure {
   module: string;

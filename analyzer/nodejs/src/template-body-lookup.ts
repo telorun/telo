@@ -14,7 +14,7 @@
  *   names is reported separately (`module`) rather than as a sibling;
  * - **expressions** ({@link expandedAtTemplateInit}): a node is expanded at
  *   `init()` unless the entry's kind evaluates its path itself (a runtime field,
- *   a CEL region, an accessor) AND it reads more than `self`, or is not
+ *   a CEL region, an accessor, a delegated field) AND it reads more than `self`, or is not
  *   repeatable (a non-deterministic call, a module call). A bare `self.<path>`
  *   is navigated, handing on what the consumer wrote — the consumer's to judge.
  *

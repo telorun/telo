@@ -89,5 +89,5 @@ A library that announces a business event with `Domain.Emit` knows nothing of th
 
 A queue promises no order. When the destination must see events for one entity
 in the order they happened, use a storage whose queue declares `groupBy` and
-group by that entity (`groupBy: !cel "message.orderId"`): one order's events are
+group by that entity (`groupBy: !path "message.orderId"`): one order's events are
 delivered one at a time in enqueue order, different orders in parallel.

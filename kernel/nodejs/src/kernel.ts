@@ -9,6 +9,9 @@ import {
   pathParamsProblems,
   buildEvalPaths,
   celEvalSites,
+  evalAnnotationProblem,
+  isCelEnvironmentDoc,
+  type CelEvalSites,
   removedKindReason,
   undeclaredKindMessage,
   evaluatedField,
@@ -244,7 +247,7 @@ import type { LogSinkInstance } from "./logging/log-sink.js";
 import { nodeHostVersions } from "./host-versions.js";
 import { nodeCelHandlers } from "./cel-handlers.js";
 import { CelEmittedModules } from "./cel-emitted-modules.js";
-import { failureDiagnostics, markWrittenDeclaration } from "./failure-location.js";
+import { failureDiagnostics, markWrittenDeclaration, writtenPositionOf } from "./failure-location.js";
 import { parseRef, seedInvokeSource } from "./invoke-dispatch.js";
 import { stripCompiledValues } from "./schema-compiled-values.js";
 import { injectAtSite, resolveReference } from "./dependency-injection.js";
@@ -276,7 +279,15 @@ import {
   directImportSources,
   resolveBrowserEntryFiles,
 } from "./browser-entry-resolution.js";
+import { resolveBuiltinBrowserEntryFiles } from "./builtin-browser-entries.js";
 import { refuseNonChainAccessors, withAccessorBindings } from "./accessor-bindings.js";
+import {
+  deliverDelegated,
+  forwardDelegated,
+  judgeDelegatedFields,
+  refuseMisplacedPaths,
+  type DelegatedHost,
+} from "./delegated-bindings.js";
 import { refuseMistypedResults } from "./compiled-results.js";
 import {
   prepareResourceTexts,
@@ -284,6 +295,7 @@ import {
   mappingProvenance,
   recordTextProvenance,
   settleResourceTexts,
+  WrittenFields,
   syncInjectedReferences,
   textProvenanceOf,
 } from "./text-records.js";
@@ -815,6 +827,13 @@ export class Kernel implements IKernel {
           shape ? `${name} reaches the named shape '${shape.name}' (${shape.id}), which` : name,
           (shape && shapeOf(shape.id)) || branchConflict.document,
         ),
+      );
+    }
+    const [annotation] = this.evalAnnotationProblems(definition);
+    if (annotation) {
+      throw new RuntimeError(
+        annotation.code === "SCHEMA_VIOLATION" ? "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED" : `ERR_${annotation.code}`,
+        `${definition.kind} ${annotation.message}`,
       );
     }
     const [browserExport] = browserExportAnnotationProblems(String(definition.metadata?.name), definition.schema);
@@ -1919,6 +1938,9 @@ export class Kernel implements IKernel {
       // A `needs:` entry's kind-only stand-in is never created: the need is
       // bound below to what the environment holds for it.
       if (isInjectedDeclaration(manifest)) continue;
+      // An evaluation environment is registered by the load's analysis, never
+      // created: it declares what an evaluator supplies and holds no instance.
+      if (isCelEnvironmentDoc(manifest)) continue;
       markWrittenDeclaration(manifest);
       this.rootContext.registerManifest(manifest);
     }
@@ -2034,6 +2056,7 @@ export class Kernel implements IKernel {
         variables?: Record<string, unknown>;
         secrets?: Record<string, unknown>;
       };
+      this.rootContext.declaredVariables = new Set(Object.keys(declared.variables ?? {}));
       const inputShapeOf = (id: string) =>
         (this.sharedSchemaValidator.getSchema(id) as Record<string, any> | undefined) ?? this.registry.schemaForId(id);
       if (Object.keys(variables).length > 0) {
@@ -2947,6 +2970,11 @@ export class Kernel implements IKernel {
     return resolveBrowserEntryFiles(specifier, this.getDeclaringModule(source), this, asked);
   }
 
+  /** A browser entry the running telo release ships (`ctx.resolveBuiltinBrowserEntry`). */
+  resolveBuiltinBrowserEntry(specifier: string, asked: string): Promise<BrowserEntryFiles> {
+    return resolveBuiltinBrowserEntryFiles(specifier, this.getCacheRoot(), asked);
+  }
+
   /** As {@link resolveBrowserEntry}, against the module that declared
    *  `resolvedKind` — the module whose controller is asking — and, when it
    *  declares no such entry, the one module it imports directly that does. */
@@ -3180,6 +3208,63 @@ export class Kernel implements IKernel {
     };
   }
 
+  /** Why a field's `x-telo-eval` in `definition` is refused — a removed mode, an
+   *  environment its module cannot reach, one written beside another mode — the
+   *  twin of `telo check`'s judgement, which covers the entry's own modules alone. */
+  private evalAnnotationProblems(definition: ResourceDefinition): { code: string; message: string }[] {
+    const module = (definition.metadata as { module?: string } | undefined)?.module;
+    const entryModule = (this.rootContext as unknown as { ownModuleName?(): string | undefined } | undefined)?.ownModuleName?.();
+    const scope = module && module !== entryModule ? this.registry.forModule(module) : this.registry;
+    const name = String(definition.metadata?.name);
+    const found: { code: string; message: string }[] = [];
+    const seen = new Set<object>();
+    const walk = (node: unknown, at: string): void => {
+      if (!node || typeof node !== "object" || seen.has(node)) return;
+      seen.add(node);
+      if (Array.isArray(node)) {
+        node.forEach((item, index) => walk(item, `${at}[${index}]`));
+        return;
+      }
+      for (const [key, child] of Object.entries(node)) {
+        if (key === "x-telo-eval") {
+          const problem = evalAnnotationProblem(child, `${at}.${key}`, (written) =>
+            scope.environmentNamed(written)
+              ? undefined
+              : `no 'Telo.CelEnvironment' of that name is declared here or exported by an import of this module`,
+          );
+          if (problem) found.push({ code: problem.code, message: `'${name}': ${problem.message}` });
+        } else walk(child, at === "" ? key : `${at}.${key}`);
+      }
+    };
+    walk(definition.schema, "schema");
+    return found;
+  }
+
+  /** What a delegated field's judgement and writing read of the surroundings of
+   *  `resource`, created in the module `moduleContext`. */
+  private delegatedHostOf(moduleContext: IModuleContext, resource: ResourceManifest): DelegatedHost {
+    const module = moduleContext as unknown as {
+      source: string;
+      variables: Record<string, unknown>;
+      declaredVariables: ReadonlySet<string> | undefined;
+      callNames(): ReadonlySet<string>;
+      ownModuleName(): string | undefined;
+    };
+    const stamped = (resource.metadata as { module?: unknown } | undefined)?.module;
+    return {
+      environment: (name) => this.registry.environment(name),
+      variables: module.variables ?? {},
+      declaredVariables: module.declaredVariables ?? new Set(Object.keys(module.variables ?? {})),
+      moduleNames: module.callNames(),
+      module: typeof stamped === "string" ? stamped : (module.ownModuleName?.() ?? ""),
+      moduleSource: module.source,
+      position: (pointer) => {
+        const graph = this._loadedGraph;
+        return graph ? writtenPositionOf(graph, resource, pointer) : undefined;
+      },
+    };
+  }
+
   /**
    * Walk up the parent chain from a given evaluation context to find the nearest
    * ModuleContext ancestor. Falls back to rootContext if none found.
@@ -3391,6 +3476,17 @@ export class Kernel implements IKernel {
     const ownSites = celEvalSites(configSchema, shapes);
     const accessor = [...(parentSites?.accessor ?? []), ...(ownSites.accessor ?? [])];
     const accessorContexts = [...(parentSites?.contexts ?? []), ...(ownSites.contexts ?? [])];
+    // Fields whose CEL a consumer of the output evaluates: judged and prepared
+    // at creation, kept out of every expansion the kernel runs.
+    const delegated = [...(parentSites?.delegated ?? []), ...(ownSites.delegated ?? [])];
+    const deliverySites: CelEvalSites = {
+      compile: [],
+      runtime: [],
+      regions: [],
+      accessor,
+      delegated,
+      contexts: accessorContexts,
+    };
     // Regions cover what a controller evaluates per call without `x-telo-eval`
     // (a route's per-request fields). A structural kind's bodies are evaluated
     // by rules of their own.
@@ -3563,10 +3659,34 @@ export class Kernel implements IKernel {
       refuseComputedRefSlots(
         resourceLabel,
         this.declaringViewOf(kindModule, resource).referencePositionsOf(resource),
-        { isEvaluated: (path) => evaluatedField({ compile, runtime, regions, accessor }, path) },
+        { isEvaluated: (path) => evaluatedField({ compile, runtime, regions, accessor, delegated }, path) },
       );
     }
+    // A controller that forwards its configuration (a template's, an inherited
+    // `base:` mapping's) hands its fields on as written, so an accessor field
+    // reaches the kind that reads it as the chain, and becomes a binding there.
+    // An inheriting kind with no mapping is created by its ancestor's controller
+    // and forwards exactly when that controller does.
+    const controlling =
+      definition && isInheritedDelegation(definition, this.scopedDefResolver())
+        ? controllerBearingAncestor(definition, this.scopedDefResolver())
+        : definition;
+    const forwardsConfig =
+      !!mapper ||
+      (!!controlling && hasOwnControllerOrTemplate(controlling) && !controlling.controllers?.length);
     const accessorFieldsHeld = refuseNonChainAccessors(resourceLabel, resource, accessor, accessorContexts);
+
+    // A delegated field is judged as `telo check` judges it, and what the
+    // controller receives is written once the evaluated results have been held
+    // to their slots.
+    const moduleCtxOfResource = this.findModuleContext(evalContext);
+    if (!forwardsConfig) refuseMisplacedPaths(resourceLabel, resource as Record<string, unknown>, deliverySites);
+    const delegatedHeld = judgeDelegatedFields(
+      resourceLabel,
+      resource as Record<string, unknown>,
+      deliverySites,
+      this.delegatedHostOf(moduleCtxOfResource, resource),
+    );
 
     // A startup read of observed state waits for its producer's `init()`.
     if (compile.length && evalContext instanceof EvaluationContext) {
@@ -3575,6 +3695,7 @@ export class Kernel implements IKernel {
         runtime,
         regions,
         accessor,
+        delegated,
       });
     }
 
@@ -3585,11 +3706,12 @@ export class Kernel implements IKernel {
               resource as Record<string, unknown>,
               compile,
               runtime,
-              accessor.map((site) => site.path),
+              [...accessor.map((site) => site.path), ...delegated.map((site) => site.path)],
             )
           : evalContext.expandPaths(resource as Record<string, unknown>, compile, [
               ...runtime,
               ...accessor.map((site) => site.path),
+              ...delegated.map((site) => site.path),
             ])) as ResourceManifest)
       : resource;
     // A value of a type with members an expression produced — text, or an object of
@@ -3645,23 +3767,15 @@ export class Kernel implements IKernel {
         { external: schemaForRef },
       );
     }
-    // A controller that forwards its configuration (a template's, an inherited
-    // `base:` mapping's) hands its fields on as written, so an accessor field
-    // reaches the kind that reads it as the chain, and becomes a binding there.
-    // An inheriting kind with no mapping is created by its ancestor's controller
-    // and forwards exactly when that controller does.
-    const controlling =
-      definition && isInheritedDelegation(definition, this.scopedDefResolver())
-        ? controllerBearingAncestor(definition, this.scopedDefResolver())
-        : definition;
-    const forwardsConfig =
-      !!mapper ||
-      (!!controlling && hasOwnControllerOrTemplate(controlling) && !controlling.controllers?.length);
     // The checks above read each evaluated result against its slot; a binding
     // is not a result, so it replaces the accessor field only now.
     const processedResource = forwardsConfig
-      ? expandedResource
-      : withAccessorBindings(expandedResource, accessorFieldsHeld);
+      ? forwardDelegated(expandedResource, delegatedHeld.fields, delegatedHeld.writing)
+      : deliverDelegated(
+          withAccessorBindings(expandedResource, accessorFieldsHeld),
+          delegatedHeld.fields,
+          delegatedHeld.writing,
+        );
 
     const moduleCtx = this.findModuleContext(evalContext);
     if (redactedMembers.length > 0) (moduleCtx as unknown as RedactionHost).addRedactedValues(redactedMembers);
@@ -3684,7 +3798,7 @@ export class Kernel implements IKernel {
       textSite,
       textProvenance,
       !forwardsConfig,
-      new Set(accessorFieldsHeld.map((field) => field.path)),
+      new WrittenFields([...accessorFieldsHeld, ...delegatedHeld.fields]),
     );
     recordTextProvenance(processedResource, textProvenance);
     if (settledTexts?.copy) {

@@ -1,0 +1,21 @@
+# Delegates to an environment reached through a re-export.
+kind: Telo.Library
+metadata: { name: DelegatedReexportUser, version: 1.0.0, description: Fixture library delegating to a re-exported environment. }
+imports:
+  Mid: ../mid
+exports: { kinds: [Note] }
+---
+kind: Telo.Definition
+metadata: { name: Note, description: A kind delegating to a re-exported environment. }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Note]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    text:
+      type: string
+      x-telo-eval: { mode: delegated, environment: Mid.Painter }
+      x-telo-context:
+        type: object
+        properties: { data: { x-telo-context-eval: delegated, type: object, properties: { title: { type: string } } } }

@@ -88,6 +88,7 @@ const entry = await ctx.resolveControllerBrowserEntry("@acme/renderer");
 | --- | --- |
 | `ctx.resolveControllerBrowserEntry(specifier)` | the module declaring the **kind** — the code the controller's own module ships — and, when that module declares no such entry, the one module it imports directly that does |
 | `ctx.resolveBrowserEntry(specifier)` | the module that declared the **resource** — the code its author named |
+| `ctx.resolveBuiltinBrowserEntry(specifier)` | the running **telo release** itself — no module, an entry the release ships |
 
 A controller can therefore serve an entry a library it imports ships: a renderer
 importing a library of contract code reaches that library's entry by its
@@ -96,7 +97,7 @@ only when the controller's own module does not declare the specifier — its own
 entry always wins. Two direct imports declaring it is `ERR_BROWSER_ENTRY_AMBIGUOUS`,
 naming both modules; none is `ERR_BROWSER_ENTRY_UNKNOWN`.
 
-Both return the same shape:
+All three return the same shape:
 
 | Field | |
 | --- | --- |
@@ -112,7 +113,39 @@ entry's files reads them when it resolves them, and serves those bytes: in a
 checkout the build cache may delete a superseded build, so a path kept for a
 later read can be gone.
 
-Both methods are served by the Node kernel only.
+All three are served by the Node kernel only.
+
+### What the telo release ships
+
+`ctx.resolveBuiltinBrowserEntry(specifier)` reaches code that belongs to no module
+but to the telo running the application. The entries a release ships are listed
+as data, in the `browserEntries` section of its built-in vocabulary — `telo
+builtins` prints it, and `telo builtins @telorun/cel` prints one entry:
+
+```yaml
+browserEntries:
+  "@telorun/cel":
+    specifier: "@telorun/cel"
+    abi: cel-1
+    exports: [CelEnvironment, parseExpression, ...]
+```
+
+The first entry is `@telorun/cel`, the CEL engine the kernel itself evaluates
+with. A page that serves it evaluates a manifest's expressions with the engine
+that checked them, never a copy fixed when some module was published. The answer
+carries the entry's `abi` — hold it against the generations your page accepts —
+and `external` is always empty: a built-in entry imports nothing, so a page's
+import map needs no other line for it. An unknown specifier is
+`ERR_BROWSER_ENTRY_UNKNOWN`, listing the ones the release ships. The digest is
+over the file's bytes, so two installs of one release answer equally.
+
+Where the file comes from depends on how telo is delivered: the npm package and
+the container images carry it in the CLI package, the single-file executable (and
+so a `telo package` output) embeds it, and in a source checkout it is built into
+`<cache root>/browser-src/` from the engine's sources, with nothing committed. A
+kernel embedded on its own without the file refuses with
+`ERR_BROWSER_ENTRY_UNAVAILABLE`, naming what to register
+(`setBuiltinBrowserEntryProvider`).
 
 What an entry loads is recorded by its build in a file beside it,
 `<path>.siblings.json`:

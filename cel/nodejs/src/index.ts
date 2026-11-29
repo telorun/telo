@@ -48,6 +48,15 @@ export type { DeclaredChain } from "./declared-chain.js";
 
 export { CelSerializeError, serializeTree } from "./serializer.js";
 
+export { literalSpellingRefusal, plainMemberChain, rootMemberReads, substituteRootMembers } from "./plain-member-chain.js";
+export type { RootMemberRead, RootMemberStep } from "./plain-member-chain.js";
+export type { NoLiteralSpelling, PlainMemberChain, RootSubstitution } from "./plain-member-chain.js";
+
+export { representBySchema } from "./declared-representation.js";
+export type { DeclaredRepresentationOptions } from "./declared-representation.js";
+
+export { celResultToPlainJson } from "./plain-json-result.js";
+
 export type { CelSyntaxCode, CelSyntaxDiagnostic } from "./syntax-diagnostic.js";
 
 export { childNodes, hasUnparsed, walkTree } from "./syntax-tree.js";
@@ -228,6 +237,19 @@ export type {
   CatalogPlaceholderOptions,
   RegisterCatalogOptions,
 } from "./function-catalog.js";
+export {
+  catalogFunctionSupply,
+  catalogKnownLibraries,
+  catalogLibraryMembers,
+  catalogLibraryProblems,
+} from "./catalog-libraries.js";
+export type {
+  CatalogFunctionSupply,
+  CatalogLibrary,
+  CatalogLibraryEntry,
+  KnownCatalogLibrary,
+  SuppliedLibraries,
+} from "./catalog-libraries.js";
 export type { FunctionDeprecation } from "./function-deprecation.js";
 
 export {

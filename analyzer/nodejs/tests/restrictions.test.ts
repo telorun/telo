@@ -37,6 +37,14 @@ describe("restrictionCovers", () => {
     expect(restrictionCovers(closed, "1.2.1", "1.2.1")).toBe(false);
   });
 
+  // The working copy's metadata.version names the last release, so an
+  // explicit upper bound never reaches the document that declares it.
+  it("leaves the declaring doc out of an explicit upper bound, even one equal to its version", () => {
+    expect(restrictionCovers(entry("<=1.2.1"), "1.2.1", "1.2.1")).toBe(false);
+    expect(restrictionCovers(entry("<=1.2.1"), "1.2.1", "1.2.0")).toBe(true);
+    expect(restrictionCovers(entry(">=1.2.0"), "1.2.1", "1.2.1")).toBe(true);
+  });
+
   it("covers only the declaring doc without versions", () => {
     const own = entry(undefined);
     expect(restrictionCovers(own, "1.2.1", "1.2.1")).toBe(true);
@@ -50,7 +58,7 @@ describe("RESTRICTIONS_INVALID", () => {
     const diagnostics = validateRequires([
       geocode([
         { versions: "<=1.3.0", requires: { telo: "<0.122.0" }, reason: "Lookup never returns on telo 0.122.0 and later." },
-        { versions: "<=1.2.1", requires: { telo: "<0.121.0" }, reason: "Broken everywhere." },
+        { requires: { telo: "<0.121.0" }, reason: "Broken everywhere." },
         { versions: "<=1.2.0", requires: { telo: "<0.122.0" } },
         { requires: {}, reason: "Held back." },
         { requires: { host: { node: ">=unreleased" } }, reason: "Needs the next Node." },
@@ -102,5 +110,24 @@ describe("RESTRICTIONS_INVALID", () => {
       ["RESTRICTIONS_INVALID", DiagnosticSeverity.Warning],
     ]);
     expect(diagnostics[0]?.message).toMatch(/not enforced here/);
+  });
+});
+
+describe("'<unreleased'", () => {
+  const ui = (floor: string, entryTelo = "<unreleased") => ({
+    kind: "Telo.Library",
+    metadata: { name: "Ui", version: "0.17.0", source: "file:///ui/telo.yaml", module: "Ui" },
+    requires: { telo: floor },
+    restrictions: [{ versions: "<=0.17.0", requires: { telo: entryTelo }, reason: "Later telos read none of it." }],
+  }) as never;
+
+  it("is a legal ceiling over the earlier versions, and the document itself loads on a pending build", () => {
+    expect(validateRequires([ui(">=unreleased")]).map((d) => d.code)).toEqual([]);
+    expect(validateRequires([ui(">=0.100.0")]).map((d) => d.code)).toEqual([]);
+  });
+
+  it("leaves a covering entry that names it beside '>=unreleased' no version to run on", () => {
+    const covering = { ...(ui(">=unreleased") as any), restrictions: [{ requires: { telo: "<unreleased" }, reason: "r" }] };
+    expect(validateRequires([covering]).map((d) => d.code)).toEqual(["RESTRICTIONS_INVALID"]);
   });
 });

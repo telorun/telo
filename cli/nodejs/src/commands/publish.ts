@@ -2,7 +2,7 @@ import * as fs from "fs";
 import { PackageURL } from "packageurl-js";
 import * as path from "path";
 import { fileURLToPath } from "url";
-import { DEFAULT_MANIFEST_FILENAME, DiagnosticSeverity, Loader, PUBLISH_BLOCKING_CODES, TELO_SURFACE_VERSION, analyzeLoadedGraph, isBuiltinVocabularyRoot, isModuleKind, readModuleSources, readRequires, readRestrictions, splitIntegrity, type AnalysisDiagnostic, type LoadedGraph } from "@telorun/analyzer";
+import { DEFAULT_MANIFEST_FILENAME, DiagnosticSeverity, Loader, PUBLISH_BLOCKING_CODES, TELO_SURFACE_VERSION, analyzeLoadedGraph, declaringVersion, isBuiltinVocabularyRoot, isModuleKind, rangeAccepts, readModuleSources, readRequires, readRestrictions, splitIntegrity, upperBound, type AnalysisDiagnostic, type LoadedGraph } from "@telorun/analyzer";
 import { LocalFileSource, defaultTransportRegistry, resolveCacheRoot } from "@telorun/kernel";
 import { defaultCustomTags } from "@telorun/templating";
 import { parseAllDocuments } from "yaml";
@@ -368,13 +368,34 @@ export async function verifyDeclaredRequirements(
     waiting(`restrictions[${entry.index}].requires.telo`);
     return false;
   }
+  const unresolvedCeiling = restrictions.find((e) => e.requires.telo?.unreleasedCeiling);
+  if (unresolvedCeiling) {
+    outErrLine(
+      `${log.err.error("error")}  ${shown} holds '<unreleased' at restrictions[${unresolvedCeiling.index}].requires.telo; ` +
+        `publish after \`telo release apply\` has written the line version that carries it.`,
+    );
+    return false;
+  }
+  // `metadata.version` names the document being published, so a bounded range admitting it
+  // would claim the version it ships.
+  const declaring = declaringVersion(ownerDoc);
+  const naming = restrictions.find(
+    (e) => e.versions && upperBound(e.versions) && declaring !== undefined && rangeAccepts(e.versions, declaring),
+  );
+  if (naming) {
+    outErrLine(
+      `${log.err.error("error")}  ${shown}: restrictions[${naming.index}].versions '${naming.versions!.raw}' names the ` +
+        `version being published; leave the upper bound off to cover it.`,
+    );
+    return false;
+  }
 
   // The published list is fetched BEFORE the floor runs, so a floor naming a
   // version that does not exist yet is reported as pending rather than spawning
   // an `npx` that can only ETARGET. Memoized process-wide, so publishing the
   // whole standard library asks once.
   const published = await listPublished();
-  const missing = unpublishedRestrictionBound(restrictions, published);
+  const missing = unpublishedRestrictionBound(restrictions, published, TELO_SURFACE_VERSION);
   if (missing) {
     outErrLine(
       `${log.err.error("error")}  ${shown}: restrictions[${missing.index}].requires.telo names ` +

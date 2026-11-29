@@ -59,6 +59,9 @@ pub struct VersionRange {
     /// `>=unreleased`: met only by a build of the pending telo release, whose version carries
     /// the `+unreleased` build identifier.
     pub unreleased: bool,
+    /// `<unreleased`, legal only as a `restrictions:` entry's whole `telo` range: met by every
+    /// runtime whose version lacks `+unreleased`.
+    pub unreleased_ceiling: bool,
 }
 
 /// Why a range string was refused, and the spelling to use instead when there is an
@@ -189,7 +192,7 @@ pub fn parse_version_range(raw: Option<&Value>, reading: RangeReading) -> Result
     if comparators.is_empty() {
         return refuse(format!("'{text}' declares no comparator"), None);
     }
-    Ok(VersionRange { raw: text.to_string(), comparators, unreleased: false })
+    Ok(VersionRange { raw: text.to_string(), comparators, unreleased: false, unreleased_ceiling: false })
 }
 
 /// A version with its build metadata split off: precedence ignores it, and the `unreleased`
@@ -217,6 +220,9 @@ pub fn range_accepts(range: &VersionRange, version: &str) -> bool {
     let (core, unreleased) = split_build_metadata(version);
     let Some(parsed) = parse_module_version(core) else { return false };
     if range.unreleased && !unreleased {
+        return false;
+    }
+    if range.unreleased_ceiling && unreleased {
         return false;
     }
     range.comparators.iter().all(|c| holds(c, &parsed))

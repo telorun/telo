@@ -1001,7 +1001,43 @@
         ]
       },
       {
-        "name": "draws a disabled entry with its hint, and reports nothing when it is chosen",
+        "name": "takes the focus on a disabled entry, which says so and describes itself in a tooltip, and reports nothing on Enter",
+        "props": {
+          "open": true,
+          "items": [
+            { "key": "done", "label": "Done" },
+            { "key": "priority", "label": "Priority", "disabled": true, "hint": "Not now" }
+          ]
+        },
+        "hold": ["open"],
+        "steps": [
+          { "key": "ArrowDown" },
+          { "key": "ArrowDown" },
+          {
+            "expect": {
+              "focus": { "part": "menu-item", "index": 1 },
+              "attributes": [
+                { "of": { "part": "menu-item", "index": 1 }, "name": "aria-disabled", "value": "true" },
+                { "of": { "part": "menu-item", "index": 1 }, "name": "disabled", "value": null },
+                { "of": { "part": "menu-item", "index": 1 }, "name": "title", "value": null },
+                { "of": { "part": "menu-item", "index": 1 }, "name": "aria-description", "value": null },
+                { "of": { "part": "tooltip" }, "name": "role", "value": "tooltip" }
+              ],
+              "text": [{ "of": { "part": "tooltip" }, "value": "Not now" }],
+              "outside": [{ "part": "tooltip" }],
+              "describedBy": [{ "of": { "part": "menu-item", "index": 1 }, "by": { "part": "tooltip" } }]
+            }
+          },
+          { "key": "Enter" },
+          { "expect": { "intents": [], "present": [{ "part": "menu" }] } },
+          { "key": "Escape" },
+          { "expect": { "intents": [], "present": [{ "part": "menu" }], "absent": [{ "part": "tooltip" }], "describedBy": [{ "of": { "part": "menu-item", "index": 1 }, "by": null }] } },
+          { "key": "Escape" },
+          { "expect": { "intents": [["onOpenChange", false, "escape"]], "present": [{ "part": "menu" }] } }
+        ]
+      },
+      {
+        "name": "shows the hint of a disabled entry that is pressed, and reports nothing",
         "props": {
           "open": true,
           "items": [
@@ -1010,16 +1046,70 @@
           ]
         },
         "steps": [
+          { "click": { "part": "menu-item", "index": 1 } },
           {
             "expect": {
-              "attributes": [
-                { "of": { "part": "menu-item", "index": 1 }, "name": "aria-disabled", "value": "true" },
-                { "of": { "part": "menu-item", "index": 1 }, "name": "title", "value": "Not now" }
-              ]
+              "intents": [],
+              "present": [{ "part": "menu" }],
+              "text": [{ "of": { "part": "tooltip" }, "value": "Not now" }],
+              "describedBy": [{ "of": { "part": "menu-item", "index": 1 }, "by": { "part": "tooltip" } }]
             }
-          },
-          { "click": { "part": "menu-item", "index": 1 } },
-          { "expect": { "intents": [] } }
+          }
+        ]
+      },
+      {
+        "name": "shows the hint of the entry a pointer rests on, and takes it away when the focus leaves",
+        "props": {
+          "open": true,
+          "items": [
+            { "key": "done", "label": "Done" },
+            { "key": "priority", "label": "Priority", "disabled": true, "hint": "Not now" }
+          ]
+        },
+        "hold": ["open"],
+        "steps": [
+          { "hover": { "part": "menu-item", "index": 1 } },
+          { "wait": 600 },
+          { "expect": { "text": [{ "of": { "part": "tooltip" }, "value": "Not now" }] } },
+          { "key": "ArrowUp" },
+          { "expect": { "focus": { "part": "menu-item", "index": 0 }, "absent": [{ "part": "tooltip" }], "describedBy": [{ "of": { "part": "menu-item", "index": 1 }, "by": null }] } }
+        ]
+      },
+      {
+        "name": "shows the hint of an enabled entry too, and still reports it when chosen",
+        "props": {
+          "open": true,
+          "items": [
+            { "key": "done", "label": "Done", "hint": "Marks it finished" },
+            { "key": "priority", "label": "Priority" }
+          ]
+        },
+        "steps": [
+          { "key": "Home" },
+          { "expect": { "focus": { "part": "menu-item", "index": 0 }, "text": [{ "of": { "part": "tooltip" }, "value": "Marks it finished" }] } },
+          { "key": "Enter" },
+          { "expect": { "intents": [["onChange", "done"], ["onOpenChange", false, "close"]] } }
+        ]
+      },
+      {
+        "name": "takes the focus on a disabled entry with no hint, and draws no tooltip",
+        "props": {
+          "open": true,
+          "items": [
+            { "key": "done", "label": "Done" },
+            { "key": "priority", "label": "Priority", "disabled": true }
+          ]
+        },
+        "steps": [
+          { "key": "ArrowDown" },
+          { "key": "ArrowDown" },
+          {
+            "expect": {
+              "focus": { "part": "menu-item", "index": 1 },
+              "absent": [{ "part": "tooltip" }],
+              "attributes": [{ "of": { "part": "menu-item", "index": 1 }, "name": "aria-disabled", "value": "true" }]
+            }
+          }
         ]
       },
       {
@@ -1051,6 +1141,15 @@
               "attributes": [{ "of": { "id": "edit" }, "name": "data-state", "value": null }]
             }
           }
+        ]
+      },
+      {
+        "name": "describes the renderer's element while it is open, and not once it is closed",
+        "props": { "open": true },
+        "steps": [
+          { "expect": { "describedBy": [{ "of": { "id": "edit" }, "by": { "part": "tooltip" } }] } },
+          { "props": { "open": false } },
+          { "expect": { "absent": [{ "part": "tooltip" }], "describedBy": [{ "of": { "id": "edit" }, "by": null }] } }
         ]
       },
       {

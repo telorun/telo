@@ -1,0 +1,9 @@
+# `variables` as a whole is never written into an expression.
+kind: Telo.Library
+metadata: { name: DelegatedVariablesWholeLib, version: 1.0.0, description: Fixture library whose card reads `variables` in a way no literal can be written for. }
+imports: { Deleg: ../../../kinds }
+variables: { title: { type: string, default: Hello } }
+---
+kind: Deleg.Card
+metadata: { name: card }
+body: { visible: !cel "json(variables) != ''" }

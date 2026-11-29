@@ -133,7 +133,7 @@ content:
                         text:
                           text: "HTTP {$status} · {$code}"
                           values: { status: !cel "error.status", code: !cel "error.code" }
-                        shown: { at: !cel "error", matches: { required: [ status ] } }
+                        visible: !cel "has(error.status)"
                       - { type: value, value: !cel "error.message" }
             - type: text
               style: muted
@@ -287,9 +287,8 @@ content:
           inputs: { taskId: !cel "values.taskId", body: !cel "values.body" }
           label: Add the comment
           enabled:
-            at: !cel "values.body"
-            matches: { minLength: 3 }
-            disabledText: Write three characters or more.
+            condition: !cel "has(values.body) && size(values.body) >= 3"
+            message: Write three characters or more.
           result:
             type: text
             style: success
@@ -331,18 +330,18 @@ content:
             label: { text: Start, context: verb }
             result: { type: badge, style: accent, text: Started }
             enabled:
-              at: !cel "row.status"
-              matches: { const: todo }
-              disabledText: Already started.
+              condition: !cel "row.status == 'todo'"
+              message: Already started.
           - mutation: !ref setTaskStatus
             inputs: { id: !cel "row.id", status: done }
             label: Close
             result: { type: badge, style: success, text: Closed }
             confirm: Close this task?
             enabled:
-              at: !cel "row.status"
-              matches: { not: { const: done } }
-              disabledText: Already finished.
+              - condition: !cel "row.status != 'done'"
+                message: Already finished.
+              - condition: !cel "!row.blocked"
+                message: Another task blocks this one.
           - mutation: !ref assignTask
             inputs: { id: !cel "row.id", assigneeEmail: !cel "prompt.assigneeEmail" }
             label: Assign
@@ -373,7 +372,7 @@ content:
                   text:
                     text: "HTTP {$status} · {$code}"
                     values: { status: !cel "error.status", code: !cel "error.code" }
-                  shown: { at: !cel "error", matches: { required: [ status ] } }
+                  visible: !cel "has(error.status)"
                 - { type: value, value: !cel "error.message" }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: actions.yaml, anchor: tableRowActions } } }
 
@@ -413,9 +412,8 @@ content:
                     id: !cel "row.id"
                   label: Pin
                   enabled:
-                    at: !cel "row.pinned"
-                    matches: { const: false }
-                    disabledText: Already pinned.
+                    condition: !cel "!row.pinned"
+                    message: Already pinned.
                 - mutation:
                     kind: Ui.Mutation
                     inputModel: !ref CommentRef
@@ -554,14 +552,14 @@ content:
                   style: danger
                   children:
                     - type: columns
-                      shown: { at: !cel "error", matches: { required: [ status ] } }
+                      visible: !cel "has(error.status)"
                       children:
                         - { type: text, style: strong, text: "The route answered, with the status" }
                         - { type: value, value: !cel "error.status" }
                     - type: text
                       style: strong
                       text: No answer arrived, so there is no status.
-                      shown: { at: !cel "error", matches: { not: { required: [ status ] } } }
+                      visible: !cel "!has(error.status)"
                     - type: text
                       text:
                         text: "{$code} · {$message}"
@@ -620,9 +618,8 @@ content:
                         - { type: text, style: success, text: Moved to }
                         - { type: value, value: !cel "result.status" }
                     enabled:
-                      at: !cel "query.moveTo"
-                      matches: { type: string }
-                      disabledText: Choose a status above first.
+                      condition: !cel "has(query.moveTo)"
+                      message: Choose a status above first.
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: actions.yaml, anchor: addressRowActions } } }
 ---
 # Gives a task to a member of the team: run by a form with both fields and by

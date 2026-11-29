@@ -10,7 +10,7 @@
  * Browser-safe: no Node built-ins.
  */
 import { parseCanonicalTypeSchemaId } from "@telorun/sdk";
-import type { EvalAnnotation, EvalModeBranchConflict } from "./eval-paths.js";
+import { delegatedEnvironmentOf, type EvalAnnotation, type EvalModeBranchConflict } from "./eval-paths.js";
 import { renderValuePath, type ValuePath } from "./text-slot.js";
 
 export const EVAL_MODE_BRANCH_CONFLICT = "EVAL_MODE_BRANCH_CONFLICT";
@@ -54,11 +54,11 @@ export function conflictLocation(conflict: EvalModeBranchConflict, root: Schema 
 }
 
 function modeText(mode: EvalAnnotation | undefined): string {
+  const environment = delegatedEnvironmentOf(mode);
+  if (environment !== undefined) return `delegated to '${environment}' (\`x-telo-eval: { mode: delegated, environment }\`)`;
   switch (mode) {
     case "accessor":
       return "an accessor (`x-telo-eval: accessor`)";
-    case "accessor-template":
-      return "an accessor template (`x-telo-eval: accessor-template`)";
     case "compile":
       return "evaluated at load (`x-telo-eval: compile`)";
     case "runtime":

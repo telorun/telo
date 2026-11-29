@@ -130,7 +130,9 @@ the built entries it loads in a directory of its own, removed when it is done:
 - `ui-react`'s four React entries, once, so the renderer and every set bind
   one React;
 - the renderer, beside generated packages supplying `react`,
-  `react/jsx-runtime`, `react-dom` and `react-dom/client`;
+  `react/jsx-runtime`, `react-dom`, `react-dom/client` and `@telorun/cel`, the
+  running telo's CEL engine the renderer evaluates expressions with
+  (`ctx.resolveBuiltinBrowserEntry`);
 - each set's entry, beside generated packages supplying exactly what
   `ui_react_controls-5` supplies — `react`, `react/jsx-runtime`, `react-dom` —
   so an entry reaching anything else, `@telorun/ui-react` included, does not

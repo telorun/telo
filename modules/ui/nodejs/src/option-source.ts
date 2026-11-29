@@ -2,13 +2,13 @@ import { RuntimeError, type ResourceContext, type ResourceInstance, type Runtime
 import { isCollectionSource, type Operator } from "./collection-source.js";
 import { destinationAt, type DestinationSpec } from "./destination.js";
 import { modelSchema, type JsonSchema } from "./model-schema.js";
-import { isChain, type Binding } from "./row-binding.js";
+import { isChain, type Binding, type PathBinding } from "./row-binding.js";
 
 /** Where a field's options come from, as a renderer receives it. */
 export interface OptionSourceSpec {
   type: string;
   schema: JsonSchema;
-  value: Binding;
+  value: PathBinding;
   label: Binding;
   hint?: Binding;
   to?: DestinationSpec;
@@ -25,7 +25,7 @@ export function isOptionSource(candidate: unknown): candidate is OptionSourceIns
 
 type CollectionOptionsResource = RuntimeResource & {
   model: unknown;
-  value: Binding;
+  value: PathBinding;
   label: Binding;
   hint?: Binding | null;
   to?: unknown;

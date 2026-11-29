@@ -94,7 +94,7 @@ schema: !ref appSchema
 table: !ref messages
 name: grouped
 retention: 1h
-groupBy: !cel "message.customer"
+groupBy: !path "message.customer"
 messageType:
   kind: Telo.JsonSchema
   schema:

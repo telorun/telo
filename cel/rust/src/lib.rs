@@ -97,6 +97,7 @@
 //! - `d3_format.rs`              — no twin: d3-format, the number-formatting grammar
 //! - `uri_component.rs`          — no twin: ECMAScript's URI component encoding
 //! - `longest_text.rs`           — no twin: V8's longest string, the bound on every text built
+//! - `catalog_libraries.rs`       — `catalog-libraries.ts`
 //! - `function_catalog.rs`       — `function-catalog.ts`
 //! - `catalog_runtime.rs`        — `catalog-runtime.ts`
 //! - `zoned_calendar.rs`         — `zoned-calendar.ts`
@@ -124,6 +125,7 @@ mod comprehension_runtime;
 mod construction;
 mod declared_chain;
 mod environment;
+mod catalog_libraries;
 mod function_catalog;
 mod function_deprecation;
 mod function_registry;
@@ -219,6 +221,10 @@ pub use environment::{
     FunctionDefinition, DEFAULT_COMPILED_CACHE_CAPACITY,
     NamespaceFunctionDeclaration, NamespaceFunctionForm, NamespaceFunctionListing, NamespaceListing, NamespaceOptions, SchemaRegistrationReport,
     SignatureDeclaration, TypeDeclaration, TypeDefinitionListing, VariableDefinition, WithheldReturns,
+};
+pub use catalog_libraries::{
+    catalog_function_supply, catalog_known_libraries, catalog_library_members, catalog_library_problems, CatalogFunctionSupply,
+    CatalogLibrary, KnownCatalogLibrary,
 };
 pub use function_catalog::{
     catalog_categories, catalog_placeholders, catalog_replacement_problems, catalog_signatures, function_catalog,

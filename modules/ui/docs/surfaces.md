@@ -186,7 +186,7 @@ documents alone:
 A listing's `create`, `edit` and `press`, and every per-record opener, have no
 such place. Where the place is not on screen — a notification, a listing's
 opener on a cold load, a trigger since redrawn, an anchor not mounted when the
-page is first drawn (pending `query` content, a `shown` not holding, an
+page is first drawn (pending `query` content, a `visible` not holding, an
 unchosen tab) — and on a narrow viewport, the surface's `compact` is used, else
 a dialog. Placement is decided when the page is opened, with no wait for any
 read; afterwards only the breakpoint changes it.

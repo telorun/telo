@@ -2,18 +2,18 @@
  * `x-telo-context-eval` — the eval modes an `x-telo-context` binding exists at.
  *
  * Written on a binding as one mode or a list of them (`compile`, `runtime`,
- * `accessor`); absent, the binding exists at every mode. At a site of another
+ * `accessor`, `delegated`); absent, the binding exists at every mode. At a site of another
  * mode the scope rule drops it (`cel-scope.ts`), and an accessor field's chain
  * may root only at a binding that lists `accessor` (`eval-paths.ts`). This file
- * is the one reader of the value; its strict half is `validate-match-for.ts`.
+ * is the one reader of the value; its strict half is `annotation-declarations.ts`.
  *
  * Browser-safe: no Node built-ins.
  */
-import type { CelEvalMode } from "./eval-paths.js";
+import { CEL_EVAL_MODES, type CelEvalMode } from "./eval-mode.js";
 
 export const CONTEXT_EVAL = "x-telo-context-eval";
 
-const MODES: readonly CelEvalMode[] = ["compile", "runtime", "accessor"];
+const MODES = CEL_EVAL_MODES;
 
 const isMode = (value: unknown): value is CelEvalMode =>
   typeof value === "string" && (MODES as readonly string[]).includes(value);
@@ -39,10 +39,10 @@ export function bindingExistsAt(binding: unknown, mode: CelEvalMode | undefined)
 export function contextEvalValueProblem(value: unknown): string | undefined {
   if (value === undefined) return "it is absent";
   if (isMode(value)) return undefined;
-  if (!Array.isArray(value)) return "it must be one of 'compile', 'runtime', 'accessor', or a list of them";
+  if (!Array.isArray(value)) return `it must be one of ${MODES.map((mode) => `'${mode}'`).join(", ")}, or a list of them`;
   if (value.length === 0) return "the list names no mode";
   const bad = value.find((entry) => !isMode(entry));
-  if (bad !== undefined) return `'${String(bad)}' is no mode — use 'compile', 'runtime' or 'accessor'`;
+  if (bad !== undefined) return `'${String(bad)}' is no mode — use ${MODES.map((mode) => `'${mode}'`).join(", ")}`;
   if (new Set(value).size !== value.length) return "the list names a mode twice";
   return undefined;
 }

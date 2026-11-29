@@ -1,0 +1,222 @@
+{
+  "description": "How a renderer keeps the `clock` root up to date, one row per scenario on a fake clock. A site is an expression reading `clock`; `kind` `now` yields the instant itself and `dateIn` its calendar date in `timeZone` (`dateIn(clock.now, locale.timeZone)`). A scenario runs from `start` (the corrected clock's instant when the page is first drawn, every site evaluated once then) for `seconds`. The renderer ticks on every whole second of the corrected clock after `start`; a tick re-evaluates every site that is not stale-deferred, in one batch, and redraws only those whose result changed. `evaluations` counts the evaluations after each site's first, `batches` the ticks that evaluated anything, `redraws` the redraws after each site's first, `redrawsAt` the instants they happened at. A site under content whose `visible` is false (`hiddenUntil`, in seconds from `start`) is not evaluated until it is drawn, as its first evaluation at that second (no batch of its own), and follows the ticks after. While the document is `documentHidden` (`from`, `until`, seconds from `start`) no tick runs, and becoming visible again at `until` runs one batch in place of that second's tick.",
+  "scenarios": [
+    {
+      "name": "a site reading clock.now is evaluated once per second and redrawn each time",
+      "start": "2026-11-27T10:00:00Z",
+      "seconds": 10,
+      "sites": [
+        {
+          "id": "now",
+          "kind": "now",
+          "count": 1
+        }
+      ],
+      "evaluations": 10,
+      "batches": 10,
+      "redraws": 10
+    },
+    {
+      "name": "a site's date in a zone is evaluated every tick and redrawn only at each midnight of that zone",
+      "start": "2026-03-10T22:00:00Z",
+      "seconds": 172800,
+      "sites": [
+        {
+          "id": "day",
+          "kind": "dateIn",
+          "timeZone": "Europe/Warsaw",
+          "count": 1
+        }
+      ],
+      "evaluations": 172800,
+      "batches": 172800,
+      "redraws": 2,
+      "redrawsAt": [
+        "2026-03-10T23:00:00Z",
+        "2026-03-11T23:00:00Z"
+      ]
+    },
+    {
+      "name": "500 sites touched by one tick are one batch",
+      "start": "2026-11-27T10:00:00Z",
+      "seconds": 3,
+      "sites": [
+        {
+          "id": "now",
+          "kind": "now",
+          "count": 500
+        }
+      ],
+      "evaluations": 1500,
+      "batches": 3,
+      "redraws": 1500
+    },
+    {
+      "name": "500 date sites are one batch per tick and redraw nowhere inside one day",
+      "start": "2026-11-27T10:00:00Z",
+      "seconds": 3,
+      "sites": [
+        {
+          "id": "day",
+          "kind": "dateIn",
+          "timeZone": "UTC",
+          "count": 500
+        }
+      ],
+      "evaluations": 1500,
+      "batches": 3,
+      "redraws": 0
+    },
+    {
+      "name": "a site under hidden content is not evaluated until it is drawn",
+      "start": "2026-11-27T10:00:00Z",
+      "seconds": 10,
+      "sites": [
+        {
+          "id": "shown",
+          "kind": "now",
+          "count": 1
+        },
+        {
+          "id": "hidden",
+          "kind": "now",
+          "count": 1,
+          "hiddenUntil": 6
+        }
+      ],
+      "evaluations": 14,
+      "batches": 10,
+      "redraws": 14
+    },
+    {
+      "name": "no tick runs while the document is hidden, and the first one after it evaluates once",
+      "start": "2026-11-27T10:00:00Z",
+      "seconds": 10,
+      "documentHidden": {
+        "from": 3,
+        "until": 8
+      },
+      "sites": [
+        {
+          "id": "now",
+          "kind": "now",
+          "count": 1
+        }
+      ],
+      "evaluations": 5,
+      "batches": 5,
+      "redraws": 5
+    }
+  ],
+  "offsets": {
+    "description": "How the page estimates the server's clock from the `telo-clock-now` header of a document it fetched: the instant the server sent the reply, RFC 3339 with milliseconds. A sample is `{ sent, received, now }`, the page's clock in milliseconds when the request left and when the answer arrived and the header's instant in milliseconds. The estimate is `offset = now - (sent + received) / 2` with an `uncertainty` of `(received - sent) / 2 + 1`. Samples arrive in the order listed; the smallest round trip is kept, except that a sample whose interval `[offset - uncertainty, offset + uncertainty]` does not overlap the kept one's (touching overlaps) replaces it whatever its round trip. The offset of the kept sample is applied only when its absolute value exceeds its uncertainty, else it is `0`. `offset`, `uncertainty` and `applied` are the kept sample's.",
+    "rows": [
+      {
+        "name": "an hour of device skew with a quick answer is applied",
+        "samples": [
+          {
+            "sent": 1000000,
+            "received": 1000200,
+            "now": 4600100
+          }
+        ],
+        "offset": 3600000,
+        "uncertainty": 101,
+        "applied": 3600000
+      },
+      {
+        "name": "a small difference inside the uncertainty is not applied",
+        "samples": [
+          {
+            "sent": 1000000,
+            "received": 1000200,
+            "now": 1000140
+          }
+        ],
+        "offset": 40,
+        "uncertainty": 101,
+        "applied": 0
+      },
+      {
+        "name": "the sample with the smallest round trip is the one kept",
+        "samples": [
+          {
+            "sent": 1000000,
+            "received": 1002000,
+            "now": 4601000
+          },
+          {
+            "sent": 2000000,
+            "received": 2000100,
+            "now": 5600080
+          }
+        ],
+        "offset": 3600030,
+        "uncertainty": 51,
+        "applied": 3600030
+      },
+      {
+        "name": "a slower overlapping sample after a quicker one does not replace it",
+        "samples": [
+          {
+            "sent": 1000000,
+            "received": 1000100,
+            "now": 4600050
+          },
+          {
+            "sent": 2000000,
+            "received": 2002000,
+            "now": 5601040
+          }
+        ],
+        "offset": 3600000,
+        "uncertainty": 51,
+        "applied": 3600000
+      },
+      {
+        "name": "a slower sample whose interval is disjoint replaces the kept one",
+        "samples": [
+          {
+            "sent": 1000000,
+            "received": 1000100,
+            "now": 4600050
+          },
+          {
+            "sent": 2000000,
+            "received": 2002000,
+            "now": 9201000
+          }
+        ],
+        "offset": 7200000,
+        "uncertainty": 1001,
+        "applied": 7200000
+      },
+      {
+        "name": "a device behind the server by an hour has a positive offset",
+        "samples": [
+          {
+            "sent": 10000000,
+            "received": 10000400,
+            "now": 13600200
+          }
+        ],
+        "offset": 3600000,
+        "uncertainty": 201,
+        "applied": 3600000
+      },
+      {
+        "name": "a device ahead of the server has a negative offset",
+        "samples": [
+          {
+            "sent": 10000000,
+            "received": 10000400,
+            "now": 6400200
+          }
+        ],
+        "offset": -3600000,
+        "uncertainty": 201,
+        "applied": -3600000
+      }
+    ]
+  }
+}

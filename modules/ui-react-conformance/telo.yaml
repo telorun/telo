@@ -16,6 +16,15 @@ requires:
   # The checks resolve the renderer's built entries through ui-react;
   # its floor is this module's.
   telo: ">=unreleased"
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: The checks load the renderer's CEL engine through ctx.resolveBuiltinBrowserEntry, which kernels before this release lack.
+  - versions: ">=0.14.0 <=0.14.0"
+    requires: { telo: "<unreleased" }
+    reason: >-
+      This release pins a `ui` this telo does not read: ui 0.17.0 declares
+      `x-telo-eval: accessor-template`, which the telo carrying the delegated-field
+      change refuses when the kind registers.
 imports:
   # The design token names come from `ui`'s code entry, their CSS spelling
   # from ui-react's contract entry.

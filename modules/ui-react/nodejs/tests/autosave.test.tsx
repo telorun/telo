@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type Rendered } from "./harness.js";
 import { address, buttonOf, call, defaultFailure, formNode, literals, memoryState, mutationSpec, navigateTo } from "./spec-nodes.js";
 import { wireText } from "./ui-texts.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -13,9 +14,9 @@ afterEach(() => {
 });
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const values = (...path: string[]) => ({ root: "values", path });
-const params = (...path: string[]) => ({ root: "params", path });
-const input = (...path: string[]) => ({ root: "input", path });
+const values = (...path: string[]) => boundTo("values", ...path);
+const params = (...path: string[]) => boundTo("params", ...path);
+const input = (...path: string[]) => boundTo("input", ...path);
 
 const draftSchema = { type: "object", additionalProperties: false, properties: { title: { type: "string", title: "Title" }, body: { type: "string", title: "Body" } } };
 const saveSchema = { type: "object", required: ["id"], properties: { id: { type: "string" }, title: { type: "string" }, body: { type: "string" } } };
@@ -29,7 +30,7 @@ const draftForm = (autosave: Record<string, unknown> = {}, form: Record<string, 
     id: "Test/draft",
     schema: draftSchema,
     record: null,
-    initialValues: { root: "data", path: [] },
+    initialValues: boundTo("data"),
     fields: [
       { type: "input", property: "title", label: "Title", control: "auto" },
       { type: "input", property: "body", label: "Body", control: "auto" },

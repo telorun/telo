@@ -21,4 +21,4 @@ fields:
   - title
   - kind: Kinds.Field
     property: sheet
-    shown: { at: !cel "values.sheet" }
+    shown: { at: !path "values.sheet" }

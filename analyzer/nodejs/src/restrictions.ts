@@ -11,12 +11,14 @@
  * ```
  *
  * **A version speaks for itself and earlier ones, never for a later one.** An
- * entry without `versions` covers only the declaring doc; with `versions` it
- * covers the module versions the range admits up to the declaring doc's own
- * `metadata.version`, so a range with no upper bound runs through this version
- * whatever the module track later makes it, and an upper bound above this
- * version is refused. `requires` has the top-level block's shape, but `telo` may
- * be bounded from above here.
+ * entry without `versions`, or with a range open above, covers the declaring doc
+ * and the module versions the range admits up to its own `metadata.version`; an
+ * explicit upper bound covers the versions the range admits and not the declaring
+ * doc, since `metadata.version` in a working copy names the last RELEASED version
+ * while the content is the next one (`telo publish` refuses such a bound that
+ * admits the version it publishes). An upper bound above this version is refused.
+ * `requires` has the top-level block's shape, but `telo` may be bounded from above
+ * here, and `<unreleased` names the release this change ships in.
  *
  * Lenient like `readRequires`: never throws, and a malformed entry is reported
  * and left out of `entries`, so nothing enforces a requirement its author failed
@@ -163,8 +165,10 @@ function readEntry(
 
 /**
  * Whether `entry`, declared by the doc at `declaring`, covers `version`. Without
- * `versions` it covers only the declaring doc itself; with `versions`, every
- * version the range admits that is not later than the declaring one.
+ * `versions`, or with a range open above, it covers the declaring doc itself and
+ * every version the range admits up to it; with an explicit upper bound it
+ * covers the versions the range admits and not the declaring doc — whose
+ * `metadata.version` names the last release while its content is the next one.
  */
 export function restrictionCovers(
   entry: Restriction,
@@ -177,7 +181,9 @@ export function restrictionCovers(
   }
   if (version === undefined || declaring === undefined) return false;
   const order = compareModuleVersions(version, declaring);
-  return order !== null && order <= 0 && rangeAccepts(entry.versions, version);
+  if (order === null || order > 0) return false;
+  if (order === 0 && upperBound(entry.versions)) return false;
+  return rangeAccepts(entry.versions, version);
 }
 
 /** The doc's own `metadata.version`, when it is one a range can be closed at. */

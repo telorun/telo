@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type Rendered } from "./harness.js";
 import { dialogSurface, formNode, memoryState, recordEditPage } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -23,7 +24,7 @@ const source = (overrides: Record<string, unknown> = {}) => ({
   type: "collection",
   schema: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, team: { type: "string" } } },
   value: { root: "row", path: ["id"] },
-  label: { root: "row", path: ["name"] },
+  label: boundTo("row", "name"),
   basePath: "/api/people",
   filters: {},
   pageSize: 2,
@@ -131,7 +132,7 @@ describe("an option source reading the form's values", () => {
     property: "owners",
     label: "Owners",
     control: "options",
-    options: source({ filters: { team: { root: "values", path: ["team"] } }, pageSize: 10 }),
+    options: source({ filters: { team: boundTo("values", "team") }, pageSize: 10 }),
   };
 
   it("reads nothing and offers nothing while a value it reads is absent", async () => {
@@ -246,7 +247,7 @@ describe("a picker derived from a relation", () => {
       type: "collection",
       schema: { type: "object", properties: { id: { type: "integer" }, name: { type: "string" } } },
       value: { root: "row", path: ["id"] },
-      label: { root: "row", path: ["name"] },
+      label: boundTo("row", "name"),
       basePath: "/api/authors",
       filters: {},
       pageSize: 25,

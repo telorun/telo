@@ -1,5 +1,7 @@
+import type { Binding } from "../src/browser/delegated.js";
 import type { SpecNode } from "../src/browser/nodes.js";
 import { uiText } from "./ui-texts.js";
+import { boundTo, equalsTo } from "./delegated-support.js";
 
 /** The row model the test pages are built over. */
 export const todoSchema = {
@@ -24,10 +26,10 @@ export const todos = [
   { id: 5, text: "Record the demo", isDone: false, priority: 5, status: "open", dueOn: "2026-10-15" },
 ];
 
-const row = (...path: string[]) => ({ root: "row", path });
+const row = (...path: string[]) => boundTo("row", ...path);
 
 /** An address as `ui` provides it: every member present; a literal path is a template. */
-export const address = (path: string | { root: string; path: string[] }, pathParams: Record<string, unknown> = {}, queryParams: Record<string, unknown> = {}) => ({
+export const address = (path: string | Binding, pathParams: Record<string, unknown> = {}, queryParams: Record<string, unknown> = {}) => ({
   path: typeof path === "string" ? { value: path } : path,
   pathParams,
   queryParams,
@@ -72,7 +74,7 @@ export const formNode = (basePath = "/api/todos", overrides: Record<string, unkn
 
 /** The form that edits the record the page's query read: keyed by the page's `id` variable, starting from `data`. */
 export const editFormNode = (basePath = "/api/todos", overrides: Record<string, unknown> = {}): SpecNode =>
-  formNode(basePath, { record: { basePath, key: { root: "params", path: ["id"] }, answer: (overrides.schema as Record<string, unknown> | undefined) ?? todoSchema }, initialValues: { root: "data", path: [] }, ...overrides });
+  formNode(basePath, { record: { basePath, key: boundTo("params", "id"), answer: (overrides.schema as Record<string, unknown> | undefined) ?? todoSchema }, initialValues: boundTo("data"), ...overrides });
 
 /** The edit page's read of one record: `/api/todos/{id}` by the page's `id`, drawing `content`. */
 export const recordQuery = (content: SpecNode[], basePath = "/api/todos", schema: Record<string, unknown> = todoSchema): SpecNode => ({
@@ -81,7 +83,7 @@ export const recordQuery = (content: SpecNode[], basePath = "/api/todos", schema
     id: "record",
     schema,
     method: "GET",
-    url: address(`${basePath}/{id}`, { id: { root: "params", path: ["id"] } }),
+    url: address(`${basePath}/{id}`, { id: boundTo("params", "id") }),
     input: null,
     query: {},
     form: null,
@@ -98,7 +100,7 @@ export const recordEditPage = (basePath: string, schema: Record<string, unknown>
   title: "Record",
   children: [
     recordQuery(
-      [formNode(basePath, { schema, record: { basePath, key: { root: "params", path: ["id"] }, answer: schema }, initialValues: { root: "data", path: [] }, ...form })],
+      [formNode(basePath, { schema, record: { basePath, key: boundTo("params", "id"), answer: schema }, initialValues: boundTo("data"), ...form })],
       basePath,
       schema,
     ),
@@ -120,7 +122,7 @@ export const recordPages = (create: Record<string, unknown> = {}, edit: Record<s
  * as a page does that a layout's create gesture proposes values to.
  */
 export const prefilledPages = (create: Record<string, unknown> = {}): ReturnType<typeof recordPages> => {
-  const pages = recordPages({ initialValues: { root: "query", path: [] }, ...create });
+  const pages = recordPages({ initialValues: boundTo("query"), ...create });
   return { ...pages, "/todos/new": { ...pages["/todos/new"], query: { status: { type: "string" }, dueOn: { type: "string" } } } };
 };
 
@@ -234,15 +236,15 @@ export const reportSchema = {
   },
 };
 
-const result = (...path: string[]) => ({ root: "result", path });
+const result = (...path: string[]) => boundTo("result", ...path);
 
 /** What `ui` fills a left-out `failure` tree with: the error's code and message. */
 export const defaultFailure = {
   type: "stack",
   style: "danger",
   children: [
-    { type: "value", value: { root: "error", path: ["code"] }, present: { type: "string" }, style: "strong" },
-    { type: "value", value: { root: "error", path: ["message"] }, present: { type: "string" } },
+    { type: "value", value: boundTo("error", "code"), present: { type: "string" }, style: "strong" },
+    { type: "value", value: boundTo("error", "message"), present: { type: "string" } },
   ],
 };
 
@@ -338,7 +340,7 @@ export const accountSchema = {
   },
 };
 
-const data = (...path: string[]) => ({ root: "data", path });
+const data = (...path: string[]) => boundTo("data", ...path);
 
 /** A query as `ui` provides it, every member present: the account at `/api/account`, read by `GET`. */
 export const querySpec = (overrides: Record<string, unknown> = {}) => ({
@@ -363,15 +365,15 @@ export const queryNode = (overrides: Record<string, unknown> = {}, query: Record
     {
       type: "stack",
       children: [
-        { type: "value", value: data("email"), present: { type: "string" }, shown: { at: data("authorized"), matches: { const: true } } },
+        { type: "value", value: data("email"), present: { type: "string" }, visible: data("authorized") },
         {
           type: "list",
           heading: "Files",
           rows: data("files"),
           columns: [{ header: "Name", value: row("name"), present: { type: "string" } }],
-          shown: { at: data("authorized"), matches: { const: true } },
+          visible: data("authorized"),
         },
-        { type: "text", text: "Sign in first.", shown: { at: data("authorized"), matches: { const: false } } },
+        { type: "text", text: "Sign in first.", visible: equalsTo(data("authorized"), false) },
       ],
     },
   ],

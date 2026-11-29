@@ -12,7 +12,7 @@
  * that denote modules at the site.
  */
 import {
-  celExpressionsOf,
+  celExpressionsOf, PATH_ENGINE,
   extractAccessChains,
   isTaggedSentinel,
   moduleCallNames as qualifiedCallNames,
@@ -20,6 +20,12 @@ import {
 } from "@telorun/templating";
 import type { ResourceManifest } from "@telorun/sdk";
 import { parseCelSource } from "./cel-environment.js";
+
+/** Every source a tag holds whose chains are read: its expressions, and the one
+ *  chain a `!path` names — which is no expression, and reads what it names. */
+export function readSourcesOf(engine: string, source: string): readonly string[] {
+  return engine === PATH_ENGINE ? [source] : celExpressionsOf(engine, source);
+}
 
 /** Access chains an expression reads, or none when it does not parse.
  *

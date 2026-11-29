@@ -1,15 +1,18 @@
 {
-  "$comment": "How a query's body template resolves to the body sent. A template is a binding, or a `map` / `list` of templates, to any depth: a chain is the value its path names under its root, a `value` is sent as written, null included. A chain holding nothing \u2014 a missing member, a missing root or null \u2014 leaves its member or its list item out; a map is sent even when every member is left out. A whole body holding nothing is sent as no body, which a row states as `omitted: true`. Every renderer must answer every row.",
+  "$comment": "How a query's body template resolves to the body sent. A template is a binding, or a `map` / `list` of templates, to any depth: an expression is the value it evaluates to over its roots (`schemas` says what each root is typed from; a plain chain is the value its path names), a `value` is sent as written, null included. A chain holding nothing \u2014 a missing member, a missing root or null \u2014 leaves its member or its list item out; a map is sent even when every member is left out. An expression that fails is not nothing: the body is not sent, which a row states as `failure: true`, and the query draws its `failure` with `ERR_UI_REQUEST_FAILED` and no `status`. A whole body holding nothing is sent as no body, which a row states as `omitted: true`. Every renderer must answer every row.",
   "rows": [
     {
       "name": "a chain holding a value is sent as that value",
       "template": {
         "map": {
           "from": {
-            "root": "query",
-            "path": [
-              "from"
-            ]
+            "expression": "query.from",
+            "chain": {
+              "root": "query",
+              "path": [
+                "from"
+              ]
+            }
           }
         }
       },
@@ -27,16 +30,22 @@
       "template": {
         "map": {
           "from": {
-            "root": "query",
-            "path": [
-              "from"
-            ]
+            "expression": "query.from",
+            "chain": {
+              "root": "query",
+              "path": [
+                "from"
+              ]
+            }
           },
           "to": {
-            "root": "query",
-            "path": [
-              "to"
-            ]
+            "expression": "query.to",
+            "chain": {
+              "root": "query",
+              "path": [
+                "to"
+              ]
+            }
           }
         }
       },
@@ -54,16 +63,22 @@
       "template": {
         "map": {
           "from": {
-            "root": "query",
-            "path": [
-              "from"
-            ]
+            "expression": "query.from",
+            "chain": {
+              "root": "query",
+              "path": [
+                "from"
+              ]
+            }
           },
           "to": {
-            "root": "query",
-            "path": [
-              "to"
-            ]
+            "expression": "query.to",
+            "chain": {
+              "root": "query",
+              "path": [
+                "to"
+              ]
+            }
           }
         }
       },
@@ -82,10 +97,13 @@
       "template": {
         "map": {
           "id": {
-            "root": "params",
-            "path": [
-              "id"
-            ]
+            "expression": "params.id",
+            "chain": {
+              "root": "params",
+              "path": [
+                "id"
+              ]
+            }
           }
         }
       },
@@ -115,22 +133,31 @@
       "template": {
         "map": {
           "a": {
-            "root": "query",
-            "path": [
-              "a"
-            ]
+            "expression": "query.a",
+            "chain": {
+              "root": "query",
+              "path": [
+                "a"
+              ]
+            }
           },
           "b": {
-            "root": "query",
-            "path": [
-              "b"
-            ]
+            "expression": "query.b",
+            "chain": {
+              "root": "query",
+              "path": [
+                "b"
+              ]
+            }
           },
           "c": {
-            "root": "query",
-            "path": [
-              "c"
-            ]
+            "expression": "query.c",
+            "chain": {
+              "root": "query",
+              "path": [
+                "c"
+              ]
+            }
           }
         }
       },
@@ -154,24 +181,33 @@
           "period": {
             "map": {
               "from": {
-                "root": "query",
-                "path": [
-                  "from"
-                ]
+                "expression": "query.from",
+                "chain": {
+                  "root": "query",
+                  "path": [
+                    "from"
+                  ]
+                }
               },
               "to": {
-                "root": "query",
-                "path": [
-                  "to"
-                ]
+                "expression": "query.to",
+                "chain": {
+                  "root": "query",
+                  "path": [
+                    "to"
+                  ]
+                }
               }
             }
           },
           "projects": {
-            "root": "query",
-            "path": [
-              "project"
-            ]
+            "expression": "query.project",
+            "chain": {
+              "root": "query",
+              "path": [
+                "project"
+              ]
+            }
           }
         }
       },
@@ -201,18 +237,24 @@
           "period": {
             "map": {
               "from": {
-                "root": "query",
-                "path": [
-                  "from"
-                ]
+                "expression": "query.from",
+                "chain": {
+                  "root": "query",
+                  "path": [
+                    "from"
+                  ]
+                }
               }
             }
           },
           "projects": {
-            "root": "query",
-            "path": [
-              "project"
-            ]
+            "expression": "query.project",
+            "chain": {
+              "root": "query",
+              "path": [
+                "project"
+              ]
+            }
           }
         }
       },
@@ -231,16 +273,22 @@
             "value": "news"
           },
           {
-            "root": "query",
-            "path": [
-              "tag"
-            ]
+            "expression": "query.tag",
+            "chain": {
+              "root": "query",
+              "path": [
+                "tag"
+              ]
+            }
           },
           {
-            "root": "query",
-            "path": [
-              "more"
-            ]
+            "expression": "query.more",
+            "chain": {
+              "root": "query",
+              "path": [
+                "more"
+              ]
+            }
           }
         ]
       },
@@ -264,10 +312,13 @@
                 "value": "news"
               },
               {
-                "root": "query",
-                "path": [
-                  "tag"
-                ]
+                "expression": "query.tag",
+                "chain": {
+                  "root": "query",
+                  "path": [
+                    "tag"
+                  ]
+                }
               }
             ]
           }
@@ -288,10 +339,13 @@
     {
       "name": "a whole body that is a chain is sent as its value",
       "template": {
-        "root": "params",
-        "path": [
-          "id"
-        ]
+        "expression": "params.id",
+        "chain": {
+          "root": "params",
+          "path": [
+            "id"
+          ]
+        }
       },
       "roots": {
         "params": {
@@ -315,15 +369,134 @@
     {
       "name": "a whole body that is a chain holding nothing is no body",
       "template": {
-        "root": "params",
-        "path": [
-          "id"
-        ]
+        "expression": "params.id",
+        "chain": {
+          "root": "params",
+          "path": [
+            "id"
+          ]
+        }
       },
       "roots": {
         "params": {}
       },
       "omitted": true
+    },
+    {
+      "name": "an expression leaf is the value it evaluates to",
+      "template": {
+        "map": {
+          "total": {
+            "expression": "query.a + query.b"
+          }
+        }
+      },
+      "roots": {
+        "query": {
+          "a": 1,
+          "b": 2
+        }
+      },
+      "schemas": {
+        "query": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "integer"
+            },
+            "b": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "body": {
+        "total": 3
+      }
+    },
+    {
+      "name": "an expression leaf evaluating to null leaves its member out",
+      "template": {
+        "map": {
+          "tags": {
+            "expression": "size(query.tags) > 0 ? query.tags : null"
+          },
+          "page": {
+            "value": 1
+          }
+        }
+      },
+      "roots": {
+        "query": {
+          "tags": []
+        }
+      },
+      "body": {
+        "page": 1
+      }
+    },
+    {
+      "name": "an expression leaf in a list that evaluates to null leaves its item out",
+      "template": {
+        "list": [
+          {
+            "expression": "query.a",
+            "chain": {
+              "root": "query",
+              "path": [
+                "a"
+              ]
+            }
+          },
+          {
+            "expression": "size(query.tags) > 0 ? query.tags : null"
+          },
+          {
+            "value": "z"
+          }
+        ]
+      },
+      "roots": {
+        "query": {
+          "a": "x",
+          "tags": []
+        }
+      },
+      "body": [
+        "x",
+        "z"
+      ]
+    },
+    {
+      "name": "an expression leaf that fails means the body is not sent",
+      "template": {
+        "map": {
+          "total": {
+            "expression": "query.a + query.b"
+          },
+          "page": {
+            "value": 1
+          }
+        }
+      },
+      "roots": {
+        "query": {
+          "b": 2
+        }
+      },
+      "failure": true
+    },
+    {
+      "name": "a whole body that fails is not sent",
+      "template": {
+        "expression": "query.a + query.b"
+      },
+      "roots": {
+        "query": {
+          "b": 2
+        }
+      },
+      "failure": true
     }
   ]
 }

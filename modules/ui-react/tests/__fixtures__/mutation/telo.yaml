@@ -140,10 +140,7 @@ rowActions:
       status: archived
     label: Archive
     confirm: Archive this task?
-    enabled:
-      at: !cel "row.text"
-      matches: { minLength: 1 }
-      disabledText: Name it first.
+    enabled: { condition: !cel "size(row.text) >= 1", message: Name it first. }
     result: { type: value, value: !cel "result.archived" }
 ---
 kind: UiReact.App

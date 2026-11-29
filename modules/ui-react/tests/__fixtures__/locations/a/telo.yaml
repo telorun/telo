@@ -1,0 +1,168 @@
+# Where each expression of a served page is written: a page's own, one in a
+# partial, one a template forwarded, and a place's property named `location`.
+kind: Telo.Application
+metadata: { name: UiReactLocationsApp, version: 1.0.0 }
+imports:
+  Http: ../../../../../http-server
+  Ui: ../../../../../ui
+  DataModel: ../../../../../data-model
+  UiReact: ../../../../
+  Kit: ../lib
+include: [./partial.yaml]
+ports: { http: { env: PORT, default: 19450 } }
+targets:
+  - !ref server
+---
+kind: Telo.JsonSchema
+metadata: { name: Place }
+schema:
+  type: object
+  required: [location]
+  properties: { location: { type: string, title: Place } }
+---
+kind: Ui.Mutation
+metadata: { name: relocate }
+inputModel: !ref Place
+outputModel: !ref Place
+url: /api/relocate
+---
+kind: Ui.Form
+metadata: { name: placeForm }
+model: !ref Place
+fields: [location]
+onSubmit:
+  mutation: !ref relocate
+  inputs: { location: !cel "values.location" }
+  label: Move
+  result: { type: value, value: !cel "result.location" }
+---
+kind: Ui.Page
+metadata: { name: home }
+path: /
+title: Home
+query: { mode: { type: string } }
+children:
+  - type: text
+    text: Its own
+    visible: !cel "query.mode == 'own'"
+  - type: composite
+    ref:
+      kind: Kit.Notice
+      text: Forwarded
+      visible: !cel "query.mode != 'quiet'"
+  - { type: composite, ref: !ref placeForm }
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Locations
+theme: !ref UiReact.defaultTheme
+layout:
+  kind: Ui.PageLayout
+  footer: [{ type: text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
+pages:
+  - !ref home
+  - !ref partialPage
+  - !ref columnsPage
+  - !ref servedPage
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  address: 127.0.0.1
+  port: !cel "ports.http"
+mounts:
+  - path: /
+    mount: !ref app
+---
+kind: Telo.JsonSchema
+metadata: { name: Choice }
+schema: { type: object, required: [code], properties: { code: { type: string, title: Code } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Option }
+schema:
+  type: object
+  required: [id, code, name, active]
+  properties: { id: { type: integer }, code: { type: string }, name: { type: string, title: Name }, active: { type: boolean } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Lookup }
+schema: { type: object, required: [term], properties: { term: { type: string } } }
+---
+kind: Ui.Mutation
+metadata: { name: archive }
+inputModel: !ref Choice
+outputModel: !ref Choice
+url: /api/archive
+---
+kind: Ui.CollectionSource
+metadata: { name: optionsSource }
+basePath: /api/options
+collection:
+  kind: DataModel.Collection
+  model: !ref Option
+  key: id
+  query:
+    filters: [{ property: code, operator: in }, { property: name, operator: contains }, { property: active, operator: eq }]
+    sort: [{ property: name }]
+---
+kind: Ui.CollectionPresentation
+metadata: { name: optionsPresentation }
+source: !ref optionsSource
+---
+# Every place a spec holds an expression a default or a leaf may carry a line on: an option source's
+# label and hint, a filter bar, a press, a toast, a mutation answer and a request body.
+kind: Ui.Page
+metadata: { name: servedPage }
+path: /served
+title: Served
+query: { term: { type: string } }
+children:
+  - type: composite
+    ref:
+      kind: Ui.Form
+      model: !ref Choice
+      fields:
+        - kind: Ui.ChoiceField
+          property: code
+          control: select
+          options: !ref choiceOptions
+      onSubmit:
+        mutation: !ref archive
+        inputs: { code: !cel "values.code" }
+        label: Archive
+        result: { type: value, value: !cel "result.code" }
+      onSuccess: [{ kind: Ui.Toast, text: { text: "{$code} archived.", values: { code: !cel "result.code" } } }]
+  - type: composite
+    ref:
+      kind: Ui.Filters
+      presentation: !ref optionsPresentation
+      content:
+        type: composite
+        ref:
+          kind: Ui.Listing
+          presentation: !ref optionsPresentation
+          model: !ref Option
+          layout: { kind: Ui.TableLayout, columns: [{ value: !cel "row.name" }] }
+          press:
+            to: { kind: Ui.Navigate, href: { path: !cel "row.code" } }
+            label: { text: "Open {$name}", values: { name: !cel "row.name" } }
+  - type: query
+    query:
+      kind: Ui.Query
+      model: !ref Lookup
+      url: /api/lookup
+      query: { term: { type: string } }
+      input: { method: POST, model: !ref Lookup, body: { term: !cel "query.term" } }
+    content: [{ type: text, text: { text: "Found {$term}", values: { term: !cel "data.term" } } }]
+---
+# Named: a provider's own fields are evaluated at load, so its positions are CEL integers.
+kind: Ui.CollectionOptions
+metadata: { name: choiceOptions }
+model: !ref Option
+value: !path row.code
+label: !cel "row.name"
+hint: !cel "row.code"
+source: !ref optionsSource
+filters: { active: true }
+search: { property: name, operator: contains }

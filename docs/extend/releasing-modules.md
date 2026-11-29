@@ -336,7 +336,10 @@ telo that reads `requires:` accepts it. It writes nothing if the registry cannot
 Nobody types `requires.telo` in a workspace; what measurement cannot see is a
 [`restrictions:` entry](./declaring-runtime-requirements.md#restrictions). `apply`
 rewrites every `>=unreleased` in the manifests, entries included, to the surface of
-the telo release it plans, and `telo publish` refuses one still present.
+the telo release it plans, and an entry's `telo: "<unreleased"` (earlier versions stop
+reading on this release) to `<` that surface; `telo publish` refuses either still present.
+A `<unreleased` in a plan that moves no telo version fails `check` as
+`RESTRICTION_CEILING_STRANDED`.
 
 `apply` writes the new version into every anchor of each planned unit (a module's
 `telo.yaml`, `nodejs/package.json` and `rust/Cargo.toml`; a chart's `version` and

@@ -12,12 +12,20 @@ metadata:
     and drop and inline editing, validated forms, filter bars, swappable themes
     and custom React components. Mounted on an HTTP server, it turns page
     descriptions into an admin panel with no frontend build.
-requires: { telo: ">=0.141.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "The App reads the application's translations (`ctx.translations`) and the keyed texts its kind names (`x-telo-text-keys`); 0.128.0 has neither and cannot load the `ui` beneath it."
   - requires: { telo: ">=unreleased" }
     reason: The App resolves the request's time zone through ctx.resolveTimeZone and the request scope's `timeZone`, which kernels before this release lack.
+  - requires: { telo: ">=unreleased" }
+    reason: The App serves the `@telorun/cel` browser entry of the running telo, which it resolves through ctx.resolveBuiltinBrowserEntry; kernels before this release have no such method.
+  - versions: ">=0.18.0 <=0.18.0"
+    requires: { telo: "<unreleased" }
+    reason: >-
+      This release pins a `ui` this telo does not read: ui 0.17.0 declares
+      `x-telo-eval: accessor-template`, which the telo carrying the delegated-field
+      change refuses when the kind registers.
 imports: { Ui: ../ui, SseCodec: ../sse-codec }
 exports:
   kinds: [App, Theme, Controls]
@@ -32,7 +40,8 @@ exports:
       source: ./nodejs/src/contract/index.ts
   # Six entries, two builds: the four React entries (no `external`) are one, so
   # the page holds one React; the renderer and the host module (one `external`
-  # list) are the other, sharing the context `useHost` reads.
+  # list) are the other, sharing the context `useHost` reads. `@telorun/cel` is
+  # the running telo's own engine, which the App serves and maps.
   browser:
     - specifier: react
       path: ./browser/react.js
@@ -76,13 +85,13 @@ exports:
       path: ./browser/host.js
       source: ./nodejs/src/browser/host-entry.ts
       abi: ui_react-1
-      external: [react, react/jsx-runtime, react-dom, react-dom/client]
+      external: [react, react/jsx-runtime, react-dom, react-dom/client, "@telorun/cel"]
       exports: [useHost]
     - specifier: "@telorun/ui-react-renderer"
       path: ./browser/renderer.js
       source: ./nodejs/src/browser/renderer.tsx
       abi: ui_react-1
-      external: [react, react/jsx-runtime, react-dom, react-dom/client]
+      external: [react, react/jsx-runtime, react-dom, react-dom/client, "@telorun/cel"]
       # The message core it formats every text with, beside `mount`: what the
       # core's conformance vectors are run against in the entry as built.
       exports:

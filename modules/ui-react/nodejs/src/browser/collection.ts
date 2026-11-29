@@ -1,8 +1,9 @@
-import { readBinding, type Binding } from "./bindings.js";
+import { evaluate, type Binding } from "./delegated.js";
+import type { Roots } from "./scope.js";
 import type { Host } from "./host.js";
 import { readRelative, resolveRelative, type RelativeFormat } from "./relative-time.js";
 import { underMount } from "./renderer-context.js";
-import { networkError, responseError } from "./ui-error.js";
+import { networkError, responseError, type ErrorSpec } from "./ui-error.js";
 
 export type Operator = "eq" | "contains" | "gt" | "gte" | "lt" | "lte" | "in" | "absent";
 
@@ -30,17 +31,28 @@ export function filterParam(property: string, operator: Operator, value: string)
   return [operator === "eq" ? property : `${property}.${operator}`, value];
 }
 
-/** The equalities a source sends, each binding read over the roots in scope;
+/** What a source's bound filters come to: the parameters sent, nothing to read, or the property whose expression failed. */
+export type BoundFilters = { kind: "params"; params: Param[] } | { kind: "nothing" } | { kind: "failure"; parameter: string; message: string };
+
+/** The equalities a source sends, each binding evaluated over the roots in scope;
  *  nothing when one of them holds nothing, since the source then reads nothing. */
-export function boundFilters(filters: Record<string, Binding> | undefined, roots: Readonly<Record<string, unknown>>): Param[] | undefined {
+export function boundFilters(filters: Record<string, Binding> | undefined, roots: Roots): BoundFilters {
   const params: Param[] = [];
   for (const [name, binding] of Object.entries(filters ?? {})) {
-    const read = readBinding(binding, roots);
-    if (!read.present || read.value === null) return undefined;
-    params.push([name, String(read.value)]);
+    const outcome = evaluate(binding, roots);
+    if (outcome.kind === "failure") return { kind: "failure", parameter: name, message: outcome.message };
+    if (outcome.kind === "nothing" || outcome.value === null) return { kind: "nothing" };
+    params.push([name, String(outcome.value)]);
   }
-  return params;
+  return { kind: "params", params };
 }
+
+/** What a node draws for a filter whose expression failed: the unresolved address's error naming the property. */
+export const filterFailure = (failure: { parameter: string; message: string }): ErrorSpec => ({
+  type: "error",
+  code: "ERR_UI_ADDRESS_UNRESOLVED",
+  message: `The address does not resolve: '${failure.parameter}' failed to evaluate: ${failure.message}.`,
+});
 
 export interface CollectionView {
   limit: number;

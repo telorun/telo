@@ -5,6 +5,7 @@ import { TYPING_PAUSE } from "../src/browser/typing-pause.js";
 import { loadFixtureComponents, render, type Rendered } from "./harness.js";
 import { display, filtersNode, listingNode } from "./spec-nodes.js";
 import { wireText } from "./ui-texts.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 beforeEach(() => {
@@ -12,7 +13,7 @@ beforeEach(() => {
 });
 afterEach(() => rendered?.unmount());
 
-const row = (...path: string[]) => ({ root: "row", path });
+const row = (...path: string[]) => boundTo("row", ...path);
 const postSchema = {
   type: "object",
   properties: {
@@ -36,7 +37,7 @@ const authors = [
 const authorsSource = {
   type: "collection",
   schema: { type: "object", properties: { id: { type: "integer" }, name: { type: "string" }, email: { type: "string" } } },
-  value: row("id"),
+  value: { root: "row", path: ["id"] },
   label: row("name"),
   hint: row("email"),
   basePath: "/api/authors",

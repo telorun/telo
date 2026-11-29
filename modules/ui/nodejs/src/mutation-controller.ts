@@ -1,4 +1,5 @@
 import { RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource } from "@telorun/sdk";
+import { chainOf } from "./row-binding.js";
 import type { AddressSpec } from "./address-expansion.js";
 import { addressSpec, type AddressConfig } from "./address-spec.js";
 import { modelSchema, type JsonSchema } from "./model-schema.js";
@@ -45,8 +46,8 @@ type MutationResource = RuntimeResource & {
 export function consumedProperties(target: AddressSpec, properties: string[]): string[] {
   const reads = new Set<string>();
   for (const binding of [...Object.values(target.pathParams), ...Object.values(target.queryParams)]) {
-    const chain = binding as { root?: unknown; path?: unknown };
-    if (chain.root === "input" && Array.isArray(chain.path) && chain.path.length === 1) reads.add(String(chain.path[0]));
+    const chain = chainOf(binding);
+    if (chain?.root === "input" && chain.path.length === 1) reads.add(chain.path[0]);
   }
   return properties.filter((property) => reads.has(property));
 }

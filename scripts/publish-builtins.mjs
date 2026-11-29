@@ -12,6 +12,11 @@
 // and `telo publish` appends only the `layers:` index, so the published
 // `telo.yaml` minus that block is the archive in `@telorun/analyzer@X`.
 //
+// An archive listing `browserEntries` also ships them, as the `browser` layer of
+// the artifact: the built files are the ones `@telorun/cli@X` carries (its
+// `browser-entries/`, checked by its prepack against a build of the same
+// release), copied beside the archive before it is published.
+//
 // Idempotent, which is what lets it run on every push to main: a published
 // version is never attempted again, and a failed push heals on the next run. A
 // different archive for an existing version cannot happen through here, and the
@@ -24,7 +29,7 @@
 // Env: TELO_OCI_REGISTRY (no default; e.g. oci://ghcr.io/telorun — unset skips)
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +39,7 @@ const FLOOR = "0.119.0";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE = "@telorun/analyzer";
+const CLI_PACKAGE = "@telorun/cli";
 const TELO = join(ROOT, "cli", "nodejs", "bin", "telo.mjs");
 const RELEASE = /^(\d+)\.(\d+)\.(\d+)$/;
 
@@ -100,6 +106,19 @@ for (const version of missing) {
     const archive = join(work, "package", "src", "builtin-vocabulary", "builtins.yaml");
     if (!existsSync(archive)) {
       throw new Error(`${PACKAGE}@${version} carries no src/builtin-vocabulary/builtins.yaml.`);
+    }
+    if (/^browserEntries:/m.test(readFileSync(archive, "utf8"))) {
+      const cliWork = join(work, "cli");
+      mkdirSync(cliWork);
+      run("npm", ["pack", `${CLI_PACKAGE}@${version}`, "--pack-destination", cliWork], { stdio: ["ignore", "pipe", "inherit"] });
+      const cliTarball = readdirSync(cliWork).find((file) => file.endsWith(".tgz"));
+      if (!cliTarball) throw new Error(`npm pack ${CLI_PACKAGE}@${version} wrote no tarball.`);
+      run("tar", ["-xzf", join(cliWork, cliTarball), "-C", cliWork]);
+      const entries = join(cliWork, "package", "browser-entries");
+      if (!existsSync(entries)) {
+        throw new Error(`${CLI_PACKAGE}@${version} carries no browser-entries/, which the archive of that release lists.`);
+      }
+      cpSync(entries, join(dirname(archive), "browser-entries"), { recursive: true });
     }
     console.log(`\nPublishing the built-in vocabulary of telo ${version} → ${destination}`);
     run(process.execPath, [TELO, "publish", destination, archive], { stdio: "inherit" });

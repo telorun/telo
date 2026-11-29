@@ -41,8 +41,9 @@ describe("a check's window", () => {
         jsxRuntime: await vendor("browser/react-jsx-runtime.js"),
         reactDom: await vendor("browser/react-dom.js"),
         reactDomClient: await vendor("browser/react-dom-client.js"),
+        engine: await entry("engine", "browser/cel.js", { "browser/cel.js": "export const CelEnvironment = class {};\n" }),
         renderer: await entry("renderer", "browser/renderer.js", {
-          "browser/renderer.js": `import React from "react";\nimport client from "react-dom/client";\nexport const both = [React, client];\n`,
+          "browser/renderer.js": `import React from "react";\nimport client from "react-dom/client";\nimport { CelEnvironment } from "@telorun/cel";\nexport const both = [React, client, CelEnvironment];\n`,
         }),
         sets: [
           await set("supplied", `import React from "react";\nimport runtime from "react/jsx-runtime";\nimport dom from "react-dom";\nexport const Select = () => [React, runtime, dom];\n`),
@@ -60,7 +61,8 @@ describe("a check's window", () => {
     ];
     const loaded = await loadSets(sets, staged.sets);
     const one = both[0];
-    expect(both).toEqual([one, one]);
+    // The renderer is supplied the engine, which has no default export to re-export.
+    expect(both).toEqual([one, one, expect.any(Function)]);
     expect((loaded[0].module!.Select as () => unknown[])()).toEqual([one, one, one]);
     expect((loaded[0].module!.Select as () => unknown[])().every((react) => react === one)).toBe(true);
     expect(loaded.slice(1).map((each) => each.failure?.startsWith("its entry did not load:"))).toEqual([true, true]);

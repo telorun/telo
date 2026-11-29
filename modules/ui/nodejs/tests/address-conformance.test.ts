@@ -2,27 +2,30 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AddressUnresolvedError, expandAddress, type AddressSpec } from "../src/address-expansion.js";
 import type { Binding } from "../src/row-binding.js";
+import { evaluateDelegated } from "./delegated-reference.js";
 
 interface Row {
   name: string;
   address: AddressSpec;
   roots?: Record<string, unknown>;
+  schemas?: Record<string, unknown>;
   url?: string;
   unresolved?: string;
 }
 
 const { rows } = JSON.parse(readFileSync(new URL("../../conformance/addresses.json", import.meta.url), "utf8")) as { rows: Row[] };
 
-const reading = (roots: Record<string, unknown>) => (binding: Binding) => {
+const reading = (roots: Record<string, unknown>, schemas?: Record<string, unknown>) => (binding: Binding) => {
   if ("value" in binding) return binding.value;
-  let at: unknown = roots[binding.root];
-  for (const key of binding.path) at = (at as Record<string, unknown> | undefined)?.[key];
-  return at;
+  if (!("expression" in binding)) throw new Error("a map or list is no address member");
+  const answer = evaluateDelegated(binding.expression, roots, schemas);
+  if (answer.outcome === "failure") throw new Error(`the expression failed (${answer.code ?? "error"})`);
+  return answer.outcome === "value" ? answer.value : undefined;
 };
 
 describe("addresses.json", () => {
   it.each(rows.map((row) => [row.name, row] as const))("%s", (_name, row) => {
-    const read = reading(row.roots ?? {});
+    const read = reading(row.roots ?? {}, row.schemas);
     if (row.unresolved === undefined) {
       expect(expandAddress(row.address, read)).toBe(row.url);
       return;

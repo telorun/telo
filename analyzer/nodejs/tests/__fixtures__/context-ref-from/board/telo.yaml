@@ -53,13 +53,13 @@ kind: Self.Board
 metadata: { name: board }
 nodes:
   - lookup: !ref withSheet
-    label: !cel "sheet.title"
+    label: !path "sheet.title"
     content:
       # Inherits the outer node's typed `sheet`.
       - lookup: !ref noSheet
-        note: !cel "sheet.title"
+        note: !path "sheet.title"
       # Its own region shadows the outer binding, and its lookup names no sheet.
       - lookup: !ref noSheet
-        label: !cel "sheet.title"
+        label: !path "sheet.title"
       - lookup: !ref withSheet
-        label: !cel "sheet.titel"
+        label: !path "sheet.titel"

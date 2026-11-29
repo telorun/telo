@@ -361,10 +361,13 @@
       "name": "a path read from data is exact",
       "address": {
         "path": {
-          "root": "result",
-          "path": [
-            "where"
-          ]
+          "expression": "result.where",
+          "chain": {
+            "root": "result",
+            "path": [
+              "where"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -381,10 +384,13 @@
       "name": "a path read from data holding stars matches itself",
       "address": {
         "path": {
-          "root": "result",
-          "path": [
-            "where"
-          ]
+          "expression": "result.where",
+          "chain": {
+            "root": "result",
+            "path": [
+              "where"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -401,10 +407,13 @@
       "name": "a path read from data holding two stars is exact",
       "address": {
         "path": {
-          "root": "result",
-          "path": [
-            "where"
-          ]
+          "expression": "result.where",
+          "chain": {
+            "root": "result",
+            "path": [
+              "where"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -414,6 +423,110 @@
       "roots": {
         "result": {
           "where": "/api/**"
+        }
+      }
+    },
+    {
+      "name": "an entry whose path parameter holds nothing is skipped",
+      "address": {
+        "path": {
+          "value": "/api/projects/{id}"
+        },
+        "pathParams": {
+          "id": {
+            "expression": "row.id",
+            "chain": {
+              "root": "row",
+              "path": [
+                "id"
+              ]
+            }
+          }
+        },
+        "queryParams": {}
+      },
+      "path": "/api/projects/7",
+      "match": false,
+      "roots": {
+        "row": {}
+      }
+    },
+    {
+      "name": "an entry whose path parameter reads null is skipped",
+      "address": {
+        "path": {
+          "value": "/api/projects/{id}"
+        },
+        "pathParams": {
+          "id": {
+            "expression": "row.id",
+            "chain": {
+              "root": "row",
+              "path": [
+                "id"
+              ]
+            }
+          }
+        },
+        "queryParams": {}
+      },
+      "path": "/api/projects/null",
+      "match": false,
+      "roots": {
+        "row": {
+          "id": null
+        }
+      }
+    },
+    {
+      "name": "an entry whose path parameter expression fails is skipped",
+      "address": {
+        "path": {
+          "value": "/api/projects/{id}"
+        },
+        "pathParams": {
+          "id": {
+            "expression": "row.a + row.b"
+          }
+        },
+        "queryParams": {}
+      },
+      "path": "/api/projects/1",
+      "match": false,
+      "roots": {
+        "row": {
+          "b": 1
+        }
+      }
+    },
+    {
+      "name": "a computed path parameter fills its segment",
+      "address": {
+        "path": {
+          "value": "/api/projects/{id}"
+        },
+        "pathParams": {
+          "id": {
+            "expression": "row.id + 1"
+          }
+        },
+        "queryParams": {}
+      },
+      "path": "/api/projects/7",
+      "match": true,
+      "roots": {
+        "row": {
+          "id": 6
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            }
+          }
         }
       }
     }

@@ -9,8 +9,14 @@ Everything is under the mount path. With the application mounted at `/admin`,
 | `_telo/ui/app` | the application document | `private, no-cache`, `ETag` |
 | `_telo/ui/layout?id=<layout id>` | the [layout document](#the-layout-document) of that layout for this request; the 404 problem when no layout has the id | `private, no-cache`, `ETag`, `Vary: *` |
 | `_telo/ui/page?path=<address path>` | the document of the page the address opens; the 404 problem with the not-found `children` when none does | `private, no-cache`, `ETag` |
+| `_telo/ui/page/locations?path=<address path>` | [where each expression](#locations) of that page document is written; the not-found `children`'s for an address no page opens | `private, no-store` |
+| `_telo/ui/layout/locations?id=<layout id>` | where each expression of that layout document is written; the 404 problem when no layout has the id | `private, no-store` |
 | `_telo/ui/events` | server-sent events | — |
 | `_telo/ui/assets/<sha256>/<name>` | a file by content address | `public, max-age=31536000, immutable` |
+
+The application, page and layout documents — a 304 and a 404 included — carry `telo-clock-now`,
+the server's instant as the reply is sent (RFC 3339, milliseconds, `Z`). It is a header only: no
+body, digest, `ETag` or `Vary` holds it, so it never moves a document's identity.
 
 Anything else under `_telo`, an unknown layout id, and an asset no address names, is the same 404 problem
 (`{ type, title, status }`, `application/problem+json`). Query keys beginning `_telo` are
@@ -233,8 +239,9 @@ for as long as its root is empty, and the renderer draws nothing until the
 application's stylesheets have loaded — or, after five seconds, without them —
 and its controls are loaded, so a page is never shown unstyled. A failure is
 drawn at once. The import map
-gives `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client` and
-`@telorun/ui-react` each one content-addressed URL, and maps a file two
+gives `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`,
+`@telorun/ui-react` and `@telorun/cel` — the running telo's own CEL engine, the
+one that checked the application's expressions — each one content-addressed URL, and maps a file two
 entries share onto a single address, so the page holds one React and one host.
 
 ## The application document
@@ -342,7 +349,7 @@ reconnects ([Layouts](app.md#how-the-renderer-gets-a-layout)).
 whichever address opened it; the renderer reads the variables from the address.
 `title` is absent for a page that declares none — in this document and in the
 application document's `pages` — and names the browser tab and the page's navigation entries; no heading is drawn for it. `children` are `Ui.SpecNode`s, produced for this request: no `when` is left in
-them, and every `shown` is carried as written. `query` is the page's declared
+them, and every `visible` is carried as written. `query` is the page's declared
 query parameters, `{}` when it declares none; the renderer reads each from the
 address as the page's `query` root. `width` is how wide the page's content is
 drawn, `contained` or `full` — the page's own, else the application's
@@ -376,6 +383,34 @@ and a sentence naming the address in the request's language.
 `digest` is a hash of the document as produced, so it differs exactly when
 what the viewer would see differs — per request included. It is also the
 `ETag`: a request carrying it in `If-None-Match` answers 304.
+
+No served document holds a `location`, so a digest does not move when an
+expression is written on another line.
+
+## Locations
+
+A page or layout document's expressions arrive without the line they were
+written on. `_telo/ui/page/locations?path=<address path>` and
+`_telo/ui/layout/locations?id=<layout id>` answer where each is written, for
+the renderer to read on a document's first failure:
+
+```json
+{
+  "locations": [
+    { "expression": "row.title", "location": { "module": "Acme", "file": "pages/home.yaml", "line": 12, "column": 17 } }
+  ]
+}
+```
+
+`module` is the module's `metadata.name` and `file` its module-root-relative
+path, so both are the same on every host; the entry of an expression a template
+forwarded names the consumer's line. The list is distinct and sorted by
+expression, module, file, line, column, and an expression `ui` made itself (a
+default column, a failure tree) has no entry. The answer is produced by the
+same code that produces the document for that request, so the mount's
+authentication and authorization refuse it as they refuse the document, and an
+address no page opens answers the locations of the not-found `children`. It is
+`private, no-store`: it is read only when something failed.
 
 `bundle` is the renderer's digest. The renderer compares both: another
 `bundle` means the server holds a newer renderer, and the page reloads;
@@ -469,7 +504,7 @@ children.
   each node drawing it with its own lists. Two queries with different ids stay
   two reads, whatever they resolve to.
 - **Hold, read, drop.** A read is held while a mounted node resolves to it,
-  shown or hidden by `shown`; it reads only while one of them is shown, and a
+  shown or hidden by `visible`; it reads only while one of them is shown, and a
   trigger arriving while all are hidden reads once when one is shown. When the
   last node unmounts or resolves to another request, the read is dropped and
   its request in flight aborted, so a node holds at most one read however
@@ -481,11 +516,12 @@ children.
   of `reloadEvery` keeps `content` drawn, the failure beside it.
 - **What is sent.** `GET` when `input` is null, else `method` (`QUERY` or
   `POST`) with the body as JSON and `content-type: application/json`. The body
-  template resolves over `query` and `params` as
-  `modules/ui/conformance/template-bindings.json` pins: a chain holding nothing
-  — missing or `null` — leaves its member or list item out, a literal is sent
-  as written (`null` included), a map is sent even when empty, and a whole body
-  that is a chain holding nothing sends no body. The browser does not judge the
+  template is evaluated over `query` and `params` as
+  `modules/ui/conformance/template-bindings.json` pins: a value holding nothing
+  — a missing chain step, or `null` — leaves its member or list item out, a literal is sent
+  as written (`null` included), a map is sent even when empty, a whole body
+  holding nothing sends no body, and an expression of it that fails sends none
+  either and draws `failure` with `ERR_UI_REQUEST_FAILED`. The browser does not judge the
   body; the route does, and a refusal draws `failure`. A `url` that does not
   resolve sends nothing and draws `failure` with `ERR_UI_ADDRESS_UNRESOLVED`.
 - **Answers.** A 2xx JSON object valid against `schema` is a success; anything

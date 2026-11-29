@@ -1,3 +1,4 @@
+import { useClockPlace } from "./clock-site.js";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Displayed, type ButtonSpec } from "./display-button.js";
@@ -107,6 +108,7 @@ export interface AsideDrawing {
  * holder's: a filling split view stretches its aside, which then scrolls on its own.
  */
 export function useAside(spec: AsideSpec | undefined, fill?: "true"): AsideDrawing | undefined {
+  useClockPlace([spec?.label]);
   const text = useText();
   const say = useSay();
   const store = useHostStore();

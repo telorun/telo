@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isPlainSafe, quoteStyleOf, renderFixReplacement } from "../src/diagnostics/fix-edit.js";
+import { isPlainSafe, quoteStyleOf, fixSpanStart, renderFixReplacement } from "../src/diagnostics/fix-edit.js";
 
 /**
  * A repair's `replacement` is a bare value, but the span it replaces is the
@@ -86,5 +86,19 @@ describe("quoteStyleOf", () => {
     expect(quoteStyleOf(`a`)).toBe("plain");
     // A quote on one side only is not a quoted scalar.
     expect(quoteStyleOf(`"a`)).toBe("plain");
+  });
+});
+
+describe("a tagged repair of a value already behind a tag", () => {
+  const repaired = (text: string, value: string) => {
+    const at = text.indexOf(value);
+    const written = renderFixReplacement(value, "row.id", "path")!;
+    return text.slice(0, fixSpanStart(text, at)) + written + text.slice(at + value.length);
+  };
+
+  it("replaces the tag with it, and an untagged value alone", () => {
+    expect(repaired(`key: !cel "row.id"`, `"row.id"`)).toBe(`key: !path "row.id"`);
+    expect(repaired(`{ a: !interpolate "x", key: !cel 'row.id' }`, `'row.id'`)).toBe(`{ a: !interpolate "x", key: !path "row.id" }`);
+    expect(repaired(`key: row.id`, `row.id`)).toBe(`key: !path "row.id"`);
   });
 });

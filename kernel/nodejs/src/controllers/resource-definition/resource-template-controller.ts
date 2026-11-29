@@ -89,6 +89,8 @@ function isDeferredPath(sites: CelEvalSites, path: string): boolean {
     sites.runtime.some((p) => evalPathCovers(p, path)) ||
     // An accessor is never evaluated: the child's own creation delivers it.
     (sites.accessor ?? []).some((site) => evalPathCovers(site.path, path)) ||
+    // So is a delegated one: the child judges it and hands it on as written.
+    (sites.delegated ?? []).some((site) => evalPathCovers(site.path, path)) ||
     sites.regions.some((scope) => pathMatchesScope(path, scope))
   );
 }

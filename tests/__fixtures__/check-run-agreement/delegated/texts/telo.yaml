@@ -1,0 +1,45 @@
+# A text's values are judged by what was written at each delegated member: a
+# `{ value }` literal is a map, however a wrapper forwards it to the card.
+kind: Telo.Application
+metadata: { name: DelegatedTexts, version: 1.0.0 }
+---
+kind: Telo.CelEnvironment
+metadata: { name: Painter }
+context: { type: object, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: Card }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Card]
+schema:
+  type: object
+  properties:
+    text: { $ref: "telo://manifest#/$defs/Text" }
+    values:
+      type: object
+      x-telo-text-values-for: /text
+      additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Painter } }
+---
+kind: Telo.Definition
+metadata: { name: Wrap }
+capability: Telo.Provider
+schema:
+  type: object
+  properties:
+    text: { $ref: "telo://manifest#/$defs/Text" }
+    values:
+      type: object
+      x-telo-text-values-for: /text
+      additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Painter } }
+resources:
+  - kind: Self.Card
+    metadata: { name: inner }
+    text: !cel "self.text"
+    values: !cel "self.values"
+provide: !ref inner
+---
+kind: Self.Wrap
+metadata: { name: subject }
+text: "Hello {$who}"
+values:
+  who: { value: Ann }

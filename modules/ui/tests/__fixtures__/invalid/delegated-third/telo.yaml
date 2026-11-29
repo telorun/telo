@@ -1,0 +1,30 @@
+# A kind of a third library that takes a `Ui.Condition` by reference: its value
+# is judged against `Ui.Renderer`, whichever library holds the kind.
+kind: Telo.Library
+metadata:
+  name: UiInvalidDelegatedThird
+  version: 1.0.0
+  description: >-
+    Test fixture declaring a kind whose field is a Ui.Condition, and an
+    instance whose condition names a function the renderer does not supply.
+imports: { Ui: ../../../../ }
+exports: { kinds: [Gate] }
+---
+kind: Telo.Definition
+metadata: { name: Gate, description: Holds a condition a browser decides. }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./gate.mjs#Gate]
+schema:
+  type: object
+  additionalProperties: false
+  required: [open]
+  properties:
+    open: { $ref: "telo:Ui/Condition" }
+---
+kind: Self.Gate
+metadata: { name: hashed }
+open: !cel "sha256('x') != ''"
+---
+kind: Self.Gate
+metadata: { name: plain }
+open: !cel "true"

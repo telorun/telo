@@ -1,0 +1,45 @@
+# An application whose page reads only `clock` and `locale`, a route answering
+# the server's instant and the viewer's zone, and an application-chosen zone
+# (a `zone` cookie of its own, ahead of the browser's report).
+kind: Telo.Application
+metadata: { name: UiReactClockFixtureApp, version: 1.0.0 }
+lang: en
+timeZone: Europe/Warsaw
+imports: { Http: ../../../../http-server, Ui: ../../../../ui, UiReact: ../../../ }
+ports: { http: { env: PORT, default: 19460 } }
+targets: [!ref server]
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /zone, method: GET }
+    handler: { kind: Telo.Value, value: {} }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body:
+              now: !cel "clock.now"
+              timeZone: !cel "request.timeZone"
+              date: !cel "dateIn(clock.now, request.timeZone)"
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { address: 127.0.0.1, port: !cel "ports.http" }
+preferredTimeZones: !cel "'zone' in request.cookies ? [request.cookies.zone] : []"
+mounts:
+  - { path: /api, mount: !ref api }
+  - path: /
+    mount:
+      kind: UiReact.App
+      title: Clock
+      theme: !ref UiReact.defaultTheme
+      layout:
+        kind: Ui.PageLayout
+        footer: [{ type: text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
+      pages:
+        - kind: Ui.Page
+          path: /
+          title: Clock
+          children:
+            - { type: value, value: !cel "dateIn(clock.now, locale.timeZone)" }

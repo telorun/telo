@@ -4,6 +4,7 @@ import {
   formatMessage,
   readMessage,
   RuntimeError,
+  timestampMillis,
   type Message,
   type ResourceContext,
   type RuntimeResource,
@@ -16,7 +17,9 @@ import {
   isPageLayout,
   pageRouteKey,
   RequestNodes,
+  separateLocations,
   SpecTranslator,
+  type ExpressionLocation,
   type AsideSpec,
   type PageInstance,
   type PageLayoutInstance,
@@ -35,6 +38,9 @@ import { headerReads, unionReads, varyHeader, type HeaderReads } from "./header-
 import { shellHtml } from "./shell.js";
 import type { ProvidedTheme } from "./theme-controller.js";
 import { tokensStylesheet, type ProvidedTokens } from "./tokens-stylesheet.js";
+
+/** The response header carrying the server's instant (RFC 3339, milliseconds, `Z`). */
+const CLOCK_HEADER = "telo-clock-now";
 
 type TokensEntry = { tokens: unknown; when?: unknown };
 
@@ -100,6 +106,17 @@ const RENDERER = "@telorun/ui-react-renderer";
 const HOST = "@telorun/ui-react";
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
+
+/** The running telo's CEL engine, which the page evaluates expressions with. */
+const CEL = "@telorun/cel";
+/** The generation of the engine's browser entry this renderer is written against. */
+const CEL_ABI = "cel-1";
+
+/** A document as one request produces it, before its locations are taken out. */
+interface Produced {
+  document: Record<string, unknown>;
+  reads: HeaderReads;
+}
 
 /** A text as the browser receives it: the chosen Message, parsed, and the
  *  language it is written in. */
@@ -238,6 +255,8 @@ export class UiReactApp {
         scope.get("/_telo/ui/app", (request, reply) => this.serveApp(started, requestScope, request, reply));
         scope.get("/_telo/ui/page", (request, reply) => this.servePage(started, requestScope, request, reply));
         scope.get("/_telo/ui/layout", (request, reply) => this.serveLayout(started, requestScope, request, reply));
+        scope.get("/_telo/ui/page/locations", (request, reply) => this.servePageLocations(started, requestScope, request, reply));
+        scope.get("/_telo/ui/layout/locations", (request, reply) => this.serveLayoutLocations(started, requestScope, request, reply));
         scope.get("/_telo/ui/events", async (request, reply) => {
           reply.hijack();
           try {
@@ -273,6 +292,16 @@ export class UiReactApp {
       stylesheets[specifier] = assets.filter((asset) => asset.mediaType === "text/css");
       if (specifier === HOST) hostAbi = entry.abi;
     }
+    const engine = await this.ctx.resolveBuiltinBrowserEntry(CEL);
+    if (engine.abi !== CEL_ABI) {
+      throw new RuntimeError(
+        "ERR_BROWSER_ENTRY_ABI_UNSUPPORTED",
+        `${this.owner}: the browser entry '${CEL}' of this telo release is written against '${engine.abi ?? "no abi"}', and this renderer accepts '${CEL_ABI}'. Use a release of UiReact that accepts it.`,
+      );
+    }
+    const { module: engineModule, assets: engineAssets } = entryAssets(engine);
+    for (const asset of engineAssets) await store.hold(asset);
+    modules[CEL] = engineModule;
     for (const { reading } of this.pages) {
       for (const asset of reading.assets) await store.hold(asset);
     }
@@ -344,7 +373,7 @@ export class UiReactApp {
 
     const bundle = modules[RENDERER].digest;
     const importMap: Record<string, string> = {};
-    for (const specifier of MAPPED) importMap[specifier] = urlOf(modules[specifier]);
+    for (const specifier of [...MAPPED, CEL]) importMap[specifier] = urlOf(modules[specifier]);
     Object.assign(importMap, store.sharedFileRemaps(urlOf));
     // The server varies by the language itself; these are the other headers read.
     const vary = {
@@ -472,12 +501,20 @@ export class UiReactApp {
     return { own, sets };
   }
 
-  private send(request: FastifyRequest, reply: FastifyReply, document: Record<string, unknown>, reads: HeaderReads) {
-    const served = servedDocument(document);
+  private send(request: FastifyRequest, reply: FastifyReply, produced: Produced) {
+    const { document, reads } = produced;
+    // The line an expression was written on is not what the viewer sees: it is served apart.
+    const served = servedDocument(separateLocations(document).spec);
     this.addVary(reply, reads);
+    this.stampClock(reply);
     reply.header("cache-control", "private, no-cache").header("etag", `"${served.digest}"`);
     if (holdsCurrent(request.headers["if-none-match"], served.digest)) return reply.code(304).send();
     return reply.type("application/json; charset=utf-8").send(served.text);
+  }
+
+  /** The server's instant as the reply is sent, in a header only: it is no part of a body, a digest or a `Vary`, so the page can estimate its skew from any answer, a 304 and a 404 included. */
+  private stampClock(reply: FastifyReply): FastifyReply {
+    return reply.header(CLOCK_HEADER, new Date(timestampMillis(this.ctx.now())).toISOString());
   }
 
   /** Adds the headers an expression read to the `Vary` the server may already have set for the language. */
@@ -499,10 +536,9 @@ export class UiReactApp {
     const tokens = chosen === undefined ? [] : [started.tokens.get(chosen.tokens) as string];
     const tag = this.languageOf(request, requestScope);
     const language = this.inLanguage(started, tag);
-    return this.send(
-      request,
-      reply,
-      {
+    return this.send(request, reply, {
+      reads: started.vary.app,
+      document: {
         specVersion: SPEC_VERSION,
         bundle: started.bundle,
         title: language.title,
@@ -520,15 +556,14 @@ export class UiReactApp {
         compactBelow: this.resource.compactBelow ?? "40rem",
         toaster: { side: this.resource.toaster?.side ?? "bottom", align: this.resource.toaster?.align ?? "end" },
       },
-      started.vary.app,
-    );
+    });
   }
 
   /** The chrome of one layout for this request. It holds the answers of the panes it handed the request to, so it varies by all of it. */
-  private async serveLayout(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest, reply: FastifyReply) {
+  private async produceLayout(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest): Promise<Produced | undefined> {
     const id = (request.query as Record<string, unknown>).id;
     const layout = typeof id === "string" ? this.layouts.get(id) : undefined;
-    if (!layout) return notFound(reply.header("cache-control", "private, no-cache"));
+    if (!layout) return undefined;
     const scope = { request: this.requestOf(request, requestScope) };
     const pageWidth = this.resource.pageWidth ?? undefined;
     const delivered = await layout.invoke(
@@ -536,10 +571,9 @@ export class UiReactApp {
       requestScope?.forRequest(request).context,
     );
     const language = this.inLanguage(started, this.languageOf(request, requestScope));
-    return this.send(
-      request,
-      reply,
-      {
+    return {
+      reads: "*",
+      document: {
         specVersion: SPEC_VERSION,
         bundle: started.bundle,
         id,
@@ -548,8 +582,28 @@ export class UiReactApp {
         ...(delivered.aside === undefined ? {} : { aside: this.shownAside(started, delivered.aside, language) }),
         footer: this.shown(started, delivered.footer, language),
       },
-      "*",
-    );
+    };
+  }
+
+  private async serveLayout(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest, reply: FastifyReply) {
+    const produced = await this.produceLayout(started, requestScope, request);
+    if (!produced) return notFound(this.stampClock(reply).header("cache-control", "private, no-cache"));
+    return this.send(request, reply, produced);
+  }
+
+  /** Where each expression of the layout document for this request is written. */
+  private async serveLayoutLocations(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest, reply: FastifyReply) {
+    const produced = await this.produceLayout(started, requestScope, request);
+    if (!produced) return notFound(reply.header("cache-control", "private, no-store"));
+    return this.sendLocations(reply, produced.reads, separateLocations(produced.document).locations);
+  }
+
+  private sendLocations(reply: FastifyReply, reads: HeaderReads, locations: ExpressionLocation[]) {
+    this.addVary(reply, reads);
+    return reply
+      .header("cache-control", "private, no-store")
+      .type("application/json; charset=utf-8")
+      .send(JSON.stringify({ locations }));
   }
 
   /** An aside with its frame's texts, its actions and its content translated. */
@@ -565,14 +619,13 @@ export class UiReactApp {
     };
   }
 
-  /** `requestScope` is the one of the server this request reached: one App may be mounted on several. */
-  private async servePage(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest, reply: FastifyReply) {
+  /** The document of the page an address opens for this request; none when no page opens it.
+   *  `requestScope` is the one of the server this request reached: one App may be mounted on several. */
+  private async producePage(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest): Promise<Produced | undefined> {
     const path = (request.query as Record<string, unknown>).path;
     const index = typeof path === "string" ? this.pageAt(path) : -1;
     const page = this.pages[index];
-    if (!page) {
-      return this.servePageNotFound(started, requestScope, request, reply, typeof path === "string" ? path : "");
-    }
+    if (!page) return undefined;
     const scope = { request: this.requestOf(request, requestScope) };
     const pageWidth = this.resource.pageWidth ?? undefined;
     const delivered = await page.instance.invoke(
@@ -581,10 +634,9 @@ export class UiReactApp {
     );
     const tag = this.languageOf(request, requestScope);
     const language = this.inLanguage(started, tag);
-    return this.send(
-      request,
-      reply,
-      {
+    return {
+      reads: started.vary.pages[index],
+      document: {
         specVersion: SPEC_VERSION,
         bundle: started.bundle,
         path: delivered.path,
@@ -594,29 +646,44 @@ export class UiReactApp {
         width: delivered.width,
         children: this.shown(started, delivered.children, language),
       },
-      started.vary.pages[index],
-    );
+    };
+  }
+
+  private async servePage(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest, reply: FastifyReply) {
+    const produced = await this.producePage(started, requestScope, request);
+    if (!produced) return this.servePageNotFound(started, requestScope, request, reply);
+    return this.send(request, reply, produced);
+  }
+
+  /** Where each expression of the page document for this address is written; the not-found content's for an address no page opens. */
+  private async servePageLocations(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest, reply: FastifyReply) {
+    const produced = await this.producePage(started, requestScope, request);
+    if (produced) return this.sendLocations(reply, produced.reads, separateLocations(produced.document).locations);
+    const { children } = await this.produceNotFound(started, requestScope, request);
+    return this.sendLocations(reply, started.vary.notFound, separateLocations(children).locations);
+  }
+
+  /** The nodes drawn for an address no page serves, for this request. */
+  private async produceNotFound(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest): Promise<{ children: SpecNode[] }> {
+    const language = this.inLanguage(started, this.languageOf(request, requestScope));
+    const path = (request.query as Record<string, unknown>).path;
+    return {
+      children:
+        this.resource.notFound == null
+          ? this.builtInNotFound(language, typeof path === "string" ? path : "")
+          : this.shown(started, await started.notFound.deliver(this.requestOf(request, requestScope) as never, requestScope?.forRequest(request).context), language),
+    };
   }
 
   /** The 404 problem of an address no page serves, with the nodes drawn for it. */
-  private async servePageNotFound(
-    started: Started,
-    requestScope: RequestScope<FastifyRequest> | undefined,
-    request: FastifyRequest,
-    reply: FastifyReply,
-    path: string,
-  ) {
-    const language = this.inLanguage(started, this.languageOf(request, requestScope));
-    const drawn =
-      this.resource.notFound == null
-        ? this.builtInNotFound(language, path)
-        : this.shown(started, await started.notFound.deliver(this.requestOf(request, requestScope) as never, requestScope?.forRequest(request).context), language);
+  private async servePageNotFound(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest, reply: FastifyReply) {
+    const { children } = await this.produceNotFound(started, requestScope, request);
     this.addVary(reply, started.vary.notFound);
-    return reply
+    return this.stampClock(reply)
       .code(404)
       .header("cache-control", "private, no-cache")
       .type("application/problem+json; charset=utf-8")
-      .send(JSON.stringify({ type: "about:blank", title: "Not Found", status: 404, children: drawn }));
+      .send(JSON.stringify({ type: "about:blank", title: "Not Found", status: 404, children: separateLocations(children).spec }));
   }
 
   /** The heading and the sentence drawn where the application writes none, in the request's language. */

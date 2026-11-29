@@ -1,0 +1,13 @@
+units:
+  modules/ui-react: Added
+body: "Every place on a page that draws values reading clock registers on the page's
+  tick by itself and is drawn again exactly when the outcomes of the clock-reading
+  values it draws differ: a node, a list or table row, one call's control or a row menu
+  (its rules, label and reason), a form's submit button, a form's fields (each field's
+  and group's visible, and their labels), a call's confirmation, a menu, command or tabs
+  node, a press, a toast, a filter bar, a navbar and an aside, a markdown node, a
+  component and a component layout. No tick draws a list, a form, its fields or a row
+  whose outcomes are unchanged, and an answer drawn over a list's or a markdown text's
+  rows lasts as long as the rows' outcome is the same, compared by value. A query's
+  address and body and a listing's or an option source's filters reading clock are
+  requested again only when the evaluated request changes."

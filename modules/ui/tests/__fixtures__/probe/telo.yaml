@@ -6,34 +6,44 @@ metadata:
     Test fixture exposing what a value source provides, so a test can compare a
     composite's produced node with an expected literal, and what checking a
     manifest reports.
-exports:
-  kinds: [Read, Diagnostics]
+exports: { kinds: [Read, Invoke, Diagnostics] }
 ---
 kind: Telo.Definition
 metadata:
   name: Read
-  description: Returns what the value source it holds provides.
+  description: Returns what the value source it holds provides, its expressions' locations left out unless `locations` is true.
 capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Read
+controllers: [pkg:telo/local/js?path=./probe.mjs#Read]
 schema:
   type: object
   required: [source]
   additionalProperties: false
   properties:
-    source:
-      x-telo-ref: { kind: Telo.Provider, use: call }
+    source: { x-telo-ref: { kind: Telo.Provider, use: call } }
+    locations: { type: boolean, default: false }
+---
+kind: Telo.Definition
+metadata:
+  name: Invoke
+  description: Invokes the invocable it holds and returns its answer, its expressions' locations left out unless `locations` is true.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Invoke]
+schema:
+  type: object
+  required: [target]
+  additionalProperties: false
+  properties:
+    target: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    locations: { type: boolean, default: false }
 ---
 kind: Telo.Definition
 metadata:
   name: Diagnostics
   description: Checks a manifest and returns what it produced as code and message — every error and warning, and apart from them every note.
 capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Diagnostics
+controllers: [pkg:telo/local/js?path=./probe.mjs#Diagnostics]
 schema:
   type: object
   additionalProperties: false
   required: [source]
-  properties:
-    source: { type: string }
+  properties: { source: { type: string } }

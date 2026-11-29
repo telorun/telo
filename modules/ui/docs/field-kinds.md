@@ -39,7 +39,7 @@ What every field kind has:
 | --- | --- | --- |
 | `property` | required | the model property it enters; every field kind enters exactly one |
 | `group` | none | the name of the [group](#groups) it is drawn in |
-| `shown` | always | a [condition](conditions.md) over `values`, the record the form holds now — typed from the model of whichever form or prompt places the field |
+| `visible` | always | a [condition](conditions.md) over `values`, the record the form holds now — typed from the model of whichever form or prompt places the field |
 
 A field kind judges its own fit to the model it is placed in: a rule on the
 form or prompt referencing it, for `telo check`, and the same answer from the
@@ -114,8 +114,8 @@ warning and does not block.
 ## Option sources
 
 `Ui.OptionSource` is the abstract every source of options extends: `model` (the
-shape of one option's record) and accessors over `row`, a record of `model` —
-`value` (what choosing it yields), `label`, `hint?` — and `to?`, a
+shape of one option's record), `value` (what choosing it yields, a `!path` over
+`row`, a record of `model`), `label` and `hint?` (expressions over `row`) and `to?`, a
 [destination](presses.md) over `row`, so a chosen option goes to
 `{ kind: Ui.OpenPage, page: !ref personPage, pathParams: { id: !cel "row.id" } }`.
 `Ui.CollectionOptions` reads them from a
@@ -132,7 +132,7 @@ shape of one option's record) and accessors over `row`, a record of `model` —
 kind: Ui.CollectionOptions
 metadata: { name: people }
 model: !ref Person
-value: !cel "row.id"
+value: !path "row.id"
 label: !cel "row.name"
 hint: !cel "row.team"
 source: !ref peopleSource
@@ -162,9 +162,9 @@ one, and a picker over it is derived ([`Ui.Form`](form.md#related-records)).
 
 ## Groups
 
-`groups: [{ name, label, description?, shown? }]` declares labelled sections; a
+`groups: [{ name, label, description?, visible? }]` declares labelled sections; a
 field names its section by `group`. A group's fields are listed one after
-another, so the list's order is the order they are drawn in. A group's `shown`
+another, so the list's order is the order they are drawn in. A group's `visible`
 is a condition over `values`; its hidden fields are hidden fields.
 
 ## Kept values
@@ -214,7 +214,7 @@ the prompt or the option source is first read.
 
 ## What a renderer receives
 
-A field is its kind's spec, tagged on `type`, `group` and `shown` present when
+A field is its kind's spec, tagged on `type`, `group` and `visible` present when
 declared. Every field carries `label` (a text record — the property's `title`,
 else its name), `description` (the property's `description` as a text record,
 drawn as a hint under the control, or `null`) and `labels`, the label of each
@@ -234,6 +234,6 @@ preset the field starts at, `null` when none is declared. See
 [Texts and translation](texts.md#what-a-renderer-receives).
 
 An option source is `{ type: collection, schema, value, label, hint?, to?,
-basePath, filters, pageSize, search? }`, each accessor a binding, `to` a [`Ui.DestinationSpec`](presses.md#what-a-renderer-receives) and `basePath` the source's literal path or its [template](collection-source.md#a-templated-base-path). The form node carries `groups` (empty when none) and `state` — `{ key?, address,
+basePath, filters, pageSize, search? }`, `value` a `{ root, path }` and the rest [delegated values](conditions.md#what-a-renderer-receives), `to` a [`Ui.DestinationSpec`](presses.md#what-a-renderer-receives) and `basePath` the source's literal path or its [template](collection-source.md#a-templated-base-path). The form node carries `groups` (empty when none) and `state` — `{ key?, address,
 store, fields }`, `store` `{ type: memory }` when none is named; a call's prompt
 spec carries `groups` alone.

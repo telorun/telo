@@ -238,7 +238,14 @@ function gateMessage(
       `${verdict.running}. ${reason}Upgrade ${runtimeName(verdict.key)}.`
     );
   }
-  const limit = verdict.comparator!;
+  const limit = verdict.comparator;
+  if (!limit) {
+    return (
+      `${source ?? name ?? "This module"} is restricted to ${axis} '${verdict.bound}'; this runtime ` +
+      `reports ${verdict.running}, a build of the release that follows the published ones. ${reason}` +
+      `Use a published ${runtimeName(verdict.key)} release, or another version of ${name ?? "this module"}.`
+    );
+  }
   return (
     `${source ?? name ?? "This module"} is restricted to ${axis} '${verdict.bound}'; this runtime ` +
     `reports ${verdict.running}. ${reason}Use ${runtimeName(verdict.key)} ` +

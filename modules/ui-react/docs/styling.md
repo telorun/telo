@@ -288,7 +288,7 @@ only the press's focus ring:
 [data-telo-part="press"]:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: inherit; }
 ```
 
-A column of a `list` whose `shown` does not hold is left out, header and cells.
+A column of a `list` whose `visible` does not hold is left out, header and cells.
 
 A `menu` node is drawn by the `Navigation` control as one group: a
 `navigation` that is no landmark, holding one `nav-toggle` that opens a
@@ -526,7 +526,7 @@ A `query` part carries `data-state`: `loading` before the node's first answer,
 the content mounted; while the failure is drawn the content is kept, out of
 sight.
 
-A node whose `shown` does not hold is drawn inside an element with
+A node whose `visible` does not hold is drawn inside an element with
 `display: none` — kept mounted, so what it holds survives — and one that holds
 inside an element with `display: contents`, which no selector needs to reach.
 
@@ -549,7 +549,7 @@ the [layout contract](layouts-abi.md) draws for a record.
 | `row-action` | one operation a record offers, a button showing its label; before edit and delete |
 | `row-edit` | a record's edit button, an icon |
 | `row-delete` | a record's delete button, an icon |
-| `row-menu` | the button opening a record's actions as a menu, an icon named by the text `rowActionsMenu`; the menu is a `menu` with a `menu-item` per action, edit and delete, one whose condition does not hold carrying `aria-disabled` |
+| `row-menu` | the button opening a record's actions as a menu, an icon named by the text `rowActionsMenu`; the menu is a `menu` with a `menu-item` per action, edit and delete, one whose condition does not hold carrying `aria-disabled`, its reason in a `tooltip` while it is highlighted |
 | `pager` | the paging controls |
 | `pager-status` | the range of records shown and the total |
 | `pager-prev` | the previous-page button, an icon, under `paging: pages` |
@@ -722,7 +722,6 @@ near the viewport; a page out of view stands in at its height, with no part.
 | --- | --- |
 | `mutation-result` | a call's `result` tree, drawn from a success where the call ran — in place of its button for a `button` node or a row's `row-action`, beneath the fields for a form's `onSubmit` or `autosave`; absent until the mutation has answered, and while a pressed call runs again |
 | `mutation-failure` | a call's `failure` tree, drawn for any answer but a success and for no answer at all — beside the button, the annotation or the record where the call ran, beneath a form's fields, or in the open confirmation when one was open |
-| `disabled-text` | why a button cannot be pressed — beside a `row-action`, a `button` or a form's `submit` — present only while its `enabled` condition does not hold |
 | `saving` | the text drawn beside a form's last `autosave` answer while its next write is awaited |
 | `retry` | the button beside a failed `autosave` write's `mutation-failure` that sends it again; present until the next change or until it is pressed |
 
@@ -903,8 +902,8 @@ The full-screen viewer a picture opens, drawn in a `dialog` surface (`data-surfa
 | `combobox-group` | one section of it, named by its heading where it has one |
 | `combobox-item` | one entry of a section; `data-highlighted` on the one the box announces, `data-state` `checked` or `unchecked` where it can be checked |
 | `menu` | an open list of things to do: the filters `filters-add` offers |
-| `menu-item` | one entry of it |
-| `tooltip` | the name of an icon-only button, shown on hover and focus |
+| `menu-item` | one entry of it, focusable while disabled too (`aria-disabled="true"`, never `disabled`); `data-highlighted` on the one with the focus |
+| `tooltip` | the name of an icon-only button, or the reason a button whose `enabled` fails cannot be used now, shown on hover and focus; beside a `menu-item`, its hint while it is highlighted (a disabled entry's reason) |
 
 ### Toaster
 
@@ -926,6 +925,7 @@ The renderer owns when a toast comes and goes — its 6 second timer (paused whi
 | `error-code` | its code |
 | `error-message` | its message |
 | `loading` | shown while something is being fetched or loaded |
+| `value-error` | inline, quiet marker drawn in place of a delegated value that failed to evaluate — the cell, value, time, text, badge or list it would have filled — carrying the `ui` keyed text `valueUnavailable`; no `role="alert"`, and the failure itself is logged to the console once per document; the default theme draws it muted and italic, in the size of the text around it |
 
 No part is listed that nothing emits, and nothing is emitted that is not
 listed.
@@ -1006,6 +1006,10 @@ only while its own operation runs — `submitting`. A listing takes no press of
 a record while that record's last is pending, so for as long its `row-action`
 and `row-delete` are `disabled`, the pressed one alone carrying the state;
 every `row-action` is disabled while a record is being deleted, too. A
+button whose `enabled` fails is not `disabled` but carries `aria-disabled="true"`
+and stays focusable, its reason in a `tooltip` linked by `aria-describedby`, so a
+theme styles `[aria-disabled="true"]` beside `:disabled` and leaves the pointer
+to it. A
 `listing` is `loading` until its reads first answer, `error` when one failed,
 `empty` when none holds a record, and `idle` otherwise.
 

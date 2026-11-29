@@ -12,9 +12,9 @@ metadata: { name: tree }
 root:
   label: plain
   rows:
-    - label: !cel "row.name"
+    - label: !path "row.name"
       rows:
-        - label: !cel "row.name"
+        - label: !path "row.name"
 ---
 kind: Telo.Sequence
 metadata: { name: main }

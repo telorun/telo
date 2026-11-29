@@ -1,0 +1,32 @@
+kind: Ui.Page
+metadata: { name: partialPage }
+path: /partial
+title: Partial
+query: { mode: { type: string } }
+children:
+  - type: text
+    text: From a partial
+    visible: !cel "query.mode == 'partial'"
+---
+kind: Telo.JsonSchema
+metadata: { name: Row }
+schema: { type: object, required: [id, title], properties: { id: { type: integer }, title: { type: string } } }
+---
+# No `columns`: `ui` makes one per property, and writes none of them anywhere.
+kind: Ui.Listing
+metadata: { name: rows }
+presentation:
+  kind: Ui.CollectionPresentation
+  source:
+    kind: Ui.CollectionSource
+    basePath: /api/rows
+    collection: { kind: DataModel.Collection, model: !ref Row, query: { filters: [], sort: [] } }
+model: !ref Row
+layout: { kind: Ui.TableLayout }
+---
+kind: Ui.Page
+metadata: { name: columnsPage }
+path: /columns
+title: Columns
+children:
+  - { type: composite, ref: !ref rows }

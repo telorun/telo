@@ -24,7 +24,8 @@ function workspace(): string {
   write(
     "modules/console/telo.yaml",
     "kind: Telo.Library\nmetadata:\n  name: Console\n  version: 0.18.0\nrequires:\n  telo: '>=unreleased'\nrestrictions:\n" +
-      "  - { versions: '<=0.18.0', requires: { telo: \">=unreleased\" }, reason: x }\n",
+      "  - { versions: '<=0.18.0', requires: { telo: \">=unreleased\" }, reason: x }\n" +
+      "  - { versions: '<=0.17.0', requires: { telo: \"<unreleased\" }, reason: y }\n",
   );
   return root;
 }
@@ -48,6 +49,7 @@ describe("apply's >=unreleased rewrite", () => {
     const text = fs.readFileSync(path.join(root, "modules/console/telo.yaml"), "utf8");
     expect(text).toContain("telo: '>=0.137.0'");
     expect(text).toContain('requires: { telo: ">=0.137.0" }');
+    expect(text).toContain('requires: { telo: "<0.137.0" }');
   });
 
   it("writes nothing when the plan does not move the line", () => {
@@ -62,6 +64,7 @@ describe("check's stranded >=unreleased floor", () => {
     const ws = loadWorkspace(root);
     expect(strandedUnreleasedFloors(ws, moving("modules/console", "0.19.0")).map((f) => [f.module, f.code])).toEqual([
       ["modules/console", "REQUIRES_FLOOR_TOO_HIGH"],
+      ["modules/console", "RESTRICTION_CEILING_STRANDED"],
     ]);
     expect(strandedUnreleasedFloors(ws, moving("cli", "0.137.0"))).toEqual([]);
   });

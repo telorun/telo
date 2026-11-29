@@ -9,7 +9,7 @@ metadata:
     the renderer draws it in the zone the application document carries.
     Refused by `telo check`: a chain to a string without that format, and a
     literal naming no zone.
-imports: { Ui: ../, Assert: ../../assert }
+imports: { Probe: ./__fixtures__/probe, Ui: ../, Assert: ../../assert }
 targets:
   - !ref main
   - !ref refused
@@ -52,7 +52,7 @@ kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: page
-    invoke: !ref events
+    invoke: { kind: Probe.Invoke, target: !ref events }
     inputs: { request: { headers: {} } }
   - name: zonesAre
     invoke: { kind: Assert.Equals }
@@ -68,7 +68,7 @@ steps:
         default: false
         literal: { value: Europe/Lisbon }
         columnDefault: false
-        columnChain: { root: row, path: [zone] }
+        columnChain: { expression: row.zone, chain: { root: row, path: [zone] } }
 ---
 kind: Assert.Manifest
 metadata: { name: refused }

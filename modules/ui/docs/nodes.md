@@ -39,7 +39,7 @@ Every node also takes:
   `when` is false is left out of its parent: it is not sent and holds no state.
   A `pane` follows the same rule: invoked per request with the request where
   the tree is delivered per request, once — with none — inside a composite.
-- `shown` — a [condition](conditions.md): whether a delivered node is
+- `visible` — a [condition](conditions.md): whether a delivered node is
   **drawn**. It is read in the browser over the roots the place it is written
   binds, and content it hides keeps its state and starts no request. Both keys
   may be present.
@@ -83,8 +83,8 @@ written.
 ## Commands
 
 A `command` node is a button that runs a command the place it is written in
-offers. `command` is an [accessor](https://telo.run/docs/extend/accessor-fields)
-naming one: a chain to a `Ui.Command` member of a root that place binds — a
+offers. `command` is a `!path`
+([accessor field](https://telo.run/docs/extend/accessor-fields)) naming one: a path to a `Ui.Command` member of a root that place binds — a
 [chat's header](chat.md#the-header) binds `chat`, whose members are
 `exportTranscript`, `copyTranscript`, `stop` and `newConversation`. `text` is
 the button's text (its accessible name and tooltip when drawn as a glyph alone),
@@ -101,7 +101,7 @@ command.
 
 A `Ui.Command` is `{ offered, enabled }`: a command that is not offered is not
 drawn, one that cannot run now is drawn disabled, and a condition may read
-either (`{ at: !cel "chat.stop.enabled", matches: { const: true } }`). A root
+either (`visible: !cel "chat.stop.enabled"`). A root
 read where the place binds none is `CEL_UNKNOWN_IDENTIFIER`, a command it does
 not offer `CEL_UNKNOWN_FIELD`, and a chain to something that is not a command
 `CEL_TYPE_ERROR`; a fixed value, which no type check can refuse, is
@@ -113,7 +113,7 @@ not offer `CEL_UNKNOWN_FIELD`, and a chain to something that is not a command
 author writing it only on the node meant to reach the bottom: `ui` marks every
 node between it and the room's edge as filling too, after every `when` is
 decided and every composite placed (so `fill` on a composite moves onto the node
-it provides, as `style` and `shown` do).
+it provides, as `style` and `visible` do).
 
 - **The room** is the page — the viewport under the application's header and
   above a tab bar — or a surface's body, and inside a listing a record. A page
@@ -176,7 +176,7 @@ load, under the same [address rule](#addresses), and a
 [`Ui.OpenPage`](presses.md#uiopenpage) opens its page over the current one. An item is the current choice
 when its address [leads to where the viewer is](#the-current-location) or its
 `style` holds `strong`, and a renderer marks it so. Each item is
-delivered by its own `when` and drawn by its own `shown`; a menu none of whose
+delivered by its own `when` and drawn by its own `visible`; a menu none of whose
 items is delivered is left out, as a node whose `when` is false is. A menu
 works anywhere a node does.
 
@@ -216,7 +216,7 @@ tabs is delivered is left out, as a node whose `when` is false is.
 `{ type: query, query, content, loading?, failure? }` draws one
 [`Ui.Query`](query.md)'s answer: `query` is a `!ref` to a query, or one declared
 inline; each of the three trees is a list of nodes, laid out as a `box` lays out
-its `children`. It carries `shown` and `fill` as every node does and is
+its `children`. It carries `visible` and `fill` as every node does and is
 transparent to `fill`.
 
 - `content` is drawn once an answer is in, over `data` (typed from the query's
@@ -235,7 +235,7 @@ transparent to `fill`.
 A [`Ui.View`](view.md) placed as a child is typed from each query node placing
 it, as a view placed anywhere is. Several nodes drawing one query share one read
 (see [one query, one read](query.md#one-query-one-read)); to draw nothing until
-a parameter is chosen, hide the node with `shown`.
+a parameter is chosen, hide the node with `visible`.
 
 ```yaml
 - type: query
@@ -249,7 +249,7 @@ a parameter is chosen, hide the node with `shown`.
 
 ## Values and lists
 
-A `value` and a `list` name what they draw with [accessors](https://telo.run/docs/extend/accessor-fields)
+A `value` and a `list` name what they draw with [`!cel` expressions](conditions.md) the browser evaluates
 over the roots in scope — `data` inside a [`query` node](#the-query-node)'s `content`, `query` where
 query parameters are declared, `params` — the page's [path
 variables](page.md#params) — wherever a page's nodes are, `error` in a query node's or a call's `failure`,
@@ -267,7 +267,7 @@ variables](page.md#params) — wherever a page's nodes are, `error` in a query n
     - value: !cel "row.name"
     - header: Open
       value: !cel "row.url"
-      shown: { at: !cel "data.signedIn", matches: { const: true } }
+      visible: !cel "data.signedIn"
 ```
 
 A value is presented as its schema says: a `format: uri` / `uri-reference`
@@ -276,14 +276,14 @@ given; a value with a `to` is drawn as a link to that
 [destination](presses.md), the presented value as its text; a date and a time as a date; a boolean as yes or no. A `list` draws the
 rows of one answer and is bounded by it — it never pages; a set that grows
 without limit is a [`Ui.Listing`](listing.md) over the collection contract. A
-column's header defaults to the `title` of the value it reads, its `to` is a
+column's `header` is never required: written, it is that text; otherwise the `title` (or name) of the last member its chain reads; otherwise — an expression, a fixed value, a bare `row` over a list of scalars — the title of the shape it reads whole, else the empty text (the renderer draws it as an accessibly blank header). Sorting and relation presentation need a plain chain. Its `to` is a
 [destination](presses.md) the cell links to over `row` and the roots the list is
-drawn under, and its `shown` reads the roots the list is drawn under, never
+drawn under, and its `visible` reads the roots the list is drawn under, never
 `row`. `row` is typed as an
 element of what `rows` names, so `row.nmae` is refused by `telo check`.
 
 A column is a value unless it says `type: time`: `{ type: time, header?, value,
-relative?, timeZone?, to?, shown?, style? }` draws its value as a [`time` node](#times)
+relative?, timeZone?, to?, visible?, style? }` draws its value as a [`time` node](#times)
 does, and takes every other member a value column takes.
 
 A list's `rowStyle` and a column's `style` are [style rules](#style-rules) over
@@ -302,8 +302,8 @@ edit or delete.
 ## Times
 
 A `time` draws a date or a date-time. `value` is an
-[accessor](https://telo.run/docs/extend/accessor-fields) to a string of
-`format: date` or `date-time`; `relative: true` draws it relative to now in the
+expression yielding a string of
+`format: date` or `date-time` (a plain chain to a property declaring one; a computed string has no format and is `CEL_TYPE_ERROR`); `relative: true` draws it relative to now in the
 viewer's language ("3 hours ago"), the exact time as its tooltip and as the
 element's machine-readable time, and `relative: false`, the default, draws the
 absolute date or time in the viewer's language and time zone:
@@ -336,8 +336,7 @@ node it is `SCHEMA_VIOLATION`.
 A `markdown` node draws Markdown text — CommonMark with tables and task lists,
 raw HTML drawn as text, links and images held to the [address
 rule](#addresses). `value` is an
-[accessor](https://telo.run/docs/extend/accessor-fields) to a string (a chain to
-anything else is `CEL_TYPE_ERROR`), or a fixed text.
+expression yielding a string (anything else is `CEL_TYPE_ERROR`), or a fixed text.
 
 `annotations` puts a control on each item the server names in the text. Which
 blocks are items, and their IDs, are the server's grammar: the node parses
@@ -345,9 +344,9 @@ none.
 
 | Member | |
 | --- | --- |
-| `rows` | required: an accessor to a list, each element being `row` |
-| `line` | required: an accessor over `row` to the 1-based source line starting the item, an integer |
-| `count` | an accessor over `row` to an integer, shown on the control as a badge |
+| `rows` | required: an expression yielding a list, each element being `row` |
+| `line` | required: an expression over `row` yielding the 1-based source line starting the item, an integer |
+| `count` | an expression over `row` yielding an integer, shown on the control as a badge |
 | `action` | required: a [`Ui.MutationCall`](mutation.md#uimutationcall) whose `inputs` and `enabled` read `row` beside the roots in scope; the control is labelled with the call's `label` |
 
 ```yaml
@@ -424,7 +423,7 @@ page reads:
     values: { n: !cel "data.unpaid" }
 ```
 
-Each value is an [accessor](https://telo.run/docs/extend/accessor-fields) over
+Each value is an expression over
 the roots in scope, read in the browser, so the words are composed in the page
 and translated as one text — never assembled by the backend. A placeholder the
 values do not bind, and one written in a plain text, are refused by `telo
@@ -582,15 +581,14 @@ rowStyle:
   default: strong
 ```
 
-`by` is an [accessor](https://telo.run/docs/extend/accessor-fields): a plain
-chain into the row, or a fixed value. A case key is matched against the plain
+`by` is an expression over the row, or a fixed value. A case key is matched against the plain
 text of the value — `true`, `false`, a number's digits, a string as it is. A
 null value takes `default`; a value no case names takes `default` too.
 
 ## What a renderer receives
 
 `Ui.SpecNode` is the same vocabulary after resolution: every `when` decided
-and gone — a menu's items and a `tabs` node's tabs included, so a `menu` carries at least one item and `tabs` at least one tab — every `shown` carried as written (`{ at, matches }`, `at` a binding),
+and gone — a menu's items and a `tabs` node's tabs included, so a `menu` carries at least one item and `tabs` at least one tab — every `visible` carried as a [delegated value](conditions.md#what-a-renderer-receives),
 every composite replaced by the node it provides (`listing`, `form`,
 `filters`, `data`, `component`), every pane by the node it answers (left out
 when it answers none — there is no `pane` node on the wire), and `error` for a
@@ -607,11 +605,12 @@ each value an enumeration offers (`[]` when none), and a `time` node and a time
 column `relative`, `false` when not written, and `timeZone`, a binding present exactly when written. Every text is a text record, a
 `{ text, values }` text is the record with its `values` beside it, and a text
 `ui` fills itself is a keyed text `{ set: Ui.Translations, key }` — see
-[what a renderer receives](texts.md#what-a-renderer-receives). A composite placed with a `shown` of its own around a
+[what a renderer receives](texts.md#what-a-renderer-receives). A composite placed with a `visible` of its own around a
 provided node that has one is wrapped in a `box` carrying the placement's (and
-no press), so both must hold. It carries no resource name. Row-bound values in it are **bindings** — `{ root, path }` for a
-chain, `{ value }` for a literal — which a renderer resolves by following the
-path; no expression engine runs in the browser.
+no press), so both must hold. It carries no resource name. Row-bound values in it are **bindings**:
+[delegated values](conditions.md#what-a-renderer-receives) a renderer evaluates
+with the running telo's CEL engine, and `{ root, path }` for a field that names
+a place.
 
 **A node carries every presentation member, declared or not.** A `listing` node's
 `create`, `edit` and `press` are each a [`Ui.PressSpec`](presses.md#what-a-renderer-receives)
@@ -640,11 +639,32 @@ the call asks a question, `prompt` is `{ schema, fields, groups }` or `null`,
 `onSuccess` and `onFailure` lists of effect specs (`[]` when none), `result` present when
 written, `failure` the tree with the default filled in, and `enabled` exactly
 when declared; a layout's move is the same without `label` and `result`. A
-`button` node is `{ action, button, style?, shown?, fill }` (`button` a
+`button` node is `{ action, button, style?, visible?, fill }` (`button` a
 `Ui.ButtonDisplaySpec`, `{ type: text }` when none is written). A `markdown` node
-is `{ value, annotations?, style?, shown?, fill }`, `value` a binding and
+is `{ value, annotations?, style?, visible?, fill }`, `value` a binding and
 `annotations` `{ rows, line, count?, action }` exactly when written, the first
 three bindings and `action` a call.
+
+A binding is a [delegated value](conditions.md#what-a-renderer-receives):
+`{ expression, location?, chain? }`, `{ value }`, or a `{ map }` / `{ list }` of those.
+A node reaches a renderer's controller with each `location`, and the controller
+never serves one: a served document holds none (`@telorun/ui`'s `separateLocations`
+takes them out, and lists where each expression is written, for the renderer to ask).
+A value `ui` makes itself — a default column, the default failure tree, a toast's
+`message` — is delivered without `location`, a property that is no identifier written as a
+backtick member (``row.`first-name` ``). A `list` node carries `row`, and a `markdown`
+node's `annotations` carries `row`, the schema one row is typed from, where the model
+its rows come from is known, so the browser puts an `integer` property in its declared
+representation; every other root is typed the same way by the node binding it (a
+listing's `schema` for `row`, `values` and `form`, a form's `schema`, a query's model for
+`data`, a call's input and answer shapes for `input` and `result`, a prompt's `schema`).
+`error` is `Ui.RequestError`'s shape, which the renderer knows. Each of those schemas is
+delivered self-contained: every reference is followed and inlined, a shape that leads
+back to itself is kept finite as a local `$defs` entry (`#/$defs/S0`, numbered in the
+order the shapes are met, so equal shapes are equal text), and a value type or an
+untyped numeric `enum` says its plain `type` (`integer`), so `data.totals.count + 1`
+over a named shape is integer arithmetic too. A `command` node's `command` is the one binding that
+stays a `{ root, path }`.
 
 There is no `action` node: a form and a button that ran one write are a `form`
 node with an `onSubmit`.
@@ -671,7 +691,7 @@ that are not written by hand in a page's tree:
 
 | `type` | Members | Is |
 | --- | --- | --- |
-| `chat` | `spec`, `basePath`, `header`, `placeholder`, `starters`, `show`, `buttons`, `composer`, `conversation`, `invalidates`, `style?`, `shown?` | the node [`Ui.Chat`](chat.md) provides, every member present |
-| `split` | `aside` — every member of a [`Ui.Aside`](split-view.md#the-aside) present — `content`, `style?`, `shown?` | the node [`Ui.SplitView`](split-view.md) provides |
-| `navbar` | `title?`, `start`, `end`, `navigation`, `placement`, `shown?` | the node [`Ui.Navbar`](navigation.md#uinavbar) answers, every member but `title` present |
-| `navigation-column` | `navigation`, `state`, `shown?` | the node [`Ui.NavigationColumn`](navigation.md#uinavigationcolumn) answers, `state` `null` when the open groups are kept in memory |
+| `chat` | `spec`, `basePath`, `header`, `placeholder`, `starters`, `show`, `buttons`, `composer`, `conversation`, `invalidates`, `style?`, `visible?` | the node [`Ui.Chat`](chat.md) provides, every member present |
+| `split` | `aside` — every member of a [`Ui.Aside`](split-view.md#the-aside) present — `content`, `style?`, `visible?` | the node [`Ui.SplitView`](split-view.md) provides |
+| `navbar` | `title?`, `start`, `end`, `navigation`, `placement`, `visible?` | the node [`Ui.Navbar`](navigation.md#uinavbar) answers, every member but `title` present |
+| `navigation-column` | `navigation`, `state`, `visible?` | the node [`Ui.NavigationColumn`](navigation.md#uinavigationcolumn) answers, `state` `null` when the open groups are kept in memory |

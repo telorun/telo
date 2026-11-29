@@ -84,6 +84,15 @@ export function plainChainOf(value: unknown): string | undefined {
     : undefined;
 }
 
+/** Engine name of the tag for a field that names a place: a plain member chain, delivered
+ *  as `{ root, path }`. */
+export const PATH_ENGINE = "path";
+
+/** True when `v` is a `!path` sentinel. */
+export function isPathSentinel(v: unknown): v is TaggedSentinel & { engine: typeof PATH_ENGINE } {
+  return isTaggedSentinel(v) && v.engine === PATH_ENGINE;
+}
+
 /** Both file-embedding tag names, for a consumer holding an engine NAME rather
  *  than a value (the analyzer's expression walk reports names). */
 export const INCLUDE_ENGINE_NAMES: ReadonlySet<string> = new Set([

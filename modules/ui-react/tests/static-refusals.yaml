@@ -152,7 +152,7 @@ source: ./__fixtures__/invalid/page-roots/telo.yaml
 expect:
   errors:
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "UiReact.App/mixed: !cel: unknown identifier 'request'"
+      message: "UiReact.App/mixed: !cel: 'request' is not available here: the expression is evaluated by 'Ui.Renderer'"
     - code: CEL_UNKNOWN_IDENTIFIER
       message: "UiReact.App/mixed: !cel: unknown identifier 'query'"
 ---

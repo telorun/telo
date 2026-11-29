@@ -211,9 +211,30 @@ export async function resolveBrowserEntryFiles(
     }
   }
 
+  return browserEntryFilesIn(directory, entry.path, {
+    specifier,
+    ...(entry.abi !== undefined ? { abi: entry.abi } : {}),
+    external: [...entry.external],
+    exports: [...entry.exports],
+  }, asked);
+}
+
+/**
+ * The files of the entry built at `entryPath` inside `directory`: the entry,
+ * every file its sidecar names, and a digest over all of them. Shared by every
+ * way an entry is found — a module's, a published artifact's, the running
+ * telo's own.
+ */
+export async function browserEntryFilesIn(
+  directory: string,
+  entryPath: string,
+  declared: { specifier: string; abi?: string; external: string[]; exports: string[] },
+  asked: string,
+): Promise<BrowserEntryFiles> {
+  const { specifier } = declared;
   let siblings: string[];
   try {
-    siblings = await readBrowserSiblings(directory, entry.path);
+    siblings = await readBrowserSiblings(directory, entryPath);
   } catch (err) {
     if (!(err instanceof BrowserSidecarError)) throw err;
     throw new RuntimeError(
@@ -223,7 +244,7 @@ export async function resolveBrowserEntryFiles(
         `without a readable one nothing of the entry is served.`,
     );
   }
-  const files = [entry.path, ...siblings];
+  const files = [entryPath, ...siblings];
   const digest = await computeFilesIntegrity(
     await Promise.all(
       files.map(async (name) => ({ name, content: await fs.readFile(path.join(directory, name)) })),
@@ -232,11 +253,11 @@ export async function resolveBrowserEntryFiles(
   const uri = (name: string) => pathToFileURL(path.join(directory, name)).href;
   return {
     specifier,
-    file: uri(entry.path),
+    file: uri(entryPath),
     siblings: siblings.map(uri),
     digest,
-    ...(entry.abi !== undefined ? { abi: entry.abi } : {}),
-    external: [...entry.external],
-    exports: [...entry.exports],
+    ...(declared.abi !== undefined ? { abi: declared.abi } : {}),
+    external: declared.external,
+    exports: declared.exports,
   };
 }

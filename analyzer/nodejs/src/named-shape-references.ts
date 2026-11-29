@@ -21,6 +21,7 @@
  *
  * Browser-safe.
  */
+import { isCelEnvironmentDoc } from "./cel-environment-document.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
 import { isRefSentinel } from "@telorun/templating";
@@ -141,6 +142,8 @@ export function namedShapeReferenceSites(
     for (const key of Object.keys(obj)) walk(obj[key], [...keys, key], `${path}.${key}`);
   };
   for (const field of SCHEMA_FIELDS) walk(md[field], [field], field);
+  // So is the context of an evaluation environment.
+  if (isCelEnvironmentDoc(m)) walk(md.context, ["context"], "context");
   // A module document's `variables:` / `secrets:` entries are schemas too.
   if (isModuleKind(m.kind)) {
     for (const field of ["variables", "secrets"]) {

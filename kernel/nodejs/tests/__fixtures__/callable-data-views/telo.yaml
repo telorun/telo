@@ -46,7 +46,7 @@ kind: Self.Label
 metadata:
   name: base
 text: Hello
-pick: !cel "row.name"
+pick: !path "row.name"
 ---
 kind: Self.Label
 metadata:

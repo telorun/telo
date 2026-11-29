@@ -7,11 +7,12 @@ import { CAPTIONS } from "../src/browser/filters.js";
 import { loadFixtureComponents, render, type Rendered } from "./harness.js";
 import { component, filtersNode, listingNode } from "./spec-nodes.js";
 import { uiKeys } from "./ui-texts.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
 
-const row = (...path: string[]) => ({ root: "row", path });
+const row = (...path: string[]) => boundTo("row", ...path);
 const postSchema = {
   type: "object",
   properties: {
@@ -34,7 +35,7 @@ const authors = [
 const authorsSource = {
   type: "collection",
   schema: { type: "object", properties: { id: { type: "integer" }, name: { type: "string" } } },
-  value: row("id"),
+  value: { root: "row", path: ["id"] },
   label: row("name"),
   basePath: "/api/authors",
   filters: {},

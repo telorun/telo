@@ -334,6 +334,7 @@ describe("x-telo-value-schema-from inside a contract", () => {
 
 describe("an expression at an argument a reached type declares", () => {
   const cel = (source: string) => ({ __tagged: true, engine: "cel", source });
+  const path = (source: string) => ({ __tagged: true, engine: "path", source });
   const declares = (properties: Record<string, unknown>) => ({
     kind: "Telo.JsonSchema",
     schema: { type: "object", properties },
@@ -409,8 +410,8 @@ describe("an expression at an argument a reached type declares", () => {
         [operation, grid],
       );
 
-    expect(typeErrors(over(cel("row.name")))).toEqual(["inputs.id"]);
-    expect(typeErrors(over(cel("row.id")))).toEqual([]);
+    expect(typeErrors(over(path("row.name")))).toEqual(["inputs.id"]);
+    expect(typeErrors(over(path("row.id")))).toEqual([]);
   });
 });
 

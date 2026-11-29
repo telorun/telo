@@ -265,17 +265,24 @@ fn gate_message(refusal: &RangeRefusal, name: &str, source: &str) -> String {
             refusal.running,
             runtime_name(refusal.key)
         ),
-        Direction::Older => {
-            let limit = refusal.comparator.as_ref().expect("a ceiling names its comparator");
-            let side = if limit.operator.text() == "<=" { "at or below" } else { "below" };
-            format!(
-                "{source} is restricted to {axis} '{}'; this runtime reports {}. {reason}Use {} {side} {}, or another version of {name}.",
+        Direction::Older => match refusal.comparator.as_ref() {
+            None => format!(
+                "{source} is restricted to {axis} '{}'; this runtime reports {}, a build of the release that follows the published ones. {reason}Use a published {} release, or another version of {name}.",
                 refusal.bound,
                 refusal.running,
-                runtime_name(refusal.key),
-                limit.raw
-            )
-        }
+                runtime_name(refusal.key)
+            ),
+            Some(limit) => {
+                let side = if limit.operator.text() == "<=" { "at or below" } else { "below" };
+                format!(
+                    "{source} is restricted to {axis} '{}'; this runtime reports {}. {reason}Use {} {side} {}, or another version of {name}.",
+                    refusal.bound,
+                    refusal.running,
+                    runtime_name(refusal.key),
+                    limit.raw
+                )
+            }
+        },
     }
 }
 
@@ -439,7 +446,7 @@ mod tests {
             &[(
                 geocode(json!([
                     { "versions": "<=1.3.0", "requires": { "telo": "<0.122.0" }, "reason": "Lookup never returns on telo 0.122.0 and later." },
-                    { "versions": "<=1.2.1", "requires": { "telo": "<0.121.0" }, "reason": "Broken everywhere." },
+                    { "requires": { "telo": "<0.121.0" }, "reason": "Broken everywhere." },
                     { "versions": "<=1.2.0", "requires": { "telo": "<0.122.0" } },
                     { "requires": {}, "reason": "Held back." },
                     { "requires": { "host": { "node": ">=unreleased" } }, "reason": "Needs the next Node." },

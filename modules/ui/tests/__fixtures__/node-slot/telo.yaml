@@ -1,0 +1,19 @@
+kind: Telo.Library
+metadata:
+  name: UiNodeSlot
+  version: 1.0.0
+  description: Test fixture whose kind holds a node of the vocabulary in a slot of its own.
+imports: { Ui: ../../../ }
+exports: { kinds: [Holder] }
+---
+kind: Telo.Definition
+metadata:
+  name: Holder
+  description: Holds the node it is declared with in a slot of the vocabulary's node shape.
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./holder.mjs#Holder]
+schema:
+  type: object
+  additionalProperties: false
+  required: [node]
+  properties: { node: { $ref: "telo://Ui/Node" } }

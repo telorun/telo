@@ -8,4 +8,4 @@ resources: { write: { kind: RefKinds.Write } }
 kind: RefKinds.Editor
 metadata: { name: borrowed }
 a: { write: !ref write }
-effects: [!cel "result.anything"]
+effects: [!path "result.anything"]

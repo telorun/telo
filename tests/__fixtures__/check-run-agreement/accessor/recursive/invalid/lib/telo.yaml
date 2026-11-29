@@ -11,9 +11,9 @@ exports: { resources: [probe] }
 kind: Acc.Tree
 metadata: { name: outside }
 root:
-  label: !cel "row.name"
+  label: !path "row.name"
   rows:
-    - label: !cel "row.name"
+    - label: !path "row.name"
 ---
 kind: Telo.Sequence
 metadata: { name: probe }

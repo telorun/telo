@@ -344,7 +344,7 @@ children:
       - type: text
         style: success
         text: The page reads mode as detailed.
-        shown: { at: !cel "query.mode", matches: { const: detailed } }
+        visible: !cel "has(query.mode) && query.mode == 'detailed'"
       - type: value
         value: !cel "query.mode"
 ---

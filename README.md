@@ -4,7 +4,7 @@
 
 <h1 align="center">Telo</h1>
 
-<p align="center">Runtime for declarative applications — backend services and the data screens on top of them.</p>
+<p align="center">The runtime for business applications: screens, APIs and processes in files your team can read, checked before they run.</p>
 
 <p align="center">
   <a href="https://github.com/telorun/telo/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/telorun/telo/actions/workflows/test.yml/badge.svg" /></a>
@@ -15,7 +15,9 @@
   <a href="https://github.com/telorun/telo/pulls"><img alt="Pull requests" src="https://img.shields.io/github/issues-pr/telorun/telo" /></a>
 </p>
 
-Telo runs applications described in YAML files instead of written as program code. You declare your web APIs, databases, data screens (tables, forms, create/edit/delete) and AI workflows as small, connected YAML documents, and Telo checks them and runs them. There is no drag-and-drop screen builder: screens are declared in YAML like everything else.
+Telo is for developers building business applications: admin screens over a database, approvals, order and document processes, integrations, scheduled jobs and AI assistants. You declare the data, the screens (tables, forms, create/edit/delete), the web APIs and the steps as small, connected YAML documents, and Telo checks them and runs them. There is no drag-and-drop screen builder: screens are declared in YAML like everything else.
+
+Nothing in the runtime is specific to business software. The same files also describe a plain web API, a command-line tool, a desktop app or an MCP server.
 
 Today you extend Telo in TypeScript (Rust for some native modules); the runtime is designed so other languages can be added.
 
@@ -46,6 +48,9 @@ Then follow [**Getting Started**](https://telo.run/learn/getting-started) on [te
 
 ## Why use Telo?
 
+- **Screens, APIs and processes in one place:** the screen, the API behind it and the approval it starts are declared together, with no separate frontend project.
+- **Reviewable by people who did not write it:** the files that run are the description of what the app does, and every change is a readable diff.
+- **Processes that finish:** durable runs continue after a crash and wait days for a person, and queues, schedules and retries are declared rather than coded.
 - **Open standards:** built on YAML, JSON Schema and CEL (a small expression language) — no proprietary language.
 - **Mistakes caught before the app runs:** wrong references, wrong value types and missing inputs are reported with the exact place to fix, in the editor or in CI.
 - **Everything is a module:** Telo itself knows nothing about HTTP or SQL. Each capability is a module you import and combine, with declared inputs and secrets.

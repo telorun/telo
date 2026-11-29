@@ -1,0 +1,99 @@
+# A kind with DELEGATED fields: the kernel judges each expression at creation
+# and hands the controller its text with `variables` written in, never a value.
+kind: Telo.Library
+metadata:
+  name: DelegatedKinds
+  version: 1.0.0
+  description: >-
+    Fixture library whose card kind delegates its expressions to an evaluator
+    outside the kernel, described by an exported environment.
+exports: { kinds: [Card, Wrapper, Read], resources: [Painter] }
+---
+kind: Telo.CelEnvironment
+metadata: { name: Painter }
+libraries: { json: 1, base64: 1 }
+context:
+  type: object
+  properties:
+    clock: { $ref: "telo://manifest#/$defs/Clock" }
+    locale: { $ref: "telo://manifest#/$defs/Locale" }
+---
+kind: Telo.Definition
+metadata:
+  name: Card
+  description: Provides the body it was configured with, exactly as it received it.
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Card]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    body:
+      type: object
+      additionalProperties: false
+      x-telo-context:
+        type: object
+        additionalProperties: false
+        properties:
+          data:
+            x-telo-context-eval: [delegated, accessor]
+            type: object
+            additionalProperties: false
+            properties:
+              signedIn: { type: boolean }
+              title: { type: string }
+              count: { type: integer }
+      properties:
+        visible: { type: boolean, x-telo-eval: { mode: delegated, environment: Self.Painter } }
+        title: { type: string, x-telo-eval: { mode: delegated, environment: Self.Painter } }
+        props:
+          type: object
+          additionalProperties: {}
+          x-telo-eval: { mode: delegated, environment: Self.Painter }
+        mark: { type: string, x-telo-eval: accessor }
+        note: { type: string }
+---
+# A templated kind with a delegated field of its own, forwarded whole to the card
+# it composes: the wrapper writes its module's `variables` in and hands the
+# expression on, and the card judges and delivers it.
+kind: Telo.Definition
+metadata:
+  name: Wrapper
+  description: Provides a card whose title is the expression its consumer wrote.
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    body:
+      type: object
+      additionalProperties: false
+      x-telo-context:
+        type: object
+        additionalProperties: false
+        properties:
+          data:
+            x-telo-context-eval: [delegated, accessor]
+            type: object
+            additionalProperties: false
+            properties:
+              title: { type: string }
+      properties:
+        title: { type: string, x-telo-eval: { mode: delegated, environment: Self.Painter } }
+resources:
+  - kind: Self.Card
+    metadata: { name: card }
+    body:
+      title: !cel "self.body.title"
+      note: wrapped
+provide: !ref card
+---
+kind: Telo.Definition
+metadata: { name: Read, description: Returns what the value source it holds provides. }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Read]
+schema:
+  type: object
+  required: [source]
+  additionalProperties: false
+  properties: { source: { x-telo-ref: { kind: Telo.Provider, use: call } } }

@@ -240,8 +240,8 @@ reaches it: a `!ref` written there, at any depth of the recursion, is checked,
 resolved to the live instance and may be an inline declaration, exactly as at a
 slot the kind's own schema declares.
 
-A FIELD THAT NAMES A VALUE instead of computing one — the column a table shows,
-the member a list sorts by — is annotated `x-telo-eval: accessor`, with an
+A FIELD THAT NAMES A PLACE instead of computing a value — the key an option
+source filters by, a queue's group key — is annotated `x-telo-eval: accessor`, with an
 `x-telo-context` beside it declaring the bindings a chain may start at:
 
     rowStyle:
@@ -267,15 +267,34 @@ differ): an accessor `text` in one branch and a plain `text` in another, or a
 region on `children` in one branch and none in another, is
 `EVAL_MODE_BRANCH_CONFLICT` — give the other meaning another name.
 
-`x-telo-eval: accessor-template` is an accessor whose value may be a map or a
-list at any depth, each leaf a plain chain or a literal; the controller
-receives `{ map }` / `{ list }` of bindings, or `{ value }` when it holds no
-chain (a request body that reads `query` and `params` is one).
+A FIELD WHOSE CEL A CONSUMER OUTSIDE THE KERNEL EVALUATES (a page's conditions,
+column values, request bodies, which the browser runs) is
+`x-telo-eval: { mode: delegated, environment: Self.<Name> }`, naming a
+`kind: Telo.CelEnvironment` document the module declares and exports under
+`exports.resources` (`libraries: { json: 1 }`, the versioned catalog libraries
+the evaluator binds; `context:` a JSON Schema of the bindings it supplies at
+every delegated site, e.g. `clock`, `locale`; a kernel root's name there is
+`SCHEMA_VIOLATION`). The environment registers no kind. The field holds real
+`!cel` / `!interpolate`, a map or list of them to any depth, checked against the
+`x-telo-context` regions and the environment: a pure function passes, a function
+of a library the environment does not name, or a module call, is
+`FUNCTION_CALL_UNBOUND`, and `secrets`, `resources`, `ports`, `request`, `inputs`,
+`steps`, `self` are `CEL_UNKNOWN_IDENTIFIER` there (`variables` is read by name only,
+and each read is replaced by the literal its path reaches: `variables.title`,
+`variables.config.limit`, `has(variables.x)`; `variables` as a whole or with a
+computed first key is `CEL_UNKNOWN_IDENTIFIER`, and so is a path reaching a value
+with no CEL literal, a `Telo.Url`). The controller receives `{ expression, location?, chain? }` (the
+canonical source, never folded), `{ value }`, `{ map }` or `{ list }`; a binding
+only a delegated site has is marked `x-telo-context-eval: delegated`. An
+`environment` naming none is `EVAL_ENVIRONMENT_INVALID`.
 
-A resource writes a PLAIN CHAIN there (`rowStyle: !cel "row.status"`) or a
-literal (`rowStyle: muted`). The chain is type-checked against the binding
+A resource writes a `!path` there (`rowStyle: !path "row.status"`) or a
+literal (`rowStyle: muted`). The tag marks a plain chain in CEL member syntax
+that names a place; it is legal only at an accessor field (`PATH_OUTSIDE_ACCESSOR`).
+The chain is type-checked against the binding
 (`CEL_UNKNOWN_FIELD`, `CEL_UNKNOWN_IDENTIFIER`, `CEL_TYPE_ERROR`) and NEVER
-evaluated, so a read through a nullable member needs no guard; where the field
+evaluated, so a read through a nullable member needs no guard; `!cel` there is
+`ACCESSOR_NOT_PLAIN_CHAIN` (the fix rewrites it to `!path`); where the field
 declares a `format` (or a union whose every branch does), a chain naming a
 declared string of another format, or of none, is `CEL_TYPE_ERROR` — and a call, an
 operator, an index, `!interpolate`, a tag beneath the field or a chain rooted
@@ -310,10 +329,10 @@ inside a named shape stays within it; one climbing above the shape's root is
 refused there.
 
 A binding names the eval modes it exists at with `x-telo-context-eval:
-<mode> | [<mode>…]` (`compile`, `runtime`, `accessor`; absent, every mode). A
+<mode> | [<mode>…]` (`compile`, `runtime`, `accessor`, `delegated`; absent, every mode). A
 binding only the consumer has (a row a page renders in the browser) is marked
-`accessor`: it may be named by an accessor and is `CEL_UNKNOWN_IDENTIFIER` in any
-`!cel` / `!interpolate` that is evaluated. One only the server has (a page's
+`delegated` (or `accessor`, where a `!path` names it): it is `CEL_UNKNOWN_IDENTIFIER`
+in any `!cel` / `!interpolate` the kernel evaluates. One only the server has (a page's
 `request`) is marked `runtime`: an accessor chain rooted at it is
 `CEL_UNKNOWN_IDENTIFIER`. A binding of a kind whose resources are referenced
 from another (a form's field) may take its type from whoever references it:
@@ -355,11 +374,8 @@ kind's `throws.codes`: they join the list's names, type its catch-all and are
 owed by no handler. `x-telo-context-item-fills: ["", "/property"]` on a binding of a
 region over a list says which member each entry fills; entries reading each
 other's members in a cycle are `CONTEXT_FILL_CYCLE`. A
-field holding a JSON Schema matched against what an accessor names carries
-`x-telo-match-for: /<sibling accessor>`; a schema that can never hold for the
-accessor's type (`const: billing` at an integer, `type: string` at an integer)
-is `MATCH_UNSATISFIABLE`, and a pointer naming no accessor field is
-`MATCH_FOR_INVALID`. Every schema `pattern:`, `patternProperties` key and
+condition over a value is written as a delegated boolean, not a JSON Schema
+matched against an accessor. Every schema `pattern:`, `patternProperties` key and
 `format: regex` is RE2, searched unanchored, wherever a value is validated: no
 lookaround or backreferences (a pattern RE2 refuses is `SCHEMA_VIOLATION` at the
 pattern, before the app runs, wherever a schema is written — a kind's schema and
@@ -862,7 +878,7 @@ reference `conversations/<id>/attachments/<attachment id>`), problems as
 a `Ui.Chat` page over the same conversation draws the upload button only when
 the model accepts media. `Ui.Chat` draws NO conversation list: it takes `show`
 (reasoning, toolDetail, usage, copy: booleans, default true),
-`header` (nodes above the transcript over two accessor roots: `conversation`, the
+`header` (nodes above the transcript over two roots: `conversation`, the
 open `Conversation.ConversationSummary` or null for a new one, and `chat`, the
 commands `exportTranscript`, `copyTranscript`, `stop`, `newConversation` run by
 `command` nodes; omitted, a `bar` holding the export command; `[]`, none — there
@@ -2289,7 +2305,7 @@ on a node gives them a context. A controller receives every `Text` as
 text in a per-call field included, judged when the controller evaluates it. Never
 type a text under an `x-telo-eval: accessor` field (`TEXT_SLOT_ACCESSOR`): show
 text over per-row data as a `Text` field whose values object is
-`x-telo-text-values-for` with accessor entries (`count: !cel "row.count"`).
+`x-telo-text-values-for` with delegated entries (`count: !cel "row.count"`).
 A text a kind's consumer formats itself (a renderer in the browser) carries
 `x-telo-text-values: { limit: { type: integer } }` on its node — `{}` for none —
 and a text written there may read only those placeholders
@@ -4646,6 +4662,13 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   the clock with `TELO_HOST_CLOCK_START: "2026-03-01T09:00:00Z"` in
   `Test.Suite.env`. There is NO `uuid()`: UUIDs are `uuidv4()`, `uuidv7()`,
   `uuidv1()`, `uuidv5(name, ns)`. `timestamp(n)` takes epoch SECONDS.
+  On a page (a delegated field of `ui`) the current time is `clock.now` too,
+  the server's clock in whole seconds, and today is
+  `dateIn(clock.now, locale.timeZone)`; the viewer's language is `locale.lang`
+  (`request` does not exist in the browser, `locale` not on the server). Never
+  `now()` or `today()` there. Identity is the server's, never a page root: decide
+  delivery with `request.principal` in a route's `when`, and read who is signed
+  in through a query (`data.signedIn`).
 - A non-deterministic function in a field annotated `x-telo-eval: compile` is
   evaluated ONCE at load and frozen for the process's life. Put `uuidv4()`
   where the call happens (a step's `inputs:`, a handler) unless freezing at
@@ -5020,7 +5043,7 @@ Where to start:
     shapes. A request target is an ADDRESS: a literal string, or
     `{ path, pathParams, queryParams }` — `path` a template whose `{name}`
     placeholders are whole segments (`/tasks/{id}`), filled from `pathParams`
-    (accessors over `row`, `input`, `query`, … or literals, percent-encoded),
+    (`!cel` over `row`, `input`, `query`, … or literals, percent-encoded),
     `queryParams` the query (null and empty left out); a `Ui.Navigate`'s `path`
     may be a `!ref` to a `Ui.Page`. An unbound placeholder or unused `pathParams`
     entry is refused by `telo check` (and by the kernel). Where a press GOES is
@@ -5046,6 +5069,27 @@ Where to start:
     on a page's own `link` is refused) and is never per-request CEL — two
     `link` nodes with `when` instead. Running a mutation is never a
     destination: it stays a `button` node or a row action.
+    **What a page decides in the browser is real CEL** (a delegated field,
+    evaluated by `Ui.Renderer`): `visible`, an enablement `condition`, a `value`,
+    `time` or `markdown` value, a column `value`, `rows`, `props`, a style
+    `by`, a text's `values`, address `pathParams` / `queryParams`, a call's
+    `inputs`, a query `input.body`. `telo check` types it: pure catalog functions and
+    `json`, `base64Encode`, `base64Decode` pass; hashes, `hmac`, `joinPath`,
+    `now()`, `today()`, `uuidv4()` and module calls are `FUNCTION_CALL_UNBOUND`,
+    and `secrets`, `resources`, `request` are `CEL_UNKNOWN_IDENTIFIER`. The
+    current time is `clock.now`, today `dateIn(clock.now, locale.timeZone)`, the
+    viewer's language `locale.lang`; a page reading them redraws only when the
+    result changes. A column's `header` is optional: a plain chain takes its member's title,
+    any other value draws a blank header. A value that fails to evaluate draws a quiet
+    `Unavailable`; one that is null or a missing chain draws nothing. Only what
+    NAMES a place is `!path`: an option source's `value`, a `command`, and
+    `Queue.GroupBy`. `enabled` on a call, a `Ui.Move` and a form's `onSubmit` is
+    one rule `{ condition, message }` or a list of them: the control is pressable
+    while every condition holds, otherwise the first failing rule's message shows
+    in a tooltip on the still-focusable control, never beside it (`at`, `matches`
+    and `disabledText` are gone). Identity stays on the server: decide delivery
+    with `request.principal` in a route's `when`, and read who is signed in
+    through a query.
     `Ui.Mutation` is a write and draws nothing: `inputModel`, `outputModel?`,
     `method` (`POST` default, `PUT`, `PATCH` or `DELETE`), `url` (an address over
     `input`), `invalidates?` and `concurrency?` (`parallel` | `serial`, across
@@ -5064,8 +5108,8 @@ Where to start:
     computed path or `pathParams` value is exact. `Ui.Query.url` is a request target
     over `query` and `params` (`{ path, pathParams, queryParams }`). A read is a
     `Ui.Query` (`model`, `url`, `query?`, `reloadOn?`, `reloadEvery?`, and
-    `input?` — `{ method?: QUERY | POST, model, body }`, `body` an
-    `accessor-template` over `query` / `params`, sent as the JSON body; `QUERY`
+    `input?` — `{ method?: QUERY | POST, model, body }`, `body` a
+    literal, or a map or list holding `!cel` over `query` / `params`, sent as the JSON body; `QUERY`
     by default, `POST` when an intermediary does not forward `QUERY`, the route
     declared with the same method). A `query` node `{ type: query, query,
     content, loading?, failure? }` draws it: `query` a `!ref` or one inline (a
@@ -5073,8 +5117,9 @@ Where to start:
     is shared — one read for the header and the page), `content` / `loading` /
     `failure` lists of nodes reading `data`, `error`, `query` and `params`.
     A sign-in gate is an inline query with `reloadOn: [unauthorized]` and a
-    condition on its answer; `shown` on the node draws nothing until a
-    parameter is chosen; a `Ui.Match` over a query parameter may declare
+    condition on its answer (`visible: !cel "!data.signedIn"`); `visible` on any
+    node, field or group draws nothing while it is false, so a query waits on
+    `visible: !cel "has(params.id)"`; a `Ui.Match` over a query parameter may declare
     `format: date` or `date-time`. `Ui.Data` is gone — `telo migrate` rewrites
     it. An `Http.Api` route takes `method: QUERY` (OpenAPI 3.2).
     `Ui.SplitView` (a composite) draws an `aside` beside `content`, the aside being
@@ -5092,7 +5137,7 @@ Where to start:
     parameters aside, or the page open over it) is `aria-current="page"`, its
     record `data-selected`, with no authoring. A
     `bar` node lays out `start`, `center` (kept centred) and `end` node lists;
-    a `command` node (`command: !cel "<root>.<command>"`, `text`, `button?`) is a
+    a `command` node (`command: !path "<root>.<command>"`, `text`, `button?`) is a
     button running a command the place it is in binds (a `Ui.Command`
     `{ offered, enabled }`: not drawn unless offered, disabled unless enabled).
     `fill: true` on any node (not a menu item) stretches it to the bottom of the
@@ -5151,11 +5196,11 @@ Where to start:
     `{ path, pathParams }` over `params` / `query`. `Ui.Query` and `Ui.Listing`
     take `reloadEvery` (a duration, at least `5s`): a timer read that keeps
     loaded pages, scroll and open forms, skipped while the document is hidden or
-    a read is in flight. A `markdown` node (`value`, an accessor to a string)
+    a read is in flight. A `markdown` node (`value`, a `!cel` string)
     draws CommonMark, never inserting raw HTML; `annotations: { rows, line,
     count?, action }` puts a control, running the `action` (a `Ui.MutationCall`
     over `row`), on the block holding each item's source `line` the server
-    names, with `count` as a badge. A `time` node (`value` an accessor to a
+    names, with `count` as a badge. A `time` node (`value` a `!cel` giving a
     `date` / `date-time` string, `relative?`) and a `list` column
     `{ type: time, value, relative? }` draw a time, relative ("3 hours ago")
     with `relative: true`; `relative` is not a key of `value`. A `list` takes

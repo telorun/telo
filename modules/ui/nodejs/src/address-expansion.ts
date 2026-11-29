@@ -86,8 +86,19 @@ function filled(template: string, params: Record<string, unknown>): string {
   return authority + out.join(authority === "mailto:" ? "" : "/") + rest;
 }
 
+/** Reads one binding for an address, a failed read being the address's own
+ *  refusal at the member that failed. */
+function readMember(read: (binding: Binding) => unknown, binding: Binding, parameter: string): unknown {
+  try {
+    return read(binding);
+  } catch (error) {
+    throw new AddressUnresolvedError(parameter, `'${parameter}' failed to evaluate: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 /**
- * The text an address resolves to, `read` giving the value a binding names. A
+ * The text an address resolves to, `read` giving the value a binding names
+ * (nothing for a null or a missing chain step) and throwing when it fails. A
  * literal path is a template whose `{name}` segments are the values of
  * `pathParams`, each percent-encoded as one segment; a path read from data is
  * used as it is. `queryParams` are appended in declaration order, after the
@@ -100,16 +111,16 @@ export function expandAddress(address: AddressSpec, read: (binding: Binding) => 
   if ("value" in path) {
     if (typeof path.value !== "string") throw new AddressUnresolvedError("path", "the path is not text");
     const params: Record<string, unknown> = {};
-    for (const [name, binding] of Object.entries(address.pathParams)) params[name] = read(binding);
+    for (const [name, binding] of Object.entries(address.pathParams)) params[name] = readMember(read, binding, name);
     text = filled(path.value, params);
   } else {
-    const value = read(path);
+    const value = readMember(read, path, "path");
     if (typeof value !== "string") throw new AddressUnresolvedError("path", "the path holds no text");
     text = value;
   }
   const pairs: string[] = [];
   for (const [name, binding] of Object.entries(address.queryParams)) {
-    const value = read(binding);
+    const value = readMember(read, binding, name);
     for (const one of Array.isArray(value) ? value : [value]) {
       const written = queryValue(one);
       if (written !== undefined) pairs.push(`${formEncoded(name)}=${formEncoded(written)}`);

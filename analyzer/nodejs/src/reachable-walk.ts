@@ -23,6 +23,7 @@
  */
 import type { ResourceManifest } from "@telorun/sdk";
 import type { AccessorBinding } from "./accessor-binding.js";
+import type { DelegatedBinding } from "./delegated-binding.js";
 import type { PeerBindingFailure, RefSite, ReferenceValue } from "./peer-binding.js";
 import { navigatePath, referenceValueOf } from "./peer-binding.js";
 import type { RefUse } from "./ref-slot.js";
@@ -30,7 +31,7 @@ import { isInlineDeclaration } from "./resolved-reference.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { dynamicNode, type ReachableSpec } from "./resource-rule.js";
 import { declarationKey } from "./rule-binding-marks.js";
-import { accessorSitePaths } from "./rule-declaration-view.js";
+import { deliveredSitePaths } from "./rule-declaration-view.js";
 
 /** One step `invoke:` slot of a declaration: its concrete path and what it
  *  dispatches. */
@@ -217,23 +218,23 @@ const NOT_A_REFERENCE = Symbol("not a reference");
 const UNREADABLE = Symbol("unreadable");
 
 /**
- * What the slot at `path` of a view holds. An accessor SITE holds the binding a
- * controller receives: a literal's `{ value }` is the value written, and a
- * chain's `{ root, path }` is data read at run time, which names no declaration,
- * as is a template's `{ map }` / `{ list }`, whose leaves are chains and literals
- * and never a `!ref`; anything else there is a value the walk cannot read.
+ * What the slot at `path` of a view holds. An accessor or a delegated SITE holds
+ * what a controller receives: a literal's `{ value }` is the value written; a
+ * chain's `{ root, path }`, an `{ expression }` and a `{ map }` / `{ list }`
+ * holding one are data read at run time, which names no declaration; anything
+ * else there is a value the walk cannot read.
  * Absent and null hold nothing.
  */
 function readSlot(declaration: Record<string, unknown>, path: string): unknown {
   const raw = navigatePath(declaration, path);
   if (raw === undefined || raw === null) return NOT_A_REFERENCE;
-  if (!accessorSitePaths(declaration).has(path)) return raw;
+  if (!deliveredSitePaths(declaration).has(path)) return raw;
   if (typeof raw !== "object") return UNREADABLE;
-  const binding = raw as AccessorBinding;
+  const binding = raw as AccessorBinding | DelegatedBinding;
   if ("value" in binding) {
     return binding.value === undefined || binding.value === null ? NOT_A_REFERENCE : binding.value;
   }
-  if ("map" in binding || "list" in binding) return NOT_A_REFERENCE;
+  if ("expression" in binding || "map" in binding || "list" in binding) return NOT_A_REFERENCE;
   return typeof binding.root === "string" && Array.isArray(binding.path) ? NOT_A_REFERENCE : UNREADABLE;
 }
 

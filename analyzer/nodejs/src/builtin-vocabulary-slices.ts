@@ -14,7 +14,7 @@
  * starting `kind:`, then `metadata:` with `name:` first. A name is a kind or need
  * type (`Application` or `Telo.Application`), a fragment (`Step`), a value type
  * (`Telo.Url`), a zone attribute (`atomic`), a format (`css-selector`), an error code
- * (`ERR_INPUT_INVALID`) or a translation (`pl`).
+ * (`ERR_INPUT_INVALID`), a translation (`pl`) or a browser entry (`@telorun/cel`).
  */
 
 export type BuiltinEntryClass =
@@ -24,7 +24,8 @@ export type BuiltinEntryClass =
   | "zone attribute"
   | "format"
   | "error code"
-  | "translation";
+  | "translation"
+  | "browser entry";
 
 export interface BuiltinVocabularyEntry {
   readonly class: BuiltinEntryClass;
@@ -43,6 +44,7 @@ const SECTION_CLASS: Readonly<Record<string, BuiltinEntryClass>> = {
   formats: "format",
   errorCodes: "error code",
   translations: "translation",
+  browserEntries: "browser entry",
 };
 
 /** The order classes are listed in when a name is unknown. */
@@ -54,6 +56,7 @@ const CLASS_ORDER: readonly BuiltinEntryClass[] = [
   "format",
   "error code",
   "translation",
+  "browser entry",
 ];
 
 const DOCUMENT_SEPARATOR = "---";
@@ -134,7 +137,12 @@ export function describeBuiltinNames(entries: readonly BuiltinVocabularyEntry[])
   for (const entryClass of CLASS_ORDER) {
     const names = entries.filter((entry) => entry.class === entryClass).map((entry) => entry.names[0]!);
     if (names.length === 0) continue;
-    const label = entryClass === "kind" ? "kinds (with or without 'Telo.')" : `${entryClass}s`;
+    const label =
+      entryClass === "kind"
+        ? "kinds (with or without 'Telo.')"
+        : entryClass === "browser entry"
+          ? "browser entries"
+          : `${entryClass}s`;
     lines.push(`  ${label}: ${names.join(", ")}`);
   }
   return lines.join("\n");

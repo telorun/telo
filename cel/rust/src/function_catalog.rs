@@ -20,6 +20,7 @@ use std::sync::{Arc, LazyLock};
 
 use telorun_cel_value::json_quote;
 
+use crate::catalog_libraries::{catalog_function_supply, CatalogFunctionSupply, CatalogLibrary};
 use crate::catalog_runtime::{catalog_implementation, catalog_literal_check, CelCatalogHandlers};
 use crate::environment::CelEnvironment;
 use crate::cel_expression::{parse_expression, ParseExpressionOptions};
@@ -54,6 +55,9 @@ pub struct CatalogFunction {
     pub deterministic: bool,
     /// Whether the implementation is the host's rather than the engine's.
     pub host_backed: bool,
+    /// The versioned library a host-backed or non-deterministic function belongs to, and the
+    /// version it joined at; `None` on a pure function.
+    pub library: Option<CatalogLibrary>,
     /// Whether the function refuses an argument written as a literal, at check.
     pub checks_literal_arguments: bool,
     /// Present on a function that should no longer be written.
@@ -172,6 +176,13 @@ fn read_catalog() -> CatalogData {
             summary: entry.get("summary").text(),
             deterministic: entry.get("deterministic").flag(),
             host_backed: entry.get("hostBacked").flag(),
+            library: entry.find("library").map(|library| CatalogLibrary {
+                name: library.get("name").text(),
+                version: match library.get("version").value {
+                    JsonValue::Number(version) if *version >= 1.0 && version.fract() == 0.0 => *version as u32,
+                    _ => panic!("the function catalog's {} is not a positive integer", library.get("version").path),
+                },
+            }),
             checks_literal_arguments: entry.find("checksLiteralArguments").is_some_and(|flag| flag.flag()),
             deprecated: None,
         })
@@ -363,6 +374,10 @@ pub struct RegisterCatalogOptions {
     /// CEL source per named placeholder (`_now`, …): a deprecated signature registers
     /// deprecated only where every named placeholder its replacement reads is here.
     pub placeholders: Vec<(String, String)>,
+    /// The libraries the environment supplies, `name` at `version`: a function of a library
+    /// not named, or named at an earlier version than the function joined at, is not
+    /// registered. `None` registers every function.
+    pub libraries: Option<Vec<(String, u32)>>,
 }
 
 /// Registers the catalog onto an environment through its public registration surface,
@@ -376,6 +391,11 @@ pub fn register_function_catalog(environment: &mut CelEnvironment, options: Regi
         }
     }
     for (entry, deprecation) in CATALOG.functions.iter().zip(&CATALOG.deprecations) {
+        if let Some(libraries) = &options.libraries {
+            if catalog_function_supply(&entry.name, libraries, &CATALOG.functions) != CatalogFunctionSupply::Supplied {
+                continue;
+            }
+        }
         let check = if entry.checks_literal_arguments {
             Some(catalog_literal_check(&entry.name).unwrap_or_else(|| {
                 panic!("the catalog declares that {} checks its literal arguments, and no guard answers for it", entry.name)

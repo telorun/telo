@@ -2,6 +2,7 @@ import { durationMs, RuntimeError, type ResourceContext, type ResourceInstance, 
 import { mergeAssets, type AssetFile, type Provided, type SpecNode } from "./composite.js";
 import { presentationAt } from "./collection-presentation.js";
 import { effectsAt } from "./effect.js";
+import { enablementRules } from "./enablement.js";
 import { enteredFields, type GroupConfig } from "./entered-fields.js";
 import { modelSchema } from "./model-schema.js";
 import { formWrite, type FormWriteConfig } from "./mutation-calls.js";
@@ -73,7 +74,7 @@ class Form implements ResourceInstance {
         inputs: write.inputs,
         label: onSubmit.label ?? uiText("save"),
         ...(onSubmit.confirm != null ? { confirm: onSubmit.confirm } : {}),
-        ...(onSubmit.enabled != null ? { enabled: onSubmit.enabled } : {}),
+        ...(onSubmit.enabled != null ? { enabled: enablementRules(onSubmit.enabled) } : {}),
         ...(write.result ? { result: write.result } : {}),
         failure: write.failure,
       };

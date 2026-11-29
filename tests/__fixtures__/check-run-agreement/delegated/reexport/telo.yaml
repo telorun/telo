@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: DelegatedReexportApp, version: 1.0.0 }
+imports:
+  User: ./user
+---
+kind: User.Note
+metadata: { name: note }
+text: !cel "clock.now != null ? data.title : ''"

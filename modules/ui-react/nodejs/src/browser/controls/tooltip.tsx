@@ -6,7 +6,7 @@ import { usePlacement } from "./placement.js";
 import { asTrigger, refs } from "./shared.js";
 
 /** How long a pointer rests on the trigger before the tooltip asks to open. */
-const DELAY = 300;
+export const DELAY = 300;
 
 type Opening = "delayed-open" | "instant-open";
 

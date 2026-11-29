@@ -25,8 +25,10 @@ quiet header and footer holding the navbar's title in the accent colour, a
 layout's aside and a bottom tab bar in the header's tint, tabs underlined in the accent, table
 headings in small uppercase letters, a `button` node outlined like a link
 drawn as a button, the controls on Markdown items compact with their count
-beside them, a relative time underlined with dots over its exact time, and a
-pressed node or record ringed in the text colour while its press has the
+beside them, a relative time underlined with dots over its exact time, a
+button whose `enabled` fails (`aria-disabled`, focusable, its reason in a tooltip) dimmed but still reached by the pointer, a
+computed value that failed (`value-error`) quiet, muted and italic in the size
+of the text around it, and a pressed node or record ringed in the text colour while its press has the
 keyboard focus. It holds:
 
 - `tokens` — the design tokens' light values, a `Ui.DesignTokens` set, a
@@ -65,7 +67,7 @@ entry, `@telorun/ui-react-radix`, which leaves only `react`,
 | `Dialog`, `Drawer` | Radix's dialog; the mechanics place a drawer at its edge |
 | `Popover` | Radix's popover, placed against the renderer's anchor |
 | `Confirmation` | Radix's alert dialog |
-| `Menu` | Radix's dropdown menu, opened from the renderer's button |
+| `Menu` | Radix's dropdown menu, opened from the renderer's button; a disabled entry stays focusable (`aria-disabled`, never Radix's `disabled`) and the hint of the highlighted entry is a `tooltip` drawn through a popover placed beside it |
 | `Tooltip` | Radix's tooltip |
 | `Toaster` | the set's own region at the end of `<body>`, drawn on the DOM beside the primitives' stack — not Radix's toast, whose every toast is a layer of that stack (see [the toaster](#the-toaster)) |
 | `Navigation` | in a row or a rail, Radix's navigation menu, each open group's panel at the end of `<body>` placed by the primitives' popper, a nested group a submenu of its own; in a column, each group's entries in place beneath its button, with no portal or popper |

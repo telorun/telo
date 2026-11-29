@@ -32,7 +32,7 @@ describe("a kind whose union gives one property two eval modes", () => {
     );
   });
 
-  it("is refused for an accessor and an accessor template", () => {
+  it("is refused for an accessor and a delegated field", () => {
     const kernel = new Kernel({ sources: [new LocalFileSource()], env: {} });
     expect(() =>
       kernel.registerResourceDefinition({
@@ -45,7 +45,7 @@ describe("a kind whose union gives one property two eval modes", () => {
             content: {
               oneOf: [
                 { type: "object", properties: { text: { "x-telo-eval": "accessor" } } },
-                { type: "object", properties: { text: { "x-telo-eval": "accessor-template" } } },
+                { type: "object", properties: { text: { "x-telo-eval": { mode: "delegated", environment: "Acme.Painter" } } } },
               ],
             },
           },
@@ -55,7 +55,7 @@ describe("a kind whose union gives one property two eval modes", () => {
       expect.objectContaining({
         code: "ERR_EVAL_MODE_BRANCH_CONFLICT",
         message: expect.stringContaining(
-          "oneOf[1] makes it an accessor template (`x-telo-eval: accessor-template`), and oneOf[0] makes it an accessor (`x-telo-eval: accessor`)",
+          "oneOf[1] makes it delegated to 'Acme.Painter'",
         ),
       }),
     );

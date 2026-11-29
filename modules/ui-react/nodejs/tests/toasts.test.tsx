@@ -19,6 +19,7 @@ import {
   recordPages,
   todos,
 } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -30,11 +31,11 @@ afterEach(() => {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const problem = (status: number, detail: string) => json({ type: "about:blank", title: "Failed", status, detail, code: "ERR_TEST" }, status);
 
-const row = (...path: string[]) => ({ root: "row", path });
-const data = (...path: string[]) => ({ root: "data", path });
-const result = (...path: string[]) => ({ root: "result", path });
-const input = (...path: string[]) => ({ root: "input", path });
-const error = (...path: string[]) => ({ root: "error", path });
+const row = (...path: string[]) => boundTo("row", ...path);
+const data = (...path: string[]) => boundTo("data", ...path);
+const result = (...path: string[]) => boundTo("result", ...path);
+const input = (...path: string[]) => boundTo("input", ...path);
+const error = (...path: string[]) => boundTo("error", ...path);
 const say = (source: string, values?: Record<string, unknown>) => ({ ...wireText(source), ...(values ? { values } : {}) });
 const toast = (text: string, tone = "success", more: Record<string, unknown> = {}, values?: Record<string, unknown>) => ({ type: "toast", text: say(text, values), tone, ...more });
 const danger = (text: string, values?: Record<string, unknown>) => toast(text, "danger", {}, values);
@@ -325,7 +326,7 @@ describe("a form's lists", () => {
       state: { address: false, store: { type: "memory" }, fields: ["text"] },
       autosave: {
         mutation: mutationSpec("/api/todos/draft", { type: "object", properties: { text: { type: "string" } } }, { method: "PUT" }),
-        inputs: { text: { root: "values", path: ["text"] } },
+        inputs: { text: boundTo("values", "text") },
         debounce: 0,
         result: { type: "text", text: "Saved" },
         failure: defaultFailure,
@@ -360,7 +361,7 @@ describe("a board's move", () => {
     const content = { type: "value", value: row("text"), present: { type: "string" } };
     const statuses = { property: "status", values: "all", enum: ["open", "blocked", "done"], labels: [] };
     const move = call("/api/moves", null, { type: "object", properties: { id: { type: "integer" }, status: { type: "string" } } }, {
-      inputs: { id: row("id"), status: { root: "to", path: ["status"] } },
+      inputs: { id: row("id"), status: boundTo("to", "status") },
       onFailure: [danger("Could not move {$id}: {$message}", { id: input("id"), message: error("message") })],
     });
     const board = listingNode({ rowStyle: undefined, create: null, edit: null, delete: false, layout: { type: "board", content, move, reads: { groups: statuses } } });

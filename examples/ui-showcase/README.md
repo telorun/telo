@@ -138,9 +138,9 @@ a view cannot read the `data` of a query placed around it.
 | Path | Shows |
 | --- | --- |
 | `/` Overview | every node type and style, links of each address form, images and SVG; values presented by their schema, a list, texts with plurals and values over the team record; style rules on the projects table, one word told apart by context in two column headers and in two nodes' own texts; an inline view and the example's own composite kind; tabs whose chosen tab is in the page's address; on `/`, nodes evaluated per request |
-| `/conditions` | `when` against `shown`, a placement's condition around a composite's own, every keyword of a condition over a project's summary, missing against null, query parameters set by links, and a button enabled by its form's values |
+| `/conditions` | `when` against `visible`, a placement's condition around a composite's own, the CEL a condition can say (comparisons, membership, `has`, list macros, string functions, arithmetic) over a project's summary, missing against null, query parameters set by links, today's date from `clock.now` and `locale.timeZone`, and a button enabled by two rules over its form's values, each with its own reason in a tooltip |
 | `/data` | a query node whose parameter follows the address, with loading and failure trees and a nested query; queries that fail three ways; a query read again on focus; a sign-in gate over real sessions |
-| `/tables` | listings drawn as tables: columns derived from the model and written by hand, sorting, style rules on rows and cells, members nested behind references, the pager, a filter from the page address and a fixed one, and create, edit and delete opening on every kind of surface — dialogs of each size, drawers from each edge, popovers, in line, panels and a page of its own — each opening the same task pages (`/tasks/new`, `/tasks/{id}`) as a destination, with addresses and compact replacements, and each page carrying its form's `afterSubmit` and `unsaved` |
+| `/tables` | listings drawn as tables: columns derived from the model and written by hand, sorting, style rules on rows and cells, members nested behind references, the pager, a filter from the page address and a fixed one with a computed column that writes its own header, and create, edit and delete opening on every kind of surface — dialogs of each size, drawers from each edge, popovers, in line, panels and a page of its own — each opening the same task pages (`/tasks/new`, `/tasks/{id}`) as a destination, with addresses and compact replacements, and each page carrying its form's `afterSubmit` and `unsaved` |
 | `/filters` | nine filter bars over the tasks: every placement (above, aside at either edge, folded open and closed, an overlay in a dialog, a drawer and a popover), every value of `show`, `controls`, `apply` and `summary`, every control a filter is entered with, presets, pinned filters and defaults, and state kept in the address, in local storage, in session storage and in both |
 | `/forms` | a form deriving a control for every type of property, with a write-only one never kept and its values kept in the address and local storage; the same record with every input control chosen by hand, kept in session storage; a booking form choosing from the projects and the team — a select list and options side by side with hints and More, pickers in a dialog, a drawer and a popover with search and links, a source narrowed by another field and a default labelled by `in` — with a date range, groups, a group and a field shown on a condition; live validation, and the server's refusals landing on a field; lists of what each form wrote |
 | `/actions` | a bare button; an estimate with grouped fields kept in the address, its answer drawn as sentences, a date and a list; a failure tree of a form's own, and an answer its output model refuses; successes moving to a page by a fixed address and by the answer, to an https address, loading a served file, and going nowhere for an address the rule refuses; a move reading a query and a table again; comments sent one after another, enabled by the form and clearing their answer; a manager-only action refused with 401 and 403, and one whose route never answers; row actions — plain, confirmed, prompting, enabled per row, and a plain confirmation whose inputs come from the row and the table's query — on tables of tasks and a list of comments |
@@ -300,25 +300,25 @@ why it is not shown.
 | A15 | a guard answering 401; 401 and 403 drawn as `ERR_UI_UNAUTHORIZED` / `ERR_UI_FORBIDDEN`, anything else as `ERR_UI_REQUEST_FAILED` | `/data`, `/actions` |
 | B16–B21 | box, stack, columns, text styles, badge, links of each address form, image, SVG | Overview |
 | B22 | values presented as uri, uri-reference, mailto, date, date-time, boolean, enum label, refused address | Overview |
-| B23 | a `list` with default and written headers and a column `shown` | Overview, `/actions` |
+| B23 | a `list` with default and written headers and a column `visible` | Overview, `/actions` |
 | B24 | composites by `!ref` (each page's view) and inline | every page |
-| B25, B26 | `style` lists, `when`, `shown`, both on one node | Overview, `/conditions` |
+| B25, B26 | `style` lists, `when`, `visible`, both on one node | Overview, `/conditions` |
 | B27 | style rules: `rowStyle`, column `style` with `default` | Overview, `/tables` |
-| B28 | a placement's `shown` around a composite's own | `/conditions` |
+| B28 | a placement's `visible` around a composite's own | `/conditions` |
 | B29, B30 | the address rule | Overview, `/actions` (the mirror) |
 | C31 | `{$name}` placeholders | every page |
 | C32 | one word told apart by context | Overview (two column headers, a badge and a link), `/actions` (verbs) |
 | C33, C34 | plural selection, `Ui.BoundText` over data | Overview, `/data`, `/actions` |
 | C35 | texts that take no values: action labels, column headers, group labels, preset labels | `/actions`, `/tables`, `/forms`, `/filters`; the refusal is out of scope |
-| C36 | `disabledText` and `confirm` | `/conditions`, `/actions` |
+| C36 | an `enabled` reason and `confirm` | `/conditions`, `/actions` |
 | C37 | schema titles and enum labels, `x-telo-text-context` | Overview (`plan`), every model drawn |
 | C38, C39 | the renderer's own texts, translated, plurals included | `telo.yaml` (ui's shipped translations), every mount |
 | C40 | check codes | out of scope |
-| D41–D43 | conditions, every `Ui.Match` keyword, missing against null | `/conditions`; the codes are out of scope |
+| D41–D43 | conditions as CEL, a missing member against null | `/conditions`; the codes are out of scope |
 | D44 | hidden content stays mounted and reads nothing | `/data` (the sign-in gate), `/forms` (a field and a group shown on a condition) |
 | D45 | roots `data`, `error`, `query`, `values`, `result`, `input`, `row` | `/conditions`, `/data`, `/forms`, `/actions` |
 | D46 | query parameters: a string, a list, a pattern | `/conditions`, `/data`, `/actions` |
-| D47 | `Ui.Enablement` with `disabledText`, on a form's `onSubmit` and on row actions | `/conditions`, `/actions` |
+| D47 | `Ui.Enablement` as one rule or a list of rules, each with its own message, on a form's `onSubmit` and on row actions | `/conditions`, `/actions` |
 | E48–E50 | `Ui.View`, a view providing no node, the `Callout` composite kind, nodes carrying their assets | Overview, `/conditions`, `/components`, `/themes` |
 | F51–F55 | queries: `queryParams` from `query`, `loading`, `failure`, `reloadOn` focus and unauthorized, an invalidation by a mutation, 404 / 401 / refused answers, a sign-in gate, nesting | `/data`, `/actions` |
 | G56–G60 | the collection contract: declared query with every operator, paging, sorting, `in`, the 400 validation problem, item routes; a `Crud.Collection` at every `collection` slot | `/api/projects`, `/api/tasks`, `/api/people`, `/api/task-board` |

@@ -10,7 +10,7 @@ metadata:
     read from something that is not a string, a time read from a string with no
     date format, and `relative` on a value; a time over such a string is
     refused again when a reader in a library is first read.
-imports: { Ui: ../, Assert: ../../assert }
+imports: { Probe: ./__fixtures__/probe, Ui: ../, Assert: ../../assert }
 targets:
   - !ref main
   - !ref refused
@@ -118,7 +118,7 @@ kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: page
-    invoke: !ref plan
+    invoke: { kind: Probe.Invoke, target: !ref plan }
     inputs: { request: { headers: {} } }
   - name: timeIs
     invoke: { kind: Assert.Equals }
@@ -126,7 +126,7 @@ steps:
       actual: !cel "steps.page.result.children[0].content[0].children[0]"
       expected:
         type: time
-        value: { root: data, path: [plan, latestRevision, createdAt] }
+        value: { expression: data.plan.latestRevision.createdAt, chain: { root: data, path: [plan, latestRevision, createdAt] } }
         relative: true
         present: { type: string, format: date-time }
         fill: false
@@ -146,16 +146,16 @@ steps:
         })
       expected:
         members: [annotations, fill, type, value]
-        value: { root: data, path: [plan, latestRevision, body] }
-        rows: { root: data, path: [plan, latestRevision, items] }
-        line: { root: row, path: [line] }
-        count: { root: row, path: [count] }
+        value: { expression: data.plan.latestRevision.body, chain: { root: data, path: [plan, latestRevision, body] } }
+        rows: { expression: data.plan.latestRevision.items, chain: { root: data, path: [plan, latestRevision, items] } }
+        line: { expression: row.line, chain: { root: row, path: [line] } }
+        count: { expression: row.count, chain: { root: row, path: [count] } }
         inputs:
-          id: { root: params, path: [id] }
-          revision: { root: data, path: [plan, latestRevision, seq] }
-          item: { root: row, path: [id] }
-          author: { root: prompt, path: [author] }
-          body: { root: prompt, path: [body] }
+          id: { expression: params.id, chain: { root: params, path: [id] } }
+          revision: { expression: data.plan.latestRevision.seq, chain: { root: data, path: [plan, latestRevision, seq] } }
+          item: { expression: row.id, chain: { root: row, path: [id] } }
+          author: { expression: prompt.author, chain: { root: prompt, path: [author] } }
+          body: { expression: prompt.body, chain: { root: prompt, path: [body] } }
         prompted: [author, body]
         label: Comment
   - name: columnsAre
@@ -163,8 +163,8 @@ steps:
     inputs:
       actual: !cel "steps.page.result.children[0].content[0].children[2].columns.map(c, has(c.type) ? {'type': c.type, 'header': c.header.text, 'value': c.value, 'present': c.present} : {'header': c.header.text, 'value': c.value, 'present': c.present})"
       expected:
-        - { header: Event, value: { root: row, path: [type] }, present: { type: string } }
-        - { type: time, header: When, value: { root: row, path: [createdAt] }, present: { type: string, format: date-time } }
+        - { header: Event, value: { expression: row.type, chain: { root: row, path: [type] } }, present: { type: string } }
+        - { type: time, header: When, value: { expression: row.createdAt, chain: { root: row, path: [createdAt] } }, present: { type: string, format: date-time } }
   - name: timeColumnIs
     invoke: { kind: Assert.Equals }
     inputs:

@@ -1,0 +1,6 @@
+# Re-exports an environment its import exports.
+kind: Telo.Library
+metadata: { name: DelegatedMid, version: 1.0.0, description: Fixture library re-exporting an evaluation environment. }
+imports:
+  Deleg: ../../kinds
+exports: { resources: [Deleg.Painter] }

@@ -39,7 +39,21 @@ beforeAll(async () => {
     splitting: true,
     conditions: ["source"],
     define: { "process.env.NODE_ENV": '"production"' },
-    external: entry.external,
+    // The engine a page's import map supplies is not what this test runs: its names stand in, so the entry loads.
+    external: entry.external.filter((specifier: string) => specifier !== "@telorun/cel"),
+    plugins: [
+      {
+        name: "engine-stand-in",
+        setup(build) {
+          build.onResolve({ filter: /^@telorun\/cel$/ }, () => ({ path: "@telorun/cel", namespace: "engine" }));
+          build.onLoad({ filter: /.*/, namespace: "engine" }, () => ({
+            contents: ["CelCompileError", "CelEnvironment", "CelEvaluationError", "celResultToPlainJson", "parseExpression", "registerFunctionCatalog", "representBySchema", "rootReferences"]
+              .map((name) => `export const ${name} = undefined;`)
+              .join("\n"),
+          }));
+        },
+      },
+    ],
     entryPoints: { renderer: fileURLToPath(new URL(`../../${entry.source}`, import.meta.url)) },
     outdir: directory,
     logLevel: "silent",

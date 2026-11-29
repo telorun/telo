@@ -1,0 +1,96 @@
+{
+  "kind": "Telo.Definition",
+  "metadata": {
+    "name": "CelEnvironment",
+    "description": "Declares what an evaluator outside the kernel supplies to the expressions handed to it: the versioned function libraries it binds and the values it puts in scope. A field delegated to it is type-checked against exactly that, so an expression calling a function nobody provides is refused before the app runs."
+  },
+  "capability": "Telo.Template",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "kind": {
+        "type": "string"
+      },
+      "metadata": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": true
+      },
+      "libraries": {
+        "title": "Libraries",
+        "description": "The function libraries the evaluator binds, each name at the version it supplies. A function in no library is always available.",
+        "type": "object",
+        "properties": {
+          "$catalog": "libraries"
+        },
+        "additionalProperties": false
+      },
+      "context": {
+        "title": "Context",
+        "description": "The values the evaluator puts in scope at every field delegated to it, as a JSON Schema of their names. A name the kernel binds itself is refused; `clock` may be declared only as the `Clock` fragment.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "object"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "properties": {
+            "title": "Bindings",
+            "type": "object",
+            "properties": {
+              "variables": false,
+              "secrets": false,
+              "resources": false,
+              "ports": false,
+              "request": false,
+              "inputs": false,
+              "steps": false,
+              "self": false,
+              "module": false,
+              "clock": {
+                "const": {
+                  "$ref": "telo://manifest#/$defs/Clock"
+                }
+              }
+            },
+            "additionalProperties": {
+              "$ref": "telo://manifest#/$defs/JsonSchema7"
+            }
+          },
+          "required": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": {
+            "const": false
+          }
+        },
+        "required": [
+          "properties"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "metadata"
+    ],
+    "additionalProperties": false
+  }
+}

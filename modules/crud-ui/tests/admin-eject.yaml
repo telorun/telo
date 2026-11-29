@@ -43,9 +43,11 @@ steps:
         status: !cel "steps.generated.result.status"
         children: !cel "steps.generated.result.body.children"
         digest: !cel "steps.generated.result.body.digest"
+        # The line an expression was written on is not served.
+        locationFree: !cel "!json(steps.generated.result.body.children).contains('\"line\":')"
         # What was compared is the whole screen, not two empty pages.
         shape: !cel "steps.generated.result.body.children.map(c, [c.type, c.content.type, c.content.layout.type, c.content.create == null, c.content.edit == null])"
-        columns: !cel "steps.generated.result.body.children[0].content.layout.columns.map(c, c.value.path[0])"
+        columns: !cel "steps.generated.result.body.children[0].content.layout.columns.map(c, c.value.chain.path[0])"
         sortable: !cel "steps.generated.result.body.children[0].content.layout.columns.filter(c, has(c.sort)).map(c, c.sort)"
         filters: !cel "steps.generated.result.body.children[0].fields.map(f, [f.property, f.operator])"
         # Drawn from the record shape: the list shape declares no `status`.
@@ -54,6 +56,7 @@ steps:
         status: 200
         children: !cel "steps.written.result.body.children"
         digest: !cel "steps.written.result.body.digest"
+        locationFree: true
         shape: [[filters, listing, table, true, true]]
         # The list shape's properties, not the record's.
         columns: [text, isDone, dueOn]
@@ -72,7 +75,7 @@ steps:
         shown:
           children: !cel "steps.generatedShown.result.body.children"
           digest: !cel "steps.generatedShown.result.body.digest"
-          drawn: !cel "steps.generatedShown.result.body.children.map(c, [c.content.create.to.surface.type, c.content.edit.to.surface.type, c.placement.show, c.content.paging, c.content.layout.columns.map(l, l.value.path[0]), c.content.compact.type])"
+          drawn: !cel "steps.generatedShown.result.body.children.map(c, [c.content.create.to.surface.type, c.content.edit.to.surface.type, c.placement.show, c.content.paging, c.content.layout.columns.map(l, l.value.chain.path[0]), c.content.compact.type])"
       expected:
         one: { children: !cel "steps.writtenOne.result.body.children", digest: !cel "steps.writtenOne.result.body.digest" }
         all: { children: !cel "steps.writtenAll.result.body.children", digest: !cel "steps.writtenAll.result.body.digest" }

@@ -1,0 +1,56 @@
+kind: Telo.Application
+metadata:
+  name: UiDelegatedRefusalsTest
+  version: 1.0.0
+  description: |
+    What a delegated value, a condition and an enablement refuse before
+    anything runs: a function of a library `Ui.Renderer` does not supply, a
+    module call, kernel state, a clock member that does not exist, the removed
+    `shown` key and `{ at, matches }` spelling, and an enablement that is empty
+    or gives no reason, a `!cel` or a call where a `!path` is written, a `!path`
+    where nothing resolves it. One rule or a list is accepted, and `clock` and `locale` are in scope.
+imports: { Assert: ../../assert }
+targets:
+  - !ref delegated
+  - !ref thirdLibrary
+---
+kind: Assert.Manifest
+metadata: { name: delegated }
+source: ./__fixtures__/invalid/delegated/telo.yaml
+expect:
+  errors:
+    - code: FUNCTION_CALL_UNBOUND
+      message: "Ui.View/hashes: `sha256` belongs to the `hashing` library, which `Ui.Renderer` does not supply."
+    - code: FUNCTION_CALL_UNBOUND
+      message: "Ui.View/moduleCall: CEL at 'content.visible' calls 'Ui.controlFits', but the expression is delegated to `Ui.Renderer`"
+    - code: CEL_UNKNOWN_IDENTIFIER
+      message: "Ui.View/kernelState: !cel: 'secrets' is not available here: the expression is evaluated by 'Ui.Renderer'"
+    - code: CEL_UNKNOWN_FIELD
+      message: "Ui.View/clockToday: !cel: 'clock.today' is not defined (available: now)"
+    - code: SCHEMA_VIOLATION
+      message: "Ui.View/shownKey: /content must NOT have additional properties ('shown' is not allowed)"
+    - code: SCHEMA_VIOLATION
+      message: "Ui.View/conditionAtMatches: /content/visible must be boolean"
+    - code: SCHEMA_VIOLATION
+      message: "Ui.View/emptyEnablement: /content/action/enabled must NOT have fewer than 1 items"
+    - code: SCHEMA_VIOLATION
+      message: "Ui.View/ruleWithoutMessage: /content/action/enabled matches no alternative"
+    - code: SCHEMA_VIOLATION
+      message: "Ui.View/emptyMessage: /content/action/enabled/0/message must NOT have fewer than 1 characters"
+    - code: ACCESSOR_NOT_PLAIN_CHAIN
+      message: "Ui.CollectionOptions/valueComputed: 'value: !cel \"row.id\"' is not a plain chain."
+    - code: ACCESSOR_NOT_PLAIN_CHAIN
+      message: "Ui.CollectionOptions/valueCall: 'value: !path \"row.id.upperAscii()\"' is not a plain chain."
+    - code: PATH_OUTSIDE_ACCESSOR
+      message: "Ui.View/pathOutsideAccessor: 'content.fill: !path \"variables.fill\"' names a place, and nothing resolves it here"
+  runFails: "[FUNCTION_CALL_UNBOUND] Ui.View/hashes: `sha256` belongs to the `hashing` library, which `Ui.Renderer` does not supply."
+---
+# A kind of another library takes a `Ui.Condition` by reference: its value is
+# judged against `Ui.Renderer`, with no change to `ui`.
+kind: Assert.Manifest
+metadata: { name: thirdLibrary }
+source: ./__fixtures__/invalid/delegated-third/telo.yaml
+expect:
+  errors:
+    - code: FUNCTION_CALL_UNBOUND
+      message: "Self.Gate/hashed: `sha256` belongs to the `hashing` library, which `Ui.Renderer` does not supply."

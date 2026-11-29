@@ -15,6 +15,12 @@ requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.126.0" }
     reason: "0.125.1 checks this module clean and fails at boot: its forward past a source reads the instance, so the body's forms and listing get no `model` (ERR_RESOURCE_SCHEMA_VALIDATION_FAILED)."
+  - versions: ">=0.11.0 <=0.11.0"
+    requires: { telo: "<unreleased" }
+    reason: >-
+      This release pins a `ui` this telo does not read: ui 0.17.0 declares
+      `x-telo-eval: accessor-template`, which the telo carrying the delegated-field
+      change refuses when the kind registers.
 imports: { Crud: ../crud, UiKit: ../ui }
 exports: { kinds: [CollectionSource, Admin] }
 ---
@@ -94,8 +100,8 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-partial: true, x-telo-context-eval: accessor }
-          query: { x-telo-context-eval: accessor, type: object, properties: {}, additionalProperties: false }
+          values: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-partial: true, x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, type: object, properties: {}, additionalProperties: false }
     edit:
       title: Edit
       description: >-
@@ -111,8 +117,8 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: accessor }
-          query: { x-telo-context-eval: accessor, type: object, properties: {}, additionalProperties: false }
+          row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, type: object, properties: {}, additionalProperties: false }
     paging:
       title: Paging
       description: >-
@@ -129,8 +135,8 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: accessor }
-          query: { x-telo-context-eval: accessor, type: object, properties: {}, additionalProperties: false }
+          row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, type: object, properties: {}, additionalProperties: false }
     compact:
       title: Compact
       description: >-
@@ -140,8 +146,8 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: accessor }
-          query: { x-telo-context-eval: accessor, type: object, properties: {}, additionalProperties: false }
+          row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, type: object, properties: {}, additionalProperties: false }
     press:
       title: Press
       description: >-
@@ -152,8 +158,8 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: accessor }
-          query: { x-telo-context-eval: accessor, type: object, properties: {}, additionalProperties: false }
+          row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, type: object, properties: {}, additionalProperties: false }
 resources:
   - kind: UiKit.CollectionPresentation
     metadata: { name: presentation }

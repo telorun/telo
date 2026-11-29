@@ -7,6 +7,7 @@ import { loadFixtureComponents, render, type Rendered } from "./harness.js";
 import { FakeIntersections } from "./intersections.js";
 import { wireText } from "./harness.js";
 import { address, dialogSurface, filterField, filtersNode, listingNode, openPageAt, call, prefilledPages, pressOpening, recordPages, todoColumns, todos } from "./spec-nodes.js";
+import { boundTo, expressionOf } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -21,7 +22,7 @@ afterEach(() => {
 // the turns `render` waits for.
 const fixtureLayouts = (await import("../../tests/__fixtures__/components/nodejs/src/layouts.js")) as Record<string, unknown>;
 
-const row = (...path: string[]) => ({ root: "row", path });
+const row = (...path: string[]) => boundTo("row", ...path);
 const content = { type: "value", value: row("text"), present: { type: "string" } };
 const inline = { type: "inline" };
 const listOf = (overrides: Record<string, unknown> = {}) =>
@@ -29,7 +30,7 @@ const listOf = (overrides: Record<string, unknown> = {}) =>
 const statuses = { property: "status", values: "all", enum: ["open", "blocked", "done"], labels: [] };
 /** The move setting a record's status, posted to an operation that rewrites the record. */
 const moveStatus = call("/api/moves", null, { type: "object", properties: { id: { type: "integer" }, status: { type: "string" } } }, {
-  inputs: { id: row("id"), status: { root: "to", path: ["status"] } },
+  inputs: { id: row("id"), status: boundTo("to", "status") },
 });
 const board = (overrides: Record<string, unknown> = {}) =>
   listingNode({ rowStyle: undefined, create: null, edit: null, delete: false, layout: { type: "board", content, move: moveStatus, reads: { groups: statuses } }, ...overrides });
@@ -190,7 +191,7 @@ describe("a board layout", () => {
   });
 
   it("runs the create press from a column's heading with the column's value, kept in the address; the listing's own button proposes nothing", async () => {
-    const status = { root: "values", path: ["status"] };
+    const status = boundTo("values", "status");
     const create = pressOpening("create", { ...dialogSurface, address: { name: "todo" } }, false, { status });
     const pages = { "/": { title: "Todos", children: [board({ create })] as never }, ...prefilledPages() };
     const open = { path: "/", loadModule: loadFixtureComponents, required: ["text"], collections: { "/api/todos": todos }, pages };
@@ -258,7 +259,7 @@ describe("a calendar's create", () => {
   it("starts the create page's form with the day it was asked on", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-20T12:00:00Z"));
-    const create = pressOpening("create", dialogSurface, false, { dueOn: { root: "values", path: ["dueOn"] } });
+    const create = pressOpening("create", dialogSurface, false, { dueOn: boundTo("values", "dueOn") });
     const layout = { type: "calendar", period: "month", content, reads: { span: { start: "dueOn", format: "date" } } };
     rendered = await render({
       path: "/",
@@ -325,6 +326,17 @@ describe("a component layout", () => {
     expect([...document.querySelectorAll('[data-fixture="chip"]')].map((chip) => chip.textContent)).toEqual(["Write the plan", "Review the plan", "Ship the renderer", "Write the docs"]);
     expect(lists(rendered)).toEqual(["GET /api/todos?limit=2", "GET /api/todos?limit=2&cursor=Mg"]);
   });
+
+  it("is replaced by `value-error` where a prop it holds fixed fails, and lacks that prop for a record it fails over", async () => {
+    const strip = (props: Record<string, unknown>) => ({ type: "component", module: { digest: "cc", name: "layouts.js" }, export: "RecordStrip", abi: "ui_react_layouts-2", external: ["react"], stylesheets: [], props, reads: {} });
+    const show = (props: Record<string, unknown>) =>
+      render({ path: "/", loadModule: async () => fixtureLayouts, collections: { "/api/todos": todos }, pages: { "/": { title: "Todos", children: [listOf({ layout: strip(props) })] as never } } });
+    rendered = await show({ title: expressionOf("1 / 0") });
+    expect([rendered.parts("value-error").length, document.querySelectorAll('[data-fixture="strip-title"]').length]).toEqual([1, 0]);
+    rendered.unmount();
+    rendered = await show({ title: { value: "Tasks" }, text: expressionOf("row.text + row.priority / 0") });
+    expect([rendered.fixture("strip-title").textContent, [...document.querySelectorAll('[data-fixture="chip"]')].map((chip) => chip.textContent)]).toEqual(["Tasks", ["1", "2"]]);
+  });
 });
 
 interface ReadsRow {
@@ -358,7 +370,7 @@ describe("the built-in layouts send the conformance rows' reads", () => {
         ? { type: "tree", content, reads }
         : { type: "board", content, reads };
     const related = reads.groups?.relation;
-    const lanes = related ? { [related]: { type: "collection", schema: { type: "object" }, value: row("id"), label: row("id"), basePath: "/api/lanes", filters: {}, pageSize: 25 } } : {};
+    const lanes = related ? { [related]: { type: "collection", schema: { type: "object" }, value: { root: "row", path: ["id"] }, label: row("id"), basePath: "/api/lanes", filters: {}, pageSize: 25 } } : {};
     rendered = await render({
       path: "/",
       collections: { [each.listing.basePath]: [{ id: 42, managerId: null }], "/api/lanes": [{ id: 4 }] },

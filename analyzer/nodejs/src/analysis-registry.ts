@@ -2,6 +2,7 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { listRequests } from "./declaration-requests.js";
 import { AliasResolver } from "./alias-resolver.js";
 import { KERNEL_BUILTINS } from "./builtins.js";
+import { readCelEnvironment, type CelEnvironmentShape } from "./cel-environment-document.js";
 import { isCapabilityRole } from "./capability-roster.js";
 import type { BuildModuleGraphOptions, ModuleGraphDeps } from "./module-graph.js";
 import { choiceScopeOf } from "./choice-scope.js";
@@ -19,7 +20,7 @@ import { isInstantiableDefinition } from "./instantiable-kind.js";
 import { computeSuggestKind, computeValidUserFacingKinds } from "./kind-suggest.js";
 import { visitManifest as runVisitManifest, type ManifestVisitor } from "./manifest-visitor.js";
 import {
-  accessorChainSiteAt,
+  accessorFieldAt,
   celEvalModeAt,
   governedCelEvalSites,
   type NamedShapeLookup,
@@ -32,10 +33,10 @@ import type { NamedContractShape } from "./validate-value-schema-location.js";
 import { createResolveCtx, resolveThrowsUnion } from "./resolve-throws-union.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { refSlotOfEntry, type ReachPosition, type ReachSite } from "./reference-reach.js";
-import { registeredDefinitionForms, resolveSchemaTypeRefs as resolveSchemaTypeRefsIn } from "./resolve-schema-type-refs.js";
+import { canonicalShapeSchema, registeredDefinitionForms, resolveSchemaTypeRefs as resolveSchemaTypeRefsIn } from "./resolve-schema-type-refs.js";
 import { cloneForMutation } from "./normalize-inline-resources.js";
 import { frozenSchemaCopy, isFrozenSchema } from "./frozen-kind-schema.js";
-import { inheritSchemaPlace } from "./schema-provenance.js";
+import { inheritSchemaPlace, inheritSchemaPlaces } from "./schema-provenance.js";
 import type { AnalysisContext } from "./types.js";
 import type { LibraryDeclarations } from "./library-declarations.js";
 import type { ModuleDocuments } from "./module-documents.js";
@@ -222,6 +223,46 @@ export class AnalysisRegistry {
     return registeredDefinitionForms(def, this.aliases, this.aliasesByModule, canonicalExtends).registered;
   }
 
+  /**
+   * Register the evaluation environment a `Telo.CelEnvironment` document
+   * declares, under `<Module>.<Name>` — `module` where the document carries no
+   * module of its own — its `context` canonical in its declaring module's scope.
+   */
+  registerEnvironment(doc: ResourceManifest, module?: string): CelEnvironmentShape {
+    const metadata = doc.metadata as { name: string; module?: string };
+    const scope = moduleAliasScope(metadata, this.aliases, this.aliasesByModule);
+    const owner = metadata.module ?? module ?? this.aliases.moduleForAlias("Self") ?? "";
+    const written = (doc as { context?: Record<string, any> }).context;
+    const context =
+      written && typeof written === "object"
+        ? canonicalShapeSchema(written, owner, (alias) => scope.moduleForAlias(alias))
+        : undefined;
+    if (context) inheritSchemaPlaces(context, written);
+    const shape = readCelEnvironment(
+      (context ? { ...doc, context } : doc) as ResourceManifest,
+      `${owner}.${metadata.name}`,
+    );
+    this.defs.registerEnvironment(shape);
+    return shape;
+  }
+
+  /** The evaluation environments an import exports, by the name it exports each under. */
+  registerEnvironmentExports(alias: string, environments: Readonly<Record<string, string>>): void {
+    this.aliases.registerEnvironmentExports(alias, environments);
+  }
+
+  /** The evaluation environment a written `<Alias>.<Name>` names in this scope,
+   *  or undefined where it names none. */
+  environmentNamed(name: string): CelEnvironmentShape | undefined {
+    const canonical = this.aliases.resolveEnvironment(name);
+    return canonical === undefined ? undefined : this.defs.environment(canonical);
+  }
+
+  /** The evaluation environment registered under its canonical name. */
+  environment(canonical: string): CelEnvironmentShape | undefined {
+    return this.defs.environment(canonical);
+  }
+
   /** Changes with every definition registered through this registry or any of
    *  its views, which share one definition set. */
   get definitionGeneration(): number {
@@ -395,7 +436,8 @@ export class AnalysisRegistry {
   /**
    * What the value at `path` of a resource of `kind` is to evaluation —
    * evaluated at load or per invocation, `accessor` when it is an accessor
-   * field's value or part of one (named, never evaluated), null when it is read
+   * field's value or part of one (named, never evaluated), `delegated` when the
+   * consumer of the resource's output evaluates it, null when it is read
    * as a literal (a CEL tag there is `CEL_IN_NON_EVAL_FIELD`), undefined when no
    * such rule governs the kind (no definition, or a structural `Telo.Template`
    * kind whose CEL the kernel evaluates by other rules). The same sites and the
@@ -410,12 +452,11 @@ export class AnalysisRegistry {
   }
 
   /** Whether a chain may be written as the whole value at `path` of a resource
-   *  of `kind`: an accessor field itself, or any place within an
-   *  `accessor-template` field — rather than a place beneath an accessor's
-   *  value. The two take different tags (`accessorTagEngines`). */
+   *  of `kind`: an accessor field itself, rather than a place beneath an
+   *  accessor's value. The two take different tags (`accessorTagEngines`). */
   accessorFieldAt(kind: string, path: string): boolean {
     const sites = this.governedSitesOf(kind);
-    return sites !== undefined && accessorChainSiteAt(sites, path) !== undefined;
+    return sites !== undefined && accessorFieldAt(sites, path) !== undefined;
   }
 
   private contractForKind(

@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useClockPlace } from "./clock-site.js";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ComboboxGroup } from "../contract/ui-react-controls.js";
 import type { Operator } from "./collection.js";
 import { useControl } from "./effective-controls.js";
@@ -82,6 +83,8 @@ export function SearchBox(props: SearchBoxProps) {
   const { fields, draft, presets, change, clear } = props;
   const say = useSay();
   const text = useText();
+  const fieldTexts = useMemo(() => fields.map((field) => [field.label, field.labels]), [fields]);
+  useClockPlace([fieldTexts, presets, props.placeholder]);
   const Combobox = useControl("Combobox");
   const Icon = useControl("Icon");
   const [typed, setTyped] = useState("");

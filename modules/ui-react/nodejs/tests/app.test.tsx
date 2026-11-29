@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type Rendered } from "./harness.js";
 import { address, formNode, memoryState, navigateTo, asideOf } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
@@ -170,7 +171,7 @@ describe("the application shell", () => {
   });
 
   it("opens a page by the variables of its path, which its nodes read as `params`", async () => {
-    const plan = { title: "Plan", children: [{ type: "value", value: { root: "params", path: ["id"] }, present: { type: "string" } }] };
+    const plan = { title: "Plan", children: [{ type: "value", value: boundTo("params", "id"), present: { type: "string" } }] };
     rendered = await render({ path: "/", pages: { "/": { title: "Home", children: [{ type: "link", text: "Open", to: navigateTo(address("/plans/p%207")) }] }, "/plans/{id}": plan } });
     expect(await rendered.click(rendered.part("link"))).toBe(true);
     expect(rendered.requests).toContain("GET /_telo/ui/page?path=%2Fplans%2Fp%25207");

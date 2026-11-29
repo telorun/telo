@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata:
+  name: UiReactShiftedClockTest
+  version: 1.0.0
+  description: |
+    Under `TELO_HOST_CLOCK_START` every application, page and layout document
+    answer — a 304 and a 404 included — carries `telo-clock-now`, the kernel's
+    instant as the reply is sent, in no body, digest, `ETag` or `Vary`; a route
+    answering `clock.now` agrees with it within seconds and `dateIn` agrees. The
+    zone the application document delivers is the zone a route reads as
+    `request.timeZone`, by default, from the browser's cookie and from
+    `preferredTimeZones`, and a page reading only `clock` and `locale` is served
+    as one document whatever other headers the request carries.
+imports: { Test: ../../test }
+targets:
+  - !ref shifted
+---
+kind: Test.Suite
+metadata: { name: shifted }
+include: ["__fixtures__/shifted-clock/*.yaml"]
+# The fixture IS the test, so the default fixture exclusion is dropped.
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2026-03-01T09:00:00Z" }

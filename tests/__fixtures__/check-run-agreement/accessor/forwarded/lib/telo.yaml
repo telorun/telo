@@ -29,13 +29,13 @@ kind: Acc.Styled
 metadata:
   name: notChain
 model: !ref Todo
-rowStyle: !cel "row.text + '!'"
+rowStyle: !path "row.text + '!'"
 ---
 kind: Acc.Styled
 metadata:
   name: mistyped
 model: !ref Todo
-rowStyle: !cel "row.txt"
+rowStyle: !path "row.txt"
 ---
 kind: Run.Sequence
 metadata:

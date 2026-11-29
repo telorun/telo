@@ -5,6 +5,7 @@ import { schemaWithTagsAsText } from "./schema-tag-text.js";
 import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import { KERNEL_BUILTINS } from "./builtins.js";
+import type { CelEnvironmentShape } from "./cel-environment-document.js";
 import { frozenSchemaCopy, isFrozenSchema } from "./frozen-kind-schema.js";
 import { sourceDocumentOf } from "./schema-provenance.js";
 import { isCapabilityRole } from "./capability-roster.js";
@@ -218,6 +219,8 @@ interface ShapeLayer {
 }
 
 export class DefinitionRegistry {
+  private readonly environmentsByName = new Map<string, CelEnvironmentShape>();
+
   constructor() {
     // The built-ins are this package's own constants, meta-validated once by
     // their test rather than on every registry, where validating them was a
@@ -446,6 +449,21 @@ export class DefinitionRegistry {
   registerModuleIdentity(namespace: string | null, moduleName: string): void {
     if (!namespace || moduleName === "Telo") return;
     this.identityMap.set(`${namespace}/${moduleName}`, moduleName);
+  }
+
+  /** Registers an evaluation environment under its canonical name. */
+  registerEnvironment(environment: CelEnvironmentShape): void {
+    this.environmentsByName.set(environment.name, environment);
+  }
+
+  /** The evaluation environment registered under a canonical `<Module>.<Name>`. */
+  environment(name: string): CelEnvironmentShape | undefined {
+    return this.environmentsByName.get(name);
+  }
+
+  /** Every evaluation environment registered, in registration order. */
+  environments(): Iterable<CelEnvironmentShape> {
+    return this.environmentsByName.values();
   }
 
   /** Registers a named `Telo.Type` resource's schema under its canonical

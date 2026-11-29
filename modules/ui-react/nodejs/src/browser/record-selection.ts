@@ -1,4 +1,5 @@
-import { conditionHolds, readBinding, type Binding, type Condition } from "./bindings.js";
+import { holds, rowProperty, valueOf, type Binding } from "./delegated.js";
+import type { Roots } from "./scope.js";
 import { leadsHere, type Lead, type Viewer } from "./current-location.js";
 import { leadOf, resolveDestination, type DestinationWire } from "./destination.js";
 import type { SpecNode } from "./nodes.js";
@@ -18,7 +19,7 @@ const moving = (address: string | undefined): Lead[] => (address === undefined ?
  * a value's `to` or its own address, and a container's press. A value a
  * relation labels is left out, as is whatever a hidden node holds.
  */
-export function drawnLeads(node: unknown, scope: Readonly<Record<string, unknown>>, relations: Readonly<Record<string, unknown>>): Lead[] {
+export function drawnLeads(node: unknown, scope: Roots, relations: Readonly<Record<string, unknown>>): Lead[] {
   const found: Lead[] = [];
   const add = (to: DestinationWire | undefined, where: string) => {
     const resolved = resolveDestination(to, scope, where);
@@ -33,28 +34,28 @@ export function drawnLeads(node: unknown, scope: Readonly<Record<string, unknown
     const held = at as Record<string, any>;
     if (typeof held.type === "string") {
       if (DRAWS_OWN_RECORDS.has(held.type)) return;
-      if (held.shown !== undefined && !conditionHolds(held.shown as Condition, scope)) return;
+      if (held.visible !== undefined && !holds(held.visible as Binding, scope)) return;
       if (held.type === "link") {
         add(held.to as DestinationWire, "'link' to");
       } else if (held.type === "menu") {
-        for (const item of held.items as { to: DestinationWire; shown?: Condition }[]) {
-          if (item.shown !== undefined && !conditionHolds(item.shown, scope)) continue;
+        for (const item of held.items as { to: DestinationWire; visible?: Binding }[]) {
+          if (item.visible !== undefined && !holds(item.visible, scope)) continue;
           add(item.to, "'menu' item to");
         }
         return;
       } else if (held.type === "value") {
         const binding = held.value as Binding;
-        const relation = "root" in binding && binding.root === "row" && binding.path.length === 1 ? binding.path[0] : undefined;
+        const relation = rowProperty(binding);
         if (relation !== undefined && Object.hasOwn(relations, relation)) return;
-        const read = readBinding(binding, scope);
+        const read = valueOf(binding, scope);
         const given = resolveDestination(held.to as DestinationWire | undefined, scope, "'value' to");
-        found.push(...(given !== undefined ? [leadOf(given)] : moving(presentedAddress(read.present ? read.value : undefined, held.present, held.labels))));
+        found.push(...(given !== undefined ? [leadOf(given)] : moving(presentedAddress(read, held.present, held.labels))));
         return;
       } else if (PRESSABLE.has(held.type) && held.press != null) {
         add((held.press as { to: DestinationWire }).to, "'press' to");
       }
     }
-    for (const [key, child] of Object.entries(held)) if (key !== "shown" && key !== "to" && key !== "press") walk(child);
+    for (const [key, child] of Object.entries(held)) if (key !== "visible" && key !== "to" && key !== "press") walk(child);
   };
   walk(node);
   return found;
@@ -71,14 +72,13 @@ export interface ColumnLinks {
 }
 
 /** Where the links a row's columns draw lead, relation labels left out. */
-export function columnLeads(columns: readonly ColumnLinks[], scope: Readonly<Record<string, unknown>>, where: string): Lead[] {
+export function columnLeads(columns: readonly ColumnLinks[], scope: Roots, where: string): Lead[] {
   return columns.flatMap((column) => {
     if (column.cell) return drawnLeads(column.cell, scope, {});
     if (column.relation !== undefined || column.value === undefined) return [];
     const given = resolveDestination(column.to, scope, where);
     if (given !== undefined) return [leadOf(given)];
-    const read = readBinding(column.value, scope);
-    return moving(presentedAddress(read.present ? read.value : undefined, column.present, column.labels));
+    return moving(presentedAddress(valueOf(column.value, scope), column.present, column.labels));
   });
 }
 

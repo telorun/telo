@@ -80,7 +80,7 @@ describe("a menu node", () => {
     rendered = await show([
       menu([
         { type: "link", text: "Shown", to: navigateTo(address("/done")) },
-        { type: "link", text: "Hidden", to: navigateTo(address("/done")), shown: { at: { value: 1 }, matches: { const: 2 } } },
+        { type: "link", text: "Hidden", to: navigateTo(address("/done")), visible: { value: false } },
       ]),
     ]);
     await rendered.click(rendered.part("nav-toggle"));

@@ -6,9 +6,10 @@ description: "Install Telo, write a minimal YAML manifest, run it, and understan
 
 # Getting Started
 
-Telo is a runtime for declarative applications — backend services and the
-data screens on top of them (tables, forms, create/edit/delete), all declared in
-YAML; there is no drag-and-drop screen builder. You describe what your system should do in YAML, and Telo runs it — no imperative glue code.
+Telo is a runtime for business applications — their screens (tables, forms,
+create/edit/delete), APIs, scheduled work and long-running processes, all
+declared in YAML; there is no drag-and-drop screen builder. You describe what
+your system should do, and Telo checks it and runs it — no imperative glue code.
 
 This guide walks through installing Telo, running a minimal manifest, and
 understanding what just happened.

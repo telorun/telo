@@ -148,22 +148,22 @@ value the host supplies has no writing module, so it is data of that shape.
 
 ## Values named per row
 
-A field your controller resolves for its own consumer — `x-telo-eval: accessor`,
-never evaluated — cannot hold a text: the kind is refused (`TEXT_SLOT_ACCESSOR`),
-since such a field reaches your controller as a binding. Give the text a field of
-its own and name its values by accessor instead:
+A field your controller hands to its own consumer — `x-telo-eval: accessor`, or
+`delegated` to an evaluator outside the kernel — cannot hold a text: the kind is
+refused (`TEXT_SLOT_ACCESSOR`), since such a field reaches your controller as what
+the consumer resolves. Give the text a field of its own and name its values instead:
 
 ```yaml
 values:
   type: object
   x-telo-text-values-for: /label
   x-telo-context: { type: object, properties: { row: { $ref: "#/$defs/Row" } } }
-  additionalProperties: { x-telo-eval: accessor }
+  additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Painter } }
 ```
 
-Each entry arrives as its binding — `{ value }` for a literal, `{ root, path }`
-for a chain — and is checked as the value it is: a literal as written, a chain
-as the type `telo check` gives it.
+Each entry arrives as its consumer receives it — `{ value }` for a literal,
+`{ expression }` for an expression — and is checked as the value it is: a literal as
+written, an expression as the type `telo check` gives it.
 
 ## Texts formatted by someone else
 

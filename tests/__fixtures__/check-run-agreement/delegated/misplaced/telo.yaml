@@ -1,0 +1,4 @@
+kind: Telo.Application
+metadata: { name: DelegatedMisplacedApp, version: 1.0.0 }
+imports:
+  Lib: ./lib

@@ -385,6 +385,7 @@ async function main() {
   const script = await bundle(stagingDir, versions, args.entry, args.name, args.metafile);
   if (args.bundleOnly) return;
   const esbuildBin = await esbuildExecutable(args.target, stagingDir);
+  const entryAssets = await browserEntryAssets(stagingDir);
 
   const seaConfig = path.join(stagingDir, "sea-config.json");
   const blob = path.join(stagingDir, `${args.name}.blob`);
@@ -395,7 +396,7 @@ async function main() {
         main: script,
         output: blob,
         disableExperimentalSEAWarning: true,
-        assets: { esbuild: esbuildBin, ...args.assets },
+        assets: { esbuild: esbuildBin, ...entryAssets, ...args.assets },
       },
       null,
       2,
@@ -450,6 +451,22 @@ async function main() {
     `${output}\n  ${(size / 1024 / 1024).toFixed(1)} MB\n  sha256:${digest}\n`,
   );
   fs.writeFileSync(`${output}.sha256`, `${digest}  ${path.basename(output)}\n`);
+}
+
+/**
+ * The browser entries the telo release ships, built from the workspace's sources
+ * and embedded one file each as `browser-entry:<file name>` — what the
+ * executable's provider unpacks (`src/browser-entries/`). The kernel owns the
+ * build, so these are the bytes a checkout and the npm package serve.
+ */
+async function browserEntryAssets(stagingDir) {
+  const { placeBuiltinBrowserEntries } = await import(
+    pathToFileURL(path.join(REPO_ROOT, "kernel", "nodejs", "dist", "index.js")).href
+  );
+  const directory = path.join(stagingDir, "browser-entries");
+  fs.rmSync(directory, { recursive: true, force: true });
+  const placed = await placeBuiltinBrowserEntries(directory, path.join(stagingDir, "browser-cache"));
+  return Object.fromEntries(placed.map((name) => [`browser-entry:${name}`, path.join(directory, name)]));
 }
 
 /** Run a command that only exists on one platform, reporting what was missing

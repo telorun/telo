@@ -86,6 +86,7 @@ messages:
   requestUnauthorized: Non hai effettuato l'accesso, oppure la sessione è scaduta.
   requestForbidden: Non hai l'autorizzazione per farlo.
   requestPreconditionFailed: Il record è stato modificato da qualcun altro. Controllalo e salva di nuovo.
+  valueUnavailable: Non disponibile
   requestFailedStatus: La richiesta non è riuscita, con stato {$status}.
   requestFailed: "La richiesta non è riuscita: {$reason}"
   recordRefused: Il record è stato rifiutato.

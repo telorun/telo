@@ -4,6 +4,7 @@ import { presetRange } from "../src/browser/date-range.js";
 import { controlFor } from "../src/browser/record-fields.js";
 import { render, type Rendered } from "./harness.js";
 import { editFormNode, formNode, memoryState, recordPages, recordQuery, todos, todoSchema } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
@@ -263,7 +264,7 @@ describe("a form", () => {
 
   it("opens an edit with the record's lists in their controls", async () => {
     const row = { id: 7, formats: ["csv"], sizes: [2, 4] };
-    const form = listForm({ record: { basePath: "/api/lists", key: { root: "params", path: ["id"] }, answer: listSchema }, initialValues: { root: "data", path: [] } });
+    const form = listForm({ record: { basePath: "/api/lists", key: boundTo("params", "id"), answer: listSchema }, initialValues: boundTo("data") });
     rendered = await render({
       path: "/lists/7",
       collections: { "/api/lists": [row] },

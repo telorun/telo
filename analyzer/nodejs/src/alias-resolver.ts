@@ -8,6 +8,11 @@ export class AliasResolver {
    *  transitively RE-EXPORTS (`exports.kinds: [Alias.Kind]`), which don't live in the
    *  import's own module. Resolved before the normal `<module>.<suffix>` construction. */
   private readonly reExportedKinds = new Map<string, string>();
+  /** Aliases crossing no import boundary, whose module's names are never gated. */
+  private readonly ungated = new Set<string>();
+  /** `${alias}.${suffix}` → canonical `<owningModule>.<Name>` of each evaluation
+   *  environment an import exports, its re-exports resolved to their owner. */
+  private readonly exportedEnvironments = new Map<string, string>();
 
   /** Register an import alias gated to the target's `exports.kinds`. Only listed kinds
    *  resolve; an empty list exports nothing. `exportedKinds` is `undefined` for exactly one
@@ -26,6 +31,32 @@ export class AliasResolver {
    *  `Self`, a library resolving its own kinds. See `ModuleContext.registerUngatedAlias`. */
   registerUngatedAlias(alias: string, targetModule: string): void {
     this.importAliases.set(alias, targetModule);
+    this.ungated.add(alias);
+  }
+
+  /** Register the evaluation environments the target of `alias` exports, by the
+   *  name it exports each under. */
+  registerEnvironmentExports(alias: string, environments: Readonly<Record<string, string>>): void {
+    for (const [suffix, canonical] of Object.entries(environments)) {
+      this.exportedEnvironments.set(`${alias}.${suffix}`, canonical);
+    }
+  }
+
+  /** The canonical name of the evaluation environment `<Alias>.<Name>` names:
+   *  any name through an ungated alias, an exported one through an import.
+   *  Whether an ungated name is declared is the registry's answer. */
+  resolveEnvironment(name: string): string | undefined {
+    const dot = name.indexOf(".");
+    if (dot <= 0 || dot === name.length - 1) return undefined;
+    const alias = name.slice(0, dot);
+    if (this.ungated.has(alias)) return `${this.importAliases.get(alias)}.${name.slice(dot + 1)}`;
+    return this.exportedEnvironments.get(name);
+  }
+
+  /** The evaluation environments exported through `alias`, as written beneath it. */
+  environmentsThrough(alias: string): string[] {
+    const prefix = `${alias}.`;
+    return [...this.exportedEnvironments.keys()].filter((name) => name.startsWith(prefix)).map((name) => name.slice(prefix.length));
   }
 
   /** Register that `<alias>.<suffix>` re-exports the kind canonically named `canonicalKind`

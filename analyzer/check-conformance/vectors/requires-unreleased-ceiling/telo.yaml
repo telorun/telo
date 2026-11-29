@@ -1,0 +1,7 @@
+kind: Telo.Application
+metadata: { name: CeilingApp, version: 1.0.0 }
+requires: { telo: "<unreleased" }
+restrictions:
+  - versions: "<=1.0.0"
+    requires: { telo: "<unreleased" }
+    reason: Later telos read none of the earlier versions

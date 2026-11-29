@@ -45,10 +45,10 @@ steps:
         onSubmit:
           label: { lang: und, message: [Generate] }
           inputs:
-            month: { root: values, path: [month] }
-            copies: { root: values, path: [copies] }
-            formats: { root: values, path: [formats] }
-            recipients: { root: values, path: [recipients] }
+            month: { expression: values.month, chain: { root: values, path: [month] } }
+            copies: { expression: values.copies, chain: { root: values, path: [copies] } }
+            formats: { expression: values.formats, chain: { root: values, path: [formats] } }
+            recipients: { expression: values.recipients, chain: { root: values, path: [recipients] } }
           mutation: /api/reports
           method: POST
           concurrency: serial
@@ -58,19 +58,16 @@ steps:
         rowActions:
           - mutation: [UiMutationFixtureApp/archive, /api/archive]
             label: { lang: und, message: [Archive] }
-            result: { type: value, fill: false, value: { root: result, path: [archived] }, labels: [], present: { type: boolean } }
-            inputs: { id: { root: row, path: [id] }, status: { value: archived } }
+            result: { type: value, fill: false, value: { expression: result.archived, chain: { root: result, path: [archived] } }, labels: [], present: { type: boolean } }
+            inputs: { id: { expression: row.id, chain: { root: row, path: [id] } }, status: { value: archived } }
             confirm: { lang: und, message: [Archive this task?] }
-            enabled:
-              at: { root: row, path: [text] }
-              matches: { minLength: 1 }
-              disabledText: { lang: und, message: [Name it first.] }
+            enabled: [{ condition: { expression: "size(row.text) >= 1" }, message: { lang: und, message: [Name it first.] } }]
             prompt: null
             onSuccess: []
         months:
           - mutation: UiMutationFixtureApp/generate
             label: { lang: und, message: [Generate] }
-            inputs: { month: { root: row, path: [] } }
+            inputs: { month: { expression: row, chain: { root: row, path: [] } } }
             prompt: null
         # One mutation, however many places run it: the form's and the row's are the same declaration.
         sameMutation: true

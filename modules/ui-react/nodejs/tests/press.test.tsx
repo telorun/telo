@@ -4,6 +4,7 @@ import { readsResult } from "../src/browser/mutation-call.js";
 import { render, type Rendered } from "./harness.js";
 import { address, dialogSurface, navigateTo, openPageAt } from "./spec-nodes.js";
 import { wireText } from "./ui-texts.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
@@ -51,7 +52,7 @@ describe("a record leading to the page open over it", () => {
       type: "list",
       rows: { value: rows },
       rowActionsDisplay: "auto",
-      columns: [{ header: "Name", value: { root: "row", path: ["name"] }, present: { type: "string" }, to: openPageAt(address("/authors/{id}", { id: { root: "row", path: ["id"] } }), dialogSurface, false) }],
+      columns: [{ header: "Name", value: boundTo("row", "name"), present: { type: "string" }, to: openPageAt(address("/authors/{id}", { id: boundTo("row", "id") }), dialogSurface, false) }],
     };
     rendered = await render({ path: "/", pages: { ...pages, "/": { title: "Home", children: [list] } } });
     const selected = () => rendered!.parts("table-row").map((row) => row.getAttribute("data-selected"));
@@ -67,7 +68,7 @@ describe("a record leading to the page open over it", () => {
 
 describe("what reads a call's answer", () => {
   it("counts a destination reading `result` at a link, a menu item, a value, a list column and a press, and the values of a press's label", () => {
-    const reading = address("/projects/{id}", { id: { root: "result", path: ["id"] } });
+    const reading = address("/projects/{id}", { id: boundTo("result", "id") });
     const fixed = address("/projects");
     const text = wireText("Open");
     const nodes = (to: unknown, label: unknown = text) => [
@@ -79,6 +80,6 @@ describe("what reads a call's answer", () => {
     ];
     expect(nodes(navigateTo(reading)).map(readsResult)).toEqual([true, true, true, true, true]);
     expect(nodes(navigateTo(fixed)).map(readsResult)).toEqual([false, false, false, false, false]);
-    expect(readsResult({ type: "stack", press: { to: navigateTo(fixed), label: { ...text, values: { id: { root: "result", path: ["id"] } } } }, children: [] })).toBe(true);
+    expect(readsResult({ type: "stack", press: { to: navigateTo(fixed), label: { ...text, values: { id: boundTo("result", "id") } } }, children: [] })).toBe(true);
   });
 });

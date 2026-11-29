@@ -38,7 +38,6 @@ import {
   contextReads,
   contextRefFromReads,
 } from "./validate-cel-context.js";
-import { matchForReads } from "./validate-match-for.js";
 import { raisesReads } from "./raises-slot.js";
 import { schemaFromReads, valueSchemaFromReads } from "./value-schema-slot.js";
 import type { ANNOTATION_KEYWORDS } from "./value-type-keyword.js";
@@ -79,7 +78,6 @@ export const ANNOTATION_READS: AnnotationReadTable = {
   "x-telo-error-context": READS_NOTHING,
   "x-telo-eval": READS_NOTHING,
   "x-telo-inline": READS_NOTHING,
-  "x-telo-match-for": matchForReads,
   "x-telo-outcome-list": outcomeListReads,
   "x-telo-path-params-for": pathParamsForReads,
   "x-telo-provides-zone": providesZoneReads,

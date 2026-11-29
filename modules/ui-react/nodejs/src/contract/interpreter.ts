@@ -60,6 +60,8 @@ export interface Expectation {
   present?: Target[];
   absent?: Target[];
   attributes?: { of: Target; name: string; value: string | null }[];
+  /** The element `of` is described by the element `by` names, through `aria-describedby`; `by: null`, by none. */
+  describedBy?: { of: Target; by: Target | null }[];
   text?: { of: Target; value: string }[];
   /** The first element child of `of` is the element `is` names. */
   firstChild?: { of: Target; is: Target }[];
@@ -423,6 +425,21 @@ function expectations(expectation: Expectation, session: Session, intents: unkno
     const element = candidates(of, session)[of.index ?? 0];
     if (!element) problem(`nothing is drawn as ${describe(of)}`);
     else if (element.getAttribute(name) !== value) problem(`${describe(of)} has ${name}=${JSON.stringify(element.getAttribute(name))}, not ${JSON.stringify(value)}`);
+  }
+  for (const { of, by } of expectation.describedBy ?? []) {
+    const element = candidates(of, session)[of.index ?? 0];
+    if (!element) {
+      problem(`nothing is drawn as ${describe(of)}`);
+      continue;
+    }
+    const named = (element.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+    if (by === null) {
+      if (named.length > 0) problem(`${describe(of)} is described by '${named.join(" ")}', not by none`);
+      continue;
+    }
+    const wanted = candidates(by, session)[by.index ?? 0];
+    if (!wanted) problem(`nothing is drawn as ${describe(by)}`);
+    else if (wanted.id === "" || !named.includes(wanted.id)) problem(`${describe(of)} is described by ${named.length === 0 ? "none" : `'${named.join(" ")}'`}, not by ${describe(by)}`);
   }
   for (const { of, value } of expectation.text ?? []) {
     const element = candidates(of, session)[of.index ?? 0];

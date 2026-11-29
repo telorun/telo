@@ -1,5 +1,6 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
+import { withEvalEnvironment } from "./cel-environment-document.js";
 import { withCoReferrerKinds, withRefSlotKinds } from "./ref-slot.js";
 import { REFERRER_RULES_ANNOTATION, hasReferrerRules, withReferrerRuleKinds } from "./referrer-rule.js";
 import { hasTextKeys, withTextKeysKinds } from "./text-keys.js";
@@ -49,8 +50,9 @@ export function isLegacyRefIdentity(ref: string): boolean {
 /** The annotations naming a kind: an `x-telo-ref` constraint, the kind its
  *  `callsCoReferrers` names, an `x-telo-requires-zone` provider, an
  *  `x-telo-referrer-rules` `referrer:` filter, an `x-telo-resource-rules`
- *  `reachable.kind` and an `x-telo-text-keys` entry. */
-type KindAnnotation = "ref" | "coReferrer" | "zone" | "referrer" | "reachable" | "textKeys";
+ *  `reachable.kind` and an `x-telo-text-keys` entry — and, beside them, the
+ *  evaluation environment an `x-telo-eval` names, canonicalized by the same walk. */
+type KindAnnotation = "ref" | "coReferrer" | "zone" | "referrer" | "reachable" | "textKeys" | "environment";
 
 /** What one kind name maps to — `undefined` keeps it as written. `path` is the
  *  dotted path to the name's place in the document. */
@@ -96,6 +98,7 @@ function withAnnotationKinds(value: unknown, path: string, map: KindMap): unknow
     );
   }
   if (hasTextKeys(node)) node = withTextKeysKinds(node, (kind) => map(kind, "textKeys", path));
+  node = withEvalEnvironment(node, (name) => map(name, "environment", path));
   let copy = node === value ? undefined : node;
   for (const key of Object.keys(node)) {
     const child = node[key];
@@ -106,8 +109,9 @@ function withAnnotationKinds(value: unknown, path: string, map: KindMap): unknow
 }
 
 /**
- * `definition` with every kind its annotations name canonical — the
- * `<module>.<Kind>` key the definition registry is keyed by — resolved in
+ * `definition` with every kind its annotations name — and every evaluation
+ * environment an `x-telo-eval` names — canonical, the `<module>.<Name>` key the
+ * definition registry is keyed by, resolved in
  * `resolver`, the scope of the module that DECLARES it (an imported library
  * names its dependencies by its own aliases). A copy sharing every node no name
  * changes beneath, or `definition` itself when none does; the document is never
@@ -118,9 +122,10 @@ function withAnnotationKinds(value: unknown, path: string, map: KindMap): unknow
  */
 export function withCanonicalAnnotationKinds<T extends object>(
   definition: T,
-  resolver: Pick<AliasResolver, "resolveKindResult">,
+  resolver: Pick<AliasResolver, "resolveKindResult" | "resolveEnvironment">,
 ): T {
   return withAnnotationKinds(definition, "", (kind, annotation) => {
+    if (annotation === "environment") return resolver.resolveEnvironment(kind);
     if (annotation === "ref" && isLegacyRefIdentity(kind)) return undefined;
     const result = resolver.resolveKindResult(kind);
     return result.status === "ok" ? result.kind : undefined;
@@ -141,7 +146,8 @@ export function withCanonicalAnnotationKinds<T extends object>(
  * names a module, not an alias); the caller drops those by checking the
  * definition registry once every kind is registered. A co-referrer kind and a
  * text-keys entry are reported by their own readers
- * (`X_TELO_REF_INVALID_CALLS_CO_REFERRERS`, `TEXT_KEYS_INVALID`); the legacy
+ * (`X_TELO_REF_INVALID_CALLS_CO_REFERRERS`, `TEXT_KEYS_INVALID`), as an
+ * environment is (`EVAL_ENVIRONMENT_INVALID`); the legacy
  * identity form is accepted on an `x-telo-ref` constraint alone — every other
  * annotation postdates its removal.
  */
@@ -151,7 +157,7 @@ export function refConstraintIssues(
 ): RefConstraintIssue[] {
   const issues: RefConstraintIssue[] = [];
   withAnnotationKinds(definition, "", (ref, annotation, path) => {
-    if (annotation === "coReferrer" || annotation === "textKeys") return undefined;
+    if (annotation === "coReferrer" || annotation === "textKeys" || annotation === "environment") return undefined;
     if (annotation === "ref" && isLegacyRefIdentity(ref)) {
       issues.push({ ref, path, manifest: definition, reason: "legacy", annotation });
       return undefined;

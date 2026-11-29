@@ -1,3 +1,0 @@
-kind: Telo.Application
-metadata: { name: EvalModeTemplateConflictApp }
-imports: { Lib: ./lib }

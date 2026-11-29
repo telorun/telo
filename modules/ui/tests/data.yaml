@@ -54,7 +54,7 @@ content:
       children:
         - type: value
           value: !cel "data.email"
-          shown: { at: !cel "data.authorized", matches: { const: true } }
+          visible: !cel "data.authorized"
         - type: text
           text: Never
           when: !cel "module.version == '0.0.0'"
@@ -65,7 +65,7 @@ content:
             - value: !cel "row.name"
             - header: Open
               value: !cel "row.url"
-              shown: { at: !cel "data.authorized", matches: { const: true } }
+              visible: !cel "data.authorized"
         - type: value
           value: !cel "query.signin"
   failure:
@@ -98,7 +98,7 @@ fields:
   - title
   - kind: Ui.InputField
     property: detail
-    shown: { at: !cel "values.title", matches: { minLength: 1 } }
+    visible: !cel "values.title != null && size(values.title) >= 1"
 ---
 kind: Ui.Form
 metadata: { name: send }
@@ -115,9 +115,8 @@ onSubmit:
   inputs: { to: !cel "values.to" }
   label: Send
   enabled:
-    at: !cel "values.to"
-    matches: { type: string, minLength: 3 }
-    disabledText: Enter a recipient first.
+    condition: !cel "values.to != null && size(values.to) >= 3"
+    message: Enter a recipient first.
 ---
 kind: Telo.Sequence
 metadata: { name: main }
@@ -151,7 +150,7 @@ steps:
           url:
             path: { value: /api/auth }
             pathParams: {}
-            queryParams: { signin: { root: query, path: [signin] }, fixed: { value: 1 } }
+            queryParams: { signin: { expression: query.signin, chain: { root: query, path: [signin] } }, fixed: { value: 1 } }
           input: null
           query: { signin: { type: string, enum: [denied, expired] } }
           reloadOn: [focus, unauthorized]
@@ -162,28 +161,29 @@ steps:
             children:
               - type: value
                 fill: false
-                value: { root: data, path: [email] }
+                value: { expression: data.email, chain: { root: data, path: [email] } }
                 present: { type: string }
                 labels: []
-                shown: { at: { root: data, path: [authorized] }, matches: { const: true } }
+                visible: { expression: "data.authorized", chain: { root: data, path: [authorized] } }
               - type: list
                 fill: false
                 rowActionsDisplay: auto
                 heading: { text: Files, context: null, lang: und, computed: false }
-                rows: { root: data, path: [files] }
+                rows: { expression: data.files, chain: { root: data, path: [files] } }
+                row: { type: object, properties: { name: { type: string, title: Name }, url: { type: string, format: uri-reference, title: Link } } }
                 columns:
                   - header: { text: Name, context: null, lang: und, computed: false }
-                    value: { root: row, path: [name] }
+                    value: { expression: row.name, chain: { root: row, path: [name] } }
                     present: { type: string }
                     labels: []
                   - header: { text: Open, context: null, lang: und, computed: false }
-                    value: { root: row, path: [url] }
+                    value: { expression: row.url, chain: { root: row, path: [url] } }
                     present: { type: string, format: uri-reference }
                     labels: []
-                    shown: { at: { root: data, path: [authorized] }, matches: { const: true } }
+                    visible: { expression: "data.authorized", chain: { root: data, path: [authorized] } }
               - type: value
                 fill: false
-                value: { root: query, path: [signin] }
+                value: { expression: query.signin, chain: { root: query, path: [signin] } }
                 present: { type: string }
                 labels:
                   - { value: denied, label: { text: denied, context: null, lang: und, computed: false } }
@@ -193,7 +193,7 @@ steps:
           - type: value
             fill: false
             labels: []
-            value: { root: error, path: [message] }
+            value: { expression: error.message, chain: { root: error, path: [message] } }
             present: { type: string }
   - name: plain
     invoke: { kind: Probe.Read, source: !ref plain }
@@ -221,8 +221,8 @@ steps:
             press: null
             style: danger
             children:
-              - { type: value, fill: false, value: { root: error, path: [code] }, present: { type: string }, labels: [], style: strong }
-              - { type: value, fill: false, value: { root: error, path: [message] }, present: { type: string }, labels: [] }
+              - { type: value, fill: false, value: { expression: error.code, chain: { root: error, path: [code] } }, present: { type: string }, labels: [], style: strong }
+              - { type: value, fill: false, value: { expression: error.message, chain: { root: error, path: [message] } }, present: { type: string }, labels: [] }
   - name: note
     invoke: { kind: Probe.Read, source: !ref note }
   - name: noteFields
@@ -237,7 +237,7 @@ steps:
           description: null
           labels: []
           control: auto
-          shown: { at: { root: values, path: [title] }, matches: { minLength: 1 } }
+          visible: { expression: "values.title != null && size(values.title) >= 1" }
   - name: send
     invoke: { kind: Probe.Read, source: !ref send }
   - name: sendEnabled
@@ -245,6 +245,5 @@ steps:
     inputs:
       actual: !cel "steps.send.result.node.onSubmit.enabled"
       expected:
-        at: { root: values, path: [to] }
-        matches: { type: string, minLength: 3 }
-        disabledText: { text: "Enter a recipient first.", context: null, lang: und, computed: false }
+        - condition: { expression: "values.to != null && size(values.to) >= 3" }
+          message: { text: "Enter a recipient first.", context: null, lang: und, computed: false }

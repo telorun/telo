@@ -285,9 +285,8 @@ children:
             result: { type: badge, style: success, text: Closed }
             confirm: Close this ticket?
             enabled:
-              at: !cel "row.status"
-              matches: { const: open }
-              disabledText: Already closed.
+              condition: !cel "row.status == 'open'"
+              message: Already closed.
 ---
 kind: UiReact.App
 metadata: { name: ui }

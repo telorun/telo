@@ -1,20 +1,26 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { resolveBasePath } from "./base-path.js";
 import { boundFilters, fetchRequest, filterParam, type Param } from "./collection.js";
+import { useSay } from "./texts.js";
 import { DestinationAnchor } from "./destination.js";
 import { useHost, useHostStore } from "./host.js";
 import { linkAddress } from "./link-address.js";
-import { optionKey, optionOf, type ChoiceOption, type OptionSourceSpec } from "./option-source.js";
+import { useClockPlace } from "./clock-site.js";
+import { optionKey, optionOf, optionValue, type ChoiceOption, type OptionRow, type OptionSourceSpec } from "./option-source.js";
 import { RendererContext, RootsContext } from "./renderer-context.js";
+import type { Roots } from "./scope.js";
 import { errorSpec, type ErrorSpec } from "./ui-error.js";
 
-/** What one source has labelled: an option per value asked for, or `null`
- *  for one its answer did not hold. */
-type Known = ReadonlyMap<string, ChoiceOption | null>;
+/** What one source has labelled: the record per value asked for, or `null`
+ *  for one its answer did not hold. The option a record offers is derived where it is drawn. */
+type Known = ReadonlyMap<string, OptionRow | null>;
 
 export interface RelatedLabels {
-  /** The option a value of a source is labelled with, once its lookup answered. */
+  /** The option a value of a source is labelled with, once its lookup answered, derived as it is asked. */
   label(source: string, value: unknown): ChoiceOption | undefined;
+  /** What a source's options are drawn from, for the place drawing them, and the roots they are read over. */
+  drawn(source: string): readonly unknown[];
+  roots: Roots;
   /** Lookups that failed, by source. */
   failures: Readonly<Record<string, ErrorSpec>>;
 }
@@ -38,10 +44,11 @@ export const heldValues = (value: unknown): unknown[] =>
 export function useRelatedLabels(
   sources: Readonly<Record<string, OptionSourceSpec>>,
   wanted: Readonly<Record<string, readonly unknown[]>>,
-  given?: Readonly<Record<string, unknown>>,
+  given?: Roots,
 ): RelatedLabels {
   const host = useHost();
   const { prefix } = useContext(RendererContext);
+  const say = useSay();
   const inScope = useContext(RootsContext);
   const roots = given ?? inScope;
   const [known, setKnown] = useState<Readonly<Record<string, Known>>>({});
@@ -91,7 +98,8 @@ export function useRelatedLabels(
     for (const [name, values] of Object.entries(missing)) {
       const spec = sources[name];
       const property = valueProperty(spec);
-      const filters = boundFilters(spec.filters, roots);
+      const bound = boundFilters(spec.filters, roots);
+      const filters = bound.kind === "params" ? bound.params : undefined;
       const basePath = resolvedPaths.get(name);
       if (property === undefined || filters === undefined || basePath === undefined) continue;
       const inFlight = asked.current.get(name) ?? new Set<string>();
@@ -110,8 +118,8 @@ export function useRelatedLabels(
               const next = new Map(current[name] ?? []);
               for (const value of batch) if (!next.has(optionKey(value))) next.set(optionKey(value), null);
               for (const row of page.rows) {
-                const option = optionOf(spec, row);
-                if (option) next.set(optionKey(option.value), option);
+                const value = optionValue(spec, row, roots);
+                if (value !== undefined) next.set(optionKey(value), row);
               }
               return { ...current, [name]: next };
             });
@@ -134,10 +142,15 @@ export function useRelatedLabels(
 
   return useMemo(
     () => ({
-      label: (source, value) => known[source]?.get(optionKey(value)) ?? undefined,
+      label: (source, value) => {
+        const row = known[source]?.get(optionKey(value));
+        return row && sources[source] ? optionOf(sources[source], row, say, roots) : undefined;
+      },
+      drawn: (source) => (sources[source] ? [sources[source].label, sources[source].hint, sources[source].to] : []),
+      roots,
       failures,
     }),
-    [known, failures],
+    [known, failures, sources, say, roots],
   );
 }
 
@@ -169,6 +182,8 @@ function RelatedLabel({ option }: { option: ChoiceOption }) {
  */
 export function RelatedValue({ relation, value }: { relation: string; value: unknown }): ReactNode {
   const scope = useContext(RelatedContext);
+  // The labels it draws read the clock as the source's own do: a place of its own.
+  useClockPlace(scope?.labels.drawn(relation) ?? [], scope?.labels.roots);
   const values = heldValues(value);
   return values.map((each, index) => {
     const option = scope?.labels.label(relation, each);

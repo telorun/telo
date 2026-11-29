@@ -1,5 +1,5 @@
 ---
-description: "Normative: the Telo.Builtins archive — the built-in vocabulary of one telo release as a YAML stream: its root and documents, the built-in translations, the byte layout every reader slices, what refuses it, telo builtins, and its publication as oci://ghcr.io/telorun/telo."
+description: "Normative: the Telo.Builtins archive — the built-in vocabulary of one telo release as a YAML stream: its root and documents, the built-in translations, the browser entries the release ships, the byte layout every reader slices, what refuses it, telo builtins, and its publication as oci://ghcr.io/telorun/telo."
 ---
 
 # The built-in vocabulary archive
@@ -23,7 +23,7 @@ A YAML stream. The first document is the **root**; every later document is one b
      for a build of a tree whose release is still pending;
    - `description` — search text;
    - `license: MIT`.
-2. The root carries six sections, each a map keyed by name:
+2. The root carries seven sections, each a map keyed by name:
    - `$defs` — every shared schema fragment, unexpanded. A fragment refers to another as
      `$ref: telo://manifest#/$defs/<Name>`. No key starts with `telo:` (that prefix is the
      analyzer's for a fragment it hoists into a schema). Eight of them are the grammar of the
@@ -47,12 +47,21 @@ A YAML stream. The first document is the **root**; every later document is one b
      the `$defs/TextCatalog` shape — translating the `errorCodes` display messages into a
      language other than `en`. A runtime that translates layers them beneath every catalog an
      Application lists (§6).
+   - `browserEntries` — every browser entry the release ships, keyed by its `specifier`
+     (`"@telorun/cel"`), each `{ specifier, abi, exports }` (`sdk/builtins/browser-entries/`):
+     the bare specifier a page imports it by, the host contract it was written against as
+     `<family>-<version>` (`cel-1`), and the sorted, non-empty list of export names the built
+     entry holds. The first entry is `@telorun/cel`, the CEL engine the kernel evaluates with, so
+     a page evaluates with the engine of the telo serving it. The section lists them; the files
+     are the distribution's (§7).
 3. Every later document is a built-in in its authored form: `kind` is `Telo.Abstract`,
    `Telo.Definition` or `Telo.NeedType`, and no document carries `controllers:` — the root's
    kind says once that the runtime implements every kind in the archive. A fragment reference
    stays a reference; the two lists derived from the capability roster (the `capability:` enum
    and the `throws:` allowlist) are written out, so the archive states which capabilities are
    legal.
+   The `Telo.CelEnvironment` document's `libraries` properties are derived from the function
+   catalog: one per library, admitting each version that exists.
 4. **Closure.** Every `telo://manifest#/$defs/<Name>` the archive holds names an entry of
    `$defs`; every `x-telo-type` — and every type argument naming one — an entry of
    `valueTypes`; every zone attribute an entry of `zoneAttributes`; every `format:` that is no
@@ -115,8 +124,8 @@ and the Rust CLI embeds the same file at build, refusing to build without it.
 2. Each name selects one entry. A kind or need type is selected by its name with or without
    `Telo.` (`Application`, `Telo.Application`) and prints its whole document. A fragment
    (`Step`), a value type (`Telo.Url`), a zone attribute (`atomic`), a format
-   (`css-selector`), an error code (`ERR_INPUT_INVALID`) or a translation (`pl`) prints its
-   section's line followed by the entry's line and body. No name
+   (`css-selector`), an error code (`ERR_INPUT_INVALID`), a translation (`pl`) or a browser
+   entry (`@telorun/cel`) prints its section's line followed by the entry's line and body. No name
    selects two entries; the renderer refuses an archive in which one would.
 3. Several names print their entries in argument order, joined by a line holding `---`.
 4. A name that selects nothing writes nothing to stdout, writes *"No built-in is named
@@ -139,14 +148,23 @@ Every telo release `X` at or above the first that ships the archive is published
    analysis and refuses (`manifest_invalid`) an archive `readBuiltinVocabulary` reports a
    problem with, one already carrying a `layers:` index, one whose version is a build of an
    unreleased tree, and one with no `LICENSE` beside it. Its only other layer is `common`,
-   holding that `LICENSE`.
+   holding that `LICENSE`, plus — when the archive lists `browserEntries` — one `browser`
+   layer per distinct `abi` (selector `format: esm` and that `abi`, as a module's browser layer
+   has), holding each entry's built file at `<file name>` and its `<file name>.siblings.json`
+   sidecar, where the file name is the specifier without `@`, every run of other characters
+   as `-`, and `.mjs` (`telorun-cel.mjs`). Publication refuses an archive listing an entry whose
+   files are not beside it.
 3. The published `telo.yaml` is the archive's bytes with a `layers:` block appended at the end
    of the root document, nothing else changed: removing that block gives back the archive in
    `@telorun/analyzer@X` byte for byte. The pin gate applies, so a second push of `X` with
    different bytes is refused.
 4. The publish workflow of the live release branch reconciles on every run: for each released `X` (a candidate `X-rc.N` included) whose tag is
    missing, it publishes the directory taken out of `@telorun/analyzer@X`'s tarball with the
-   checkout's CLI. There is no backfill below the first release that ships the archive.
+   checkout's CLI; for an archive listing `browserEntries`, the entries' files are the
+   `browser-entries/` directory of `@telorun/cli@X`'s tarball, copied beside the archive first,
+   and a release whose CLI package carries none is not published. A republish is idempotent:
+   identical bytes pass the pin gate. There is no backfill below the first release that ships
+   the archive.
 
 ## 6. The built-in translations at run time
 
@@ -164,3 +182,27 @@ application's translations:
 3. `telo check` reads the same layer when it reports `MESSAGE_TRANSLATION_MISSING`: the
    built-in display messages count as shown by every application, so a served language the
    archive translates is never warned about them, and any other is.
+
+## 7. The release's browser entries at run time
+
+A host page that evaluates CEL runs the engine of the telo serving it. The Node kernel hands a
+controller the files of an entry the archive lists through
+`ctx.resolveBuiltinBrowserEntry(specifier)`, which answers as `ctx.resolveBrowserEntry` does
+(`file`, `siblings`, `digest` over every byte a page loads, `abi`, `external: []`, `exports`):
+
+1. A specifier the archive does not list is refused (`ERR_BROWSER_ENTRY_UNKNOWN`), the message
+   naming the specifiers it lists.
+2. The file is the one the distribution carries: the CLI package's `browser-entries/`, placed
+   by its `prepack` and refused unless it is a fresh build of the same sources under the
+   published identity; the single-file executable's embedded asset, unpacked to the cache keyed
+   by its content; the images' copy of the package. Where the host registers none, the entry is
+   built into `<cache root>/browser-src/` from the sources of the npm package its specifier
+   names, by the builder module browser entries use — a source checkout's case, with no build
+   output committed. A kernel with neither is refused (`ERR_BROWSER_ENTRY_UNAVAILABLE`), naming
+   the way out.
+3. Every built entry is one file, imports nothing — no Node built-in, no other module — and holds
+   every export the archive lists; a build failing either is `ERR_BROWSER_BUILD_FAILED`.
+
+The Rust kernel serves no browser code: `ctx.resolveBuiltinBrowserEntry` has no Rust
+counterpart, the Rust SDK declares none, and the Rust CLI prints the section through
+`telo builtins` as every other.

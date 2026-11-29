@@ -1,3 +1,5 @@
+import { useClockPlace } from "./clock-site.js";
+import { pageNow } from "./ambient-roots.js";
 import { useContext, useEffect, useRef, useState } from "react";
 import type { Option } from "../contract/ui-react-controls.js";
 import { fetchFacet, resolveParams, type FacetValue, type Param } from "./collection.js";
@@ -66,7 +68,7 @@ export function useFacetPages(basePath: string | ErrorSpec, property: string, fi
   const read = (cursor: string | undefined, append: boolean) => {
     if (path === undefined) return;
     const at = ++latest.current;
-    const sent = append ? state.sent : resolveParams(filters, new Date());
+    const sent = append ? state.sent : resolveParams(filters, pageNow());
     setState((held) => ({ ...held, query, loading: true }));
     fetchFacet(host, prefix, facetRequest(path, limit, property, sent, cursor)).then(
       (page) => {
@@ -108,6 +110,7 @@ export interface FilterChoices {
 function useShown(field: FilterField, labels: RelatedLabels, source: string) {
   const say = useSay();
   const text = useText();
+  useClockPlace([field.labels, ...labels.drawn(source)], labels.roots);
   return (value: unknown, option?: ChoiceOption): string => {
     const related = option ?? (field.options ? labels.label(source, value) : undefined);
     if (related) return related.label;

@@ -1,39 +1,40 @@
 /**
- * WHAT AN ACCESSOR FIELD HOLDS — the one reader of `x-telo-eval: accessor` and
- * `x-telo-eval: accessor-template` values.
+ * WHAT AN ACCESSOR FIELD HOLDS — the one reader of `x-telo-eval: accessor`
+ * values.
  *
  * An accessor field NAMES a value for the resource's consumer to resolve: a
- * `!cel` plain chain rooted at one of the field's context bindings
- * (`row.isDone`), or a literal. It is typed like any CEL leaf and never
- * evaluated, so nothing but a chain can be written as an expression there — a
- * call, an operator, an index, `!interpolate` or a tag anywhere beneath the
- * field has nothing to run it. An accessor TEMPLATE field may also hold a map
- * or a list of such values, at any depth: each leaf is a chain or a literal.
+ * `!path` — a plain member chain rooted at one of the field's context bindings
+ * (`row.isDone`) — or a literal. It is typed like any CEL chain and never
+ * evaluated, so an expression tag (`!cel`, `!interpolate`) there, a source that
+ * is no plain chain, or a tag anywhere beneath the field has nothing to run it.
  *
  * The static verdict (`ACCESSOR_NOT_PLAIN_CHAIN`) and the kernel's refusal at
  * creation (`ERR_ACCESSOR_NOT_PLAIN_CHAIN`) both read this file, and
  * {@link withAccessorBindings} is the one writer — what the kernel delivers and
  * what a rule reads — so the positions refused and the value handed over are
- * decided once.
+ * decided once. Where else a `!path` is written it is {@link misplacedPaths}'s.
  *
  * Browser-safe; re-imported by the kernel.
  */
 import type { CelEnvironment } from "@telorun/cel";
 import { isCompiledValue } from "@telorun/sdk";
 import {
-  CEL_ENGINE,
   celExpressionsOf,
   defaultRegistry,
+  isPathSentinel,
   isRefSentinel,
   isTaggedSentinel,
-  plainChainOf,
+  PATH_ENGINE,
+  pathChainOfSource,
 } from "@telorun/templating";
 import { accessChains } from "./cel-access-chains.js";
 import { buildCelEnvironment } from "./cel-environment.js";
 import { setOwnProperty } from "./own-property.js";
+import type { DiagnosticFix } from "./types.js";
 import {
   accessorBindingNamesAt,
   accessorFieldAt,
+  accessorSiteAt,
   type AccessorSite,
   type CelEvalSites,
 } from "./eval-paths.js";
@@ -41,15 +42,9 @@ import {
 /**
  * What a controller receives at an accessor field: a chain as its root binding
  * and the member names below it, or a literal wrapped so that a literal shaped
- * like a chain is never mistaken for one. At an `accessor-template` field a
- * structure holding a chain is `{ map }` / `{ list }` of the bindings of its
- * entries; one holding none is `{ value }`.
+ * like a chain is never mistaken for one.
  */
-export type AccessorBinding =
-  | { root: string; path: string[] }
-  | { value: unknown }
-  | { map: Record<string, AccessorBinding> }
-  | { list: AccessorBinding[] };
+export type AccessorBinding = { root: string; path: string[] } | { value: unknown };
 
 /** A value an accessor field cannot hold, at its concrete path. */
 export interface AccessorProblem {
@@ -58,6 +53,8 @@ export interface AccessorProblem {
   /** Set when the only fault is a chain rooted at a name the field's context
    *  does not declare. */
   unboundRoot?: string;
+  /** The repair, where the expression written is itself a plain chain. */
+  fix?: DiagnosticFix;
 }
 
 /** One accessor field of a resource: where it is, and what was written there. */
@@ -137,13 +134,12 @@ export function accessorFields(
 
 /**
  * The tags an author may write where an accessor field's value goes, by engine
- * name: `!cel` — one plain chain — as the field's whole value (or, in an
- * `accessor-template` field, as any value within it), and none anywhere beneath
- * that. What an editor offers there, so it offers nothing
- * {@link accessorProblems} then refuses.
+ * name: `!path` as the field's whole value, and none anywhere beneath that. What
+ * an editor offers there, so it offers nothing {@link accessorProblems} then
+ * refuses.
  */
 export function accessorTagEngines(atField: boolean): readonly string[] {
-  return atField ? [CEL_ENGINE] : [];
+  return atField ? [PATH_ENGINE] : [];
 }
 
 /** A tag as an accessor field's reader sees one. */
@@ -165,57 +161,38 @@ export function accessorProblems(
   field: AccessorField,
   resolvedEarlier: (tag: AccessorTag) => boolean = () => false,
 ): AccessorProblem[] {
-  const { site, path, value, bindings } = field;
+  const { path, value, bindings } = field;
   const isLiteral = (node: unknown, tag: AccessorTag) =>
     isLiteralTag(node, tag) || resolvedEarlier(tag);
-  const chainProblem = (node: unknown, at: string, tag: AccessorTag): AccessorProblem | undefined => {
-    const chain = plainChainOf(node);
-    if (chain === undefined) {
-      return {
-        path: at,
-        message: site.template
-          ? `'${at}: !${tag.engine} "${tag.source}"' is not a plain chain. An accessor template ` +
-            `names values for its consumer to resolve and is never evaluated, so each value in ` +
-            `it is a literal or a plain chain — identifiers joined by dots, rooted at one of ` +
-            `the field's bindings (${describeBindings(bindings)}). A call, an operator, an index or ` +
-            `interpolation has nothing to run it. Write a plain chain, or a literal value.`
-          : `'${at}: !${tag.engine} "${tag.source}"' is not a plain chain. An accessor field ` +
-            `names a value for its consumer to resolve and is never evaluated, so only ` +
-            `identifiers joined by dots can be written there as an expression — rooted at one of ` +
-            `the field's bindings (${describeBindings(bindings)}). A call, an operator, an index or ` +
-            `interpolation has nothing to run it. Write a plain chain, or a literal value.`,
-      };
-    }
-    const root = chain.split(".")[0]!;
-    if (bindings.includes(root)) return undefined;
-    return {
-      path: at,
-      unboundRoot: root,
-      message:
-        `'${at}: !cel "${tag.source}"' is not a plain chain the field can name: it starts ` +
-        `at '${root}', which the field's context does not declare at an accessor (${describeBindings(bindings)}). ` +
-        `An accessor field is never evaluated, so a chain there starts at one of its own bindings.`,
-    };
-  };
-  if (site.template) {
-    const problems: AccessorProblem[] = [];
-    const walk = (node: unknown, at: string): void => {
-      const tag = tagOf(node);
-      if (tag) {
-        const problem = isLiteral(node, tag) ? undefined : chainProblem(node, at, tag);
-        if (problem) problems.push(problem);
-        return;
-      }
-      if (Array.isArray(node)) node.forEach((item, index) => walk(item, `${at}[${index}]`));
-      else if (isPlainObject(node)) for (const [key, child] of Object.entries(node)) walk(child, `${at}.${key}`);
-    };
-    walk(value, path);
-    return problems;
-  }
   const tag = tagOf(value);
   if (tag && !isLiteral(value, tag)) {
-    const problem = chainProblem(value, path, tag);
-    return problem ? [problem] : [];
+    const chain = tag.engine === PATH_ENGINE ? pathChainOfSource(tag.source) : undefined;
+    if (!chain) {
+      const fix = tag.engine === PATH_ENGINE ? undefined : pathFix(tag, bindings);
+      return [
+        {
+          path,
+          message:
+            `'${path}: !${tag.engine} "${tag.source}"' is not a plain chain. An accessor field ` +
+            `names a value for its consumer to resolve and is never evaluated, so it holds a ` +
+            `'!path' — a name and the members read from it, rooted at one of the field's ` +
+            `bindings (${describeBindings(bindings)}) — or a literal value. A call, an operator or ` +
+            `interpolation has nothing to run it.${fix ? ` Write '!path "${fix.replacement}"'.` : ""}`,
+          ...(fix ? { fix } : {}),
+        },
+      ];
+    }
+    if (bindings.includes(chain.root)) return [];
+    return [
+      {
+        path,
+        unboundRoot: chain.root,
+        message:
+          `'${path}: !path "${tag.source}"' is not a plain chain the field can name: it starts ` +
+          `at '${chain.root}', which the field's context does not declare at an accessor (${describeBindings(bindings)}). ` +
+          `An accessor field is never evaluated, so a chain there starts at one of its own bindings.`,
+      },
+    ];
   }
   const problems: AccessorProblem[] = [];
   const walk = (node: unknown, at: string): void => {
@@ -260,56 +237,67 @@ export function readsOnlySelf(tag: AccessorTag): boolean {
   );
 }
 
+/** The expression `tag` is written with as a `!path`, where it holds exactly one
+ *  and that one is a plain chain rooted at one of `bindings`. */
+function pathFix(tag: AccessorTag, bindings: readonly string[]): DiagnosticFix | undefined {
+  const expressions = celExpressionsOf(tag.engine, tag.source);
+  const source = expressions.length === 1 ? expressions[0]!.trim() : undefined;
+  const chain = source === undefined ? undefined : pathChainOfSource(source);
+  if (source === undefined || !chain || !bindings.includes(chain.root)) return undefined;
+  // Text beside a hole is more than the value the hole names.
+  const alone = tag.source.trim();
+  if (alone !== source && !(alone.startsWith("${{") && alone.slice(3).trimStart().startsWith(source) && alone.endsWith("}}"))) {
+    return undefined;
+  }
+  return { replacement: source, tag: PATH_ENGINE };
+}
+
 /** What a controller receives for a value {@link accessorProblems} accepts. A
  *  tag `resolvedEarlier` names is a literal of a value not yet known, so it is
- *  wrapped as written and never read as a chain. With `template`, a map or a
- *  list holding a chain is the `{ map }` / `{ list }` of its entries' bindings. */
+ *  wrapped as written and never read as a chain. */
 export function accessorBindingOf(
   value: unknown,
   resolvedEarlier: (tag: AccessorTag) => boolean = () => false,
-  template = false,
 ): AccessorBinding {
-  const chainOf = (node: unknown): string | undefined => {
-    const tag = tagOf(node);
-    return tag && resolvedEarlier(tag) ? undefined : plainChainOf(node);
-  };
-  const holdsChain = (node: unknown): boolean => {
-    if (tagOf(node)) return chainOf(node) !== undefined;
-    if (Array.isArray(node)) return node.some(holdsChain);
-    return isPlainObject(node) && Object.values(node).some(holdsChain);
-  };
-  const bind = (node: unknown): AccessorBinding => {
-    const chain = chainOf(node);
-    if (chain !== undefined) {
-      const [root, ...path] = chain.split(".");
-      return { root: root!, path };
-    }
-    if (!template || !holdsChain(node)) return { value: node };
-    if (Array.isArray(node)) return { list: node.map(bind) };
-    return {
-      map: Object.fromEntries(Object.entries(node as Record<string, unknown>).map(([key, child]) => [key, bind(child)])),
-    };
-  };
-  return bind(value);
+  const tag = tagOf(value);
+  const chain = tag?.engine === PATH_ENGINE && !resolvedEarlier(tag) ? pathChainOfSource(tag.source) : undefined;
+  return chain ? { root: chain.root, path: [...chain.path] } : { value };
 }
 
-/** Every place within an accessor field where a chain is written, each with
- *  the segments reaching it from the resource root: the field itself, or —
- *  in an `accessor-template` field — any value within it. */
-export function accessorChainPlaces(field: AccessorField): { path: string; keys: (string | number)[]; value: unknown }[] {
-  const out: { path: string; keys: (string | number)[]; value: unknown }[] = [];
-  const walk = (node: unknown, path: string, keys: (string | number)[]): void => {
-    const tag = tagOf(node);
-    if (tag) {
-      if (plainChainOf(node) !== undefined) out.push({ path, keys, value: node });
+/**
+ * Every `!path` of `resource` written anywhere but as an accessor field's value —
+ * a place an accessor field's own judgement covers aside — at its concrete path:
+ * nothing resolves it there. `skip` names the places judged elsewhere.
+ */
+export function misplacedPaths(
+  resource: Record<string, unknown>,
+  sites: CelEvalSites,
+  skip: (path: string) => boolean = () => false,
+): { path: string; source: string; message: string }[] {
+  const out: { path: string; source: string; message: string }[] = [];
+  const walk = (node: unknown, path: string): void => {
+    if (isPathSentinel(node)) {
+      if (!skip(path) && !accessorSiteAt(sites, path)) out.push({ path, source: node.source, message: misplacedPathMessage(path, node.source) });
       return;
     }
-    if (!field.site.template) return;
-    if (Array.isArray(node)) node.forEach((item, index) => walk(item, `${path}[${index}]`, [...keys, index]));
-    else if (isPlainObject(node)) for (const [key, child] of Object.entries(node)) walk(child, `${path}.${key}`, [...keys, key]);
+    if (!node || typeof node !== "object" || tagOf(node)) return;
+    if (Array.isArray(node)) {
+      node.forEach((item, index) => walk(item, `${path}[${index}]`));
+      return;
+    }
+    if (!isPlainObject(node)) return;
+    for (const [key, child] of Object.entries(node)) walk(child, path === "" ? key : `${path}.${key}`);
   };
-  walk(field.value, field.path, field.keys);
+  walk(resource, "");
   return out;
+}
+
+/** Why a `!path` at `path` stands nowhere it is read. */
+export function misplacedPathMessage(path: string, source: string): string {
+  return (
+    `'${path}: !path "${source}"' names a place, and nothing resolves it here: a '!path' is written only as the ` +
+    `whole value of a field its kind marks 'x-telo-eval: accessor'. Write '!cel' for a computed value, or a literal.`
+  );
 }
 
 /**
@@ -336,10 +324,10 @@ export function withAccessorBindings<T extends Record<string, unknown>>(
     return fresh;
   };
   const root = { ...resource } as Record<string | number, unknown>;
-  for (const { keys, value, site } of fields) {
+  for (const { keys, value } of fields) {
     let holder = root;
     for (const key of keys.slice(0, -1)) holder = copy(holder, key);
-    setOwnProperty(holder, keys[keys.length - 1]!, accessorBindingOf(value, resolvedEarlier, site.template === true));
+    setOwnProperty(holder, keys[keys.length - 1]!, accessorBindingOf(value, resolvedEarlier));
   }
   return root as T;
 }

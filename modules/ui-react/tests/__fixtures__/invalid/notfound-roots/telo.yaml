@@ -16,9 +16,7 @@ theme: !ref UiReact.defaultTheme
 notFound:
   - type: text
     text: Missing
-    shown:
-      at: !cel "query.tab"
-      matches: { const: one }
+    visible: !cel "query.tab == 'one'"
 pages:
   - kind: Ui.Page
     path: /

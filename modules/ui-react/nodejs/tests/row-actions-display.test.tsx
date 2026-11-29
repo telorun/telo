@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { judgeRowActions } from "../src/browser/row-actions-display.js";
 import { render, type Rendered } from "./harness.js";
 import { call, listingNode, todos } from "./spec-nodes.js";
+import { boundTo, equalsTo, rule } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
@@ -95,16 +96,16 @@ afterEach(() => {
   Element.prototype.getBoundingClientRect = rect;
 });
 
-const row = (...path: string[]) => ({ root: "row", path });
+const row = (...path: string[]) => boundTo("row", ...path);
 const archive = call("/api/todos/archive", "Archive", { type: "object", properties: { id: { type: "integer" } } }, {
   inputs: { id: row("id") },
-  enabled: { at: row("isDone"), matches: { const: false }, disabledText: "Already done." },
+  enabled: [rule(equalsTo(row("isDone"), false), "Already done.")],
 });
 const rename = call("/api/todos/rename", "Rename", { type: "object", properties: { text: { type: "string" } } }, {
   inputs: { text: row("text") },
   confirm: "Rename this task?",
 });
-// The widest record holds five elements of 80 — the failing condition's text among them — so the container must be 800 wide.
+// A record holds four elements of 80 — edit, delete and the two calls; the stubbed grid is 800 wide while they are inline.
 const acting = (overrides: Record<string, unknown> = {}) => listingNode({ rowActions: [archive, rename], create: undefined, ...overrides });
 const show = (children: unknown[]) =>
   render({ path: "/", required: ["text"], collections: { "/api/todos": todos }, pages: { "/": { title: "Todos", children: children as never } } });
@@ -146,11 +147,11 @@ describe("a listing's record actions", () => {
     expect(displays(rendered)).toEqual(["inline", "inline"]);
   });
 
-  // The widest record holds five elements of 80 — the failing condition's text among them — so its actions are 400 wide.
+  // The widest record holds four elements of 80, so its actions are 320 wide.
   it.each([
-    ["list", "a list row, whose content shares the line and keeps half the row", true, 1600, 700],
-    ["cards", "a card, whose actions have a line of their own", false, 1000, 399],
-    ["board", "a board card, whose actions have a line of their own", false, 1000, 399],
+    ["list", "a list row, whose content shares the line and keeps half the row", true, 1600, 600],
+    ["cards", "a card, whose actions have a line of their own", false, 1000, 319],
+    ["board", "a board card, whose actions have a line of their own", false, 1000, 319],
   ])("in a %s layout judge the room of %s, not the listing's width", async (type, name, shares, enough, short) => {
     sameLine = shares;
     // A wide listing, as a small card in a large listing would be: the record's room decides.
@@ -179,7 +180,8 @@ describe("a listing's record actions", () => {
     expect(items.map((item) => item.textContent)).toEqual(["Archive", "Rename", "Delete"]);
     // The first record is done: archiving is not offered it.
     expect(items.map((item) => item.getAttribute("aria-disabled"))).toEqual(["true", null, null]);
-    expect(items[0].getAttribute("title")).toBe("Already done.");
+    await rendered.click(items[0]);
+    expect([rendered.part("tooltip").textContent, items[0].getAttribute("title")]).toEqual(["Already done.", null]);
 
     await rendered.click(items[1]);
     expect(document.querySelector('[data-surface="confirmation"]')).not.toBeNull();

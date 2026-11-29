@@ -13,8 +13,7 @@ Rules:
 
 ## When a screen is the answer
 
-Reach for `ui` when a person browses, filters or edits records or runs an
-operation.
+Reach for `ui` when a person browses, filters or edits records or runs an operation.
 
 The **application** imports `ui`, `ui-react` and `http-server`, mounts the
 renderer on its server and owns the pages. A **library** describing its
@@ -122,13 +121,13 @@ A page's `children` are nodes, plain data with a `type`:
 | `tabs` | `tabs: [{ text, children, when? }]`, `address?` (the chosen tab in the page address) |
 | `image` | `src`, `alt` (required, may be empty) |
 | `svg` | `markup`, `alt` (drawn as an image) |
-| `value` | `value` (an accessor), `text?`, `to?` — one value, presented as its schema says |
-| `list` | `rows` (an accessor), `columns: [{ header?, value, shown?, style? }]` (or `{ type: time, value, relative? }`), `heading?`, `rowStyle?` |
-| `markdown` | `value` (an accessor to a string), `annotations?` |
-| `time` | `value` (an accessor to a `date` / `date-time` string), `relative?` ("3 hours ago"), `timeZone?` (else the viewer's) |
+| `value` | `value` (`!cel`), `text?`, `to?` — one value, presented as its schema says |
+| `list` | `rows` (`!cel`), `columns: [{ header?, value, visible?, style? }]` (or `{ type: time, value, relative? }`), `heading?`, `rowStyle?` |
+| `markdown` | `value` (a `!cel` string), `annotations?` |
+| `time` | `value` (a `!cel` `date` / `date-time` string), `relative?` ("3 hours ago"), `timeZone?` (else the viewer's) |
 | `button` | `action`, `inputs`, `confirm?`, `prompt?`, `enabled?`, `button?` |
 | `bar` | `start?`, `center?`, `end?` — node lists |
-| `command` | `command` (a root's command: `!cel "chat.stop"`), `text`, `button?` |
+| `command` | `command` (a root's command: `!path "chat.stop"`), `text`, `button?` |
 | `query` | `query` (a `Ui.Query`), `content` (over `data`), `loading?`, `failure?` |
 | `composite` | `ref` — a `!ref`, or an inline declaration |
 | `pane` | `ref` — a `Ui.Pane`, in a layout or page |
@@ -136,7 +135,7 @@ A page's `children` are nodes, plain data with a `type`:
 Every node also takes `style` (not `tabs`; one or a list of `title`,
 `heading`, `subheading`, `muted`, `strong`, `accent`, `danger`, `warning`, `success`),
 `when` (a boolean deciding on the server whether the node is delivered),
-`shown` (a condition deciding in the browser whether it is drawn — see *Reads and
+`visible` (a boolean `!cel` deciding in the browser whether it is drawn — see *Reads and
 conditions*) and `fill: true` (reach the page's bottom; the innermost
 filling node scrolls; not on menu items).
 
@@ -151,15 +150,14 @@ text over data names its values (`text: { text: "{$n} tasks", values: { n:
 **Addresses.** A page `path`, an `href`, an `image`'s `src`, a `basePath` and a
 request target's `path` are app-relative (`/` then anything but `/` or `\`),
 resolved under the mount: at `/admin`, `/api/reports` is `/admin/api/reports`.
-An `href` may also start `https://`, `http://` or `mailto:`, a `src` `https://`
-or `http://`.
+An `href` may also start `https://`, `http://` or `mailto:`, a `src` `https://` or `http://`.
 
 An `href` or request target is a string, or
 `{ path, pathParams, queryParams }`: `path` a template whose `{name}`
 placeholders are whole segments (`/tasks/{id}`), filled from `pathParams`
-(percent-encoded); `queryParams` the query (null and empty left out). An `href`'s `path` may be a `!ref` to a `Ui.Page`. An unbound
-placeholder or unused `pathParams` entry is refused by `telo check`. A
-parameter may read a nullable value: null leaves the address unresolved.
+(percent-encoded); `queryParams` the query (null and empty left out). An `href`'s
+`path` may be a `!ref` to a `Ui.Page`. An unbound placeholder or unused
+`pathParams` entry is refused by `telo check`; a null parameter leaves the address unresolved.
 
 **Where a press goes.** `to` holds a destination: `{ kind: Ui.Navigate, href }`
 moves to an address; `{ kind: Ui.OpenPage, page: !ref <page>, pathParams?,
@@ -194,7 +192,7 @@ schema:
   properties: { text: { type: string, title: Task, minLength: 1 }, status: { title: Status, enum: [open, blocked, done] }, dueOn: { type: string, title: Due, format: date } }
 ```
 
-`Task` is `NewTask` (`extends:`) plus a required `id`.
+`Task` is `NewTask` plus a required `id`.
 
 ## Collections and listings
 
@@ -205,8 +203,7 @@ What a list accepts is declared, never inferred. A `DataModel.Collection`
 `eq`, `contains`, `gt`, `gte`, `lt`, `lte`, `in`, `absent` (null or missing;
 only on an optional property). A facet is a property whose present values, with
 counts, the endpoint answers. `search: { properties }` (string properties, at
-least one) lets `search=<text>` match any of them, ignoring case. A relation says a property holds
-another collection's key (`authorId: { collection: !ref authors }`); the target
+least one) lets `search=<text>` match any, ignoring case. A relation says a property holds another collection's key (`authorId: { collection: !ref authors }`); the target
 must accept `in` on its key.
 
 ```yaml
@@ -225,7 +222,7 @@ A `Ui.CollectionSource` is a collection as the browser reaches it
 shows it (a relation becomes a name in a column, a filter's choices, a picker):
 `source`, and `relations: { <property>: { source, label, hint?, to?, search?,
 pageSize? } }` — `label`, `hint` and `to` read `row`, the related record. A
-presentation holds no keys: a related value is always the target's `key`.
+presentation holds no keys: a related value is the target's `key`.
 
 A `Ui.Listing` draws records: `presentation`, `model` (row shape), `filters`
 (fixed equalities), `query`, `pageSize`, `paging`, `rowStyle`, `create` / `edit` (presses), `delete`, `rowActions`, `empty`, `layout` (a kind under `Ui.ListingLayout`; default `Ui.TableLayout`, a column
@@ -239,14 +236,12 @@ record does (left out, it does what `edit` does).
   `Ui.TimelineLayout` (`span: { start, end? }`), `Ui.TreeLayout` (`parent`),
   each with `content`, `move`; only its own keys.
 - `groups: { property, values: all | present }` reads one list per value;
-  `present` uses the facet request; `span` and `parent` become range and parent
-  filters. `telo check` refuses a layout the collection cannot serve (an
-  unknown property, a missing `eq`, range or `parent` filter, `present` off
-  `facets`). `Ui.ListLayout` takes `frame` (`framed` | `flush`).
+  `present` uses facets; `span` and `parent` become range and parent
+  filters. `telo check` refuses a layout the collection cannot serve (unknown
+  property, missing `eq`, range or `parent` filter, `present` off `facets`). `Ui.ListLayout` takes `frame` (`framed` | `flush`).
 - `move` is a `Ui.Move` over `row` and `to`: dragging a card or event runs it.
-- `row.<property>` in a `value`, a style rule's `by` or a `props` entry is an
-  accessor: a plain chain or a literal. A data-dependent style is a rule
-  `{ by, cases, default? }`.
+- A `value`, a style rule's `by` or a `props` entry is a `!cel` over `row`. A
+  data-dependent style is a rule `{ by, cases, default? }`.
 - A column sorts when its value is `row.<property>` and `query.sort` lists it.
 
 **The collection contract** — what `basePath` must answer:
@@ -330,7 +325,7 @@ groups: [{ name: who, label: People }]
 kind: Ui.CollectionOptions
 metadata: { name: people }
 model: !ref Person
-value: !cel "row.id"
+value: !path "row.id"
 label: !cel "row.name"
 source: !ref peopleSource
 filters: { team: !cel "values.team" }
@@ -427,8 +422,8 @@ rowActions:
 - `inputs` binds every required input with matching types, over `row`,
   `params`, `query`, `data`, `prompt`; `inputModel` reads it as `input`.
 - `confirm` asks first; `prompt` is a `Ui.Prompt { model, fields?, groups? }`, a
-  dialog whose entries `inputs` reads as `prompt.<name>`. `enabled` is a
-  condition with `disabledText`.
+  dialog whose entries `inputs` reads as `prompt.<name>`. `enabled` is a rule `{ condition, message }` or a list of them: pressable while
+  every condition holds, else the first failing `message` shows in a tooltip on the focusable button.
 - `result:` is a node tree over `result` (typed from `outputModel`; with none,
   `result.<member>` is `CEL_UNKNOWN_FIELD`) and `input`, drawn where the call
   ran; `failure:` over `error` (`status`, `code`, `message`) and `input`, left
@@ -453,7 +448,7 @@ needs no button.
 
 ## Toasts
 
-A toast reports an event ("Apollo archived"); a state stays drawn where it holds, so keep the call's `failure:` tree and offer Undo where the record lives too.
+A toast reports an event ("Apollo archived"); a state stays drawn where it holds, so keep the call's `failure:` tree.
 
 ```yaml
 onSuccess:
@@ -478,31 +473,33 @@ by a `query` node. A sign-in gate is an inline query plus conditions:
     url: { path: /api/auth, queryParams: { reason: !cel "query.signin" } }
     reloadOn: [focus, unauthorized]
   content:
-    - { type: value, value: !cel "data.email", shown: { at: !cel "data.authorized", matches: { const: true } } }
-    - { type: text, text: Sign in., shown: { at: !cel "data.authorized", matches: { const: false } } }
+    - { type: value, value: !cel "data.email", visible: !cel "data.authorized" }
+    - { type: text, text: Sign in., visible: !cel "!data.authorized" }
 ```
 
 - A named query (`metadata: { name: session }`) several nodes place (`query:
   !ref session`) is one request; each node draws its own trees.
-- `input: { method?, model, body }` sends `body`, a map or list of plain chains
-  over `query` / `params` or literals typed by `input.model` (an empty chain
-  drops its member), as `QUERY` (route `method: QUERY`) or `POST`.
-- `shown` on the node (over `query`) holds back drawing and reading until it
+- `input: { method?, model, body }` sends `body`, a map or list of `!cel` leaves
+  over `query` / `params` or literals typed by `input.model` (a null drops its member), as `QUERY` (route `method: QUERY`) or `POST`.
+- `visible` on the node (over `query`) holds back drawing and reading until it
   holds.
 - `loading` / `failure` left out, `ui` fills them. `reloadEvery: 30s` (at least
   `5s`; also on `Ui.Listing`) reads on a timer, `reloadOn: [focus]` on window
   focus, `[unauthorized]` on a 401 in the node's trees.
-- A condition is `{ at, matches }`: `at` a plain chain over the roots in
-  scope, `matches` a schema in a closed profile (`type`, `const`, `enum`,
-  `not`, `allOf`, `anyOf`, `required`, `properties`, `items`, `minItems`, length and numeric bounds, `pattern`). A missing value never matches, even under `not`; test absence on the
-  parent: `{ at: !cel "data", matches: { not: { required: [email] } } }`.
+- A condition is real CEL over the roots in scope, evaluated in the browser by
+  the page's renderer and checked before the app runs: pure functions, `json`,
+  `base64Encode` / `base64Decode` pass; hashes, `now()`, `uuidv4()`, `secrets`,
+  `resources` and `request` are refused. A null or a bare missing member is nothing;
+  any other failure draws a quiet "Unavailable".
 - Roots: `data` (a query node's `content`), `error` (its `failure`), `query`,
-  `params`, `values` (a form's or action's fields), `row` (a `list` column).
-  Only a condition, a `value` / `list` / `command` node or an address's params
-  read one.
-- A field's `shown` reads `values`: a hidden field is not sent, but a required
-  property still blocks submitting. An action's `enabled: { at, matches,
-  disabledText }` disables its button until it holds.
+  `params`, `values` (a form's or action's fields), `row` (a `list` column),
+  plus `clock` and `locale`. The current time is `clock.now`, today is
+  `dateIn(clock.now, locale.timeZone)`, the language `locale.lang`; never `now()`.
+  A column whose value is not a plain chain needs a `header`.
+- A field's `visible` reads `values`: a hidden field is not sent, but a required
+  property still blocks submitting. An action's `enabled` is the rule or list above.
+- Identity is the server's: decide delivery with `request.principal` in `when`,
+  and read who is signed in through a query (`data.signedIn`).
 - A `list` draws one answer's rows, unpaged; a growing set is a listing.
 
 ## A chat — `Ui.Chat`, beside a list of conversations
@@ -516,16 +513,14 @@ it plus `placeholder`, `starters`, `show`, `composer`, `buttons` and `header` (n
 - `conversation: { parameter: conversation }` follows that query parameter;
   omitted, the choice is in memory. `invalidates: [/api/chat/conversations]` re-reads that
   path when a send is admitted and a turn ends.
-- Mount
-  `{ kind: Chat.Api, conversation: !ref … }` at the same `basePath`; import
-  `ai-chat` as `Chat`, never `AiChat`.
+- Mount `{ kind: Chat.Api, conversation: !ref … }` at the same `basePath`; import `ai-chat` as `Chat`.
 - The list is a `Ui.SplitView`: `aside.actions` a button `link` (New
   conversation), `aside.content` a `Ui.Listing` over a `Ui.CollectionSource` for
   `Conversation.conversations`
   (`basePath: /api/chat/conversations`, `model: !ref
   Conversation.ConversationSummary`), `delete: true`, rows linking with
   `queryParams: { conversation: !cel "row.id" }`, rename / archive as `PATCH`
-  row actions; the chat is `content` with `fill: true`.
+  row actions; the chat is `content`, `fill: true`.
 
 ### Ui.SplitView
 
@@ -545,14 +540,13 @@ halves from one declaration.
   and `list` declare a required `id`; `create` and `update` leave it out. A
   relation contradicting the table's foreign key is refused before the app runs.
 - `Crud.Api` mounts list / read / create / patch / replace / delete over `collection:`
-  (the whole collection contract; declare the table in your SQL backend).
+  (declare the table in your SQL backend).
 - `CrudUi.CollectionSource` is a `Ui.CollectionSource` over a `Crud.Collection`
   (`collection`, `basePath`).
 - `CrudUi.Admin` is the whole screen (filter bar, sortable paged listing,
   create and edit presses, confirmed delete) from `source` and, optionally,
   `relations`, `filters` (the bar's `policy`), `create` and `edit` (presses to
-  your pages; no form is generated), `press`, `paging`, `layout` and `compact`; a key left out
-  takes the listing's default.
+  your pages; no form is generated), `press`, `paging`, `layout` and `compact`.
 
 ```yaml
 kind: Crud.Collection

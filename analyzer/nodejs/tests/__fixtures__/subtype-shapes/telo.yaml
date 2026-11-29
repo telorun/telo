@@ -37,13 +37,13 @@ kind: Kinds.Probe
 metadata: { name: good }
 event: !ref Lib.UserCreated
 value: { userId: u1, email: e }
-label: !cel "payload.email"
+label: !path "payload.email"
 ---
 kind: Kinds.Probe
 metadata: { name: wrong }
 event: !ref Lib.UserCreated
 value: { userId: 1 }
-label: !cel "payload.nope"
+label: !path "payload.nope"
 ---
 kind: Kinds.Strict
 metadata: { name: acceptsSubtype }

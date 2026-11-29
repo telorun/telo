@@ -1,5 +1,6 @@
 import { nearestName } from "./nearest-name.js";
 import { MANIFEST_READING, ScopedNameResolver } from "./scoped-name-resolver.js";
+import { isCelEnvironmentDoc } from "./cel-environment-document.js";
 import { isKindDocument } from "./kind-declaration.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -24,8 +25,9 @@ const SOURCE = "telo-analyzer";
  *    (`EXPORT_KIND_UNKNOWN`). The one mistake that reads as intended — a bare
  *    name that IS a kind, of an imported module — gets the re-export spelling
  *    in its message, because a clean check was read as confirmation it worked;
- *  - a bare instance names a resource declared in this module, and
- *    `Alias.name` an instance the aliased import exports
+ *  - a bare instance names a resource declared in this module — or an evaluation
+ *    environment (`Telo.CelEnvironment`) it declares — and `Alias.name` one the
+ *    aliased import exports
  *    (`EXPORT_RESOURCE_UNKNOWN`).
  *
  * Runs on the library as an ENTRY — a consumer's flattened analysis drops the
@@ -55,6 +57,7 @@ export function validateExports(
     const declaredKinds = new Set<string>();
     const instances = new Set<string>();
     const declarations: ResourceManifest[] = [];
+    const environments = new Set<string>();
     const importAliases = new Map<string, string | undefined>();
     const forwardedByModule = new Map<string, Set<string>>();
     for (const m of manifests) {
@@ -72,7 +75,8 @@ export function validateExports(
         continue;
       }
       if (!own(m)) continue;
-      if (isKindDocument(m)) {
+      if (isCelEnvironmentDoc(m)) environments.add(name);
+      else if (isKindDocument(m)) {
         declaredKinds.add(name);
       }
       else if (m.kind === "Telo.Import") importAliases.set(name, meta.resolvedModuleName);
@@ -167,6 +171,7 @@ export function validateExports(
             );
             return;
           }
+          if (aliases.resolveEnvironment(entry) !== undefined) return;
           const targetModule = importAliases.get(alias);
           const exported = targetModule ? forwardedByModule.get(targetModule) : undefined;
           if (exported && !exported.has(name)) {
@@ -179,13 +184,13 @@ export function validateExports(
           }
           return;
         }
-        if (names.resolve(name, moduleName)) return;
-        const suggestion = nearestName(name, [...instances]);
+        if (environments.has(name) || names.resolve(name, moduleName)) return;
+        const suggestion = nearestName(name, [...instances, ...environments]);
         report(
           "EXPORT_RESOURCE_UNKNOWN",
           path,
           `'exports.resources: ${name}' names no resource declared in this library. ` +
-            `Declared: ${[...instances].join(", ") || "(none)"}.` +
+            `Declared: ${[...instances, ...environments].join(", ") || "(none)"}.` +
             (suggestion ? ` Did you mean '${suggestion}'?` : ""),
           suggestion,
         );

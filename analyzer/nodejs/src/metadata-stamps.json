@@ -5,6 +5,7 @@
   { "field": "moduleGlobals", "holds": "the inputs and metadata of the module that declared a forwarded document" },
   { "field": "exportedKinds", "holds": "the kinds an import's library exports" },
   { "field": "reExportedKinds", "holds": "the kinds an import's library re-exports" },
+  { "field": "exportedEnvironments", "holds": "the evaluation environments an import's library exports" },
   { "field": "forwardedExport", "holds": "that a library's exported instance was forwarded to its importer" },
   { "field": "forwardedInternal", "holds": "that a library's own resource was forwarded to its importer" },
   { "field": "forwardedShape", "holds": "that a library's named shape was forwarded to its importer" },

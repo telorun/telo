@@ -95,12 +95,12 @@ describe("a page's nodes for a request", () => {
   });
 
   it("place a composite under its placement's condition — around it when the composite has one of its own", () => {
-    const condition = (root: string) => ({ at: { root, path: ["flag"] }, matches: { const: true } });
-    const composites = [{ type: "text", text: "plain", fill: false }, { type: "text", text: "gated", shown: condition("data"), fill: false }];
+    const condition = (root: string) => ({ expression: `${root}.flag`, chain: { root, path: ["flag"] } });
+    const composites = [{ type: "text", text: "plain", fill: false }, { type: "text", text: "gated", visible: condition("data"), fill: false }];
     const produced = (ref: number) =>
-      producedNode({ type: "composite", ref, shown: condition("query") }, (index) => composites[index as number], validator(), () => {});
-    expect(produced(0)).toEqual({ type: "text", text: "plain", shown: condition("query"), fill: false });
-    expect(produced(1)).toEqual({ type: "box", children: [composites[1]], press: null, shown: condition("query"), fill: false });
+      producedNode({ type: "composite", ref, visible: condition("query") }, (index) => composites[index as number], validator(), () => {});
+    expect(produced(0)).toEqual({ type: "text", text: "plain", visible: condition("query"), fill: false });
+    expect(produced(1)).toEqual({ type: "box", children: [composites[1]], press: null, visible: condition("query"), fill: false });
   });
 
   it("keep a menu's items delivered for this request, leave out a menu with none, and replace one holding an item not valid", () => {

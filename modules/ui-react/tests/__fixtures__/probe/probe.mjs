@@ -36,7 +36,7 @@ export const ImportMap = {
           if (specifier.startsWith("/")) continue;
           const response = await fetch(new URL(address, resource.url));
           entries[specifier] = {
-            addressed: /\/_telo\/ui\/assets\/[0-9a-f]{64}\/[^/]+\.js$/.test(address),
+            addressed: /\/_telo\/ui\/assets\/[0-9a-f]{64}\/[^/]+\.m?js$/.test(address),
             status: response.status,
             mediaType: (response.headers.get("content-type") ?? "").split(";")[0],
             cacheControl: response.headers.get("cache-control"),

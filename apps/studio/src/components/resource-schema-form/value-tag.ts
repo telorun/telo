@@ -1,5 +1,5 @@
 import { offeredValueTags as tagsOfferedAt, type ValueTag } from "@telorun/ide-support";
-import { defaultRegistry, isTaggedSentinel } from "@telorun/templating";
+import { defaultRegistry, isTaggedSentinel, PATH_ENGINE } from "@telorun/templating";
 import type { CelEvalMode } from "./cel-utils";
 import type { JsonSchemaProperty } from "./types";
 
@@ -40,9 +40,9 @@ export function tagOf(value: unknown): string | null {
 }
 
 /** Whether a tag's scalar holds CEL, so it is edited with CEL's completions —
- *  asked of the engine, never of the tag's name. */
+ *  asked of the engine, and of a `!path`, whose chain is CEL's member syntax. */
 export function holdsCel(tag: string): boolean {
-  return defaultRegistry().get(tag)?.expressionRegions !== undefined;
+  return tag === PATH_ENGINE || defaultRegistry().get(tag)?.expressionRegions !== undefined;
 }
 
 /** The source text under a tag, or "" for a value carrying none. */

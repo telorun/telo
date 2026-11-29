@@ -86,8 +86,8 @@ steps:
         navigation: [/reviews]
         source: [/api/review/reviews, /api/review/reviews]
         reloadEvery: 30000
-        rowStyle: { by: { root: row, path: [overdue] }, cases: { "true": danger } }
-        titleLink: { type: navigate, href: { path: { value: "/reviews/{id}" }, pathParams: { id: { root: row, path: [id] } }, queryParams: {} } }
+        rowStyle: { by: { expression: row.overdue, chain: { root: row, path: [overdue] } }, cases: { "true": danger } }
+        titleLink: { type: navigate, href: { path: { value: "/reviews/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} } }
         presets:
           - [All, []]
           - - Waiting a day or more
@@ -115,26 +115,26 @@ steps:
       expected:
         url:
           path: { value: "/api/review/reviews/{id}" }
-          pathParams: { id: { root: params, path: [id] } }
+          pathParams: { id: { expression: params.id, chain: { root: params, path: [id] } } }
           queryParams: {}
         reloadEvery: 30000
         kinds: [text, time, columns, columns, markdown, list]
         links:
-          - { type: navigate, href: { path: { value: "/reviews/{id}/compare" }, pathParams: { id: { root: params, path: [id] } }, queryParams: {} } }
-          - { type: navigate, href: { path: { value: "/workers/{name}" }, pathParams: { name: { root: data, path: [review, worker] } }, queryParams: {} } }
+          - { type: navigate, href: { path: { value: "/reviews/{id}/compare" }, pathParams: { id: { expression: params.id, chain: { root: params, path: [id] } } }, queryParams: {} } }
+          - { type: navigate, href: { path: { value: "/workers/{name}" }, pathParams: { name: { expression: data.review.worker, chain: { root: data, path: [review, worker] } } }, queryParams: {} } }
         buttons:
           - [{ value: approve }, Approve, [author]]
           - [{ value: request_changes }, Request changes, [author, note]]
           - [{ value: reject }, Reject, [author, note]]
         annotations:
-          - { root: data, path: [review, latestRevision, items] }
-          - { root: row, path: [line] }
-          - { root: row, path: [count] }
-          - id: { root: params, path: [id] }
-            revision: { root: data, path: [review, latestRevision, seq] }
-            item: { root: row, path: [id] }
-            author: { root: prompt, path: [author] }
-            body: { root: prompt, path: [body] }
+          - { expression: data.review.latestRevision.items, chain: { root: data, path: [review, latestRevision, items] } }
+          - { expression: row.line, chain: { root: row, path: [line] } }
+          - { expression: row.count, chain: { root: row, path: [count] } }
+          - id: { expression: params.id, chain: { root: params, path: [id] } }
+            revision: { expression: data.review.latestRevision.seq, chain: { root: data, path: [review, latestRevision, seq] } }
+            item: { expression: row.id, chain: { root: row, path: [id] } }
+            author: { expression: prompt.author, chain: { root: prompt, path: [author] } }
+            body: { expression: prompt.body, chain: { root: prompt, path: [body] } }
           - [author, body]
         timeline: [[Event], [By], [time, true]]
 
@@ -150,11 +150,11 @@ steps:
         reloadEvery: !cel "steps.nodes.result.commands.reloadEvery"
       expected:
         rowStyles:
-          - { by: { root: row, path: [base] }, cases: { "true": strong } }
-          - { by: { root: row, path: [target] }, cases: { "true": strong } }
-          - { by: { root: row, path: [op] }, cases: { added: success, removed: danger } }
-        lineStyle: { by: { root: row, path: [op] }, cases: { context: muted } }
-        basePath: { path: "/api/review/workers/{name}/commands", pathParams: { name: { root: params, path: [name] } } }
+          - { by: { expression: row.base, chain: { root: row, path: [base] } }, cases: { "true": strong } }
+          - { by: { expression: row.target, chain: { root: row, path: [target] } }, cases: { "true": strong } }
+          - { by: { expression: row.op, chain: { root: row, path: [op] } }, cases: { added: success, removed: danger } }
+        lineStyle: { by: { expression: row.op, chain: { root: row, path: [op] } }, cases: { context: muted } }
+        basePath: { path: "/api/review/workers/{name}/commands", pathParams: { name: { expression: params.name, chain: { root: params, path: [name] } } } }
         reloadEvery: 5000
 
   # ── The inbox list: filtered, sorted, paged and faceted ──

@@ -1,0 +1,9 @@
+units:
+  cli: Added
+body: "Every delivery of telo carries the browser entries the release ships (the
+  @telorun/cel engine): the npm package places browser-entries/ in its prepack and
+  refuses a file that is not a fresh build of the same sources, the images and the
+  single-file executable (so a telo package output) carry it too, and telo publish of
+  the built-in vocabulary adds them as a browser layer of oci://ghcr.io/telorun/telo.
+  telo builtins prints the new browserEntries section, and telo builtins @telorun/cel
+  one entry."

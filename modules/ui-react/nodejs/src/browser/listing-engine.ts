@@ -1,9 +1,11 @@
+import { pageNow } from "./ambient-roots.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resolveBasePath } from "./base-path.js";
 import { fetchFacet, fetchRequest, resolveParams, type CollectionPage, type CollectionRequest, type Param } from "./collection.js";
 import type { Host } from "./host.js";
 import { pageRequest, positionKey, RELOAD_PAGE_LIMIT, valuesRequest, type ListingReads, type ReadPlan, type ReadPosition, type RelatedSource } from "./listing-reads.js";
-import { optionOf, type ChoiceOption, type OptionSourceSpec } from "./option-source.js";
+import { useSay } from "./texts.js";
+import { optionKey, optionValue, useOptionsOf, type ChoiceOption, type OptionRow, type OptionSourceSpec } from "./option-source.js";
 import { errorSpec, type ErrorSpec } from "./ui-error.js";
 
 type Row = Record<string, unknown>;
@@ -138,7 +140,7 @@ export function useListingReads({ host, prefix, listing, plan, mode, positions, 
   };
   const request = (position: ReadPosition, bar: Param[], cursor?: string): CollectionRequest => pageRequest({ ...listing!, bar }, plan, position, cursor);
   /** The bars' filters as a first page sends them: each value relative to now resolved now. */
-  const resolvedBar = () => resolveParams(listing!.bar, new Date());
+  const resolvedBar = () => resolveParams(listing!.bar, pageNow());
   const failed = (key: string, at: number, reloading = false) => (error: unknown) =>
     write(key, at, (state) => ({ ...state, loading: false, failure: errorSpec(error, "ERR_UI_REQUEST_FAILED"), kept: reloading && state.pages.length > 0 }));
   const settled = { loading: false, failure: undefined, kept: false };
@@ -332,9 +334,14 @@ export interface GroupValue {
   sent: string;
   /** How many records hold it, where the facet request said. */
   count?: number;
-  /** The related record it names, where the values are related records. */
+  /** The related record it names, where the values are related records, drawn as the relation's source says. */
   option?: ChoiceOption;
 }
+
+/** A value as the engine keeps it: the related record is kept, its option derived where it is drawn. */
+type HeldValue = Omit<GroupValue, "option"> & { row?: OptionRow };
+
+const NO_VALUES: HeldValue[] = [];
 
 export interface GroupValues {
   values: GroupValue[];
@@ -362,6 +369,7 @@ export function useGroupValues(
   visible: boolean,
   changes: number,
 ): GroupValues | undefined {
+  const say = useSay();
   const groups = plan.groups;
   const resolved = Object.entries(relations).map(([name, spec]) => [name, spec, resolveBasePath(spec.basePath, roots, `relation '${name}' basePath`)] as const);
   const relatedKey = JSON.stringify(resolved.map(([name, spec, base]) => [name, base.ok ? base.address : null, spec.pageSize]));
@@ -372,7 +380,7 @@ export function useGroupValues(
   }, [relatedKey]);
   const unresolved = groups?.relation === undefined ? undefined : resolved.find(([name]) => name === groups.relation)?.[2];
   const query = JSON.stringify([listing ?? null, groups ?? null, relatedKey, groups?.values === "present" ? changes : 0]);
-  const [state, setState] = useState<{ query?: string; values: GroupValue[]; next: string | null; bar: Param[]; loading: boolean; failure?: ErrorSpec }>({
+  const [state, setState] = useState<{ query?: string; values: HeldValue[]; next: string | null; bar: Param[]; loading: boolean; failure?: ErrorSpec }>({
     values: [],
     next: null,
     bar: [],
@@ -388,7 +396,7 @@ export function useGroupValues(
       return;
     }
     const at = ++generation.current;
-    const bar = append ? held : resolveParams(listing.bar, new Date());
+    const bar = append ? held : resolveParams(listing.bar, pageNow());
     const asked = valuesRequest({ ...listing, bar }, plan, related, cursor);
     if (!asked) return;
     setState((held) => ({ ...held, query, loading: true }));
@@ -402,8 +410,8 @@ export function useGroupValues(
         : fetchRequest(host, prefix, asked).then((page) => ({
             next: page.next,
             values: page.rows.flatMap((row) => {
-              const option = spec && optionOf(spec, row);
-              return option ? [{ value: option.value, sent: String(option.value), option }] : [];
+              const value = spec ? optionValue(spec, row, roots) : undefined;
+              return value === undefined ? [] : [{ value, sent: String(value), row }];
             }),
           }));
     answered.then(
@@ -424,11 +432,22 @@ export function useGroupValues(
     read(undefined, false);
   }, [query, visible]);
 
+  const current = state.query === query;
+  const held = current ? state.values : NO_VALUES;
+  const source = groups?.relation === undefined ? undefined : relations[groups.relation];
+  const rows = useMemo(() => held.flatMap((value) => (value.row ? [value.row] : [])), [held]);
+  const offered = useOptionsOf(source, rows, roots);
+  const values = useMemo(() => {
+    const byValue = new Map(offered.map((option) => [optionKey(option.value), option]));
+    return held.map(({ row, ...value }) => {
+      const option = row ? byValue.get(optionKey(value.value)) : undefined;
+      return option ? { ...value, option } : value;
+    });
+  }, [held, offered]);
   if (!groups) return undefined;
   if (groups.enum) return { values: groups.enum.map((value) => ({ value, sent: String(value) })), loading: false, hasMore: false, more: () => {} };
-  const current = state.query === query;
   return {
-    values: current ? state.values : [],
+    values,
     loading: !current || state.loading,
     ...(current && state.failure ? { failure: state.failure } : {}),
     hasMore: current && state.next !== null,

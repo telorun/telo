@@ -114,7 +114,7 @@ content:
           - name: people
             label: Around the lead
             description: Who reviews the work, who sponsors it and who helps.
-            shown: { at: !cel "values.leadEmail", matches: { minLength: 1 } }
+            visible: !cel "has(values.leadEmail) && size(values.leadEmail) > 0"
           - { name: dates, label: When and where }
         fields:
           - { kind: Ui.ChoiceField, property: projectCode, options: !ref projectOptions, control: select, group: project }
@@ -126,7 +126,7 @@ content:
             options:
               kind: Ui.CollectionOptions
               model: !ref Person
-              value: !cel "row.email"
+              value: !path "row.email"
               label: !cel "row.name"
               hint: !cel "row.location"
               to: { kind: Ui.Navigate, href: { path: !cel "row.contact" } }
@@ -150,7 +150,7 @@ content:
             options:
               kind: Ui.CollectionOptions
               model: !ref Person
-              value: !cel "row.email"
+              value: !path "row.email"
               label: !cel "row.name"
               hint: !cel "row.location"
               source: !ref peopleSource
@@ -173,7 +173,7 @@ content:
           - kind: Ui.InputField
             property: site
             group: dates
-            shown: { at: !cel "values.onSite", matches: { const: true } }
+            visible: !cel "values.onSite"
           - { kind: Ui.InputField, property: notes, group: dates }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: forms.yaml, anchor: bookingForm } } }
     - { type: text, text: Bookings, style: subheading }
@@ -205,7 +205,7 @@ content:
 kind: Ui.CollectionOptions
 metadata: { name: teamOptions }
 model: !ref Person
-value: !cel "row.email"
+value: !path "row.email"
 label: !cel "row.name"
 hint: !cel "row.location"
 to: { kind: Ui.Navigate, href: { path: !cel "row.contact" } }
@@ -218,7 +218,7 @@ search: { property: name, operator: contains }
 kind: Ui.CollectionOptions
 metadata: { name: projectOptions }
 model: !ref Project
-value: !cel "row.code"
+value: !path "row.code"
 label: !cel "row.name"
 hint: !cel "row.code"
 source: !ref projectsSource

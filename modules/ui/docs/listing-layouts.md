@@ -55,7 +55,7 @@ what the call refuses — and a layout kind from another module is checked with
 no change to `ui`.
 
 Both `layout` and `compact` bind `row` (typed from the listing's `model`),
-`query` and the page's [`params`](page.md#params) for the layout's accessors; a layout kind types its own bindings from
+`query` and the page's [`params`](page.md#params) for the layout's delegated values; a layout kind types its own bindings from
 them with `x-telo-context-from-referrer`. A layout kind carries no `compact` of
 its own, so a compact layout cannot be nested.
 
@@ -138,7 +138,7 @@ A column is exactly one of:
 ```yaml
 columns:
   - header: Task                 # optional
-    value: !cel "row.text"       # an accessor: a chain into the record, or a fixed value
+    value: !cel "row.text"       # an expression over the record, or a fixed value; without a `header` a plain chain takes its member's title, anything else is blank and not sortable
     to:                          # optional: the cell links to a destination over `row`
       kind: Ui.Navigate
       href: { path: "/tasks/{id}", pathParams: { id: !cel "row.id" } }

@@ -481,10 +481,11 @@ export interface GraphKindData {
 
 /** The YAML tags a repair may write. A receiver that does not know a tag
  *  offers no fix for it. */
-export type DiagnosticFixTag = "ref" | "cel" | "module-path";
+export type DiagnosticFixTag = "ref" | "cel" | "module-path" | "path";
 
 /** A mechanically applicable repair: the whole corrected value at the
- *  diagnostic's range, written behind `tag` when one is present. */
+ *  diagnostic's range, written behind `tag` when one is present — in place of
+ *  the tag the value is already written behind, if any. */
 export interface DiagnosticFix {
   replacement: string;
   tag?: DiagnosticFixTag;

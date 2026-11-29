@@ -1,5 +1,8 @@
-import { Component, useContext, type CSSProperties, type ReactNode, type Ref } from "react";
-import { conditionHolds, fillAttribute, readBinding, styleAttribute, type Binding, type Condition, type Style } from "./bindings.js";
+import { Component, useContext, useMemo, type CSSProperties, type ReactNode, type Ref } from "react";
+import { fillAttribute, styleAttribute, type Style } from "./bindings.js";
+import { useClockPlace, useClockSite } from "./clock-site.js";
+import { evaluate, holds, readsRoot, rowProperty, type Binding } from "./delegated.js";
+import { useTextNode, ValueError } from "./value-error.js";
 import { Displayed, type ButtonSpec } from "./display-button.js";
 import { ChatNode, type ChatNodeSpec } from "./chat/chat-node.js";
 import { CommandNode } from "./command-node.js";
@@ -123,23 +126,29 @@ export function Node({ node }: { node: SpecNode }): ReactNode {
   );
   // Only the node itself is embedded: what it draws beneath is not.
   const drawn = <EmbeddedContext.Provider value={false}>{inside}</EmbeddedContext.Provider>;
-  return node.shown === undefined ? drawn : <Shown condition={node.shown as Condition}>{drawn}</Shown>;
+  return node.visible === undefined ? drawn : <Shown condition={node.visible as Binding}>{drawn}</Shown>;
 }
 
 /**
  * Content a condition decides is drawn. While it does not hold the content
  * stays mounted, out of sight — keeping what it holds — and starts no request.
  */
-function Shown({ condition, children }: { condition: Condition; children: ReactNode }) {
+function Shown({ condition, children }: { condition: Binding; children: ReactNode }) {
   const roots = useContext(RootsContext);
   const visible = useContext(VisibleContext);
-  const holds = conditionHolds(condition, roots);
+  useClockSite(readsRoot(condition, "clock"), () => String(holds(condition, roots)));
+  // Only an expression that answers `true` draws the content: nothing and a failure do not.
+  const drawn = holds(condition, roots);
   return (
-    <div style={{ display: holds ? "contents" : "none" }}>
-      <VisibleContext.Provider value={visible && holds}>{children}</VisibleContext.Provider>
+    <div style={{ display: drawn ? "contents" : "none" }}>
+      <VisibleContext.Provider value={visible && drawn}>{children}</VisibleContext.Provider>
     </div>
   );
 }
+
+/** The nodes that draw one thing from their own values. */
+const LEAVES = new Set(["text", "badge", "link", "image", "svg", "value", "time"]);
+const NO_BINDINGS: readonly Binding[] = [];
 
 /** One node, drawn as plain elements carrying the part it is. */
 function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): ReactNode {
@@ -149,8 +158,13 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
   const related = useContext(RelatedContext);
   const ofRecord = useContext(RecordLinkContext);
   const text = useText();
+  const textNode = useTextNode();
   const style = styleAttribute(node.style);
   const fill = fillAttribute(node);
+  // A node of one element is judged by what its values come to; a node holding others leaves that to them.
+  // Its `visible` is `Shown`'s place.
+  const own = useMemo(() => (LEAVES.has(node.type) ? { ...node, visible: undefined } : NO_BINDINGS), [node]);
+  useClockPlace([own], roots);
   // An app-relative address is the application's own: it lives under the mount.
   const local = (address: string) => underMount(environment.prefix, address);
   switch (node.type) {
@@ -190,14 +204,14 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
       const Element = names.includes("title") ? "h1" : names.includes("heading") ? "h2" : names.includes("subheading") ? "h3" : "p";
       return (
         <Element data-telo-part="text" data-fill={fill} data-style={style}>
-          {text(node.text)}
+          {textNode(node.text)}
         </Element>
       );
     }
     case "badge":
       return (
         <span data-telo-part="badge" data-fill={fill} data-style={style}>
-          {text(node.text)}
+          {textNode(node.text)}
         </span>
       );
     case "link": {
@@ -246,20 +260,22 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
         />
       );
     case "value": {
-      const read = readBinding(node.value, roots);
+      const read = evaluate(node.value as Binding, roots);
+      if (read.kind === "failure") return <ValueError />;
+      const value = read.kind === "value" ? read.value : undefined;
       // A record's property with a relation shows the related record's label.
-      const relation = node.value.root === "row" && node.value.path.length === 1 ? node.value.path[0] : undefined;
+      const relation = rowProperty(node.value as Binding);
       if (relation !== undefined && related && Object.hasOwn(related.relations, relation)) {
         return (
           <span data-telo-part="value" data-fill={fill} data-style={style}>
-            <RelatedValue relation={relation} value={read.present ? read.value : undefined} />
+            <RelatedValue relation={relation} value={value} />
           </span>
         );
       }
       return (
         <span data-telo-part="value" data-fill={fill} data-style={style}>
           <Presented
-            value={read.present ? read.value : undefined}
+            value={value}
             present={node.present}
             labels={node.labels}
             text={node.text === undefined ? undefined : text(node.text)}
@@ -269,13 +285,15 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
       );
     }
     case "time": {
-      const read = readBinding(node.value, roots);
-      const zone = node.timeZone === undefined ? undefined : readBinding(node.timeZone as Binding, roots);
+      const read = evaluate(node.value as Binding, roots);
+      const zone = node.timeZone === undefined ? undefined : evaluate(node.timeZone as Binding, roots);
+      // A zone that fails shows no time in another zone.
+      if (read.kind === "failure" || zone?.kind === "failure") return <ValueError />;
       return (
         <TimeValue
-          value={read.present ? read.value : undefined}
+          value={read.kind === "value" ? read.value : undefined}
           relative={node.relative === true}
-          timeZone={zone?.present && typeof zone.value === "string" ? zone.value : undefined}
+          timeZone={zone?.kind === "value" && typeof zone.value === "string" ? zone.value : undefined}
           fill={node.fill === true}
           style={style}
         />
@@ -286,6 +304,7 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
         <ListView
           heading={node.heading === undefined ? undefined : text(node.heading)}
           rows={node.rows}
+          row={node.row}
           columns={node.columns as ListColumn[]}
           rowStyle={node.rowStyle}
           rowActions={node.rowActions}

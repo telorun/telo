@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { formatOwn } from "../src/browser/texts.js";
-import { holds, validate } from "../src/browser/validation.js";
+import { validate } from "../src/browser/validation.js";
 import { uiTexts } from "./ui-texts.js";
 
 const messages = (schema: object, value: unknown) =>
@@ -41,14 +41,14 @@ describe("the schema interpreter", () => {
   });
 });
 
-/** `ui`'s conformance rows: what each keyword of the interpreted profile means,
- *  the missing-value cases included. */
+/** `ui`'s conformance rows: what each keyword of the interpreted profile means. The rows about a
+ *  value that is missing belong to the condition `Ui.Match` no longer is, so they are left out. */
 const rows: { name: string; matches: object; value?: unknown; missing?: true; holds: boolean }[] = JSON.parse(
   readFileSync(new URL("../../../ui/conformance/match.json", import.meta.url), "utf8"),
 ).rows;
 
-describe("a condition over the interpreted profile", () => {
-  it.each(rows.map((row) => [row.name, row] as const))("%s", (name, row) => {
-    expect(holds(row.matches, row.missing ? { present: false } : { present: true, value: row.value })).toBe(row.holds);
+describe("a value over the interpreted profile", () => {
+  it.each(rows.filter((row) => !row.missing).map((row) => [row.name, row] as const))("%s", (name, row) => {
+    expect(validate(row.matches, row.value).length === 0).toBe(row.holds);
   });
 });

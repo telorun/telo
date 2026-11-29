@@ -104,7 +104,7 @@ describe("a context at a kind's schema root", () => {
       await findings(`kind: App.Pick
 metadata: { name: a }
 model: !ref Todo
-value: !cel "row.txt"
+value: !path "row.txt"
 `),
     ).toEqual([["CEL_UNKNOWN_FIELD", "value"]]);
   });
@@ -114,7 +114,7 @@ value: !cel "row.txt"
       await findings(`kind: App.Pick
 metadata: { name: a }
 model: !ref Todo
-value: !cel "row.text"
+value: !path "row.text"
 title: !cel "row.text"
 label: !cel "tenant"
 `),
@@ -137,8 +137,8 @@ shown: !cel "tenant"
       await findings(`kind: App.Keyed
 metadata: { name: k }
 model: !ref Todo
-value: !cel "row.text"
-keyAt: !cel "key.idd"
+value: !path "row.text"
+keyAt: !path "key.idd"
 title: !cel "tenant"
 `),
     ).toEqual([["CEL_UNKNOWN_FIELD", "keyAt"]]);

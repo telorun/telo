@@ -3,7 +3,7 @@ import type { AddressSpec } from "./address-expansion.js";
 import type { Binding } from "./row-binding.js";
 
 /** An address as its author wrote it: a literal, or a path with its parameters.
- *  An accessor member arrives as a binding; `path` may also be a page. */
+ *  A delegated member arrives as a binding; `path` may also be a page. */
 export type AddressConfig =
   | string
   | {
@@ -13,9 +13,9 @@ export type AddressConfig =
     };
 
 const isBinding = (value: unknown): value is Binding => {
-  const candidate = value as { root?: unknown; path?: unknown; value?: unknown } | null;
+  const candidate = value as Record<string, unknown> | null;
   if (candidate === null || typeof candidate !== "object") return false;
-  return "value" in candidate || (typeof candidate.root === "string" && Array.isArray(candidate.path));
+  return ["value", "expression", "map", "list"].some((key) => key in candidate);
 };
 
 type Reference = { name: string; alias?: string };

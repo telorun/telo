@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import type { Binding } from "../src/browser/delegated.js";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import archiveRequest from "../../tests/__fixtures__/mutation/archive-request.json" with { type: "json" };
 import { loadFixtureComponents, render, type Rendered } from "./harness.js";
 import { FakeIntersections } from "./intersections.js";
 import { buttonOf, call, filterField, filtersNode, memoryState, listingNode, pressOpening, promptOf, recordPages, todos, address, navigateTo } from "./spec-nodes.js";
+import { boundTo, equalsTo, rule } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
@@ -13,7 +15,7 @@ const cells = (r: Rendered, column: number) => r.parts("table-row").map((row) =>
 const show = (children: unknown[], rows: Record<string, unknown>[] = todos) =>
   render({ path: "/", loadModule: loadFixtureComponents, required: ["text"], collections: { "/api/todos": rows }, pages: { "/": { title: "Todos", children: children as never }, ...recordPages() } });
 
-const row = (...path: string[]) => ({ root: "row", path });
+const row = (...path: string[]) => boundTo("row", ...path);
 const archiving = (overrides: Record<string, unknown> = {}) =>
   call("/api/todos/archive", "Archive", { type: "object", properties: { id: { type: "integer" }, status: { type: "string" }, reason: { type: "string" } } }, {
     inputs: { id: row("id"), status: { value: "archived" }, reason: row("reason") },
@@ -24,7 +26,7 @@ const rename = call("/api/todos/rename", "Rename", { type: "object", properties:
 const rejectSchema = { type: "object", required: ["id"], properties: { id: { type: "integer" }, reason: { type: "string", title: "Reason", minLength: 3 } } };
 /** A call whose dialog asks for a reason before it is sent. */
 const reject = call("/api/todos/reject", "Reject", rejectSchema, {
-  inputs: { id: row("id"), reason: { root: "prompt", path: ["reason"] } },
+  inputs: { id: row("id"), reason: boundTo("prompt", "reason") },
   confirm: "Reject this task?",
   prompt: promptOf(rejectSchema, ["reason"]),
 });
@@ -406,7 +408,7 @@ describe("a table", () => {
   it("draws a row's answer in place of its button, keeps it through the reload its success triggers, and drops it when the row leaves the page", async () => {
     const answering = archiving({
       answer: { type: "object", properties: { receipt: { type: "string", format: "uri-reference" } } },
-      result: { type: "value", value: { root: "result", path: ["receipt"] }, present: { type: "string", format: "uri-reference" }, text: "Receipt" },
+      result: { type: "value", value: boundTo("result", "receipt"), present: { type: "string", format: "uri-reference" }, text: "Receipt" },
     });
     rendered = await show([acting({ rowActions: [answering] })]);
     rendered.answer("/api/todos/archive", () => new Response(JSON.stringify({ receipt: "/files/receipt-1.pdf" }), { status: 200 }));
@@ -424,11 +426,16 @@ describe("a table", () => {
     expect(rendered.parts("row-action")).toHaveLength(2);
   });
 
-  it("enables a row's button by the call's own condition over the row", async () => {
-    const enabled = { at: row("isDone"), matches: { const: false }, disabledText: "Already done." };
+  it("makes a row's button unavailable by the call's own condition over the row: focusable, its reason in a tooltip, and a press sends nothing", async () => {
+    const enabled = [rule(equalsTo(row("isDone"), false), "Already done.")];
     rendered = await show([acting({ rowActions: [archiving({ enabled })] })]);
-    expect(rendered.parts("row-action").map((button) => (button as HTMLButtonElement).disabled)).toEqual([true, false]);
-    expect(rendered.parts("disabled-text").map((text) => [text.textContent, text.closest('[data-telo-part="table-row"]')])).toEqual([["Already done.", rendered.parts("table-row")[0]]]);
+    const [done, open] = rendered.parts("row-action");
+    expect([done.getAttribute("aria-disabled"), done.hasAttribute("disabled"), open.hasAttribute("aria-disabled")]).toEqual(["true", false, false]);
+    await rendered.focus(done);
+    expect([rendered.part("tooltip").textContent, done.getAttribute("aria-describedby")]).toEqual(["Already done.", rendered.part("tooltip").id]);
+    expect(done.parentElement!.children.length).toBe(1);
+    await rendered.click(done);
+    expect(rendered.sent).toEqual([]);
   });
 
   it("orders the presses of a serial action on the page: the second row's waits for the first's", async () => {
@@ -718,9 +725,9 @@ const posts = [
 export const authorsSource = {
   type: "collection",
   schema: authorSchema,
-  value: row("id"),
+  value: { root: "row", path: ["id"] },
   label: row("name"),
-  to: navigateTo(address({ root: "row", path: ["url"] })),
+  to: navigateTo(address(boundTo("row", "url"))),
   basePath: "/api/authors",
   filters: {},
   pageSize: 2,
@@ -768,7 +775,7 @@ describe("a listing's related records", () => {
 
 describe("a listing over a templated path", () => {
   const commands = (runner: string) => [{ id: 1, text: `${runner} first` }];
-  const runnerListing = (name: { root: string; path: string[] }) =>
+  const runnerListing = (name: Binding) =>
     listingNode({
       basePath: { path: "/api/runners/{name}/commands", pathParams: { name } },
       columns: [{ header: "Task", value: row("text"), present: { type: "string" }, labels: [] }],
@@ -786,7 +793,7 @@ describe("a listing over a templated path", () => {
   const reads = (r: Rendered, runner: string) => r.requests.filter((request) => request.startsWith(`GET /api/runners/${runner}/commands?`));
 
   it("reads the path its page's variables fill, and reloads on a write under that path and no other", async () => {
-    rendered = await showRunner([runnerListing({ root: "params", path: ["name"] }), sendTo("b"), sendTo("a")]);
+    rendered = await showRunner([runnerListing(boundTo("params", "name")), sendTo("b"), sendTo("a")]);
     expect([reads(rendered, "a"), reads(rendered, "b"), cells(rendered, 0)]).toEqual([["GET /api/runners/a/commands?limit=2"], [], ["a first"]]);
     await rendered.click(rendered.parts("button")[0]);
     expect(reads(rendered, "a")).toHaveLength(1);
@@ -795,7 +802,7 @@ describe("a listing over a templated path", () => {
   });
 
   it("reads nothing and draws its failure while the path does not resolve", async () => {
-    rendered = await showRunner([runnerListing({ root: "params", path: ["nope"] })]);
+    rendered = await showRunner([runnerListing(boundTo("params", "nope"))]);
     expect([rendered.part("listing").getAttribute("data-state"), rendered.part("error-code").textContent, reads(rendered, "a")]).toEqual(["error", "ERR_UI_ADDRESS_UNRESOLVED", []]);
   });
 });

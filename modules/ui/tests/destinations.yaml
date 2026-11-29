@@ -96,6 +96,6 @@ steps:
       actual: !cel "steps.publish.result.node.onSuccess"
       expected:
         - type: openPage
-          href: { path: { value: "/posts/{id}" }, pathParams: { id: { root: result, path: [id] } }, queryParams: {} }
+          href: { path: { value: "/posts/{id}" }, pathParams: { id: { expression: result.id, chain: { root: result, path: [id] } } }, queryParams: {} }
           surface: { type: dialog, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
           keepsSurface: true

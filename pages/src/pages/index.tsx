@@ -25,9 +25,9 @@ export default function Home() {
   const logo = useBaseUrl("/telo.svg");
 
   return (
-    <Layout description="Runtime for declarative applications — backend services and the data screens on top of them.">
+    <Layout description={siteConfig.tagline}>
       <Head>
-        <title>Telo Runtime</title>
+        <title>Telo — the runtime for business applications</title>
       </Head>
       <header className="hero heroBanner">
         <div className="container text--center">
@@ -35,7 +35,7 @@ export default function Home() {
             <img src={logo} alt="Telo" width={96} />
             <h1 className="hero__title">Telo</h1>
           </TeloOrbit>
-          <p className="hero__subtitle">Define how your app works. Telo builds and runs it.</p>
+          <p className="hero__subtitle">{siteConfig.tagline}</p>
           <div className="heroButtons">
             <Link className="button button--primary button--lg margin-right--md" to="/learn/getting-started">
               Get started
@@ -74,7 +74,7 @@ export default function Home() {
                   <h3 className="margin-top--sm margin-bottom--none">For teams</h3>
                 </div>
                 <div className="card__body">
-                  One description of the app that product can read and review, and engineering builds.
+                  One description of the app that the business can review and engineering builds.
                 </div>
               </Link>
             </div>
@@ -87,7 +87,7 @@ export default function Home() {
                   <h3 className="margin-top--sm margin-bottom--none">For AI</h3>
                 </div>
                 <div className="card__body">
-                  AI assistants can build and edit your whole system without losing the plan.
+                  An assistant writes the app, Telo checks it, and a person can review what it does.
                 </div>
               </Link>
             </div>
@@ -106,11 +106,11 @@ export default function Home() {
         </div>
 
         <p className="text--center" style={{ fontSize: "1.25rem", maxWidth: 720, margin: "0 auto" }}>
-          You declare what your app is made of — its services, its routes, its data, what runs when
-          something comes in — and Telo wires it together and runs it. That covers backend services
-          and the data screens on top of them (tables, forms, create and edit); screens are
-          declared in YAML, and there is no drag-and-drop screen builder. Everything is checked
-          before anything starts.
+          Admin screens over your data, requests that wait for an approval, jobs that run every
+          night, orders that must not be charged twice, assistants that work on your records.
+          Developers declare them in YAML — the data, the screens, the routes and the steps — and
+          Telo wires them together and runs them. Everything is checked before anything starts.
+          There is no drag-and-drop screen builder.
         </p>
 
         <h2 className="text--center margin-top--xl margin-bottom--none">Whole applications</h2>
@@ -157,8 +157,8 @@ export default function Home() {
                 <h3 className="margin-top--sm">1. Declare it</h3>
               </div>
               <div className="card__body">
-                Lay out what your app is made of, piece by piece, in YAML — plus expressions and
-                schemas for the values that flow between them.
+                Lay out the data, the screens, the APIs and the processes, piece by piece, in YAML
+                — plus expressions and schemas for the values that flow between them.
               </div>
             </div>
           </div>
@@ -184,7 +184,8 @@ export default function Home() {
                 <h3 className="margin-top--sm">3. Telo runs it</h3>
               </div>
               <div className="card__body">
-                Your data, logic, and AI workflows go live - built straight from your description.
+                Your screens, APIs, processes and AI workflows go live, straight from the files you
+                reviewed.
               </div>
             </div>
           </div>

@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import type { LoadedGraph } from "@telorun/analyzer";
+import { TELO_SURFACE_VERSION } from "@telorun/analyzer";
 import { verifyDeclaredRequirements } from "../src/commands/publish.js";
 import { createLogger } from "../src/logger.js";
 import { Output, installOutput } from "../src/output.js";
@@ -78,5 +79,29 @@ describe("telo publish — floor refusals", () => {
     expect(known.ok).toBe(true);
     const unreachable = await preflight(body, null);
     expect(unreachable.ok).toBe(true);
+  });
+
+  it("refuses an unresolved <unreleased ceiling", async () => {
+    const { ok, error } = await preflight(
+      'requires:\n  telo: ">=0.80.0"\nrestrictions:\n  - versions: "<=1.1.0"\n    requires: { telo: "<unreleased" }\n    reason: Later telos read none of it.\n',
+    );
+    expect(ok).toBe(false);
+    expect(error).toContain("holds '<unreleased' at restrictions[0].requires.telo; publish after `telo release apply`");
+  });
+
+  it("refuses an entry whose upper bound admits the version being published", async () => {
+    const { ok, error } = await preflight(
+      'requires:\n  telo: ">=0.119.0"\nrestrictions:\n  - versions: "<=1.2.0"\n    requires: { telo: "<0.122.0" }\n    reason: Broke there.\n',
+    );
+    expect(ok).toBe(false);
+    expect(error).toContain(
+      "restrictions[0].versions '<=1.2.0' names the version being published; leave the upper bound off to cover it.",
+    );
+  });
+
+  it("accepts a restrictions bound at the line's surface once a candidate CLI of it is published", async () => {
+    const body = `requires:\n  telo: ">=0.119.0"\nrestrictions:\n  - requires: { telo: "<${TELO_SURFACE_VERSION}" }\n    reason: Broke there.\n`;
+    expect((await preflight(body, ["0.122.0"])).ok).toBe(false);
+    expect((await preflight(body, ["0.122.0", `${TELO_SURFACE_VERSION}-rc.1`])).ok).toBe(true);
   });
 });

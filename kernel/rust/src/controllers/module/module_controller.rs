@@ -35,6 +35,8 @@ const SEQUENCE: &str = "Telo.Sequence";
 const TEXT_TRANSLATIONS: &str = "Telo.TextTranslations";
 /// The built-in document a library declares its own texts by key with.
 const KEYED_TRANSLATIONS: &str = "Telo.KeyedTranslations";
+/// The built-in document a module declares an evaluation environment with.
+const CEL_ENVIRONMENT: &str = "Telo.CelEnvironment";
 /// The built-in invocable that hands a URL to the host to open.
 const OPEN_URL: &str = "Telo.OpenUrl";
 /// The built-in invocable that shapes a value with CEL.
@@ -122,6 +124,7 @@ pub fn load_module(
 
     reject_need_types(&documents, &loaded.source)?;
     reject_keyed_translations(&documents, &loaded.source)?;
+    reject_cel_environments(&documents, &loaded.source)?;
 
     let imports = load_imports(env, module, &format!("{module_kind}/{module_name}"))?;
 
@@ -357,6 +360,26 @@ fn reject_keyed_translations(documents: &[Value], source: &str) -> Result<(), Ke
             "ERR_UNSUPPORTED_MANIFEST_FEATURE",
             format!(
                 "'{source}' declares `{KEYED_TRANSLATIONS}` '{name}'; this kernel does not read translations yet"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// A `Telo.CelEnvironment` describes what an evaluator outside the kernel supplies
+/// to the expressions a delegated field hands it, which needs the expression
+/// engine this kernel does not have. Refused up front, before any resource is
+/// resolved, so a field delegated to it never reaches the refusal of its tag.
+fn reject_cel_environments(documents: &[Value], source: &str) -> Result<(), KernelError> {
+    for document in documents.iter().skip(1) {
+        if kind_of(document) != Some(CEL_ENVIRONMENT) {
+            continue;
+        }
+        let name = name_of(document).unwrap_or("<unnamed>");
+        return Err(KernelError::new(
+            "ERR_UNSUPPORTED_MANIFEST_FEATURE",
+            format!(
+                "'{source}' declares `{CEL_ENVIRONMENT}` '{name}'; this kernel has no expression engine to evaluate for it"
             ),
         ));
     }

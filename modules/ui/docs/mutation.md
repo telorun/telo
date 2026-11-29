@@ -98,7 +98,7 @@ and a [`list` node](nodes.md#values-and-lists), of a markdown node's
 | Field | | |
 | --- | --- | --- |
 | `mutation` | required | the write run: a `!ref`, or one inline |
-| `inputs` | required | what the mutation receives, by input property: a path into a root in scope — `prompt` among them where the call asks — or a fixed value; `{}` for a mutation that takes nothing |
+| `inputs` | required | what the mutation receives, by input property: an expression over the roots in scope — `prompt` among them where the call asks — or a fixed value; one that fails sends nothing and is the call's failure, one that holds nothing is left out; `{}` for a mutation that takes nothing |
 | `label` | required | the button's accessible name; include the text the button shows |
 | `confirm` | | a question asked before the write runs |
 | `prompt` | none | a [`Ui.Prompt`](#asking-first): a dialog asking for entries before the write runs |
@@ -246,7 +246,7 @@ scope there, nor `error` in `onSuccess`: reading either is
 ## The answer
 
 `result` and `failure` are ordinary [node trees](nodes.md) whose
-[accessors](https://telo.run/docs/extend/accessor-fields) read these roots, each
+[delegated expressions](conditions.md) read these roots, each
 typed as declared:
 
 | Root | In | Is |

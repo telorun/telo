@@ -13,8 +13,8 @@
 // no pin is written. Every write goes through the release package's own stamps.
 //
 // One floor is taken from the tag rather than computed, because measurement cannot: a
-// `>=unreleased` in a module's `requires.telo` or `restrictions:` entry that the release
-// resolved on its branch (`telo release apply`) becomes the bound the tag holds at the same place.
+// `>=unreleased` in a module's `requires.telo` or `restrictions:` entry, or a `<unreleased`
+// ceiling in an entry, that the release resolved on its branch (`telo release apply`) becomes the bound the tag holds at the same place.
 // A `restrictions:` entry is invisible to `telo release floor`, and left at `>=unreleased` in a
 // dependency it holds every dependent's measured floor there through its import closure.
 //
@@ -56,7 +56,7 @@ import { ROOT } from "./version-line.mjs";
 
 /**
  * `text` with each `>=unreleased` in `requires.telo` and in a `restrictions:` entry's
- * `requires.telo` replaced by the bound `taggedText` — the same module as a release
+ * `requires.telo`, and each `<unreleased` in an entry's, replaced by the bound `taggedText` — the same module as a release
  * resolved it — holds at the same place: `requires.telo`, or the entry of the same index
  * and `reason`. A place the release left `>=unreleased`, or that has no counterpart, stays,
  * as does `requires.telo` when `measured` (floors are measured after the copy).
@@ -71,17 +71,18 @@ function carryResolvedFloors(text, taggedText, { measured = false } = {}) {
   const tagged = ownerOf(taggedText);
   if (!own || !tagged || !isMap(own.contents) || !isMap(tagged.contents)) return { text, changes: [] };
   const edits = [];
-  const consider = (requires, taggedRequires, where) => {
+  const consider = (requires, taggedRequires, where, ceilingAllowed = true) => {
     if (!isMap(requires) || !isMap(taggedRequires)) return;
     const node = requires.get("telo", true);
     const resolved = taggedRequires.get("telo");
-    if (!isScalar(node) || node.value !== ">=unreleased" || !node.range) return;
-    if (typeof resolved !== "string" || resolved === ">=unreleased") return;
+    if (!isScalar(node) || !node.range) return;
+    if (node.value !== ">=unreleased" && !(ceilingAllowed && node.value === "<unreleased")) return;
+    if (typeof resolved !== "string" || resolved === node.value) return;
     const [start, end] = node.range;
     const quote = /^['"]/.exec(text.slice(start, end))?.[0] ?? "";
     edits.push({ start, end, text: `${quote}${resolved}${quote}`, where });
   };
-  if (!measured) consider(own.contents.get("requires", true), tagged.contents.get("requires", true), "requires.telo");
+  if (!measured) consider(own.contents.get("requires", true), tagged.contents.get("requires", true), "requires.telo", false);
   const restrictions = own.contents.get("restrictions", true);
   const taggedRestrictions = tagged.contents.get("restrictions", true);
   if (isSeq(restrictions) && isSeq(taggedRestrictions)) {

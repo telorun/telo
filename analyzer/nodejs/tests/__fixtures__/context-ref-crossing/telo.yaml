@@ -40,14 +40,14 @@ collection: !ref localAuthors
 kind: Kinds.Presentation
 metadata: { name: fits }
 relations:
-  authorId: { source: !ref authorsSource, label: !cel "row.name" }
-  reviewerId: { source: !ref reviewersSource, label: !cel "row.handle" }
-  editorId: { source: !ref localAuthorsSource, label: !cel "row.handle" }
-  publisherId: { source: !ref Lib.libAuthorsSource, label: !cel "row.name" }
+  authorId: { source: !ref authorsSource, label: !path "row.name" }
+  reviewerId: { source: !ref reviewersSource, label: !path "row.handle" }
+  editorId: { source: !ref localAuthorsSource, label: !path "row.handle" }
+  publisherId: { source: !ref Lib.libAuthorsSource, label: !path "row.name" }
 ---
 kind: Kinds.Presentation
 metadata: { name: misses }
 relations:
-  authorId: { source: !ref authorsSource, label: !cel "row.handle" }
-  reviewerId: { source: !ref reviewersSource, label: !cel "row.name" }
-  publisherId: { source: !ref Lib.libAuthorsSource, label: !cel "row.handle" }
+  authorId: { source: !ref authorsSource, label: !path "row.handle" }
+  reviewerId: { source: !ref reviewersSource, label: !path "row.name" }
+  publisherId: { source: !ref Lib.libAuthorsSource, label: !path "row.handle" }

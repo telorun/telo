@@ -59,7 +59,6 @@ import {
   derivedEntrySibling,
   dispatchDerivedInput,
   valueSchemaCrossingFit,
-  matchShapeChoice,
   kindDocumentReferentChoice,
   viewOnlyStatus,
   shiftedConsumerName,
@@ -659,7 +658,6 @@ describe("each configuration's findings equal its own analysis", () => {
     ["derived-entry-sibling.yaml", derivedEntrySibling],
     ["dispatch-derived-input.yaml", dispatchDerivedInput],
     ["value-schema-crossing-fit.yaml", valueSchemaCrossingFit],
-    ["match-shape-choice.yaml", matchShapeChoice],
     ["kind-document-referent-choice.yaml", kindDocumentReferentChoice],
   ] as const) {
     it(`generated ${name}`, async () => judge(await loadGenerated(name, fixture())), 120_000);

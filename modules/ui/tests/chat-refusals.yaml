@@ -111,11 +111,11 @@ source: ./__fixtures__/invalid/chat-header/telo.yaml
 expect:
   errors:
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.View/commandOutside: !cel: unknown identifier 'chat' — nothing by that name is in scope here."
+      message: "Ui.View/commandOutside: !path: unknown identifier 'chat' — nothing by that name is in scope here."
     - code: CEL_UNKNOWN_IDENTIFIER
       message: "Ui.View/summaryOutside: !cel: unknown identifier 'conversation' — nothing by that name is in scope here."
     - code: CEL_UNKNOWN_FIELD
-      message: "Ui.Chat/unknownCommand: !cel: 'chat.exportTranscrip' is not defined (available: exportTranscript, copyTranscript, stop, newConversation)"
+      message: "Ui.Chat/unknownCommand: !path: 'chat.exportTranscrip' is not defined (available: exportTranscript, copyTranscript, stop, newConversation)"
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.Chat/unknownSummaryField: !cel: 'conversation.titel' is not defined (available: id, title, archived, turn, running, updatedAt)"
     - code: CEL_TYPE_ERROR
@@ -128,11 +128,11 @@ metadata: { name: headerRootsAtRuntime }
 source: ./__fixtures__/invalid/chat-header-at-runtime/telo.yaml
 expect:
   errors:
-    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/commandOutside: !cel: unknown identifier 'chat'" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/commandOutside: !path: unknown identifier 'chat'" }
     - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/summaryOutside: !cel: unknown identifier 'conversation'" }
-    - { code: CEL_UNKNOWN_FIELD, message: "Ui.Chat/unknownCommand: !cel: 'chat.exportTranscrip' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.Chat/unknownCommand: !path: 'chat.exportTranscrip' is not defined" }
     - { code: CEL_UNKNOWN_FIELD, message: "Ui.Chat/unknownSummaryField: !cel: 'conversation.titel' is not defined" }
-  runFails: "Ui.Chat/unknownCommand: !cel: 'chat.exportTranscrip' is not defined"
+  runFails: "Ui.Chat/unknownCommand: !path: 'chat.exportTranscrip' is not defined"
 ---
 # The runtime twin of a command chain to a non-command: a literal passes the type
 # check, and the chat refuses it when it resolves its header.

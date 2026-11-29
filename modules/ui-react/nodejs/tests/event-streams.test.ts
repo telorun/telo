@@ -47,6 +47,11 @@ function context(faults: Faults = {}) {
       writeFileSync(file, "export {};");
       return { specifier, file: pathToFileURL(file).href, siblings: [], digest: specifier, abi: "ui_react-1", external: [], exports: [] };
     },
+    async resolveBuiltinBrowserEntry(specifier: string) {
+      const file = join(directory, "cel.js");
+      writeFileSync(file, "export {};");
+      return { specifier, file: pathToFileURL(file).href, siblings: [], digest: specifier, abi: "cel-1", external: [], exports: [] };
+    },
     createTypeValidator: () => ({ validate() {}, isValid: () => true }),
     resolveRef: (value: unknown) => value,
     log: { error: (message: string, attributes: Record<string, unknown>) => void logged.push({ message, attributes }) },

@@ -18,7 +18,7 @@ props:
   label: Finished             # the same for every row
 ```
 
-Each property is an accessor: a fixed value, or a plain chain into `row`,
+Each property is a delegated value: a fixed value, or an expression over `row`,
 typed from `model`. The whole `props` map is checked against the properties
 the export declares, so a missing, unknown or mistyped one is an error at
 `telo check`.

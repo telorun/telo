@@ -280,9 +280,9 @@ export interface ConfirmationProps extends OverlayProps {
 
 /** One thing a menu offers. */
 export interface MenuItem extends Option {
-  /** The entry cannot be chosen: it is drawn, with `aria-disabled`, and reports nothing. */
+  /** The entry cannot be chosen: it is drawn and focusable, with `aria-disabled`, and reports nothing. */
   disabled?: boolean;
-  /** Why or what, as finished text: the entry's `title` and its description. */
+  /** Why or what, as finished text: shown in a `tooltip` while the entry is highlighted. */
   hint?: string;
 }
 

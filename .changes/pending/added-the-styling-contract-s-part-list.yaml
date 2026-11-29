@@ -1,0 +1,6 @@
+units:
+  modules/ui-react-conformance: Added
+body: The styling contract's part list no longer holds `disabled-text`, so a theme is
+  not reported for leaving it unstyled, and the scene of a form whose submit condition
+  does not hold expects the submit button `aria-disabled` instead. The module is
+  restricted to a telo that has `ctx.resolveBuiltinBrowserEntry`.

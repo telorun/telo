@@ -84,7 +84,7 @@ pub struct RangeRefusal {
     pub key: RequirementKey,
     /// The bound it failed, as written: `>=0.121.0`, `<0.122.0`, `>=unreleased`.
     pub bound: String,
-    /// The failed comparator; absent for `>=unreleased`.
+    /// The failed comparator; absent for `>=unreleased` and `<unreleased`.
     pub comparator: Option<VersionComparator>,
     pub running: String,
     pub source: RequirementSource,
@@ -131,6 +131,16 @@ pub fn evaluate_range(
             }
         }
         for c in &on_key {
+            if c.range.unreleased_ceiling && unreleased {
+                return Err(RangeRefusal {
+                    direction: Direction::Older,
+                    key,
+                    bound: c.range.raw.clone(),
+                    comparator: None,
+                    running: running.to_string(),
+                    source: c.source.clone(),
+                });
+            }
             if let Some(ceiling) = c.range.comparators.iter().find(|cmp| cmp.operator.is_upper() && !holds(cmp, core)) {
                 return Err(failed(Direction::Older, key, ceiling, running, &c.source));
             }
@@ -153,16 +163,20 @@ pub fn unjudged_host_constraint<'c>(constraints: &'c [RangeConstraint], host: &H
 }
 
 /// True when some version meets every range at once. `>=unreleased` lies above every published
-/// release, so it meets no ceiling, which must name one.
+/// release, so it meets no ceiling, `<unreleased` included; `<unreleased` lies below every pending
+/// build, so it overlaps any numbered floor.
 pub fn ranges_overlap(ranges: &[&VersionRange]) -> bool {
     let comparators: Vec<VersionComparator> = ranges.iter().flat_map(|r| r.comparators.iter().cloned()).collect();
+    if ranges.iter().any(|r| r.unreleased) && ranges.iter().any(|r| r.unreleased_ceiling) {
+        return false;
+    }
     if ranges.iter().any(|r| r.unreleased) && comparators.iter().any(|c| c.operator.is_upper()) {
         return false;
     }
     if comparators.is_empty() {
         return true;
     }
-    !is_unsatisfiable(&VersionRange { raw: String::new(), comparators, unreleased: false })
+    !is_unsatisfiable(&VersionRange { raw: String::new(), comparators, unreleased: false, unreleased_ceiling: false })
 }
 
 /// The range of `block` on `key`.
@@ -178,12 +192,15 @@ pub fn floor_of(range: &VersionRange) -> Option<VersionRange> {
     if range.unreleased {
         return Some(range.clone());
     }
+    if range.unreleased_ceiling {
+        return None;
+    }
     let comparators: Vec<VersionComparator> = range.comparators.iter().filter(|c| c.operator.is_lower()).cloned().collect();
     if comparators.is_empty() {
         return None;
     }
     let raw = comparators.iter().map(|c| format!("{}{}", c.operator.text(), c.raw)).collect::<Vec<_>>().join(" ");
-    Some(VersionRange { raw, comparators, unreleased: false })
+    Some(VersionRange { raw, comparators, unreleased: false, unreleased_ceiling: false })
 }
 
 fn block_constraints(block: &RequiresBlock, source: &RequirementSource, own_ceiling: bool) -> Vec<RangeConstraint> {
@@ -208,7 +225,7 @@ fn restriction_source(entry: &Restriction, version: Option<&str>) -> Requirement
 }
 
 fn holds(cmp: &VersionComparator, core: &str) -> bool {
-    range_accepts(&VersionRange { raw: cmp.raw.clone(), comparators: vec![cmp.clone()], unreleased: false }, core)
+    range_accepts(&VersionRange { raw: cmp.raw.clone(), comparators: vec![cmp.clone()], unreleased: false, unreleased_ceiling: false }, core)
 }
 
 fn failed(direction: Direction, key: RequirementKey, comparator: &VersionComparator, running: &str, source: &RequirementSource) -> RangeRefusal {
@@ -329,6 +346,17 @@ mod tests {
             RequirementSource::Restriction { version: Some("1.2.1".into()), index: 0, reason: "Lookup never returns.".into() }
         );
         assert!(evaluate_range(&range, Some("0.121.0"), &node("24.0.0")).is_ok());
+    }
+
+    #[test]
+    fn meets_the_unreleased_ceiling_on_every_runtime_but_a_build_of_the_pending_release() {
+        let range = load(json!({
+            "requires": { "telo": ">=0.100.0" },
+            "restrictions": [{ "requires": { "telo": "<unreleased" }, "reason": "r" }],
+        }));
+        assert!(evaluate_range(&range, Some("0.141.1"), &no_host()).is_ok());
+        let refusal = evaluate_range(&range, Some("0.142.0+unreleased"), &no_host()).unwrap_err();
+        assert_eq!((refusal.direction, refusal.bound.as_str()), (Direction::Older, "<unreleased"));
     }
 
     #[test]

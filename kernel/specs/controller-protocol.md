@@ -1023,6 +1023,20 @@ MUST have refused, before the instance is created, any value at such a field tha
 is neither a plain chain rooted at one of the field's declared bindings nor a
 literal holding no expression.
 
+**A delegated-mode field is not a compiled value either.** A field its kind
+annotates `x-telo-eval: { mode: delegated, environment }` holds CEL for whoever
+consumes the controller's output to evaluate, and is never evaluated by the
+kernel. It crosses as a string-keyed binding map and MUST NOT cross as a
+`$teloCompiled` node or be a target of `Value.Expand`: `{ "expression": "<canonical
+CEL>", "location": { "module", "file", "line", "column" }, "chain"?: { "root", "path" } }`
+for an expression — its `variables` written in as literals, never folded, `chain`
+present exactly when it is a plain member chain, `location` the place it was written
+(`file` relative to the module's root) — `{ "value": <literal> }` for a value holding no
+expression at any depth, and `{ "map": { <key>: <binding> } }` / `{ "list": [<binding>, …] }`
+for a structure holding one. A kernel MUST have refused, before the instance is created,
+any expression reading a root its field's context and environment do not hold, or calling
+a function its environment does not supply.
+
 ### 7.5 Needs
 
 A need's fulfilment crosses as a **value**, in every realm — never live and never

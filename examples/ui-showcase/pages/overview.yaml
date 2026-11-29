@@ -182,9 +182,7 @@ content:
                     - header: Project
                       value: !cel "row.name"
                     - value: !cel "row.startedOn"
-                      shown:
-                        at: !cel "data.hiring"
-                        matches: { const: true }
+                      visible: !cel "data.hiring"
                 - { type: text, text: Texts, style: heading }
                 - type: text
                   style: muted

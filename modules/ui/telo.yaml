@@ -14,21 +14,27 @@ metadata:
     back-office screen without frontend code.
 requires:
   # Measured by `telo release floor`: no published telo reads this file.
-  telo: ">=0.141.0"
+  telo: ">=unreleased"
 restrictions:
   - requires: { telo: ">=0.139.0" }
     reason: >-
-      Ui.Query.input.body is an accessor-template field, and a query node types
+      Ui.Query.input.body is a structured delegated field, and a query node types
       its `query` root through the reference to its query; earlier runtimes
       neither type nor deliver them.
   - requires: { telo: ">=0.141.0" }
     reason: a page path naming a variable twice is refused only by a telo that checks the path-template format
+  - versions: ">=0.17.0 <=0.17.0"
+    requires: { telo: "<unreleased" }
+    reason: >-
+      Conditions, enablement and every row-bound value are written as CEL a
+      browser evaluates, and `shown` is `visible`; a later telo reads none of
+      the earlier spellings.
 lang: en
 # The conformance rows a renderer's tests read: the interpreted profile's,
 # which control fits which property, what a listing's read plan requests, and how
 # text typed into a search box becomes filter values, and what a query's body
 # template resolves to, how entered values settle and autosave sends, and what a toaster's board shows.
-files: [conformance/match.json, conformance/control-fits.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/form-writes.json, conformance/toasts.json]
+files: [conformance/match.json, conformance/control-fits.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/form-writes.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json]
 # ui's own texts translated, one `Self.Translations` per language.
 include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
 imports: { Font: ../font, DataModel: ../data-model, Conversation: ../conversation }
@@ -61,7 +67,7 @@ migrations:
         set: { kind: Self.View, content: { type: query, query: { kind: Self.Query } } }
 exports:
   kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionSource, ConversationSource, CollectionPresentation, Chat, SplitView, Listing, ListingLayout, TableLayout, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangeField, OptionSource, CollectionOptions]
-  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, BoundText, Match, Condition, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, OptionSourceSpec, Relations, ListingLayoutSpec, ListingLayoutAnswer, controlFits, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Aside, PageRoute]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, OptionSourceSpec, Relations, ListingLayoutSpec, ListingLayoutAnswer, controlFits, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Aside, PageRoute]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
   # addresses its own entries exactly as a placed component's are addressed.
@@ -71,8 +77,22 @@ exports:
       path: ./nodejs/ui.mjs
       source: ./nodejs/src/index.ts
 ---
+# What a renderer of `ui` supplies to the expressions delegated to it: the
+# `base64` and `json` functions, the corrected server clock and the delivered
+# language and zone. A renderer's controller takes every `location` out of what
+# it serves and answers where each expression is written on request: a served
+# document never depends on the line it was written on.
+kind: Telo.CelEnvironment
+metadata: { name: Renderer }
+libraries: { base64: 1, json: 1 }
+context:
+  type: object
+  properties:
+    clock: { $ref: "telo://manifest#/$defs/Clock" }
+    locale: { $ref: "telo://manifest#/$defs/Locale" }
+---
 # A text shown to a person, or a text with the values it is formatted with —
-# each value a path into a root the place it is written binds, or a fixed one —
+# each value an expression over a root the place it is written binds, or a fixed one —
 # so a heading over an answer ("3 unpaid items") is composed where it is drawn.
 kind: Telo.JsonSchema
 metadata: { name: BoundText }
@@ -91,10 +111,10 @@ schema:
           title: Values
           description: >-
             A value for every placeholder and plural selector the text reads, by
-            name: a path into a root in scope, or a fixed value.
+            name: an expression over a root in scope, or a fixed value.
           type: object
           x-telo-text-values-for: /text
-          additionalProperties: { x-telo-eval: accessor }
+          additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
 ---
 # A condition's schema: one closed keyword set — the interpreted profile — that
 # a renderer interprets as data for conditions and for live validation alike.
@@ -135,50 +155,41 @@ schema:
   $defs:
     TypeName: { enum: ["null", boolean, object, array, number, integer, string] }
 ---
-# Whether something is drawn: it holds when the value `at` names validates
-# against `matches`. A missing value never satisfies a condition, even under
-# `not`; `null` is a present value.
+# Whether something is drawn: a boolean CEL expression the renderer evaluates
+# over the roots the place it is written binds. A result that is null or no
+# boolean, and an evaluation error, leave it undrawn.
 kind: Telo.JsonSchema
 metadata: { name: Condition }
-schema:
-  type: object
-  additionalProperties: false
-  required: [at, matches]
-  properties:
-    at:
-      title: At
-      description: The value the condition reads, as a path from a root the place it is written binds, or a fixed value.
-      x-telo-eval: accessor
-    matches:
-      title: Matches
-      description: The schema the value must satisfy.
-      x-telo-match-for: /at
-      $ref: "telo:Ui/Match"
+schema: { type: boolean, x-telo-eval: { mode: delegated, environment: Self.Renderer } }
 ---
-# Whether something can be pressed: a condition plus the reason shown while it
-# does not hold.
+# One rule of an enablement: a condition and the reason shown while it does
+# not hold.
 kind: Telo.JsonSchema
-metadata: { name: Enablement }
+metadata: { name: EnablementRule }
 schema:
   type: object
   additionalProperties: false
-  required: [at, matches, disabledText]
+  required: [condition, message]
   properties:
-    at:
-      title: At
-      description: The value the condition reads, as a path from a root the place it is written binds, or a fixed value.
-      x-telo-eval: accessor
-    matches:
-      title: Matches
-      description: The schema the value must satisfy for the control to be enabled.
-      x-telo-match-for: /at
-      $ref: "telo:Ui/Match"
-    disabledText:
-      title: Disabled text
+    condition:
+      title: Condition
+      description: Whether the control can be pressed, over the roots the place binds.
+      $ref: "telo:Ui/Condition"
+    message:
+      title: Message
       description: Why the control cannot be pressed, shown while the condition does not hold.
       allOf:
         - { $ref: "telo:Ui/BoundText" }
         - { minLength: 1 }
+---
+# Whether something can be pressed: one rule or a list of rules. The first
+# failing rule's message is shown.
+kind: Telo.JsonSchema
+metadata: { name: Enablement }
+schema:
+  anyOf:
+    - { $ref: "telo:Ui/EnablementRule" }
+    - { type: array, minItems: 1, items: { $ref: "telo:Ui/EnablementRule" } }
 ---
 # What a request that did not succeed reads as: `status` absent when nothing
 # answered; `code` the problem body's `code`, else the renderer's own code for
@@ -245,9 +256,9 @@ schema:
           title: Path
           description: >-
             The address: a path template whose `{name}` segments `pathParams`
-            fills, a path into data holding a whole address, or the page it leads to.
+            fills, an expression over data holding a whole address, or the page it leads to.
           not: { type: string, pattern: "(^|/)[*]{1,2}([/?#]|$)" }
-          x-telo-eval: accessor
+          x-telo-eval: { mode: delegated, environment: Self.Renderer }
           anyOf:
             - type: string
               anyOf: [{ $ref: "telo:Ui/AppRelativeReference" }, { pattern: "^(https://|http://|mailto:)" }]
@@ -255,15 +266,15 @@ schema:
         pathParams:
           title: Path parameters
           description: >-
-            The value of each `{name}` segment of `path`: a path into a root in
+            The value of each `{name}` segment of `path`: an expression over a root in
             scope, or a fixed value. One that holds nothing leaves the address unresolved.
           type: object
           x-telo-path-params-for: { template: /path, through: path }
-          additionalProperties: { type: [string, integer, "null"], x-telo-eval: accessor }
+          additionalProperties: { type: [string, integer, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         queryParams:
           title: Query parameters
           description: >-
-            Parameters appended to the address in the order written: a path into a
+            Parameters appended to the address in the order written: an expression over a
             root in scope, or a fixed value. A list repeats its key; null and an
             empty list are left out.
           type: object
@@ -272,7 +283,7 @@ schema:
             "^_telo": false
             "^(as|break|const|continue|else|false|for|function|if|import|in|let|loop|namespace|null|package|return|true|var|void|while)$": false
             "^[A-Za-z_][A-Za-z0-9_]*$":
-              x-telo-eval: accessor
+              x-telo-eval: { mode: delegated, environment: Self.Renderer }
               type: [string, integer, number, boolean, "null", array]
               items: { type: [string, integer, number, boolean, "null"] }
 ---
@@ -290,23 +301,23 @@ schema:
           title: Path
           description: >-
             The app-relative path to request: a template whose `{name}` segments
-            `pathParams` fills, or a path into data holding a whole one.
-          x-telo-eval: accessor
+            `pathParams` fills, or an expression over data holding a whole one.
+          x-telo-eval: { mode: delegated, environment: Self.Renderer }
           type: string
           $ref: "telo:Ui/AppRelativeReference"
           not: { pattern: "(^|/)[*]{1,2}([/?#]|$)" }
         pathParams:
           title: Path parameters
           description: >-
-            The value of each `{name}` segment of `path`: a path into a root in
+            The value of each `{name}` segment of `path`: an expression over a root in
             scope, or a fixed value. One that holds nothing leaves the request unsent.
           type: object
           x-telo-path-params-for: { template: /path }
-          additionalProperties: { type: [string, integer, "null"], x-telo-eval: accessor }
+          additionalProperties: { type: [string, integer, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         queryParams:
           title: Query parameters
           description: >-
-            Parameters sent with the request in the order written: a path into a
+            Parameters sent with the request in the order written: an expression over a
             root in scope, or a fixed value. A list repeats its key; null and an
             empty list are left out.
           type: object
@@ -315,7 +326,7 @@ schema:
             "^_telo": false
             "^(as|break|const|continue|else|false|for|function|if|import|in|let|loop|namespace|null|package|return|true|var|void|while)$": false
             "^[A-Za-z_][A-Za-z0-9_]*$":
-              x-telo-eval: accessor
+              x-telo-eval: { mode: delegated, environment: Self.Renderer }
               type: [string, integer, number, boolean, "null", array]
               items: { type: [string, integer, number, boolean, "null"] }
 ---
@@ -337,22 +348,22 @@ schema:
           description: >-
             The app-relative path of the requests to read again: a template whose
             `{name}` segments `pathParams` fills and whose `*` / `**` segments match, or a
-            path into data holding a whole one, matched exactly.
-          x-telo-eval: accessor
+            expression over data holding a whole one, matched exactly.
+          x-telo-eval: { mode: delegated, environment: Self.Renderer }
           type: string
           $ref: "telo:Ui/AppRelativeReference"
         pathParams:
           title: Path parameters
           description: >-
-            The value of each `{name}` segment of `path`: a path into a root in
+            The value of each `{name}` segment of `path`: an expression over a root in
             scope, or a fixed value. One that holds nothing leaves the refresh out.
           type: object
           x-telo-path-params-for: { template: /path }
-          additionalProperties: { type: [string, integer, "null"], x-telo-eval: accessor }
+          additionalProperties: { type: [string, integer, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         queryParams:
           title: Query parameters
           description: >-
-            Parameters appended in the order written; matching leaves the query out: a path into a
+            Parameters appended in the order written; matching leaves the query out: an expression over a
             root in scope, or a fixed value. A list repeats its key; null and an
             empty list are left out.
           type: object
@@ -361,7 +372,7 @@ schema:
             "^_telo": false
             "^(as|break|const|continue|else|false|for|function|if|import|in|let|loop|namespace|null|package|return|true|var|void|while)$": false
             "^[A-Za-z_][A-Za-z0-9_]*$":
-              x-telo-eval: accessor
+              x-telo-eval: { mode: delegated, environment: Self.Renderer }
               type: [string, integer, number, boolean, "null", array]
               items: { type: [string, integer, number, boolean, "null"] }
 ---
@@ -388,8 +399,8 @@ schema:
       pattern: "^[A-Za-z][A-Za-z0-9]*$"
     label: { title: Label, description: The section's heading., $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
     description: { title: Description, description: Text shown under the heading., $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
-    shown:
-      title: Shown
+    visible:
+      title: Visible
       description: Whether the section and its fields are drawn, over the form's current `values`.
       $ref: "telo:Ui/Condition"
 ---
@@ -465,13 +476,13 @@ schema:
       properties:
         type: { const: collection }
         schema: { type: object }
-        value: { $ref: "#/$defs/Binding" }
-        label: { $ref: "#/$defs/Binding" }
-        hint: { $ref: "#/$defs/Binding" }
+        value: { $ref: "telo:Ui/SpecNode#/$defs/Path" }
+        label: { $ref: "telo:Ui/SpecNode#/$defs/Binding" }
+        hint: { $ref: "telo:Ui/SpecNode#/$defs/Binding" }
         # Present when an option goes somewhere.
         to: { $ref: "telo:Ui/DestinationSpec" }
         basePath: { $ref: "telo:Ui/SpecNode#/$defs/BasePath" }
-        filters: { type: object, additionalProperties: { $ref: "#/$defs/Binding" } }
+        filters: { type: object, additionalProperties: { $ref: "telo:Ui/SpecNode#/$defs/Binding" } }
         # Sent as `limit` on every request, a label lookup's batches included.
         pageSize: { type: integer }
         search:
@@ -481,17 +492,6 @@ schema:
           properties:
             property: { type: string }
             operator: { enum: [eq, contains, gt, gte, lt, lte, in] }
-  $defs:
-    Binding:
-      oneOf:
-        - type: object
-          additionalProperties: false
-          required: [root, path]
-          properties: { root: { type: string }, path: { type: array, items: { type: string } } }
-        - type: object
-          additionalProperties: false
-          required: [value]
-          properties: { value: {} }
 ---
 # How one set of screens shows the records a collection's properties point at,
 # keyed by property. Presentation only: which records are related, and the
@@ -514,22 +514,22 @@ schema:
         x-telo-ref: { kind: Self.CollectionSource, use: dependency }
       label:
         title: Label
-        description: How a related record is shown, as a path into it or a fixed text.
+        description: How a related record is shown, as an expression over it or a fixed text.
         type: string
-        x-telo-eval: accessor
+        x-telo-eval: { mode: delegated, environment: Self.Renderer }
         x-telo-context:
           type: object
           properties:
-            row: { x-telo-context-eval: accessor, x-telo-context-ref-from: source/collection/model }
+            row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
       hint:
         title: Hint
         description: Text shown beside the label.
         type: string
-        x-telo-eval: accessor
+        x-telo-eval: { mode: delegated, environment: Self.Renderer }
         x-telo-context:
           type: object
           properties:
-            row: { x-telo-context-eval: accessor, x-telo-context-ref-from: source/collection/model }
+            row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
       to:
         title: To
         description: Where a related record's label goes, a destination over the related `row`.
@@ -537,7 +537,7 @@ schema:
         x-telo-context:
           type: object
           properties:
-            row: { x-telo-context-eval: accessor, x-telo-context-ref-from: source/collection/model }
+            row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
       search:
         title: Search
         description: >-
@@ -669,7 +669,7 @@ schema:
         move: { $ref: "telo:Ui/SpecNode#/$defs/Move" }
         reads: { $ref: "#/$defs/Reads" }
     # A browser component drawing the records the plan reads; each prop a
-    # fixed value, or a path into `row` delivered per record.
+    # fixed value, or an expression over `row` delivered per record.
     - additionalProperties: false
       required: [type, module, export, external, stylesheets, props, reads]
       properties:
@@ -834,11 +834,11 @@ schema:
     inputs:
       title: Inputs
       description: >-
-        What the mutation receives, by input property: a path into a root in
+        What the mutation receives, by input property: an expression over a root in
         scope or a fixed value. Every input the mutation requires is bound
         (`{}` for one that takes nothing). Read when the button is pressed.
       type: object
-      additionalProperties: { x-telo-eval: accessor }
+      additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
     label:
       title: Label
       description: >-
@@ -856,9 +856,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          result: { x-telo-context-eval: accessor, x-telo-context-ref-from: mutation/outputModel, type: object, properties: {}, additionalProperties: false }
-          input: { x-telo-context-eval: accessor, x-telo-context-ref-from: mutation/inputModel }
-          error: { x-telo-context-eval: accessor, x-telo-context-withheld: a success has no error. }
+          result: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/outputModel, type: object, properties: {}, additionalProperties: false }
+          input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
+          error: { x-telo-context-eval: delegated, x-telo-context-withheld: a success has no error. }
     onFailure:
       title: On failure
       description: >-
@@ -870,14 +870,14 @@ schema:
       x-telo-context:
         type: object
         properties:
-          error: { x-telo-context-eval: accessor, $ref: "telo:Ui/RequestError" }
-          input: { x-telo-context-eval: accessor, x-telo-context-ref-from: mutation/inputModel }
-          result: { x-telo-context-eval: accessor, x-telo-context-withheld: a failure has no result. }
+          error: { x-telo-context-eval: delegated, $ref: "telo:Ui/RequestError" }
+          input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
+          result: { x-telo-context-eval: delegated, x-telo-context-withheld: a failure has no result. }
 ---
 # A pressed run of a mutation, where it is placed: the write, what it is sent,
 # how the press is asked and allowed, and what is drawn of its answer. Used by
 # a listing's and a list node's rows, a markdown annotation and a `button`
-# node; the roots its accessors read — `row` among them — are bound where it
+# node; the roots its delegated values read — `row` among them — are bound where it
 # is used. A key that means nothing to a holder is not listed in its shape.
 kind: Telo.JsonSchema
 metadata: { name: MutationCall }
@@ -890,7 +890,7 @@ schema:
     inputs:
       title: Inputs
       description: >-
-        What the mutation receives, by input property: a path into a root in
+        What the mutation receives, by input property: an expression over a root in
         scope — `prompt`, what was entered, where the call asks — or a fixed
         value. Every input the mutation requires is bound (`{}` for one that
         takes nothing). Read when the button is pressed.
@@ -899,10 +899,10 @@ schema:
         type: object
         properties:
           prompt:
-            x-telo-context-eval: accessor
+            x-telo-context-eval: delegated
             x-telo-context-ref-from: prompt/model
             x-telo-context-withheld: the call asks for nothing in `prompt`.
-      additionalProperties: { x-telo-eval: accessor }
+      additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
     label: { $ref: "telo:Ui/MutationPress#/properties/label" }
     confirm:
       title: Confirm
@@ -936,8 +936,8 @@ schema:
         type: object
         properties:
           request: { $ref: "telo:Ui/MutationCall#/$defs/CallRequest" }
-          result: { x-telo-context-eval: accessor, x-telo-context-ref-from: mutation/outputModel, type: object, properties: {}, additionalProperties: false }
-          input: { x-telo-context-eval: accessor, x-telo-context-ref-from: mutation/inputModel }
+          result: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/outputModel, type: object, properties: {}, additionalProperties: false }
+          input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
     failure:
       title: Failure
       description: >-
@@ -949,8 +949,8 @@ schema:
         type: object
         properties:
           request: { $ref: "telo:Ui/MutationCall#/$defs/CallRequest" }
-          error: { x-telo-context-eval: accessor, $ref: "telo:Ui/RequestError" }
-          input: { x-telo-context-eval: accessor, x-telo-context-ref-from: mutation/inputModel }
+          error: { x-telo-context-eval: delegated, $ref: "telo:Ui/RequestError" }
+          input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
   $defs:
     # Named in each answer tree of a call and read by none: the trees are resolved once, at creation.
     CallRequest:
@@ -986,8 +986,8 @@ schema:
         type: object
         properties:
           request: { $ref: "telo:Ui/MutationCall#/$defs/CallRequest" }
-          error: { x-telo-context-eval: accessor, $ref: "telo:Ui/RequestError" }
-          input: { x-telo-context-eval: accessor, x-telo-context-ref-from: mutation/inputModel }
+          error: { x-telo-context-eval: delegated, $ref: "telo:Ui/RequestError" }
+          input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
 ---
 # A command a root of a region offers to the nodes drawn over it: a chat's
 # export, a listing's reload. Each command is a member of that root.
@@ -1027,7 +1027,7 @@ schema:
 # reported on the branch it was written in. Spacing — gap, alignment, width —
 # is not a field anywhere: it belongs to the styling contract of whatever
 # renders the tree. `when` decides whether a node is delivered — evaluated per
-# request on a page's own nodes, at creation inside a composite — and `shown`
+# request on a page's own nodes, at creation inside a composite — and `visible`
 # whether a delivered node is drawn, a condition the renderer reads over the
 # roots the place it is written binds. `fill` stretches the node to the bottom
 # of the page or surface body it sits in; `ui` marks every node above it.
@@ -1046,7 +1046,7 @@ schema:
         press: { $ref: "telo:Ui/Press" }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     - additionalProperties: false
       required: [type, text]
@@ -1055,7 +1055,7 @@ schema:
         text: { $ref: "telo:Ui/BoundText" }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     - additionalProperties: false
       required: [type, text, to]
@@ -1067,7 +1067,7 @@ schema:
         button: { x-telo-ref: { kind: Self.ButtonDisplay, use: dependency } }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     # A button opening a list of links: choosing one goes where its `to` says
     # as clicking the link would. An item whose `style` holds `strong` is the
@@ -1087,7 +1087,7 @@ schema:
               - { properties: { type: { const: link }, button: { not: {} }, fill: { not: {} } } }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     # Content under tabs, one tab's content shown at a time. Each tab is
     # delivered by its own `when`; with `address`, the chosen tab is part of
@@ -1113,7 +1113,7 @@ schema:
           required: [name]
           properties: { name: { type: string, pattern: "^[A-Za-z][A-Za-z0-9]*$" } }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     - additionalProperties: false
       required: [type, src, alt]
@@ -1123,7 +1123,7 @@ schema:
         alt: { $ref: "telo:Ui/BoundText" }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     - additionalProperties: false
       required: [type, markup, alt]
@@ -1133,7 +1133,7 @@ schema:
         alt: { $ref: "telo:Ui/BoundText" }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     # One value, presented as its schema says: a `format: uri` /
     # `uri-reference` string is a link, drawn as `text` when that is given.
@@ -1141,13 +1141,13 @@ schema:
       required: [type, value]
       properties:
         type: { const: value }
-        value: { x-telo-eval: accessor }
+        value: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         text: { $ref: "telo:Ui/BoundText" }
         # Draws the presented value as the text of a link.
         to: { $ref: "#/$defs/To" }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     # A date or a date-time: relative to now ("3 hours ago", the exact time on
     # hover), or the absolute date or time in the viewer's language and zone.
@@ -1156,15 +1156,15 @@ schema:
       properties:
         type: { const: time }
         value:
-          x-telo-eval: accessor
+          x-telo-eval: { mode: delegated, environment: Self.Renderer }
           type: string
           anyOf: [{ type: string, format: date }, { type: string, format: date-time }]
         # The zone it is drawn in; the application's delivered zone when absent.
-        timeZone: { x-telo-eval: accessor, type: string, format: time-zone }
+        timeZone: { x-telo-eval: { mode: delegated, environment: Self.Renderer }, type: string, format: time-zone }
         relative: { type: boolean, default: false }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     # Markdown text — CommonMark with tables and task lists, raw HTML drawn as
     # text. `annotations` puts a control on each item the server names in it.
@@ -1172,40 +1172,40 @@ schema:
       required: [type, value]
       properties:
         type: { const: markdown }
-        value: { x-telo-eval: accessor, type: string }
+        value: { x-telo-eval: { mode: delegated, environment: Self.Renderer }, type: string }
         annotations:
           type: object
           additionalProperties: false
           required: [rows, line, action]
           properties:
             # The items, each element `row`.
-            rows: { type: array, x-telo-eval: accessor }
+            rows: { type: array, x-telo-eval: { mode: delegated, environment: Self.Renderer } }
             # The 1-based source line starting the item.
             line:
               type: integer
-              x-telo-eval: accessor
+              x-telo-eval: { mode: delegated, environment: Self.Renderer }
               x-telo-context:
                 type: object
                 properties:
-                  row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: accessor }
+                  row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
             # Shown on the item's control as a badge.
             count:
               type: integer
-              x-telo-eval: accessor
+              x-telo-eval: { mode: delegated, environment: Self.Renderer }
               x-telo-context:
                 type: object
                 properties:
-                  row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: accessor }
+                  row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
             # The item's control, labelled with the action's label, over `row` and the roots in scope.
             action:
               $ref: "telo:Ui/MutationCall"
               x-telo-context:
                 type: object
                 properties:
-                  row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: accessor }
+                  row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     # The rows of a list one answer holds, a column per value. Bounded by the
     # answer: it never pages — an unbounded set is a listing's.
@@ -1214,7 +1214,7 @@ schema:
       properties:
         type: { const: list }
         heading: { $ref: "telo:Ui/BoundText" }
-        rows: { type: array, x-telo-eval: accessor }
+        rows: { type: array, x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         columns:
           type: array
           minItems: 1
@@ -1228,13 +1228,13 @@ schema:
                   type: { const: value }
                   header: { $ref: "#/$defs/ListColumn/properties/header" }
                   value:
-                    x-telo-eval: accessor
+                    x-telo-eval: { mode: delegated, environment: Self.Renderer }
                     x-telo-context:
                       type: object
                       properties:
-                        row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: accessor }
+                        row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
                   to: { $ref: "#/$defs/ListColumn/properties/to" }
-                  shown: { $ref: "#/$defs/ListColumn/properties/shown" }
+                  visible: { $ref: "#/$defs/ListColumn/properties/visible" }
                   style: { $ref: "#/$defs/ListColumn/properties/style" }
               - additionalProperties: false
                 required: [type, value]
@@ -1242,24 +1242,24 @@ schema:
                   type: { const: time }
                   header: { $ref: "#/$defs/ListColumn/properties/header" }
                   value:
-                    x-telo-eval: accessor
+                    x-telo-eval: { mode: delegated, environment: Self.Renderer }
                     type: string
                     anyOf: [{ type: string, format: date }, { type: string, format: date-time }]
                     x-telo-context:
                       type: object
                       properties:
-                        row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: accessor }
+                        row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
                   timeZone:
-                    x-telo-eval: accessor
+                    x-telo-eval: { mode: delegated, environment: Self.Renderer }
                     type: string
                     format: time-zone
                     x-telo-context:
                       type: object
                       properties:
-                        row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: accessor }
+                        row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
                   relative: { type: boolean, default: false }
                   to: { $ref: "#/$defs/ListColumn/properties/to" }
-                  shown: { $ref: "#/$defs/ListColumn/properties/shown" }
+                  visible: { $ref: "#/$defs/ListColumn/properties/visible" }
                   style: { $ref: "#/$defs/ListColumn/properties/style" }
         # Styles of each row chosen by a value of `row`.
         rowStyle:
@@ -1267,7 +1267,7 @@ schema:
           x-telo-context:
             type: object
             properties:
-              row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: accessor }
+              row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
         # Operations each row offers, over `row` and the roots the list is
         # drawn under. A pressed one draws its own answer in place of its
         # button.
@@ -1276,13 +1276,13 @@ schema:
           x-telo-context:
             type: object
             properties:
-              row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: accessor }
+              row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
           items: { $ref: "telo:Ui/MutationCall" }
         # How the row actions are drawn: `auto` measures the room.
         rowActionsDisplay: { $ref: "telo:Ui/RowActionsDisplay" }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     # A button running a mutation call: its inputs bound from the roots in
     # scope — `params`, `query`, a reader's `data`. A pressed one draws its
@@ -1296,7 +1296,7 @@ schema:
         button: { x-telo-ref: { kind: Self.ButtonDisplay, use: dependency } }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     # A row of three regions: `start` and `end` at its edges, `center` centred
     # on the row however wide the sides are.
@@ -1309,7 +1309,7 @@ schema:
         end: { type: array, items: { $ref: "#" } }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     # A button running a command a root of the region offers (`chat.stop`):
     # not drawn while the command is not offered, disabled while it cannot run.
@@ -1323,7 +1323,7 @@ schema:
         button: { x-telo-ref: { kind: Self.ButtonDisplay, use: dependency } }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     - additionalProperties: false
       required: [type, ref]
@@ -1332,7 +1332,7 @@ schema:
         ref: { x-telo-ref: { kind: Self.Composite, use: dependency } }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     # One query's answer drawn: `content` over `data`, `loading` before the
     # first answer, `failure` over `error`; each also over the query's own
@@ -1349,29 +1349,29 @@ schema:
           x-telo-context:
             type: object
             properties:
-              data: { x-telo-context-ref-from: query/model, x-telo-context-eval: accessor }
-              query: { x-telo-context-eval: accessor, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
-              form: { x-telo-context-eval: accessor, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
+              data: { x-telo-context-ref-from: query/model, x-telo-context-eval: delegated }
+              query: { x-telo-context-eval: delegated, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
+              form: { x-telo-context-eval: delegated, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
         loading:
           type: array
           items: { $ref: "#" }
           x-telo-context:
             type: object
             properties:
-              query: { x-telo-context-eval: accessor, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
-              form: { x-telo-context-eval: accessor, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
+              query: { x-telo-context-eval: delegated, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
+              form: { x-telo-context-eval: delegated, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
         failure:
           type: array
           items: { $ref: "#" }
           x-telo-context:
             type: object
             properties:
-              error: { x-telo-context-eval: accessor, $ref: "telo:Ui/RequestError" }
-              query: { x-telo-context-eval: accessor, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
-              form: { x-telo-context-eval: accessor, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
+              error: { x-telo-context-eval: delegated, $ref: "telo:Ui/RequestError" }
+              query: { x-telo-context-eval: delegated, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
+              form: { x-telo-context-eval: delegated, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
     # A piece of chrome, replaced by the node the pane answers and left out when
     # it answers none: invoked per request where the tree is delivered per
@@ -1382,7 +1382,7 @@ schema:
         type: { const: pane }
         ref: { x-telo-ref: { kind: Self.Pane, use: call } }
         when: { type: boolean, default: true }
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
   $defs:
     # Where a press goes: a destination declared in place, reading the roots
     # bound where it is written.
@@ -1420,15 +1420,15 @@ schema:
               ip: { type: string }
               lang: { type: string, description: The language negotiated for the request. }
               timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
-          params: { $ref: "#/$defs/RegionPageInput", x-telo-context-eval: accessor }
-          query: { $ref: "#/$defs/RegionPageInput", x-telo-context-eval: accessor }
+          params: { $ref: "#/$defs/RegionPageInput", x-telo-context-eval: delegated }
+          query: { $ref: "#/$defs/RegionPageInput", x-telo-context-eval: delegated }
     # Styles chosen by a value: `cases` keyed by its plain text, else `default`.
     StyleRule:
       type: object
       additionalProperties: false
       required: [by, cases]
       properties:
-        by: { x-telo-eval: accessor }
+        by: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         cases: { type: object, additionalProperties: { $ref: "#/$defs/Style" } }
         default: { $ref: "#/$defs/Style" }
     # The members every kind of `list` column takes but `header`, each column naming them.
@@ -1442,16 +1442,16 @@ schema:
           x-telo-context:
             type: object
             properties:
-              row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: accessor }
+              row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
         # Reads the roots the list is drawn under, never `row`.
-        shown: { $ref: "telo:Ui/Condition" }
+        visible: { $ref: "telo:Ui/Condition" }
         # Styles of the cell chosen by a value of `row`.
         style:
           $ref: "#/$defs/StyleRule"
           x-telo-context:
             type: object
             properties:
-              row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: accessor }
+              row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
 ---
 # What a renderer receives: the same structural nodes with every condition
 # decided and every composite replaced by what it provides. Carries no resource
@@ -1469,7 +1469,7 @@ schema:
         # Null when the region is not pressed.
         press: { $ref: "#/$defs/Press" }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
       required: [type, text, fill]
@@ -1477,7 +1477,7 @@ schema:
         type: { enum: [text, badge] }
         text: { $ref: "#/$defs/NodeText" }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - { $ref: "#/$defs/Link" }
     # Its items as delivered for the request, never empty.
@@ -1488,7 +1488,7 @@ schema:
         text: { $ref: "#/$defs/NodeText" }
         items: { type: array, minItems: 1, items: { $ref: "#/$defs/Link" } }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # Its tabs as delivered for the request, never none, each keyed by the
     # slug of the source text it was written with.
@@ -1508,7 +1508,7 @@ schema:
               text: { $ref: "#/$defs/NodeText" }
               children: { type: array, items: { $ref: "#" } }
         address: { $ref: "telo:Ui/OverlaySpec#/$defs/Address" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
       required: [type, src, alt, fill]
@@ -1517,7 +1517,7 @@ schema:
         src: { type: string, anyOf: [{ $ref: "telo:Ui/AppRelativeReference" }, { pattern: "^(https://|http://)" }] }
         alt: { $ref: "#/$defs/NodeText" }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
       required: [type, markup, alt, fill]
@@ -1526,7 +1526,7 @@ schema:
         markup: { type: string }
         alt: { $ref: "#/$defs/NodeText" }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # Records read page by page from a collection and drawn by `layout` (by
     # `compact` below the application's breakpoint, keeping the listing's
@@ -1596,7 +1596,7 @@ schema:
         # Present when the loaded records are read again on a timer: the interval in milliseconds.
         reloadEvery: { type: integer, minimum: 5000 }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
       required: [type, id, schema, record, initialValues, unsaved, afterSubmit, fields, groups, state, onSubmit, autosave, onSuccess, onFailure, clearAnswerOn, fill]
@@ -1636,7 +1636,7 @@ schema:
         # Properties whose change clears what the writes drew of their last answers.
         clearAnswerOn: { type: array, items: { type: string } }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
       required: [type, basePath, fields, content, placement, apply, state, presets, fill]
@@ -1700,7 +1700,7 @@ schema:
                     operator: { enum: [eq, contains, gt, gte, lt, lte, in, absent] }
                     value: { type: array, items: { $ref: "#/$defs/FilterValue" } }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
       required: [type, module, export, external, stylesheets, props, fill]
@@ -1713,7 +1713,7 @@ schema:
         stylesheets: { type: array, items: { $ref: "#/$defs/AssetRef" } }
         props: { type: object, additionalProperties: { $ref: "#/$defs/Binding" } }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # One value of a data scope, with what its schema says about it.
     - additionalProperties: false
@@ -1728,7 +1728,7 @@ schema:
         labels: { $ref: "#/$defs/Labels" }
         present: { type: object }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # A date or a date-time: relative to now with the exact time beside it, or
     # absolute in the viewer's language and zone. `present` is what the schema
@@ -1742,7 +1742,7 @@ schema:
         relative: { type: boolean }
         present: { type: object }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
       required: [type, rows, columns, rowActionsDisplay, fill]
@@ -1750,6 +1750,8 @@ schema:
         type: { const: list }
         heading: { $ref: "#/$defs/NodeText" }
         rows: { $ref: "#/$defs/Binding" }
+        # The schema of one row, present when it is known from the model the rows come from.
+        row: { type: object }
         columns:
           type: array
           items:
@@ -1766,7 +1768,7 @@ schema:
                   present: { type: object }
                   # Present when the value is drawn as a link.
                   to: { $ref: "telo:Ui/DestinationSpec" }
-                  shown: { $ref: "#/$defs/Shown" }
+                  visible: { $ref: "#/$defs/Visible" }
                   style: { $ref: "#/$defs/StyleRule" }
               # A date or a date-time, drawn as the `time` node draws one.
               - additionalProperties: false
@@ -1779,13 +1781,13 @@ schema:
                   relative: { type: boolean }
                   present: { type: object }
                   to: { $ref: "telo:Ui/DestinationSpec" }
-                  shown: { $ref: "#/$defs/Shown" }
+                  visible: { $ref: "#/$defs/Visible" }
                   style: { $ref: "#/$defs/StyleRule" }
         rowStyle: { $ref: "#/$defs/StyleRule" }
         rowActions: { type: array, items: { $ref: "#/$defs/MutationCall" } }
         rowActionsDisplay: { $ref: "telo:Ui/RowActionsDisplay" }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # A button running a mutation call, with how the button is drawn.
     - additionalProperties: false
@@ -1795,7 +1797,7 @@ schema:
         action: { $ref: "#/$defs/MutationCall" }
         button: { $ref: "telo:Ui/ButtonDisplaySpec" }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # One query's answer drawn: `content` once an answer is in, `loading`
     # before the first, `failure` when the read does not succeed.
@@ -1808,7 +1810,7 @@ schema:
         loading: { type: array, items: { $ref: "#" } }
         failure: { type: array, items: { $ref: "#" } }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # Three regions in a row, each `[]` when not written.
     - additionalProperties: false
@@ -1819,18 +1821,18 @@ schema:
         center: { type: array, items: { $ref: "#" } }
         end: { type: array, items: { $ref: "#" } }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # A button running the command its binding names among the roots in scope.
     - additionalProperties: false
       required: [type, command, text, button, fill]
       properties:
         type: { const: command }
-        command: { $ref: "#/$defs/Binding" }
+        command: { $ref: "#/$defs/Path" }
         text: { $ref: "#/$defs/NodeText" }
         button: { $ref: "telo:Ui/ButtonDisplaySpec" }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # Markdown text: CommonMark with tables and task lists, raw HTML drawn as text.
     - additionalProperties: false
@@ -1846,11 +1848,13 @@ schema:
           required: [rows, line, action]
           properties:
             rows: { $ref: "#/$defs/Binding" }
+            # The schema of one row, present when it is known from the model the rows come from.
+            row: { type: object }
             line: { $ref: "#/$defs/Binding" }
             count: { $ref: "#/$defs/Binding" }
             action: { $ref: "#/$defs/MutationCall" }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # A conversation drawn as a chat: what the endpoint offers, where it is
     # served, and how the page presents it. Every member is present;
@@ -1910,7 +1914,7 @@ schema:
         # Requests read again when a send is admitted and when a turn ends, over `conversation.id`.
         invalidates: { type: array, items: { $ref: "#/$defs/Address" } }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # An aside beside its content, both trees. `collapse` is null when the aside
     # never folds; `state` is null when the choice is kept in memory only.
@@ -1921,7 +1925,7 @@ schema:
         aside: { $ref: "#/$defs/Aside" }
         content: { $ref: "#" }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # A title and a navigation drawn by its placement, with the nodes before
     # and after them.
@@ -1934,7 +1938,7 @@ schema:
         end: { type: array, items: { $ref: "#" } }
         navigation: { $ref: "#/$defs/Navigation" }
         placement: { $ref: "telo:Ui/NavigationPlacementSpec" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # A navigation as a column, its groups opening in place; a rail of glyphs
     # while the aside holding it is folded. `state` keeps its open groups.
@@ -1944,7 +1948,7 @@ schema:
         type: { const: navigation-column }
         navigation: { $ref: "#/$defs/Navigation" }
         state: { $ref: "#/$defs/KeptState" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
       required: [type, code, message, fill]
@@ -1952,7 +1956,7 @@ schema:
         type: { const: error }
         code: { type: string }
         message: { type: string }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
   $defs:
     # Where a collection's list endpoint is: a literal app-relative path, or a
@@ -1982,7 +1986,7 @@ schema:
             - { type: "null" }
             - { $ref: "telo:Ui/ButtonDisplaySpec" }
         style: { $ref: "#/$defs/Style" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # An address or a request target as the renderer receives it, every member
     # present: `path` a template (`value`) or data (a chain) holding a whole
@@ -2108,16 +2112,20 @@ schema:
         onSuccess: { type: array, items: { $ref: "telo:Ui/EffectSpec" } }
         onFailure: { type: array, items: { $ref: "telo:Ui/EffectSpec" } }
         failure: { $ref: "#" }
-    # A condition deciding whether a button can be pressed, and why not.
+    # What decides whether a button can be pressed, and why not: the rules in
+    # the order written, always a list. The first whose condition does not hold
+    # gives the reason shown.
     Enablement:
-      type: object
-      additionalProperties: false
-      required: [at, matches, disabledText]
-      properties:
-        at: { $ref: "#/$defs/Binding" }
-        matches: { $ref: "telo:Ui/Match" }
-        disabledText: { $ref: "#/$defs/NodeText" }
-    # A field of a record being entered, drawn while `shown` holds: one branch
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required: [condition, message]
+        properties:
+          condition: { $ref: "#/$defs/Binding" }
+          message: { $ref: "#/$defs/NodeText" }
+    # A field of a record being entered, drawn while `visible` holds: one branch
     # per kind of field, tagged on `type`.
     Field:
       type: object
@@ -2139,7 +2147,7 @@ schema:
         labels: { $ref: "#/$defs/Labels" }
         control: { $ref: "telo:Ui/Control" }
         group: { type: string }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
     # One or several of the options a source offers, in a list (`auto` or
     # `select`) or side by side (`options`).
     ChoiceField:
@@ -2155,7 +2163,7 @@ schema:
         control: { enum: [auto, select, options] }
         options: { $ref: "telo:Ui/OptionSourceSpec" }
         group: { type: string }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
     # One or several options searched for and chosen in a surface of their own.
     PickerField:
       type: object
@@ -2170,7 +2178,7 @@ schema:
         options: { $ref: "telo:Ui/OptionSourceSpec" }
         surface: { $ref: "telo:Ui/OverlaySpec" }
         group: { type: string }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
     # A `from` and a `to` date, with presets computed in the viewer's time zone.
     DateRangeField:
       type: object
@@ -2201,8 +2209,8 @@ schema:
           required: [unit, count]
           properties: { unit: { enum: [day, week, month, quarter, year] }, count: { type: integer } }
         group: { type: string }
-        shown: { $ref: "#/$defs/Shown" }
-    # A labelled section of a form, drawn while `shown` holds.
+        visible: { $ref: "#/$defs/Visible" }
+    # A labelled section of a form, drawn while `visible` holds.
     Group:
       type: object
       additionalProperties: false
@@ -2211,7 +2219,7 @@ schema:
         name: { type: string }
         label: { $ref: "#/$defs/Text" }
         description: { $ref: "#/$defs/Text" }
-        shown: { $ref: "#/$defs/Shown" }
+        visible: { $ref: "#/$defs/Visible" }
     # Where entered or chosen values are kept: the properties kept, the
     # address, and the store (`memory` when none is named).
     State:
@@ -2224,25 +2232,56 @@ schema:
         address: { type: boolean }
         store: { $ref: "telo:Ui/StateStoreSpec" }
         fields: { type: array, items: { type: string } }
-    # A condition as a renderer receives it: the binding it reads and the
-    # schema the value must satisfy.
-    Shown:
-      type: object
-      additionalProperties: false
-      required: [at, matches]
-      properties: { at: { $ref: "#/$defs/Binding" }, matches: { $ref: "telo:Ui/Match" } }
+    # A condition as a renderer receives it: a delegated boolean.
+    Visible: { $ref: "#/$defs/Binding" }
     StyleName: { enum: [title, heading, subheading, muted, strong, accent, danger, warning, success] }
     Style:
       anyOf:
         - { $ref: "#/$defs/StyleName" }
         - { type: array, items: { $ref: "#/$defs/StyleName" } }
-    # A row-bound value: a path from a named root, or a fixed value.
+    # A delegated value as a renderer receives it: an expression it evaluates
+    # over the roots in scope, a fixed value, or a map or list holding either.
+    # `chain` is present exactly when the expression is a plain member chain;
+    # `location` where the kernel read it from, absent on one `ui` made itself.
     Binding:
       oneOf:
         - type: object
           additionalProperties: false
-          required: [root, path]
-          properties: { root: { type: string }, path: { type: array, items: { type: string } } }
+          required: [expression]
+          properties:
+            expression: { type: string, minLength: 1 }
+            location:
+              type: object
+              additionalProperties: false
+              required: [module, file, line, column]
+              properties:
+                module: { type: string }
+                file: { type: string }
+                line: { type: integer, minimum: 1 }
+                column: { type: integer, minimum: 1 }
+            chain: { $ref: "#/$defs/PathValue" }
+        - type: object
+          additionalProperties: false
+          required: [value]
+          properties: { value: {} }
+        - type: object
+          additionalProperties: false
+          required: [map]
+          properties: { map: { type: object, additionalProperties: { $ref: "#/$defs/Binding" } } }
+        - type: object
+          additionalProperties: false
+          required: [list]
+          properties: { list: { type: array, items: { $ref: "#/$defs/Binding" } } }
+    # A place a renderer reads: a path from a named root.
+    PathValue:
+      type: object
+      additionalProperties: false
+      required: [root, path]
+      properties: { root: { type: string }, path: { type: array, items: { type: string } } }
+    # A field that names a place, as a renderer receives it: the path, or a fixed value.
+    Path:
+      oneOf:
+        - { $ref: "#/$defs/PathValue" }
         - type: object
           additionalProperties: false
           required: [value]
@@ -3731,7 +3770,7 @@ schema:
     they fit the room the layout gives them and as a menu when they do not.
   enum: [auto, inline, menu]
 ---
-# Where a press goes. Declared in place at every `to`, so its accessors read
+# Where a press goes. Declared in place at every `to`, so its delegated values read
 # the roots bound where it is written, and a root the place does not bind is
 # withheld. A merge-form destination kind inherits the roots from here.
 kind: Telo.Abstract
@@ -3763,13 +3802,13 @@ schema:
   x-telo-context:
     type: object
     properties:
-      row: { x-telo-context-eval: accessor, x-telo-context-from-referrer: row, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      data: { x-telo-context-eval: accessor, x-telo-context-from-referrer: data, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      query: { x-telo-context-eval: accessor, x-telo-context-from-referrer: query, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      values: { x-telo-context-eval: accessor, x-telo-context-from-referrer: values, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      result: { x-telo-context-eval: accessor, x-telo-context-from-referrer: result, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      input: { x-telo-context-eval: accessor, x-telo-context-from-referrer: input, x-telo-context-withheld: a destination reads only the roots bound where it is written }
+      row: { x-telo-context-eval: delegated, x-telo-context-from-referrer: row, x-telo-context-withheld: a destination reads only the roots bound where it is written }
+      data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a destination reads only the roots bound where it is written }
+      query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a destination reads only the roots bound where it is written }
+      params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a destination reads only the roots bound where it is written }
+      values: { x-telo-context-eval: delegated, x-telo-context-from-referrer: values, x-telo-context-withheld: a destination reads only the roots bound where it is written }
+      result: { x-telo-context-eval: delegated, x-telo-context-from-referrer: result, x-telo-context-withheld: a destination reads only the roots bound where it is written }
+      input: { x-telo-context-eval: delegated, x-telo-context-from-referrer: input, x-telo-context-withheld: a destination reads only the roots bound where it is written }
 ---
 kind: Telo.Definition
 metadata:
@@ -3791,14 +3830,14 @@ schema:
   x-telo-context:
     type: object
     properties:
-      row: { x-telo-context-eval: accessor, x-telo-context-from-referrer: row, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      data: { x-telo-context-eval: accessor, x-telo-context-from-referrer: data, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      query: { x-telo-context-eval: accessor, x-telo-context-from-referrer: query, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      values: { x-telo-context-eval: accessor, x-telo-context-from-referrer: values, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      result: { x-telo-context-eval: accessor, x-telo-context-from-referrer: result, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      input: { x-telo-context-eval: accessor, x-telo-context-from-referrer: input, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      error: { x-telo-context-eval: accessor, x-telo-context-from-referrer: error, x-telo-context-withheld: a toast reads only the roots bound where it is written }
+      row: { x-telo-context-eval: delegated, x-telo-context-from-referrer: row, x-telo-context-withheld: a toast reads only the roots bound where it is written }
+      data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a toast reads only the roots bound where it is written }
+      query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a toast reads only the roots bound where it is written }
+      params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a toast reads only the roots bound where it is written }
+      values: { x-telo-context-eval: delegated, x-telo-context-from-referrer: values, x-telo-context-withheld: a toast reads only the roots bound where it is written }
+      result: { x-telo-context-eval: delegated, x-telo-context-from-referrer: result, x-telo-context-withheld: a toast reads only the roots bound where it is written }
+      input: { x-telo-context-eval: delegated, x-telo-context-from-referrer: input, x-telo-context-withheld: a toast reads only the roots bound where it is written }
+      error: { x-telo-context-eval: delegated, x-telo-context-from-referrer: error, x-telo-context-withheld: a toast reads only the roots bound where it is written }
   properties:
     text:
       title: Text
@@ -3887,12 +3926,12 @@ schema:
     pathParams:
       title: Path parameters
       description: >-
-        The value of each `{name}` segment of the page's path: a path into a
+        The value of each `{name}` segment of the page's path: an expression over a
         root in scope, or a fixed value. One that holds nothing leaves the page
         unopened.
       type: object
       x-telo-path-params-for: { template: /page, through: path }
-      additionalProperties: { type: [string, integer, "null"], x-telo-eval: accessor }
+      additionalProperties: { type: [string, integer, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
     queryParams:
       title: Query parameters
       description: >-
@@ -4001,7 +4040,7 @@ schema:
       description: >-
         The page's nodes, top to bottom. Each node's `when:` and text values
         may read the request, evaluated per request, and a pane placed here is
-        invoked per request; a `shown` condition and a `value` or `list` node
+        invoked per request; a `visible` condition and a `value` or `list` node
         read `query` and `params` in the browser.
       type: array
       items: { $ref: "telo://Self/Node" }
@@ -4017,12 +4056,12 @@ schema:
               lang: { type: string, description: The language negotiated for the request. }
               timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
           query:
-            x-telo-context-eval: accessor
+            x-telo-context-eval: delegated
             x-telo-context-from: query
             type: object
             properties: {}
             additionalProperties: false
-          params: { x-telo-context-eval: accessor, x-telo-context-from-path-template: "0/path" }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-path-template: "0/path" }
 ---
 kind: Telo.Definition
 metadata:
@@ -4048,8 +4087,8 @@ schema:
         type: object
         properties:
           request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
-          query: { x-telo-context-eval: accessor, x-telo-context-from-referrer: query }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query }
 ---
 # A piece of chrome placed by a `pane` node: invoked with the request where the
 # tree placing it is delivered per request (a page's children, a layout region),
@@ -4195,8 +4234,8 @@ schema:
               ip: { type: string }
               lang: { type: string, description: The language negotiated for the request. }
               timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
-          params: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: accessor }
-          query: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: accessor }
+          params: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: delegated }
+          query: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: delegated }
 ---
 kind: Telo.Definition
 metadata:
@@ -4310,8 +4349,8 @@ schema:
               ip: { type: string }
               lang: { type: string, description: The language negotiated for the request. }
               timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
-          params: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: accessor }
-          query: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: accessor }
+          params: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: delegated }
+          query: { $ref: "telo://Self/Node#/$defs/RegionPageInput", x-telo-context-eval: delegated }
     footer:
       title: Footer
       description: Nodes spanning the bottom of the application, delivered per request.
@@ -4375,25 +4414,12 @@ schema:
         - type: object
           additionalProperties: false
           required: [body]
-          properties: { body: { $ref: "#/$defs/Template" } }
+          properties: { body: { $ref: "telo:Ui/SpecNode#/$defs/Binding" } }
     # The declared query parameters, by name; empty when none is.
     query: { type: object }
     reloadOn: { type: array, items: { enum: [focus, unauthorized] } }
     # Present when the read is sent again on a timer: the interval in milliseconds.
     reloadEvery: { type: integer, minimum: 5000 }
-  $defs:
-    # A body: a path from a named root, a fixed value, or a map or list of them.
-    Template:
-      oneOf:
-        - { $ref: "telo:Ui/SpecNode#/$defs/Binding" }
-        - type: object
-          additionalProperties: false
-          required: [map]
-          properties: { map: { type: object, additionalProperties: { $ref: "#/$defs/Template" } } }
-        - type: object
-          additionalProperties: false
-          required: [list]
-          properties: { list: { type: array, items: { $ref: "#/$defs/Template" } } }
 ---
 kind: Telo.Definition
 metadata:
@@ -4414,9 +4440,9 @@ schema:
   x-telo-context:
     type: object
     properties:
-      query: { x-telo-context-eval: accessor, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
-      params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
-      form: { x-telo-context-eval: accessor, x-telo-context-ref-from: form/model, x-telo-context-withheld: "the query names no form in `form`." }
+      query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+      params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+      form: { x-telo-context-eval: delegated, x-telo-context-ref-from: form/model, x-telo-context-withheld: "the query names no form in `form`." }
   examples:
     - model:
         kind: Telo.JsonSchema
@@ -4470,7 +4496,7 @@ schema:
             The body as a template: a map or list to any depth, each leaf a
             plain chain over `query` and `params` or a literal. A chain holding
             nothing leaves its member out.
-          x-telo-eval: accessor-template
+          x-telo-eval: { mode: delegated, environment: Self.Renderer }
           x-telo-value-schema-from: /input/model
     query:
       title: Query
@@ -4553,7 +4579,7 @@ schema:
       x-telo-context:
         type: object
         properties:
-          input: { x-telo-context-from-root: "inputModel", x-telo-context-eval: accessor }
+          input: { x-telo-context-from-root: "inputModel", x-telo-context-eval: delegated }
     invalidates:
       title: Invalidates
       description: >-
@@ -4567,11 +4593,11 @@ schema:
         properties:
           result:
             x-telo-context-from-root: "outputModel"
-            x-telo-context-eval: accessor
+            x-telo-context-eval: delegated
             type: object
             properties: {}
             additionalProperties: false
-          input: { x-telo-context-from-root: "inputModel", x-telo-context-eval: accessor }
+          input: { x-telo-context-from-root: "inputModel", x-telo-context-eval: delegated }
     concurrency:
       title: Concurrency
       description: >-
@@ -4589,11 +4615,11 @@ schema:
           !has(m.properties) || m.properties.all(k,
             type(self.url) != string && (
               (has(self.url.pathParams) && self.url.pathParams.exists(n,
-                'root' in self.url.pathParams[n] && self.url.pathParams[n].root == 'input'
-                && self.url.pathParams[n].path == [k]))
+                'chain' in self.url.pathParams[n] && self.url.pathParams[n].chain.root == 'input'
+                && self.url.pathParams[n].chain.path == [k]))
               || (has(self.url.queryParams) && self.url.queryParams.exists(n,
-                'root' in self.url.queryParams[n] && self.url.queryParams[n].root == 'input'
-                && self.url.queryParams[n].path == [k])))))
+                'chain' in self.url.queryParams[n] && self.url.queryParams[n].chain.root == 'input'
+                && self.url.queryParams[n].chain.path == [k])))))
       code: UI_MUTATION_INPUT_UNSENT
       message: >-
         is a `DELETE`, which sends no body, yet leaves an input property out of
@@ -4646,17 +4672,17 @@ schema:
             pathParams:
               title: Path parameters
               description: >-
-                The value of each `{name}` segment of `path`: a path into
+                The value of each `{name}` segment of `path`: an expression over
                 `params` or `query`, or a fixed value. One that holds nothing
                 sends no request.
               type: object
               x-telo-path-params-for: { template: /path }
-              additionalProperties: { type: [string, integer, "null"], x-telo-eval: accessor }
+              additionalProperties: { type: [string, integer, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
       x-telo-context:
         type: object
         properties:
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
-          query: { x-telo-context-eval: accessor, x-telo-context-from-referrer: query }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query }
 ---
 kind: Telo.Definition
 metadata:
@@ -4722,10 +4748,10 @@ schema:
         properties:
           request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
           conversation:
-            x-telo-context-eval: accessor
+            x-telo-context-eval: delegated
             anyOf: [{ $ref: "telo:Conversations/ConversationSummary" }, { type: "null" }]
           chat:
-            x-telo-context-eval: accessor
+            x-telo-context-eval: [delegated, accessor]
             type: object
             additionalProperties: false
             required: [exportTranscript, copyTranscript, stop, newConversation]
@@ -4837,7 +4863,7 @@ schema:
         type: object
         properties:
           conversation:
-            x-telo-context-eval: accessor
+            x-telo-context-eval: delegated
             type: object
             required: [id]
             properties: { id: { type: string } }
@@ -4965,7 +4991,7 @@ schema:
         type: object
         properties:
           request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
     content:
       title: Content
       description: What the aside sits beside, over the placing page's `params`.
@@ -4974,7 +5000,7 @@ schema:
         type: object
         properties:
           request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
   x-telo-resource-rules:
     - resolve: [/aside/compact]
       in: /aside
@@ -5016,8 +5042,8 @@ schema:
       x-telo-context:
         type: object
         properties:
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
-          query: { x-telo-context-eval: accessor, x-telo-context-from-referrer: query }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query }
     relations:
       title: Relations
       description: >-
@@ -5035,22 +5061,22 @@ schema:
             x-telo-ref: { kind: Self.CollectionSource, use: dependency }
           label:
             title: Label
-            description: How a related record is shown, as a path into it or a fixed text.
+            description: How a related record is shown, as an expression over it or a fixed text.
             type: string
-            x-telo-eval: accessor
+            x-telo-eval: { mode: delegated, environment: Self.Renderer }
             x-telo-context:
               type: object
               properties:
-                row: { x-telo-context-eval: accessor, x-telo-context-ref-from: source/collection/model }
+                row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
           hint:
             title: Hint
             description: Text shown beside the label.
             type: string
-            x-telo-eval: accessor
+            x-telo-eval: { mode: delegated, environment: Self.Renderer }
             x-telo-context:
               type: object
               properties:
-                row: { x-telo-context-eval: accessor, x-telo-context-ref-from: source/collection/model }
+                row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
           to:
             title: To
             description: Where a related record's label goes, a destination over the related `row`.
@@ -5058,7 +5084,7 @@ schema:
             x-telo-context:
               type: object
               properties:
-                row: { x-telo-context-eval: accessor, x-telo-context-ref-from: source/collection/model }
+                row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
           search:
             title: Search
             description: >-
@@ -5158,8 +5184,8 @@ schema:
       x-telo-context:
         type: object
         properties:
-          query: { x-telo-context-eval: accessor, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
     model:
       title: Model
       description: The shape of one record.
@@ -5175,18 +5201,18 @@ schema:
       title: Filters
       description: >-
         Equalities applied to every request, keyed by model property: a fixed
-        value, or a path into `query` or `params`. Each is a filter the collection accepts
+        value, or an expression over `query` or `params`. Each is a filter the collection accepts
         with `eq`. While one holds nothing, the listing reads nothing.
       type: object
       x-telo-context:
         type: object
         properties:
-          query: { x-telo-context-eval: accessor, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
-          form: { x-telo-context-eval: accessor, x-telo-context-ref-from: form/model, x-telo-context-withheld: "the listing names no form in `form`." }
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          form: { x-telo-context-eval: delegated, x-telo-context-ref-from: form/model, x-telo-context-withheld: "the listing names no form in `form`." }
       additionalProperties:
         type: [string, number, integer, boolean]
-        x-telo-eval: accessor
+        x-telo-eval: { mode: delegated, environment: Self.Renderer }
         x-telo-value-schema-from: { from: /model, member: "0#" }
     query:
       title: Query
@@ -5265,10 +5291,10 @@ schema:
       properties:
         by:
           title: By
-          x-telo-eval: accessor
+          x-telo-eval: { mode: delegated, environment: Self.Renderer }
           x-telo-context:
             type: object
-            properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor } }
+            properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
         cases:
           title: Cases
           description: Styles keyed by the plain text of the value.
@@ -5291,9 +5317,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-eval: accessor, x-telo-context-from-root: model, x-telo-context-partial: true }
-          query: { x-telo-context-eval: accessor, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          values: { x-telo-context-eval: delegated, x-telo-context-from-root: model, x-telo-context-partial: true }
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
     edit:
       title: Edit
       description: >-
@@ -5309,9 +5335,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
-          query: { x-telo-context-eval: accessor, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
     delete:
       title: Delete
       description: >-
@@ -5332,10 +5358,10 @@ schema:
               x-telo-context:
                 type: object
                 properties:
-                  row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
-                  query: { x-telo-context-eval: accessor, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
-                  params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
-                  error: { x-telo-context-eval: accessor, x-telo-context-withheld: a success has no error. }
+                  row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
+                  query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+                  params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+                  error: { x-telo-context-eval: delegated, x-telo-context-withheld: a success has no error. }
             onFailure:
               title: On failure
               description: Effects run in order when the delete does not succeed, over `row`, `error`, `query` and `params`.
@@ -5344,10 +5370,10 @@ schema:
               x-telo-context:
                 type: object
                 properties:
-                  row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
-                  query: { x-telo-context-eval: accessor, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
-                  params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
-                  error: { x-telo-context-eval: accessor, $ref: "telo://Self/RequestError" }
+                  row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
+                  query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+                  params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+                  error: { x-telo-context-eval: delegated, $ref: "telo://Self/RequestError" }
     rowActions:
       title: Row actions
       description: >-
@@ -5358,10 +5384,10 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
-          query: { x-telo-context-eval: accessor, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
-          form: { x-telo-context-eval: accessor, x-telo-context-ref-from: form/model, x-telo-context-withheld: "the listing names no form in `form`." }
+          row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          form: { x-telo-context-eval: delegated, x-telo-context-ref-from: form/model, x-telo-context-withheld: "the listing names no form in `form`." }
       items: { $ref: "telo://Self/MutationCall" }
     rowActionsDisplay:
       title: Row actions display
@@ -5380,9 +5406,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
-          query: { x-telo-context-eval: accessor, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
     empty:
       title: Empty
       description: >-
@@ -5398,9 +5424,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
-          query: { x-telo-context-eval: accessor, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
     compact:
       title: Compact
       description: >-
@@ -5410,9 +5436,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
-          query: { x-telo-context-eval: accessor, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query, type: object, properties: {}, additionalProperties: false }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
   $defs:
     StyleName: { enum: [heading, subheading, muted, strong, accent, danger, warning, success] }
     Style:
@@ -5504,14 +5530,14 @@ schema:
           value:
             title: Value
             description: >-
-              The value shown, as a path into the record or a fixed value. A
+              The value shown, as an expression over the record or a fixed value. A
               property with a relation shows its related record's label.
-            x-telo-eval: accessor
+            x-telo-eval: { mode: delegated, environment: Self.Renderer }
             x-telo-context:
               type: object
               properties:
-                row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-                params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+                row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+                params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
           to:
             title: To
             description: Draws the value as the text of a link to a destination over `row` and `params`.
@@ -5519,8 +5545,8 @@ schema:
             x-telo-context:
               type: object
               properties:
-                row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-                params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+                row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+                params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
           cell:
             title: Cell
             description: A component drawn in place of a value.
@@ -5534,10 +5560,10 @@ schema:
             properties:
               by:
                 title: By
-                x-telo-eval: accessor
+                x-telo-eval: { mode: delegated, environment: Self.Renderer }
                 x-telo-context:
                   type: object
-                  properties: { row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor } }
+                  properties: { row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated } }
               cases:
                 title: Cases
                 description: Styles keyed by the plain text of the value.
@@ -5586,9 +5612,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
 ---
 kind: Telo.Definition
 metadata:
@@ -5613,9 +5639,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
     size:
       title: Size
       description: How wide each card is drawn.
@@ -5654,9 +5680,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
     move:
       title: Move
       description: >-
@@ -5668,10 +5694,10 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          to: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          to: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
   x-telo-referrer-rules:
     - referrer: Self.Listing
       resolve: [/model]
@@ -5769,9 +5795,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
     move:
       title: Move
       description: >-
@@ -5783,10 +5809,10 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          to: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          to: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
   x-telo-referrer-rules:
     - referrer: Self.Listing
       resolve: [/model]
@@ -5868,9 +5894,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
     move:
       title: Move
       description: >-
@@ -5882,10 +5908,10 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          to: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          to: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
   x-telo-referrer-rules:
     - referrer: Self.Listing
       resolve: [/model]
@@ -6010,9 +6036,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
     move:
       title: Move
       description: >-
@@ -6024,10 +6050,10 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          to: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          to: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
   x-telo-referrer-rules:
     - referrer: Self.Listing
       resolve: [/model]
@@ -6088,16 +6114,16 @@ schema:
       title: Properties
       description: >-
         What the component receives, by name: a fixed value, given once, or a
-        path into `row`, given per record.
+        expression over `row`, given per record.
       type: object
       x-telo-value-schema-from: "/component/props"
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
-      additionalProperties: { x-telo-eval: accessor }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
+      additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
     groups:
       title: Groups
       description: >-
@@ -6126,10 +6152,10 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          to: { x-telo-context-from-referrer: row, x-telo-context-eval: accessor }
-          query: { x-telo-context-from-referrer: query, x-telo-context-eval: accessor }
-          params: { x-telo-context-from-referrer: params, x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
+          row: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          to: { x-telo-context-from-referrer: row, x-telo-context-eval: delegated }
+          query: { x-telo-context-from-referrer: query, x-telo-context-eval: delegated }
+          params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
   x-telo-referrer-rules:
     - referrer: Self.Listing
       resolve: [/model]
@@ -6302,18 +6328,18 @@ schema:
           description: >-
             The key value of the stored record, a chain over the roots where
             the form is placed. Its type is the collection's key property's.
-          x-telo-eval: accessor
+          x-telo-eval: { mode: delegated, environment: Self.Renderer }
           x-telo-value-schema-from: { from: /record/presentation/source/collection/model, member: /key }
       x-telo-context: &placementRoots
         type: object
         properties:
-          row: { x-telo-context-eval: accessor, x-telo-context-from-referrer: row, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          data: { x-telo-context-eval: accessor, x-telo-context-from-referrer: data, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          query: { x-telo-context-eval: accessor, x-telo-context-from-referrer: query, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          values: { x-telo-context-eval: accessor, x-telo-context-from-referrer: values, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          result: { x-telo-context-eval: accessor, x-telo-context-from-referrer: result, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          input: { x-telo-context-eval: accessor, x-telo-context-from-referrer: input, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+          row: { x-telo-context-eval: delegated, x-telo-context-from-referrer: row, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+          data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+          values: { x-telo-context-eval: delegated, x-telo-context-from-referrer: values, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+          result: { x-telo-context-eval: delegated, x-telo-context-from-referrer: result, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+          input: { x-telo-context-eval: delegated, x-telo-context-from-referrer: input, x-telo-context-withheld: a form reads only the roots bound where it is placed }
     initialValues:
       title: Initial values
       description: >-
@@ -6321,7 +6347,7 @@ schema:
         is placed. It starts again, asking first, when the query it reads
         resolves to another address. Omitted, the form starts from its address
         and store, then the model's defaults.
-      x-telo-eval: accessor
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
       x-telo-value-schema-from: /model
       x-telo-context: *placementRoots
     unsaved:
@@ -6350,7 +6376,7 @@ schema:
         properties:
           values:
             x-telo-context-from-root: "model"
-            x-telo-context-eval: accessor
+            x-telo-context-eval: delegated
             x-telo-context-item-fills: ["", "/property"]
       items:
         anyOf:
@@ -6369,7 +6395,7 @@ schema:
       type: array
       x-telo-context:
         type: object
-        properties: { values: { x-telo-context-from-root: "model", x-telo-context-eval: accessor } }
+        properties: { values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
       items: { $ref: "telo://Self/FieldGroup" }
     state:
       title: State
@@ -6391,7 +6417,7 @@ schema:
         inputs:
           title: Inputs
           description: >-
-            What the mutation receives, by input property: a path into `values`
+            What the mutation receives, by input property: an expression over `values`
             or a root where the form is placed, or a fixed value. Every input
             the mutation requires is bound. An input reading a hidden or empty
             field is left out of the record sent.
@@ -6399,10 +6425,10 @@ schema:
           x-telo-context: &writeRoots
             type: object
             properties:
-              values: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
-              query: { x-telo-context-eval: accessor, x-telo-context-from-referrer: query, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-              params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          additionalProperties: { x-telo-eval: accessor }
+              values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
+              query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+              params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+          additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         label:
           title: Label
           description: The submit button's accessible name. Omitted, the text `save`.
@@ -6416,7 +6442,7 @@ schema:
           $ref: "telo://Self/Enablement"
           x-telo-context:
             type: object
-            properties: { values: { x-telo-context-from-root: "model", x-telo-context-eval: accessor } }
+            properties: { values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
         result:
           title: Result
           description: >-
@@ -6427,9 +6453,9 @@ schema:
             type: object
             properties:
               request: { $ref: "telo://Self/MutationCall#/$defs/CallRequest" }
-              result: { x-telo-context-eval: accessor, x-telo-context-ref-from: mutation/outputModel, type: object, properties: {}, additionalProperties: false }
-              input: { x-telo-context-eval: accessor, x-telo-context-ref-from: mutation/inputModel }
-              values: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
+              result: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/outputModel, type: object, properties: {}, additionalProperties: false }
+              input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
+              values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
         failure:
           title: Failure
           description: >-
@@ -6441,9 +6467,9 @@ schema:
             type: object
             properties:
               request: { $ref: "telo://Self/MutationCall#/$defs/CallRequest" }
-              error: { x-telo-context-eval: accessor, $ref: "telo://Self/RequestError" }
-              input: { x-telo-context-eval: accessor, x-telo-context-ref-from: mutation/inputModel }
-              values: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
+              error: { x-telo-context-eval: delegated, $ref: "telo://Self/RequestError" }
+              input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
+              values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
     autosave:
       title: Autosave
       description: >-
@@ -6459,12 +6485,12 @@ schema:
         inputs:
           title: Inputs
           description: >-
-            What the mutation receives, by input property: a path into `values`
+            What the mutation receives, by input property: an expression over `values`
             or a root where the form is placed, or a fixed value. Every input
             the mutation requires is bound.
           type: object
           x-telo-context: *writeRoots
-          additionalProperties: { x-telo-eval: accessor }
+          additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         debounce:
           title: Debounce
           description: How long typing must pause before the record is sent. A choice or a commit is sent at once.
@@ -6486,9 +6512,9 @@ schema:
             type: object
             properties:
               request: { $ref: "telo://Self/MutationCall#/$defs/CallRequest" }
-              error: { x-telo-context-eval: accessor, $ref: "telo://Self/RequestError" }
-              input: { x-telo-context-eval: accessor, x-telo-context-ref-from: mutation/inputModel }
-              values: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
+              error: { x-telo-context-eval: delegated, $ref: "telo://Self/RequestError" }
+              input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
+              values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
     onSuccess:
       title: On success
       description: >-
@@ -6501,14 +6527,14 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
+          values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
           result:
-            x-telo-context-eval: accessor
+            x-telo-context-eval: delegated
             x-telo-context-ref-from: [onSubmit/mutation/outputModel, record/presentation/source/collection/model]
             type: object
             properties: {}
             additionalProperties: false
-          error: { x-telo-context-eval: accessor, x-telo-context-withheld: a success has no error. }
+          error: { x-telo-context-eval: delegated, x-telo-context-withheld: a success has no error. }
     onFailure:
       title: On failure
       description: >-
@@ -6520,9 +6546,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
-          error: { x-telo-context-eval: accessor, $ref: "telo://Self/RequestError" }
-          result: { x-telo-context-eval: accessor, x-telo-context-withheld: a failure has no result. }
+          values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
+          error: { x-telo-context-eval: delegated, $ref: "telo://Self/RequestError" }
+          result: { x-telo-context-eval: delegated, x-telo-context-withheld: a failure has no result. }
     clearAnswerOn:
       title: Clear answer on
       description: Properties whose change clears what the writes drew of their last answers. A new write always clears them.
@@ -6699,7 +6725,7 @@ schema:
         properties:
           values:
             x-telo-context-from-root: "model"
-            x-telo-context-eval: accessor
+            x-telo-context-eval: delegated
             x-telo-context-item-fills: ["", "/property"]
       items:
         anyOf:
@@ -6718,7 +6744,7 @@ schema:
       type: array
       x-telo-context:
         type: object
-        properties: { values: { x-telo-context-from-root: "model", x-telo-context-eval: accessor } }
+        properties: { values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
       items: { $ref: "telo://Self/FieldGroup" }
   x-telo-resource-rules:
     - resolve: [/model, /fields]
@@ -6939,7 +6965,7 @@ schema:
         type: object
         properties:
           request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
   $defs:
     RelativeValue:
       title: Relative to now
@@ -7175,8 +7201,8 @@ schema:
       title: Group
       description: The name of the section of `groups` the field is drawn in.
       type: string
-    shown:
-      title: Shown
+    visible:
+      title: Visible
       description: >-
         Whether the field is drawn, over the form's current `values`. A hidden
         field keeps what it holds and is neither sent nor checked, while the
@@ -7185,7 +7211,7 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-from-referrer: values, x-telo-context-eval: accessor }
+          values: { x-telo-context-from-referrer: values, x-telo-context-eval: delegated }
 ---
 kind: Telo.Definition
 metadata:
@@ -7259,7 +7285,7 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-from-referrer: values, x-telo-context-eval: accessor }
+          values: { x-telo-context-from-referrer: values, x-telo-context-eval: delegated }
     control:
       title: Control
       description: >-
@@ -7358,7 +7384,7 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-from-referrer: values, x-telo-context-eval: accessor }
+          values: { x-telo-context-from-referrer: values, x-telo-context-eval: delegated }
     surface:
       title: Surface
       description: Where the options are searched and chosen. Omitted, a dialog with its defaults.
@@ -7550,27 +7576,27 @@ schema:
         properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor } }
     label:
       title: Label
-      description: How the option is shown, as a path into the record or a fixed text.
+      description: How the option is shown, as an expression over the record or a fixed text.
       type: string
-      x-telo-eval: accessor
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
       x-telo-context:
         type: object
-        properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor } }
+        properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
     hint:
       title: Hint
       description: Text shown beside the label.
       type: string
-      x-telo-eval: accessor
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
       x-telo-context:
         type: object
-        properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor } }
+        properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
     to:
       title: To
       description: Where the chosen option goes, a destination over the record's `row`.
       x-telo-ref: { kind: Self.Destination, use: dependency }
       x-telo-context:
         type: object
-        properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor } }
+        properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
 ---
 kind: Telo.Definition
 metadata:
@@ -7598,23 +7624,23 @@ schema:
       x-telo-context:
         type: object
         properties:
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
     filters:
       title: Filters
       description: >-
         Equalities applied to every request, keyed by model property: a fixed
-        value, or a path into the form's `values` or the page's `params`. While
+        value, or an expression over the form's `values` or the page's `params`. While
         one holds nothing, nothing is read or offered; when one changes, the
         options are read again.
       type: object
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-from-referrer: values, x-telo-context-eval: accessor }
-          params: { x-telo-context-eval: accessor, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          values: { x-telo-context-from-referrer: values, x-telo-context-eval: delegated }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
       additionalProperties:
         type: [string, number, integer, boolean]
-        x-telo-eval: accessor
+        x-telo-eval: { mode: delegated, environment: Self.Renderer }
         x-telo-value-schema-from: { from: /model, member: "0#" }
     pageSize:
       title: Page size
@@ -7699,8 +7725,8 @@ schema:
       x-telo-value-schema-from: "/component/props"
       x-telo-context:
         type: object
-        properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor } }
-      additionalProperties: { x-telo-eval: accessor }
+        properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
+      additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
 ---
 kind: Telo.Definition
 metadata:
@@ -7968,6 +7994,9 @@ keys:
   requestPreconditionFailed:
     message: The record was changed by someone else. Review it and save again.
     description: A write answered 412 because the record changed since it was read, with no problem naming a code.
+  valueUnavailable:
+    message: Unavailable
+    description: Drawn in place of a value that could not be worked out, and the reason a label, hint or toast built from one gives.
   requestFailedStatus:
     message: The request failed with status {$status}.
     values: { status: { type: integer } }

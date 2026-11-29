@@ -38,14 +38,14 @@ metadata:
   name: byRef
 model: !ref Todo
 title: !cel "'Todos ' + module.version"
-rowStyle: !cel "row.status"
+rowStyle: !path "row.status"
 columns:
   - header: Task
-    value: !cel "row.text"
+    value: !path "row.text"
   - header: Whole row
-    value: !cel "row"
+    value: !path "row"
   - header: !cel "'Owner since ' + module.version"
-    value: !cel "row.owner.name"
+    value: !path "row.owner.name"
   - header: Fixed
     value: fixed text
   - header: Lookalike
@@ -64,10 +64,10 @@ model:
       text: { type: string }
       status: { type: string }
 title: Inline
-rowStyle: !cel "row.status"
+rowStyle: !path "row.status"
 columns:
   - header: Task
-    value: !cel "row.text"
+    value: !path "row.text"
 ---
 kind: Acc.Preset
 metadata:
@@ -79,7 +79,7 @@ kind: Acc.Styled
 metadata:
   name: styled
 model: !ref Todo
-rowStyle: !cel "row.owner.name"
+rowStyle: !path "row.owner.name"
 ---
 kind: Run.Sequence
 metadata:

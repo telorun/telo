@@ -1,3 +1,4 @@
+import { useClockPlace } from "../clock-site.js";
 import { useEffect, useId, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useControl } from "../effective-controls.js";
 import { useSay, useText, type WireText } from "../texts.js";
@@ -44,6 +45,7 @@ export interface ComposerProps {
 export function Composer({ api, drafts, conversation, spec, placeholder, starters, running, canStop, empty, actions, onSend, onStop }: ComposerProps) {
   const say = useSay();
   const text = useText();
+  useClockPlace([placeholder, starters]);
   const TextArea = useControl("TextArea");
   const id = useId();
   const owner = conversation ?? NEW_DRAFT;

@@ -3,12 +3,17 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, u
 import { segment } from "./address-wire.js";
 import { AutosaveWrites } from "./autosave-writes.js";
 import { resolveBasePath, unresolvedFailure, type BasePath } from "./base-path.js";
-import { conditionHolds, fillAttribute, readBinding, styleAttribute, type Binding, type Condition } from "./bindings.js";
+import { fillAttribute, styleAttribute } from "./bindings.js";
+import { clockBindings, useClockOutcomes } from "./clock-site.js";
+import { evaluate, readsRoot, type Binding } from "./delegated.js";
+import { failingRule } from "./enablement.js";
+import { Reasoned, unavailable } from "./reasoned.js";
+import { extendRoots, ownRoots, type Roots } from "./scope.js";
 import { useDestinationContext } from "./destination.js";
 import { FormRecordsContext, type FormWriteName } from "./form-records.js";
 import { placedFindings, placedIssues, type PlacedFindings } from "./form-write-findings.js";
 import { useHost, useHostStore, type UnsavedGuard } from "./host.js";
-import { MutationRunnerContext, effectReads, runMutation, type CallEnvironment, type EffectSpec, type MutationSpec } from "./mutation-call.js";
+import { MutationRunnerContext, effectReads, runMutation, type CallEnvironment, type EffectSpec, type EnablementRule, type MutationSpec } from "./mutation-call.js";
 import { boundRecord } from "./mutation-calls.js";
 import { ErrorNode, Node, type SpecNode } from "./nodes.js";
 import { useRecordEntry, type EntrySpec } from "./record-entry.js";
@@ -18,7 +23,7 @@ import { Confirmation } from "./surface.js";
 import { findingText, useSay, useText, type WireText } from "./texts.js";
 import { mergePatchOf } from "./merge-patch.js";
 import { Settling, type ChangeKind } from "./typing-pause.js";
-import { networkError, requestErrorOf, responseError, type ErrorSpec, errorSpec, type RequestError } from "./ui-error.js";
+import { networkError, requestErrorOf, responseError, type ErrorSpec, errorSpec, type RequestError, REQUEST_ERROR_SCHEMA } from "./ui-error.js";
 import { validate, type JsonSchema } from "./validation.js";
 
 /** A write a form runs: its mutation, the record its inputs bind, and the trees drawn from its answer. */
@@ -33,7 +38,7 @@ interface FormWriteSpec {
 interface SubmitSpec extends FormWriteSpec {
   label: WireText;
   confirm?: WireText;
-  enabled?: Condition & { disabledText: WireText };
+  enabled?: EnablementRule[];
 }
 
 /** `autosave`: run as the values settle. */
@@ -74,6 +79,8 @@ interface Basis {
   initial: Record<string, unknown> | undefined;
   /** The key of the record it edits, read from the roots. */
   key: { present: true; value: unknown } | { present: false };
+  /** Why `initialValues` failed to evaluate: the form is then replaced by an error. */
+  failure?: string;
   /** The address of the query its `initialValues` reads, as it was read. */
   address: string | undefined;
   /** Which start it is: each draws the form afresh. */
@@ -97,14 +104,15 @@ export function Form({ node }: { node: SpecNode }) {
   const forms = useContext(FormRecordsContext);
   const roots = useContext(RootsContext);
   const answeredAt = useContext(QueryAddressContext);
-  const startsOnQuery = spec.initialValues !== null && "root" in spec.initialValues && spec.initialValues.root === "data";
+  const startsOnQuery = spec.initialValues !== null && readsRoot(spec.initialValues, "data");
   const read = (): Omit<Basis, "generation"> => {
-    const initial = spec.initialValues === null ? undefined : readBinding(spec.initialValues, roots);
-    const key = spec.record?.key == null ? undefined : readBinding(spec.record.key, roots);
+    const initial = spec.initialValues === null ? undefined : evaluate(spec.initialValues, roots);
+    const key = spec.record?.key == null ? undefined : evaluate(spec.record.key, roots);
     return {
-      initial: initial?.present && isRecord(initial.value) ? initial.value : undefined,
-      key: key?.present ? { present: true, value: key.value } : { present: false },
+      initial: initial?.kind === "value" && isRecord(initial.value) ? initial.value : undefined,
+      key: key?.kind === "value" ? { present: true, value: key.value } : { present: false },
       address: startsOnQuery ? answeredAt : undefined,
+      ...(initial?.kind === "failure" ? { failure: initial.message } : {}),
     };
   };
   const latest = useRef(read);
@@ -127,6 +135,9 @@ export function Form({ node }: { node: SpecNode }) {
     else store.ask([guard], restart);
   }, [answeredAt]);
 
+  if (basis.failure !== undefined) {
+    return <ErrorNode error={{ type: "error", code: "ERR_UI_NODE_INVALID", message: `The form's initial values could not be read: ${basis.failure}.` }} />;
+  }
   return <FormBody key={basis.generation} node={node} spec={spec} basis={basis} onGuard={onGuard} />;
 }
 
@@ -196,7 +207,8 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
   // The writes of `autosave`, made once per session from the record the form starts from.
   if (spec.autosave && !session.autosave) {
     const autosave = spec.autosave;
-    session.autosave = new AutosaveWrites(autosave.mutation.schema, boundRecord(autosave, writeRoots), autosave.debounce, {
+    const starting = boundRecord(autosave, writeRoots, say);
+    session.autosave = new AutosaveWrites(autosave.mutation.schema, starting.ok ? starting.record : {}, autosave.debounce, {
       changed: () => forms.notify(spec.id),
       send: async (take) => {
         const at = env.current();
@@ -241,7 +253,12 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
     if (edited !== undefined && edited.from !== self && JSON.stringify(edited.held) === valuesKey) return;
     forms.edit(spec.id, values, self);
     settling.change(how);
-    if (spec.autosave) forms.session(spec.id).autosave?.change(boundRecord(spec.autosave, writeRoots), how);
+    if (spec.autosave) {
+      const bound = boundRecord(spec.autosave, writeRoots, say);
+      // A record whose input cannot be read is not sent.
+      if (bound.ok) forms.session(spec.id).autosave?.change(bound.record, how);
+      else forms.session(spec.id).autosave?.refuse();
+    }
   }, [valuesKey]);
   useEffect(
     () =>
@@ -313,7 +330,8 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
   /** What each write's input model refuses of the record its inputs bind now. */
   const judged: Partial<Record<FormWriteName, PlacedFindings>> = {};
   for (const [name, write] of writes) {
-    judged[name] = placedFindings(validate(write.mutation.schema, boundRecord(write, writeRoots)), write.inputs, shown, say);
+    const bound = boundRecord(write, writeRoots, say);
+    judged[name] = bound.ok ? placedFindings(validate(write.mutation.schema, bound.record), write.inputs, shown, say) : { byField: {}, other: [bound.error.message ?? ""] };
   }
 
   /** Put a 400's issues on the fields their inputs name, and the rest in the write's answer region. */
@@ -332,10 +350,10 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
   };
 
   /** What follows a submit write that succeeded: its result is drawn, `afterSubmit` applies, then the effects run over `values` and `result`. */
-  const submitted = (result: Record<string, unknown> | undefined, savedRecord?: Record<string, unknown>) => {
+  const submitted = (result: Record<string, unknown> | undefined, answer: JsonSchema | undefined, savedRecord?: Record<string, unknown>) => {
     release();
     // The roots where the form is placed stay in scope beside its own.
-    const roots = { ...placed, values: entry.record, result };
+    const roots = extendRoots(placed, { values: entry.record, result }, { values: schema, result: answer });
     // Closing is the surface's: a page of its own stays, saved.
     if (spec.afterSubmit === "close" && opened) opened.close();
     else {
@@ -347,7 +365,7 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
   };
 
   /** What follows a submit write that was sent and did not succeed: the effects run over `values` and `error`. */
-  const failedWrite = (error: RequestError | ErrorSpec) => runner.run(spec.onFailure, { ...placed, values: entry.record, error }, env.current());
+  const failedWrite = (error: RequestError | ErrorSpec) => runner.run(spec.onFailure, extendRoots(placed, { values: entry.record, error }, { values: schema, error: REQUEST_ERROR_SCHEMA }), env.current());
 
   const sendSubmit = async (write: SubmitSpec, input: Record<string, unknown>) => {
     busy(true);
@@ -365,15 +383,16 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
       return;
     }
     runner.invalidate(write.mutation, outcome, at);
-    submitted(outcome.result);
+    submitted(outcome.result, write.mutation.answer);
   };
 
   const submitWrite = (write: SubmitSpec) => {
     setPressed(true);
     const checked = entry.check();
-    const input = boundRecord(write, writeRoots);
+    const bound = boundRecord(write, writeRoots, say);
     // Refused in the page: the findings go on the fields, and nothing is sent.
-    if (!checked.ok || validate(write.mutation.schema, input).length > 0) return setRefused(true);
+    if (!checked.ok || !bound.ok || validate(write.mutation.schema, bound.record).length > 0) return setRefused(true);
+    const input = bound.record;
     setRefused(false);
     const current = forms.session(spec.id);
     if (current.answers.submit !== undefined) {
@@ -468,11 +487,15 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
       savedRecord = stored ?? Object.fromEntries(Object.entries({ ...start, ...body }).filter(([, value]) => value !== null));
       setStart(savedRecord);
     }
-    submitted(stored ?? savedRecord, savedRecord);
+    submitted(stored ?? savedRecord, spec.record?.answer, savedRecord);
   };
+
+  const onSubmit = spec.onSubmit;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // A submission the enablement refuses is not taken, whatever sent it: the button, Enter in a field.
+    if (onSubmit !== null && failingRule(onSubmit.enabled, writeRoots) !== undefined) return;
     // One submission at a time: a press while one is pending is not taken.
     if (forms.find(spec.id)?.submitting) return;
     if (spec.onSubmit) return submitWrite(spec.onSubmit);
@@ -507,14 +530,14 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
         )}
         {answer?.ok && write.result !== undefined && (
           <div data-telo-part="mutation-result">
-            <RootsContext.Provider value={{ result: answer.result, input: answer.input, values: entry.record }}>
+            <RootsContext.Provider value={ownRoots(roots, { result: answer.result, input: answer.input, values: entry.record }, { values: schema, result: write.mutation.answer, input: write.mutation.schema })}>
               <Node node={write.result} />
             </RootsContext.Provider>
           </div>
         )}
         {answer !== undefined && !answer.ok && (
           <div data-telo-part="mutation-failure">
-            <RootsContext.Provider value={{ error: answer.error, input: answer.input, values: entry.record }}>
+            <RootsContext.Provider value={ownRoots(roots, { error: answer.error, input: answer.input, values: entry.record }, { values: schema, error: REQUEST_ERROR_SCHEMA, input: write.mutation.schema })}>
               <Node node={write.failure} />
             </RootsContext.Provider>
           </div>
@@ -529,8 +552,6 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
     );
   };
 
-  const onSubmit = spec.onSubmit;
-  const allowed = onSubmit === null || conditionHolds(onSubmit.enabled, writeRoots);
   const submits = written !== null || onSubmit !== null;
   const shownFailure = unresolved ?? failure;
   return (
@@ -560,12 +581,7 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
               {say("cancel")}
             </button>
           )}
-          {submits && (
-            <button data-telo-part="submit" type="submit" disabled={session.submitting || !allowed}>
-              {onSubmit ? text(onSubmit.label, undefined, writeRoots) : say("save")}
-            </button>
-          )}
-          {onSubmit?.enabled && !allowed && <span data-telo-part="disabled-text">{text(onSubmit.enabled.disabledText, undefined, writeRoots)}</span>}
+          {submits && <SubmitButton submit={onSubmit} roots={writeRoots} disabled={session.submitting} />}
         </div>
       )}
       {onSubmit && region("submit", onSubmit)}
@@ -577,11 +593,33 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
           busy={session.submitting}
           onConfirm={() => {
             setConfirming(false);
-            void sendSubmit(onSubmit, boundRecord(onSubmit, writeRoots));
+            const bound = boundRecord(onSubmit, writeRoots, say);
+            if (bound.ok) void sendSubmit(onSubmit, bound.record);
           }}
           onClose={() => setConfirming(false)}
         />
       )}
     </form>
+  );
+}
+
+/**
+ * A form's submit button, a place of its own: it evaluates the write's
+ * `enabled` rules over the form's roots, so a tick that changes one redraws
+ * this button alone, never the form or its fields.
+ */
+function SubmitButton({ submit, roots, disabled }: { submit: SubmitSpec | null; roots: Roots; disabled: boolean }) {
+  const say = useSay();
+  const text = useText();
+  // The rules, the label and the reason are this button's: it draws them.
+  useClockOutcomes(submit === null ? [] : clockBindings([submit.enabled, submit.label]), roots);
+  const disabledBy = submit === null ? undefined : failingRule(submit.enabled, roots);
+  const reason = disabledBy === undefined ? null : text(disabledBy.message, undefined, roots);
+  return (
+    <Reasoned reason={reason}>
+      <button data-telo-part="submit" type="submit" disabled={disabled} {...unavailable(reason)}>
+        {submit ? text(submit.label, undefined, roots) : say("save")}
+      </button>
+    </Reasoned>
   );
 }

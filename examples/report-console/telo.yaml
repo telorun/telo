@@ -300,19 +300,13 @@ children:
           - type: text
             style: warning
             text: Google sign-in was cancelled.
-            shown:
-              at: !cel "query.signin"
-              matches: { const: denied }
+            visible: !cel "has(query.signin) && query.signin == 'denied'"
           - type: text
             style: warning
             text: Your sign-in expired before it completed. Connect again.
-            shown:
-              at: !cel "data.failure"
-              matches: { const: expired }
+            visible: !cel "has(data.failure) && data.failure == 'expired'"
           - type: stack
-            shown:
-              at: !cel "data.authorized"
-              matches: { const: false }
+            visible: !cel "!data.authorized"
             children:
               - type: text
                 text: Connect your Google account to read timesheets.
@@ -331,9 +325,7 @@ children:
                       href:
                         path: !cel "result.url"
           - type: stack
-            shown:
-              at: !cel "data.authorized"
-              matches: { const: true }
+            visible: !cel "data.authorized"
             children:
               - type: query
                 query:
@@ -365,19 +357,13 @@ children:
                       description: The timesheet the hours are read from.
                     - name: period
                       label: Period
-                      shown:
-                        at: !cel "values.spreadsheetId"
-                        matches: { minLength: 1 }
+                      visible: !cel "has(values.spreadsheetId) && size(values.spreadsheetId) > 0"
                     - name: content
                       label: Content
-                      shown:
-                        at: !cel "values.spreadsheetId"
-                        matches: { minLength: 1 }
+                      visible: !cel "has(values.spreadsheetId) && size(values.spreadsheetId) > 0"
                     - name: output
                       label: Output
-                      shown:
-                        at: !cel "values.spreadsheetId"
-                        matches: { minLength: 1 }
+                      visible: !cel "has(values.spreadsheetId) && size(values.spreadsheetId) > 0"
                   fields:
                     - kind: Ui.PickerField
                       property: spreadsheetId
@@ -386,7 +372,7 @@ children:
                       options:
                         kind: Ui.CollectionOptions
                         model: !ref DriveFile
-                        value: !cel "row.id"
+                        value: !path "row.id"
                         label: !cel "row.name"
                         hint: !cel "row.owner"
                         to:
@@ -402,7 +388,7 @@ children:
                       options:
                         kind: Ui.CollectionOptions
                         model: !ref DriveFile
-                        value: !cel "row.id"
+                        value: !path "row.id"
                         label: !cel "row.name"
                         to:
                           kind: Ui.Navigate
@@ -431,7 +417,7 @@ children:
                       options:
                         kind: Ui.CollectionOptions
                         model: !ref Project
-                        value: !cel "row.id"
+                        value: !path "row.id"
                         label: !cel "row.name"
                         hint: !cel "row.email"
                         source: !ref projectSource
@@ -471,9 +457,8 @@ children:
                       chart: !cel "values.chart"
                     label: Generate
                     enabled:
-                      at: !cel "values.columns"
-                      matches: { minItems: 1 }
-                      disabledText: Choose at least one column.
+                      condition: !cel "size(values.columns) > 0"
+                      message: Choose at least one column.
                     result:
                       type: stack
                       children:
@@ -488,9 +473,7 @@ children:
                             values:
                               count: !cel "result.projectsInPeriod"
                               period: !cel "result.period"
-                          shown:
-                            at: !cel "result.projectsInPeriod"
-                            matches: { minimum: 1 }
+                          visible: !cel "result.projectsInPeriod >= 1"
                         - type: text
                           style: muted
                           text:
@@ -501,26 +484,18 @@ children:
                                 other: "{$count} chosen projects have no time in the period and were skipped."
                             values:
                               count: !cel "result.skipped"
-                          shown:
-                            at: !cel "result.skipped"
-                            matches: { minimum: 1 }
+                          visible: !cel "result.skipped >= 1"
                         # Two empty states: nothing logged at all, or files
                         # expected and none produced.
                         - type: text
                           text: No project has logged time in this period.
-                          shown:
-                            at: !cel "result.projectsInPeriod"
-                            matches: { const: 0 }
+                          visible: !cel "result.projectsInPeriod == 0"
                         - type: text
                           text: Time was logged, but no file was produced.
-                          shown:
-                            at: !cel "result"
-                            matches: { properties: { files: { maxItems: 0 }, projectsInPeriod: { minimum: 1 } } }
+                          visible: !cel "size(result.files) == 0 && result.projectsInPeriod >= 1"
                         - type: box
                           style: danger
-                          shown:
-                            at: !cel "result.unpriced"
-                            matches: { minItems: 1 }
+                          visible: !cel "size(result.unpriced) > 0"
                           children:
                             - type: list
                               heading: Hours without a rate
@@ -530,9 +505,7 @@ children:
                                 - value: !cel "row.hours"
                         - type: box
                           style: danger
-                          shown:
-                            at: !cel "result.unassigned"
-                            matches: { minItems: 1 }
+                          visible: !cel "size(result.unassigned) > 0"
                           children:
                             - type: list
                               heading: Hours on no project
@@ -542,9 +515,7 @@ children:
                                 - value: !cel "row.hours"
                         - type: box
                           style: danger
-                          shown:
-                            at: !cel "result.noCurrency"
-                            matches: { minItems: 1 }
+                          visible: !cel "size(result.noCurrency) > 0"
                           children:
                             - type: list
                               heading: Projects with no currency
@@ -554,33 +525,23 @@ children:
                         - type: value
                           value: !cel "result.combined"
                           text: Download all as one file
-                          shown:
-                            at: !cel "result"
-                            matches: { required: [combined] }
+                          visible: !cel "has(result.combined)"
                         - type: value
                           value: !cel "result.chart"
                           text: Download the chart
-                          shown:
-                            at: !cel "result"
-                            matches: { required: [chart] }
+                          visible: !cel "has(result.chart)"
                         - type: list
                           heading: Files
                           rows: !cel "result.files"
-                          shown:
-                            at: !cel "result.files"
-                            matches: { minItems: 1 }
+                          visible: !cel "size(result.files) > 0"
                           columns:
                             - value: !cel "row.project"
                             - value: !cel "row.email"
                             - value: !cel "row.hours"
                             - value: !cel "row.amount"
-                              shown:
-                                at: !cel "result.kind"
-                                matches: { const: billing }
+                              visible: !cel "result.kind == 'billing'"
                             - value: !cel "row.currency"
-                              shown:
-                                at: !cel "result.kind"
-                                matches: { const: billing }
+                              visible: !cel "result.kind == 'billing'"
                             - value: !cel "row.pdf"
                           rowActions:
                             # A draft needs the project's address; its link is
@@ -600,9 +561,8 @@ children:
                                 value: !cel "result.url"
                                 text: Open the draft
                               enabled:
-                                at: !cel "row.email"
-                                matches: { type: string, minLength: 1 }
-                                disabledText: The project has no billing e-mail.
+                                condition: !cel "row.email != null && size(row.email) > 0"
+                                message: The project has no billing e-mail.
                             # An upload reads the folder chosen now, at the
                             # press, and the period the report was made for;
                             # presses on several rows go one at a time.
@@ -626,9 +586,8 @@ children:
                                   values:
                                     target: !cel "result.target"
                               enabled:
-                                at: !cel "values.folder"
-                                matches: { minLength: 1 }
-                                disabledText: Choose an upload folder first.
+                                condition: !cel "has(values.folder) && size(values.folder) > 0"
+                                message: Choose an upload folder first.
                         - type: value
                           value: !cel "result.projectsLink"
                           text: See the sheet's projects
@@ -643,18 +602,14 @@ children:
                             values:
                               status: !cel "error.status"
                               code: !cel "error.code"
-                          shown:
-                            at: !cel "error"
-                            matches: { required: [status] }
+                          visible: !cel "has(error.status)"
                         - type: text
                           style: strong
                           text:
                             text: No answer · {$code}
                             values:
                               code: !cel "error.code"
-                          shown:
-                            at: !cel "error"
-                            matches: { not: { required: [status] } }
+                          visible: !cel "!has(error.status)"
                         - type: value
                           value: !cel "error.message"
     loading:
@@ -673,13 +628,9 @@ children:
         children:
           - type: text
             text: Sign in on the Reports page first.
-            shown:
-              at: !cel "data.authorized"
-              matches: { const: false }
+            visible: !cel "!data.authorized"
           - type: composite
-            shown:
-              at: !cel "data.authorized"
-              matches: { const: true }
+            visible: !cel "data.authorized"
             ref:
               kind: Ui.Listing
               presentation:
@@ -715,9 +666,8 @@ children:
                         address: !cel "result.sentTo"
                   confirm: Remind the client to log this month's time?
                   enabled:
-                    at: !cel "row.email"
-                    matches: { minLength: 1 }
-                    disabledText: The project has no billing e-mail.
+                    condition: !cel "row.email != null && size(row.email) > 0"
+                    message: The project has no billing e-mail.
 ---
 kind: UiReact.App
 metadata: { name: console }

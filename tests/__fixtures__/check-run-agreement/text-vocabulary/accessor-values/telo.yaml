@@ -13,5 +13,5 @@ metadata:
   name: row
 label: "{$name} has {$count} items"
 values:
-  name: !cel "row.name"
+  name: !path "row.name"
   count: 3

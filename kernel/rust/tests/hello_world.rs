@@ -187,6 +187,16 @@ fn refuses_keyed_translations_before_a_catalog_of_their_kind() {
 }
 
 #[test]
+fn refuses_an_evaluation_environment() {
+    let mut kernel = Kernel::new();
+    let err = kernel
+        .load(&fixture("unsupported-cel-environment"))
+        .expect_err("load must fail");
+    assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
+    assert!(err.message.contains("declares `Telo.CelEnvironment` 'Painter'"), "{err}");
+}
+
+#[test]
 fn reports_a_kind_whose_controller_this_kernel_cannot_host() {
     let mut kernel = Kernel::new();
     let err = kernel

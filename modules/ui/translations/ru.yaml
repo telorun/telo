@@ -106,6 +106,7 @@ messages:
   requestUnauthorized: Вы не вошли в систему, или ваш сеанс завершился.
   requestForbidden: У вас нет прав на это действие.
   requestPreconditionFailed: Запись изменил кто-то другой. Проверьте её и сохраните снова.
+  valueUnavailable: Недоступно
   requestFailedStatus: Запрос завершился ошибкой, статус {$status}.
   requestFailed: "Запрос завершился ошибкой: {$reason}"
   recordRefused: Запись отклонена.

@@ -1,0 +1,37 @@
+# Expressions a delegated field cannot hand on: a function of a library the
+# environment does not supply, and a function of the module itself.
+kind: Telo.Library
+metadata: { name: DelegatedUnboundLib, version: 1.0.0, description: Fixture library whose cards call what their evaluator does not supply. }
+imports:
+  Deleg: ../../kinds
+---
+kind: Telo.Function
+metadata: { name: shout, description: Upper-cases a text. }
+params:
+  - { name: text, schema: { type: string } }
+returns: { schema: { type: string } }
+body: !cel "text.upperAscii()"
+---
+kind: Deleg.Card
+metadata: { name: hashed }
+body: { visible: !cel "sha256(data.title) != ''" }
+---
+kind: Deleg.Card
+metadata: { name: clocked }
+body: { visible: !cel "now() > timestamp('2020-01-01T00:00:00Z')" }
+---
+kind: Deleg.Card
+metadata: { name: dated }
+body: { title: !cel "today()" }
+---
+kind: Deleg.Card
+metadata: { name: signed }
+body: { visible: !cel "hmac('sha256', 'key', data.title) != ''" }
+---
+kind: Deleg.Card
+metadata: { name: pathed }
+body: { visible: !cel "data.title.joinPath('x') != ''" }
+---
+kind: Deleg.Card
+metadata: { name: called }
+body: { title: !cel "Self.shout(data.title)" }

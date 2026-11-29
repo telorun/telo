@@ -64,7 +64,7 @@ pages:
           - type: text
             style: warning
             text: Sign in to see the report.
-            shown: { at: !cel "data.authorized", matches: { const: false } }
+            visible: !cel "!data.authorized"
       - type: query
         query:
           kind: Ui.Query

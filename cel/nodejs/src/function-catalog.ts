@@ -24,6 +24,7 @@ import type { CelCatalogHandlers } from "./catalog-runtime.js";
 import { catalogImplementation, catalogLiteralCheck } from "./catalog-runtime.js";
 import { parseExpression } from "./cel-expression.js";
 import { assignable, exactTypeText, formatType } from "./cel-type.js";
+import { catalogFunctionSupply, type CatalogLibrary, type SuppliedLibraries } from "./catalog-libraries.js";
 import { CelEnvironment } from "./environment.js";
 import { deprecationRefusal, replaceIdents, type FunctionDeprecation } from "./function-deprecation.js";
 import { rootReferences } from "./root-references.js";
@@ -39,6 +40,7 @@ export interface CatalogEntryData {
   readonly summary: string;
   readonly deterministic: boolean;
   readonly hostBacked: boolean;
+  readonly library?: CatalogLibrary;
   readonly checksLiteralArguments?: boolean;
   readonly deprecated?: CatalogDeprecation;
 }
@@ -93,6 +95,9 @@ export interface CatalogFunction {
   readonly deterministic: boolean;
   /** Whether the implementation is the host's rather than the engine's. */
   readonly hostBacked: boolean;
+  /** The versioned library a host-backed or non-deterministic function belongs to, and the
+   *  version it joined at; absent on a pure function. */
+  readonly library?: CatalogLibrary;
   /** Whether the function refuses an argument written as a literal, at check. */
   readonly checksLiteralArguments: boolean;
   /** Present on a function that should no longer be written. */
@@ -116,6 +121,7 @@ export function functionCatalog(options: CatalogPlaceholderOptions = {}): readon
     summary: entry.summary,
     deterministic: entry.deterministic,
     hostBacked: entry.hostBacked,
+    ...(entry.library === undefined ? {} : { library: entry.library }),
     checksLiteralArguments: entry.checksLiteralArguments ?? false,
     ...listedDeprecation(entry, supplied),
   }));
@@ -143,6 +149,12 @@ export interface RegisterCatalogOptions extends CatalogPlaceholderOptions {
    * a consumer which only ever CHECKS (an analyzer, an editor) needs.
    */
   readonly handlers?: Partial<CelCatalogHandlers>;
+  /**
+   * The libraries the environment supplies, each at a version. A function of a library not
+   * named here, or named at an earlier version than the function joined at, is not
+   * registered at all, so a call to it is an unknown function. Absent registers every function.
+   */
+  readonly libraries?: SuppliedLibraries;
 }
 
 /**
@@ -163,6 +175,7 @@ export function registerFunctionCatalog(
     if (problem !== undefined) throw new Error(problem);
   }
   for (const entry of DATA.functions) {
+    if (options.libraries !== undefined && !catalogFunctionSupply(entry.name, options.libraries).supplied) continue;
     const check = entry.checksLiteralArguments ? catalogLiteralCheck(entry.name) : undefined;
     if (entry.checksLiteralArguments && check === undefined) {
       throw new Error(

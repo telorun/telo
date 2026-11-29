@@ -130,17 +130,17 @@ steps:
       actual:
         lists: !cel "steps.generate.result.node.onSubmit.result.children.map(l, l.columns)"
         table: !cel "steps.reports.result.node.layout.columns"
-        derived: !cel "steps.derived.result.node.layout.columns.filter(c, c.value.path == ['site'])"
+        derived: !cel "steps.derived.result.node.layout.columns.filter(c, c.value.chain.path == ['site'])"
       expected:
         lists:
-          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { root: row, path: [ url ] }, present: { type: string, format: uri-reference }, labels: [] } ]
-          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { root: row, path: [ url ] }, present: { type: string, format: uri-reference }, labels: [] } ]
-          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { root: row, path: [ url ] }, present: { type: string, format: uri-reference }, labels: [] } ]
-          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { root: row, path: [ url ] }, present: { type: string, format: uri-reference }, labels: [] } ]
+          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } ]
+          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } ]
+          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } ]
+          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } ]
         table:
-          - { header: { text: Download, context: null, lang: und, computed: false }, value: { root: row, path: [latest, url] }, present: { type: string, format: uri-reference }, labels: [] }
+          - { header: { text: Download, context: null, lang: und, computed: false }, value: { expression: row.latest.url, chain: { root: row, path: [latest, url] } }, present: { type: string, format: uri-reference }, labels: [] }
         derived:
-          - { header: { text: Website, context: null, lang: und, computed: false }, value: { root: row, path: [site] }, present: { type: string, format: uri }, labels: [] }
+          - { header: { text: Website, context: null, lang: und, computed: false }, value: { expression: row.site, chain: { root: row, path: [site] } }, present: { type: string, format: uri }, labels: [] }
 ---
 kind: Assert.Manifest
 metadata: { name: danglingReference }

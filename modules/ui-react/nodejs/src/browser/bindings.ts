@@ -1,7 +1,8 @@
+import { evaluate, type Binding } from "./delegated.js";
 import type { Say } from "./texts.js";
-import { holds, type JsonSchema, type Read } from "./validation.js";
+import type { Roots } from "./scope.js";
 
-export type Binding = { root: string; path: string[] } | { value: unknown };
+export type { Binding, PathBinding } from "./delegated.js";
 export type Style = string | string[];
 
 export interface StyleRule {
@@ -10,46 +11,13 @@ export interface StyleRule {
   default?: Style;
 }
 
-/** The value a binding names: its literal, or the path followed from its root.
- *  A step that is missing yields nothing. */
-export function resolveBinding(binding: Binding, roots: Record<string, unknown>): unknown {
-  if ("value" in binding) return binding.value;
-  let current: any = roots[binding.root];
-  for (const key of binding.path) current = current?.[key];
-  return current;
-}
-
-/** What a binding reads: its literal, or what the path from its root reaches —
- *  nothing when a root or a step is missing. */
-export function readBinding(binding: Binding, roots: Readonly<Record<string, unknown>>): Read {
-  if ("value" in binding) return { present: true, value: binding.value };
-  if (!Object.hasOwn(roots, binding.root)) return { present: false };
-  let current: unknown = roots[binding.root];
-  for (const key of binding.path) {
-    if (current === null || typeof current !== "object" || !Object.hasOwn(current, key)) return { present: false };
-    current = (current as Record<string, unknown>)[key];
-  }
-  return current === undefined ? { present: false } : { present: true, value: current };
-}
-
-/** A condition as the renderer receives it. */
-export interface Condition {
-  at: Binding;
-  matches: JsonSchema;
-}
-
-/** Whether a condition holds over the roots in scope; none written holds. */
-export function conditionHolds(condition: Condition | undefined, roots: Readonly<Record<string, unknown>>): boolean {
-  return condition === undefined || holds(condition.matches, readBinding(condition.at, roots));
-}
-
 /** The style a rule gives a row: the case keyed by the value's plain text,
- *  else the default. Null has no text, so it takes the default. */
-export function ruleStyle(rule: StyleRule | undefined, roots: Record<string, unknown>): Style | undefined {
+ *  else the default. Nothing and a failure have no text, so they take the default. */
+export function ruleStyle(rule: StyleRule | undefined, roots: Roots): Style | undefined {
   if (!rule) return undefined;
-  const value = resolveBinding(rule.by, roots);
-  if (value === null || value === undefined) return rule.default;
-  return rule.cases[String(value)] ?? rule.default;
+  const outcome = evaluate(rule.by, roots);
+  if (outcome.kind !== "value") return rule.default;
+  return rule.cases[String(outcome.value)] ?? rule.default;
 }
 
 /** `data-fill`: `true` on a node that fills the room it is in; absent otherwise. */

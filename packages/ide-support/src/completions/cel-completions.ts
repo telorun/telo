@@ -46,7 +46,7 @@ function toResult(symbol: CelSymbol, replaceRange?: ReplaceRange): CompletionRes
  * mixing them buries the fields. A root position offers the scope's names
  * first, then the global functions the environment declares.
  *
- * In an accessor field's value only a plain chain rooted at one of the field's
+ * In an accessor field's `!path` only a plain chain rooted at one of the field's
  * bindings is accepted, so only those bindings and their members are offered:
  * no function, no kernel global, no module call.
  */

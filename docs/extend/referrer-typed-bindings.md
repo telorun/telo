@@ -38,16 +38,15 @@ type **replaces** the annotated node's own keywords.
 
 ```yaml
 # a field kind: `values` is the record of the form listing it
-shown:
-  type: object
+visible:
+  type: boolean
+  x-telo-eval: { mode: delegated, environment: Self.Painter }
   x-telo-context:
     type: object
     properties:
       values:
         x-telo-context-from-referrer: values
-        x-telo-context-eval: accessor
-  properties:
-    at: { x-telo-eval: accessor }
+        x-telo-context-eval: delegated
 ```
 
 ```yaml

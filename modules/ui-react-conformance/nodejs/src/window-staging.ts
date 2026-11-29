@@ -10,6 +10,8 @@ export interface WindowEntries {
   jsxRuntime: BrowserEntryFiles;
   reactDom: BrowserEntryFiles;
   reactDomClient: BrowserEntryFiles;
+  /** The running telo's CEL engine, which the renderer evaluates every expression with. */
+  engine: BrowserEntryFiles;
   renderer: BrowserEntryFiles;
   sets: BrowserEntryFiles[];
 }
@@ -72,15 +74,15 @@ async function stageEntries(entries: BrowserEntryFiles[], area: string): Promise
   return staged;
 }
 
-/** A package under `node_modules/<name>` whose subpaths re-export staged modules. */
-async function generatedPackage(area: string, name: string, subpaths: Record<string, string>): Promise<void> {
+/** A package under `node_modules/<name>` whose subpaths re-export staged modules, and their default export where they have one. */
+async function generatedPackage(area: string, name: string, subpaths: Record<string, string>, withDefault = true): Promise<void> {
   const directory = join(area, "node_modules", name);
   await mkdir(directory, { recursive: true });
   const exports: Record<string, string> = {};
   for (const [subpath, module] of Object.entries(subpaths)) {
     const file = subpath === "." ? "index.js" : `${subpath.slice(2)}.js`;
     const url = JSON.stringify(pathToFileURL(module).href);
-    await writeFile(join(directory, file), `export * from ${url};\nexport { default } from ${url};\n`);
+    await writeFile(join(directory, file), `export * from ${url};\n${withDefault ? `export { default } from ${url};\n` : ""}`);
     exports[subpath] = `./${file}`;
   }
   await writeFile(join(directory, "package.json"), `${JSON.stringify({ name, type: "module", exports }, null, 2)}\n`);
@@ -88,15 +90,15 @@ async function generatedPackage(area: string, name: string, subpaths: Record<str
 
 /**
  * Stage a window's entries under `root`: the four React entries once, the
- * renderer beside packages supplying `react`, `react/jsx-runtime`, `react-dom`
- * and `react-dom/client`, and the control sets beside packages supplying exactly
+ * renderer beside packages supplying `react`, `react/jsx-runtime`, `react-dom`,
+ * `react-dom/client` and the engine `@telorun/cel`, and the control sets beside packages supplying exactly
  * what their generation supplies — `react`, `react/jsx-runtime`, `react-dom`.
  * Every package re-exports the one staged React, so the renderer and every set
  * bind one React.
  */
 export async function stageWindow(entries: WindowEntries, root: string): Promise<StagedWindow> {
-  const [react, jsxRuntime, reactDom, reactDomClient] = await stageEntries(
-    [entries.react, entries.jsxRuntime, entries.reactDom, entries.reactDomClient],
+  const [react, jsxRuntime, reactDom, reactDomClient, engine] = await stageEntries(
+    [entries.react, entries.jsxRuntime, entries.reactDom, entries.reactDomClient, entries.engine],
     join(root, "vendor"),
   );
   const rendererArea = join(root, "renderer");
@@ -108,6 +110,7 @@ export async function stageWindow(entries: WindowEntries, root: string): Promise
     await generatedPackage(area, "react", { ".": react, "./jsx-runtime": jsxRuntime });
     await generatedPackage(area, "react-dom", { ".": reactDom, ...(client ? { "./client": reactDomClient } : {}) });
   }
+  await generatedPackage(rendererArea, "@telorun/cel", { ".": engine }, false);
   const [renderer] = await stageEntries([entries.renderer], rendererArea);
   const sets = entries.sets.length === 0 ? [] : await stageEntries(entries.sets, controlsArea);
   const url = (file: string) => pathToFileURL(file).href;

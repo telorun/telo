@@ -121,7 +121,7 @@ steps:
         listingRow:
           path: { value: / }
           pathParams: {}
-          queryParams: { conversation: { root: row, path: [id] } }
+          queryParams: { conversation: { expression: row.id, chain: { root: row, path: [id] } } }
         listingBadge: badge
         chat:
           conversation: { parameter: conversation }

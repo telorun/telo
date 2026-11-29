@@ -1,5 +1,10 @@
 import { readBuiltinVocabulary, serializeModuleRecord, type ArtifactLayer } from "@telorun/analyzer";
-import { defaultTransportRegistry, readPayloadFile, type PayloadLayer } from "@telorun/kernel";
+import {
+  builtinBrowserEntryFileName,
+  defaultTransportRegistry,
+  readPayloadFile,
+  type PayloadLayer,
+} from "@telorun/kernel";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { PublishFailure } from "../publish-failure.js";
@@ -13,6 +18,11 @@ import { MODULE_LICENSE_FILE } from "./select-files.js";
  * `kernel/specs/builtin-vocabulary.md`): a manifest-only artifact whose other
  * layers are `common`, carrying the MIT `LICENSE` beside the archive, and
  * `sbom`, its record of type `data` listing no components.
+ *
+ * An archive listing `browserEntries` also ships them: a `browser` layer per
+ * distinct `abi`, holding each entry's built file and its sidecar, read from the
+ * `browser-entries/` directory beside the archive (the files of the CLI package
+ * of the same release). An entry with no file there is refused.
  *
  * None of a module's payload rules apply — there is no import to canonicalize,
  * no controller to build, nothing staged and no `requires:` — and the manifest
@@ -83,8 +93,10 @@ export async function builtinVocabularyPayload(
     contains: [],
     incomplete: [],
   });
+  const browserLayers = await browserEntryLayers(manifestPath, dir, Object.values(reading.vocabulary.browserEntries));
   const layers: BuiltLayer[] = [
     { role: "common", files: [await readPayloadFile(dir, MODULE_LICENSE_FILE)] },
+    ...browserLayers,
     billOfMaterialsLayer(record),
   ];
   const index = await transport.layerIndex(layers as PayloadLayer[]);
@@ -93,11 +105,46 @@ export async function builtinVocabularyPayload(
     version: reading.vocabulary.version,
     layers,
     partition: {
-      layers: [{ role: "common", files: [MODULE_LICENSE_FILE] }],
+      layers: [
+        { role: "common", files: [MODULE_LICENSE_FILE] },
+        ...browserLayers.map((layer) => ({
+          role: layer.role,
+          selector: layer.selector,
+          files: layer.files.map((file) => file.name),
+        })),
+      ],
       unmatchedAssets: [],
       unmatchedSiblings: [],
     },
   };
+}
+
+/** The `browser` layers of the archive's entries, one per `abi`: `format: esm` plus the abi, as a module's. */
+async function browserEntryLayers(
+  manifestPath: string,
+  dir: string,
+  entries: readonly { specifier: string; abi: string }[],
+): Promise<BuiltLayer[]> {
+  const byAbi = new Map<string, BuiltLayer>();
+  for (const entry of entries) {
+    const fileName = builtinBrowserEntryFileName(entry.specifier);
+    const layer = byAbi.get(entry.abi) ?? { role: "browser", selector: { format: "esm", abi: entry.abi }, files: [] };
+    byAbi.set(entry.abi, layer);
+    for (const name of [fileName, `${fileName}.siblings.json`]) {
+      const file = path.join("browser-entries", name);
+      if (!fs.existsSync(path.join(dir, file))) {
+        throw new PublishFailure(
+          "manifest_invalid",
+          `${manifestPath} lists the browser entry '${entry.specifier}', and ${path.join(dir, file)} does not exist. ` +
+            `The release's built entries ship in the CLI package of the same version, as \`browser-entries/\`; ` +
+            `put that directory beside the archive.`,
+        );
+      }
+      const payload = await readPayloadFile(dir, file);
+      layer.files.push({ ...payload, name });
+    }
+  }
+  return [...byAbi.values()];
 }
 
 /**

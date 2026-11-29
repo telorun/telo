@@ -33,7 +33,8 @@ use crate::types::{kind_of, name_of, AnalysisDiagnostic, ResourceManifest};
 
 /// The documents a library forwards into its consumer's analysis that this build reads: kind
 /// documents, imports, and the resources its `exports.resources` names.
-const FORWARDED_KINDS: [&str; 4] = ["Telo.Definition", "Telo.Abstract", "Telo.NeedType", "Telo.Import"];
+const FORWARDED_KINDS: [&str; 5] =
+    ["Telo.Definition", "Telo.Abstract", "Telo.NeedType", "Telo.CelEnvironment", "Telo.Import"];
 
 /// The resource names a library document exports, an entry's name after its alias.
 fn exported_names(library: Option<&ResourceManifest>) -> Vec<&str> {

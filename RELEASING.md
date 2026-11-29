@@ -135,7 +135,7 @@ Merging a release PR runs one Publish, in order:
 5. the artifact check;
 6. the app images and charts, Studio (finals and patches only), the site, the standalone CLI and the `.vsix`, each checking out the tag; the standalone CLI's job promotes the GitHub Release.
 
-The kernel images and the built-in vocabulary are built from npm, after step 1, and wait for nothing else. A module or packages release runs the same order without the kernel images, the standalone CLI, Studio and the site — the `.vsix` too, unless it moved `ide/vscode`, whose `.vsix` then goes to the packages release's GitHub Release and, for a final version, the Marketplace; its app images and charts are built on the branch's last released telo.
+The kernel images and the built-in vocabulary are built from npm, after step 1, and wait for nothing else (the vocabulary's `browser` layer is the file `@telorun/cli@X` carries, so it needs that package published). A module or packages release runs the same order without the kernel images, the standalone CLI, Studio and the site — the `.vsix` too, unless it moved `ide/vscode`, whose `.vsix` then goes to the packages release's GitHub Release and, for a final version, the Marketplace; its app images and charts are built on the branch's last released telo.
 
 ### The artifact check
 
@@ -221,7 +221,7 @@ $ git switch main && pnpm install && pnpm run telo --version            # after 
 0.85.0+unreleased
 ```
 
-`telo release check` fails a `>=unreleased` floor in a plan that moves no telo version, since no release would carry the syntax it waits for. Floor verification (`telo release check`, `telo publish`) skips candidates when it names the latest published telo, except a candidate of the line's own surface, which `telo publish` measures with the newest published candidate CLI.
+`telo release check` fails a `>=unreleased` floor in a plan that moves no telo version, since no release would carry the syntax it waits for, and a `restrictions:` entry's `<unreleased` ceiling in one the same way (`RESTRICTION_CEILING_STRANDED`); the record carries each resolved bound, the ceiling included, to main by entry index and `reason`. Floor verification (`telo release check`, `telo publish`) skips candidates when it names the latest published telo, except a candidate of the line's own surface, which `telo publish` measures with the newest published candidate CLI.
 
 Known limit: main reports the recorded version's surface until `0.85.0` is recorded, so a module adopting main-only grammar in that window measures `>=unreleased` and the number is written by the next release PR.
 

@@ -46,7 +46,7 @@ table: !ref queueMessages
 name: invoices
 retention: 168h
 messageType: !ref InvoiceJob
-groupBy: !cel "message.customerId"
+groupBy: !path "message.customerId"
 ---
 kind: Queues.Worker
 metadata: { name: invoiceWorker }

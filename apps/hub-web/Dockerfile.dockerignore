@@ -25,6 +25,7 @@
 !sdk/formats
 !sdk/builtins
 !sdk/translations
+!cel/nodejs/src/signatures
 !sdk/LICENSE
 !analyzer/migrations
 !analyzer/artifact-axes
