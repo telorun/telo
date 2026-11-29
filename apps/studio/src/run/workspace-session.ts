@@ -2,6 +2,7 @@ import { sessionWorkspace } from "../agent/agent-workspace";
 import { seedDelta } from "../agent/sync";
 import type { AgentWorkspace, WorkspaceBridge } from "../agent/types";
 import type { ResumeSecretStore, RunnerCredentials } from "./runner-credentials";
+import { BUSY_RETRY_MS, isSessionBusy } from "./busy-retry";
 import { runnerIdentityEligibility } from "./runner-identity";
 import { appSetStep, sameAppSet } from "./session-apps";
 import { resolveSession } from "./session-resolution";
@@ -112,6 +113,8 @@ export interface WorkspaceSessionOptions {
   listener: {
     changed(): void;
     event(event: RunEvent): void;
+    /** A run the session's own set or agent change ended. */
+    runLost(app: string, runId: string): void;
     /** An app that was running when the pod was recreated is ready again. */
     rerun(app: string): void;
     /** A seed or save could not reach the session. */
@@ -124,10 +127,6 @@ interface QueuedRun {
   resolve(runId: string): void;
   reject(err: Error): void;
 }
-
-/** The delays before a set or agent change the runner answered
- *  `session_busy` is sent again; the last repeats. */
-const BUSY_RETRY_MS = [250, 500, 1000, 2000, 5000];
 
 /** Thrown to a queued Run that was withdrawn before it started. */
 export class RunWithdrawnError extends Error {
@@ -199,6 +198,9 @@ export class WorkspaceSession {
   private readonly queued = new Map<string, QueuedRun>();
   /** Apps whose run a recreation ended, to start again once they are ready. */
   private readonly rerun = new Set<string>();
+  /** Runs live when a set or agent change was sent, which ends them, with their
+   *  app; forgotten once the app's new slot is ready. */
+  private readonly replaced = new Map<string, string>();
 
   private seeded = false;
   private seeding: Promise<void> | null = null;
@@ -409,10 +411,11 @@ export class WorkspaceSession {
     return true;
   }
 
-  async stop(app: string): Promise<void> {
+  /** Resolves with the id of the run asked to end, or null when the runner
+   *  runs nothing there. */
+  async stop(app: string): Promise<string | null> {
     this.withdraw(app);
-    const session = this.liveSession();
-    await session.stopApp(app);
+    return this.liveSession().stopApp(app);
   }
 
   async reload(app: string): Promise<void> {
@@ -584,6 +587,20 @@ export class WorkspaceSession {
       const slot: AppSlot =
         event.state === "running" ? { state: "running", runId: event.runId } : { state: "ready" };
       this.slots.set(event.app, slot);
+      // Ended by the change itself, whatever the process's ending looks like;
+      // an exit code is the program's own and stands.
+      if (event.state === "ready" && event.ended && this.replaced.delete(event.ended.runId)) {
+        if (event.ended.code === undefined) {
+          this.options.listener.runLost(event.app, event.ended.runId);
+          this.changed();
+          this.advance();
+          return;
+        }
+      }
+      // A new slot: whatever the change ended there has been told.
+      if (event.state === "ready" && !event.ended) {
+        for (const [runId, app] of this.replaced) if (app === event.app) this.replaced.delete(runId);
+      }
       if (event.state === "ready" && !event.ended && this.rerun.delete(event.app)) {
         this.options.listener.rerun(event.app);
       }
@@ -701,7 +718,11 @@ export class WorkspaceSession {
   }
 
   private runningApps(names: (name: string) => boolean): void {
-    for (const [app, slot] of this.slots) if (slot.state === "running" && names(app)) this.rerun.add(app);
+    for (const [app, slot] of this.slots) {
+      if (slot.state !== "running") continue;
+      if (names(app)) this.rerun.add(app);
+      if (slot.runId !== undefined) this.replaced.set(slot.runId, app);
+    }
   }
 
   private async applySet(apps: SessionAppSpec[]): Promise<void> {
@@ -719,7 +740,8 @@ export class WorkspaceSession {
       for (const name of [...this.slots.keys()]) if (!apps.some((a) => a.name === name)) this.slots.delete(name);
     } catch (err) {
       this.rerun.clear();
-      if (err instanceof RunnerRefusal && err.code === "session_busy") {
+      this.replaced.clear();
+      if (isSessionBusy(err)) {
         this.holdWhileBusy();
       } else {
         this.setProblem = err instanceof TeloVersionRefusedError ? teloRefusal(err) : message(err);
@@ -747,7 +769,8 @@ export class WorkspaceSession {
       this.agentAwaitingStatus = true;
     } catch (err) {
       this.rerun.clear();
-      if (err instanceof RunnerRefusal && err.code === "session_busy") {
+      this.replaced.clear();
+      if (isSessionBusy(err)) {
         this.holdWhileBusy();
       } else {
         this.agentWanted = this.agentApplied;
@@ -791,6 +814,8 @@ export class WorkspaceSession {
           this.problem = "The runner no longer holds this workspace's session.";
           return;
         }
+        // The session went down under the sync; its next `running` syncs it.
+        if (err instanceof RunnerRefusal && err.code === "not_running" && this.status?.kind !== "running") return;
         // Not retried here: a failed push would retry from `advance` at once,
         // forever. The next write, or a retry from the header, tries again. A
         // Run waiting on it cannot start on files the session does not have, so

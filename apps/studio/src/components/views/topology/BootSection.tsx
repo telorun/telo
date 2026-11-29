@@ -96,7 +96,8 @@ export function BootSection({
         key: "edit",
         icon: <SlidersHorizontal className="size-3.5" />,
         title: "Edit this entry",
-        onClick: () => onSelect({ resource: host, pointer, schema: entrySchema }),
+        onClick: () =>
+          onSelect({ resource: host, pointer, schema: entrySchema, document: moduleSchema }),
       });
     }
     // A step's arguments, typed by what its target declares it takes — the
@@ -146,7 +147,13 @@ export function BootSection({
       : undefined;
     const schema = entrySchemaFor(moduleSchema, BOOT_FIELD, value);
     return schema
-      ? () => onSelect({ resource: host, pointer: bootEntryPointer(entry.index), schema })
+      ? () =>
+          onSelect({
+            resource: host,
+            pointer: bootEntryPointer(entry.index),
+            schema,
+            document: moduleSchema,
+          })
       : undefined;
   };
 

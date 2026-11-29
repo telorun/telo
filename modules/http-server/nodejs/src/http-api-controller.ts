@@ -30,6 +30,7 @@ import {
   Stream,
 } from "@telorun/sdk";
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { documentingResponseMedia, type ResponseMedia } from "./openapi-document.js";
 import { fastifyReplySink } from "./fastify-reply-sink.js";
 import { requestBag } from "./request-binding.js";
 import { requestBodyRefused } from "./request-body-limit.js";
@@ -301,13 +302,16 @@ export class HttpServerApi implements ResourceInstance {
     }
 
     const cookieStatuses = statusesSettingCookies(route);
+    const responseMedia = responseMediaOf(route);
     const access = requestScope ? this.routeAccess(route, routeIndex, requestScope) : undefined;
     app.route({
       method: route.request.method as any,
       url: translatedPath,
       schema,
       config: {
-        ...(cookieStatuses.size === 0 ? {} : { swaggerTransform: documentingSetCookie(cookieStatuses) }),
+        ...(cookieStatuses.size === 0 && responseMedia.size === 0
+          ? {}
+          : { swaggerTransform: documentingResponses(cookieStatuses, responseMedia) }),
         ...(access ? { [ROUTE_ACCESS]: access } : {}),
       } as never,
       // Replaces the server's `maxBodyBytes` for this route, larger or smaller.
@@ -532,10 +536,37 @@ function statusesSettingCookies(route: HttpApiRouteManifest): Map<number, boolea
 }
 
 /**
- * The route's OpenAPI operation with a `Set-Cookie` response header on each
- * status that sets cookies. Applied to the document only — the schema Fastify
- * serializes with is never touched.
+ * Each status's declared media types, the first schema of each kept; a status
+ * declaring one schema'd `application/json` is documented as it is registered.
  */
+function responseMediaOf(route: HttpApiRouteManifest): Map<number, ResponseMedia> {
+  const statuses = new Map<number, Map<string, Record<string, any> | undefined>>();
+  for (const entry of route.returns) {
+    for (const [mediaType, c] of Object.entries(entry.content ?? {})) {
+      const media = statuses.get(entry.status) ?? new Map<string, Record<string, any> | undefined>();
+      media.set(mediaType, media.get(mediaType) ?? (c.schema ? plainSchemaOf(c.schema) : undefined));
+      statuses.set(entry.status, media);
+    }
+  }
+  for (const [status, media] of statuses) {
+    if (media.size === 1 && media.get("application/json")) statuses.delete(status);
+  }
+  return statuses;
+}
+
+/**
+ * The route's OpenAPI operation with the media types each status declares and a
+ * `Set-Cookie` response header on each status that sets cookies. Applied to the
+ * document only — the schema Fastify serializes with is never touched.
+ */
+function documentingResponses(cookieStatuses: Map<number, boolean>, media: Map<number, ResponseMedia>) {
+  const withSetCookie = documentingSetCookie(cookieStatuses);
+  return (route: { schema: any; url: string }) => {
+    const { schema, url } = withSetCookie(route);
+    return { schema: media.size === 0 ? schema : documentingResponseMedia(schema, media), url };
+  };
+}
+
 function documentingSetCookie(statuses: Map<number, boolean>) {
   return ({ schema, url }: { schema: any; url: string }) => {
     const response: Record<string, any> = { ...(schema?.response ?? {}) };

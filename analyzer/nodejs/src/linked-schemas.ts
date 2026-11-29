@@ -1,0 +1,502 @@
+/**
+ * **A kind's schema as one self-contained document** — for a host that draws a
+ * schema field by field and holds the parsed documents of every loaded module,
+ * without a registry: a structured editor's form.
+ *
+ * Linking rewrites each reference that leaves the document into a local one and
+ * hoists what it names into the document's `$defs`, so every reader that follows
+ * a document-local pointer — the union selection, the eval-site walk, a form
+ * resolving one field at a time — crosses into another module's shape as it
+ * crosses into a `$defs` entry. A recursive shape reaches itself by pointer and
+ * stays one entry.
+ *
+ * Followed: a `$ref` to a named shape or a kind's schema (`telo://<Alias>/<Type>`,
+ * `telo://Self/<Type>`, the canonical `telo:<Module>/<Type>`), a JSON Pointer
+ * into one, a `!ref` written inside a named shape, and an `x-telo-schema-from`
+ * anchored at a kind. Each is resolved in the module that DECLARES the schema it
+ * is written in, and what is hoisted carries its `extends` parents folded. One
+ * that names nothing loaded stays as written, for the reader to say so. The
+ * sibling form of `x-telo-schema-from` depends on a resource's values, so it
+ * stays too and {@link SchemaLinker.schemaFrom} answers it per slot.
+ *
+ * Annotations (`x-telo-*`) and data (`default`, `const`, `enum`, `examples`) are
+ * carried untouched. Browser-safe: no Node built-ins.
+ */
+import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
+import { parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
+import { isTaggedSentinel } from "@telorun/templating";
+import { AliasResolver } from "./alias-resolver.js";
+import { KERNEL_BUILTINS } from "./builtins.js";
+import {
+  authorSchemaChain,
+  effectiveAuthorSchema,
+  inheritedCapability,
+  resolveParent,
+  type DefResolver,
+} from "./extends-resolution.js";
+import { kindDeclarationOf } from "./kind-declaration.js";
+import { resolveSchemaPointer } from "./manifest-navigation.js";
+import { refSentinelTarget } from "./ref-sentinel-target.js";
+import { navigateJsonPointer } from "./schema-compat.js";
+import { readSchemaFrom } from "./schema-from-sites.js";
+import { schemaReferenceParts } from "./schema-reference.js";
+import { foldTypeExtends } from "./validate-cel-context.js";
+
+type Schema = Record<string, any>;
+
+/** A loaded module, as the references its schemas write are resolved in it. */
+export interface SchemaModule {
+  /** Tells it from every other loaded module; two versions of one are two. */
+  readonly id: string;
+  /** Its `metadata.name`. */
+  readonly name: string;
+  /** The loaded modules its imports reached, by alias. */
+  readonly imports: ReadonlyMap<string, SchemaModule>;
+  /** Its `exports.kinds` / `exports.resources` as written; absent when undeclared. */
+  readonly exportedKinds?: readonly string[];
+  readonly exportedResources?: readonly string[];
+  /** The document it declares under `name`. Alias-qualified kinds inside an
+   *  annotation are the host's to canonicalize before handing it over. */
+  declaration(name: string): ResourceManifest | undefined;
+}
+
+/** What an `x-telo-schema-from` naming a sibling reference derives. */
+export type SiblingSchema =
+  /** `ref` names the schema in `document`. */
+  | { readonly state: "found"; readonly ref: string; readonly document: Schema }
+  /** The sibling `field` holds nothing yet, so no shape is decided. */
+  | { readonly state: "unset"; readonly field: string }
+  /** The sibling names nothing loaded, or nothing declaring the pointed schema. */
+  | { readonly state: "missing" };
+
+interface LinkedTarget {
+  readonly module: SchemaModule;
+  readonly name: string;
+  readonly key: string;
+}
+
+interface LinkedDocument {
+  readonly schema: Schema;
+  readonly targets: ReadonlyMap<string, LinkedTarget>;
+}
+
+const LINKED_KEY = "telo-linked:";
+const LINKED_REF = `#/$defs/${LINKED_KEY}`;
+const SCHEMA_FROM = "x-telo-schema-from";
+
+/** Whether a `$defs` key holds a document linking hoisted, rather than one the
+ *  schema's author wrote. */
+export function isLinkedDefKey(key: string): boolean {
+  return key.startsWith(LINKED_KEY);
+}
+
+/** Whether a reference names a document linking hoisted. */
+export function isLinkedReference(ref: string): boolean {
+  return ref.startsWith(LINKED_REF);
+}
+
+/** A reference as a reader should be shown it: a linked one as what it names
+ *  (`<Module>.<Type>`, with its pointer), any other as it is. */
+export function schemaReferenceLabel(ref: string): string {
+  return isLinkedReference(ref) ? ref.slice(LINKED_REF.length) : ref;
+}
+
+const isSchema = (value: unknown): value is Schema =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+const DATA_KEYS: ReadonlySet<string> = new Set(["default", "const", "enum", "examples"]);
+const MAP_KEYS: ReadonlySet<string> = new Set([
+  "properties",
+  "patternProperties",
+  "$defs",
+  "definitions",
+  "dependencies",
+]);
+
+/** `node` with `rewrite` applied to every schema node at or beneath it, the
+ *  containers on the way to a rewritten one copied and nothing else. */
+function mapSchemaNodes(node: unknown, rewrite: (node: Schema) => Schema): unknown {
+  if (node === null || typeof node !== "object") return node;
+  if (Array.isArray(node)) {
+    let items: unknown[] | undefined;
+    node.forEach((item, index) => {
+      const mapped = mapSchemaNodes(item, rewrite);
+      if (mapped !== item) (items ??= [...node])[index] = mapped;
+    });
+    return items ?? node;
+  }
+  const own = rewrite(node as Schema);
+  if (isTaggedSentinel(own)) return own;
+  let copy: Schema | undefined = own === node ? undefined : own;
+  for (const [key, child] of Object.entries(own)) {
+    if (key.startsWith("x-telo-") || DATA_KEYS.has(key)) continue;
+    const mapped = MAP_KEYS.has(key) && isSchema(child) ? mapValues(child, rewrite) : mapSchemaNodes(child, rewrite);
+    if (mapped === child) continue;
+    copy ??= { ...own };
+    copy[key] = mapped;
+  }
+  return copy ?? own;
+}
+
+function mapValues(map: Schema, rewrite: (node: Schema) => Schema): Schema {
+  let copy: Schema | undefined;
+  for (const [key, child] of Object.entries(map)) {
+    const mapped = mapSchemaNodes(child, rewrite);
+    if (mapped !== child) (copy ??= { ...map })[key] = mapped;
+  }
+  return copy ?? map;
+}
+
+const hasBase = (definition: ResourceDefinition): boolean => (definition as { base?: unknown }).base != null;
+
+function linkedRef(target: LinkedTarget, pointer: string): string {
+  return `#/$defs/${target.key}${pointer.replace(/^#/, "").replace(/^\/$/, "")}`;
+}
+
+/**
+ * Links the schemas of one set of loaded modules. Holds each hoisted document
+ * once, so every schema linked through one linker shares them; a new set of
+ * modules takes a new linker.
+ */
+export class SchemaLinker {
+  private readonly modules = new Map<string, SchemaModule>();
+  private readonly scopes = new Map<string, AliasResolver>();
+  private readonly targets = new Map<string, LinkedTarget | null>();
+  private readonly takenKeys = new Set<string>();
+  private readonly documents = new Map<string, LinkedDocument>();
+  /** Each kind document's copy whose own schema is linked, with what it names. */
+  private readonly kinds = new Map<string, ResourceDefinition>();
+  private readonly kindTargets = new WeakMap<object, ReadonlyMap<string, LinkedTarget>>();
+  private readonly declaring = new WeakMap<object, SchemaModule>();
+
+  /** `schema`, written in `module`, self-contained. The same object when nothing
+   *  in it names a loaded module's schema. */
+  link(schema: Schema, module: SchemaModule): Schema {
+    const targets = new Map<string, LinkedTarget>();
+    const own = this.externalized(schema, module, false, targets) as Schema;
+    if (targets.size === 0) return own;
+    return { ...own, $defs: { ...own.$defs, ...this.hoisted(targets) } };
+  }
+
+  /**
+   * The schema a sibling-anchored `x-telo-schema-from` written in `module`'s
+   * resource derives: a field the referenced resource itself declares, else a
+   * node of its kind's schema. `holder` is the object holding the slot,
+   * `resource` the resource's own fields. Undefined for an expression that names
+   * no sibling.
+   */
+  schemaFrom(
+    expression: string,
+    at: { readonly holder?: Schema; readonly resource?: Schema },
+    module: SchemaModule,
+  ): SiblingSchema | undefined {
+    const anchor = readSchemaFrom(expression);
+    if (!anchor || anchor.namesKind) return undefined;
+    const enclosing = anchor.absolute ? at.resource : at.holder;
+    if (!enclosing) return { state: "missing" };
+    const value = enclosing[anchor.anchor];
+    if (value === undefined || value === null || value === "") return { state: "unset", field: anchor.anchor };
+    const referent = this.referent(value, module);
+    if (!referent) return { state: "missing" };
+    const declared = this.declaredSchema(navigateJsonPointer(referent.document, anchor.pointer), referent.module);
+    if (declared) return { state: "found", ...declared };
+    const kind = this.kindTarget(String(referent.document.kind), referent.module);
+    if (!kind) return { state: "missing" };
+    const document = { $defs: this.hoisted(new Map([[kind.key, kind]])) };
+    const ref = linkedRef(kind, `#${anchor.pointer}`);
+    return isSchema(resolveSchemaPointer(document, ref)) ? { state: "found", ref, document } : { state: "missing" };
+  }
+
+  /** What a value at a reference slot names: the declaration, and the module its
+   *  own names are written in. */
+  private referent(value: unknown, module: SchemaModule): { document: Schema; module: SchemaModule } | undefined {
+    const target = refSentinelTarget(value);
+    if (target) {
+      if (target.indexes.length > 0) return undefined;
+      if (target.alias === undefined || target.alias === "Self") return this.instance(target.name, module);
+      const owner = module.imports.get(target.alias);
+      return owner && this.instance(target.name, owner);
+    }
+    if (!isSchema(value) || typeof value.kind !== "string") return undefined;
+    const named = typeof value.name === "string" ? this.instance(value.name, module) : undefined;
+    return named ?? { document: value, module };
+  }
+
+  /** The instance `name` of `module`, or the one it re-exports under that name. */
+  private instance(
+    name: string,
+    module: SchemaModule,
+    seen: ReadonlySet<string> = new Set(),
+  ): { document: Schema; module: SchemaModule } | undefined {
+    const document = module.declaration(name);
+    if (document) return { document: document as Schema, module };
+    if (seen.has(module.id)) return undefined;
+    for (const entry of module.exportedResources ?? []) {
+      const dot = entry.indexOf(".");
+      if (dot === -1 || entry.slice(dot + 1) !== name) continue;
+      const owner = module.imports.get(entry.slice(0, dot));
+      if (owner) return this.instance(name, owner, new Set(seen).add(module.id));
+    }
+    return undefined;
+  }
+
+  /** The schema a type field of a declaration in `module` holds or names. */
+  private declaredSchema(value: unknown, module: SchemaModule): { ref: string; document: Schema } | undefined {
+    const reference = refSentinelTarget(value);
+    if (reference) {
+      const owner =
+        reference.alias === undefined || reference.alias === "Self" ? module : module.imports.get(reference.alias);
+      const target = owner && this.target(owner, reference.name);
+      return target && { ref: linkedRef(target, "#"), document: { $defs: this.hoisted(new Map([[target.key, target]])) } };
+    }
+    if (!isSchema(value)) return undefined;
+    const inline = typeof value.kind === "string" && isSchema(value.schema) ? value.schema : undefined;
+    const schema = inline ?? (value.type || value.properties || value.$ref ? value : undefined);
+    if (!schema) return undefined;
+    const targets = new Map<string, LinkedTarget>();
+    const own = this.externalized(schema, module, true, targets) as Schema;
+    const folded = inline ? this.foldedShape(own, value.extends, module, targets, new Set()) : own;
+    return { ref: "#", document: { ...folded, $defs: { ...folded.$defs, ...this.hoisted(targets) } } };
+  }
+
+  /** Every document the targets reach, by its `$defs` key. */
+  private hoisted(targets: ReadonlyMap<string, LinkedTarget>): Record<string, Schema> {
+    const out: Record<string, Schema> = {};
+    const queue = [...targets.values()];
+    for (let target = queue.pop(); target; target = queue.pop()) {
+      if (Object.hasOwn(out, target.key)) continue;
+      const document = this.documentOf(target);
+      out[target.key] = document.schema;
+      queue.push(...document.targets.values());
+    }
+    return out;
+  }
+
+  private externalized(
+    schema: unknown,
+    module: SchemaModule,
+    /** Whether a `!ref` here names a shape — in a named shape's own schema. */
+    shapeRefs: boolean,
+    targets: Map<string, LinkedTarget>,
+  ): unknown {
+    const use = (target: LinkedTarget | undefined, pointer: string): string | undefined => {
+      if (!target) return undefined;
+      targets.set(target.key, target);
+      return linkedRef(target, pointer);
+    };
+    return mapSchemaNodes(schema, (node) => {
+      if (isTaggedSentinel(node)) {
+        const named = shapeRefs ? refSentinelTarget(node) : undefined;
+        if (!named || named.indexes.length > 0) return node;
+        const owner = named.alias === undefined || named.alias === "Self" ? module : module.imports.get(named.alias);
+        const $ref = use(owner && this.target(owner, named.name), "#");
+        return $ref ? { $ref } : node;
+      }
+      if (typeof node.$ref === "string") {
+        const { shape, pointer } = schemaReferenceParts(node.$ref);
+        const $ref = shape === undefined ? undefined : use(this.shapeTarget(shape, module), pointer);
+        return $ref ? { ...node, $ref } : node;
+      }
+      const from = node[SCHEMA_FROM];
+      const anchor = typeof from === "string" ? readSchemaFrom(from) : undefined;
+      if (!anchor?.namesKind) return node;
+      const $ref = use(this.kindTarget(anchor.anchor, module), `#${anchor.pointer}`);
+      if (!$ref) return node;
+      const { [SCHEMA_FROM]: _followed, ...beside } = node;
+      return { ...beside, $ref };
+    });
+  }
+
+  /** The document of a target: its schema with its parents folded, every
+   *  reference in it resolving from the document it is hoisted into. */
+  private documentOf(target: LinkedTarget): LinkedDocument {
+    const known = this.documents.get(target.key);
+    if (known) return known;
+    const declaration = target.module.declaration(target.name)!;
+    const targets = new Map<string, LinkedTarget>();
+    let schema: Schema;
+    const kind = kindDeclarationOf(declaration) ? this.kindCopy(target.module, target.name) : undefined;
+    if (kind) {
+      const chain = authorSchemaChain(kind, this.resolveKind);
+      const beyond = !hasBase(chain[0]!) ? resolveParent(chain[0], this.resolveKind) : undefined;
+      // A kind extending itself has no parents to fold; it is reported where it is written.
+      schema = beyond && chain.includes(beyond) ? ((kind.schema ?? {}) as Schema) : effectiveAuthorSchema(kind, this.resolveKind);
+      for (const folded of chain) {
+        for (const [key, named] of this.kindTargets.get(folded) ?? []) targets.set(key, named);
+      }
+    } else {
+      const written = declaration as Schema;
+      const own = this.externalized(written.schema, target.module, true, targets) as Schema;
+      schema = this.foldedShape(own, written.extends, target.module, targets, new Set([target.key]));
+    }
+    const document = { schema: relocated(schema, target), targets };
+    this.documents.set(target.key, document);
+    return document;
+  }
+
+  private foldedShape(
+    own: Schema,
+    parents: unknown,
+    module: SchemaModule,
+    targets: Map<string, LinkedTarget>,
+    open: ReadonlySet<string>,
+  ): Schema {
+    return foldTypeExtends(own, parents, (parent) => {
+      const target = typeof parent === "string" ? this.shapeParent(parent, module) : undefined;
+      if (!target || open.has(target.key)) return undefined;
+      const declaration = target.module.declaration(target.name) as Schema;
+      const schema = this.externalized(declaration.schema, target.module, true, targets) as Schema;
+      return this.foldedShape(schema, declaration.extends, target.module, targets, new Set(open).add(target.key));
+    });
+  }
+
+  /** A shape's `extends` entry: `<Module>.<Name>`, or the declaring module's own
+   *  name, else the one shape of that name any module it reaches declares. */
+  private shapeParent(parent: string, module: SchemaModule): LinkedTarget | undefined {
+    const dot = parent.indexOf(".");
+    if (dot !== -1) {
+      const owner = this.moduleNamed(parent.slice(0, dot), module);
+      return owner && this.target(owner, parent.slice(dot + 1));
+    }
+    const own = this.target(module, parent);
+    if (own) return own;
+    const others = [...this.reachable(module)].flatMap((each) => this.target(each, parent) ?? []);
+    return others.length === 1 ? others[0] : undefined;
+  }
+
+  private shapeTarget(shape: string, module: SchemaModule): LinkedTarget | undefined {
+    const authored = parseTeloTypeRef(shape);
+    if (authored) {
+      const owner = authored.authority === "Self" ? module : module.imports.get(authored.authority);
+      return owner && this.target(owner, authored.typeName);
+    }
+    const canonical = parseCanonicalTypeSchemaId(shape);
+    const owner = canonical ? this.moduleNamed(canonical.moduleName, module) : undefined;
+    return owner && this.target(owner, canonical!.typeName);
+  }
+
+  private kindTarget(kind: string, module: SchemaModule): LinkedTarget | undefined {
+    const canonical = this.scopeOf(module).resolveKind(kind);
+    const owned = canonical === undefined ? undefined : this.ownedKind(canonical);
+    return owned && this.target(owned.module, owned.name);
+  }
+
+  /** The schema `module` declares under `name`, or undefined when it declares
+   *  none: a kind's, or a named shape's. */
+  private target(module: SchemaModule, name: string): LinkedTarget | undefined {
+    const id = `${module.id}.${name}`;
+    const known = this.targets.get(id);
+    if (known !== undefined) return known ?? undefined;
+    this.modules.set(module.id, module);
+    const declaration = module.declaration(name);
+    const target =
+      declaration && (kindDeclarationOf(declaration) || this.isShape(declaration, module))
+        ? { module, name, key: this.keyFor(`${module.name}.${name}`) }
+        : null;
+    this.targets.set(id, target);
+    return target ?? undefined;
+  }
+
+  /** A key no other target took: two loaded versions of a module share a name. */
+  private keyFor(label: string): string {
+    let key = `${LINKED_KEY}${label}`;
+    for (let n = 2; this.takenKeys.has(key); n++) key = `${LINKED_KEY}${label}@${n}`;
+    this.takenKeys.add(key);
+    return key;
+  }
+
+  private isShape(declaration: ResourceManifest, module: SchemaModule): boolean {
+    if (!isSchema((declaration as Schema).schema)) return false;
+    const canonical = this.scopeOf(module).resolveKind(String(declaration.kind));
+    const kind = canonical === undefined ? undefined : this.kindNamed(canonical);
+    return inheritedCapability(kind, this.resolveKind) === "Telo.Type";
+  }
+
+  /** Resolves a kind in the module declaring the definition that names it. */
+  private readonly resolveKind: DefResolver = (kind, from) => {
+    const module = from && this.declaring.get(from);
+    const canonical = module ? this.scopeOf(module).resolveKind(kind) : kind;
+    return canonical === undefined ? undefined : this.kindNamed(canonical);
+  };
+
+  private kindNamed(canonical: string): ResourceDefinition | undefined {
+    const owned = this.ownedKind(canonical);
+    if (owned) return this.kindCopy(owned.module, owned.name);
+    return KERNEL_BUILTINS.find((builtin) => `Telo.${builtin.metadata.name}` === canonical);
+  }
+
+  /** The module and name of a kind spelled `<module id>.<Kind>`. */
+  private ownedKind(canonical: string): { module: SchemaModule; name: string } | undefined {
+    const dot = canonical.lastIndexOf(".");
+    const module = this.modules.get(canonical.slice(0, dot));
+    return module && { module, name: canonical.slice(dot + 1) };
+  }
+
+  private kindCopy(module: SchemaModule, name: string): ResourceDefinition | undefined {
+    const id = `${module.id}.${name}`;
+    const known = this.kinds.get(id);
+    if (known) return known;
+    const definition = kindDeclarationOf(module.declaration(name));
+    if (!definition) return undefined;
+    const targets = new Map<string, LinkedTarget>();
+    const copy = {
+      ...definition,
+      schema: isSchema(definition.schema) ? this.externalized(definition.schema, module, false, targets) : undefined,
+    } as ResourceDefinition;
+    this.kinds.set(id, copy);
+    this.kindTargets.set(copy, targets);
+    this.declaring.set(copy, module);
+    return copy;
+  }
+
+  /** The module's alias table, its targets spelled by module id. */
+  private scopeOf(module: SchemaModule): AliasResolver {
+    const known = this.scopes.get(module.id);
+    if (known) return known;
+    const scope = new AliasResolver();
+    this.scopes.set(module.id, scope);
+    this.modules.set(module.id, module);
+    scope.registerUngatedAlias("Telo", "Telo");
+    scope.registerUngatedAlias(module.name, module.id);
+    for (const [alias, target] of module.imports) {
+      this.modules.set(target.id, target);
+      scope.registerImport(alias, target.id, target.exportedKinds?.filter((kind) => !kind.includes(".")));
+      for (const entry of target.exportedKinds ?? []) {
+        const dot = entry.indexOf(".");
+        const canonical = dot === -1 ? undefined : this.scopeOf(target).resolveKind(entry);
+        if (canonical !== undefined) scope.registerKindReExport(alias, entry.slice(dot + 1), canonical);
+      }
+    }
+    scope.registerUngatedAlias("Self", module.id);
+    return scope;
+  }
+
+  private moduleNamed(name: string, from: SchemaModule): SchemaModule | undefined {
+    for (const module of this.reachable(from)) if (module.name === name) return module;
+    return undefined;
+  }
+
+  /** `from` and every module its imports reach, nearest first. */
+  private *reachable(from: SchemaModule): Iterable<SchemaModule> {
+    const seen = new Set<string>([from.id]);
+    const queue = [from];
+    for (let module = queue.shift(); module; module = queue.shift()) {
+      yield module;
+      for (const target of module.imports.values()) {
+        if (seen.has(target.id)) continue;
+        seen.add(target.id);
+        queue.push(target);
+      }
+    }
+  }
+}
+
+/** `schema` as it reads once hoisted as `target`: its own local pointers start
+ *  at the entry that holds it. */
+function relocated(schema: Schema, target: LinkedTarget): Schema {
+  return mapSchemaNodes(schema, (node) => {
+    const ref = node.$ref;
+    if (typeof ref !== "string" || !ref.startsWith("#") || isLinkedReference(ref)) return node;
+    return { ...node, $ref: linkedRef(target, ref) };
+  }) as Schema;
+}

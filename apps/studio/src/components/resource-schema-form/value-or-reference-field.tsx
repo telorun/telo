@@ -1,4 +1,5 @@
 import { readRefSlot } from "@telorun/analyzer";
+import { useControlAttributes } from "./field-naming";
 import { useState } from "react";
 import { isRecord } from "../../lib/utils";
 import { isRefSentinel } from "@telorun/templating";
@@ -103,6 +104,7 @@ export function ValueOrReferenceField({
   registry,
   onSelectResource,
 }: ValueOrReferenceFieldProps) {
+  const naming = useControlAttributes();
   const slot = readRefSlot(prop as Record<string, unknown>);
   const kinds = slot?.kinds ?? [];
   const shape = valueShapeOf(prop);
@@ -142,6 +144,7 @@ export function ValueOrReferenceField({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <select
+        {...naming}
         value={activeMode}
         onChange={(e) => {
           const next = e.target.value;

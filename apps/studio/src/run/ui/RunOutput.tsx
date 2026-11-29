@@ -55,6 +55,14 @@ export function RunOutput({ appPath, onOpenConfig }: RunOutputProps) {
           <span className="flex-1 break-words font-mono">{selectedRun.status.message}</span>
         </div>
       )}
+      {selectedRun.status.kind === "ended" && (
+        <div
+          role="status"
+          className="shrink-0 border-b border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+        >
+          Ended — {selectedRun.status.reason}
+        </div>
+      )}
       {selectedRun.unroutablePorts.size > 0 && (
         <div className="flex shrink-0 flex-col gap-1 border-b border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
           {[...selectedRun.unroutablePorts].map(([port, reason]) => (

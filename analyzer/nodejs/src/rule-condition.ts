@@ -180,7 +180,7 @@ function isPlainChain(node: CelNode): boolean {
 const IDENTITY_OPERATORS = new Set(["==", "!=", "in"]);
 
 /** `node` with each child rebuilt by `map`. */
-function mapChildren(node: CelNode, map: (child: CelNode) => CelNode): CelNode {
+export function mapChildren(node: CelNode, map: (child: CelNode) => CelNode): CelNode {
   switch (node.kind) {
     case "literal":
     case "ident":
@@ -249,6 +249,8 @@ export type CompiledRule =
       identityReads: readonly (readonly string[])[];
       /** The module functions it calls, as written (`Self.fits`). */
       calls: readonly string[];
+      /** The condition's tree as written, for what a failed evaluation read. */
+      root: CelNode;
     }
   | { reason: string };
 
@@ -334,6 +336,7 @@ export function compileRuleCondition(
       reads,
       identityReads: reads.filter((chain) => !beyond.has(JSON.stringify(chain))),
       calls: calledFunctions(parsed.root),
+      root: parsed.root,
     };
   }
   if (compiledRules.size >= RULE_CACHE_LIMIT) {

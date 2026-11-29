@@ -1,8 +1,10 @@
 import { Collapsible as CollapsiblePrimitive } from "radix-ui";
 import { isRecord } from "../../lib/utils";
-import type { CelEvalMode } from "./cel-utils";
+import { getCelEvalMode, type CelEvalMode } from "./cel-utils";
 import { FieldControl, fieldKindLabel, ownsLabel } from "./field-control";
-import { resolveLocalSchemaRef, useLocalSchemaRoot } from "./local-schema-ref";
+import { controlIdOf, useFieldIdPrefix } from "./field-naming";
+import { orderedFields } from "./field-order";
+import { resolveField, SchemaScopeContext, useSchemaScope } from "./schema-scope";
 import { resolveSiblingTypedProp } from "./sibling-typed-field";
 import type { RefResolver } from "./ref-candidates";
 import { SeverityDot, worstUnder, type FieldDiagnostic } from "./field-diagnostics";
@@ -83,8 +85,8 @@ export function ObjectField({
   required,
   flat = false,
 }: ObjectFieldProps) {
-  const schemaRoot = useLocalSchemaRoot();
   const objectValue = isRecord(value) ? value : {};
+  const scope = { ...useSchemaScope(), holder: objectValue };
   const objectRequired = new Set(prop.required ?? []);
   const properties = prop.properties ?? {};
   const propertyCount = Object.keys(properties).length;
@@ -94,36 +96,40 @@ export function ObjectField({
   const description = typeof prop.description === "string" ? prop.description : undefined;
 
   const address = addressPath ?? fieldPath;
-  const fields = Object.entries(properties).flatMap(([childName, rawChildProp]) => {
+  const idPrefix = useFieldIdPrefix();
+  const drawn = Object.entries(properties).flatMap(([childName, rawChildProp]) => {
     // Same resolution the form root performs, so a sibling-typed field behaves
     // identically at any depth.
-    const childProp = resolveSiblingTypedProp(
-      resolveLocalSchemaRef(rawChildProp, schemaRoot),
-      objectValue,
-    );
+    const field = resolveField(rawChildProp, scope);
+    const childProp = resolveSiblingTypedProp(field.prop, objectValue);
     if (!childProp) return [];
     const childValue = objectValue[childName];
-    const childKind = fieldKindLabel(childProp, schemaRoot);
+    const childKind = fieldKindLabel({ ...field, prop: childProp });
     const childLabel = typeof childProp.title === "string" ? childProp.title : childName;
-    const childOwnsLabel = ownsLabel(childProp);
+    const childOwnsLabel = ownsLabel(childProp, getCelEvalMode(childProp, rootCelEval));
 
-    return [
+    const element = (
       <div
         key={`${fieldPath}.${childName}`}
         className={flat ? "flex min-w-28 flex-1 flex-col gap-0.5" : "flex flex-col gap-1"}
       >
         {!childOwnsLabel && (
-          <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+          <label
+            htmlFor={controlIdOf(idPrefix, `${fieldPath}.${childName}`)}
+            className="text-xs font-medium text-zinc-600 dark:text-zinc-400"
+          >
             {childLabel}
             {objectRequired.has(childName) ? <span className="ml-1 text-red-500">*</span> : null}
-            <span className="ml-1 text-zinc-400 dark:text-zinc-600">({childKind})</span>
+            {childKind ? (
+              <span className="ml-1 text-zinc-400 dark:text-zinc-600">({childKind})</span>
+            ) : null}
             <SeverityDot diagnostics={fieldDiagnostics} fieldPath={`${address}.${childName}`} />
           </label>
         )}
         <FieldControl
           rootFieldName={rootFieldName}
           fieldPath={`${fieldPath}.${childName}`}
-          prop={childProp}
+          prop={childProp === field.prop ? rawChildProp : childProp}
           value={childValue}
           onValueChange={(next) => onValueChange(setObjectChild(objectValue, childName, next))}
           onFieldBlur={onFieldBlur}
@@ -141,23 +147,27 @@ export function ObjectField({
           label={childLabel}
           required={objectRequired.has(childName)}
         />
-      </div>,
-    ];
+      </div>
+    );
+    return [{ name: childName, prop: childProp, element }];
   });
+  const fields = orderedFields(drawn, objectRequired, objectValue).map(({ element }) => element);
+
+  const scoped = <SchemaScopeContext.Provider value={scope}>{fields}</SchemaScopeContext.Provider>;
 
   if (flat) {
-    return <div className="flex flex-1 flex-wrap items-start gap-2">{fields}</div>;
+    return <div className="flex flex-1 flex-wrap items-start gap-2">{scoped}</div>;
   }
 
   return (
     <CollapsiblePrimitive.Root
       // As in the map: a message inside a closed section is one the user has to
       // go looking for. Seeds the initial state only.
-      defaultOpen={worstUnder(fieldDiagnostics, address) != null}
-      className="group rounded border border-zinc-200 dark:border-zinc-800"
+      defaultOpen={required === true || worstUnder(fieldDiagnostics, address) != null}
+      className="group min-w-0 rounded border border-zinc-200 dark:border-zinc-800"
     >
       <div className="flex items-stretch">
-        <CollapsiblePrimitive.Trigger className="flex flex-1 items-center gap-2 px-2 py-1 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60">
+        <CollapsiblePrimitive.Trigger className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60">
           <span
             aria-hidden="true"
             className="w-3 text-zinc-500 group-data-[state=open]:hidden dark:text-zinc-500"
@@ -170,13 +180,19 @@ export function ObjectField({
           >
             ▾
           </span>
-          <span>{triggerTitle}</span>
+          <span className="shrink-0">
+            {triggerTitle}
+            {required === true && <span className="ml-1 text-red-500">*</span>}
+          </span>
           {description && (
-            <span className="truncate text-xs font-normal text-zinc-400 dark:text-zinc-500">
+            <span
+              title={description}
+              className="min-w-0 truncate text-xs font-normal text-zinc-400 dark:text-zinc-500"
+            >
               — {description}
             </span>
           )}
-          <span className="ml-auto text-xs font-normal text-zinc-400 dark:text-zinc-500">
+          <span className="ml-auto shrink-0 text-xs font-normal text-zinc-400 dark:text-zinc-500">
             {propertyCount} field{propertyCount === 1 ? "" : "s"}
           </span>
         </CollapsiblePrimitive.Trigger>
@@ -193,7 +209,7 @@ export function ObjectField({
         )}
       </div>
       <CollapsiblePrimitive.Content className="flex flex-col gap-2 border-t border-zinc-200 p-2 dark:border-zinc-800">
-        {fields}
+        {scoped}
       </CollapsiblePrimitive.Content>
     </CollapsiblePrimitive.Root>
   );

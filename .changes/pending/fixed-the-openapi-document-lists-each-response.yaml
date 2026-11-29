@@ -1,0 +1,5 @@
+units:
+  modules/http-server: Fixed
+body: "The OpenAPI document lists each response status under exactly the media types the
+  route's returns: declares, each with its schema when it declares one. A text/plain
+  response was documented as application/json."

@@ -1,39 +1,48 @@
 import { describe, expect, it } from "vitest";
 import type { AvailableKind } from "../model";
-import { categoryLabels, filterByCategory, groupKinds } from "./kind-picker-groups";
+import { categoryLabels, filterByCategory, groupKinds, searchKinds } from "./kind-picker-groups";
 
 function kind(
   fullKind: string,
-  options: { contract?: string; categories?: string[] } = {},
+  options: { capability?: string; description?: string; categories?: string[] } = {},
 ): AvailableKind {
   const [alias, kindName] = fullKind.split(".");
   return {
     fullKind,
     alias,
     kindName,
-    capability: "Telo.Provider",
+    capability: options.capability ?? "Telo.Provider",
     schema: {},
     categories: options.categories ?? [],
-    contract: options.contract,
+    description: options.description,
   };
 }
 
 describe("groupKinds", () => {
-  it("groups backends of one contract together across their modules", () => {
+  it("groups by import alias, entry points before the rest of a group", () => {
     const groups = groupKinds([
-      kind("CacheRedis.Store", { contract: "cache.Store" }),
-      kind("Run.Sequence"),
-      kind("CacheMemory.Store", { contract: "cache.Store" }),
+      kind("Run.Sequence", { capability: "Telo.Invocable" }),
+      kind("Http.Api", { capability: "Telo.Mount" }),
+      kind("Run.Loop", { capability: "Telo.Runnable" }),
+      kind("Http.Server", { capability: "Telo.Service" }),
+      kind("Run.Alpha", { capability: "Telo.Invocable" }),
     ]);
 
-    // Case-insensitive alphabetical, so a lowercase contract name and a
-    // PascalCase alias interleave by word rather than by ASCII code.
-    expect(groups.map((g) => g.label)).toEqual(["cache.Store", "Run"]);
-    expect(groups.find((g) => g.label === "cache.Store")?.kinds.map((k) => k.fullKind)).toEqual([
-      "CacheMemory.Store",
-      "CacheRedis.Store",
-    ]);
-    expect(groups.find((g) => g.label === "Run")?.contract).toBe(false);
+    expect(groups.map((g) => g.alias)).toEqual(["Http", "Run"]);
+    expect(groups[0].kinds.map((k) => k.fullKind)).toEqual(["Http.Server", "Http.Api"]);
+    expect(groups[1].kinds.map((k) => k.fullKind)).toEqual(["Run.Loop", "Run.Alpha", "Run.Sequence"]);
+  });
+});
+
+describe("searchKinds", () => {
+  it("matches every word against the kind and its description", () => {
+    const kinds = [
+      kind("Http.Server", { description: "Listens for HTTP requests" }),
+      kind("Sql.Query", { description: "Runs a statement" }),
+    ];
+    expect(searchKinds(kinds, "listens http").map((k) => k.fullKind)).toEqual(["Http.Server"]);
+    expect(searchKinds(kinds, "sql").map((k) => k.fullKind)).toEqual(["Sql.Query"]);
+    expect(searchKinds(kinds, "  ")).toEqual(kinds);
   });
 });
 

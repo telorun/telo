@@ -18,7 +18,7 @@ import {
 } from "@telorun/language-host";
 import type { CompletionItem, Diagnostic } from "vscode-languageserver-protocol";
 import type { WorkspaceAdapter } from "../model";
-import { pathToFileUri } from "./file-uri";
+import { documentUri, fileUriToPath } from "./file-uri";
 import {
   localCatalogCache,
   localResolutionStore,
@@ -27,10 +27,10 @@ import {
   writeTeloVersionSetting,
   type TeloVersionSetting,
 } from "./language-storage";
-import type { MonacoApi } from "./lsp-to-monaco";
+import { textEditsOf, type MonacoApi } from "./lsp-to-monaco";
 import type { ModelProjections } from "./model-projections";
 import { MonacoLspBridge } from "./monaco-lsp-bridge";
-import { remoteManifestReader } from "./remote-manifest-reader";
+import { remoteManifestReader, type RemoteManifestReader } from "./remote-manifest-reader";
 import { WorkspaceFileSystem } from "./workspace-file-system";
 import { MANIFEST_LANGUAGE } from "./workspace-models";
 
@@ -77,6 +77,7 @@ export class LanguageSession {
     private readonly router: LanguageRouter,
     private readonly bridge: MonacoLspBridge,
     private readonly options: LanguageSessionOptions,
+    private readonly remote: RemoteManifestReader,
   ) {
     bridge.onNotification(TeloMethod.viewModelChanged, (params: ViewModelChangedParams) => {
       for (const listener of [...this.viewModelListeners]) listener(params);
@@ -85,10 +86,11 @@ export class LanguageSession {
 
   static async start(options: LanguageSessionOptions): Promise<LanguageSession> {
     const transports = createInProcessTransports();
+    const remote = remoteManifestReader(options.manifestSources);
     const router = new LanguageRouter({
       client: transports.server,
       files: new WorkspaceFileSystem(options.workspace, options.confineTo),
-      remote: remoteManifestReader(options.manifestSources),
+      remote,
       hub: new HubClient({ url: options.hubUrl, ...(options.fetch ? { fetch: options.fetch } : {}) }),
       spawner: options.spawner,
       engineCache: options.engineCache,
@@ -108,7 +110,7 @@ export class LanguageSession {
       onDiagnostics: options.onDiagnostics,
       onMessage: options.onMessage,
     });
-    return new LanguageSession(router, bridge, options);
+    return new LanguageSession(router, bridge, options, remote);
   }
 
   get teloVersion(): TeloVersionSetting {
@@ -123,7 +125,7 @@ export class LanguageSession {
 
   /** The document the editor shows; the status speaks for it. */
   setActiveDocument(path: string | undefined): void {
-    this.router.setActiveDocument(path === undefined ? undefined : pathToFileUri(path));
+    this.router.setActiveDocument(path === undefined ? undefined : documentUri(path));
   }
 
   status(): TeloStatus {
@@ -132,7 +134,7 @@ export class LanguageSession {
 
   /** What the document at `path` is edited against. */
   statusOf(path: string): TeloStatus {
-    return this.router.statusOf(pathToFileUri(path));
+    return this.router.statusOf(documentUri(path));
   }
 
   onStatus(listener: (status: TeloStatus) => void): { dispose(): void } {
@@ -144,12 +146,13 @@ export class LanguageSession {
   }
 
   retry(): Promise<void> {
+    this.remote.forgetMisses();
     return this.router.retry();
   }
 
   /** The canonical owner URI of the module at `modulePath`. */
   ownerOf(modulePath: string): string {
-    return canonicalUri(pathToFileUri(modulePath));
+    return canonicalUri(documentUri(modulePath));
   }
 
   /** Whether the engine serving the module serves structured editing;
@@ -182,6 +185,98 @@ export class LanguageSession {
   celCompletion({ modulePath, ...field }: CelFieldCompletionParams): Promise<CompletionItem[]> {
     const params: CelCompletionParams = { owner: this.ownerOf(modulePath), ...field };
     return this.bridge.sendRequest<CompletionItem[]>(TeloMethod.celCompletion, params);
+  }
+
+  /**
+   * The engine's rename of the symbol written at `at` of the document at
+   * `filePath`: every document the rename touches, as its text afterwards, the
+   * step that writes them into the open models, and the one that puts those
+   * back. Nothing changes until `apply` runs, so a caller can refuse a result it
+   * cannot commit.
+   *
+   * The place is read from the committed text, and the models may hold text that
+   * is not committed yet: a model that does not hold the name there, or that
+   * changed while the engine answered, is a refusal.
+   */
+  async planRename(
+    filePath: string,
+    name: { offset: number; written: string },
+    newName: string,
+  ): Promise<
+    | {
+        ok: true;
+        files: Array<{ filePath: string; text: string }>;
+        apply: () => string | null;
+        revert: () => void;
+      }
+    | { ok: false; reason: string }
+  > {
+    const { monaco } = this.options;
+    const model = monaco.editor.getModel(monaco.Uri.parse(documentUri(filePath)));
+    if (!model) return { ok: false, reason: `${filePath} is not open in the editor.` };
+    const held = model.getValue().slice(name.offset, name.offset + name.written.length);
+    if (held !== name.written) {
+      return { ok: false, reason: `${filePath} has unsaved changes that move this name. Save or undo them, then rename.` };
+    }
+    const versions = new Map(monaco.editor.getModels().map((each) => [each, each.getVersionId()]));
+    const at = model.getPositionAt(name.offset);
+    const answer = await this.bridge.requestRename(
+      model.uri.toString(),
+      { line: at.lineNumber - 1, character: at.column - 1 },
+      newName,
+    );
+    if ("refusal" in answer) return { ok: false, reason: answer.refusal };
+    let documents: ReturnType<typeof textEditsOf>;
+    try {
+      documents = textEditsOf(answer.edit);
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    }
+    const files: Array<{ filePath: string; text: string }> = [];
+    const before: Array<{ model: ReturnType<typeof monaco.editor.createModel>; text: string }> = [];
+    for (const { uri, edits } of documents) {
+      const target = monaco.editor.getModel(monaco.Uri.parse(uri));
+      if (!target) return { ok: false, reason: `${fileUriToPath(uri)} is not open in the editor.` };
+      if (versions.get(target) !== target.getVersionId()) {
+        return { ok: false, reason: `${fileUriToPath(uri)} changed while it was being renamed. Try again.` };
+      }
+      before.push({ model: target, text: target.getValue() });
+      const ranges = edits
+        .map((e) => ({
+          start: target.getOffsetAt({ lineNumber: e.range.start.line + 1, column: e.range.start.character + 1 }),
+          end: target.getOffsetAt({ lineNumber: e.range.end.line + 1, column: e.range.end.character + 1 }),
+          text: e.newText,
+        }))
+        .sort((a, b) => b.start - a.start);
+      let text = target.getValue();
+      for (const r of ranges) text = text.slice(0, r.start) + r.text + text.slice(r.end);
+      files.push({ filePath: fileUriToPath(uri), text });
+    }
+    return {
+      ok: true,
+      files,
+      apply: () => {
+        const result = this.bridge.applyEdit(answer.edit);
+        return result.applied ? null : (result.failureReason ?? "The edit could not be applied.");
+      },
+      revert: () => {
+        for (const { model: target, text } of before) {
+          const end = target.getPositionAt(target.getValue().length);
+          target.pushStackElement();
+          target.pushEditOperations(
+            [],
+            [
+              {
+                range: { startLineNumber: 1, startColumn: 1, endLineNumber: end.lineNumber, endColumn: end.column },
+                text,
+              },
+            ],
+            () => null,
+          );
+          target.pushStackElement();
+        }
+      },
+    };
   }
 
   /** Every `telo/viewModelChanged`, its `owner` canonical. */

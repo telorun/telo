@@ -7,9 +7,11 @@ export const FAILURE_OUTPUT_CHARS = 4000;
 /**
  * What the dock shows as this run's failure, a line per fact: the run's own
  * failed start, non-zero exit or killing signal, and its application's failed
- * or non-zero latest generation. Null for a run that shows none.
+ * or non-zero latest generation. Null for a run that shows none, and for one
+ * that ended with its session, which failed at nothing.
  */
 export function describeRunFailure(run: Pick<RunRecord, "status" | "runs">): string[] | null {
+  if (run.status.kind === "ended") return null;
   const lines: string[] = [];
   if (run.status.kind === "failed") lines.push(`Run failed: ${run.status.message}`);
   if (run.status.kind === "exited" && run.status.code !== 0) lines.push(`Exited with code ${run.status.code}`);

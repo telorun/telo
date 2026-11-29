@@ -1,0 +1,6 @@
+units:
+  apps/studio: Fixed
+body: 'The whole-resource form writes as the entry form does: 250 ms after typing
+  pauses, and when the selection changes or the form is left, instead of only when a
+  field loses focus. A CEL editor inside a map row is now named by its entry key
+  ("Inputs name").'

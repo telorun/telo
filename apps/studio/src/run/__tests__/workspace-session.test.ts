@@ -19,6 +19,7 @@ function open(
   const secrets = memoryResumeSecretStore();
   const saved: WorkspaceSessionEntry[] = [];
   const reruns: string[] = [];
+  const lost: string[] = [];
   const session = new WorkspaceSession({
     workspaceKey: "/ws",
     entry,
@@ -29,9 +30,9 @@ function open(
     identity,
     saveEntry: (next) => saved.push(next),
     bridge,
-    listener: { changed() {}, event() {}, rerun: (name) => reruns.push(name), syncFailed() {} },
+    listener: { changed() {}, event() {}, runLost: (_app, runId) => lost.push(runId), rerun: (name) => reruns.push(name), syncFailed() {} },
   });
-  return { session, secrets, saved, reruns };
+  return { session, secrets, saved, reruns, lost };
 }
 
 describe("a workspace's session", () => {
@@ -330,6 +331,53 @@ describe("a workspace's session", () => {
       await vi.advanceTimersByTimeAsync(250);
       expect(fake.setAppsCalls).toHaveLength(3);
       expect(session.state.applied).toEqual(new Set(["api", "worker"]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("takes an app's plain ready as the end of what a set change replaced there", async () => {
+    const runner = new FakeRunner();
+    const { session, lost } = open(runner, "manual");
+    session.setDesired([app("api")], true, false);
+    await session.open();
+    const fake = runner.sessions.get("s1")!;
+    fake.up();
+    await settle();
+    const runId = await session.run("api", { env: {}, io: "tty" });
+    // A runner that reports the new slot and no ending.
+    fake.setApps = async (apps) => {
+      fake.apps = apps;
+    };
+    session.setDesired([app("api"), app("worker")], true, false);
+    await settle();
+    fake.emit({ type: "app", app: "api", state: "ready" });
+    fake.emit({ type: "app", app: "api", state: "ready", ended: { runId, signal: "SIGTERM" } });
+    expect(lost).toEqual([]);
+  });
+
+  it("syncs again by itself when the runner answered session_busy while its workload was replaced", async () => {
+    vi.useFakeTimers();
+    try {
+      const runner = new FakeRunner();
+      const { session } = open(runner, "manual");
+      session.setDesired([app("api")], true, false);
+      await session.open();
+      const fake = runner.sessions.get("s1")!;
+      let reads = 0;
+      fake.workspaceTree = async () => {
+        if (++reads === 1) throw new RunnerRefusal(409, "session_busy", "the workload is being replaced");
+        return [];
+      };
+      fake.up();
+      await vi.advanceTimersByTimeAsync(100);
+      expect([reads, session.state.syncProblem]).toEqual([1, null]);
+
+      const started = vi.fn();
+      void session.run("api", { env: {}, io: "tty" }).then(started);
+      await vi.advanceTimersByTimeAsync(250);
+      expect(reads).toBe(2);
+      expect(started).toHaveBeenCalledWith("run-1");
     } finally {
       vi.useRealTimers();
     }

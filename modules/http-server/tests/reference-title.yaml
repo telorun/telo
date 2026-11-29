@@ -1,0 +1,50 @@
+kind: Telo.Application
+metadata:
+  name: ReferenceTitleTest
+  version: 1.0.0
+  description: |
+    The reference page's browser title is the `title` the mount declares, and
+    the API title of the server's `openapi.info` when it declares none, escaped
+    as text either way.
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Http.Reference
+metadata: { name: untitled }
+---
+kind: Http.Reference
+metadata: { name: titled }
+title: Explicit <Title>
+---
+kind: HttpClient.Request
+metadata: { name: page }
+client: { kind: HttpClient.Client, baseUrl: "http://127.0.0.1:8968" }
+responseType: text
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 8968 }
+    openapi: { info: { title: "Pets & <Co>", version: 1.0.0 } }
+    mounts:
+      - { path: /docs, mount: !ref untitled }
+      - { path: /titled, mount: !ref titled }
+targets:
+  - !ref server
+steps:
+  - name: untitledPage
+    invoke: !ref page
+    inputs: { url: /docs/ }
+  - name: titledPage
+    invoke: !ref page
+    inputs: { url: /titled/ }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        untitled: !cel "steps.untitledPage.result.body.contains('<title>Pets &amp; &lt;Co&gt;</title>')"
+        titled: !cel "steps.titledPage.result.body.contains('<title>Explicit &lt;Title&gt;</title>')"
+      expected: { untitled: true, titled: true }

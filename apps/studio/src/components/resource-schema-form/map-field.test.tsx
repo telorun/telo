@@ -382,3 +382,44 @@ describe("MapField value editing", () => {
     expect(last).toEqual({ Auth: "new" });
   });
 });
+
+describe("MapField row identity", () => {
+  function Rederived() {
+    const [value, setValue] = useState<Record<string, unknown>>({ A: "1", B: "2" });
+    return (
+      <>
+        <button onClick={() => setValue({ ...value })}>copy</button>
+        <button onClick={() => setValue({ ...value, B: "outside" })}>edit B</button>
+        <MapField
+          rootFieldName="headers"
+          fieldPath="headers"
+          prop={stringValueSchema}
+          value={value}
+          onValueChange={(next) => setValue(next as Record<string, unknown>)}
+          resolvedResources={[]}
+        />
+      </>
+    );
+  }
+
+  it("keeps every row through a re-derived equal value and an outside edit of a sibling", async () => {
+    const user = userEvent.setup();
+    render(<Rederived />);
+    await expandTrigger();
+    const [first, second] = screen.getAllByPlaceholderText("key");
+    await user.click(screen.getByRole("button", { name: "copy" }));
+    await user.click(screen.getByRole("button", { name: "edit B" }));
+    expect(screen.getAllByPlaceholderText("key")).toEqual([first, second]);
+    expect(screen.getByDisplayValue("outside")).toBeInTheDocument();
+  });
+
+  it("keeps a row that has no committable key yet through an outside change", async () => {
+    const user = userEvent.setup();
+    render(<Rederived />);
+    await expandTrigger();
+    await user.click(screen.getByRole("button", { name: "+ Add entry" }));
+    const draft = screen.getAllByPlaceholderText("key")[2];
+    await user.click(screen.getByRole("button", { name: "edit B" }));
+    expect(screen.getAllByPlaceholderText("key")[2]).toBe(draft);
+  });
+});

@@ -24,7 +24,7 @@ import type { DeclarationRequests } from "./declaration-requests.js";
 import { reportRuleEvaluation } from "./cel-site-judgements.js";
 import { governedCelEvalSites, type CelEvalSites } from "./eval-paths.js";
 import type { DefResolver } from "./extends-resolution.js";
-import { definitionInScope } from "./module-alias-scope.js";
+import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
 import { analyzerPeerBinder, analyzerWritingModules, type PeerBinder } from "./peer-binding.js";
 import { withQuotedPath } from "./quoted-place.js";
 import { RuleFailureLedger } from "./rule-condition.js";
@@ -32,6 +32,7 @@ import { RuleDeclarationViews, type ForwardedReference } from "./rule-declaratio
 import { resolvedReference } from "./resolved-reference.js";
 import { RESOURCE_RULES_ANNOTATION, declaredResourceRules, readResourceRules, type ResourceRule } from "./resource-rule.js";
 import type { RelationDoor, RelationFinding, DeclarationIdentity } from "./relation-sites.js";
+import type { DeclarationTyping } from "./rule-failing-read.js";
 import { importPathOf, importPathThrough } from "./scoped-name-resolver.js";
 import {
   evaluateResourceRules,
@@ -146,6 +147,22 @@ export function binderOf(door: RuleDoor): PeerBinder {
     writing,
     reachEnvOf(door, writing.isDependency),
   );
+}
+
+/** What types each declaration a rule binds: its own kind, in the scope of the
+ *  module that wrote it. */
+export function declarationTypingOf(door: RuleDoor): DeclarationTyping {
+  const { defs, aliases, aliasesByModule } = door;
+  return {
+    schemaOf: (declaration) => {
+      if (typeof declaration.kind !== "string") return undefined;
+      const metadata = declaration.metadata as { module?: unknown } | undefined;
+      const definition = definitionInScope(defs, declaration.kind, metadata, aliases, aliasesByModule);
+      const schema = definition ? (defs.effectiveSchemaOf(definition) as Record<string, any> | undefined) : undefined;
+      return schema && { schema, module: (definition!.metadata as { module?: string } | undefined)?.module };
+    },
+    shapeOf: (ref, module) => defs.namedShapeAt(ref, module, moduleAliasScope({ module }, aliases, aliasesByModule)),
+  };
 }
 
 /** What a `reachable:` walk reads of the registry: canonical kinds read in the
@@ -302,6 +319,7 @@ export function resourceRuleFindings(identity: DeclarationIdentity, door: RuleDo
       binder,
       subject.kind,
       coReferrerGroups(door, group.declarer, ruleDef),
+      declarationTypingOf(door),
     );
     for (const report of reportResourceRules(subject, declarer, findings, !declarerModule || door.rootModules.has(declarerModule))) {
       if (report.evaluationFailure) {

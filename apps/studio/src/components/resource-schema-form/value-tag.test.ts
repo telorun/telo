@@ -1,6 +1,6 @@
 import { makeTaggedSentinel } from "@telorun/templating";
 import { describe, expect, it } from "vitest";
-import { offeredValueTags, tagOf, tagSourceOf } from "./value-tag";
+import { moduleFilesLegalAt, offeredValueTags, tagOf, tagSourceOf } from "./value-tag";
 
 const ids = (prop: Record<string, unknown>, evalMode: "compile" | "runtime" | null) =>
   offeredValueTags(prop, evalMode).map((o) => o.id);
@@ -22,7 +22,7 @@ describe("offeredValueTags", () => {
   });
 
   it("offers an embed where its produced type satisfies the slot", () => {
-    expect(ids({ type: "string" }, null)).toEqual(["include-text", "module-path"]);
+    expect(ids({ type: "string" }, null)).toEqual(["include-text"]);
     expect(ids({ "x-telo-type": "Telo.Bytes" }, null)).toEqual(["include-bytes"]);
     expect(ids({ type: "string", "x-telo-type": "Telo.HostPath" }, null)).toContain("module-path");
   });
@@ -34,10 +34,16 @@ describe("offeredValueTags", () => {
     expect(ids({ "x-telo-type": "Telo.Bytes" }, null)).not.toContain("include-text");
   });
 
-  it("offers every module-file tag at a slot that declares no type", () => {
-    // An undeclared slot constrains nothing, so nothing about the value can
-    // contradict it.
-    expect(ids({}, null).sort()).toEqual(["include-bytes", "include-text", "module-path"]);
+  it("offers the file embeds at a slot that declares no type, and a location only on a host path", () => {
+    expect(ids({}, null).sort()).toEqual(["include-bytes", "include-text"]);
+  });
+
+  it("offers no module-file tag where the document is never instantiated", () => {
+    const hostPath = { type: "string", "x-telo-type": "Telo.HostPath" };
+    expect(offeredValueTags(hostPath, null, false, false).map((o) => o.id)).toEqual([]);
+    expect(offeredValueTags({ type: "string" }, "compile", false, false).map((o) => o.id)).toContain(
+      "cel",
+    );
   });
 
   it("never offers `ref` or `sql`", () => {
@@ -55,6 +61,21 @@ describe("offeredValueTags", () => {
       expect(option.hint.length).toBeGreaterThan(0);
       expect(["expression", "path"]).toContain(option.editor);
     }
+  });
+});
+
+describe("moduleFilesLegalAt", () => {
+  const app = { kind: "Telo.Application", name: "App" };
+
+  it("refuses a module document's own fields", () => {
+    expect(moduleFilesLegalAt(app, {}, "ports.http.env")).toBe(false);
+  });
+
+  it("admits the positions the analyzer resolves, and any resource's fields", () => {
+    const fields = { needs: { db: { kind: "Telo.DurableDirectory", parameters: {} } } };
+    expect(moduleFilesLegalAt(app, fields, "needs.db.parameters.size")).toBe(true);
+    expect(moduleFilesLegalAt({ kind: "Http.Api", name: "api" }, {}, "ports.http.env")).toBe(true);
+    expect(moduleFilesLegalAt(undefined, undefined, "x")).toBe(true);
   });
 });
 

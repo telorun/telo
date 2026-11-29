@@ -53,6 +53,31 @@ function derivedSchema(document: Record<string, any>, jsonPointer: string): Reco
   return schemaAtPointer(document, keys);
 }
 
+/** An `x-telo-schema-from` expression, read: what it is anchored at, and the
+ *  JSON Pointer followed from there. */
+export interface SchemaFromAnchor {
+  /** The kind it names, or the property holding the reference it reads. */
+  readonly anchor: string;
+  readonly pointer: string;
+  /** Whether a property anchor is one of the resource's top-level fields rather
+   *  than a sibling of the slot. */
+  readonly absolute: boolean;
+  /** Whether the anchor is an alias-qualified kind. A property name cannot
+   *  contain a dot, so a dot marks one. */
+  readonly namesKind: boolean;
+}
+
+/** The one parse of the expression; undefined where nothing separates the anchor
+ *  from the pointer. */
+export function readSchemaFrom(schemaFrom: string): SchemaFromAnchor | undefined {
+  const absolute = schemaFrom.startsWith("/");
+  const expr = absolute ? schemaFrom.slice(1) : schemaFrom;
+  const slash = expr.indexOf("/");
+  if (slash === -1) return undefined;
+  const anchor = expr.slice(0, slash);
+  return { anchor, pointer: `/${expr.slice(slash + 1)}`, absolute, namesKind: !absolute && anchor.includes(".") };
+}
+
 /**
  * True when every failure an `x-telo-schema-from` expression can raise is
  * decided by the kind alone — a malformed expression, or an alias-qualified
@@ -60,9 +85,8 @@ function derivedSchema(document: Record<string, any>, jsonPointer: string): Reco
  * resource writes at a sibling anchor.
  */
 export function schemaFromIsKindDecidable(schemaFrom: string): boolean {
-  const expr = schemaFrom.startsWith("/") ? schemaFrom.slice(1) : schemaFrom;
-  const slash = expr.indexOf("/");
-  return slash === -1 || (!schemaFrom.startsWith("/") && expr.slice(0, slash).includes("."));
+  const anchor = readSchemaFrom(schemaFrom);
+  return !anchor || anchor.namesKind;
 }
 
 /**
@@ -83,10 +107,8 @@ export function schemaFromSites(
   const { fieldPath } = slot;
   const out: Array<SchemaFromSite | SchemaFromFailure> = [];
   const label = `${resource.kind}/${resource.metadata?.name as string}`;
-  const isAbsolute = schemaFrom.startsWith("/");
-  const expr = isAbsolute ? schemaFrom.slice(1) : schemaFrom;
-  const slashIdx = expr.indexOf("/");
-  if (slashIdx === -1) {
+  const anchor = readSchemaFrom(schemaFrom);
+  if (!anchor) {
     out.push({
       code: "INVALID_SCHEMA_FROM",
       message: `${label}: x-telo-schema-from "${schemaFrom}" must contain at least one "/" to separate anchor from JSON Pointer`,
@@ -94,12 +116,9 @@ export function schemaFromSites(
     });
     return out;
   }
-  const anchorName = expr.slice(0, slashIdx);
-  const jsonPointer = "/" + expr.slice(slashIdx + 1);
+  const { anchor: anchorName, pointer: jsonPointer, absolute: isAbsolute } = anchor;
 
-  // Relative anchors are property names that cannot contain a dot, so a dot
-  // marks an alias-qualified kind path.
-  if (!isAbsolute && anchorName.includes(".")) {
+  if (anchor.namesKind) {
     const resolvedResourceKind = ctx.aliases.resolveKind(resource.kind) ?? resource.kind;
     const resourceDef = ctx.defs.resolve(resource.kind) ?? ctx.defs.resolve(resolvedResourceKind);
     const ownerScope = moduleAliasScope(resourceDef?.metadata, ctx.aliases, ctx.aliasesByModule);

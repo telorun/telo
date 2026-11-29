@@ -70,9 +70,41 @@ export function freshBindingName(fields: Record<string, unknown>, block: Binding
   }
 }
 
-/** Root fields with one binding entry added. The value is the minimum the entry
- *  schema requires and nothing more: a half-filled default would be written to
- *  the manifest as if the author had meant it. */
+/** The environment variable a port named `name` is read from: `PORT` for `http`,
+ *  else the name in upper snake case with `_PORT`; one a sibling already binds
+ *  gets the longer form, and a counter if that is taken too. */
+function portEnvFor(name: string, taken: ReadonlySet<string>): string {
+  const snake = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .toUpperCase();
+  const preferred = name === "http" ? "PORT" : `${snake}_PORT`;
+  if (!taken.has(preferred)) return preferred;
+  const longer = `${snake}_PORT`;
+  if (!taken.has(longer)) return longer;
+  for (let i = 2; ; i++) {
+    if (!taken.has(`${longer}_${i}`)) return `${longer}_${i}`;
+  }
+}
+
+/** A port entry usable as created: an env name derived from its key that no
+ *  other entry binds — a variable's or a secret's included — and the first number from 8080 on that no sibling already defaults to. */
+function newPortEntry(name: string, fields: Record<string, unknown>): Record<string, unknown> {
+  const entries = Object.entries(asRecord(fields.ports))
+    .filter(([key]) => key !== name)
+    .map(([, entry]) => asRecord(entry));
+  const bound = [...entries, ...[fields.variables, fields.secrets].flatMap((block) => Object.values(asRecord(block)).map(asRecord))];
+  const envs = new Set(bound.map((entry) => entry.env).filter((env) => typeof env === "string"));
+  const used = new Set(entries.map((entry) => entry.default));
+  let port = 8080;
+  while (used.has(port)) port++;
+  return { env: portEnvFor(name, envs as Set<string>), default: port };
+}
+
+/** Root fields with one binding entry added. A variable or secret carries the
+ *  minimum its schema requires and nothing more — a half-filled default would be
+ *  written to the manifest as if the author had meant it — while a port is
+ *  made usable, since an empty `env` is refused at once. */
 export function withBinding(
   fields: Record<string, unknown>,
   block: BindingBlock,
@@ -81,7 +113,7 @@ export function withBinding(
 ): Record<string, unknown> {
   const entry: Record<string, unknown> =
     block === "ports"
-      ? { env: "" }
+      ? newPortEntry(name, fields)
       : isApplication
         ? { env: "", type: "string" }
         : { type: "string" };

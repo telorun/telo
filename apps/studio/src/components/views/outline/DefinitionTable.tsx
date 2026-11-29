@@ -1,11 +1,13 @@
+import { isKindDocument, kindDeclarationOf } from "@telorun/analyzer";
 import { getModuleFiles, summarizeResource } from "../../../diagnostics-aggregate";
 import { DiagnosticBadge } from "../../diagnostics/DiagnosticBadge";
 import { useDiagnosticsState } from "../../diagnostics/DiagnosticsContext";
+import type { ParsedResource } from "../../../model";
 import type { ViewProps } from "../types";
 import { matches, OutlineHead, OutlineSection } from "./outline-table";
 
-/** The kinds this module DECLARES — its `Telo.Definition` and `Telo.Abstract`
- *  documents. Listed here because they are not nodes on the graph canvas: for a
+/** What this module DECLARES rather than instantiates — its kinds, and the
+ *  environments its kinds delegate to. Listed here because they are not nodes on the graph canvas: for a
  *  Library they are its entire content, and without this block they would be
  *  reachable only through the raw source. */
 export function DefinitionTable({
@@ -18,7 +20,7 @@ export function DefinitionTable({
   const filePaths = getModuleFiles(viewData.manifest);
   const definitions = viewData.manifest.resources.filter(
     (r) =>
-      (r.kind === "Telo.Definition" || r.kind === "Telo.Abstract") && matches(query, r.name, r.kind),
+      isKindDocument(r) && matches(query, r.name, r.kind),
   );
 
   return (
@@ -50,7 +52,7 @@ export function DefinitionTable({
                 </td>
                 <td className="py-1.5 pr-3 font-medium">{r.name}</td>
                 <td className="py-1.5 pr-3 text-xs text-zinc-500 dark:text-zinc-400">
-                  {r.kind === "Telo.Abstract" ? "abstract kind" : "kind"}
+                  {declares(r)}
                 </td>
               </tr>
             );
@@ -59,4 +61,9 @@ export function DefinitionTable({
       </table>
     </OutlineSection>
   );
+}
+
+function declares(resource: ParsedResource): string {
+  if (resource.kind === "Telo.Abstract") return "abstract kind";
+  return kindDeclarationOf(resource) === undefined ? "environment" : "kind";
 }

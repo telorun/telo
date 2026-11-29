@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
-import type { ParsedResource } from "../../../model";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import type { ModuleSchemas, ParsedResource } from "../../../model";
 import { summarizeResource } from "../../../diagnostics-aggregate";
 import { isRecord } from "../../../lib/utils";
 import { DiagnosticBadge } from "../../diagnostics/DiagnosticBadge";
@@ -9,7 +9,7 @@ import {
 } from "../../diagnostics/DiagnosticsContext";
 import {
   FieldControl,
-  inferType,
+  fieldKindLabel,
   ownsLabel,
 } from "../../resource-schema-form/field-control";
 import {
@@ -21,19 +21,31 @@ import {
   toRefString,
   toRefValue,
 } from "../../resource-schema-form/ref-candidates";
+import { getCelEvalMode } from "../../resource-schema-form/cel-utils";
+import { fieldDiagnosticsUnder, SeverityDot } from "../../resource-schema-form/field-diagnostics";
+import { controlIdOf, FieldIdPrefixProvider } from "../../resource-schema-form/field-naming";
+import { orderedFields } from "../../resource-schema-form/field-order";
 import type { RefResolver } from "../../resource-schema-form/ref-candidates";
+import {
+  resolveField,
+  SchemaScopeContext,
+  type SchemaScope,
+} from "../../resource-schema-form/schema-scope";
 import type {
   JsonSchemaProperty,
   ResolvedResourceOption,
   TypeKindOption,
 } from "../../resource-schema-form/types";
 import { Button } from "../../ui/button";
+import { useSeededFields } from "../../use-seeded-fields";
 import type { BindingDescriptor } from "./bindings";
 import { discoverBindings } from "./bindings";
 
 interface ResourceCanvasProps {
   resource: ParsedResource;
   schema: Record<string, unknown>;
+  /** Answers a field typed by what a sibling reference names. */
+  schemas?: ModuleSchemas;
   resolvedResources: ResolvedResourceOption[];
   typeKinds?: TypeKindOption[];
   registry?: RefResolver | null;
@@ -57,6 +69,10 @@ interface ResourceCanvasProps {
   /** When true, skip the resource header row — the embedding container already
    *  shows the resource's identity (e.g. `DetailPanel` in peek mode). */
   hideHeader?: boolean;
+  /** Fields another editor on the same resource draws. They are neither shown
+   *  nor written by this form, which merges its edits into the resource's
+   *  latest fields so it never overwrites what that editor wrote. */
+  excludeFields?: readonly string[];
 }
 
 function setByPath(
@@ -89,9 +105,17 @@ function getByPath(root: Record<string, unknown>, path: string[]): unknown {
   return current;
 }
 
-export function ResourceCanvas({
+/** The form over a whole resource. Everything it holds — its copy of the fields,
+ *  a field's unfinished text, the fields it leaves to another editor — is one
+ *  resource's. */
+export function ResourceCanvas(props: ResourceCanvasProps) {
+  return <ResourceForm key={`${props.resource.kind}/${props.resource.name}`} {...props} />;
+}
+
+function ResourceForm({
   resource,
   schema,
+  schemas,
   resolvedResources,
   typeKinds,
   registry,
@@ -100,29 +124,47 @@ export function ResourceCanvas({
   onSelectResource,
   onBackgroundClick,
   hideHeader = false,
+  excludeFields,
 }: ResourceCanvasProps) {
-  const [fields, setFields] = useState<Record<string, unknown>>(resource.fields);
   const diagState = useDiagnosticsState();
   const filePaths = useActiveFilePaths();
   const diagnosticsSummary = summarizeResource(diagState, filePaths, resource.name);
-
-  // Resync local fields only when the selected resource's identity changes
-  // (different kind or name). Resyncing on every `resource` object change
-  // would clobber in-flight keystrokes after each upstream ParsedManifest
-  // re-derivation — Phase 3's AST mutation produces a new `ParsedResource`
-  // on every commit, which under `[resource]` deps would race with typing.
-  useEffect(() => {
-    setFields(resource.fields);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resource.kind, resource.name]);
-
+  // The whole resource is the form's scope, so every path is already relative.
+  const fieldDiagnostics = fieldDiagnosticsUnder(diagnosticsSummary?.diagnostics ?? [], "");
+  const idPrefix = useId();
+  const celTarget = useMemo(
+    () => ({ resource: { kind: resource.kind, name: resource.name }, pointer: "" }),
+    [resource.kind, resource.name],
+  );
+  const errorPaths = useRef(new Set<string>());
+  const [hasFormErrors, setHasFormErrors] = useState(false);
+  const hasFormErrorsRef = useRef(hasFormErrors);
+  hasFormErrorsRef.current = hasFormErrors;
+  const onUpdateRef = useRef(onUpdateResource);
+  onUpdateRef.current = onUpdateResource;
   const properties = useMemo(() => {
     const raw = isRecord(schema.properties) ? schema.properties : {};
-    return Object.entries(raw).map(([name, prop]) => ({
-      name,
-      prop: prop as JsonSchemaProperty,
-    }));
-  }, [schema]);
+    return Object.entries(raw)
+      .filter(([name]) => !excludeFields?.includes(name))
+      .map(([name, prop]) => ({
+        name,
+        prop: prop as JsonSchemaProperty,
+      }));
+  }, [schema, excludeFields]);
+
+  const own = useCallback(
+    (all: Record<string, unknown>) =>
+      Object.fromEntries(properties.flatMap(({ name }) => (name in all ? [[name, all[name]]] : []))),
+    [properties],
+  );
+  // Edits made through the field controls wait in it for the debounced commit.
+  const form = useSeededFields({ scope: "", host: resource.fields, comparable: own, startSeeded: true });
+  const fields = form.fields;
+
+  const scope: SchemaScope = useMemo(
+    () => ({ root: schema, schemas, resource: fields, holder: fields }),
+    [schema, schemas, fields],
+  );
 
   const required = useMemo(() => {
     const req = (schema as { required?: unknown }).required;
@@ -131,6 +173,12 @@ export function ResourceCanvas({
     );
   }, [schema]);
 
+  const drawn = orderedFields(
+    properties.map(({ name, prop }) => ({ name, prop: resolveField(prop, scope).prop, written: prop })),
+    required,
+    fields,
+  );
+
   const bindings = useMemo(() => discoverBindings(schema), [schema]);
   const bindingByTop = useMemo(() => {
     const map = new Map<string, BindingDescriptor>();
@@ -138,13 +186,32 @@ export function ResourceCanvas({
     return map;
   }, [bindings]);
 
-  function persist(next: Record<string, unknown>) {
-    onUpdateResource(resource.kind, resource.name, next);
+  // The resource's latest fields, read when a write happens rather than when the
+  // handler was made: the local copy above only follows this form's own edits.
+  const latestFields = useRef(resource.fields);
+  latestFields.current = resource.fields;
+
+  /** `next` laid over the resource's latest fields, for this form's own
+   *  properties only — a field it does not draw keeps its latest value. */
+  function mergeOwn(next: Record<string, unknown>): Record<string, unknown> {
+    const merged = { ...latestFields.current };
+    for (const { name } of properties) {
+      if (name in next) merged[name] = next[name];
+      else delete merged[name];
+    }
+    return merged;
   }
 
-  function handleFieldBlur() {
-    persist(fields);
+  function persist(next: Record<string, unknown>) {
+    form.wrote(next);
+    onUpdateResource(resource.kind, resource.name, mergeOwn(next));
   }
+
+  const onErrorChange = useCallback((path: string, hasError: boolean) => {
+    if (hasError) errorPaths.current.add(path);
+    else errorPaths.current.delete(path);
+    setHasFormErrors(errorPaths.current.size > 0);
+  }, []);
 
   /** Kinds that could fill a ref slot which nothing in the module satisfies yet.
    *  Without them such a slot is a dead end — no candidates, and no way to
@@ -154,7 +221,10 @@ export function ResourceCanvas({
   }
 
   function createAndLink(createKind: string, build: (newName: string) => Record<string, unknown>) {
-    onCreateAndLink({ kind: resource.kind, name: resource.name }, createKind, build);
+    form.discard();
+    onCreateAndLink({ kind: resource.kind, name: resource.name }, createKind, (newName) =>
+      mergeOwn(build(newName)),
+    );
   }
 
   function setTopField(name: string, value: unknown) {
@@ -170,12 +240,33 @@ export function ResourceCanvas({
       }));
       return;
     }
-    setFields((prev) => ({ ...prev, [name]: value }));
+    form.edit((current) => ({ ...current, [name]: value }));
   }
 
+  // Typing is written once it has paused, as the entry form does; a parse error
+  // in a field holds the write until it is fixed.
+  useEffect(() => {
+    if (!form.dirty() || hasFormErrors) return;
+    const handle = setTimeout(() => persist(fields), 250);
+    return () => clearTimeout(handle);
+    // persist reads its inputs explicitly; these deps decide when to schedule.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fields, hasFormErrors]);
+
+  // A pending edit is written when the form goes away (another resource, another
+  // view, another selection), never dropped.
+  const flushRef = useRef<() => void>(() => undefined);
+  flushRef.current = () => {
+    if (!form.dirty() || hasFormErrorsRef.current) return;
+    const pending = form.latest("") ?? fields;
+    form.wrote(pending);
+    onUpdateRef.current(resource.kind, resource.name, mergeOwn(pending));
+  };
+  useEffect(() => () => flushRef.current(), []);
+
   function commitAt(path: string[], value: unknown) {
-    const next = setByPath(fields, path, value);
-    setFields(next);
+    const next = setByPath(form.latest("") ?? fields, path, value);
+    form.edit(next);
     persist(next);
   }
 
@@ -217,6 +308,7 @@ export function ResourceCanvas({
                 <button
                   type="button"
                   className="ml-1 text-red-500 hover:text-red-700"
+                  aria-label="Remove entry"
                   onClick={() => commitAt(descriptor.fieldPath, entries.filter((_, i) => i !== index))}
                 >
                   ×
@@ -229,6 +321,7 @@ export function ResourceCanvas({
           )}
         </div>
         <select
+          aria-label="Add entry"
           value=""
           onChange={(e) => {
             const v = e.target.value;
@@ -330,10 +423,12 @@ export function ResourceCanvas({
                   value={typeof keyValue === "string" ? keyValue : ""}
                   onChange={(e) => updateEntry(index, { [keyFieldName]: e.target.value })}
                   placeholder={keyFieldName}
+                  aria-label={keyFieldName}
                   className="w-28 rounded border border-zinc-300 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 />
               )}
               <select
+                aria-label={`${refFieldName} reference`}
                 value={candidate ? toRefString(candidate) : ""}
                 onChange={(e) => {
                   const v = e.target.value;
@@ -370,6 +465,7 @@ export function ResourceCanvas({
               <button
                 type="button"
                 onClick={() => removeEntry(index)}
+                aria-label="Remove entry"
                 className="rounded px-1 text-red-500 hover:text-red-700"
               >
                 ×
@@ -397,6 +493,7 @@ export function ResourceCanvas({
   }
 
   return (
+    <FieldIdPrefixProvider value={idPrefix}>
     <div className="flex h-full flex-1 flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-900">
       {!hideHeader && (
         <div className="border-b border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-950">
@@ -424,18 +521,19 @@ export function ResourceCanvas({
           }`}
           onClick={(e) => e.stopPropagation()}
         >
-          {properties.length === 0 && (
+          {drawn.length === 0 && (
             <div className="col-span-full text-xs text-zinc-400 dark:text-zinc-600">
               No schema fields.
             </div>
           )}
-          {properties.map(({ name, prop }, index) => {
-            const kind = inferType(prop);
+          {drawn.map(({ name, written: prop }, index) => {
+            const field = resolveField(prop, scope);
+            const kind = fieldKindLabel(field);
             const binding = bindingByTop.get(name);
             const hideFormControl = !!binding?.complete;
             const nextBinding =
-              index + 1 < properties.length
-                ? bindingByTop.get(properties[index + 1].name)
+              index + 1 < drawn.length
+                ? bindingByTop.get(drawn[index + 1].name)
                 : undefined;
             const showTopDivider = !!binding;
             const showBottomDivider = !!binding && !nextBinding;
@@ -445,30 +543,41 @@ export function ResourceCanvas({
                 aria-hidden="true"
               />
             );
-            const labelText = typeof prop.title === "string" ? prop.title : name;
-            const fieldOwnsLabel = ownsLabel(prop);
+            const labelText = typeof field.prop.title === "string" ? field.prop.title : name;
+            const fieldOwnsLabel = ownsLabel(field.prop, getCelEvalMode(field.prop));
             const label =
               fieldOwnsLabel ? null : (
-                <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                <label
+                  htmlFor={controlIdOf(idPrefix, name)}
+                  className="text-xs font-medium text-zinc-600 dark:text-zinc-400"
+                >
                   {labelText}
                   {required.has(name) ? <span className="ml-1 text-red-500">*</span> : null}
-                  <span className="ml-1 text-zinc-400 dark:text-zinc-600">({kind})</span>
+                  {kind ? (
+                    <span className="ml-1 text-zinc-400 dark:text-zinc-600">({kind})</span>
+                  ) : null}
+                  <SeverityDot diagnostics={fieldDiagnostics} fieldPath={name} />
                 </label>
               );
             const formControl = (
-              <FieldControl
-                rootFieldName={name}
-                fieldPath={name}
-                prop={prop}
-                value={fields[name]}
-                onValueChange={(next) => setTopField(name, next)}
-                onFieldBlur={handleFieldBlur}
-                resolvedResources={resolvedResources}
-                onSelectResource={onSelectResource}
-                typeKinds={typeKinds}
-                registry={registry}
-                label={labelText}
-              />
+              <SchemaScopeContext.Provider value={scope}>
+                <FieldControl
+                  rootFieldName={name}
+                  fieldPath={name}
+                  prop={prop}
+                  value={fields[name]}
+                  onValueChange={(next) => setTopField(name, next)}
+                  onErrorChange={onErrorChange}
+                  celTarget={celTarget}
+                  resolvedResources={resolvedResources}
+                  onSelectResource={onSelectResource}
+                  fieldDiagnostics={fieldDiagnostics}
+                  typeKinds={typeKinds}
+                  registry={registry}
+                  label={labelText}
+                  required={required.has(name)}
+                />
+              </SchemaScopeContext.Provider>
             );
 
             if (fieldOwnsLabel) {
@@ -517,5 +626,6 @@ export function ResourceCanvas({
         </div>
       </div>
     </div>
+    </FieldIdPrefixProvider>
   );
 }

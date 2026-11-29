@@ -337,7 +337,35 @@ export class MonacoLspBridge {
     this.options.onDiagnostics(uri, diagnostics);
   }
 
-  private applyEdit(edit: WorkspaceEdit): ApplyWorkspaceEditResult {
+  /** Asks the engine to rename the symbol at `position` of `uri`, validating
+   *  the place first when the engine supports it; the edit is returned, not
+   *  applied. An engine's refusal is `refusal`, in its own words. */
+  async requestRename(
+    uri: string,
+    position: Position,
+    newName: string,
+  ): Promise<{ edit: WorkspaceEdit } | { refusal: string }> {
+    try {
+      const prepared = await this.connection.sendRequest<PrepareRenameResult | null>(
+        "textDocument/prepareRename",
+        { textDocument: { uri }, position },
+      );
+      if (!prepared) return { refusal: "This name cannot be renamed." };
+      const edit = await this.connection.sendRequest<WorkspaceEdit | null>("textDocument/rename", {
+        textDocument: { uri },
+        position,
+        newName,
+      });
+      return edit ? { edit } : { refusal: "The language engine proposed no change." };
+    } catch (error) {
+      if (error instanceof ResponseError) return { refusal: error.message };
+      throw error;
+    }
+  }
+
+  /** Applies an engine's edit to the open models, each document's edits one
+   *  undo step. */
+  applyEdit(edit: WorkspaceEdit): ApplyWorkspaceEditResult {
     let documents: ReturnType<typeof textEditsOf>;
     try {
       documents = textEditsOf(edit);

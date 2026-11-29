@@ -5,6 +5,7 @@ import {
 } from "@telorun/analyzer";
 import { describeRemedy } from "@telorun/ide-support";
 import { ArrowUp, ChevronLeft, ExternalLink, GitBranch, Plus, Settings2 } from "lucide-react";
+import { compareKinds } from "../../kind-picker-groups";
 import { useMemo, useState } from "react";
 import { useIsMobile } from "../../../hooks/useIsMobile";
 import type { StructuredModel } from "../../../language/structured-model";
@@ -13,7 +14,6 @@ import {
   importEntrySchema,
   portEntrySchema,
 } from "../../../application-adapter";
-import type { ImportableLibrary } from "../../../loader";
 import type {
   AvailableKind,
   ModuleViewData,
@@ -32,7 +32,6 @@ import { useModuleVersions } from "../../sidebar/useModuleVersions";
 import { useUpgradeTargets } from "../../sidebar/useUpgradeTargets";
 import { ImportLookupNotice } from "../../sidebar/ImportLookupNotice";
 import { useVersionCompatibility } from "../../sidebar/useVersionCompatibility";
-import { AddImportDialog } from "../../AddImportDialog";
 import { BootSection } from "./BootSection";
 import { LoggingSection } from "./LoggingSection";
 import { Chip, isSelected, type ChipMenu, type ChipMenuItem } from "./ModuleBarChip";
@@ -76,9 +75,8 @@ export function ModuleBar({
   readOnly,
   hubUrl,
   manifestCacheUrl,
-  importableLibraries,
   selection,
-  onAddImport,
+  onRequestAddImport,
   onRenameField,
   onRemoveImport,
   onUpgradeImport,
@@ -107,9 +105,9 @@ export function ModuleBar({
   readOnly: boolean;
   hubUrl: string | undefined;
   manifestCacheUrl: string | undefined;
-  importableLibraries: ImportableLibrary[];
   selection: Selection | null;
-  onAddImport: (source: string, alias: string) => Promise<void>;
+  /** Opens the add-import dialog. */
+  onRequestAddImport: () => void;
   /** Renames one mapping key in place, preserving its position and comments. */
   onRenameField: (
     target: { kind: string; name: string },
@@ -129,7 +127,6 @@ export function ModuleBar({
   // Phone width: the canvas gets the screen, and the rail opens OVER it.
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(!isMobile);
-  const [addOpen, setAddOpen] = useState(false);
   // The same lookups the imports view uses, so an import added here is gated on
   // compatibility exactly as one added there — an import pinned at a version
   // this runtime cannot host is a manifest that fails at the load gate seconds
@@ -197,7 +194,7 @@ export function ModuleBar({
       if (list) list.push(kind);
       else byAlias.set(kind.alias, [kind]);
     }
-    for (const list of byAlias.values()) list.sort((a, b) => a.kindName.localeCompare(b.kindName));
+    for (const list of byAlias.values()) list.sort(compareKinds);
     return byAlias;
   }, [viewData.kinds]);
 
@@ -241,7 +238,7 @@ export function ModuleBar({
         tone: "alert",
       });
     }
-    if (imp.resolvedPath) {
+    if (imp.resolvedPath && !imp.loadError) {
       out.push({
         key: "open",
         icon: <ExternalLink className="size-3.5" />,
@@ -332,6 +329,7 @@ export function ModuleBar({
           key: kind.fullKind,
           label: kind.kindName,
           detail: kind.capability.replace("Telo.", ""),
+          description: kind.description,
           onSelect: () => onCreateResourceOfKind(kind.fullKind),
         })),
       });
@@ -432,7 +430,7 @@ export function ModuleBar({
 
       <Section
         title="Imports"
-        onAdd={readOnly ? undefined : () => setAddOpen(true)}
+        onAdd={readOnly ? undefined : onRequestAddImport}
         addTitle="Add an import"
         action={
           outdated.length > 0
@@ -571,16 +569,6 @@ export function ModuleBar({
         </>
       )}
 
-      <AddImportDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        hubUrl={hubUrl}
-        listVersions={listVersions}
-        isCompatible={isCompatible}
-        libraries={importableLibraries}
-        existingAliases={manifest.imports.map((imp) => imp.name)}
-        onSubmit={onAddImport}
-      />
     </div>
     </>
   );

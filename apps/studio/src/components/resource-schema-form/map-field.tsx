@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Collapsible as CollapsiblePrimitive } from "radix-ui";
 import { TrashIcon } from "lucide-react";
-import { isRecord, shallowEqualObject } from "../../lib/utils";
+import { sameManifestValue } from "../../lib/manifest-value-equality";
+import { isRecord } from "../../lib/utils";
 import type { CelEvalMode } from "./cel-utils";
 import { buildEditorDefaultValue } from "./default-value";
 import { FieldControl } from "./field-control";
 import type { RefResolver } from "./ref-candidates";
+import { resolveField, SchemaScopeContext, useSchemaScope } from "./schema-scope";
 import { SeverityDot, worstUnder, type FieldDiagnostic } from "./field-diagnostics";
 import type {
   CelFieldTarget,
@@ -50,6 +52,16 @@ interface Row {
 
 type RowError = "empty" | "duplicate" | "pattern" | null;
 
+/** Same keys in the same order, holding the same values — an order the outside
+ *  changed is one the rows follow. */
+function sameEntries(a: unknown, b: unknown): boolean {
+  if (!sameManifestValue(a, b)) return false;
+  if (!isRecord(a) || !isRecord(b)) return true;
+  const keys = Object.keys(a).filter((key) => a[key] !== undefined);
+  const other = Object.keys(b).filter((key) => b[key] !== undefined);
+  return keys.every((key, index) => key === other[index]);
+}
+
 function isPlainSchema(value: unknown): value is JsonSchemaProperty {
   return isRecord(value);
 }
@@ -79,6 +91,7 @@ export function MapField({
   const valueSchema: JsonSchemaProperty = isPlainSchema(prop.additionalProperties)
     ? prop.additionalProperties
     : {};
+  const scope = { ...useSchemaScope(), holder: isRecord(value) ? value : {} };
   const keyPattern = prop.propertyNames?.pattern;
   const keyRegex = useMemo(() => {
     if (typeof keyPattern !== "string" || keyPattern.length === 0) return null;
@@ -97,17 +110,36 @@ export function MapField({
     return Object.entries(source).map(([key, value]) => ({ id: newId(), key, value }));
   };
 
+  /** A row stays the same row through an outside change: rows are matched to the
+   *  new value by key, and a row nothing could commit (empty, duplicate or
+   *  refused key) is the user's work in progress and is kept. */
+  const reconcileRows = (previous: Row[], source: unknown): Row[] => {
+    const free = [...previous];
+    const matched: Row[] = isRecord(source)
+      ? Object.entries(source).map(([key, entryValue]) => {
+          const at = free.findIndex((row) => row.key === key);
+          if (at < 0) return { id: newId(), key, value: entryValue };
+          const [row] = free.splice(at, 1);
+          return { ...row, value: entryValue };
+        })
+      : [];
+    const keys = new Set(matched.map((row) => row.key));
+    const draft = free.filter(
+      (row) => row.key === "" || keys.has(row.key) || (keyRegex !== null && !keyRegex.test(row.key)),
+    );
+    return [...matched, ...draft];
+  };
+
   const address = addressPath ?? fieldPath;
   const [rows, setRows] = useState<Row[]>(() => deriveRows(value));
 
   const lastEmittedRef = useRef<unknown>(value);
   useEffect(() => {
-    if (!shallowEqualObject(value, lastEmittedRef.current)) {
-      setRows(deriveRows(value));
-      lastEmittedRef.current = value;
-    }
-    // newId / deriveRows are stable closures over counterRef; only `value`
-    // identity matters for resync.
+    if (sameEntries(value, lastEmittedRef.current)) return;
+    lastEmittedRef.current = value;
+    setRows((previous) => reconcileRows(previous, value));
+    // Only `value` decides a resync; the closures read counterRef and the key
+    // pattern, which do not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
@@ -185,7 +217,15 @@ export function MapField({
   function handleAdd() {
     const nextRows: Row[] = [
       ...rows,
-      { id: newId(), key: "", value: buildEditorDefaultValue(valueSchema, resolvedResources, registry) },
+      {
+        id: newId(),
+        key: "",
+        value: buildEditorDefaultValue(
+          resolveField(valueSchema, scope).prop,
+          resolvedResources,
+          registry,
+        ),
+      },
     ];
     setRows(nextRows);
     // No emit — empty key is invalid, so the row exists in UI only until the
@@ -231,11 +271,13 @@ export function MapField({
       // Open when there is something wrong inside: a message the user has to go
       // looking for is barely better than no message. `defaultOpen`, so it only
       // seeds the initial state and a deliberate collapse still holds.
-      defaultOpen={entryCount === 0 || worstUnder(fieldDiagnostics, address) != null}
-      className="group rounded border border-zinc-200 dark:border-zinc-800"
+      defaultOpen={
+        entryCount === 0 || required === true || worstUnder(fieldDiagnostics, address) != null
+      }
+      className="group min-w-0 rounded border border-zinc-200 dark:border-zinc-800"
     >
       <div className="flex items-stretch">
-        <CollapsiblePrimitive.Trigger className="flex flex-1 items-center gap-2 px-2 py-1 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60">
+        <CollapsiblePrimitive.Trigger className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60">
           <span
             aria-hidden="true"
             className="w-3 text-zinc-500 group-data-[state=open]:hidden dark:text-zinc-500"
@@ -248,13 +290,19 @@ export function MapField({
           >
             ▾
           </span>
-          <span>{triggerTitle}</span>
+          <span className="shrink-0">
+            {triggerTitle}
+            {required === true && <span className="ml-1 text-red-500">*</span>}
+          </span>
           {description && (
-            <span className="truncate text-xs font-normal text-zinc-400 dark:text-zinc-500">
+            <span
+              title={description}
+              className="min-w-0 truncate text-xs font-normal text-zinc-400 dark:text-zinc-500"
+            >
               — {description}
             </span>
           )}
-          <span className="ml-auto text-xs font-normal text-zinc-400 dark:text-zinc-500">
+          <span className="ml-auto shrink-0 text-xs font-normal text-zinc-400 dark:text-zinc-500">
             {entryCount} entr{entryCount === 1 ? "y" : "ies"}
           </span>
         </CollapsiblePrimitive.Trigger>
@@ -323,6 +371,7 @@ export function MapField({
                   onBlur={() => onFieldBlur?.(rootFieldName)}
                   className={keyInputClass}
                   placeholder="key"
+                  aria-label={`${triggerTitle} entry key`}
                   title={errorMessage}
                   aria-invalid={err !== null}
                   aria-describedby={errorId}
@@ -338,29 +387,32 @@ export function MapField({
                 )}
               </div>
               <div className={flatEntry ? "min-w-0 flex-[3]" : "min-w-0 flex-[2]"}>
-                <FieldControl
-                  rootFieldName={rootFieldName}
-                  fieldPath={`${fieldPath}.${row.id}`}
-                  // The KEY, not the row id: a manifest addresses a map entry by
-                  // its key, while the id exists so renaming one does not
-                  // remount the row. Two questions, two answers.
-                  addressPath={`${address}.${row.key}`}
-                  prop={valueSchema}
-                  value={row.value}
-                  onValueChange={(next) => handleValueChange(row.id, next)}
-                  onFieldBlur={onFieldBlur}
-                  onErrorChange={onErrorChange}
-                  resolvedResources={resolvedResources}
-                  rootCelEval={rootCelEval}
-                  onSelectResource={onSelectResource}
-                  onOpenInline={onOpenInline}
-                  onMoveDeclaration={onMoveDeclaration}
-                  celTarget={celTarget}
-                  fieldDiagnostics={fieldDiagnostics}
-                  typeKinds={typeKinds}
-                  registry={registry}
-                  flat={flatEntry}
-                />
+                <SchemaScopeContext.Provider value={scope}>
+                  <FieldControl
+                    rootFieldName={rootFieldName}
+                    fieldPath={`${fieldPath}.${row.id}`}
+                    // The KEY, not the row id: a manifest addresses a map entry by
+                    // its key, while the id exists so renaming one does not
+                    // remount the row. Two questions, two answers.
+                    addressPath={`${address}.${row.key}`}
+                    prop={valueSchema}
+                    value={row.value}
+                    onValueChange={(next) => handleValueChange(row.id, next)}
+                    onFieldBlur={onFieldBlur}
+                    onErrorChange={onErrorChange}
+                    resolvedResources={resolvedResources}
+                    rootCelEval={rootCelEval}
+                    onSelectResource={onSelectResource}
+                    onOpenInline={onOpenInline}
+                    onMoveDeclaration={onMoveDeclaration}
+                    celTarget={celTarget}
+                    fieldDiagnostics={fieldDiagnostics}
+                    typeKinds={typeKinds}
+                    registry={registry}
+                    flat={flatEntry}
+                    accessibleName={`${triggerTitle} ${row.key || "new entry"}`}
+                  />
+                </SchemaScopeContext.Provider>
               </div>
               <button
                 type="button"

@@ -86,3 +86,15 @@ export function builtinDocumentSchema(name: string): Record<string, unknown> {
   if (!definition?.schema) throw new Error(`No built-in document kind 'Telo.${name}'.`);
   return definition.schema as Record<string, unknown>;
 }
+
+/** The built-in kinds a manifest may declare as a resource: the definitions of
+ *  `KERNEL_BUILTINS` whose capability is a declarable role, which the kernel
+ *  implements. Document kinds (`Telo.Template`) and abstracts are not among
+ *  them. */
+export function declarableBuiltinKinds(): ResourceDefinition[] {
+  return KERNEL_BUILTINS.filter(
+    (def) =>
+      def.kind === "Telo.Definition" &&
+      DECLARABLE.has((def as { capability?: unknown }).capability),
+  );
+}

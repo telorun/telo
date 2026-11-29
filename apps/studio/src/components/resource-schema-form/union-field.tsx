@@ -4,7 +4,8 @@ import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
 import type { RefResolver } from "./ref-candidates";
 import { buildEditorDefaultValue } from "./default-value";
 import { inferType } from "./field-control";
-import { resolveLocalSchemaRef } from "./local-schema-ref";
+import { useControlName } from "./field-naming";
+import { resolveField } from "./schema-scope";
 import type { JsonSchemaProperty, ResolvedResourceOption } from "./types";
 
 /**
@@ -38,7 +39,7 @@ export function unionBranches(
     // A resolved `$ref` is a fresh object on every call, so a self-referencing union is tracked by its reference.
     const ref = (raw as { $ref?: unknown }).$ref;
     const key = typeof ref === "string" ? ref : raw;
-    const node = resolveLocalSchemaRef(raw as JsonSchemaProperty, root);
+    const node = resolveField(raw as JsonSchemaProperty, { root }).prop;
     if (isTypelessUnion(node) && !open.has(key)) {
       open.add(key);
       for (const branch of (node.anyOf ?? node.oneOf) as unknown[]) visit(branch);
@@ -123,6 +124,7 @@ export function UnionField({
 }: UnionFieldProps) {
   // A value no branch selects alone (an object just switched to, with nothing
   // in it yet) keeps the branch the author picked.
+  const name = useControlName();
   const [picked, setPicked] = useState<number | undefined>(undefined);
   const fitting = selectedIndex(branches, value, root);
   const active = fitting !== -1 ? fitting : (picked ?? branchIndexOf(branches, value, root));
@@ -141,7 +143,7 @@ export function UnionField({
   return (
     <div className="flex flex-col gap-2">
       <Tabs value={String(active)} onValueChange={(next) => pick(Number(next))}>
-        <TabsList>
+        <TabsList aria-label={`${name ?? "Value"} shape`}>
           {branches.map((branch, index) => (
             <TabsTrigger key={index} value={String(index)} className="px-2 text-xs">
               {branchLabel(branch)}

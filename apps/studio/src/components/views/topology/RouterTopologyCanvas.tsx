@@ -1,9 +1,10 @@
-import { ChevronDownIcon, ChevronRightIcon, Trash2Icon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Selection, ParsedResource } from "../../../model";
 import { summarizeResource } from "../../../diagnostics-aggregate";
 import { entryListsOf } from "@telorun/analyzer";
 import { isRecord } from "../../../lib/utils";
+import { resolveRef } from "../../../schema-utils";
 import { DiagnosticBadge } from "../../diagnostics/DiagnosticBadge";
 import {
   useActiveFilePaths,
@@ -17,6 +18,9 @@ interface RouterTopologyCanvasProps {
   onUpdateResource: (kind: string, name: string, fields: Record<string, unknown>) => void;
   onSelect: (selection: Selection) => void;
   onBackgroundClick: () => void;
+  /** Draws only the route table under a heading with its add action, for a host
+   *  that already shows the resource's identity and its other fields. */
+  section?: { title?: string };
 }
 
 interface OutcomeListField {
@@ -36,18 +40,23 @@ interface RouterSchemaInfo {
 
 function getOutcomeListFields(
   entryItemSchema: Record<string, unknown> | null,
+  root: Record<string, unknown>,
 ): OutcomeListField[] {
   if (!entryItemSchema || !isRecord(entryItemSchema.properties)) return [];
   const result: OutcomeListField[] = [];
   for (const [name, prop] of Object.entries(entryItemSchema.properties)) {
     if (!isRecord(prop)) continue;
     if (typeof prop["x-telo-outcome-list"] !== "string") continue;
-    if (prop.type !== "array") continue;
-    const items = isRecord(prop.items) ? prop.items : null;
+    // The list's shape may be another module's; a list whose shape could not be
+    // read is still a list.
+    const list = resolveRef(prop, root);
+    const declared = isRecord(list) ? list : prop;
+    if (declared.type !== "array") continue;
+    const items = resolveRef(declared.items, root);
     result.push({
       fieldName: name,
-      label: typeof prop.title === "string" ? prop.title : name,
-      itemSchema: items,
+      label: typeof declared.title === "string" ? declared.title : name,
+      itemSchema: isRecord(items) ? items : null,
     });
   }
   return result;
@@ -69,13 +78,15 @@ function getRouterSchemaInfo(schema: Record<string, unknown>): RouterSchemaInfo 
   }
   const items = isRecord(declared.items) ? declared.items : null;
   const last = declared.matchers.length - 1;
+  const matcher = declared.matcherNodes[last];
+  const matcherSchema = resolveRef(matcher, schema);
   return {
     entriesField: declared.field,
     matcherField: declared.matchers[last] ?? null,
     handlerField: declared.handlers[declared.handlers.length - 1] ?? null,
-    matcherSchema: declared.matcherNodes[last] ?? null,
+    matcherSchema: isRecord(matcherSchema) ? matcherSchema : (matcher ?? null),
     entryItemSchema: items,
-    outcomeLists: getOutcomeListFields(items),
+    outcomeLists: getOutcomeListFields(items, schema),
   };
 }
 
@@ -128,7 +139,7 @@ function formatScalar(value: unknown): string {
   return "…";
 }
 
-function summarizeObject(value: Record<string, unknown>): string {
+function summarizeObject(value: Record<string, unknown>, empty = "Empty object"): string {
   const pairs = Object.entries(value)
     .filter(([, item]) => ["string", "number", "boolean"].includes(typeof item))
     .slice(0, 4)
@@ -137,13 +148,13 @@ function summarizeObject(value: Record<string, unknown>): string {
   if (pairs.length > 0) return pairs.join("  ·  ");
 
   const keys = Object.keys(value);
-  if (keys.length === 0) return "Empty object";
+  if (keys.length === 0) return empty;
   return `${keys.length} field${keys.length === 1 ? "" : "s"}`;
 }
 
-function summarizeMatcher(value: unknown): string {
+function summarizeMatcher(value: unknown, empty?: string): string {
   if (typeof value === "string") return value || "—";
-  if (isRecord(value)) return summarizeObject(value);
+  if (isRecord(value)) return summarizeObject(value, empty);
   return formatScalar(value);
 }
 
@@ -160,9 +171,9 @@ function summarizeHandler(value: unknown): string {
   return summarizeObject(value);
 }
 
-function summarizeRoute(entry: unknown): string {
+function summarizeRoute(entry: unknown, empty?: string): string {
   if (!isRecord(entry)) return "Invalid route entry";
-  return summarizeObject(entry);
+  return summarizeObject(entry, empty);
 }
 
 function summarizeOutcomeEntry(entry: unknown): string {
@@ -176,6 +187,7 @@ export function RouterTopologyCanvas({
   onUpdateResource,
   onSelect,
   onBackgroundClick,
+  section,
 }: RouterTopologyCanvasProps) {
   const schemaInfo = useMemo(() => getRouterSchemaInfo(schema), [schema]);
   const entries = useMemo(() => {
@@ -187,6 +199,9 @@ export function RouterTopologyCanvas({
   const filePaths = useActiveFilePaths();
   const routerSummary = summarizeResource(diagState, filePaths, resource.name);
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
+  // What an entry nothing has been written in reads as: named by its own title.
+  const itemTitle = schemaInfo.entryItemSchema?.title;
+  const unfilled = `New ${typeof itemTitle === "string" ? itemTitle.toLowerCase() : "route"}`;
 
   function toggleExpanded(index: number) {
     setExpanded((prev) => {
@@ -212,6 +227,23 @@ export function RouterTopologyCanvas({
     current.push(nextEntry);
     nextFields[schemaInfo.entriesField] = current;
     onUpdateResource(resource.kind, resource.name, nextFields);
+    // Opened at once, as an entry list's add is: a blank row is not worth a click.
+    const pointer = `/${schemaInfo.entriesField}/${current.length - 1}`;
+    if (schemaInfo.matcherField && schemaInfo.matcherSchema) {
+      onSelect({
+        resource: { kind: resource.kind, name: resource.name },
+        pointer: `${pointer}/${schemaInfo.matcherField}`,
+        schema: schemaInfo.matcherSchema,
+        document: schema,
+      });
+    } else if (schemaInfo.entryItemSchema) {
+      onSelect({
+        resource: { kind: resource.kind, name: resource.name },
+        pointer,
+        schema: schemaInfo.entryItemSchema,
+        document: schema,
+      });
+    }
   }
 
   function handleDeleteRoute(index: number) {
@@ -257,49 +289,74 @@ export function RouterTopologyCanvas({
       resource: { kind: resource.kind, name: resource.name },
       pointer: `/${schemaInfo.entriesField}/${routeIndex}/${outcome.fieldName}/${itemIndex}`,
       schema: outcome.itemSchema,
+      document: schema,
     });
   }
 
   return (
-    <div className="flex h-full flex-1 flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-900">
-      <div className="border-b border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-600 dark:text-amber-300">
-              Router Topology
-            </p>
-            <div className="flex items-center gap-2">
-              <h2 className="truncate text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                {resource.name}
-              </h2>
-              <DiagnosticBadge summary={routerSummary} size="md" stopPropagation={false} />
-            </div>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{resource.kind}</p>
-          </div>
-          <div className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-            {entries.length} route{entries.length === 1 ? "" : "s"}
-          </div>
+    <div
+      className={
+        section
+          ? "flex flex-col bg-zinc-50 dark:bg-zinc-900"
+          : "flex h-full flex-1 flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-900"
+      }
+    >
+      {section ? (
+        <div className="flex items-center justify-between gap-3 px-3 pt-3">
+          <h3 className="min-w-0 truncate text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+            {section.title ?? "Routes"}
+            <span className="ml-2 font-normal text-zinc-400">{entries.length}</span>
+          </h3>
           {schemaInfo.entriesField && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/60"
-              onClick={handleAddRoute}
-            >
-              + Add route
+            <Button variant="outline" size="xs" onClick={handleAddRoute}>
+              <PlusIcon className="size-3" />
+              Add route
             </Button>
           )}
         </div>
-      </div>
+      ) : (
+        <div className="border-b border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-600 dark:text-amber-300">
+                Router Topology
+              </p>
+              <div className="flex items-center gap-2">
+                <h2 className="truncate text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                  {resource.name}
+                </h2>
+                <DiagnosticBadge summary={routerSummary} size="md" stopPropagation={false} />
+              </div>
+              <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{resource.kind}</p>
+            </div>
+            <div className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+              {entries.length} route{entries.length === 1 ? "" : "s"}
+            </div>
+            {schemaInfo.entriesField && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/60"
+                onClick={handleAddRoute}
+              >
+                + Add route
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
-      <div className="flex-1 overflow-auto p-5" onClick={onBackgroundClick}>
+      <div
+        className={section ? "p-3" : "flex-1 overflow-auto p-5"}
+        onClick={onBackgroundClick}
+      >
         {!schemaInfo.entriesField ? (
           <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-400">
             Router schema is missing an entries field annotated with x-telo-topology-role: entries.
           </div>
         ) : entries.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-400">
-            No routes defined yet.
+            {section ? `No ${(section.title ?? "routes").toLowerCase()} yet.` : "No routes defined yet."}
           </div>
         ) : (
           <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
@@ -359,16 +416,17 @@ export function RouterTopologyCanvas({
                                 resource: { kind: resource.kind, name: resource.name },
                                 pointer: `/${schemaInfo.entriesField}/${index}/${schemaInfo.matcherField}`,
                                 schema: schemaInfo.matcherSchema,
+                                document: schema,
                               });
                             }}
                           >
-                            {summarizeMatcher(matcher)}
+                            {summarizeMatcher(matcher, unfilled)}
                           </button>
                         ) : (
                           <div className="truncate font-medium text-zinc-900 dark:text-zinc-100">
                             {schemaInfo.matcherField
-                              ? summarizeMatcher(matcher)
-                              : summarizeRoute(entry)}
+                              ? summarizeMatcher(matcher, unfilled)
+                              : summarizeRoute(entry, unfilled)}
                           </div>
                         )}
                         {matcherDetails && (

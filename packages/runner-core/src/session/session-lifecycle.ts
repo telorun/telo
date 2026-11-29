@@ -736,6 +736,7 @@ export class SessionLifecycle {
           : { runId: state.runId, io: channel.run?.io ?? "tty", started: false, abort: new AbortController() };
       run.started = true;
       channel.run = run;
+      channel.lostRun = null;
       channel.state = "running";
       this.publish(entry, { type: "app", app: appName, state: "running", runId: state.runId });
       this.arm(entry, channel);
@@ -749,6 +750,12 @@ export class SessionLifecycle {
       entry.attribution?.endGeneration(appName, { code, signal, reason });
     }
     channel.state = "ready";
+    // An event of its own: the plain `ready` that follows is the new slot's.
+    const lost = channel.lostRun;
+    channel.lostRun = null;
+    if (lost && state.ended?.runId !== lost.runId) {
+      this.publish(entry, { type: "app", app: appName, state: "ready", ended: lost });
+    }
     this.publish(entry, { type: "app", app: appName, ...state });
   }
 
@@ -840,6 +847,7 @@ export class SessionLifecycle {
       if (!run) continue;
       run.abort.abort();
       channel.run = null;
+      if (run.started) channel.lostRun = { runId: run.runId, reason };
       entry.attribution?.endGeneration(channel.name, { reason });
     }
   }

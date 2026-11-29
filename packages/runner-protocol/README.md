@@ -125,7 +125,10 @@ replay cursor (resume with `Last-Event-ID` or `?lastEventId=`) and its `data` on
   unjudged (a frame over 1 MiB is relayed as a stand-in carrying its name,
   timestamp and size).
 - `app { app, state: ready|running, runId?, ended? }` — one app's slot; `ended`
-  is `{ runId, code?, signal?, reason? }`.
+  is `{ runId, code?, signal?, reason? }`. A run that went away with its workload
+  (a suspend, an app-set or agent change, a failure) is reported `ended`, with the
+  reason, when the app is next `ready`, followed by the plain `ready` of its new
+  slot.
 - `run { app, generation, phase: started|completed|failed, … }` — one
   generation of one process: `started` carries `trigger` (`run` / `watch` /
   `manual`) and the runtime's reported `telo?`; `completed` carries `code` and
@@ -147,8 +150,9 @@ Workload output never travels this stream.
 | `POST /v1/sessions/:id/workspace` | `{ write?: [{ path, content, encoding?: utf8\|base64 }], delete?: [<path>] }` → `200 { written, deleted }`. |
 | `GET /v1/sessions/:id/workspace/file` | `?path=` → `200 { content, size }`. |
 
-All three answer `409 not_running` while the session has no live workload;
-`invalid_path` refuses a path that leaves the workspace.
+All three answer `409 not_running` while the session has no live workload, and
+`409 session_busy` while it is being removed or replaced — try again once the
+session settles; `invalid_path` refuses a path that leaves the workspace.
 
 ## The byte channel
 

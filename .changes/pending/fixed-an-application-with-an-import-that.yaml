@@ -1,0 +1,7 @@
+units:
+  apps/studio: Fixed
+body: "An application with an import that could not be loaded no longer takes down the
+  whole editor in Agent or Manual mode, and neither does opening a remote (oci) import:
+  it opens read-only, with its manifest in the Source view and a note in place of its
+  graph. An import that failed to load is marked Unresolved with the reason in the
+  Outline and has no Open button."

@@ -1,6 +1,6 @@
-import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 
-import type { RunnerBackend } from "../backend.js";
+import { WorkloadUnreachable, type BackendWorkload, type RunnerBackend, type WorkspaceAccess } from "../backend.js";
 import type { RunnerAgent } from "../config.js";
 import {
   ACCEPTED_TERMS_HEADER,
@@ -438,7 +438,7 @@ export function sessionsRoute(deps: SessionsRouteDeps): FastifyPluginAsync {
     app.get<IdParams>("/v1/sessions/:id/workspace", async (req, reply) => {
       const entry = await ownedSession(deps, req, reply);
       if (!entry) return;
-      reply.send(await liveWorkspace(entry).tree());
+      reply.send(await withWorkspace(entry, req.log, (workspace) => workspace.tree()));
     });
 
     app.post<IdParams & { Body: WorkspaceChangeSet }>(
@@ -447,13 +447,19 @@ export function sessionsRoute(deps: SessionsRouteDeps): FastifyPluginAsync {
       async (req, reply) => {
         const entry = await ownedSession(deps, req, reply);
         if (!entry) return;
-        const workspace = liveWorkspace(entry);
-        // The reload budget belongs on the route that CAUSES reloads: one write
-        // per save, each triggering a kernel reload.
-        admitReload(entry, deps.reloadLimitPerMinute, "workspace writes");
+        liveWorkload(entry);
         for (const w of req.body.write ?? []) checkedPath(w.path);
         for (const p of req.body.delete ?? []) checkedPath(p);
-        reply.send(await workspace.apply(req.body));
+        // The reload budget belongs on the route that CAUSES reloads: one write
+        // per save, each triggering a kernel reload. One that never reached the
+        // workload caused none.
+        const forget = admitReload(entry, deps.reloadLimitPerMinute, "workspace writes");
+        try {
+          reply.send(await withWorkspace(entry, req.log, (workspace) => workspace.apply(req.body)));
+        } catch (err) {
+          if (err instanceof SessionRefusal) forget();
+          throw err;
+        }
       },
     );
 
@@ -462,11 +468,11 @@ export function sessionsRoute(deps: SessionsRouteDeps): FastifyPluginAsync {
       async (req, reply) => {
         const entry = await ownedSession(deps, req, reply);
         if (!entry) return;
-        const workspace = liveWorkspace(entry);
+        liveWorkload(entry);
         const path = req.query.path?.trim();
         if (!path) throw new SessionRefusal(400, "invalid_path", "?path= is required");
         checkedPath(path);
-        reply.send(await workspace.readFile(path));
+        reply.send(await withWorkspace(entry, req.log, (workspace) => workspace.readFile(path)));
       },
     );
 
@@ -541,11 +547,47 @@ function gateConfig(deps: SessionsRouteDeps, config: SessionConfig, telo: boolea
   if (message) throw new SessionRefusal(400, "invalid_config", message);
 }
 
-function liveWorkspace(entry: SessionEntry) {
+/** The session's live workload; refused while it is being removed. */
+function liveWorkload(entry: SessionEntry): BackendWorkload {
   if (entry.status.kind !== "running" || !entry.workload) {
     throw new SessionRefusal(409, "not_running", "session has no live workspace");
   }
-  return entry.workload.workspace;
+  if (entry.busy === "suspending" || entry.busy === "deleting") throw workspaceBusy(entry, entry.busy);
+  return entry.workload;
+}
+
+/** The changes that remove or replace a live workload. */
+const REPLACING = new Set(["suspending", "deleting", "agent"]);
+
+/** Use the live workspace. A workload unreachable because it was removed or
+ *  replaced under the request is the retryable `session_busy`, its cause
+ *  logged; any other failure is thrown as it came. */
+async function withWorkspace<T>(
+  entry: SessionEntry,
+  log: FastifyBaseLogger,
+  use: (workspace: WorkspaceAccess) => Promise<T>,
+): Promise<T> {
+  const workload = liveWorkload(entry);
+  try {
+    return await use(workload.workspace);
+  } catch (err) {
+    if (!(err instanceof WorkloadUnreachable)) throw err;
+    const replaced = entry.workload !== workload || (entry.busy !== null && REPLACING.has(entry.busy));
+    if (!replaced) throw err;
+    log.warn(
+      { err, sessionId: entry.sessionId, busy: entry.busy },
+      "a workspace request met its session's workload being removed or replaced",
+    );
+    throw workspaceBusy(entry, entry.busy === "agent" ? "changing its agent" : (entry.busy ?? "being replaced"));
+  }
+}
+
+function workspaceBusy(entry: SessionEntry, what: string): SessionRefusal {
+  return new SessionRefusal(
+    409,
+    "session_busy",
+    `session '${entry.sessionId}' is ${what}; try again once it settles`,
+  );
 }
 
 function checkedPath(path: string): void {
@@ -558,8 +600,9 @@ function checkedPath(path: string): void {
 }
 
 /** Sliding one-minute window. Recorded only on an ADMITTED request, so a client
- *  hammering a rate-limited endpoint cannot extend its own penalty. */
-function admitReload(entry: SessionEntry, limitPerMinute: number, what: string): void {
+ *  hammering a rate-limited endpoint cannot extend its own penalty; the answer
+ *  takes the record back for one that caused no reload. */
+function admitReload(entry: SessionEntry, limitPerMinute: number, what: string): () => void {
   const now = Date.now();
   entry.reloads = entry.reloads.filter((t) => now - t < 60_000);
   if (entry.reloads.length >= limitPerMinute) {
@@ -570,6 +613,10 @@ function admitReload(entry: SessionEntry, limitPerMinute: number, what: string):
     );
   }
   entry.reloads.push(now);
+  return () => {
+    const at = entry.reloads.indexOf(now);
+    if (at >= 0) entry.reloads.splice(at, 1);
+  };
 }
 
 function sessionDocument(entry: SessionEntry) {

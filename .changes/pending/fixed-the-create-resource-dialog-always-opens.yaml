@@ -1,0 +1,6 @@
+units:
+  apps/studio: Fixed
+body: The create-resource dialog always opens on the kind list, names its second step,
+  labels its back button and pre-fills a free name; an empty canvas keeps its prompt
+  when imports fill the drawer; the selected node stays in view after a layout change,
+  and the canvas has a Fit to view control.

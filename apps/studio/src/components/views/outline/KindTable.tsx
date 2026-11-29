@@ -9,7 +9,7 @@ import { matches, OutlineHead, OutlineSection } from "./outline-table";
  *  what fits. */
 export function KindTable({ viewData, query }: ViewProps & { query: string }) {
   const kinds = [...viewData.kinds.values()].filter((k) =>
-    matches(query, k.fullKind, k.alias, k.kindName, k.capability),
+    !k.builtin && matches(query, k.fullKind, k.alias, k.kindName, k.capability),
   );
 
   return (

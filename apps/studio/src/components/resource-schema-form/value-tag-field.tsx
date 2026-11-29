@@ -9,7 +9,8 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { CelExpressionEditor } from "./cel-expression-editor";
-import { holdsCel, tagOf, tagSourceOf, type ValueTagOption } from "./value-tag";
+import { useControlAttributes, useControlName } from "./field-naming";
+import { evalModeWords, holdsCel, tagOf, tagSourceOf, type ValueTagOption } from "./value-tag";
 import type { CelFieldTarget } from "./types";
 
 /** The untagged option. Not an engine, so it carries no entry in the authoring
@@ -58,6 +59,8 @@ export function ValueTagField({
   celTarget,
   children,
 }: ValueTagFieldProps) {
+  const naming = useControlAttributes();
+  const fieldName = useControlName();
   const [active, setActive] = useState<string>(() => tagOf(value) ?? PLAIN);
   const drafts = useRef<Map<string, string>>(new Map());
   // The untagged value, held across a detour through a tag so switching back
@@ -108,6 +111,7 @@ export function ValueTagField({
                   : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400"
               }`}
               title="How this value is written"
+              aria-label={fieldName ? `How ${fieldName} is written` : "How this value is written"}
             >
               <span className="font-mono">{option?.label ?? "value"}</span>
               <ChevronDown className="size-3" />
@@ -136,7 +140,13 @@ export function ValueTagField({
             qualified by when. Saying "compile" beside `!literal` would describe
             the field, not the value, and the value is what the tag is about. */}
         {option && holdsCel(active) && evalMode && (
-          <span className="text-[10px] text-violet-500 dark:text-violet-400">{evalMode}</span>
+          <span
+            className="text-[10px] text-violet-500 dark:text-violet-400"
+            title={evalModeWords(evalMode).hint}
+            aria-label={`Evaluated ${evalModeWords(evalMode).label}: ${evalModeWords(evalMode).hint}`}
+          >
+            {evalModeWords(evalMode).label}
+          </span>
         )}
       </div>
 
@@ -156,6 +166,7 @@ export function ValueTagField({
       ) : (
         <>
           <input
+            {...naming}
             type="text"
             value={source}
             onChange={(e) => write(e.target.value)}

@@ -93,7 +93,7 @@ export function rebuildManifestFromDocuments(
   const importsWithResolved = fresh.imports.map((imp) => {
     const p = prevImportByName.get(imp.name);
     if (p && p.source === imp.source) {
-      return { ...imp, resolvedPath: p.resolvedPath };
+      return { ...imp, resolvedPath: p.resolvedPath, loadError: p.loadError };
     }
     return { ...imp, resolvedPath: undefined };
   });

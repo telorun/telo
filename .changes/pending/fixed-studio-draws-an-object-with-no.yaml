@@ -1,0 +1,5 @@
+units:
+  apps/studio: Fixed
+body: Studio draws an object with no declared members as a map of named values (value,
+  !cel or !interpolate each) when it is evaluated or declares additionalProperties,
+  instead of a JSON Schema editor; a bare object schema keeps the schema editor.

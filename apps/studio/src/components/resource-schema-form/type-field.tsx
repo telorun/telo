@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useControlAttributes } from "./field-naming";
 import { isRecord } from "../../lib/utils";
 import type { CelEvalMode } from "./cel-utils";
 import type { RefResolver } from "./ref-candidates";
@@ -45,6 +46,7 @@ export function TypeField({
   typeKinds = [],
   registry,
 }: TypeFieldProps) {
+  const naming = useControlAttributes();
   const [emptyMode, setEmptyMode] = useState<Mode>("reference");
   const isEmpty = value == null || value === "";
   const mode: Mode = isEmpty ? emptyMode : isRecord(value) ? "inline" : "reference";
@@ -95,6 +97,7 @@ export function TypeField({
       ) : (
         <div className="flex flex-col gap-2">
           <select
+            {...naming}
             value={selectedKind ?? ""}
             onChange={(e) => onValueChange(e.target.value ? { kind: e.target.value } : undefined)}
             onBlur={onBlur}

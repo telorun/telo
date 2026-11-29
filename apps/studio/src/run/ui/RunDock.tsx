@@ -203,7 +203,7 @@ export function RunDock({ appPath, appName, editedTelo, onOpenConfig }: RunDockP
         )}
         {session && sessionApp !== null && <AppSetNote session={session} />}
         {session && <CredentialNote session={session} />}
-        {run && <RunGenerations runs={run.runs} />}
+        {run && <RunGenerations runs={run.runs} lost={run.status.kind === "ended"} />}
         {run && <RunTeloVersions run={run} />}
         {run && <StaleRunVersion run={run} editedTelo={editedTelo} />}
         <div className="ml-auto flex min-w-0 items-center gap-2">
@@ -320,7 +320,9 @@ function AppSetNote({ session }: { session: WorkspaceSessionState }) {
   );
 }
 
-function RunGenerations({ runs }: { runs: RunRecord["runs"] }) {
+/** `lost`: the run ended with its session, so a generation the runner closed as
+ *  failed is not the program's failure. */
+function RunGenerations({ runs, lost }: { runs: RunRecord["runs"]; lost: boolean }) {
   const entries = Object.values(runs);
   if (entries.length === 0) return null;
   return (
@@ -344,7 +346,9 @@ function RunGenerations({ runs }: { runs: RunRecord["runs"] }) {
           <span
             className={
               run.phase === "failed"
-                ? "text-red-600 dark:text-red-400"
+                ? lost
+                  ? "text-zinc-500 dark:text-zinc-400"
+                  : "text-red-600 dark:text-red-400"
                 : run.phase === "completed"
                   ? run.code === 0
                     ? "text-green-600 dark:text-green-400"
@@ -358,7 +362,9 @@ function RunGenerations({ runs }: { runs: RunRecord["runs"] }) {
                 : "running"
               : run.phase === "completed"
                 ? `exit ${run.code}`
-                : "failed"}
+                : lost
+                  ? "ended"
+                  : "failed"}
           </span>
         </span>
       ))}

@@ -10,12 +10,15 @@ import {
 } from "@telorun/analyzer";
 import {
   Background,
+  Controls,
+  Panel,
   ReactFlow,
   type Edge,
   type EdgeChange,
   type Node as FlowNode,
   type ReactFlowInstance,
 } from "@xyflow/react";
+import { AddResourceButton, EmptyCanvasActions } from "./CanvasCreateActions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { canDeleteResourceByKey } from "../../../resource-delete";
 import { askAboutResourcePrompt, useAgentCompose } from "../../../../agent";
@@ -46,7 +49,7 @@ import { isPickerPort, pickerCandidates } from "./picker-port";
 import { applyEdgeSelection } from "./edge-selection";
 import { layoutWithElk, type ModuleGraphLayout } from "./elk-layout";
 import { anchorShift, defaultAnchor } from "./viewport-anchor";
-import { viewportRevealing } from "./viewport-reveal";
+import { revealOnSelection, viewportRevealing } from "./viewport-reveal";
 import { moduleGraphEdgeTypes, type RoutedEdgeData } from "./RoutedEdge";
 import { jsonPointer } from "./field-pointer";
 import { entrySchemaFor } from "./entry-schema";
@@ -69,6 +72,7 @@ import {
 } from "./wire";
 import { ExtractInlineDialog } from "../../../ExtractInlineDialog";
 import { WireMenu } from "./WireMenu";
+import { confineFlowKeysTo } from "./canvas-key-confinement";
 import { suggestedResourceName } from "../../../../resource-naming";
 
 /**
@@ -200,6 +204,8 @@ export function ModuleGraphView({
   onViewportChange,
   bootWritable = true,
   onOpenTemplate,
+  onCreateResource,
+  onRequestAddImport,
 }: TopologyViewProps) {
   const agentCompose = useAgentCompose();
   /**
@@ -509,7 +515,8 @@ export function ModuleGraphView({
       const declared = viewData.manifest.resources.find(
         (resource) => resource.kind === node.kind && resource.name === node.name,
       );
-      return entrySchemaFor(schema, row.array, readConcretePath(declared?.fields, row.path));
+      const entry = entrySchemaFor(schema, row.array, readConcretePath(declared?.fields, row.path));
+      return entry ? { schema: entry, document: schema } : undefined;
     },
     [viewData],
   );
@@ -538,12 +545,12 @@ export function ModuleGraphView({
   const selectRow = useCallback(
     (node: GraphNode, row: GraphRow) => {
       if (row.kind !== "inline" || !row.declares) {
-        const schema = entrySchemaOf(node, row);
-        if (schema) {
+        const entry = entrySchemaOf(node, row);
+        if (entry) {
           onSelect({
             resource: { kind: node.kind, name: node.name },
             pointer: jsonPointer(row.path),
-            schema,
+            ...entry,
           });
           return;
         }
@@ -1057,7 +1064,7 @@ export function ModuleGraphView({
       if (selectedEdges.size > 0 || !selectedResource || !onWriteRef || !onDeleteResource) return;
       if (!canDeleteResourceByKey(selectedResource, selection)) return;
       const target = event.target as HTMLElement;
-      if (target.closest("input, textarea, select, [contenteditable], .monaco-editor")) return;
+      if (target.closest("input, textarea, select, [contenteditable], .monaco-editor, .native-edit-context")) return;
       const declared = viewData.manifest.resources.some(
         (r) => r.name === selectedResource.name && r.kind === selectedResource.kind,
       );
@@ -1137,6 +1144,7 @@ export function ModuleGraphView({
   // The detail panel opening narrows the canvas: keep the selected box in view
   // by panning to it rather than refitting everything.
   const [canvasEl, setCanvasEl] = useState<HTMLDivElement | null>(null);
+  useEffect(() => (canvasEl ? confineFlowKeysTo(canvasEl) : undefined), [canvasEl]);
   const reveal = useRef<{ id: string | undefined; layout: ModuleGraphLayout | null }>({
     id: undefined,
     layout: null,
@@ -1159,6 +1167,42 @@ export function ModuleGraphView({
     observer.observe(canvasEl);
     return () => observer.disconnect();
   }, [canvasEl]);
+
+  // A node selected from a list, or just created, is brought into view once —
+  // the panel is already open, so nothing resizes to trigger the observer above.
+  const revealed = useRef<string | undefined>(undefined);
+  const userMoving = useRef(false);
+  useEffect(() => {
+    const instance = flow.current;
+    const placed = selectedId ? layout?.byId.get(selectedId) : undefined;
+    const next = revealOnSelection(
+      revealed.current,
+      selectedId,
+      placed && {
+        x: placed.absoluteX,
+        y: placed.absoluteY,
+        width: placed.width,
+        height: placed.height,
+      },
+      instance?.getViewport() ?? { x: 0, y: 0, zoom: 1 },
+      { width: canvasEl?.clientWidth ?? 0, height: canvasEl?.clientHeight ?? 0 },
+    );
+    if (!instance || !canvasEl) return;
+    const alreadyRevealed = revealed.current === selectedId;
+    revealed.current = next.revealed;
+    if (next.viewport) {
+      void instance.setViewport(next.viewport);
+    } else if (alreadyRevealed && placed && !userMoving.current) {
+      // A write re-laid the graph out: keep the selected node in view, moving
+      // nothing when it already is and nothing while the reader pans.
+      const kept = viewportRevealing(
+        instance.getViewport(),
+        { x: placed.absoluteX, y: placed.absoluteY, width: placed.width, height: placed.height },
+        { width: canvasEl.clientWidth, height: canvasEl.clientHeight },
+      );
+      if (kept) void instance.setViewport(kept);
+    }
+  }, [selectedId, layout, canvasEl]);
 
   if (!moduleGraph || !layout) {
     return (
@@ -1210,7 +1254,13 @@ export function ModuleGraphView({
             defaultViewport={viewportFor(VIEWPORT_KEY) ?? undefined}
             fitView={!viewportFor(VIEWPORT_KEY)}
             fitViewOptions={{ padding: 0.15, maxZoom: FIT_MAX_ZOOM }}
-            onMoveEnd={(_e, vp) => onViewportChange(VIEWPORT_KEY, vp)}
+            onMoveStart={(event) => {
+              userMoving.current = event !== null;
+            }}
+            onMoveEnd={(_e, vp) => {
+              userMoving.current = false;
+              onViewportChange(VIEWPORT_KEY, vp);
+            }}
             minZoom={0.1}
             proOptions={{ hideAttribution: true }}
             onNodeClick={(e, node) => {
@@ -1221,7 +1271,26 @@ export function ModuleGraphView({
             defaultEdgeOptions={{ type: "routed" }}
           >
             <Background />
+            <Controls
+              className="max-md:hidden"
+              position="bottom-left"
+              showZoom={false}
+              showInteractive={false}
+              fitViewOptions={{ padding: 0.15, maxZoom: FIT_MAX_ZOOM }}
+            />
+            {onCreateResource && (
+              <Panel position="top-left">
+                <AddResourceButton onClick={onCreateResource} />
+              </Panel>
+            )}
           </ReactFlow>
+          {onCreateResource && nodes.length === 0 && (
+            <EmptyCanvasActions
+              hasImports={viewData.manifest.imports.length > 0}
+              onAddResource={onCreateResource}
+              onAddImport={onRequestAddImport}
+            />
+          )}
         </div>
       )}
       {wiring && wireOptions && (

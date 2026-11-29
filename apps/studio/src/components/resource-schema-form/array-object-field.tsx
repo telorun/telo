@@ -1,8 +1,10 @@
 import { isRecord } from "../../lib/utils";
-import type { CelEvalMode } from "./cel-utils";
-import { buildEditorDefaultValue } from "./default-value";
+import { getCelEvalMode, type CelEvalMode } from "./cel-utils";
+import { buildMemberDefaultValue } from "./default-value";
 import { FieldControl, fieldKindLabel, ownsLabel } from "./field-control";
-import { resolveLocalSchemaRef, useLocalSchemaRoot } from "./local-schema-ref";
+import { controlIdOf, useFieldIdPrefix } from "./field-naming";
+import { orderedFields } from "./field-order";
+import { resolveField, SchemaScopeContext, useSchemaScope } from "./schema-scope";
 import type { RefResolver } from "./ref-candidates";
 import { SeverityDot, type FieldDiagnostic } from "./field-diagnostics";
 import type {
@@ -15,7 +17,8 @@ import type {
 interface ArrayObjectFieldProps {
   rootFieldName: string;
   fieldPath: string;
-  prop: JsonSchemaProperty;
+  /** The shape of one entry, its references followed. */
+  itemSchema: JsonSchemaProperty;
   value: unknown;
   onValueChange: (next: unknown) => void;
   onFieldBlur?: (name: string) => void;
@@ -51,7 +54,7 @@ function setObjectChild(
 export function ArrayObjectField({
   rootFieldName,
   fieldPath,
-  prop,
+  itemSchema,
   value,
   onValueChange,
   onFieldBlur,
@@ -67,17 +70,18 @@ export function ArrayObjectField({
   typeKinds,
   registry,
 }: ArrayObjectFieldProps) {
-  const schemaRoot = useLocalSchemaRoot();
-  const itemSchema = prop.items as JsonSchemaProperty;
+  const listScope = useSchemaScope();
+  const idPrefix = useFieldIdPrefix();
   const entries = Array.isArray(value) ? value : [];
   const itemProperties = itemSchema.properties ?? {};
   const itemRequired = new Set(itemSchema.required ?? []);
 
   const buildDefaultItem = (): Record<string, unknown> => {
     const next: Record<string, unknown> = {};
-    for (const [itemName, itemProp] of Object.entries(itemProperties)) {
+    for (const [itemName, writtenItemProp] of Object.entries(itemProperties)) {
+      const itemProp = resolveField(writtenItemProp, { ...listScope, holder: undefined }).prop;
       if (!itemRequired.has(itemName) && itemProp.default === undefined) continue;
-      const initial = buildEditorDefaultValue(itemProp, resolvedResources, registry);
+      const initial = buildMemberDefaultValue(itemProp, resolvedResources, registry);
       if (initial !== undefined) next[itemName] = initial;
     }
     return next;
@@ -88,6 +92,7 @@ export function ArrayObjectField({
     <div className="flex flex-col gap-2">
       {entries.map((entry, index) => {
         const entryValue = isRecord(entry) ? entry : {};
+        const scope = { ...listScope, holder: entryValue };
         return (
           <div
             key={`${fieldPath}.${index}`}
@@ -110,60 +115,76 @@ export function ArrayObjectField({
               </button>
             </div>
 
-            <div className="flex flex-col gap-2">
-              {Object.entries(itemProperties).map(([itemName, writtenItemProp]) => {
-                const itemProp = resolveLocalSchemaRef(writtenItemProp, schemaRoot);
-                const itemValue = entryValue[itemName];
-                const itemKind = fieldKindLabel(itemProp, schemaRoot);
-                const itemLabel =
-                  typeof itemProp.title === "string" ? itemProp.title : itemName;
-                const itemOwnsLabel = ownsLabel(itemProp);
+            <SchemaScopeContext.Provider value={scope}>
+              <div className="flex flex-col gap-2">
+                {orderedFields(
+                  Object.entries(itemProperties).map(([itemName, writtenItemProp]) => ({
+                    name: itemName,
+                    written: writtenItemProp,
+                    prop: resolveField(writtenItemProp, scope).prop,
+                  })),
+                  itemRequired,
+                  entryValue,
+                ).map(({ name: itemName, written: writtenItemProp }) => {
+                  const itemField = resolveField(writtenItemProp, scope);
+                  const itemProp = itemField.prop;
+                  const itemValue = entryValue[itemName];
+                  const itemKind = fieldKindLabel(itemField);
+                  const itemLabel =
+                    typeof itemProp.title === "string" ? itemProp.title : itemName;
+                  const itemOwnsLabel = ownsLabel(itemProp, getCelEvalMode(itemProp, rootCelEval));
 
-                return (
-                  <div key={`${fieldPath}.${index}.${itemName}`} className="flex flex-col gap-1">
-                    {!itemOwnsLabel && (
-                      <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                        {itemLabel}
-                        {itemRequired.has(itemName) ? (
-                          <span className="ml-1 text-red-500">*</span>
-                        ) : null}
-                        <span className="ml-1 text-zinc-400 dark:text-zinc-600">({itemKind})</span>
-                        <SeverityDot
-                          diagnostics={fieldDiagnostics}
-                          fieldPath={`${address}.${index}.${itemName}`}
-                        />
-                      </label>
-                    )}
-                    <FieldControl
-                      rootFieldName={rootFieldName}
-                      fieldPath={`${fieldPath}.${index}.${itemName}`}
-                      prop={itemProp}
-                      value={itemValue}
-                      onValueChange={(next) => {
-                        const updated = [...entries];
-                        const nextItem = setObjectChild(entryValue, itemName, next);
-                        updated[index] = nextItem ?? {};
-                        onValueChange(updated);
-                      }}
-                      onFieldBlur={onFieldBlur}
-                      onErrorChange={onErrorChange}
-                      resolvedResources={resolvedResources}
-                      rootCelEval={rootCelEval}
-                      onSelectResource={onSelectResource}
-                      onOpenInline={onOpenInline}
-                      onMoveDeclaration={onMoveDeclaration}
-                      celTarget={celTarget}
-                      fieldDiagnostics={fieldDiagnostics}
-                      addressPath={`${address}.${index}.${itemName}`}
-                      typeKinds={typeKinds}
-                      registry={registry}
-                      label={itemLabel}
-                      required={itemRequired.has(itemName)}
-                    />
-                  </div>
-                );
-              })}
-            </div>
+                  return (
+                    <div key={`${fieldPath}.${index}.${itemName}`} className="flex flex-col gap-1">
+                      {!itemOwnsLabel && (
+                        <label
+                          htmlFor={controlIdOf(idPrefix, `${fieldPath}.${index}.${itemName}`)}
+                          className="text-xs font-medium text-zinc-600 dark:text-zinc-400"
+                        >
+                          {itemLabel}
+                          {itemRequired.has(itemName) ? (
+                            <span className="ml-1 text-red-500">*</span>
+                          ) : null}
+                          {itemKind ? (
+                            <span className="ml-1 text-zinc-400 dark:text-zinc-600">({itemKind})</span>
+                          ) : null}
+                          <SeverityDot
+                            diagnostics={fieldDiagnostics}
+                            fieldPath={`${address}.${index}.${itemName}`}
+                          />
+                        </label>
+                      )}
+                      <FieldControl
+                        rootFieldName={rootFieldName}
+                        fieldPath={`${fieldPath}.${index}.${itemName}`}
+                        prop={writtenItemProp}
+                        value={itemValue}
+                        onValueChange={(next) => {
+                          const updated = [...entries];
+                          const nextItem = setObjectChild(entryValue, itemName, next);
+                          updated[index] = nextItem ?? {};
+                          onValueChange(updated);
+                        }}
+                        onFieldBlur={onFieldBlur}
+                        onErrorChange={onErrorChange}
+                        resolvedResources={resolvedResources}
+                        rootCelEval={rootCelEval}
+                        onSelectResource={onSelectResource}
+                        onOpenInline={onOpenInline}
+                        onMoveDeclaration={onMoveDeclaration}
+                        celTarget={celTarget}
+                        fieldDiagnostics={fieldDiagnostics}
+                        addressPath={`${address}.${index}.${itemName}`}
+                        typeKinds={typeKinds}
+                        registry={registry}
+                        label={itemLabel}
+                        required={itemRequired.has(itemName)}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </SchemaScopeContext.Provider>
           </div>
         );
       })}

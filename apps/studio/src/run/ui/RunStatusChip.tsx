@@ -25,7 +25,7 @@ export function RunStatusChip({ status, ended }: Props) {
   const spinning = status.kind === "starting" || status.kind === "queued";
   return (
     <span
-      title={ended?.detail}
+      title={ended?.detail ?? (status.kind === "ended" ? `Ended — ${status.reason}` : undefined)}
       className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${className}`}
     >
       {spinning && <Loader2 className="h-2.5 w-2.5 animate-spin" />}
@@ -52,5 +52,7 @@ function describe(status: AppRunStatus): { label: string; className: string } {
       return { label: "Failed", className: BAD };
     case "stopped":
       return { label: "Stopped", className: STOPPED };
+    case "ended":
+      return { label: "Ended", className: NEUTRAL };
   }
 }

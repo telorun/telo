@@ -1,3 +1,4 @@
+import { SchemaLinker, type SchemaModule } from "@telorun/analyzer";
 import { describe, expect, it } from "vitest";
 import { entrySchemaFor } from "./entry-schema";
 
@@ -131,6 +132,29 @@ describe("the schema of one entry", () => {
     // grammar by reference. The form resolves none, so it would draw a text box
     // where a list of statements belongs.
     expect(entrySchemaFor(sequenceSchema, "steps", { while: "x", do: [] })).toBeUndefined();
+  });
+
+  it("types an entry holding another module's shape", () => {
+    const shapes: SchemaModule = {
+      id: "dispatch",
+      name: "AcmeDispatch",
+      imports: new Map(),
+      declaration: (name) =>
+        name === "Match"
+          ? ({ kind: "Telo.JsonSchema", metadata: { name }, schema: { type: "object" } } as never)
+          : undefined,
+    };
+    const app: SchemaModule = {
+      id: "app",
+      name: "App",
+      imports: new Map([["Dispatch", shapes]]),
+      declaration: () => undefined,
+    };
+    const match = { $ref: "telo://Dispatch/Match" };
+    const items = { type: "object", properties: { match } };
+    const schema = { type: "object", properties: { routes: { type: "array", items } } };
+    const linked = new SchemaLinker().link(schema, app);
+    expect(Object.keys(entrySchemaFor(linked, "routes", {})?.properties as object)).toEqual(["match"]);
   });
 
   it("gives nothing when the kind declares no such array", () => {

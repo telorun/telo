@@ -113,6 +113,9 @@ export function knownReferences(
       reason: `${version} predates structured editing, so what still names it cannot be checked here — edit this module in the source view.`,
     };
   }
+  if (status?.state === "remote") {
+    return { known: false, reason: "This module is remote and read-only, so what still names it is not analysed here." };
+  }
   if (status?.state === "failed") return { known: false, reason: `What still names it cannot be checked: ${status.error}` };
   if (status?.state !== "ready" || !isCurrent(status.model)) return { known: false };
   return { known: true, references: findViewModelReferences(status.model, manifest, name) };

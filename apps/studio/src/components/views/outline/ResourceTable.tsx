@@ -1,5 +1,7 @@
+import { isKindDocument } from "@telorun/analyzer";
 import { DiagnosticSeverity } from "@telorun/analyzer";
 import { Trash2 } from "lucide-react";
+import { isModuleRootKind } from "../../../application-adapter";
 import { summarizeResource, type DiagnosticsSummary } from "../../../diagnostics-aggregate";
 import { DiagnosticBadge } from "../../diagnostics/DiagnosticBadge";
 import { useActiveFilePaths, useDiagnosticsState } from "../../diagnostics/DiagnosticsContext";
@@ -7,8 +9,8 @@ import { CapabilityBadge } from "../shared/resource-badges";
 import type { ViewProps } from "../types";
 import { matches, OutlineHead, OutlineSection } from "./outline-table";
 
-/** The module's user resources (non-`Telo.*`) — what it RUNS, as opposed to
- *  what it declares about itself. */
+/** Every resource the module declares — what it RUNS — except the module
+ *  document and the kind declarations (`DefinitionTable` lists those). */
 export function ResourceTable({
   viewData,
   selectedResource,
@@ -21,7 +23,10 @@ export function ResourceTable({
   const diagState = useDiagnosticsState();
   const filePaths = useActiveFilePaths();
   const resources = viewData.manifest.resources.filter(
-    (r) => !r.kind.startsWith("Telo.") && matches(query, r.name, r.kind),
+    (r) =>
+      !isModuleRootKind(r.kind) &&
+      !isKindDocument(r) &&
+      matches(query, r.name, r.kind),
   );
 
   function rowClassName(kind: string, name: string, summary: DiagnosticsSummary | null): string {

@@ -116,6 +116,8 @@ export interface StepEntry {
    *  matches no variant is edited through the vocabulary that would make it one
    *  (see {@link buildUnclassifiedSchema}). */
   schema: Record<string, unknown>;
+  /** The kind schema `schema` was cut out of. */
+  document: Record<string, unknown>;
   /** False when the step declares nothing that says what it does — a fresh
    *  dispatch before its target is picked, or an author's half-written step.
    *  Rendered as unfinished rather than as unreadable: the two look identical
@@ -224,6 +226,7 @@ function readEntry(
     schema: variant
       ? buildEditableSchema(stepSchema, variant, root)
       : buildUnclassifiedSchema(stepSchema, root),
+    document: root,
     branches: variant ? readBranches(data, variant, pointer, depth, options) : [],
     additions: variant ? readAdditions(data, variant, root) : [],
   };

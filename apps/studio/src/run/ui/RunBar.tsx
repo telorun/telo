@@ -12,7 +12,7 @@ import {
 import { isRunLive, useRun } from "../context";
 import { programEnd } from "../program-end";
 import { RunStatusChip } from "./RunStatusChip";
-import { SessionStatusChip, sessionUnavailableReason } from "./SessionStatusChip";
+import { SessionStatusChip, runBarShowsSession, sessionUnavailableReason } from "./SessionStatusChip";
 import { useElapsed } from "./use-elapsed";
 
 interface RunBarProps {
@@ -79,7 +79,7 @@ export function RunBar({
 
       <div className="mx-1 h-4 w-px shrink-0 bg-zinc-200 dark:bg-zinc-800" aria-hidden />
 
-      {!liveRun && session && <SessionStatusChip session={session} />}
+      {session && runBarShowsSession(session, liveRun !== null) && <SessionStatusChip session={session} />}
 
       {liveRun ? (
         <>

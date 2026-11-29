@@ -76,6 +76,8 @@ export interface ChipMenuItem {
   label: string;
   /** Secondary text, right-aligned and quiet — a kind's capability. */
   detail?: string;
+  /** What the entry is, on a muted second line under its label. */
+  description?: string;
   /** Status of THIS entry (`current`, `needs newer telo`), which is a different
    *  thing from `detail` and is allowed to shout. */
   note?: string;
@@ -187,7 +189,12 @@ export function Chip({
             {chip.name}
           </span>
           {badge && (
-            <span className="shrink-0 text-[9px] uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
+            // Hidden (not removed) while the cluster floats over it: no shift.
+            <span
+              className={`shrink-0 text-[9px] uppercase tracking-wide text-zinc-400 dark:text-zinc-500 group-hover:invisible group-focus-within:invisible group-has-[[data-state=open]]:invisible touch:invisible max-md:!visible ${
+                alert ? "invisible max-md:!visible" : ""
+              }`}
+            >
               {badge}
             </span>
           )}
@@ -324,7 +331,14 @@ function ChipMenuItems({ menu }: { menu: ChipMenu }) {
                   title={item.title}
                   onSelect={item.onSelect}
                 >
-                  <span className={item.message ? undefined : "flex-1"}>{item.label}</span>
+                  <span className={item.message ? undefined : "flex-1"}>
+                    {item.label}
+                    {item.description && (
+                      <span className="mt-0.5 line-clamp-2 block max-w-56 text-[10px] leading-snug text-muted-foreground">
+                        {item.description}
+                      </span>
+                    )}
+                  </span>
                   {item.detail && (
                     <span className="ml-3 text-[9px] uppercase tracking-wide text-zinc-400">
                       {item.detail}

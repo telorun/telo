@@ -1,11 +1,13 @@
+import { movePointer, relocatePointer, removePointer } from "../../lib/json-pointer";
+import { useSeededFields } from "../use-seeded-fields";
 import { isModuleRootKind } from "../../application-adapter";
 import { getStepSchema } from "../../schema-utils";
 import { entryListOf } from "./topology/entry-list-model";
 import type { ModuleViewData, ParsedResource, Selection } from "../../model";
 import type { RefResolver } from "../resource-schema-form/ref-candidates";
 import type { ResolvedResourceOption, TypeKindOption } from "../resource-schema-form/types";
-import type { TopologyViewContext } from "./topology/topology-view";
-import { resolveView } from "./topology/view-registry";
+import type { TopologyViewContext, TopologyViewProps } from "./topology/topology-view";
+import { bodyViewFor, FORM_VIEW_ID, resolveView, TOPOLOGY_VIEWS } from "./topology/view-registry";
 
 interface PickCanvasProps {
   viewData: ModuleViewData;
@@ -30,22 +32,32 @@ interface PickCanvasProps {
   ) => void;
   onSelectResource: (kind: string, name: string) => void;
   onSelect: (selection: Selection) => void;
+  /** In-place structural edits of a body list; absent where the module cannot
+   *  be edited, which is also what turns a body's add and remove off. */
+  onMoveField?: TopologyViewProps["onMoveField"];
+  onRelocateField?: TopologyViewProps["onRelocateField"];
+  onRemoveField?: TopologyViewProps["onRemoveField"];
   onBackgroundClick: () => void;
   hideHeader?: boolean;
 }
 
 /**
- * The canvas for one resource on a surface with no view picker — the detail
- * panel's peek. It resolves through the same registry the topology host uses and
- * takes the first applicable view, so "which canvas does this kind get" is
- * answered in exactly one place; a second dispatcher here is what would let a
- * kind-declared canvas and a user-chosen view disagree.
+ * The detail panel's editor for a whole resource: EVERY field of it.
  *
- * The module-wide views need a containment tree, which a peek has no analysis to
- * build, so they render their own loading state here — the same thing the peek
- * showed before there was a registry.
+ * A kind with a body (an entry list, a step body, a route table) gets that
+ * body drawn as a section of its own — the registry's `bodyViewFor` names the
+ * view and the field it draws — followed by the ordinary resource form for the
+ * remaining fields; any other kind gets the form alone. Both halves edit the
+ * same resource, so writes go through one optimistic copy of its fields: an
+ * edit made before the host has re-derived the resource still builds on what the
+ * other half just wrote. The copy, and everything the two halves hold, is one
+ * resource's.
  */
-export function PickCanvas({
+export function PickCanvas(props: PickCanvasProps) {
+  return <ResourceEditor key={`${props.resource.kind}/${props.resource.name}`} {...props} />;
+}
+
+function ResourceEditor({
   viewData,
   resource,
   schema,
@@ -57,41 +69,106 @@ export function PickCanvas({
   onCreateAndLink,
   onSelectResource,
   onSelect,
+  onMoveField,
+  onRelocateField,
+  onRemoveField,
   onBackgroundClick,
   hideHeader,
 }: PickCanvasProps) {
+  const copy = useSeededFields({ scope: "", host: resource.fields, startSeeded: true });
+  const live: ParsedResource = { ...resource, fields: copy.fields };
+
+  const write = (next: Record<string, unknown>) => {
+    copy.edit(next);
+    copy.wrote(next);
+  };
+
+  const update = (kind: string, name: string, fields: Record<string, unknown>) => {
+    if (kind === resource.kind && name === resource.name) write(fields);
+    onUpdateResource(kind, name, fields);
+  };
+
+  // A structural edit goes to the host as an operation of its own, so the copy
+  // has to make it too: otherwise a form edit before the host re-derives is built
+  // on fields that do not have it, and undoes it.
+  const structural = (
+    target: { kind: string; name: string },
+    change: (fields: Record<string, unknown>) => unknown,
+  ) => {
+    if (target.kind !== resource.kind || target.name !== resource.name) return;
+    write(change(copy.latest("") ?? copy.fields) as Record<string, unknown>);
+  };
+  const moveField: TopologyViewProps["onMoveField"] = onMoveField
+    ? (target, pointer, toIndex) => {
+        structural(target, (fields) => movePointer(fields, pointer, toIndex));
+        onMoveField(target, pointer, toIndex);
+      }
+    : undefined;
+  const relocateField: TopologyViewProps["onRelocateField"] = onRelocateField
+    ? (target, pointer, toPointer, toIndex) => {
+        structural(target, (fields) => relocatePointer(fields, pointer, toPointer, toIndex));
+        onRelocateField(target, pointer, toPointer, toIndex);
+      }
+    : undefined;
+  const removeField: TopologyViewProps["onRemoveField"] = onRemoveField
+    ? (target, pointer) => {
+        structural(target, (fields) => removePointer(fields, pointer));
+        onRemoveField(target, pointer);
+      }
+    : undefined;
+
   const ctx: TopologyViewContext = {
     kind: { fullKind: resource.kind, topology },
     hasSteps: !!getStepSchema(schema),
     hasEntries: !!entryListOf(schema),
     isModuleRoot: isModuleRootKind(resource.kind),
   };
-  const view = resolveView(ctx, undefined);
-  if (!view) return null;
+  const body = bodyViewFor(ctx, schema);
+  const form = TOPOLOGY_VIEWS.find((v) => v.id === FORM_VIEW_ID);
+  const base: TopologyViewProps = {
+    moduleGraph: null,
+    isEditableModule: () => false,
+    viewData,
+    structuredModel: null,
+    refResolver: registry ?? null,
+    resource: live,
+    schema,
+    resolvedResources,
+    typeKinds: typeKinds ?? [],
+    selectedResource: null,
+    selection: null,
+    state: undefined,
+    onStateChange: () => undefined,
+    viewportFor: () => null,
+    onViewportChange: () => undefined,
+    onSelectResource,
+    onSelect,
+    onUpdateResource: update,
+    onCreateAndLink,
+    onMoveField: moveField,
+    onRelocateField: relocateField,
+    onRemoveField: removeField,
+    onBackgroundClick,
+    hideHeader,
+  };
+
+  if (!body) {
+    const View = resolveView(ctx, undefined)?.Component;
+    return View ? <View {...base} /> : null;
+  }
+
+  const Body = body.view.Component;
+  const Form = form?.Component;
+  const props = schema.properties as Record<string, { title?: unknown }>;
+  const field = body.fields[0];
+  const title = typeof props[field]?.title === "string" ? props[field].title : field;
 
   return (
-    <view.Component
-      moduleGraph={null}
-      isEditableModule={() => false}
-      viewData={viewData}
-      structuredModel={null}
-      refResolver={registry ?? null}
-      resource={resource}
-      schema={schema}
-      resolvedResources={resolvedResources}
-      typeKinds={typeKinds ?? []}
-      selectedResource={null}
-      selection={null}
-      state={undefined}
-      onStateChange={() => undefined}
-      viewportFor={() => null}
-      onViewportChange={() => undefined}
-      onSelectResource={onSelectResource}
-      onSelect={onSelect}
-      onUpdateResource={onUpdateResource}
-      onCreateAndLink={onCreateAndLink}
-      onBackgroundClick={onBackgroundClick}
-      hideHeader={hideHeader}
-    />
+    <div className="flex flex-col">
+      <section aria-label={title}>
+        <Body {...base} sectionTitle={title} />
+      </section>
+      {Form && <Form {...base} excludeFields={body.fields} />}
+    </div>
   );
 }

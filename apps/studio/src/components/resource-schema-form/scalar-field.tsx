@@ -1,4 +1,6 @@
 import { CodeField } from "./code-field";
+import { useControlAttributes } from "./field-naming";
+import { isUndescribedValue, UndescribedValue } from "./undescribed-value";
 import type { JsonSchemaProperty } from "./types";
 
 interface ScalarFieldProps {
@@ -16,6 +18,9 @@ const INPUT_CLASS =
 
 export function ScalarField({ prop, value, kind, onValueChange, onBlur }: ScalarFieldProps) {
   const readOnly = prop.readOnly === true;
+  const naming = useControlAttributes();
+
+  if (isUndescribedValue(value)) return <UndescribedValue value={value as object} />;
 
   if (kind === "string" && prop["x-telo-widget"] === "code") {
     return (
@@ -28,6 +33,7 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur }: Scalar
     const selected = value == null ? "" : String(value);
     return (
       <select
+        {...naming}
         value={selected}
         onChange={(e) => onValueChange(e.target.value || undefined)}
         onBlur={onBlur}
@@ -48,6 +54,7 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur }: Scalar
     return (
       <label className="inline-flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
         <input
+          {...naming}
           type="checkbox"
           checked={Boolean(value)}
           onChange={(e) => onValueChange(e.target.checked)}
@@ -68,6 +75,7 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur }: Scalar
   if (kind === "integer" || kind === "number") {
     return (
       <input
+        {...naming}
         type="number"
         value={typeof value === "number" || typeof value === "string" ? String(value) : ""}
         onChange={(e) => {
@@ -93,6 +101,7 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur }: Scalar
 
   return (
     <input
+      {...naming}
       type="text"
       value={typeof value === "string" ? value : value == null ? "" : String(value)}
       // Cleared text → "" (not undefined). Per the v1 null-vs-missing-key

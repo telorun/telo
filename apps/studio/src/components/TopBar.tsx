@@ -50,6 +50,9 @@ interface TopBarProps {
   /** The workspace's runner session, shown whatever its state; absent where the
    *  workspace has none ("Only on this device", or no workspace). */
   session?: WorkspaceSessionState | null;
+  /** The run bar beside Run says the session's state right now, so the
+   *  workspace header leaves it out; it stays wherever the run bar does not. */
+  sessionShownByRunBar?: boolean;
   /** Opens the session again after it could not be had or a sync failed. */
   onRetrySession?: () => void;
   /** Upgrades every outdated import across the workspace's modules. Absent
@@ -74,6 +77,7 @@ export function TopBar({
   canUndo,
   canRedo,
   session,
+  sessionShownByRunBar = false,
   onRetrySession,
   importUpgrade,
   onToggleChat,
@@ -150,7 +154,7 @@ export function TopBar({
           <ThemeToggleButton />
         </div>
         <EditMenu onUndo={onUndo} onRedo={onRedo} canUndo={canUndo} canRedo={canRedo} />
-        {session && <SessionStatusChip session={session} showRunning />}
+        {session && !sessionShownByRunBar && <SessionStatusChip session={session} />}
         {session && onRetrySession && sessionUnavailableReason(session) !== null && (
           <Button variant="outline" size="sm" onClick={onRetrySession} title="Try the workspace's session again">
             <RefreshCw className="size-3.5" />

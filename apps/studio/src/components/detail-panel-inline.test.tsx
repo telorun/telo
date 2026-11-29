@@ -198,7 +198,8 @@ describe("DetailPanel inline resources", () => {
   it("shows the inline kind as what is being edited", () => {
     panel(inlineSelection);
     expect(screen.getByText("Crud.Api")).toBeInTheDocument();
-    expect(screen.getByText("api • /mounts/0/mount")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "api" })).toBeInTheDocument();
+    expect(screen.getByText("Item 1 › Mount")).toBeInTheDocument();
   });
 
   it("offers the tag picker for a predicate whose region is on an ancestor", () => {

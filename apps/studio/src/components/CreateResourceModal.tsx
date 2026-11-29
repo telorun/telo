@@ -1,8 +1,9 @@
 import { checkName } from "@telorun/analyzer";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { AvailableKind } from "../model";
-import { resourceNameBase } from "../resource-naming";
-import { categoryLabels, filterByCategory, groupKinds } from "./kind-picker-groups";
+import { suggestedResourceName } from "../resource-naming";
+import { ArrowLeft, Plus, Search } from "lucide-react";
+import { categoryLabels, filterByCategory, groupKinds, searchKinds } from "./kind-picker-groups";
 import { nameViolationMessage } from "./name-violation-message";
 import { Button } from "./ui/button";
 import {
@@ -17,28 +18,51 @@ interface CreateResourceModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   kinds: AvailableKind[];
+  /** Names already declared in the module, so the suggested name is free. */
+  takenNames?: string[];
   onCreate: (kind: string, name: string, fields: Record<string, unknown>) => void;
+  /** Opens the add-import dialog — offered where no kind is available yet, and
+   *  absent where an import cannot be added. */
+  onAddImport?: () => void;
 }
 
 function capabilityLabel(capability: string): string {
   return capability.replace("Telo.", "");
 }
 
-export function CreateResourceModal({ open, onOpenChange, kinds, onCreate }: CreateResourceModalProps) {
+export function CreateResourceModal({
+  open,
+  onOpenChange,
+  kinds,
+  takenNames = [],
+  onCreate,
+  onAddImport,
+}: CreateResourceModalProps) {
   const [selectedKind, setSelectedKind] = useState<AvailableKind | null>(null);
   const [category, setCategory] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
 
+  // Closed any way (Create included), the dialog opens again on the kind list.
+  useEffect(() => {
+    if (open) return;
+    setSelectedKind(null);
+    setCategory(null);
+    setQuery("");
+    setName("");
+    setNameError(null);
+  }, [open]);
+
   const categories = useMemo(() => categoryLabels(kinds), [kinds]);
   const groups = useMemo(
-    () => groupKinds(filterByCategory(kinds, category)),
-    [kinds, category],
+    () => groupKinds(searchKinds(filterByCategory(kinds, category), query)),
+    [kinds, category, query],
   );
 
   function handleSelectKind(kind: AvailableKind) {
     setSelectedKind(kind);
-    setName("");
+    setName(suggestedResourceName(kind.fullKind, kind.capability, takenNames));
     setNameError(null);
   }
 
@@ -67,6 +91,7 @@ export function CreateResourceModal({ open, onOpenChange, kinds, onCreate }: Cre
     onOpenChange(false);
     setSelectedKind(null);
     setCategory(null);
+    setQuery("");
     setName("");
     setNameError(null);
   }
@@ -80,88 +105,118 @@ export function CreateResourceModal({ open, onOpenChange, kinds, onCreate }: Cre
         <DialogHeader>
           <div className="flex items-center gap-2">
             {selectedKind && (
-              <Button variant="ghost" size="icon-xs" onClick={() => setSelectedKind(null)}>
-                ←
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Back to kinds"
+                onClick={() => setSelectedKind(null)}
+              >
+                <ArrowLeft />
               </Button>
             )}
             <DialogTitle>
               {selectedKind ? `New ${selectedKind.fullKind}` : "Create Resource"}
             </DialogTitle>
           </div>
-          <DialogDescription>Pick a kind of resource, then name it.</DialogDescription>
+          <DialogDescription>
+            {selectedKind ? "Name it, then create it." : "Pick a kind of resource, then name it."}
+          </DialogDescription>
         </DialogHeader>
 
         <div>
           {!selectedKind ? (
             // Step 1: Kind picker
-            kinds.length === 0 ? (
-              <p className="text-xs text-zinc-400 dark:text-zinc-600">
-                No kinds available — add a module import first.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {categories.length > 1 && (
-                  <div className="flex flex-wrap gap-1">
+            <div className="flex flex-col gap-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-zinc-400" />
+                <input
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search kinds"
+                  aria-label="Search kinds"
+                  className="w-full rounded border border-zinc-300 bg-white py-1 pr-3 pl-8 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400"
+                />
+              </div>
+              {categories.length > 1 && (
+                <div className="flex flex-wrap gap-1">
+                  <Button
+                    variant={category === null ? "secondary" : "ghost"}
+                    size="xs"
+                    onClick={() => setCategory(null)}
+                  >
+                    All
+                  </Button>
+                  {categories.map((slug) => (
                     <Button
-                      variant={category === null ? "secondary" : "ghost"}
+                      key={slug}
+                      variant={category === slug ? "secondary" : "ghost"}
                       size="xs"
-                      onClick={() => setCategory(null)}
+                      onClick={() => setCategory(slug)}
                     >
-                      All
+                      {slug}
                     </Button>
-                    {categories.map((slug) => (
-                      <Button
-                        key={slug}
-                        variant={category === slug ? "secondary" : "ghost"}
-                        size="xs"
-                        onClick={() => setCategory(slug)}
-                      >
-                        {slug}
-                      </Button>
-                    ))}
-                  </div>
-                )}
+                  ))}
+                </div>
+              )}
 
-                {groups.length === 0 ? (
-                  <p className="text-xs text-zinc-400 dark:text-zinc-600">
-                    No kinds in this category.
+              {onAddImport && kinds.every((kind) => kind.builtin) && (
+                <div className="flex items-center justify-between gap-2 rounded border border-dashed border-zinc-300 px-3 py-2 dark:border-zinc-700">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Import a module — an HTTP server, a database, a queue… — for more kinds.
                   </p>
-                ) : (
-                  <div className="flex max-h-96 flex-col gap-3 overflow-y-auto">
-                    {groups.map((group) => (
-                      <div key={group.key} className="flex flex-col gap-1">
-                        <div className="flex items-baseline gap-2 px-0.5">
-                          <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                            {group.label}
-                          </span>
-                          {group.contract && (
-                            <span className="text-xs text-zinc-400 dark:text-zinc-600">
-                              implementations
-                            </span>
-                          )}
-                        </div>
-                        {group.kinds.map((kind) => (
-                          <button
-                            key={kind.fullKind}
-                            onClick={() => handleSelectKind(kind)}
-                            className="flex items-center justify-between rounded border border-zinc-100 bg-zinc-50 px-3 py-2 text-left hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:hover:bg-zinc-800"
-                          >
-                            <span className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      handleClose();
+                      onAddImport();
+                    }}
+                  >
+                    <Plus />
+                    Add import
+                  </Button>
+                </div>
+              )}
+
+              {groups.length === 0 ? (
+                <p className="text-xs text-zinc-400 dark:text-zinc-600">
+                  No kinds match.
+                </p>
+              ) : (
+                <div className="flex max-h-96 flex-col gap-3 overflow-y-auto">
+                  {groups.map((group) => (
+                    <div key={group.alias} className="flex flex-col gap-1">
+                      <span className="px-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        {group.alias}
+                      </span>
+                      {group.kinds.map((kind) => (
+                        <button
+                          key={kind.fullKind}
+                          onClick={() => handleSelectKind(kind)}
+                          className="flex items-start justify-between gap-3 rounded border border-zinc-100 bg-zinc-50 px-3 py-2 text-left hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:hover:bg-zinc-800"
+                        >
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium text-zinc-800 dark:text-zinc-200">
                               {kind.fullKind}
                             </span>
-                            {kind.capability && (
-                              <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-xs text-zinc-500 dark:bg-zinc-700 dark:text-zinc-400">
-                                {capabilityLabel(kind.capability)}
+                            {kind.description && (
+                              <span className="mt-0.5 line-clamp-2 block text-xs text-zinc-500 dark:text-zinc-400">
+                                {kind.description}
                               </span>
                             )}
-                          </button>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
+                          </span>
+                          {kind.capability && (
+                            <span className="shrink-0 rounded bg-zinc-200 px-1.5 py-0.5 text-xs text-zinc-500 dark:bg-zinc-700 dark:text-zinc-400">
+                              {capabilityLabel(kind.capability)}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           ) : (
             // Step 2: Resource name
             <div className="flex flex-col gap-3">
@@ -169,6 +224,7 @@ export function CreateResourceModal({ open, onOpenChange, kinds, onCreate }: Cre
                 <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Name</label>
                 <input
                   autoFocus
+                  onFocus={(e) => e.currentTarget.select()}
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
@@ -177,7 +233,7 @@ export function CreateResourceModal({ open, onOpenChange, kinds, onCreate }: Cre
                   onKeyDown={(e) => {
                     if (e.key === "Enter") handleSubmit();
                   }}
-                  placeholder={resourceNameBase(selectedKind.fullKind, selectedKind.capability)}
+                  placeholder={suggestedResourceName(selectedKind.fullKind, selectedKind.capability, takenNames)}
                   className={inputCls}
                 />
                 {/* Answered at the field it is about: a rejected name is a fact

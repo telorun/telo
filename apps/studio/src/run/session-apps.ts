@@ -1,4 +1,4 @@
-import type { Workspace } from "../model";
+import type { ParsedManifest, Workspace } from "../model";
 import type { SessionAppSpec, SessionPort } from "./types";
 
 /** What the app set needs to know of one Application of the workspace. */
@@ -57,6 +57,15 @@ function relativeTo(rootDir: string, filePath: string): string | null {
   const root = rootDir.replace(/\\/g, "/").replace(/\/+$/, "");
   const path = filePath.replace(/\\/g, "/");
   return root !== "" && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : null;
+}
+
+/** The Applications inside the opened folder — never a module an import
+ *  reached, one that failed to load and is recorded as an Application
+ *  included. */
+export function workspaceApplications(workspace: Workspace): ParsedManifest[] {
+  return [...workspace.modules.values()].filter(
+    (manifest) => manifest.kind === "Application" && insideRoot(workspace.rootDir, manifest.filePath),
+  );
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   SessionStartError,
   SupervisedApp,
   STOP_GRACE_MS,
+  WorkloadUnreachable,
   WorkspaceClient,
   workspaceAppManifest,
   WORKSPACE_APP_FILENAME,
@@ -657,7 +658,7 @@ export class DockerSessionWorkload implements BackendWorkload {
   // ---- Lookups ----------------------------------------------------------------
 
   private requireRuntime(): Runtime {
-    if (!this.runtime) throw new Error("the session's containers are being replaced");
+    if (!this.runtime) throw new WorkloadUnreachable("the session's containers are being replaced");
     return this.runtime;
   }
 

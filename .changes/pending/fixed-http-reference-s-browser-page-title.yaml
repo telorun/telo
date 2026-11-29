@@ -1,0 +1,4 @@
+units:
+  modules/http-server: Fixed
+body: Http.Reference's browser page title now defaults to the API title of the server's
+  openapi.info, as documented, instead of "Scalar API Reference".

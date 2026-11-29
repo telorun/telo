@@ -1,7 +1,7 @@
 import type { OnMount } from "@monaco-editor/react";
 import type * as MonacoApi from "monaco-editor";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { pathToFileUri } from "../language/file-uri";
+import { isRemoteModule, pathToFileUri } from "../language/file-uri";
 import { useAgentSelectionSource, type LocatedSelection } from "./agent-selection-source";
 import { useLanguageModels } from "../language/language-models-context";
 import type { ModuleDocument, ModuleSourceFile } from "../model";
@@ -60,7 +60,7 @@ export function DetailYamlPane({ sourceFiles, resource, pointer, readOnly, onSou
   }, [languageModels]);
   const document = useMemo(
     () =>
-      languageModels && filePath
+      languageModels && filePath && !isRemoteModule(filePath)
         ? languageModels.monaco.editor.getModel(languageModels.monaco.Uri.parse(pathToFileUri(filePath)))
         : null,
     // `modelsChanged` re-reads a model created since.
@@ -147,11 +147,13 @@ export function DetailYamlPane({ sourceFiles, resource, pointer, readOnly, onSou
 
   const message = !filePath
     ? "No source document found for this resource."
-    : !document
-      ? `${filePath} has no editor model yet, so its YAML cannot be shown or edited.`
-      : view && "error" in view
-        ? view.error
-        : null;
+    : isRemoteModule(filePath)
+      ? "This module is remote — its YAML is in the source view."
+      : !document
+        ? `${filePath} has no editor model yet, so its YAML cannot be shown or edited.`
+        : view && "error" in view
+          ? view.error
+          : null;
   if (message || !view || "error" in view || !projectedUri) {
     return <p className="p-3 text-xs text-zinc-400 dark:text-zinc-600">{message}</p>;
   }

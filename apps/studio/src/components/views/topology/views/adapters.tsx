@@ -22,6 +22,8 @@ export function RouterView({
   onUpdateResource,
   onSelect,
   onBackgroundClick,
+  hideHeader,
+  sectionTitle,
 }: TopologyViewProps) {
   return (
     <RouterTopologyCanvas
@@ -30,11 +32,13 @@ export function RouterView({
       onUpdateResource={onUpdateResource}
       onSelect={onSelect}
       onBackgroundClick={onBackgroundClick}
+      section={hideHeader ? { title: sectionTitle } : undefined}
     />
   );
 }
 
 export function ResourceFormView({
+  viewData,
   resource,
   schema,
   resolvedResources,
@@ -45,11 +49,13 @@ export function ResourceFormView({
   onSelectResource,
   onBackgroundClick,
   hideHeader,
+  excludeFields,
 }: TopologyViewProps) {
   return (
     <ResourceCanvas
       resource={resource}
       schema={schema}
+      schemas={viewData.schemas}
       resolvedResources={resolvedResources}
       typeKinds={typeKinds}
       registry={refResolver}
@@ -58,6 +64,7 @@ export function ResourceFormView({
       onSelectResource={onSelectResource}
       onBackgroundClick={onBackgroundClick}
       hideHeader={hideHeader}
+      excludeFields={excludeFields}
     />
   );
 }

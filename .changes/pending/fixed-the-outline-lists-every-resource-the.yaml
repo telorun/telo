@@ -1,0 +1,6 @@
+units:
+  apps/studio: Fixed
+body: The Outline lists every resource the module declares (a Telo.Value included)
+  except the module document and the documents that declare a kind or a CEL environment,
+  which are listed under Definitions, and its Kinds table no longer lists the built-in
+  vocabulary.

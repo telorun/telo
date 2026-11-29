@@ -237,6 +237,9 @@ export {
 } from "./schema-reference.js";
 export type { SchemaReferenceParts, SchemaReferenceTarget } from "./schema-reference.js";
 export { authoredSchemaRef } from "./authored-schema-refs.js";
+export { isLinkedDefKey, isLinkedReference, schemaReferenceLabel, SchemaLinker } from "./linked-schemas.js";
+export type { SchemaModule, SiblingSchema } from "./linked-schemas.js";
+export { readSchemaFrom, type SchemaFromAnchor } from "./schema-from-sites.js";
 export type { CompletedWhenProblem } from "./completed-when-slot.js";
 export {
   coReferrerScopedMessage,
@@ -375,7 +378,7 @@ export {
   throwsNotSubstitutableMessage,
   type DeclaredDisplayMessageEntry,
 } from "./throws-ceiling.js";
-export { builtinDocumentSchema } from "./builtins.js";
+export { builtinDocumentSchema, declarableBuiltinKinds } from "./builtins.js";
 // The closed capability roster, read from the built-in entries for `telo check`,
 // the kernel and the editor support alike.
 export {
@@ -1200,6 +1203,8 @@ export type {
 export { loadImportTarget, Loader } from "./manifest-loader.js";
 export type { ImportRequest, ImportTargetLoad, ImportTargetPort } from "./manifest-loader.js";
 export { isModuleKind, MODULE_KINDS } from "./module-kinds.js";
+export { isNeverInstantiated, resolvedPositions } from "./validate-include-placement.js";
+export { isAtOrBeneathPath } from "./need-type.js";
 export type { ModuleKind } from "./module-kinds.js";
 export { parseLoadedFile } from "./parse-loaded-file.js";
 export type { ParseOptions } from "./parse-loaded-file.js";

@@ -3,6 +3,7 @@ import type { ModuleDocument, ModuleViewData, Selection } from "../model";
 import { summarizeResource } from "../diagnostics-aggregate";
 import { isRecord } from "../lib/utils";
 import { fieldPointer, readPointer, writePointer } from "../lib/json-pointer";
+import { useSeededFields } from "./use-seeded-fields";
 import { suggestedResourceName } from "../resource-naming";
 import {
   celEvalModeAtPointer,
@@ -16,8 +17,7 @@ import { ModuleRootTargetsSummary } from "./ModuleRootDetailBody";
 import type { RefResolver } from "./resource-schema-form/ref-candidates";
 import { moduleDeclarationOptions } from "./resource-schema-form/module-declarations";
 import {
-  startsWith,
-  toSegments,
+  fieldDiagnosticsUnder,
   type FieldDiagnostic,
 } from "./resource-schema-form/field-diagnostics";
 import type { ResolvedResourceOption, TypeKindOption } from "./ResourceSchemaForm";
@@ -27,13 +27,16 @@ import {
   inlineResourceKind,
   resolvePendingRefCreate,
 } from "./resource-schema-form/ref-candidates";
+import type { ViewProps } from "./views/types";
 import { PickCanvas } from "./views/pick-canvas";
 import { DetailYamlPane } from "./DetailYamlPane";
 import { canDeleteSelection } from "./resource-delete";
-import { selectionTitle } from "./selection-title";
+import { resourceFieldsAt, selectionSchema } from "./selection-schema";
+import { selectionTitle, type SelectionHeading } from "./selection-title";
 import { ExtractInlineDialog } from "./ExtractInlineDialog";
+import { RenameResourceDialog } from "./RenameResourceDialog";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
-import { FileOutput, Sparkles, Trash2, X } from "lucide-react";
+import { FileOutput, Pencil, Sparkles, Trash2, X } from "lucide-react";
 import { askAboutResourcePrompt, useAgentCompose } from "../agent";
 
 type DetailMode = "form" | "yaml";
@@ -45,6 +48,10 @@ interface DetailPanelProps {
   /** Deletes the selected resource from its module. Absent where deleting is
    *  not possible (a read-only module). */
   onDelete?: () => void;
+  /** Renames the selected resource through the language engine; answers the
+   *  reason it was refused, null once done. Absent where no engine serves the
+   *  module or it cannot be edited. */
+  onRename?: (newName: string) => Promise<string | null>;
   selectedResource: { kind: string; name: string } | null;
   selection: Selection | null;
   /** True while the module cannot be edited (remote, or the agent holds it).
@@ -94,6 +101,11 @@ interface DetailPanelProps {
     createKind: string,
     buildFields: (newName: string) => Record<string, unknown>,
   ) => void;
+  /** Reorder / move / remove an item of a list field in place — what a body's
+   *  rows (mounts, steps) edit through. Absent where the module is read-only. */
+  onMoveField?: ViewProps["onMoveField"];
+  onRelocateField?: ViewProps["onRelocateField"];
+  onRemoveField?: ViewProps["onRemoveField"];
 }
 
 function sanitizeFields(values: Record<string, unknown>): Record<string, unknown> {
@@ -129,6 +141,43 @@ export function pointerTarget(
   return isRecord(target) ? target : null;
 }
 
+/** The header's title; the resource it sits in, where there is one, is the way
+ *  back to that resource's whole form. */
+function SelectionHeadingView({
+  heading,
+  onBack,
+}: {
+  heading: SelectionHeading;
+  onBack: () => void;
+}) {
+  const text = (
+    <span className="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+      {heading.text}
+    </span>
+  );
+  if (!heading.resource) return text;
+  return (
+    <span className="flex min-w-0 items-center gap-1 text-xs font-semibold">
+      <button
+        type="button"
+        onClick={onBack}
+        title={`Back to ${heading.resource}`}
+        className="shrink-0 truncate rounded text-zinc-500 underline decoration-dotted underline-offset-2 hover:text-amber-700 dark:text-zinc-400 dark:hover:text-amber-300"
+      >
+        {heading.resource}
+      </button>
+      {heading.text && (
+        <>
+          <span aria-hidden className="text-zinc-400">
+            ›
+          </span>
+          {text}
+        </>
+      )}
+    </span>
+  );
+}
+
 export function DetailPanel({
   selectedResource,
   selection,
@@ -145,6 +194,10 @@ export function DetailPanel({
   onCreateAndLink,
   onClose,
   onDelete,
+  onRename,
+  onMoveField,
+  onRelocateField,
+  onRemoveField,
 }: DetailPanelProps) {
   // Sticky across selections and resources: the choice is about how the user
   // wants to work, not about what is selected, so re-deriving it per selection
@@ -155,6 +208,7 @@ export function DetailPanel({
    *  the open selection, because the move is now offered from the SLOT as well
    *  as from inside the declaration, and those are different pointers. */
   const [extracting, setExtracting] = useState<{ kind: string; pointer: string } | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const resource = useMemo(() => {
     if (!selectedResource || !viewData) return null;
     return (
@@ -224,6 +278,7 @@ export function DetailPanel({
         resource: { kind: resource.kind, name: resource.name },
         pointer: "",
         schema: moduleRootFormSchema(resource.kind === APPLICATION_KIND_ID),
+        document: undefined as Record<string, unknown> | undefined,
         values: resource.fields,
         inlineKind: undefined as string | undefined,
       };
@@ -249,10 +304,15 @@ export function DetailPanel({
     const inlineKind = inlineResourceKind(values);
     const inlineSchema = inlineKind ? viewData?.kinds.get(inlineKind)?.schema : undefined;
     if (inlineSchema) {
-      return { ...selection, schema: inlineSchema, values, inlineKind };
+      return { ...selection, schema: inlineSchema, document: undefined, values, inlineKind };
     }
 
-    return { ...selection, values, inlineKind: undefined as string | undefined };
+    return {
+      ...selection,
+      ...selectionSchema(selection, resource.fields, values, viewData?.schemas),
+      values,
+      inlineKind: undefined as string | undefined,
+    };
   }, [resource, selection, echoesCanvas, viewData]);
 
   const rootCelEval: CelEvalMode | null = useMemo(() => {
@@ -283,13 +343,17 @@ export function DetailPanel({
     return capability === "Telo.Provider" ? "compile" : null;
   }, [resource, viewData, selection, selectionContext]);
 
-  const [pointerFields, setPointerFields] = useState<Record<string, unknown>>({});
   const [hasFormErrors, setHasFormErrors] = useState(false);
-  // Tracks whether `pointerFields` has been touched by user input since the
-  // last reset / commit. Without this flag the debounced commit effect would
-  // fire on every selectionContext-driven re-seed and write the same values
-  // back to the manifest as a no-op.
-  const dirtyRef = useRef(false);
+  const scopeKey = selectionContext
+    ? `${selectionContext.resource.kind}/${selectionContext.resource.name}#${selectionContext.pointer}`
+    : null;
+  const form = useSeededFields({
+    scope: scopeKey,
+    host: selectionContext?.values,
+    comparable: sanitizeFields,
+    onSeed: useCallback(() => setHasFormErrors(false), []),
+  });
+  const pointerFields = form.fields;
 
   // Refs mirroring state/props that the flush effect's cleanup needs at the
   // moment it fires. The cleanup captures the OLD selectionContext + resource
@@ -306,19 +370,15 @@ export function DetailPanel({
   const selectionContextRef = useRef(selectionContext);
   resourceRef.current = resource;
   selectionContextRef.current = selectionContext;
-  const pointerFieldsRef = useRef(pointerFields);
   const hasFormErrorsRef = useRef(hasFormErrors);
   const onUpdateResourceRef = useRef(onUpdateResource);
-  pointerFieldsRef.current = pointerFields;
   hasFormErrorsRef.current = hasFormErrors;
   onUpdateResourceRef.current = onUpdateResource;
 
-  useEffect(() => {
-    if (selectionContext) setPointerFields(selectionContext.values);
-    setHasFormErrors(false);
-    dirtyRef.current = false;
-  }, [selectionContext]);
+  const viewDataRef = useRef(viewData);
+  viewDataRef.current = viewData;
 
+  const editForm = form.edit;
   const handlePointerChange = useCallback(
     (next: Record<string, unknown>) => {
       // A ref slot pointed at a kind with no instance yet reports a marker
@@ -345,10 +405,9 @@ export function DetailPanel({
         );
         return;
       }
-      dirtyRef.current = true;
-      setPointerFields(next);
+      editForm(next);
     },
-    [onCreateAndLink],
+    [onCreateAndLink, editForm],
   );
 
   /** The resource's next fields for a pointer-scoped edit — the whole of what
@@ -378,7 +437,8 @@ export function DetailPanel({
     values: Record<string, unknown>,
   ) {
     const next = commitValues(res, ctx, values);
-    if (next === res.fields) return;
+    if (next === res.fields) return form.discard();
+    form.wrote(values);
     onUpdateResourceRef.current(res.kind, res.name, next);
   }
 
@@ -388,32 +448,32 @@ export function DetailPanel({
   // property added the property to local state but never wrote the deletion
   // back to the manifest.
   useEffect(() => {
-    if (!dirtyRef.current || hasFormErrors || !selectionContext || !resource) return;
-    const handle = setTimeout(() => {
-      commitFields(resource, selectionContext, pointerFields);
-      dirtyRef.current = false;
-    }, 250);
+    if (!form.dirty() || hasFormErrors || !selectionContext || !resource) return;
+    const handle = setTimeout(() => commitFields(resource, selectionContext, pointerFields), 250);
     return () => clearTimeout(handle);
     // commitFields reads its inputs explicitly; the deps below are exactly
     // what determines whether/when to schedule.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pointerFields, hasFormErrors, selectionContext, resource]);
 
-  // Flush pending edit when selection or resource changes, or on unmount.
-  // Without this, navigating away within the 250ms debounce window would
-  // clear the pending timer and reset `dirtyRef`, silently dropping the
-  // user's last edit. The cleanup captures the OLD `sc`/`res` via closure
-  // so the flush goes to the pointer the user was actually editing.
+  // Flush pending edit when the scope changes, or on unmount. Without this,
+  // navigating away within the 250ms debounce window would clear the pending
+  // timer and reset the form's copy, silently dropping the user's last edit. It goes
+  // to the pointer the user was editing, over that resource's latest fields.
   useEffect(() => {
     const sc = selectionContext;
     const res = resource;
     return () => {
-      if (!dirtyRef.current || !sc || !res || hasFormErrorsRef.current) return;
-      commitFields(res, sc, pointerFieldsRef.current);
-      dirtyRef.current = false;
+      const pending = form.latest(scopeKey);
+      if (!form.dirty() || !pending || !sc || !res || hasFormErrorsRef.current) return;
+      const latest =
+        viewDataRef.current?.manifest.resources.find(
+          (r) => r.kind === res.kind && r.name === res.name,
+        ) ?? res;
+      commitFields(latest, sc, pending);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectionContext, resource]);
+  }, [scopeKey]);
 
   // Hooks must run unconditionally — keep them above the early return below.
   const diagState = useDiagnosticsState();
@@ -444,19 +504,9 @@ export function DetailPanel({
   // to the resource root, so strip the form's pointer-scope prefix and keep the
   // remainder for per-field matching. Plain const (not memoized): hooks can't
   // run past the early return above, and the diagnostic set is small.
-  const formDiagnostics: FieldDiagnostic[] = (() => {
-    if (!selectionContext) return [];
-    const scope = toSegments(selectionContext.pointer);
-    const out: FieldDiagnostic[] = [];
-    for (const { diagnostic, filePath } of detailSummary?.diagnostics ?? []) {
-      const path = (diagnostic.data as { path?: string } | undefined)?.path;
-      if (!path) continue;
-      const segments = toSegments(path);
-      if (!startsWith(segments, scope)) continue;
-      out.push({ segments: segments.slice(scope.length), diagnostic, filePath });
-    }
-    return out;
-  })();
+  const formDiagnostics: FieldDiagnostic[] = selectionContext
+    ? fieldDiagnosticsUnder(detailSummary?.diagnostics ?? [], selectionContext.pointer)
+    : [];
 
   return (
     <div
@@ -475,9 +525,10 @@ export function DetailPanel({
     >
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-zinc-100 px-3 dark:border-zinc-800">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-            {selectionTitle(resource, selectionContext?.pointer ?? "")}
-          </span>
+          <SelectionHeadingView
+            heading={selectionTitle(resource, selectionContext?.pointer ?? "", resourceSchema)}
+            onBack={() => onSelectResource(resource.kind, resource.name)}
+          />
           {/* The kind being EDITED. For an inline declaration that is its own
               kind, not the host's — the host is already named to the left. */}
           <span className="shrink-0 rounded bg-zinc-100 px-1 text-xs text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
@@ -520,6 +571,20 @@ export function DetailPanel({
               Ask AI
             </button>
           )}
+          {onRename &&
+            !readOnly &&
+            !selectionContext?.inlineKind &&
+            canDeleteSelection(resource, selectionContext?.pointer ?? "") && (
+              <button
+                type="button"
+                onClick={() => setRenaming(true)}
+                title="Rename this resource"
+                aria-label="Rename"
+                className="flex shrink-0 items-center rounded border border-zinc-200 p-1 text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500 dark:hover:text-zinc-100"
+              >
+                <Pencil className="size-3" />
+              </button>
+            )}
           {onDelete &&
             !readOnly &&
             !selectionContext?.inlineKind &&
@@ -585,7 +650,16 @@ export function DetailPanel({
               <ModuleRootTargetsSummary fields={resource.fields} />
             )}
             <ResourceSchemaForm
+              // A field's unfinished text belongs to what it was typed for.
+              key={scopeKey}
               schema={selectionContext.schema}
+              document={selectionContext.document}
+              schemas={viewData?.schemas}
+              resourceFields={
+                selectionContext.pointer && !selectionContext.inlineKind
+                  ? resourceFieldsAt(resource.fields, selectionContext.pointer)
+                  : undefined
+              }
               values={pointerFields}
               onChange={handlePointerChange}
               onParseStateChange={setHasFormErrors}
@@ -650,11 +724,25 @@ export function DetailPanel({
             onCreateAndLink={onCreateAndLink}
             onSelectResource={onSelectResource}
             onSelect={onSelect}
+            onMoveField={readOnly ? undefined : onMoveField}
+            onRelocateField={readOnly ? undefined : onRelocateField}
+            onRemoveField={readOnly ? undefined : onRemoveField}
             onBackgroundClick={() => undefined}
             hideHeader
           />
         )}
       </div>
+      )}
+
+      {onRename && (
+        <RenameResourceDialog
+          open={renaming}
+          onOpenChange={setRenaming}
+          name={resource.name}
+          level={viewData?.kinds.get(resource.kind)?.capability === "Telo.Type" ? "type" : "value"}
+          taken={resolvedResources.map((r) => r.name)}
+          onRename={onRename}
+        />
       )}
 
       {extracting && (

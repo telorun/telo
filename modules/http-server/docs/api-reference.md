@@ -39,6 +39,15 @@ cannot read it. A server restricting mounts by host lists, for each host, only
 the operations that host reaches, `query` included. The page renders a `QUERY`
 operation like any other, listed as `QUERY /path` with its method badge.
 
+## What a response documents
+
+Each status lists exactly the media types the route's `returns:` declares under
+`content:`, each with the `schema` written beside it: a `text/plain` response is
+documented as `text/plain`, and a status offering both `application/json` and
+`text/html` lists both. A media type with no `schema` is listed without one, and
+entries answering the same status are merged, the first schema of a media type
+kept.
+
 ## Where the page's script comes from
 
 The page is rendered by [Scalar](https://github.com/scalar/scalar), and its

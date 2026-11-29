@@ -1,23 +1,31 @@
-import { topologyRoleOf } from "@telorun/analyzer";
+import { resolveSchemaReference, topologyRoleOf } from "@telorun/analyzer";
 import { isRecord } from "./lib/utils";
 
+/** `node` with the reference it holds replaced by `target`, whatever the node
+ *  declares beside it (a title, a description, a stamp) laid over. */
+export function besideReference<T extends Record<string, unknown>>(node: T, target: T): T {
+  const beside = Object.entries(node).filter(([key]) => key !== "$ref");
+  return beside.length === 0 ? target : { ...target, ...Object.fromEntries(beside) };
+}
+
 /**
- * Resolves a single `$ref` against the root schema.
- * Returns the schema node as-is without recursing into nested `$ref`s.
- * Safe to call on circular schemas — expansion is demand-driven by the caller.
+ * The schema node `schema` is, its `$ref` followed against the root schema with
+ * what stands beside the reference laid over. Nested `$ref`s are left alone, so
+ * it is safe on circular schemas — expansion is demand-driven by the caller.
  *
- * A reference this cannot follow — a missing target, or a shape another module
- * declares (`telo://Ui/Node`) — is `undefined`, never a throw: every caller
+ * A reference this cannot follow — a missing target, or a shape of a module that
+ * is not loaded (`telo://Ui/Node`) — is `undefined`, never a throw: every caller
  * walks a schema during render, where a throw takes the view down with it.
  */
 export function resolveRef(schema: unknown, root: unknown): unknown {
-  if (!isRecord(schema) || typeof schema.$ref !== "string") return schema;
-  if (!schema.$ref.startsWith("#/")) return undefined;
-  const path = schema.$ref.replace(/^#\//, "").split("/");
-  let node: unknown = root;
-  for (const segment of path) {
-    if (!isRecord(node)) return undefined;
-    node = node[segment];
+  const followed = new Set<string>();
+  let node = schema;
+  while (isRecord(node) && typeof node.$ref === "string") {
+    if (!isRecord(root) || followed.has(node.$ref)) return undefined;
+    followed.add(node.$ref);
+    const target = resolveSchemaReference(node.$ref, root, undefined);
+    if (!target) return undefined;
+    node = besideReference(node, target.node);
   }
   return node;
 }

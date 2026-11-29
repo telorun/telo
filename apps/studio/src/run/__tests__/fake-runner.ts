@@ -97,10 +97,18 @@ export class FakeSession implements RunnerSession {
     this.emit({ type: "app", app, state: "running", runId });
     return runId;
   }
-  async stopApp(app: string) {
+  async stopApp(app: string): Promise<string | null> {
     this.stopCalls.push(app);
     const slot = this.states.get(app);
-    if (slot?.state === "running") this.emit({ type: "app", app, state: "ready", ended: { runId: slot.runId!, signal: "SIGTERM" } });
+    if (slot?.state !== "running") return null;
+    this.emit({ type: "app", app, state: "ready", ended: { runId: slot.runId!, signal: "SIGTERM" } });
+    return slot.runId!;
+  }
+
+  /** Forget a live run without an event, as a run this page was never told the
+   *  ending of. */
+  dropRun(app: string): void {
+    this.states.set(app, { state: "ready" });
   }
   async reload() {}
   async workspaceTree() {

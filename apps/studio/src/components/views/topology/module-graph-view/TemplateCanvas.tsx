@@ -314,6 +314,7 @@ export function TemplateCanvas({
     onRelocateField: undefined,
     onDeleteResource: undefined,
     onCreateResource: undefined,
+    onRequestAddImport: undefined,
     onOpenTemplate: undefined,
     bootWritable:
       editable && capabilityStartsTargets(template.capability),

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/tabs";
 import type { ViewProps } from "../types";
 import { useMonacoTheme } from "../../../theme/color-mode";
-import { pathToFileUri } from "../../../language/file-uri";
+import { documentUri, isRemoteModule } from "../../../language/file-uri";
 import { isWorkspaceWrite } from "../../../language/workspace-models";
 import { commitSourceText } from "./commit-source-text";
 import { defineTeloThemes, teloThemeName } from "./monaco-theme";
@@ -144,7 +144,8 @@ export function SourceView({
   // Each tab edits the workspace's own model of its file (`WorkspaceModels`,
   // at the file's `file:` URI), which is also the document the language server
   // analyses: an upstream edit (a form, the agent) is written into it there,
-  // and the user's typing reaches the engine as they type.
+  // and the user's typing reaches the engine as they type. A remote module has
+  // no such model: its tab's is dropped with the editor.
 
   // Cleanup debounce timers on unmount (module switch, workspace close).
   useEffect(() => {
@@ -242,7 +243,7 @@ export function SourceView({
   function handleChange(filePath: string, value: string | undefined) {
     if (value == null) return;
     // The workspace writing its text into the model, not the user typing.
-    if (isWorkspaceWrite(pathToFileUri(filePath))) return;
+    if (isWorkspaceWrite(documentUri(filePath))) return;
     setTabStates((prev) => ({
       ...prev,
       [filePath]: {
@@ -301,8 +302,8 @@ export function SourceView({
             key={file.filePath}
             height="100%"
             theme={monacoTheme}
-            path={pathToFileUri(file.filePath)}
-            keepCurrentModel
+            path={documentUri(file.filePath)}
+            keepCurrentModel={!isRemoteModule(file.filePath)}
             language="yaml"
             defaultValue={displayText}
             beforeMount={handleBeforeMount}
@@ -377,8 +378,8 @@ export function SourceView({
                 key={file.filePath}
                 height="100%"
                 theme={monacoTheme}
-                path={pathToFileUri(file.filePath)}
-                keepCurrentModel
+                path={documentUri(file.filePath)}
+                keepCurrentModel={!isRemoteModule(file.filePath)}
                 language="yaml"
                 defaultValue={displayText}
                 beforeMount={handleBeforeMount}

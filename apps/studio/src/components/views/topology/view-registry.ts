@@ -6,15 +6,17 @@ import { ResourceFormView, RouterView } from "./views/adapters";
 import { EntriesView } from "./views/EntriesView";
 import { StepsView } from "./views/StepsView";
 
+/** The ordinary resource form — the fallback every non-root kind has. */
+export const FORM_VIEW_ID = "form";
+
 /**
  * The body editors, in preference order — the first applicable one is what the
- * detail panel renders for the selected resource.
+ * detail panel draws for the selected resource's body field.
  *
- * **These no longer replace the canvas**, and once did: a view was resolved per
- * FOCUS, so selecting a route re-rooted the topology tab onto that route's own
- * editor and the module graph vanished. The canvas is the module graph, and
- * these are what the panel shows beside it — which is the surface they were
- * always right for, being lists of a body rather than pictures of a module.
+ * A body view draws ONE field of the resource (`consumes`), as a section of
+ * its own; every other field stays in the ordinary resource form beside it, so
+ * no field is editable in neither place. The `form` entry is that ordinary form
+ * and the fallback for a kind with no body.
  *
  * A static array rather than runtime `register()` calls: these are all in-tree,
  * so a literal keeps the set tree-shakeable and exhaustively typed.
@@ -58,16 +60,11 @@ export const TOPOLOGY_VIEWS: readonly TopologyViewDescriptor[] = [
     consumes: (schema) => named(entryListOf(schema)?.name),
   },
   {
-    id: "form",
+    id: FORM_VIEW_ID,
     label: "Fields",
     description: "The resource's own configuration.",
     Component: ResourceFormView,
     supports: (ctx) => !ctx.isModuleRoot,
-    // The form IS every property, so it consumes all of them and the rail
-    // beside it renders nothing — the "hide the rail on the form view" rule,
-    // stated as the fact it follows from rather than as a special case.
-    consumes: (schema) =>
-      isRecord(schema.properties) ? Object.keys(schema.properties) : [],
   },
 ];
 
@@ -76,9 +73,8 @@ function named(name: string | undefined | null): string[] {
   return name ? [name] : [];
 }
 
-/** The focused kind's properties the active view renders. Empty for a view that
- *  declares nothing — the containment views draw the reference graph rather
- *  than any particular field, so every property stays on the rail. */
+/** The focused kind's properties the view renders, which the ordinary form
+ *  beside it leaves out. Empty for a view that declares nothing. */
 export function consumedFields(
   view: TopologyViewDescriptor | null,
   schema: Record<string, unknown> | undefined,
@@ -94,16 +90,30 @@ export function candidateViews(ctx: TopologyViewContext): TopologyViewDescriptor
 }
 
 /**
+ * The body view a kind gets beside its ordinary form, with the fields it draws —
+ * or null for a kind whose only candidate is the form itself.
+ */
+export function bodyViewFor(
+  ctx: TopologyViewContext,
+  schema: Record<string, unknown>,
+): { view: TopologyViewDescriptor; fields: readonly string[] } | null {
+  const view = candidateViews(ctx).find((v) => v.id !== FORM_VIEW_ID);
+  if (!view) return null;
+  const fields = consumedFields(view, schema);
+  return fields.length > 0 ? { view, fields } : null;
+}
+
+/**
  * Whether navigating into this focus shows anything the detail panel does not.
  *
  * Read off the same candidate set the host would resolve, rather than restated
  * as "has children or declares a topology": that phrasing is the registry's own
  * `supports` predicates spelled a second time, and the two would disagree the
- * first time a view widened what it accepts. `form` is excluded because it is
+ * first time a view widened what it accepts. The form is excluded because it is
  * the field editor the panel already renders beside the canvas.
  */
 export function worthFocusing(ctx: TopologyViewContext): boolean {
-  return candidateViews(ctx).some((v) => v.id !== "form");
+  return candidateViews(ctx).some((v) => v.id !== FORM_VIEW_ID);
 }
 
 /**

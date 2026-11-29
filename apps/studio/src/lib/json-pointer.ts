@@ -73,3 +73,76 @@ export function writePointer(root: unknown, pointer: string, value: unknown): un
 
   return update(root, 0);
 }
+
+/** A copy of `root` without the item or key at `pointer`: a list item is
+ *  spliced out, a key deleted. Sharing as in {@link writePointer}. */
+export function removePointer(root: unknown, pointer: string): unknown {
+  const segments = parsePointer(pointer);
+  if (segments.length === 0) return root;
+
+  function update(node: unknown, index: number): unknown {
+    const segment = segments[index];
+    const last = index === segments.length - 1;
+    if (Array.isArray(node)) {
+      if (last) return node.filter((_, at) => at !== segment);
+      const next = [...node];
+      next[segment as number] = update(next[segment as number], index + 1);
+      return next;
+    }
+    if (isRecord(node)) {
+      if (last) {
+        const { [segment as string]: _removed, ...rest } = node;
+        return rest;
+      }
+      return { ...node, [segment as string]: update(node[segment as string], index + 1) };
+    }
+    return node;
+  }
+
+  return update(root, 0);
+}
+
+/** A copy of `root` with the list item at `pointer` moved within its list to
+ *  `toIndex`, past the end meaning last — the AST's own move, over plain data. */
+export function movePointer(root: unknown, pointer: string, toIndex: number): unknown {
+  const { parent, index } = itemAt(root, pointer);
+  if (!parent) return root;
+  const items = [...parent.items];
+  const [item] = items.splice(index, 1);
+  items.splice(Math.max(0, Math.min(toIndex, items.length)), 0, item);
+  return writePointer(root, parent.pointer, items);
+}
+
+/** A copy of `root` with the list item at `pointer` moved into the list at
+ *  `toPointer`, which is written against `root` as it is — the AST's own
+ *  relocate, over plain data. */
+export function relocatePointer(root: unknown, pointer: string, toPointer: string, toIndex: number): unknown {
+  const { parent, index } = itemAt(root, pointer);
+  const destination = readPointer(root, toPointer);
+  if (!parent || !Array.isArray(destination)) return root;
+  if (toPointer === parent.pointer || toPointer === pointer || toPointer.startsWith(`${pointer}/`)) return root;
+  const at = Math.max(0, Math.min(toIndex, destination.length));
+  const inserted = writePointer(root, toPointer, [
+    ...destination.slice(0, at),
+    parent.items[index],
+    ...destination.slice(at),
+  ]);
+  // The item's own path may run through the list it was just put into.
+  const from = parsePointer(pointer);
+  const depth = parsePointer(toPointer).length;
+  const step = from[depth];
+  const through = pointer.startsWith(`${toPointer}/`) && typeof step === "number" && step >= at;
+  const segments = through ? [...from.slice(0, depth), (step as number) + 1, ...from.slice(depth + 1)] : from;
+  return removePointer(inserted, segments.map((s) => `/${String(s).replace(/~/g, "~0").replace(/\//g, "~1")}`).join(""));
+}
+
+function itemAt(
+  root: unknown,
+  pointer: string,
+): { parent: { pointer: string; items: unknown[] } | null; index: number } {
+  const parentPointer = pointer.slice(0, Math.max(0, pointer.lastIndexOf("/")));
+  const items = readPointer(root, parentPointer);
+  const index = parsePointer(pointer).at(-1);
+  if (!Array.isArray(items) || typeof index !== "number" || index >= items.length) return { parent: null, index: -1 };
+  return { parent: { pointer: parentPointer, items }, index };
+}

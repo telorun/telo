@@ -11,18 +11,19 @@ export function sessionUnavailableReason(session: WorkspaceSessionState): string
   return null;
 }
 
-/** The workspace session's own state. Running is shown only where asked for:
- *  the Run bar says nothing while the session is simply up, the workspace-wide
- *  header always says which state it is in. */
-export function SessionStatusChip({
-  session,
-  showRunning = false,
-}: {
-  session: WorkspaceSessionState;
-  showRunning?: boolean;
-}) {
+/** Whether the Run bar shows the session's state: while no run of its
+ *  application is live, and the session is not simply up. Where it does not,
+ *  the workspace header does, so exactly one of them always says it. */
+export function runBarShowsSession(session: WorkspaceSessionState, runLive: boolean): boolean {
+  if (runLive) return false;
   const described = describe(session);
-  if (!described || (described.running && !showRunning)) return null;
+  return described !== null && described.running !== true;
+}
+
+/** The workspace session's own state. */
+export function SessionStatusChip({ session }: { session: WorkspaceSessionState }) {
+  const described = describe(session);
+  if (!described) return null;
   return (
     <span
       title={described.title}

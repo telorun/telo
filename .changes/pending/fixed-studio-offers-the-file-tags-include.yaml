@@ -1,0 +1,5 @@
+units:
+  apps/studio: Fixed
+body: "Studio offers the file tags (!include-text, !include-bytes, !module-path) only
+  where the analyzer reads them: never on a module document's own fields, and
+  !module-path only on a host-path field."

@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import type { CelEvalMode } from "./cel-utils";
+import { useCallback, useEffect, useId, useMemo, useRef } from "react";
+import type { ModuleSchemas } from "../../model";
+import { getCelEvalMode, type CelEvalMode } from "./cel-utils";
 import { FieldControl, fieldKindLabel, ownsLabel } from "./field-control";
+import { controlIdOf, FieldIdPrefixProvider } from "./field-naming";
+import { orderedFields } from "./field-order";
 import { SeverityDot, type FieldDiagnostic } from "./field-diagnostics";
-import { LocalSchemaRoot, resolveLocalSchemaRef } from "./local-schema-ref";
+import { resolveField, SchemaScopeContext, useSchemaScope, type SchemaScope } from "./schema-scope";
 import type { RefResolver } from "./ref-candidates";
 import { resolveSiblingTypedProp } from "./sibling-typed-field";
+import { UnresolvedShapeField } from "./unresolved-shape-field";
 import type {
   CelFieldTarget,
   JsonSchema,
@@ -15,6 +19,14 @@ import type {
 
 export interface ResourceSchemaFormProps {
   schema: Record<string, unknown>;
+  /** The schema `schema` was cut out of, when it is not a document of its own. */
+  document?: Record<string, unknown>;
+  /** Answers a field typed by what a sibling reference names. A form inside
+   *  another reads the enclosing form's. */
+  schemas?: ModuleSchemas;
+  /** The fields of the resource the form is scoped within; the form's own values
+   *  when it edits the whole resource. */
+  resourceFields?: Record<string, unknown>;
   values: Record<string, unknown>;
   onChange: (values: Record<string, unknown>) => void;
   onFieldBlur?: (name: string) => void;
@@ -50,6 +62,9 @@ export type { ResolvedResourceOption, TypeKindOption } from "./types";
 
 export function ResourceSchemaForm({
   schema,
+  document,
+  schemas,
+  resourceFields,
   values,
   onChange,
   onFieldBlur,
@@ -65,20 +80,45 @@ export function ResourceSchemaForm({
   flat,
   fieldDiagnostics = [],
 }: ResourceSchemaFormProps) {
+  const enclosing = useSchemaScope();
+  const idPrefix = useId();
+  const scope: SchemaScope = useMemo(
+    () => ({
+      root: document ?? schema,
+      schemas: schemas ?? enclosing.schemas,
+      resource: resourceFields ?? values,
+      holder: values,
+    }),
+    [document, schema, schemas, enclosing.schemas, resourceFields, values],
+  );
   const typedSchema = schema as JsonSchema;
   const properties = useMemo(() => typedSchema.properties ?? {}, [typedSchema.properties]);
-  const required = new Set(typedSchema.required ?? []);
+  const required = useMemo(() => new Set(typedSchema.required ?? []), [typedSchema.required]);
 
   // A field whose type is declared by a sibling is resolved against the CURRENT
   // values, so changing that sibling changes the widget immediately; one the
   // form cannot honestly render for the declared type drops out entirely.
   const fields = useMemo(
     () =>
+      orderedFields(
       Object.entries(properties).flatMap(([name, rawProp]) => {
-        const prop = resolveSiblingTypedProp(resolveLocalSchemaRef(rawProp, schema), values);
-        return prop ? [{ name, prop, kind: fieldKindLabel(prop, schema) }] : [];
+        const field = resolveField(rawProp, scope);
+        const typed = resolveSiblingTypedProp(field.prop, values);
+        if (!typed) return [];
+        return [
+          {
+            name,
+            prop: typed,
+            // Followed again where it renders, with the scope it is read in.
+            written: typed === field.prop ? rawProp : typed,
+            kind: fieldKindLabel({ ...field, prop: typed }),
+          },
+        ];
       }),
-    [properties, values, schema],
+      required,
+      values,
+      ),
+    [properties, values, scope, required],
   );
 
   const errorPathsRef = useRef<Set<string>>(new Set());
@@ -107,23 +147,32 @@ export function ResourceSchemaForm({
     onChange({ ...values, [name]: value });
   }
 
+  const shape = resolveField(schema as JsonSchemaProperty, scope);
+  if (shape.problem) return <UnresolvedShapeField problem={shape.problem} />;
+
   if (fields.length === 0) {
     return <p className="text-xs text-zinc-400 dark:text-zinc-600">No schema fields.</p>;
   }
 
   return (
-    <LocalSchemaRoot.Provider value={schema}>
+    <FieldIdPrefixProvider value={idPrefix}>
+    <SchemaScopeContext.Provider value={scope}>
       <div className="flex flex-col gap-3">
-        {fields.map(({ name, prop, kind }) => {
+        {fields.map(({ name, prop, written, kind }) => {
           const labelText = typeof prop.title === "string" ? prop.title : name;
-          const fieldOwnsLabel = ownsLabel(prop);
+          const fieldOwnsLabel = ownsLabel(prop, getCelEvalMode(prop, rootCelEval));
           return (
             <div key={name} className="flex flex-col gap-1">
               {!fieldOwnsLabel && (
-                <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                <label
+                  htmlFor={controlIdOf(idPrefix, name)}
+                  className="text-xs font-medium text-zinc-600 dark:text-zinc-400"
+                >
                   {labelText}
                   {required.has(name) ? <span className="ml-1 text-red-500">*</span> : null}
-                  <span className="ml-1 text-zinc-400 dark:text-zinc-600">({kind})</span>
+                  {kind ? (
+                    <span className="ml-1 text-zinc-400 dark:text-zinc-600">({kind})</span>
+                  ) : null}
                   {/* The label marks that something below is wrong; the MESSAGE
                       now sits at the field it is about, which for a nested one is
                       somewhere inside this field rather than under it. */}
@@ -133,7 +182,7 @@ export function ResourceSchemaForm({
               <FieldControl
                 rootFieldName={name}
                 fieldPath={name}
-                prop={prop}
+                prop={written}
                 value={values[name]}
                 onValueChange={(next) => setField(name, next)}
                 onFieldBlur={onFieldBlur}
@@ -155,6 +204,7 @@ export function ResourceSchemaForm({
           );
         })}
       </div>
-    </LocalSchemaRoot.Provider>
+    </SchemaScopeContext.Provider>
+    </FieldIdPrefixProvider>
   );
 }

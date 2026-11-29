@@ -1,5 +1,6 @@
 import { isModuleKind, isOciRef } from "@telorun/analyzer";
 import type { ResourceManifest } from "@telorun/sdk";
+import { isRemoteModule } from "../language/file-uri";
 import type {
   ImportKind,
   ModuleKind,
@@ -84,6 +85,15 @@ export async function buildFailureManifest(
   return { ...base, kind: "Application", targets: [] };
 }
 
+/** Why the remote module an import resolves to could not be loaded. A local
+ *  module that failed is not one: its file opens, and is where the fix goes. */
+export function remoteLoadError(
+  modules: ReadonlyMap<string, ParsedManifest>,
+  resolvedPath: string,
+): string | undefined {
+  return isRemoteModule(resolvedPath) ? modules.get(resolvedPath)?.loadError : undefined;
+}
+
 export function buildParsedManifest(filePath: string, docs: ResourceManifest[]): ParsedManifest {
   const moduleDoc = docs.find((r) => isModuleKind(r.kind));
   const moduleKind: ModuleKind = moduleDoc?.kind === "Telo.Library" ? "Library" : "Application";
@@ -132,13 +142,20 @@ export function buildParsedManifest(filePath: string, docs: ResourceManifest[]):
     .map((r) => {
       const { kind, metadata, ...rest } = r as Record<string, unknown> & {
         kind: string;
-        metadata: { name: string; module?: string; source?: string; categories?: string[] };
+        metadata: {
+          name: string;
+          module?: string;
+          source?: string;
+          categories?: string[];
+          description?: unknown;
+        };
       };
       return {
         kind,
         name: metadata.name,
         module: metadata.module,
         categories: metadata.categories,
+        ...(typeof metadata.description === "string" ? { description: metadata.description } : {}),
         fields: rest as Record<string, unknown>,
         sourceFile: metadata.source,
       };

@@ -327,7 +327,9 @@ function createSession(
       return runId;
     },
     async stopApp(app) {
-      await call("POST", `/apps/${encodeURIComponent(app)}/stop`, `stop '${app}'`);
+      const res = await call("POST", `/apps/${encodeURIComponent(app)}/stop`, `stop '${app}'`);
+      const { runId } = (await res.json()) as { runId: string | null };
+      return runId;
     },
     async reload(app) {
       await call("POST", "/reload", `reload '${app}'`, { query: `app=${encodeURIComponent(app)}` });

@@ -27,6 +27,7 @@ import {
 } from "./reference-reach.js";
 import { navigateJsonPointer } from "./schema-compat.js";
 import { schemaAtPointer } from "./schema-at-pointer.js";
+import { readSchemaFrom } from "./schema-from-sites.js";
 import {
   createAjv,
   finishedValidation,
@@ -1405,14 +1406,9 @@ export class DefinitionRegistry {
   ):
     | { node: Record<string, any>; document: Record<string, any>; definition: ResourceDefinition }
     | undefined {
-    const isAbsolute = schemaFrom.startsWith("/");
-    const expr = isAbsolute ? schemaFrom.slice(1) : schemaFrom;
-    const slashIdx = expr.indexOf("/");
-    if (slashIdx === -1) return undefined;
-    const anchorName = expr.slice(0, slashIdx);
-    const jsonPointer = "/" + expr.slice(slashIdx + 1);
-
-    if (!anchorName.includes(".")) return undefined;
+    const read = readSchemaFrom(schemaFrom);
+    if (!read?.anchor.includes(".")) return undefined;
+    const { anchor: anchorName, pointer: jsonPointer } = read;
 
     const targetKind = ownerScope ? ownerScope.resolveKind(anchorName) : anchorName;
     if (!targetKind) return undefined;

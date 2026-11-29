@@ -3,6 +3,7 @@ import type { languages } from "monaco-editor";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useMonacoTheme } from "../theme/color-mode";
+import { useOwnedEditorText } from "./use-owned-editor-text";
 
 interface CodeEditorProps {
   value: string;
@@ -23,6 +24,8 @@ interface CodeEditorProps {
   /** URI of an existing model to edit instead of one of the widget's own; the
    *  model is its owner's, kept when the widget unmounts. */
   path?: string;
+  /** Names the editor for assistive technology. */
+  ariaLabel?: string;
 }
 
 type Monaco = Parameters<OnMount>[1];
@@ -60,12 +63,14 @@ export function CodeEditor({
   className,
   onReady,
   path,
+  ariaLabel,
 }: CodeEditorProps) {
   const onBlurRef = useRef(onBlur);
   useEffect(() => {
     onBlurRef.current = onBlur;
   }, [onBlur]);
   const monacoTheme = useMonacoTheme();
+  const owned = useOwnedEditorText(value, onValueChange);
 
   type Editor = Parameters<OnMount>[0];
   const [handles, setHandles] = useState<{ editor: Editor; monaco: Monaco } | null>(null);
@@ -75,6 +80,7 @@ export function CodeEditor({
 
   const handleMount: OnMount = (editor, monaco) => {
     editor.onDidBlurEditorWidget(() => onBlurRef.current?.());
+    owned.attach(editor);
     setHandles({ editor, monaco });
     onReadyRef.current?.(editor, monaco);
   };
@@ -100,8 +106,8 @@ export function CodeEditor({
         height={height}
         theme={monacoTheme}
         {...(path ? { path, keepCurrentModel: true } : {})}
-        value={value}
-        onChange={(next) => onValueChange(next ?? "")}
+        defaultValue={value}
+        onChange={owned.onChange}
         onMount={handleMount}
         options={{
           minimap: { enabled: false },
@@ -113,6 +119,7 @@ export function CodeEditor({
           lineNumbers: "on",
           folding: false,
           readOnly,
+          ariaLabel,
           fixedOverflowWidgets: true,
         }}
       />
