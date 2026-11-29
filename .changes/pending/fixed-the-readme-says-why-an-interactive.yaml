@@ -1,5 +1,0 @@
-units:
-  modules/svg-chart: Fixed
-body: "The README says why an interactive chart for a browser is a different vocabulary:
-  its accessors would be evaluated in the client, per interaction, which this module's
-  kinds do not declare."

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.4 - 2026-11-29
+### Fixed
+* Reads the current instant from the kernel clock, so its expiries, leeways, wake times and stored timestamps follow TELO_HOST_CLOCK_START like the rest of the application.
+
 ## 0.8.2 - 2026-11-08
 ### Fixed
 * Documentation links now point at telo.run pages and hub module pages instead of the repository tree.

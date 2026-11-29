@@ -1,4 +1,0 @@
-units:
-  apps/k8s-runner: Fixed
-body: A workspace request that meets the session's pod being replaced is answered with
-  the retryable 409 session_busy instead of a 500.

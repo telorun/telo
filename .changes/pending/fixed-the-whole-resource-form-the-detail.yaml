@@ -1,5 +1,0 @@
-units:
-  apps/studio: Fixed
-body: The whole-resource form (the detail panel's Form tab) now gives a !cel value the
-  CEL editor with completion instead of a plain text box, and every value-tag choice is
-  offered there as in the entry form.

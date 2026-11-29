@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 - 2026-11-29
+### Added
+* Requires the telo release that resolves the viewer's time zone, which the HTTP server it builds on now needs.
+
 ## 0.8.0 - 2026-11-27
 ### Added
 * Requires the telo release that checks an HTTP route's request and response schemas before the app runs, as the http-server module it is built with does: an older telo no longer selects this version.

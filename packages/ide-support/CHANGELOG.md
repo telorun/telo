@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.142.0 - 2026-11-29
+### Added
+* `!path` is offered, completed and highlighted at an accessor field, a delegated field is offered exactly the roots and functions its evaluator supplies, and the quick fix rewriting a chain behind `!cel` to `!path` replaces the written tag.
+
 ## 0.141.0 - 2026-11-27
 ### Fixed
 * CEL completions tell a root name that names a type from the type the environment declares for it, not from its printed text, so a long type shown shortened in the editor no longer changes which completions are offered.

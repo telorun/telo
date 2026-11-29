@@ -1,5 +1,0 @@
-units:
-  modules/http-server: Added
-body: The request time zone guide writes the viewer's calendar date as
-  `dateIn(clock.now, request.timeZone)` and explains that one response reads one
-  `clock.now`.

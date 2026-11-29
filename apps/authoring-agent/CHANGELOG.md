@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.43.0 - 2026-11-29
+### Added
+* The agent's primer teaches the viewer's time zone (the Application's `timeZone:`, `request.timeZone` with `preferredTimeZones`, time nodes drawn in the zone the server resolved) and the clock: `clock.now` is one instant per expansion and exists only where a value is evaluated per call, a function needing time takes a `Telo.Timestamp` parameter, `dateIn(clock.now, request.timeZone)` is the viewer's date, `TELO_HOST_CLOCK_START` shifts a test's clock, and the deprecated `now()` family is never written. The boot retention sweep reads `clock.now`.
+* The agent's primer teaches toasts: the Ui.Toast and Ui.Close effects, onFailure beside every onSuccess, Ui.MutationPress for a toast's Undo or Retry, UiReact.App.toaster, and that a toast is never the only record of an outcome nor the only way to act on one.
+
 ## 0.42.0 - 2026-11-27
 ### Added
 * Requires the telo release that checks an HTTP route's request and response schemas before the app runs, as the http-server module it is built with does: an older telo no longer selects this version.

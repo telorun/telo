@@ -1,7 +1,0 @@
-units:
-  apps/studio: Fixed
-body: "The detail panel's Form for a resource whose kind has an entry list, a router or
-  a step body now shows every field: the body (mounts, routes, steps) is a section under
-  the field's title with its Add action always available, and the remaining fields
-  follow in the ordinary form. An empty list names itself (\"No mounts yet.\") instead
-  of \"No entries yet.\"."

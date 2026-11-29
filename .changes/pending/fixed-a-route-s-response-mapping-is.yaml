@@ -1,4 +1,0 @@
-units:
-  modules/http-dispatch: Fixed
-body: "A route's response mapping is one expansion pass: its headers, cookies and body
-  read the same clock.now."

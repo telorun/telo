@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0 - 2026-11-29
+### Added
+* The last published version, which pins ui 0.17.0, now stops reading at the telo release this change ships in, through a restrictions: entry: that ui declares an accessor-template field the new telo refuses when the kind registers. An application importing it moves to the new release of the module.
+
 ## 0.14.0 - 2026-11-27
 ### Added
 * Requires the telo release carrying the widened context reading that ui now uses, since the module imports ui.

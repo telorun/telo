@@ -1,5 +1,0 @@
-units:
-  modules/ui-react-conformance: Added
-body: The control checks hold a menu to focusing every entry, disabled ones included,
-  and to showing the hint of the highlighted entry as a tooltip linked by
-  aria-describedby, and hold a tooltip to aria-describedby while it is open.

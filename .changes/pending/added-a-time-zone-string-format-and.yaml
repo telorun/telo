@@ -1,9 +1,0 @@
-units:
-  analyzer: Added
-body: "A `time-zone` string format, and an Application-only `timeZone:` key, the
-  application's default time zone. `format: time-zone` accepts an IANA tzdata 2026c zone
-  name — `UTC`, or a name in Area/Location form such as `Europe/Warsaw` — matched in
-  exact case, and refuses a fixed offset (`+02:00`), an abbreviation (`CET`, `GMT`) and
-  another letter case, naming the right spelling for the last. `timeZone:` is a literal
-  or a `!cel` expression over `variables`, checked like any other field; a literal that
-  is no zone is refused by `telo check`, and `timeZone:` on a Library is refused."

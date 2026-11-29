@@ -1,7 +1,0 @@
-units:
-  apps/studio: Fixed
-body: "Typing in a form field is never interrupted: a commit, a re-analysis, a
-  diagnostic arriving or a sibling edit no longer remounts the control being typed in or
-  puts older text back — a CEL editor inside a map entry kept losing focus and
-  characters. Rows of a map keep their identity through a rename, a change of how the
-  value is written and an outside edit."

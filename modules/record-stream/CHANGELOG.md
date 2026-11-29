@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.3 - 2026-11-29
+### Fixed
+* Reads the current instant from the kernel clock, so its expiries, leeways, wake times and stored timestamps follow TELO_HOST_CLOCK_START like the rest of the application.
+
 ## 0.21.1 - 2026-11-09
 ### Fixed
 * The telo requirement that static checking cannot see is now a `restrictions:` entry carrying its reason, and `requires.telo` holds the measured floor.

@@ -1,5 +1,0 @@
-units:
-  kernel: Fixed
-body: Two kernels starting the same application in one process no longer lose the
-  analysis stamp to each other's temporary file, which logged an analysis stamp write
-  failure and re-analysed the application on the next start.

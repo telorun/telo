@@ -1,8 +1,0 @@
-units:
-  apps/studio: Fixed
-body: "Adding a route opens its form at once, and a route nothing is written in reads
-  \"New route\" (by the item's own title) instead of \"Empty object\". The header of an
-  entry's selection reads in words — \"Port · http\", \"Variable · x\", \"server › Mount
-  1\" — and the resource's name in it goes back to its whole form. The canvas brings a
-  node selected from a list, or just created, into view. A new port starts usable: an
-  env name derived from its key (PORT for http) and the next free default port."

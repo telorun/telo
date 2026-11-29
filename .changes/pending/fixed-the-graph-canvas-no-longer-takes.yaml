@@ -1,4 +1,0 @@
-units:
-  apps/studio: Fixed
-body: "The graph canvas no longer takes Space or Backspace while you type in the CEL
-  editor, the YAML pane or any other panel: its keys act only from the canvas itself."

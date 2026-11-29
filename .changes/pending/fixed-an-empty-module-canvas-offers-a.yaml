@@ -1,7 +1,0 @@
-units:
-  apps/studio: Fixed
-body: "An empty module canvas offers a way to start: a standing \"Add resource\" button
-  on the module canvas, and an empty-canvas prompt with \"Add import\" and \"Add
-  resource\". The create-resource dialog is searchable, groups kinds by import with
-  entry points first and shows each kind's description (also on the import row's +
-  menu), and offers \"Add import\" when there is no kind to create."

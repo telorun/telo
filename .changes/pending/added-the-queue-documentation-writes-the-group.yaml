@@ -1,4 +1,0 @@
-units:
-  modules/queue-sql: Added
-body: The queue documentation writes the group key as !path "message.<member>"; the
-  controller reads the same { root, path } binding as before.

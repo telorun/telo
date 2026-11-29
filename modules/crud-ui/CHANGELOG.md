@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 - 2026-11-29
+### Added
+* CrudUi.Admin follows the ui module's delegated vocabulary: its create, edit, layout and press regions bind their roots at delegated sites, and the documents it generates carry delivered expressions.
+* Requires the telo release that resolves the viewer's time zone, which the HTTP server it builds on now needs.
+* The last published version, which pins ui 0.17.0, now stops reading at the telo release this change ships in, through a restrictions: entry: that ui declares an accessor-template field the new telo refuses when the kind registers. An application importing it moves to the new release of the module.
+
 ## 0.11.0 - 2026-11-27
 ### Added
 * CrudUi.Admin tests and docs follow the mutation vocabulary of ui: a board move names a Ui.Mutation the application declares, and an admin whose create page is a record form can go to the new record with an onSuccess effect over result.id, since the collection now answers a POST with the stored record.

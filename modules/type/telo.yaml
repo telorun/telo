@@ -14,7 +14,7 @@
 kind: Telo.Library
 metadata:
   name: Type
-  version: "0.13.4"
+  version: "0.13.5"
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data]

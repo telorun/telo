@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.4 - 2026-11-29
+### Fixed
+* Reads the current instant from the kernel clock, so its expiries, leeways, wake times and stored timestamps follow TELO_HOST_CLOCK_START like the rest of the application.
+
 ## 0.7.0 - 2026-11-11
 ### Added
 * DurableLocal.Workflow gains compactAfter (default 1000) — a long run replaces the entries it holds with one baseline at a step boundary of the workflow's own steps and a resume starts there — and retainFinished (default 30d), after which the resumer deletes a finished run. Both need a journal implementing the new operations (replaceWithBaseline, finishedRuns, deleteFinishedRun); one without them runs uncompacted and unpurged. Needs telo >=unreleased.

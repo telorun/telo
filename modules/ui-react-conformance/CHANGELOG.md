@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0 - 2026-11-29
+### Added
+* A check's window supplies the renderer the running telo's CEL engine as `@telorun/cel`, resolved through `ctx.resolveBuiltinBrowserEntry`, and draws the `value-error` part among the scenes of the styling contract.
+* The checks judge the Toaster layer control and the ui_react_controls-5 generation, with their vectors and scenes moved to it. Breaking: a controls set written against ui_react_controls-4 is refused by these checks, since that generation is no longer hosted.
+* The control checks hold a menu to focusing every entry, disabled ones included, and to showing the hint of the highlighted entry as a tooltip linked by aria-describedby, and hold a tooltip to aria-describedby while it is open.
+* The last published version, which pins ui 0.17.0, now stops reading at the telo release this change ships in, through a restrictions: entry: that ui declares an accessor-template field the new telo refuses when the kind registers. An application importing it moves to the new release of the module.
+* The styling contract's part list no longer holds `disabled-text`, so a theme is not reported for leaving it unstyled, and the scene of a form whose submit condition does not hold expects the submit button `aria-disabled` instead. The module is restricted to a telo that has `ctx.resolveBuiltinBrowserEntry`.
+
 ## 0.14.0 - 2026-11-27
 ### Added
 * Requires the telo release carrying the widened context reading that ui now uses, since the module imports ui.

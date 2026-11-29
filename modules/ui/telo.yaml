@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Ui
-  version: 0.17.0
+  version: 0.18.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [UI]
@@ -14,7 +14,7 @@ metadata:
     back-office screen without frontend code.
 requires:
   # Measured by `telo release floor`: no published telo reads this file.
-  telo: ">=unreleased"
+  telo: ">=0.142.0"
 restrictions:
   - requires: { telo: ">=0.139.0" }
     reason: >-
@@ -24,7 +24,7 @@ restrictions:
   - requires: { telo: ">=0.141.0" }
     reason: a page path naming a variable twice is refused only by a telo that checks the path-template format
   - versions: ">=0.17.0 <=0.17.0"
-    requires: { telo: "<unreleased" }
+    requires: { telo: "<0.142.0" }
     reason: >-
       Conditions, enablement and every row-bound value are written as CEL a
       browser evaluates, and `shown` is `visible`; a later telo reads none of

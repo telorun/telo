@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0 - 2026-11-29
+### Added
+* Its controls set and theme implement Toaster, drawn on the DOM beside the Radix layer stack, and move to ui_react_controls-5. Breaking: a controls set written against ui_react_controls-4 is refused, since that generation is no longer hosted.
+* The last published version, which pins ui 0.17.0, now stops reading at the telo release this change ships in, through a restrictions: entry: that ui declares an accessor-template field the new telo refuses when the kind registers. An application importing it moves to the new release of the module.
+* The menu's entries stay focusable while disabled, carrying aria-disabled instead of the disabled attribute and reporting nothing when chosen, and the hint of the highlighted entry is a tooltip placed beside it and tied to it by aria-describedby; the tooltip control is tied to its element by aria-describedby naming the tooltip part. The theme dims a disabled menu entry, highlighted or not.
+* The radix theme styles the `value-error` part the renderer draws in place of a value that failed to evaluate.
+* The theme dims a button that is `aria-disabled` without taking the pointer from it, so its reason's tooltip opens, draws `value-error` muted and italic in the size of the text around it, and no longer styles the removed `disabled-text` part.
+
 ## 0.14.0 - 2026-11-27
 ### Added
 * Requires the telo release that checks format: path-template, as the ui module it is built with does: an older telo no longer selects this version.

@@ -1,5 +1,0 @@
-units:
-  apps/studio: Fixed
-body: "Exactly one chip always says the session's status: the run bar's while the
-  session is not up, and the top bar's otherwise, including for an idle running
-  session."

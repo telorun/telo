@@ -1,7 +1,0 @@
-units:
-  analyzer: Added
-body: A load-time choice (`!if` / `!switch`) and a resource or referrer rule condition
-  now report a name nothing declares there as `CEL_UNKNOWN_IDENTIFIER`, and every engine
-  verdict on them under its own code; a rule condition is judged at the kind even with
-  no resource of it. A clock read inside an idempotent durable region is refused over
-  every configuration of a manifest with choices too.

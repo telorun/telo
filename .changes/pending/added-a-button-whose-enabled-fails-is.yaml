@@ -1,9 +1,0 @@
-units:
-  modules/ui-react: Added
-body: "A button whose `enabled` fails is `aria-disabled` and stays focusable instead of
-  being disabled: pressing it, Enter or Space and the submission Enter in a field makes
-  do nothing, and the first failing rule's message is shown as a tooltip on hover and
-  keyboard focus, tied to it by `aria-describedby`; nothing is drawn beside the button.
-  Breaking: the `disabled-text` part is removed from the part list, and a theme styles
-  `[aria-disabled=\"true\"]` beside `:disabled`. The default theme draws `value-error`
-  muted and italic, in the size of the text around it."

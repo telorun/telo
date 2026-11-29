@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0 - 2026-11-29
+### Fixed
+* The extension's description says what Telo is for: a runtime for business applications, with their screens, APIs and processes declared in YAML.
+
 ## 0.9.0 - 2026-11-22
 ### Fixed
 * The extension reports exactly its telo version instead of a development build identity (`0.138.0+unreleased`), and a release that moves the telo line no longer leaves a needless extension patch behind it: the shipped extension is built from sources at the version the release records, not from a build made before the version moved.

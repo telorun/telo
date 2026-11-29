@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0 - 2026-11-29
+### Added
+* The build-ui authoring guide covers the viewer's time zone: a time node is drawn in the zone the server resolved for the request (request.timeZone) unless the node's own timeZone fixes one.
+* The build-ui authoring guide covers toasts: posting one from a write's onSuccess or onFailure list with a View link and an Undo call, Ui.Close, and why a toast must never be the only way to act on an outcome.
+* The integration-test authoring guide covers testing against a chosen time: `TELO_HOST_CLOCK_START` in `Test.Suite.env` shifts the kernel clock and every application the test starts reads it.
+
 ## 0.32.0 - 2026-11-27
 ### Added
 * Requires the telo release that checks an HTTP route's request and response schemas before the app runs, as the http-server module it is built with does: an older telo no longer selects this version.
