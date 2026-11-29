@@ -20,11 +20,11 @@ metadata:
     The modules of this workspace are imported by relative path; a release tag
     pins them to `oci://` refs.
 imports:
-  Ai: ../../modules/ai
-  OpenAI: ../../modules/openai
-  Http: ../../modules/http-client
-  Fs: ../../modules/fs
-  Console: ../../modules/console
+  Ai: oci://ghcr.io/telorun/ai@0.38.3#sha256-cVneIBi3BuKPktCuuyNlceNN_cMLlzIMU0AjE4rbX7s
+  OpenAI: oci://ghcr.io/telorun/openai@0.24.3#sha256-445yrqjwpjPZnmLN68JiguVL-e6aEgnYTybXNf2Oxs0
+  Http: oci://ghcr.io/telorun/http-client@0.25.2#sha256-rOW2lG5Sighi2um8gu01LEGU-nQ3SFkGacLjgNdTYCg
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
 secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string } }
 targets:
   - name: ask

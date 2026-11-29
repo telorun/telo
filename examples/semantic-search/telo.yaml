@@ -32,15 +32,15 @@ metadata:
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.133.0" }
 imports:
-  Http: ../../modules/http-server
-  HttpClient: ../../modules/http-client
-  OpenAI: ../../modules/openai
-  Ai: ../../modules/ai
-  Embedding: ../../modules/embedding
-  VectorStore: ../../modules/vector-store
-  VectorStoreMemory: ../../modules/vector-store-memory
-  Run: ../../modules/run
-  Console: ../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.48.0#sha256-Bn2JVEjycX7K-HjlntF3Z_b7dIxG6z6IqzBQEIhCWXk
+  HttpClient: oci://ghcr.io/telorun/http-client@0.25.2#sha256-rOW2lG5Sighi2um8gu01LEGU-nQ3SFkGacLjgNdTYCg
+  OpenAI: oci://ghcr.io/telorun/openai@0.24.3#sha256-445yrqjwpjPZnmLN68JiguVL-e6aEgnYTybXNf2Oxs0
+  Ai: oci://ghcr.io/telorun/ai@0.38.3#sha256-cVneIBi3BuKPktCuuyNlceNN_cMLlzIMU0AjE4rbX7s
+  Embedding: oci://ghcr.io/telorun/embedding@0.12.4#sha256-eQw69oNDiur8o7XM5nWZZDC9jFOBJHv0XcDjMlE7dkI
+  VectorStore: oci://ghcr.io/telorun/vector-store@0.11.4#sha256-26iiC6epfIiovJcpaZM0hB5flFebFfeRq3kBFR40gmU
+  VectorStoreMemory: oci://ghcr.io/telorun/vector-store-memory@0.9.5#sha256-VmudRTUwltiN-bRK1lWM_d27y_l0CiW4BRHz_u96lVM
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
 targets:
   - !ref indexCorpus
   - !ref server

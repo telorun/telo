@@ -4,8 +4,8 @@ metadata:
   version: 1.0.0
   description: A demo showcasing a JavaScript script run from flat `targets`.
 imports:
-  JavaScript: ../../modules/javascript
-  Console: ../../modules/console
+  JavaScript: oci://ghcr.io/telorun/javascript@0.14.3#sha256-y5ImmpqTugeyF2R6JZrObCKK_0NWMY649CIPZ34fslw
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
 targets:
   - name: step1
     invoke: !ref multiplyBy2

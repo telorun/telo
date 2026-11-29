@@ -9,11 +9,11 @@ metadata:
     is what shows the tool loop, the stored history and the three commands all
     work end to end — and that a provider failure leaves the chat running.
 imports:
-  Run: ../../../../modules/run
-  App: ../../../../modules/app
-  Channel: ../../../../modules/channel
-  Http: ../../../../modules/http-server
-  Assert: ../../../../modules/assert
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  App: oci://ghcr.io/telorun/app@0.7.3#sha256-x0SrmkgnSNbOvvgUFNz2EtLITBArGQ1BdPrTdcO-QKk
+  Channel: oci://ghcr.io/telorun/channel@0.4.2#sha256-Ac2hAPU5gp5nu6j1OP1yAB7ofipJiitG1xxCptG-76Q
+  Http: oci://ghcr.io/telorun/http-server@0.48.0#sha256-Bn2JVEjycX7K-HjlntF3Z_b7dIxG6z6IqzBQEIhCWXk
+  Assert: oci://ghcr.io/telorun/assert@0.23.1#sha256-lWk9VbOcUJ-MEfrUTeqg5N2ryEg8GFnC8Neh1awRVrA
 variables:
   scratchDir:
     env: AI_AGENT_CONSOLE_TEST_SCRATCH_DIR

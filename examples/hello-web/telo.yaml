@@ -12,9 +12,9 @@ metadata:
 lang: en
 requires: { telo: ">=0.133.0" }
 imports:
-  Http: ../../modules/http-server
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  Http: oci://ghcr.io/telorun/http-server@0.48.0#sha256-Bn2JVEjycX7K-HjlntF3Z_b7dIxG6z6IqzBQEIhCWXk
+  Ui: oci://ghcr.io/telorun/ui@0.18.0#sha256-TckGFDuzpbCuYyWcKW_D2im7FJOTZWxOZZcXoNPeSiI
+  UiReact: oci://ghcr.io/telorun/ui-react@0.19.0#sha256-uB-Ei76E4g5KpsP8P5xSzzggcA7LqL94-3SfxQYAEW0
 ports: { http: { env: PORT, default: 8080 } }
 targets:
   - !ref helloServer

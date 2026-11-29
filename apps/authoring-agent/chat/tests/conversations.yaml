@@ -14,12 +14,12 @@ metadata:
     only with `archived=true`. POST /chat refuses an unknown conversation (404)
     and an archived one (409); an unknown conversation's routes are 404.
 imports:
-  App: ../../../../modules/app
-  Fs: ../../../../modules/fs
-  HttpClient: ../../../../modules/http-client
-  Sse: ../../../../modules/sse-codec
-  Stream: ../../../../modules/stream
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.7.3#sha256-x0SrmkgnSNbOvvgUFNz2EtLITBArGQ1BdPrTdcO-QKk
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  HttpClient: oci://ghcr.io/telorun/http-client@0.25.2#sha256-rOW2lG5Sighi2um8gu01LEGU-nQ3SFkGacLjgNdTYCg
+  Sse: oci://ghcr.io/telorun/sse-codec@0.15.2#sha256-0_5R4HeCiLIhrzHnuqCV9sokCWe0r3bNRawgcjY0YIw
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  Assert: oci://ghcr.io/telorun/assert@0.23.1#sha256-lWk9VbOcUJ-MEfrUTeqg5N2ryEg8GFnC8Neh1awRVrA
 variables:
   scratch:
     env: CHAT_TEST_CONVERSATIONS_SCRATCH

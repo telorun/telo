@@ -7,9 +7,9 @@ metadata:
     health route; the agent's declared floor refuses the value before anything
     starts.
 imports:
-  App: ../../../../../../modules/app
-  HttpClient: ../../../../../../modules/http-client
-  Run: ../../../../../../modules/run
+  App: oci://ghcr.io/telorun/app@0.7.3#sha256-x0SrmkgnSNbOvvgUFNz2EtLITBArGQ1BdPrTdcO-QKk
+  HttpClient: oci://ghcr.io/telorun/http-client@0.25.2#sha256-rOW2lG5Sighi2um8gu01LEGU-nQ3SFkGacLjgNdTYCg
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
 variables:
   scratch:
     env: CHAT_TEST_CONTEXT_FLOOR_SCRATCH

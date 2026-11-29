@@ -40,12 +40,12 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  OAuth: ../../modules/oauth-client
-  HttpClient: ../../modules/http-client
-  KvStoreSql: ../../modules/kv-store-sql
-  Sql: ../../modules/sql
-  SQLite: ../../modules/sqlite
-  Console: ../../modules/console
+  OAuth: oci://ghcr.io/telorun/oauth-client@0.12.5#sha256-Dy1X5nG31Qv9M0N_g61BHesIOaCAxiqxWOk_QRI5ubQ
+  HttpClient: oci://ghcr.io/telorun/http-client@0.25.2#sha256-rOW2lG5Sighi2um8gu01LEGU-nQ3SFkGacLjgNdTYCg
+  KvStoreSql: oci://ghcr.io/telorun/kv-store-sql@0.17.6#sha256-5YCndhsdXr_Zx9xw9O997ipVT2_6ri6ZylScg8ZhKps
+  Sql: oci://ghcr.io/telorun/sql@0.31.6#sha256-45AYDiab3khRV4EvVWCmobpdB03qN1AvpwgeZBSjGzk
+  SQLite: oci://ghcr.io/telorun/sqlite@0.16.1#sha256-gjyzCvSVjL47FMmV0gFwBnJR1O5iUd9UmjuG4JqUhTE
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
 targets:
   - !ref migrate
   - !ref signInIfNeeded

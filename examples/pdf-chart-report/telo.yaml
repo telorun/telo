@@ -34,13 +34,13 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  SvgChart: ../../modules/svg-chart
-  Font: ../../modules/font
-  PdfMake: ../../modules/pdfmake
-  Collection: ../../modules/collection
-  Fs: ../../modules/fs
-  Run: ../../modules/run
-  Console: ../../modules/console
+  SvgChart: oci://ghcr.io/telorun/svg-chart@0.3.4#sha256-eLGMUdbM6_p2-Q9SWWmGLIUpVv-Tob7LKAc1dDc6LTk
+  Font: oci://ghcr.io/telorun/font@0.3.3#sha256-_mGemtgIBiPHMwu5m8VIKpQHDFZlx_fc1acWXaJZyf4
+  PdfMake: oci://ghcr.io/telorun/pdfmake@0.4.5#sha256-UFkex1-CpaY3-K5Nx1V3-qY8QoPsoqHweOG4apYDDVY
+  Collection: oci://ghcr.io/telorun/collection@0.9.3#sha256-YJF3R0Djr9KCbp-_2t5ZG6oZHhhEZKWfsY-n_ILL0yY
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
 variables:
   quarter:
     env: QUARTER

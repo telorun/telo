@@ -11,9 +11,9 @@ metadata:
     Package: telo package ./examples/hello-desktop
 lang: en
 imports:
-  App: ../../modules/app
-  Console: ../../modules/console
-  Desktop: ../../modules/desktop
+  App: oci://ghcr.io/telorun/app@0.7.3#sha256-x0SrmkgnSNbOvvgUFNz2EtLITBArGQ1BdPrTdcO-QKk
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
+  Desktop: oci://ghcr.io/telorun/desktop@0.2.2#sha256-l6JoDdUfJ-s8zYQBv8LNrtnLwuoTlWTCClSYldgDHj8
 ports: { http: { env: PORT } }
 needs:
   desktopHost:

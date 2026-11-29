@@ -28,15 +28,15 @@ lang: en
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.133.0" }
 imports:
-  Http: ../../modules/http-server
-  Ai: ../../modules/ai
-  OpenAI: ../../modules/openai
-  HttpClient: ../../modules/http-client
-  Image: ../../modules/image
-  Fs: ../../modules/fs
-  Run: ../../modules/run
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  Http: oci://ghcr.io/telorun/http-server@0.48.0#sha256-Bn2JVEjycX7K-HjlntF3Z_b7dIxG6z6IqzBQEIhCWXk
+  Ai: oci://ghcr.io/telorun/ai@0.38.3#sha256-cVneIBi3BuKPktCuuyNlceNN_cMLlzIMU0AjE4rbX7s
+  OpenAI: oci://ghcr.io/telorun/openai@0.24.3#sha256-445yrqjwpjPZnmLN68JiguVL-e6aEgnYTybXNf2Oxs0
+  HttpClient: oci://ghcr.io/telorun/http-client@0.25.2#sha256-rOW2lG5Sighi2um8gu01LEGU-nQ3SFkGacLjgNdTYCg
+  Image: oci://ghcr.io/telorun/image@0.12.2#sha256-YbOd1WoaRpVWGSbgyK8VucfCPHb0rOCzZnKTub65Puo
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Ui: oci://ghcr.io/telorun/ui@0.18.0#sha256-TckGFDuzpbCuYyWcKW_D2im7FJOTZWxOZZcXoNPeSiI
+  UiReact: oci://ghcr.io/telorun/ui-react@0.19.0#sha256-uB-Ei76E4g5KpsP8P5xSzzggcA7LqL94-3SfxQYAEW0
 targets:
   - !ref server
   - { name: openUi, invoke: !ref openUi, inputs: { url: !cel "resources.server.status.localUrl" } }

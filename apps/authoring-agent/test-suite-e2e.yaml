@@ -31,7 +31,7 @@ variables:
     arg: concurrency
     description: How many tests run at once.
     default: 3
-imports: { Test: ../../modules/test }
+imports: { Test: oci://ghcr.io/telorun/test@0.14.3#sha256-RyQtuVn8hBgmjxCw1q6TwOWZqccvHhG3_DMhIxHmUDI }
 targets:
   - !ref runAll
 ---

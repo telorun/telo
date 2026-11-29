@@ -49,14 +49,14 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Durable: ../../modules/durable
-  Local: ../../modules/durable-local
-  Journal: ../../modules/durable-journal-file
-  Http: ../../modules/http-server
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  Console: ../../modules/console
-  Timer: ../../modules/timer
+  Durable: oci://ghcr.io/telorun/durable@0.4.6#sha256-kZndEWFvSm-8CMrn3DPukDdiAEXBHVtYKtZoYf-ulDc
+  Local: oci://ghcr.io/telorun/durable-local@0.7.4#sha256-v-r4GQjRCybyEHaZ4VNyMpAZmi5bT7Ypn0R2VuO6DUQ
+  Journal: oci://ghcr.io/telorun/durable-journal-file@0.9.6#sha256-hjglvlG7nFD7GYpTssFtsOmF1F9LLImdMPUk-BaH3c0
+  Http: oci://ghcr.io/telorun/http-server@0.48.0#sha256-Bn2JVEjycX7K-HjlntF3Z_b7dIxG6z6IqzBQEIhCWXk
+  Ui: oci://ghcr.io/telorun/ui@0.18.0#sha256-TckGFDuzpbCuYyWcKW_D2im7FJOTZWxOZZcXoNPeSiI
+  UiReact: oci://ghcr.io/telorun/ui-react@0.19.0#sha256-uB-Ei76E4g5KpsP8P5xSzzggcA7LqL94-3SfxQYAEW0
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
+  Timer: oci://ghcr.io/telorun/timer@0.10.2#sha256-lvr37Gwu_KwkdbYQcA9tytLCYRhieu9aWouRGsyilaQ
 targets:
   - !ref server
   - { name: openUi, invoke: !ref openUi, inputs: { url: !cel "resources.server.status.localUrl" } }

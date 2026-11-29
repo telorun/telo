@@ -18,35 +18,35 @@ metadata:
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.128.0" }
 imports:
-  Ai: ../../../modules/ai
-  Anthropic: ../../../modules/anthropic
-  HttpClient: ../../../modules/http-client
-  AiMcp: ../../../modules/ai-mcp
-  Mcp: ../../../modules/mcp-client
-  Fs: ../../../modules/fs
-  TextDiff: ../../../modules/text-diff
-  Shell: ../../../modules/shell
-  Sql: ../../../modules/sql
-  SQLite: ../../../modules/sqlite
-  RecordStream: ../../../modules/record-stream
-  RecordStreamSql: ../../../modules/record-stream-sql
-  Stream: ../../../modules/stream
-  Run: ../../../modules/run
-  Lease: ../../../modules/lease
-  KvStoreMemory: ../../../modules/kv-store-memory
-  Cache: ../../../modules/cache
-  CacheMemory: ../../../modules/cache-memory
-  RateLimit: ../../../modules/rate-limit
-  Idempotency: ../../../modules/idempotency
-  KvStoreSql: ../../../modules/kv-store-sql
-  SecretScan: ../../../modules/secret-scan
-  Log: ../../../modules/log
-  Timer: ../../../modules/timer
-  Blob: ../../../modules/blob
-  BlobFs: ../../../modules/blob-fs
-  MediaType: ../../../modules/media-type
-  Multipart: ../../../modules/multipart
-  Octet: ../../../modules/octet-codec
+  Ai: oci://ghcr.io/telorun/ai@0.38.3#sha256-cVneIBi3BuKPktCuuyNlceNN_cMLlzIMU0AjE4rbX7s
+  Anthropic: oci://ghcr.io/telorun/anthropic@0.13.3#sha256-xAwE8srpWijRK-os80oTOAyFQ94APGjnaX2K_6E-jzw
+  HttpClient: oci://ghcr.io/telorun/http-client@0.25.2#sha256-rOW2lG5Sighi2um8gu01LEGU-nQ3SFkGacLjgNdTYCg
+  AiMcp: oci://ghcr.io/telorun/ai-mcp@0.34.3#sha256-y7mDI3MJfaHmG7lES0Id71YSpbgVX-utn_dCIAY0zc8
+  Mcp: oci://ghcr.io/telorun/mcp-client@0.18.3#sha256-pVU_Pcf6WyjtDJsBmMffntjDl0QIzNvDoG1X5bgMLPU
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  TextDiff: oci://ghcr.io/telorun/text-diff@0.4.2#sha256-StBNds6rdM8BNwW5jQTBerUNikY5NfE8eD7xxNgZSyU
+  Shell: oci://ghcr.io/telorun/shell@0.13.4#sha256-m-StJF4Zkcd6sDTz8f7usHEing3GLAsJ0cigjt43JPs
+  Sql: oci://ghcr.io/telorun/sql@0.31.6#sha256-45AYDiab3khRV4EvVWCmobpdB03qN1AvpwgeZBSjGzk
+  SQLite: oci://ghcr.io/telorun/sqlite@0.16.1#sha256-gjyzCvSVjL47FMmV0gFwBnJR1O5iUd9UmjuG4JqUhTE
+  RecordStream: oci://ghcr.io/telorun/record-stream@0.21.3#sha256-cMtkvSasKoE5VbhtLtiCV6rxLNrjpVX0d2zMTVTiR9E
+  RecordStreamSql: oci://ghcr.io/telorun/record-stream-sql@0.11.6#sha256-gxriKnBxQWzyM8ZzHCapfnduhCwgLJ3LGfNMrpSIOH0
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Lease: oci://ghcr.io/telorun/lease@0.16.2#sha256-j1HW6vF0buCDyWAuMHAFPyQH7767Y8hM9TsLYpyYk08
+  KvStoreMemory: oci://ghcr.io/telorun/kv-store-memory@0.8.4#sha256-TL-ZxM4Sz3a0ucmM5vBeQe0XDEyiAeSC1Mx4cdfniHM
+  Cache: oci://ghcr.io/telorun/cache@0.15.2#sha256-PsFuvcOCMKfgDbqjy2XvNqFlcl6UsUyS26Cq2igqyCs
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.12.2#sha256-CIG9d_09eOrSaigycv038uqxhYjKLheCGHeX-4s3th4
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.15.2#sha256-JrH5e7M247WrcEug7pE3E1EtvsB6EhHrkDzLfqLz9cw
+  Idempotency: oci://ghcr.io/telorun/idempotency@0.13.2#sha256-n08lammFqGMnA_Bg4ZflJxYZzYCrj2AJyZ2OZ103gWo
+  KvStoreSql: oci://ghcr.io/telorun/kv-store-sql@0.17.6#sha256-5YCndhsdXr_Zx9xw9O997ipVT2_6ri6ZylScg8ZhKps
+  SecretScan: oci://ghcr.io/telorun/secret-scan@0.3.3#sha256-qk2CAiSnyoQaJD-0IZ9Xr1XC6LaEDy8UvzbRQcCwVDw
+  Log: oci://ghcr.io/telorun/log@0.3.3#sha256-w2FiIti-YcWN1wCam-Cam5hadfjiexRzhknFsnIpjj4
+  Timer: oci://ghcr.io/telorun/timer@0.10.2#sha256-lvr37Gwu_KwkdbYQcA9tytLCYRhieu9aWouRGsyilaQ
+  Blob: oci://ghcr.io/telorun/blob@0.2.4#sha256-PTx-oftyWyFvIt8vq1kgBP5IaxFpcayC_-VMxzABZko
+  BlobFs: oci://ghcr.io/telorun/blob-fs@0.3.5#sha256-DVA-kelsj73jNjSaUZdZmJf0pkeI7WDff0oxtQOulBc
+  MediaType: oci://ghcr.io/telorun/media-type@0.3.3#sha256-Z_Bg1BQkhXbQjV0EQKgVyrHErpGbLxKPzIAOrKocWlo
+  Multipart: oci://ghcr.io/telorun/multipart@0.5.2#sha256-6W4QV3--q4nNE3FJK40HcBI2SXAzVKbYaCvOZhOd2-c
+  Octet: oci://ghcr.io/telorun/octet-codec@0.12.3#sha256--_YQit-P7Ax8JCTyyDDpEUgQ07uuHuf80a6ibNwQhsA
 resources:
   # The Telo hub the agent discovers modules through. An input rather than a
   # client declared here, so the application names the hub it uses and a test

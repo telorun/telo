@@ -9,7 +9,7 @@ metadata:
     entirely in the manifest — the kinds are built from an HTTP request, with no
     controller code to write, load or publish.
 imports:
-  Http: ../../../modules/http-client
+  Http: oci://ghcr.io/telorun/http-client@0.25.2#sha256-rOW2lG5Sighi2um8gu01LEGU-nQ3SFkGacLjgNdTYCg
 exports:
   kinds:
     - Webhook
