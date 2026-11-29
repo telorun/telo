@@ -1,4 +1,5 @@
 import { TELO_RUNNING_SURFACE, type DependencyVerdict, type DependencyVerdictStore } from "@telorun/analyzer";
+import { randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { Logger } from "./logger.js";
@@ -55,7 +56,7 @@ export function fileDependencyVerdictStore(
       try {
         await fs.mkdir(dir, { recursive: true });
         const file = path.join(dir, `${key}.json`);
-        const tmp = `${file}.${process.pid}.tmp`;
+        const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
         try {
           await fs.writeFile(tmp, JSON.stringify(verdict));
           await fs.rename(tmp, file);
