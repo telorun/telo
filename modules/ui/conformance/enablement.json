@@ -1,0 +1,238 @@
+{
+  "description": "How an enablement decides whether a control can be pressed, one row per case. `rules` are the rules in the order written, each a delegated `expression` over `roots` and the `message` shown while it does not hold; `enabled` is whether the control can be pressed and `message` the reason shown when it cannot. A rule holds only when its expression evaluates to the value `true`: false, nothing (null, or a plain chain with a missing step) and a failure each count as failing, an erroring rule showing its own message. The first failing rule's message is shown, later rules not consulted. A row with `authored` pins the wire form instead: one rule written alone, or a list, is always a list on the wire. In every case the control stays focusable with `aria-disabled=\"true\"`, the reason in a tooltip, and nothing drawn beside it.",
+  "rows": [
+    {
+      "name": "every condition holds, so the control can be pressed",
+      "rules": [
+        {
+          "expression": "has(values.email) && size(values.email) >= 3",
+          "message": "Enter an address first."
+        },
+        {
+          "expression": "!row.archived",
+          "message": "Already archived."
+        }
+      ],
+      "roots": {
+        "values": {
+          "email": "a@b"
+        },
+        "row": {
+          "archived": false
+        }
+      },
+      "enabled": true
+    },
+    {
+      "name": "only the second rule fails: its message is shown",
+      "rules": [
+        {
+          "expression": "row.month != null",
+          "message": "Choose a month first."
+        },
+        {
+          "expression": "!row.archived",
+          "message": "Already archived."
+        }
+      ],
+      "roots": {
+        "row": {
+          "month": "2026-11",
+          "archived": true
+        }
+      },
+      "enabled": false,
+      "message": "Already archived."
+    },
+    {
+      "name": "both rules fail: the first message is shown",
+      "rules": [
+        {
+          "expression": "row.month != null",
+          "message": "Choose a month first."
+        },
+        {
+          "expression": "!row.archived",
+          "message": "Already archived."
+        }
+      ],
+      "roots": {
+        "row": {
+          "month": null,
+          "archived": true
+        }
+      },
+      "enabled": false,
+      "message": "Choose a month first."
+    },
+    {
+      "name": "an erroring rule shows its own message",
+      "rules": [
+        {
+          "expression": "row.a + row.b > 0",
+          "message": "Fill both numbers."
+        }
+      ],
+      "roots": {
+        "row": {
+          "b": 1
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "integer"
+            },
+            "b": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "enabled": false,
+      "message": "Fill both numbers."
+    },
+    {
+      "name": "a rule after a holding one that errors shows its own message",
+      "rules": [
+        {
+          "expression": "true",
+          "message": "Never shown."
+        },
+        {
+          "expression": "row.a + row.b > 0",
+          "message": "Fill both numbers."
+        }
+      ],
+      "roots": {
+        "row": {}
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "integer"
+            },
+            "b": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "enabled": false,
+      "message": "Fill both numbers."
+    },
+    {
+      "name": "a failing rule before an erroring one is the one shown",
+      "rules": [
+        {
+          "expression": "false",
+          "message": "First."
+        },
+        {
+          "expression": "row.a + row.b > 0",
+          "message": "Second."
+        }
+      ],
+      "roots": {
+        "row": {}
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "integer"
+            },
+            "b": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "enabled": false,
+      "message": "First."
+    },
+    {
+      "name": "a plain chain with a missing step is nothing, which fails",
+      "rules": [
+        {
+          "expression": "values.accepted",
+          "message": "Accept the terms."
+        }
+      ],
+      "roots": {
+        "values": {}
+      },
+      "enabled": false,
+      "message": "Accept the terms."
+    },
+    {
+      "name": "a result that is no boolean fails",
+      "rules": [
+        {
+          "expression": "size(values.email)",
+          "message": "Enter an address first."
+        }
+      ],
+      "roots": {
+        "values": {
+          "email": "a@b.c"
+        }
+      },
+      "enabled": false,
+      "message": "Enter an address first."
+    },
+    {
+      "name": "one rule written alone is a list of one on the wire",
+      "authored": {
+        "condition": {
+          "expression": "!row.archived"
+        },
+        "message": "Already archived."
+      },
+      "wire": [
+        {
+          "condition": {
+            "expression": "!row.archived"
+          },
+          "message": "Already archived."
+        }
+      ]
+    },
+    {
+      "name": "a list is kept as written on the wire",
+      "authored": [
+        {
+          "condition": {
+            "expression": "row.month != null"
+          },
+          "message": "Choose a month first."
+        },
+        {
+          "condition": {
+            "expression": "!row.archived"
+          },
+          "message": "Already archived."
+        }
+      ],
+      "wire": [
+        {
+          "condition": {
+            "expression": "row.month != null"
+          },
+          "message": "Choose a month first."
+        },
+        {
+          "condition": {
+            "expression": "!row.archived"
+          },
+          "message": "Already archived."
+        }
+      ]
+    }
+  ]
+}

@@ -16,7 +16,9 @@ import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { childNodes, type CelNode } from "@telorun/cel";
 import {
   CEL_ENGINE,
-  celExpressionsOf,
+  interpolateEngine,
+  isPathSentinel,
+  PATH_ENGINE,
   extractAccessChains,
   INDEX_SEGMENT,
   moduleCallOf,
@@ -48,6 +50,7 @@ import {
 import { DefinitionRegistry, type VaryingShapeClasses } from "./definition-registry.js";
 import { readDeprecation } from "./deprecation.js";
 import {
+  deliversToController,
   type ContractDirection,
   type DefResolver,
   ancestorChain,
@@ -266,7 +269,8 @@ import type { CallableSlotContext } from "./callable-slot.js";
 import { schemaFromIsKindDecidable } from "./schema-from-sites.js";
 import { collectValueSchemaIssues, type ShapeAwareValidator } from "./validate-value-schema.js";
 import { slotKindResolverOf, valueSchemaFromProblems } from "./validate-value-schema-location.js";
-import { annotationDeclarationProblems, matchPlaces, unsatisfiedMatch } from "./validate-match-for.js";
+import { readSourcesOf } from "./cel-access-chains.js";
+import { annotationDeclarationProblems } from "./annotation-declarations.js";
 import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
 import type { StandIns } from "./stand-in-findings.js";
 
@@ -297,7 +301,6 @@ import {
 import {
   accessorBindingNamesAt,
   accessorFieldAt,
-  accessorSiteAt,
   celEvalModeAt,
   celEvalSites,
   concreteEvalPaths,
@@ -308,7 +311,7 @@ import {
   type NamedShapeLookup,
 } from "./eval-paths.js";
 import { accessorFields, accessorProblems } from "./accessor-binding.js";
-import { accessorFormatMisfit } from "./accessor-format-fit.js";
+import { accessorFormatMisfit, computedFormatMisfit } from "./accessor-format-fit.js";
 import { computedRefSlots, evaluatedField, refSlotComputedReason } from "./ref-slot-computed.js";
 import type { ModuleCallDispatch } from "@telorun/templating";
 import {
@@ -3474,7 +3477,12 @@ const RELATION_READERS: RelationReaderTable = {
       // expression's own verdict.
       return accessorProblems({ site, path, keys: [...instance.anchor], value, bindings: accessorBindingNamesAt(sites, path) })
         .filter((problem) => problem.unboundRoot === undefined)
-        .map((problem) => relationFindingAt(identity, "ACCESSOR_NOT_PLAIN_CHAIN", problem.message, problem.path));
+        .map((problem) => {
+          const found = relationFindingAt(identity, "ACCESSOR_NOT_PLAIN_CHAIN", problem.message, problem.path);
+          if (!problem.fix) return found;
+          const data = { ...(found.diagnostic.data as DiagnosticData), fix: problem.fix };
+          return { ...found, diagnostic: { ...found.diagnostic, data } };
+        });
     },
   },
   // A value naming a browser export one the declaring module's entries hold:
@@ -3526,25 +3534,6 @@ const RELATION_READERS: RelationReaderTable = {
         .map((slot) => relationFindingAt(identity, "REF_SLOT_COMPUTED", refSlotComputedReason(slot), slot.path, false, slot.path));
     },
   },
-  // A schema matched against an accessor it can never hold for, at a
-  // declaration of the entry's own modules and every template-body entry it
-  // declares: the matcher field, read with its accessor and what the
-  // accessor's chain was typed as.
-  match: {
-    instances: (region, scope) => {
-      if (typeof region.identity.kind !== "string" || !isEntryIdentity(region.identity, scope.rootModules)) return [];
-      return matchPlacesOf(region.holder as Record<string, unknown>, region.identity, scope)
-        .filter((place) => isAtOrAbove(region.at, place.anchor))
-        .map((place) => ({ anchor: place.anchor, related: [place.accessor] }));
-    },
-    // By name it reads only the named shapes its schema and accessor name.
-    reads: (instance) => ({
-      places: instance.related ?? [],
-      facts: true,
-      targets: [instance.anchor, ...(instance.related ?? [])].map(identityTarget),
-    }),
-    judge: (instance, input) => matchChecks(instance, input),
-  },
   // An accessor chain naming a string of a format its field does not take, at
   // a declaration of the entry's own modules and every template-body entry it
   // declares: the chain's declared source against the field's formats.
@@ -3573,9 +3562,13 @@ const RELATION_READERS: RelationReaderTable = {
     reads: (instance) => ({ places: [], targets: [identityTarget(instance.anchor)] }),
     judge: (_instance, { identity, value, door }) => {
       if (!isEntryIdentity(identity, door.rootModules)) return [];
-      return annotationDeclarationProblems(value, ["schema"], door.defs.shapeLookup, identity.kind !== "Telo.JsonSchema").map(
-        (problem) => relationFindingAt(identity, problem.code, problem.message, problem.path, problem.warning),
-      );
+      return annotationDeclarationProblems(
+        value,
+        ["schema"],
+        door.defs.shapeLookup,
+        (name) => environmentRefusal(name, moduleAliasScope(identity.metadata, door.aliases, door.aliasesByModule), door.defs),
+        identity.kind !== "Telo.JsonSchema",
+      ).map((problem) => relationFindingAt(identity, problem.code, problem.message, problem.path, problem.warning));
     },
   },
   // A kind's resource rules over a declaration: anchored at its `kind` (the
@@ -4316,83 +4309,27 @@ function bindingChecks(instance: RelationInstance, { identity, value, door }: Re
   return out;
 }
 
-/** Whether a matcher's node is an expression, not a value written as one. */
-function isMatchExpression(node: unknown): boolean {
+/** Why `name`, as a module with the import table `scope` writes it, names no
+ *  evaluation environment — or undefined. */
+function environmentRefusal(name: string, scope: AliasResolver, defs: DefinitionRegistry): string | undefined {
+  const dot = name.indexOf(".");
+  if (dot <= 0) return `an environment is named '<Alias>.<Name>', or 'Self.<Name>' for one this module declares`;
+  const alias = name.slice(0, dot);
+  const suffix = name.slice(dot + 1);
+  const module = scope.moduleForAlias(alias);
+  if (module === undefined) return `'${alias}' is no import of this module`;
+  const canonical = scope.resolveEnvironment(name);
+  if (canonical !== undefined) {
+    return defs.environment(canonical) ? undefined : `module '${module}' declares no 'Telo.CelEnvironment' named '${suffix}'`;
+  }
+  const exported = scope.environmentsThrough(alias);
   return (
-    (isTaggedSentinel(node) && !isRefSentinel(node)) ||
-    (!!node && typeof node === "object" && (node as { __compiled?: unknown }).__compiled === true)
+    `module '${module}' exports no environment of that name` +
+    ` (${exported.length > 0 ? `it exports ${exported.map((each) => `'${each}'`).join(", ")}` : "it exports none"}; a library exports one through 'exports.resources')`
   );
 }
 
-/** Every `x-telo-match-for` field of a declaration and of each template-body
- *  entry it declares, with the accessor it names, by keys in the declaration. */
-function matchPlacesOf(
-  holder: Record<string, unknown>,
-  identity: DeclarationIdentity,
-  scope: Pick<RelationReaderScope, "defs" | "aliases" | "aliasesByModule" | "rootModules">,
-): { anchor: readonly (string | number)[]; accessor: readonly (string | number)[] }[] {
-  const { defs, aliases, aliasesByModule, rootModules } = scope;
-  const out: { anchor: readonly (string | number)[]; accessor: readonly (string | number)[] }[] = [];
-  const own = defs.effectiveSchemaOf(definitionInScope(defs, identity.kind, identity.metadata, aliases, aliasesByModule)) as
-    | Record<string, any>
-    | undefined;
-  if (own) {
-    for (const place of matchPlaces(holder, own, defs.shapeLookup, isMatchExpression)) {
-      out.push({ anchor: place.keys, accessor: place.accessorKeys });
-    }
-  }
-  for (const body of templateBodies(holder as unknown as ResourceManifest, defs, aliases, { aliasesByModule, rootModules: rootModules as Set<string> })) {
-    const schema = defs.effectiveSchemaOf(body.definition) as Record<string, any> | undefined;
-    if (!schema) continue;
-    const prefix = parseKeys(body.prefix);
-    for (const place of matchPlaces(body.manifest as Record<string, unknown>, schema, defs.shapeLookup, isMatchExpression)) {
-      out.push({ anchor: [...prefix, ...place.keys], accessor: [...prefix, ...place.accessorKeys] });
-    }
-  }
-  return out;
-}
-
-/**
- * A schema matched against an accessor that it can never hold for — judged
- * against the type the accessor's chain was typed as. A site typed by several
- * referrers is matched under each typing; a schema only some of them refuse
- * names those referrers.
- */
-function matchChecks(instance: RelationInstance, { identity, value, door }: RelationRuleInput): RelationFinding[] {
-  if (!isEntryIdentity(identity, door.rootModules)) return [];
-  const accessorKeys = instance.related?.[0];
-  if (!accessorKeys) return [];
-  const accessor = door.place(accessorKeys);
-  const facts = door.facts(accessorKeys);
-  const variants = facts?.variants;
-  const typings = Math.max(1, variants?.length ?? 0);
-  const found = new Map<string, { labels: Set<string>; count: number }>();
-  for (let typing = 0; typing < typings; typing++) {
-    const typed = variants ? variants[typing]?.produced : facts?.produced;
-    const reason = unsatisfiedMatch(value, accessor, typed, door.defs.shapeLookup, isMatchExpression);
-    if (!reason) continue;
-    let entry = found.get(reason);
-    if (!entry) found.set(reason, (entry = { labels: new Set(), count: 0 }));
-    entry.count++;
-    const label = variants?.[typing]?.label;
-    if (label) entry.labels.add(label);
-  }
-  const path = pathText(instance.anchor);
-  const accessorPath = pathText(accessorKeys);
-  return [...found].map(([reason, entry]) => {
-    const under = entry.count < typings && entry.labels.size > 0 ? ` (as ${[...entry.labels].join(", ")} references it)` : "";
-    return relationFindingAt(
-      identity,
-      "MATCH_UNSATISFIABLE",
-      `the schema at '${path}' can never hold for '${accessorPath}' — ${reason}.${under}`,
-      path,
-      false,
-      [path, { text: accessorPath, anywhere: true }],
-    );
-  });
-}
-
-/** An accessor field holding a `!cel` chain, by keys in its declaration, with
+/** An accessor field holding a `!path`, by keys in its declaration, with
  *  the schemas its kind declares there when `withSlots` asks for them. */
 interface AccessorChainField {
   readonly keys: readonly (string | number)[];
@@ -4400,7 +4337,7 @@ interface AccessorChainField {
 }
 
 /** Every accessor field of a declaration, and of each template-body entry it
- *  declares, that holds a `!cel` chain. */
+ *  declares, that holds a `!path`. */
 function accessorChainFieldsOf(
   holder: Record<string, unknown>,
   identity: DeclarationIdentity,
@@ -4418,10 +4355,7 @@ function accessorChainFieldsOf(
     prefix: readonly (string | number)[],
   ): void => {
     if (!sites) return;
-    // An accessor template's chains are judged by the slot fit.
-    const fields = accessorFields(manifest, sites).filter(
-      (field) => !field.site.template && isTaggedSentinel(field.value) && field.value.engine === CEL_ENGINE,
-    );
+    const fields = accessorFields(manifest, sites).filter((field) => isPathSentinel(field.value));
     if (fields.length === 0) return;
     const declared = withSlots ? schema() : undefined;
     const slots = declared ? collectCelValueSlots(manifest, declared, "", namedShape) : [];
@@ -4481,7 +4415,7 @@ function accessorFormatChecks(instance: RelationInstance, { identity, value, doo
   const chain = (isTaggedSentinel(value) ? value.source : facts?.source ?? "").trim();
   return [...found].map(([reason, entry]) => {
     const under = entry.count < typings && entry.labels.size > 0 ? ` (as ${[...entry.labels].join(", ")} references it)` : "";
-    return relationFindingAt(identity, "CEL_TYPE_ERROR", `CEL at '${path}': '${chain}' ${reason}.${under}`, path, false, path);
+    return relationFindingAt(identity, "CEL_TYPE_ERROR", `'${path}': '${chain}' ${reason}.${under}`, path, false, path);
   });
 }
 
@@ -4502,7 +4436,7 @@ function slotFitReader(phase: SlotFitPhase): RelationReader {
       if (phase === "calls" && typeof identity.metadata.name !== "string") return [];
       // A template body is the body census's, its entries declarations of
       // their own kinds; the definition's own schema holds them open.
-      const leaves = celLeavesOf(region.holder, region.at).filter(
+      const leaves = celLeavesOf(region.holder, region.at, slotRuleSites(identity, scope)).filter(
         (keys) =>
           identity.kind !== "Telo.Definition" ||
           (phase === "template" ? keys[0] === "inputs" : !TEMPLATE_BODY_FIELDS.includes(String(keys[0]))),
@@ -4527,12 +4461,21 @@ function slotFitReader(phase: SlotFitPhase): RelationReader {
   };
 }
 
-/** Every `!cel` leaf of `holder` at or beneath `at`. */
-function celLeavesOf(holder: unknown, at: readonly (string | number)[]): (string | number)[][] {
+/** Every `!cel` or `!path` leaf of `holder` at or beneath `at`, and every
+ *  `!interpolate` where `sites` delegate it — a string its evaluator computes. */
+function celLeavesOf(
+  holder: unknown,
+  at: readonly (string | number)[],
+  sites: CelEvalSites | undefined,
+): (string | number)[][] {
   const out: (string | number)[][] = [];
   const visit = (value: unknown, keys: (string | number)[]): void => {
     if (isTaggedSentinel(value)) {
-      if (value.engine === CEL_ENGINE && isAtOrAbove(at, keys)) out.push(keys);
+      const judged =
+        value.engine === CEL_ENGINE ||
+        value.engine === PATH_ENGINE ||
+        (value.engine === interpolateEngine.name && sites !== undefined && celEvalModeAt(sites, pathText(keys)) === "delegated");
+      if (judged && isAtOrAbove(at, keys)) out.push(keys);
       return;
     }
     if (value === null || typeof value !== "object" || isCompiledValue(value)) return;
@@ -4831,12 +4774,27 @@ function slotFitAt(
     return labels.length === 0 ? first : { ...first, message: `${first.message} (as ${labels.join(", ")} references it)` };
   };
   const evalSites = slotRuleSites(identity, door);
-  const accessorTemplate = evalSites !== undefined && accessorSiteAt(evalSites, leafPath)?.template === true;
+  const delegated = evalSites !== undefined && celEvalModeAt(evalSites, leafPath) === "delegated";
   const callSiteVerdicts = new Map<JoinSlot, AnalysisDiagnostic | undefined>();
   for (const unmarked of slots) {
     const slot =
-      accessorTemplate && unmarked.callTarget === undefined ? { ...unmarked, accessorTemplate: true as const } : unmarked;
+      delegated && unmarked.callTarget === undefined ? { ...unmarked, delegated: true as const } : unmarked;
     if (narrowed.has(slot.path)) continue;
+    // An `!interpolate` is text whatever its holes hold, and its type is the
+    // placeholder's to judge: here, that a computed string has no format.
+    if (isTaggedSentinel(value) && value.engine === interpolateEngine.name) {
+      const reason = computedFormatMisfit(slot.schema, namedShape);
+      if (reason === undefined) continue;
+      const finding = relationFindingAt(
+        identity,
+        "CEL_TYPE_ERROR",
+        `CEL at '${slot.path}': the text ${reason}.`,
+        slot.path,
+        false,
+        slot.path,
+      );
+      return { phase: slot.phase, finding };
+    }
     if (slot.callTarget !== undefined) {
       if (!callSiteVerdicts.has(slot)) callSiteVerdicts.set(slot, judgeSlot(slot));
       const verdict = callSiteVerdicts.get(slot);
@@ -5680,9 +5638,10 @@ function declaredCelSlots(
 
   // A tag whose produced type is fixed (`!interpolate`, `!literal`, an embed)
   // is checked against the slot through its placeholder; only a `!cel` value's
-  // type is the expression's own.
+  // type — and a `!path`'s — is the expression's own. An `!interpolate`'s slot is
+  // listed for the one judged as a computed string, in a delegated field.
   if (isTaggedSentinel(data)) {
-    if (data.engine === CEL_ENGINE && raw) slots.push({ path, schema: raw, root: base });
+    if ((data.engine === CEL_ENGINE || data.engine === PATH_ENGINE || data.engine === interpolateEngine.name) && raw) slots.push({ path, schema: raw, root: base });
     return slots;
   }
   const { schema, root } = resolveRefIn(raw, base, external);
@@ -6279,6 +6238,7 @@ export class StaticAnalyzer {
               const ctx = scopeRegistry._context();
               return scopeFieldsOf(ctx.definitions!, holder, ctx.aliases!, ctx.aliasesByModule ?? new Map());
             },
+            environmentContextOf: (environment) => scopeRegistry._context().definitions!.environment(environment)?.context,
             schemaOf: (declaration, within) =>
               scopeRegistry._context().definitions!.effectiveSchemaOf(definitionOf(declaration, within)) as
                 | Record<string, any>
@@ -8360,7 +8320,7 @@ export class StaticAnalyzer {
     let stepsRead: Set<string> | undefined = new Set();
     const inputsRead = { whole: new Set<string>(), entries: new Set<string>() };
     for (const { engine, source } of expressionsOf(request.site)) {
-      for (const expression of celExpressionsOf(engine, source)) {
+      for (const expression of readSourcesOf(engine, source)) {
         const parsed = parseCelSource(expression);
         for (const chain of parsed ? extractAccessChains(parsed.root) : []) {
           const [head, name] = chain;
@@ -8408,19 +8368,23 @@ export class StaticAnalyzer {
       mayHold,
     );
     const scopedMemberNames = new Set(scopeMembers.all.map((member) => member.address.member));
-    const bodySites = new Map<ResourceManifest, Array<{ prefix: string; sites: CelEvalSites }>>();
-    const bodyReadingAt = (host: ResourceManifest, path: string): { sites: CelEvalSites; localPath: string } | undefined => {
+    const bodySites = new Map<ResourceManifest, Array<{ prefix: string; sites: CelEvalSites; handsOn: boolean }>>();
+    const bodyReadingAt = (
+      host: ResourceManifest,
+      path: string,
+    ): { sites: CelEvalSites; handsOn: boolean; localPath: string } | undefined => {
       if (host.kind !== "Telo.Definition") return undefined;
       let bodies = bodySites.get(host);
       if (!bodies) {
         bodies = templateBodies(host, defs, aliases, moduleScopes).map((body) => ({
           prefix: body.prefix,
           sites: kindCelEvalSites(body.definition, defs, shapes),
+          handsOn: !deliversToController(body.definition, moduleScopedDefResolver<ResourceDefinition>(defs, aliases, moduleScopes)),
         }));
         bodySites.set(host, bodies);
       }
       const body = bodies.find((b) => path.startsWith(`${b.prefix}.`));
-      return body && { sites: body.sites, localPath: path.slice(body.prefix.length + 1) };
+      return body && { sites: body.sites, handsOn: body.handsOn, localPath: path.slice(body.prefix.length + 1) };
     };
     const holderScopes = new Map<ResourceManifest, readonly DeclaredScope[]>();
     const scopeOfPath = (holder: ResourceManifest, path: string): ScopeSite | undefined => {
@@ -8594,10 +8558,7 @@ export class StaticAnalyzer {
         const body = bodyReadingAt(host, path);
         return body ? celEvalModeAt(body.sites, body.localPath) : undefined;
       },
-      bodyAccessorAt: (host, path) => {
-        const body = bodyReadingAt(host, path);
-        return body !== undefined && accessorSiteAt(body.sites, body.localPath) !== undefined;
-      },
+      bodyHandsOn: (host, path) => bodyReadingAt(host, path)?.handsOn === true,
       scopeMemberClause,
       // One object per definition across keys: the registry compiles a schema
       // once per object.
@@ -8635,7 +8596,7 @@ export class StaticAnalyzer {
     // the whole value — whose content no class of the key holds.
     for (const { engine, source, module } of expressions) {
       const names = moduleCallNamesOf(moduleCallNames, module);
-      for (const expression of celExpressionsOf(engine, source)) {
+      for (const expression of readSourcesOf(engine, source)) {
         const parsed = parseCelSource(expression, names);
         if (!parsed) continue;
         for (const call of qualifiedCallsOf(parsed.root)) {
@@ -10532,29 +10493,27 @@ export class StaticAnalyzer {
     const scopedMemberNames = new Set(scopeMembers.all.map((member) => member.address.member));
     /** How the kind of a resource declared inline below `host` evaluates the
      *  field `path` crosses into — `undefined` when the path crosses none. */
-    // Whether a path inside a template body's entry is an accessor field's value,
-    // by the entry kind's own sites, resolved in the defining module.
-    const bodyAccessorSites = new Map<ResourceManifest, Array<{ prefix: string; sites: CelEvalSites }>>();
+    // What a path inside a template body's entry is to the entry's kind, by its
+    // own sites, resolved in the defining module.
+    const bodyEntrySites = new Map<ResourceManifest, Array<{ prefix: string; sites: CelEvalSites; handsOn: boolean }>>();
     const bodyReadingAt = (
       host: ResourceManifest,
       path: string,
-    ): { sites: CelEvalSites; localPath: string } | undefined => {
+    ): { sites: CelEvalSites; handsOn: boolean; localPath: string } | undefined => {
       if (host.kind !== "Telo.Definition") return undefined;
-      let bodies = bodyAccessorSites.get(host);
+      let bodies = bodyEntrySites.get(host);
       if (!bodies) {
         bodies = templateBodies(host, defs, aliases, moduleScopes).map((body) => ({
           prefix: body.prefix,
           sites: kindCelEvalSites(body.definition, defs, defs.shapeLookup),
+          handsOn: !deliversToController(body.definition, moduleScopedDefResolver<ResourceDefinition>(defs, aliases, moduleScopes)),
         }));
-        bodyAccessorSites.set(host, bodies);
+        bodyEntrySites.set(host, bodies);
       }
       const body = bodies.find((b) => path.startsWith(`${b.prefix}.`));
-      return body && { sites: body.sites, localPath: path.slice(body.prefix.length + 1) };
+      return body && { sites: body.sites, handsOn: body.handsOn, localPath: path.slice(body.prefix.length + 1) };
     };
-    const bodyAccessorAt = (host: ResourceManifest, path: string): boolean => {
-      const body = bodyReadingAt(host, path);
-      return body !== undefined && accessorSiteAt(body.sites, body.localPath) !== undefined;
-    };
+    const bodyHandsOn = (host: ResourceManifest, path: string) => bodyReadingAt(host, path)?.handsOn === true;
     /** The mode the NESTED kind evaluates a body entry's field in. */
     const bodyEvalModeAt = (host: ResourceManifest, path: string) => {
       const body = bodyReadingAt(host, path);
@@ -10783,7 +10742,7 @@ export class StaticAnalyzer {
       ...(forwardViews ? { forwardViews } : {}),
       textLanguages,
       bodyEvalModeAt,
-      bodyAccessorAt,
+      bodyHandsOn,
       scopeMemberClause,
       validationSchemaFor: (definition) => validationSchemaFor(definition),
       configurationRun: celFactsOf !== undefined,
@@ -11178,9 +11137,9 @@ export class StaticAnalyzer {
       );
     }
 
-    // A schema matched against an accessor that it can never hold for — judged
-    // against the type the walk above recorded for the accessor's chain, at
-    // every resource and template-body entry of the entry's own modules.
+    // A kind document's annotations, and the formats its accessors name — judged
+    // against the type the walk above recorded for each chain, at every resource
+    // and template-body entry of the entry's own modules.
     if (!options?.skipValidation) {
       for (const m of allManifests) {
         const module = (m.metadata as { module?: string } | undefined)?.module;
@@ -11189,8 +11148,6 @@ export class StaticAnalyzer {
         if (m.kind === "Telo.Definition" || m.kind === "Telo.Abstract" || m.kind === "Telo.JsonSchema") {
           relationGroupFindings("annotations", m);
         }
-        // What its matchers ask of the accessors they match.
-        relationGroupFindings("match", m);
         // The formats its accessor chains name against their fields'.
         relationGroupFindings("accessorFormats", m);
       }

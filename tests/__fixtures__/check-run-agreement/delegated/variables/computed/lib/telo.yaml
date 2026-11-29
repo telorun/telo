@@ -1,0 +1,9 @@
+# A computed first step reads whichever variable it names, so it reads them all.
+kind: Telo.Library
+metadata: { name: DelegatedVariablesComputedLib, version: 1.0.0, description: Fixture library whose card reads `variables` in a way no literal can be written for. }
+imports: { Deleg: ../../../kinds }
+variables: { title: { type: string, default: Hello } }
+---
+kind: Deleg.Card
+metadata: { name: card }
+body: { title: !cel "string(variables[data.title])" }

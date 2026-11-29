@@ -23,6 +23,7 @@
  */
 
 import { X_TELO_TYPE } from "@telorun/sdk";
+import { CEL_EVAL_MODES } from "./eval-mode.js";
 
 /** The annotations read from a DATA schema rather than a kind schema. */
 const X_TELO_SENSITIVE = "x-telo-sensitive" as const;
@@ -93,9 +94,16 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
   "x-telo-eval": {
     title: "Evaluation mode",
     description:
-      "When CEL in this field (`!cel`, `!interpolate`) is evaluated: `compile` at load, `runtime` per invocation. `accessor` is never evaluated — the field holds a plain `!cel` chain rooted at one of its `x-telo-context` bindings, or a literal, and the controller receives it as a binding. `accessor-template` is an accessor whose value may also be a map or a list of such values, at any depth. A CEL-bearing field MUST declare one, or the expression is read as a literal.",
-    type: "string",
-    enum: ["compile", "runtime", "accessor", "accessor-template"],
+      "When CEL in this field (`!cel`, `!interpolate`) is evaluated: `compile` at load, `runtime` per invocation. `accessor` is never evaluated — the field holds a `!path`, a plain chain rooted at one of its `x-telo-context` bindings, or a literal, and the controller receives it as a binding. `{ mode: delegated, environment: <Alias>.<Name> }` hands the expression to whoever consumes the resource's output: it is type-checked against the field's bindings and what the named `Telo.CelEnvironment` supplies, and the controller receives its source. A CEL-bearing field MUST declare one, or the expression is read as a literal.",
+    anyOf: [
+      { type: "string", enum: ["compile", "runtime", "accessor"] },
+      {
+        type: "object",
+        required: ["mode", "environment"],
+        properties: { mode: { const: "delegated" }, environment: { type: "string" } },
+        additionalProperties: false,
+      },
+    ],
   },
   "x-telo-browser-export": {
     title: "Browser export",
@@ -318,12 +326,6 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
     properties: { template: { type: "string" }, through: { type: "string" } },
     additionalProperties: false,
   },
-  "x-telo-match-for": {
-    title: "Match for",
-    description:
-      "This field holds a JSON Schema matched against the value an accessor field names: a JSON Pointer, relative to the object enclosing this field, to that `x-telo-eval: accessor` field. A schema that can never hold for the accessor's type is refused.",
-    type: "string",
-  },
   "x-telo-retry-for": {
     title: "Retry for",
     description:
@@ -452,10 +454,10 @@ export const TELO_CONTEXT_BINDING_ANNOTATIONS: Record<
   [X_TELO_CONTEXT_EVAL]: {
     title: "Context eval modes",
     description:
-      "The eval modes this binding exists at: `compile`, `runtime`, `accessor`, or a list of them. Absent, every mode. At a site of another mode the binding is out of scope — `accessor` alone keeps it out of every evaluated expression, and a binding without `accessor` cannot root an accessor field's chain.",
+      "The eval modes this binding exists at: `compile`, `runtime`, `accessor`, `delegated`, or a list of them. Absent, every mode. At a site of another mode the binding is out of scope — `accessor` alone keeps it out of every evaluated expression, and a binding without `accessor` cannot root an accessor field's chain.",
     anyOf: [
-      { type: "string", enum: ["compile", "runtime", "accessor"] },
-      { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: ["compile", "runtime", "accessor"] } },
+      { type: "string", enum: CEL_EVAL_MODES },
+      { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: CEL_EVAL_MODES } },
     ],
   },
 };

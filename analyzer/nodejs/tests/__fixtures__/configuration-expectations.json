@@ -153,7 +153,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/configurations/shape-accessor/telo.yaml",
       "path": "result.at",
-      "message": "Self.Probe/probe: 'result.at: !cel \"variables.mode\"' is not a plain chain the field can name: it starts at 'variables', which the field's context does not declare at an accessor (none — no x-telo-context binding here exists at an accessor). An accessor field is never evaluated, so a chain there starts at one of its own bindings. (when variables.mode is named)",
+      "message": "Self.Probe/probe: 'result.at: !cel \"variables.mode\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so it holds a '!path' — a name and the members read from it, rooted at one of the field's bindings (none — no x-telo-context binding here exists at an accessor) — or a literal value. A call, an operator or interpolation has nothing to run it. (when variables.mode is named)",
       "configurations": [
         {
           "variables.mode": "named"

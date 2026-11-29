@@ -40,7 +40,7 @@ metadata:
   name: card
 content:
   text: !cel "'a' + 'b'"
-  at: !cel "row.x"
+  at: !path "row.x"
   children:
     - text: !cel "string(1 + 1)"
-      at: !cel "row.y"
+      at: !path "row.y"

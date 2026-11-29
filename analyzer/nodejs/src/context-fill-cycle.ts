@@ -7,9 +7,10 @@
  * bare name fills that name; `/property` the item's `property`, read through
  * the declaration a reference names). A form's `fields` bind `values` this way.
  *
- * An item DEPENDS on member `q` when an accessor chain rooted at the binding —
- * written in the item, or in a resource it reaches whose binding is forwarded
- * from it (`x-telo-context-from-referrer`) — names `q` first. Items depending on
+ * An item DEPENDS on member `q` when an expression — a `!cel`, a hole of an
+ * `!interpolate`, a `!path` — written in the item, or in a resource it reaches
+ * whose binding is forwarded from it (`x-telo-context-from-referrer`), reads `q`
+ * off the binding. Items depending on
  * each other in a cycle (one on itself included) can never be entered in turn,
  * so each read forming such a dependency is `CONTEXT_FILL_CYCLE`: computed over
  * the binding flow, strongly connected components found once per binding
@@ -18,7 +19,8 @@
  * Browser-safe: no Node built-ins.
  */
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
-import { CEL_ENGINE, isTaggedSentinel } from "@telorun/templating";
+import { isTaggedSentinel } from "@telorun/templating";
+import { accessChains, readSourcesOf } from "./cel-access-chains.js";
 import { nodeIdFor, type CallGraph } from "./call-graph.js";
 import { readFromReferrer } from "./context-from-referrer.js";
 import type { NamedShapeLookup } from "./eval-paths.js";
@@ -68,23 +70,34 @@ interface Read {
   readonly chain: string;
 }
 
-const PLAIN_CHAIN = /^([A-Za-z_]\w*)\.([A-Za-z_]\w*)(?:\.[A-Za-z_]\w*)*$/;
-
-function* celLeaves(value: unknown, path: string): Generator<{ path: string; source: string }> {
+/** Every member read — a root and the first member read off it — the
+ *  expressions beneath `value` make, with where each is written. */
+function* memberReads(value: unknown, path: string): Generator<{ path: string; root: string; member: string; text: string }> {
   if (isTaggedSentinel(value)) {
-    if (value.engine === CEL_ENGINE) yield { path, source: value.source.trim() };
+    const seen = new Set<string>();
+    for (const source of readSourcesOf(value.engine, value.source)) {
+      for (const [root, member, ...rest] of accessChains(source)) {
+        if (root === undefined || member === undefined || !IDENTIFIER.test(member)) continue;
+        const text = [root, member, ...(rest.every((step) => IDENTIFIER.test(step)) ? rest : [])].join(".");
+        if (seen.has(`${root}.${member}`)) continue;
+        seen.add(`${root}.${member}`);
+        yield { path, root, member, text };
+      }
+    }
     return;
   }
   if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) yield* celLeaves(value[i], `${path}[${i}]`);
+    for (let i = 0; i < value.length; i++) yield* memberReads(value[i], `${path}[${i}]`);
     return;
   }
   if (!value || typeof value !== "object") return;
   for (const [key, child] of Object.entries(value)) {
     if (path === "" && (key === "kind" || key === "metadata")) continue;
-    yield* celLeaves(child, path === "" ? key : `${path}.${key}`);
+    yield* memberReads(child, path === "" ? key : `${path}.${key}`);
   }
 }
+
+const IDENTIFIER = /^[A-Za-z_]\w*$/;
 
 const valueAt = (root: unknown, pointer: string): unknown => {
   if (pointer === "") return root;
@@ -152,12 +165,10 @@ export function contextFillCycles(owner: ResourceManifest, host: FillCycleHost):
           carriers: (name: string, holder: unknown) => boolean,
           seen: Set<ResourceManifest>,
         ): void => {
-          for (const leaf of celLeaves(value, prefix)) {
-            const chain = PLAIN_CHAIN.exec(leaf.source);
-            if (!chain) continue;
-            const holder = ownersAt(m, leaf.path).get(chain[1]!);
-            if (!carriers(chain[1]!, holder)) continue;
-            reads.push({ item, member: chain[2]!, manifest: m, path: leaf.path, chain: leaf.source });
+          for (const read of memberReads(value, prefix)) {
+            const holder = ownersAt(m, read.path).get(read.root);
+            if (!carriers(read.root, holder)) continue;
+            reads.push({ item, member: read.member, manifest: m, path: read.path, chain: read.text });
           }
           for (const edge of host.graph.edgesFrom(nodeIdFor(m))) {
             if (edge.moduleCall || !edge.to || (prefix !== "" && edge.path !== prefix && !edge.path.startsWith(`${prefix}.`) && !edge.path.startsWith(`${prefix}[`))) continue;

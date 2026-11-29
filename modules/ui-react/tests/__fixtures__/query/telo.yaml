@@ -35,7 +35,7 @@ pages:
     children:
       - type: text
         text: Your sign-in was refused.
-        shown: { at: !cel "query.signin", matches: { const: denied } }
+        visible: !cel "query.signin == 'denied'"
       - type: text
         text: Staff
         when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
@@ -43,13 +43,13 @@ pages:
         query: !ref account
         loading: []
         failure: []
-        content: [{ type: value, value: !cel "data.email", shown: { at: !cel "data.authorized", matches: { const: true } } }]
+        content: [{ type: value, value: !cel "data.email", visible: !cel "data.authorized" }]
       - type: query
         query: !ref account
         content:
           - type: text
             text: Sign in first.
-            shown: { at: !cel "data.authorized", matches: { const: false } }
+            visible: !cel "!data.authorized"
 ---
 kind: Http.Api
 metadata: { name: authApi }

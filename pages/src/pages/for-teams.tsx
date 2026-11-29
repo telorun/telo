@@ -69,8 +69,8 @@ export default function BusinessFirst() {
       slug="/for-teams"
       emoji="🤝"
       title="For teams"
-      tagline="One description of the app that product can read and review, and engineering builds."
-      intro="Most applications live as a spec the business owns and code the engineers own, with a lossy translation in between. With Telo, developers write the application as a set of plain files that also serve as its specification. Non-engineers can read and review what the app does; they are not expected to author it."
+      tagline="Business applications described once: files the business can review and engineering builds and runs."
+      intro="Telo is for the applications a company runs on: back-office screens, approvals, order and document processes, integrations, scheduled work and the assistants beside them. Most of these live as a spec the business owns and code the engineers own, with a lossy translation in between. With Telo, developers write the application as a set of plain files that also serve as its specification. Non-engineers can read and review what the app does; they are not expected to author it."
       points={[
         {
           icon: "📐",
@@ -106,6 +106,11 @@ export default function BusinessFirst() {
           icon: "♻️",
           title: "Work that survives a crash",
           body: "Long or critical processes, such as charging a card or waiting days for an approval, can be recorded step by step, so a restart continues where the work stopped instead of repeating it.",
+        },
+        {
+          icon: "🗂",
+          title: "Screens without a frontend project",
+          body: "Tables, forms, filters, boards, calendars and chat pages are declared next to the data they show, and drawn in the languages you translate them into. The generated record API refuses an edit that would overwrite someone else's change.",
         },
         {
           icon: "🔓",
@@ -147,6 +152,13 @@ export default function BusinessFirst() {
         old spellings for you. It is <strong>not yet recommended for production use</strong>. 1.0 is
         planned for when a second, Rust-based runtime can run everything the current Node.js one
         can.
+      </p>
+      <p>
+        Plan around what the standard library does not have yet: a user directory kept in a
+        database, ready-made single sign-on through OpenID Connect or SAML, SCIM,
+        organizations and tenant isolation, screens that change with who is signed in, and a
+        ready-made history of who changed which record. Access tokens from your identity provider,
+        sessions, API keys and authorization rules on your routes work today.
       </p>
 
       <h2 className="text--center margin-top--xl">What your team needs</h2>

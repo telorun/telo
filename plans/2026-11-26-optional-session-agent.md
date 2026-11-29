@@ -24,7 +24,7 @@ The runner also cannot say why an agent is missing. The `running` status carries
 
 ## Constraints
 
-- I would rather have it fallback to manual mode if agent can't run, user should receive a message that agent is not available
+None
 
 ## Surface
 

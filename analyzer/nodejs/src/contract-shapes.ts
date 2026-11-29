@@ -10,6 +10,8 @@
  *
  * Browser-safe.
  */
+
+import { CEL_ENVIRONMENT_KIND } from "./cel-environment-document.js";
 import { isRefSentinel, isTaggedSentinel, type TaggedSentinel } from "@telorun/templating";
 
 /** A kind document's contract and signature — each holds a shape at its root or
@@ -25,6 +27,7 @@ export const INSTANCE_SHAPE_FIELDS = ["params", "returns"] as const;
  *  consumer checks a call against both, and its `schema`, since an exported
  *  named shape is one a consumer's schemas reference whole. */
 export function forwardedShapeFieldsOf(manifest: { kind?: unknown }): readonly string[] {
+  if (manifest.kind === CEL_ENVIRONMENT_KIND) return ["context"];
   return manifest.kind === "Telo.Definition" || manifest.kind === "Telo.Abstract"
     ? KIND_SHAPE_FIELDS
     : [...INSTANCE_SHAPE_FIELDS, "inputType", "outputType", "schema"];

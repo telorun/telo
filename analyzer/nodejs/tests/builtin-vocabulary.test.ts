@@ -5,6 +5,7 @@ import { PLATFORM_AXES } from "../src/artifact-axes.js";
 import { BUILTIN_FRAGMENT_FILES } from "../src/builtin-entries/index.js";
 import { readBuiltinVocabulary, type BuiltinVocabulary } from "../src/builtin-vocabulary.js";
 import { BUILTIN_VOCABULARY_ARCHIVE } from "../src/builtin-vocabulary/index.js";
+import { builtinBrowserEntries } from "../src/builtin-browser-entries.js";
 import { builtinTranslationCatalogs } from "../src/builtin-translations.js";
 import { builtinDefinitions, KERNEL_BUILTINS } from "../src/builtins.js";
 import { declarableCapabilities, throwsAllowedCapabilities } from "../src/capability-roster.js";
@@ -55,6 +56,12 @@ describe("the built-in vocabulary archive", () => {
     expect(rendered().translations).toEqual(
       Object.fromEntries(builtinTranslationCatalogs().map(({ lang, catalog }) => [lang, catalog])),
     );
+  });
+
+  it("lists the browser entries the release ships, read the same by the light reader", () => {
+    expect(Object.keys(rendered().browserEntries)).toEqual(["@telorun/cel"]);
+    expect(rendered().browserEntries["@telorun/cel"]?.abi).toBe("cel-1");
+    expect(builtinBrowserEntries()).toEqual(Object.values(rendered().browserEntries));
   });
 
   it("names the platform axes the artifact selectors read", () => {

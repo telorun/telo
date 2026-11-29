@@ -1,9 +1,9 @@
-import type { ResourceContext, ResourceInstance, RuntimeResource, TextRecord } from "@telorun/sdk";
+import { RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource, type TextRecord } from "@telorun/sdk";
 import { isComposite, mergeAssets, type AssetFile } from "./composite.js";
 import { destinationAt, type DestinationSpec } from "./destination.js";
 import type { LayoutAnswer, LayoutInputs, LayoutInstance } from "./listing-layout.js";
-import { headerOf, modelShape, presentation, propertiesOf, schemaAt, shapeLabels, type JsonSchema, type Shape, type ShapeReader } from "./model-schema.js";
-import { isChain, type Binding, type StyleRule } from "./row-binding.js";
+import { columnHeader, modelShape, presentation, propertiesOf, schemaAt, shapeLabels, type JsonSchema, type Shape, type ShapeReader } from "./model-schema.js";
+import { chainOf, mintedChain, type Binding, type StyleRule } from "./row-binding.js";
 import { schemaText, type ValueLabel } from "./spec-texts.js";
 
 export interface ColumnConfig {
@@ -40,15 +40,16 @@ export function valueColumn(
 ): ValueColumn {
   const { value, style } = column;
   const to = column.to === undefined ? {} : { to: column.to };
-  if (!isChain(value)) {
-    return { header: column.header ?? schemaText("", null), value, ...to, labels: [], ...(style ? { style } : {}) };
+  const chain = chainOf(value);
+  if (!chain) {
+    return { header: columnHeader(column.header, undefined, undefined), value, ...to, labels: [], ...(style ? { style } : {}) };
   }
-  const target = schemaAt(model, value.path, reader, "model");
-  const last = value.path[value.path.length - 1];
+  const target = schemaAt(model, chain.path, reader, "model");
+  const last = chain.path[chain.path.length - 1];
   const present = presentation(target);
-  const own = value.path.length === 1 ? last : undefined;
+  const own = chain.path.length === 1 ? last : undefined;
   return {
-    header: column.header ?? headerOf(last ?? "", target),
+    header: columnHeader(column.header, chain, target),
     value,
     ...to,
     ...(own !== undefined && inputs.collection.query.sort.some((sort) => sort.property === own) ? { sort: own } : {}),
@@ -77,7 +78,7 @@ export async function tableLayout(
   const drawn: Record<string, unknown>[] = [];
   if (!columns) {
     for (const [name] of propertiesOf(inputs.model)) {
-      if (name !== inputs.collection.key) drawn.push({ ...valueColumn(model, reader, inputs, { value: { root: "row", path: [name] } }) });
+      if (name !== inputs.collection.key) drawn.push({ ...valueColumn(model, reader, inputs, { value: mintedChain("row", [name]) }) });
     }
   } else {
     for (const [index, column] of columns.entries()) {

@@ -1,0 +1,9 @@
+units:
+  kernel: Added
+  sdk: Added
+body: "ctx.resolveBuiltinBrowserEntry(specifier) hands a controller a browser entry the
+  running telo release itself ships, in the shape of resolveBrowserEntry: the built
+  file, its siblings, a content digest, the entry's abi and exports. An unknown
+  specifier is refused naming the ones the release ships. The Node kernel serves it from
+  the file its distribution carries, or builds it from the sources into <cache
+  root>/browser-src/ in a checkout; the Rust kernel serves no browser code."

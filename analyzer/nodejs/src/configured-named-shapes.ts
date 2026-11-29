@@ -29,7 +29,7 @@ const canonicalKindCopies = new WeakMap<object, WeakMap<object, Record<string, a
  */
 export function shapeSchemaWithCanonicalKinds(
   schema: Record<string, any>,
-  scope: Pick<AliasResolver, "resolveKindResult">,
+  scope: Pick<AliasResolver, "resolveKindResult" | "resolveEnvironment">,
 ): Record<string, any> {
   let byScope = canonicalKindCopies.get(schema);
   if (!byScope) canonicalKindCopies.set(schema, (byScope = new WeakMap()));

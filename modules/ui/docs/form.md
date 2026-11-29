@@ -14,7 +14,7 @@ opened from a [press](presses.md) it is drawn in the press's
 | `onSuccess` | none | [effects](#onsuccess) run after the submit write succeeds; needs `record` or `onSubmit` |
 | `onFailure` | none | [effects](#onfailure) run after the submit write does not succeed; needs `record` or `onSubmit` |
 | `clearAnswerOn` | none | [properties whose change clears](#clearansweron) what the writes drew of their last answers |
-| `initialValues` | the address and store, then the model's defaults | the record the form [starts from](#what-it-starts-from): a plain chain over the roots where the form is placed |
+| `initialValues` | the address and store, then the model's defaults | the record the form [starts from](#what-it-starts-from): an expression over the roots where the form is placed |
 | `unsaved` | `confirm` | [whether leaving with unsaved input asks first](#the-form-owns-its-lifecycle): `confirm` or `discard` |
 | `afterSubmit` | `close` | [what the form does once the record is saved](#the-form-owns-its-lifecycle): `close`, `keep` or `again`; needs `record` or `onSubmit` |
 | `fields` | every enterable property | the fields, top to bottom: a property name, or a [field kind](field-kinds.md) |
@@ -50,7 +50,7 @@ pickers — a relation is entered by an explicit
 [`Ui.PickerField`](field-kinds.md#uipickerfield) over a `Ui.CollectionOptions`,
 and a bare relation property is `UI_FIELD_UNSUPPORTED`. A form with neither
 `record` nor `onSubmit` shows no submit button; with no `autosave` either it is
-legal, and its values are read by its own `shown` conditions, by forms sharing
+legal, and its values are read by its own `visible` conditions, by forms sharing
 its `state.key`, and by every query or listing that [names it](#a-query-that-follows-a-form).
 
 A property name is exactly `{ kind: Ui.InputField, property: <name> }`: the
@@ -68,7 +68,7 @@ field kind written for the property wins.
 
 ## Fields drawn on a condition
 
-A field's `shown` is a [condition](conditions.md) over `values` — the record
+A field's `visible` is a [condition](conditions.md) over `values` — the record
 the form holds now, typed from `model` and read only by a condition:
 
 ```yaml
@@ -76,7 +76,7 @@ fields:
   - kind
   - kind: Ui.InputField
     property: detail
-    shown: { at: !cel "values.kind", matches: { const: other } }
+    visible: !cel "values.kind == 'other'"
 ```
 
 A hidden field keeps what it holds, and its value is neither sent nor checked.
@@ -103,7 +103,7 @@ input field's `auto` control fits exactly what a property name can enter.
 
 `record.presentation` names the collection written to — its source's `basePath`
 is where, its relations how related records are offered. `record.key` says
-which stored record the form edits: a plain chain to that record's key value,
+which stored record the form edits: an expression yielding that record's key value (a plain chain, to be read as the key),
 over the roots where the form is placed — `data.id` inside a query node,
 `params.id` on a page whose path variable is the key. Its type is held to the
 collection's key property: `params.id` is a string, so over a collection keyed

@@ -197,6 +197,13 @@ export type {
 export { KernelLogging } from "./logging/kernel-logging.js";
 export type { LoggingHost } from "./logging/logging-host.js";
 export { nodeHostVersions } from "./host-versions.js";
+export {
+  builtinBrowserEntryFileName,
+  checkPlacedBuiltinBrowserEntries,
+  placeBuiltinBrowserEntries,
+  setBuiltinBrowserEntryProvider,
+} from "./builtin-browser-entries.js";
+export type { BuiltinBrowserEntryProvider } from "./builtin-browser-entries.js";
 export { setEsbuildExecutableProvider } from "./controller-loaders/esbuild-runtime.js";
 export type { EsbuildExecutableProvider } from "./controller-loaders/esbuild-runtime.js";
 export {

@@ -194,8 +194,8 @@ A navigation pane answers a [`Ui.SpecNode`](nodes.md#as-a-renderer-receives-it):
 
 | `type` | Members |
 | --- | --- |
-| `navbar` | `title?`, `start`, `end`, `navigation` — `{ items }` as delivered — `placement`, `fill`, `shown?` |
-| `navigation-column` | `navigation`, `state` — `{ key, store }` or `null` — `fill`, `shown?` |
+| `navbar` | `title?`, `start`, `end`, `navigation` — `{ items }` as delivered — `placement`, `fill`, `visible?` |
+| `navigation-column` | `navigation`, `state` — `{ key, store }` or `null` — `fill`, `visible?` |
 
 An entry arrives as `{ type: page, key, path, text }`, `{ type: link, key,
 to, text }` — `to` a [`Ui.DestinationSpec`](presses.md#what-a-renderer-receives) —

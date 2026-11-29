@@ -1,4 +1,5 @@
 import type { Host } from "./host.js";
+import { observeServerClock } from "./server-clock.js";
 import type { SpecNode } from "./nodes.js";
 import type { TranslatedText } from "./texts.js";
 import { errorSpec, networkError, responseError } from "./ui-error.js";
@@ -24,9 +25,12 @@ export interface PageDocument {
 export async function fetchDocument<T extends { digest: string }>(host: Host, url: string, holding?: T): Promise<T> {
   const headers: Record<string, string> = { accept: "application/json" };
   if (holding) headers["if-none-match"] = `"${holding.digest}"`;
+  const sent = Date.now();
   const response = await host.fetch(url, { headers }).catch((error) => {
     throw networkError(error);
   });
+  // The page learns the server's clock from the documents it fetches anyway.
+  observeServerClock(sent, Date.now(), response.headers.get("telo-clock-now"));
   if (response.status === 304 && holding) return holding;
   if (!response.ok) throw await responseError(response);
   return (await response.json()) as T;

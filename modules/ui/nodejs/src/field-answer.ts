@@ -3,7 +3,7 @@ import { controlFits, type Control } from "./control-fit.js";
 import { labelOf, plainTypes, type JsonSchema } from "./model-schema.js";
 import { descriptionOf, labelsOf, type SpecText } from "./spec-texts.js";
 import type { OptionSourceSpec } from "./option-source.js";
-import { isChain, type Condition } from "./row-binding.js";
+import { isChain, type Binding } from "./row-binding.js";
 
 /** Why a field cannot enter its property in the model it was handed. */
 export interface FieldProblem {
@@ -35,7 +35,7 @@ export function isField(candidate: unknown): candidate is FieldInstance {
 export type FieldResource = RuntimeResource & {
   property: string;
   group?: string | null;
-  shown?: Condition | null;
+  visible?: Binding | null;
 };
 
 /** The members every field spec carries. */
@@ -47,7 +47,7 @@ export function baseSpec(type: string, resource: FieldResource, property: JsonSc
     description: descriptionOf(property),
     labels: labelsOf(property),
     ...(resource.group != null ? { group: resource.group } : {}),
-    ...(resource.shown != null ? { shown: resource.shown } : {}),
+    ...(resource.visible != null ? { visible: resource.visible } : {}),
   };
 }
 

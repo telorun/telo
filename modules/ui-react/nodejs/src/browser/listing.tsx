@@ -1,8 +1,13 @@
 import { segment } from "./address-wire.js";
 import { resolveBasePath, unresolvedFailure, type BasePath } from "./base-path.js";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type RefCallback } from "react";
-import { conditionHolds, fillAttribute, ruleStyle, styleAttribute, type Binding, type StyleRule } from "./bindings.js";
-import { boundFilters, send } from "./collection.js";
+import { fillAttribute, ruleStyle, styleAttribute, type StyleRule } from "./bindings.js";
+import { boundFilters, filterFailure, send } from "./collection.js";
+import type { Binding } from "./delegated.js";
+import { clockBindings, useClockOutcomes, useClockPlace } from "./clock-site.js";
+import { failingRule } from "./enablement.js";
+import { extendRoots, withoutRoots, type Roots } from "./scope.js";
+import { REQUEST_ERROR_SCHEMA } from "./ui-error.js";
 import { useControl } from "./effective-controls.js";
 import { DetailContext, openDestination, resolveDestination, useDestinationContext, type DetailSlot, type DestinationWire } from "./destination.js";
 import { useHost, useHostStore } from "./host.js";
@@ -62,6 +67,8 @@ export interface ListingDrawing {
   state: "loading" | "error" | "empty" | "idle";
   /** The node drawn where the records would be when the reads answer none. */
   empty: ReactNode;
+  /** The scope a record is drawn in: `row` over the listing's own roots, typed by its model. */
+  scopeOf(row: Row): Roots;
   /** The style names a record's element carries. */
   rowStyle(row: Row): string | undefined;
   /** Whether each record offers row actions, edit or delete. */
@@ -118,6 +125,13 @@ export function LoadMore({ read, scroll }: { read: ReadView; scroll: boolean }) 
  * valid record as `form` in its filters and row actions, and reads nothing
  * until the form, placed on the page, first holds one.
  */
+/** A record's edit button: the place drawing its label, so a label reading the clock is its own. */
+function RowEdit({ press, scope, onPress }: { press: PressSpec; scope: Roots; onPress: (button: HTMLElement | null) => void }) {
+  const text = useText();
+  useClockPlace([press.label], scope);
+  return <IconButton part="row-edit" label={text(press.label, undefined, scope)} icon="edit" onClick={onPress} />;
+}
+
 export function Listing({ node, embedded = false }: { node: SpecNode; embedded?: boolean }) {
   const Icon = useControl("Icon");
   const host = useHost();
@@ -137,15 +151,23 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
   const followed = useFormRoot(formId);
   const form = followed?.record;
   // `form` is the listing's own: one naming no form withholds one bound around it.
+  // The records are typed by the listing's own schema wherever `row` is laid over these roots.
   const rowRoots = useMemo(() => {
-    const { form: around, ...rest } = roots;
-    return formId === null ? { ...rest, query } : { ...rest, query, form };
-  }, [roots, query, formId, form]);
+    const rest = withoutRoots(roots, ["form"]);
+    return extendRoots(rest, formId === null ? { query } : { query, form }, { form: followed?.schema });
+  }, [roots, query, formId, form, followed?.schema]);
+  /** The scope a record is drawn in: `row` is one of the listing's records, typed by its model. */
+  const scopeOf = (row: Row, more: Record<string, unknown> = {}, schemas: Record<string, unknown> = {}): Roots => extendRoots(rowRoots, { ...more, row }, { ...schemas, row: node.schema });
+  // What the listing requests is its place: a filter, an address or a related source reading `clock` is requested again only when it comes to something else.
+  const requestReads = useMemo(
+    () => clockBindings([node.basePath, node.filters, Object.values(relations).map((source) => [source.basePath, source.filters])]),
+    [node.basePath, node.filters, relations],
+  );
+  useClockOutcomes(requestReads, rowRoots);
   // A listing following a form reads nothing while the form is not on the page or has never held a valid record.
   const following = followed === undefined || form !== undefined;
   const base = resolveBasePath(node.basePath as BasePath, rowRoots, "'listing' basePath");
   const basePath = base.ok ? base.address : undefined;
-  const unresolved = unresolvedFailure(base);
   // Only drawn once the path resolves: nothing below is reached with none.
   const collectionPath = basePath ?? "";
   const keyOf = (row: Row) => String(row[recordKey]);
@@ -158,7 +180,10 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
   const [expanded, setExpanded] = useState<readonly string[]>([]);
   const [changes, setChanges] = useState(0);
   // While a filter the listing reads holds nothing, nothing is read.
-  const fixed = boundFilters(node.filters as Record<string, Binding> | undefined, rowRoots);
+  const bound = boundFilters(node.filters as Record<string, Binding> | undefined, rowRoots);
+  const fixed = bound.kind === "params" ? bound.params : undefined;
+  // A filter that fails to evaluate reads nothing and draws the failure.
+  const unresolved = unresolvedFailure(base) ?? (bound.kind === "failure" ? filterFailure(bound) : undefined);
   const listing: ListingReads | undefined =
     following && fixed && basePath !== undefined
       ? { basePath, pageSize: node.pageSize, filters: fixed, bar: filterParams, ...(sort !== undefined ? { sort } : {}) }
@@ -239,6 +264,8 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
   const itemUrl = (key: string) => underMount(prefix, itemPath(key));
   const creates = (node.create ?? undefined) as PressSpec | undefined;
   const edits = (node.edit ?? undefined) as PressSpec | undefined;
+  // The create button is the listing's own: it draws its label.
+  useClockPlace([creates?.label], extendRoots(rowRoots, { values: {} }, { values: node.schema }));
   const hasActions = (node.rowActions as MutationCallSpec[]).length > 0 || edits !== undefined || Boolean(node.delete);
   const shownActions = useRowActionsDisplay(
     node.rowActionsDisplay as ActionsSetting,
@@ -251,7 +278,7 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
     if (destination === undefined) return;
     openDestination(destination.to, { ...destinations, address: destination.address }, { naming: text(spec.label, undefined, roots), opener, detail });
   };
-  const edit = (record: ListedRecord, button: HTMLElement | null) => edits && press(edits, { ...rowRoots, row: record.row }, button, slotFor(record.row));
+  const edit = (record: ListedRecord, button: HTMLElement | null) => edits && press(edits, scopeOf(record.row), button, slotFor(record.row));
 
   const confirmDelete = (record?: ListedRecord) => {
     setDeleteFailure(undefined);
@@ -272,7 +299,7 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
     } catch (error) {
       const failed = errorSpec(error, "ERR_UI_REQUEST_FAILED");
       setDeleteFailure(failed);
-      runner.run(effects.onFailure, { ...rowRoots, row: record.row, error: failed }, env);
+      runner.run(effects.onFailure, scopeOf(record.row, { error: failed }, { error: REQUEST_ERROR_SCHEMA }), env);
       // A record changed since it was read: the listing reads it again.
       if (error instanceof UiError && error.status === 412) host.notifyChanged(collectionPath);
       return;
@@ -283,7 +310,7 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
     setRemoving(undefined);
     host.notifyChanged(collectionPath);
     host.notifyChanged(itemPath(record.key));
-    runner.run(effects.onSuccess, { ...rowRoots, row: record.row }, env);
+    runner.run(effects.onSuccess, scopeOf(record.row), env);
   };
 
   // A record's answers last while its key is drawn.
@@ -312,21 +339,26 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
     windowed: mode === "more",
     state,
     empty: <Node node={node.empty} />,
-    rowStyle: (row) => styleAttribute(ruleStyle(node.rowStyle as StyleRule | undefined, { row })),
+    scopeOf,
+    rowStyle: (row) => styleAttribute(ruleStyle(node.rowStyle as StyleRule | undefined, scopeOf(row))),
     hasActions,
     actionsArea: { display: shownActions.display, ref: shownActions.area },
     actions: (record) =>
       shownActions.display === "menu" ? (
-        rowActions.menuCell(record.row, record.key, deleting, [
-          ...(edits ? [{ key: "edit", label: text(edits.label, undefined, { ...rowRoots, row: record.row }), run: (button: HTMLElement) => edit(record, button) }] : []),
-          ...(node.delete
-            ? [{ key: "delete", label: say("delete"), disabled: rowActions.busy(record.key), run: () => confirmDelete(record) }]
-            : []),
-        ])
+        rowActions.menuCell(record.row, record.key, deleting, {
+          reads: [edits?.label],
+          // Made where the menu is drawn, so a label reading the clock is the menu's own place.
+          entries: (scope) => [
+            ...(edits ? [{ key: "edit", label: text(edits.label, undefined, scope), run: (button: HTMLElement) => edit(record, button) }] : []),
+            ...(node.delete
+              ? [{ key: "delete", label: say("delete"), disabled: rowActions.busy(record.key), run: () => confirmDelete(record) }]
+              : []),
+          ],
+        })
       ) : (
         <>
           {rowActions.cell(record.row, record.key, deleting)}
-          {edits && <IconButton part="row-edit" label={text(edits.label, undefined, { ...rowRoots, row: record.row })} icon="edit" onClick={(button) => edit(record, button)} />}
+          {edits && <RowEdit press={edits} scope={scopeOf(record.row)} onPress={(button) => edit(record, button)} />}
           {node.delete && (
             <IconButton
               part="row-delete"
@@ -339,9 +371,9 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
         </>
       ),
     ...(detailing !== undefined ? { detail: { key: detailing.key, ref: detailRef } } : {}),
-    ...(creates ? { create: (values: Row) => press(creates, { ...rowRoots, values }, null) } : {}),
+    ...(creates ? { create: (values: Row) => press(creates, extendRoots(rowRoots, { values }, { values: node.schema }), null) } : {}),
     move: (record, to) => moves.press(0, record.row, record.key, { to }),
-    movable: (record) => spec.move !== undefined && !moves.busy(record.key) && conditionHolds((spec.move as MutationCallSpec).enabled, { ...rowRoots, row: record.row }),
+    movable: (record) => spec.move !== undefined && !moves.busy(record.key) && failingRule((spec.move as MutationCallSpec).enabled, scopeOf(record.row)) === undefined,
     moveFailure: (record) => moves.failure(0, record.key),
     labels,
   };
@@ -363,9 +395,9 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
     <div ref={anchorRef(node)} data-telo-part="listing" data-state={state} data-fill={fillAttribute(node)} data-style={styleAttribute(node.style)}>
       {creates && (
         <div data-telo-part="listing-toolbar">
-          <button data-telo-part="listing-create" type="button" onClick={(event) => press(creates, { ...rowRoots, values: {} }, event.currentTarget)}>
+          <button data-telo-part="listing-create" type="button" onClick={(event) => press(creates, extendRoots(rowRoots, { values: {} }, { values: node.schema }), event.currentTarget)}>
             <Icon name="add" />
-            {text(creates.label, undefined, { ...rowRoots, values: {} })}
+            {text(creates.label, undefined, extendRoots(rowRoots, { values: {} }, { values: node.schema }))}
           </button>
         </div>
       )}
@@ -377,7 +409,9 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
         ) : (
           <RelatedContext.Provider value={{ relations, labels }}>
             <DetailContext.Provider value={slotFor}>
-              <Layout spec={spec} node={node} drawing={drawing} />
+              <RootsContext.Provider value={rowRoots}>
+                <Layout spec={spec} node={node} drawing={drawing} />
+              </RootsContext.Provider>
             </DetailContext.Provider>
           </RelatedContext.Provider>
         )}

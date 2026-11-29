@@ -1,0 +1,9 @@
+units:
+  modules/ui-react: Added
+body: "Every root a delegated expression reads is put in its declared representation
+  wherever it is bound: row in every listing layout, a component layout and a component
+  cell, result, input and error of a call, form, prompt and a markdown annotation's row,
+  so row.count + 1 over an integer property draws the sum everywhere. A failing column
+  value of a listing's table, a relation's included, draws the value-error part. A query
+  whose address or body reads clock is requested again when the evaluated request
+  changes."

@@ -6,7 +6,7 @@ metadata:
     A page document holding two query nodes over one named query: each carries
     the query's spec under the same `id`, so the renderer draws both from one
     read, with its own lists — `loading` and `failure` filled where left out —
-    and every `shown` condition as written; the page's declared query
+    and every `visible` condition as written, with no `location`; the page's declared query
     parameters beside its children, and no `when` key anywhere.
 imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
 targets:
@@ -40,7 +40,7 @@ steps:
           - type: text
             fill: false
             text: { lang: und, message: [Your sign-in was refused.] }
-            shown: { at: { root: query, path: [signin] }, matches: { const: denied } }
+            visible: { expression: query.signin == "denied" }
           - type: query
             fill: false
             query:
@@ -58,9 +58,9 @@ steps:
             content:
               - type: value
                 fill: false
-                value: { root: data, path: [email] }
+                value: { expression: data.email, chain: { root: data, path: [email] } }
                 present: { type: string }
-                shown: { at: { root: data, path: [authorized] }, matches: { const: true } }
+                visible: { expression: data.authorized, chain: { root: data, path: [authorized] } }
                 labels: []
             loading: []
             failure: []
@@ -82,7 +82,7 @@ steps:
               - type: text
                 fill: false
                 text: { lang: und, message: [Sign in first.] }
-                shown: { at: { root: data, path: [authorized] }, matches: { const: false } }
+                visible: { expression: "!data.authorized" }
             loading: [{ type: text, fill: false, text: { set: Ui.Translations, key: loading }, style: muted }]
             failure:
               - type: stack
@@ -90,8 +90,8 @@ steps:
                 press: null
                 style: danger
                 children:
-                  - { type: value, fill: false, value: { root: error, path: [code] }, present: { type: string }, style: strong, labels: [] }
-                  - { type: value, fill: false, value: { root: error, path: [message] }, present: { type: string }, labels: [] }
+                  - { type: value, fill: false, value: { expression: error.code, chain: { root: error, path: [code] } }, present: { type: string }, style: strong, labels: [] }
+                  - { type: value, fill: false, value: { expression: error.message, chain: { root: error, path: [message] } }, present: { type: string }, labels: [] }
         staff: [{ lang: und, message: [Your sign-in was refused.] }, { lang: und, message: [Staff] }, query, query]
   - name: answer
     invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8121/api/auth" }

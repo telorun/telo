@@ -1,0 +1,4 @@
+units:
+  packages/editor-protocol: Added
+body: A diagnostic's `fix.tag` may be `path`, and a tagged fix of a value already behind
+  a tag replaces that tag.

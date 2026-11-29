@@ -83,9 +83,9 @@ metadata: { name: computedLeaf }
 source: ./__fixtures__/invalid/query/telo.yaml
 expect:
   errors:
-    - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Ui.Page/report: 'input.body.period.from: !cel \"query.from + 'T00:00'\"' is not a plain chain."
-  runFails: "[ACCESSOR_NOT_PLAIN_CHAIN] Ui.Page/report: 'input.body.period.from: !cel \"query.from + 'T00:00'\"' is not a plain chain."
+    - code: CEL_TYPE_ERROR
+      message: "Ui.Page/report: CEL at 'children[4].query.input.body.period.from': 'query.from + 'T00:00'' is a computed string, with no format; the field takes a string of format date."
+  runFails: "[CEL_TYPE_ERROR] Ui.Page/report: CEL at 'children[4].query.input.body.period.from': 'query.from + 'T00:00'' is a computed string, with no format; the field takes a string of format date."
 ---
 kind: Assert.Manifest
 metadata: { name: queryNamesSchema }

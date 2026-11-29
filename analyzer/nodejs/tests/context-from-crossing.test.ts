@@ -18,11 +18,11 @@ describe("x-telo-context-from across references", () => {
       .filter((d) => d.severity === 1)
       .map((d) => `${d.code} ${(d.data as { path?: string } | undefined)?.path}: ${d.message}`);
     expect(findings).toEqual([
-      "CEL_UNKNOWN_FIELD sections[0].show: Acme.Panel/misses: !cel: 'params.typo' is not defined (available: type, properties)",
-      "CEL_UNKNOWN_FIELD sections[1].show: Acme.Panel/misses: !cel: 'record.nmae' is not defined (available: name)",
-      "CEL_UNKNOWN_FIELD sections[2].show: Acme.Panel/misses: !cel: 'params.any' is not defined (available: none)",
-      "CEL_UNKNOWN_FIELD sections[3].show: Acme.Panel/misses: !cel: 'own.typo' is not defined (available: type)",
-      "CEL_UNKNOWN_FIELD primary.show: Acme.Panel/misses: !cel: 'params.other' is not defined (available: none)",
+      "CEL_UNKNOWN_FIELD sections[0].show: Acme.Panel/misses: !path: 'params.typo' is not defined (available: type, properties)",
+      "CEL_UNKNOWN_FIELD sections[1].show: Acme.Panel/misses: !path: 'record.nmae' is not defined (available: name)",
+      "CEL_UNKNOWN_FIELD sections[2].show: Acme.Panel/misses: !path: 'params.any' is not defined (available: none)",
+      "CEL_UNKNOWN_FIELD sections[3].show: Acme.Panel/misses: !path: 'own.typo' is not defined (available: type)",
+      "CEL_UNKNOWN_FIELD primary.show: Acme.Panel/misses: !path: 'params.other' is not defined (available: none)",
     ]);
   }, 120_000);
 

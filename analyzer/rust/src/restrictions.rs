@@ -157,9 +157,10 @@ fn read_entry(item: &Value, index: usize, declaring: Option<&str>) -> (Option<Re
     }
 }
 
-/// Whether `entry`, declared by the doc at `declaring`, covers `version`. Without `versions` it
-/// covers only the declaring doc itself; with `versions`, every version the range admits that
-/// is not later than the declaring one.
+/// Whether `entry`, declared by the doc at `declaring`, covers `version`. Without `versions`, or
+/// with a range open above, it covers the declaring doc and every version the range admits up to
+/// it; with an explicit upper bound it covers the versions the range admits and not the declaring
+/// doc, whose `metadata.version` names the last release while its content is the next one.
 pub fn restriction_covers(entry: &Restriction, declaring: Option<&str>, version: Option<&str>) -> bool {
     let Some(range) = &entry.versions else {
         if version == declaring {
@@ -168,7 +169,11 @@ pub fn restriction_covers(entry: &Restriction, declaring: Option<&str>, version:
         return matches!((version, declaring), (Some(v), Some(d)) if compare_module_versions(v, d) == Some(Ordering::Equal));
     };
     let (Some(version), Some(declaring)) = (version, declaring) else { return false };
-    compare_module_versions(version, declaring).is_some_and(|order| order != Ordering::Greater) && range_accepts(range, version)
+    let Some(order) = compare_module_versions(version, declaring) else { return false };
+    if order == Ordering::Greater || (order == Ordering::Equal && upper_bound(range).is_some()) {
+        return false;
+    }
+    range_accepts(range, version)
 }
 
 /// The doc's own `metadata.version`, when it is one a range can be closed at.

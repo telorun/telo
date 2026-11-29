@@ -5,7 +5,7 @@ import { presentationAt } from "./collection-presentation.js";
 import type { AcceptedQuery, Operator } from "./collection-source.js";
 import { optionValueMismatch } from "./field-answer.js";
 import { abovePlacement, isFilterPlacement } from "./filter-placement.js";
-import { labelOf, type JsonSchema } from "./model-schema.js";
+import { fragmentSchema, labelOf, type JsonSchema } from "./model-schema.js";
 import { isOptionSource, type OptionSourceSpec } from "./option-source.js";
 import { resolveNode, type AuthoredNode } from "./node-resolution.js";
 import { controlFits, type Control } from "./control-fit.js";
@@ -164,7 +164,7 @@ export function filterFields(
       operator,
       label: labelOf(property, properties[property]),
       labels: labelsOf(properties[property]),
-      schema: properties[property],
+      schema: properties[property] === undefined ? properties[property] : fragmentSchema(properties[property], schema),
       pinned: pinned === true,
       control: control ?? "auto",
       values: values ?? "all",

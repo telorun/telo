@@ -106,7 +106,7 @@ pub fn dialect_environment(placeholders: &[(String, String)]) -> CelEnvironment 
         homogeneous_aggregate_literals: false,
         ..CelEnvironmentOptions::default()
     });
-    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers: conformance_handlers(), placeholders: placeholders.to_vec() });
+    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers: conformance_handlers(), placeholders: placeholders.to_vec(), ..RegisterCatalogOptions::default() });
     environment
 }
 

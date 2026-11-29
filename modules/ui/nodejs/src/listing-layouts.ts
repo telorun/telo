@@ -10,6 +10,7 @@ import { NOTHING } from "./request-failure.js";
 import type { Binding } from "./row-binding.js";
 import { pendingMutationCall, providedMutationCalls, type MutationCallConfig } from "./mutation-calls.js";
 import { filledNode } from "./fill-marking.js";
+import { mintedChain } from "./row-binding.js";
 
 /** What a layout draws, `reads` aside, and the files a browser loads for it. */
 interface Drawn {
@@ -49,7 +50,7 @@ async function recordContent(written: AuthoredNode | null | undefined, inputs: L
     type: "stack",
     children: propertiesOf(inputs.model)
       .filter(([name]) => name !== inputs.collection.key)
-      .map(([name]): AuthoredNode => ({ type: "value", value: { root: "row", path: [name] } })),
+      .map(([name]): AuthoredNode => ({ type: "value", value: mintedChain("row", [name]) })),
   };
   const row = modelShape(inputs.model, { ctx, owner }, "model");
   const resolved = await resolveNode(tree, ctx, `${owner} content`, { row });

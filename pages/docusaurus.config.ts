@@ -88,7 +88,8 @@ const analyticsTags: Config["headTags"] = plausibleDomain
 
 const config: Config = {
   title: "Telo",
-  tagline: "Define how your app works. Telo builds and runs it.",
+  tagline:
+    "The runtime for business applications: screens, APIs and processes in files your team can read, checked before they run.",
   url: "https://telo.run",
   baseUrl: siteBaseUrl,
   trailingSlash: false,

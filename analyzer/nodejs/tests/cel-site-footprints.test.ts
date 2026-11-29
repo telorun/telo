@@ -155,8 +155,8 @@ model: !ref Todo
 padding: [${Array.from({ length: padding }, (_, i) => `p${i}`).join(", ")}]
 value: !if
   if: !cel "variables.column == 'status'"
-  then: !cel "row.status"
-  else: !cel "row.text"
+  then: !path "row.status"
+  else: !path "row.text"
 `;
   const extents = async (padding: number) => {
     const loaded = await loadGenerated(`root-context-${padding}.yaml`, rooted(padding));
@@ -732,7 +732,7 @@ describe("the per-site model's boundary", () => {
     const file = join(SRC, "__read-table-probe.ts");
     const source = [
       'import { ANNOTATION_READS, type AnnotationReadTable } from "./annotation-reads.js";',
-      'const partial: Omit<AnnotationReadTable, "x-telo-match-for"> = ANNOTATION_READS;',
+      'const partial: Omit<AnnotationReadTable, "x-telo-path-params-for"> = ANNOTATION_READS;',
       "export const table: AnnotationReadTable = partial;",
     ].join("\n");
     const host = ts.createCompilerHost({});
@@ -756,6 +756,6 @@ describe("the per-site model's boundary", () => {
       .getPreEmitDiagnostics(program)
       .filter((d) => d.file !== undefined && resolve(d.file.fileName) === resolve(file))
       .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
-    expect(messages.some((m) => m.includes("x-telo-match-for"))).toBe(true);
+    expect(messages.some((m) => m.includes("x-telo-path-params-for"))).toBe(true);
   }, 120_000);
 });

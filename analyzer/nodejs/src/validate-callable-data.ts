@@ -10,7 +10,7 @@
  * resources its controller creates later, a need — supplied from outside the
  * manifest when the application loads — or a reference cycle, which would make
  * the configuration contain itself. Each is refused at the callable's slot. An
- * accessor field is data: what it holds is a binding.
+ * accessor or a delegated field is data: what it holds is a binding.
  *
  * Entry-module-scoped and anchored at the callable instance's slot — inside the
  * resource declaring its scope for a `with:` member, whose references resolve
@@ -343,7 +343,7 @@ export function validateCallableData(input: CallableDataInput): AnalysisDiagnost
     const inEntry = placement.within === "" ? path : `${placement.within}.${path}`;
     const sites = sitesOfEntry(placement.entry);
     const mode = sites ? celEvalModeAt(sites, inEntry) : null;
-    return (mode !== "runtime" && mode !== "accessor") || expandedAtTemplateInit(computed);
+    return (mode !== "runtime" && mode !== "accessor" && mode !== "delegated") || expandedAtTemplateInit(computed);
   };
 
   /** A reference a template body entry writes, resolved as the template's
@@ -438,7 +438,7 @@ export function validateCallableData(input: CallableDataInput): AnalysisDiagnost
       if (computed) {
         if (input.forwards?.evaluatedBefore(manifest, path)) return undefined;
         const mode = evalSites ? celEvalModeAt(evalSites, path) : null;
-        const createdAsData = mode === "compile" || mode === "accessor";
+        const createdAsData = mode === "compile" || mode === "accessor" || mode === "delegated";
         const data = placement ? expandedBeforeCreation(placement, path, computed) || createdAsData : createdAsData;
         return data
           ? undefined

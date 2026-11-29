@@ -181,7 +181,9 @@ is: one value, a list under `in`, or a value relative to now.
 A `default` and a preset's value on a `date` or `date-time` filter may be
 `{ unit, offset }`: now moved by `offset` units — `minute`, `hour`, `day`,
 `week`, `month` or `year`, a negative offset into the past — in the viewer's
-time zone. It is the instant for a `date-time` filter and that moment's date for
+time zone. "Now" is the page's corrected server clock, the same one the `clock` root reads and
+that ticks once per second ([conditions](conditions.md#clock-and-locale)), so a relative value
+and an expression comparing against `clock.now` change on the same tick. It is the instant for a `date-time` filter and that moment's date for
 a `date` one, and is legal with `eq`, `gt`, `gte`, `lt` and `lte`, not `in`:
 
 ```yaml

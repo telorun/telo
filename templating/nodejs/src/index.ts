@@ -75,6 +75,7 @@ export {
 export { interpolateEngine } from "./engines/interpolate.js";
 export { literalEngine } from "./engines/literal.js";
 export { modulePathEngine } from "./engines/module-path.js";
+export { pathChainOfSource, pathEngine } from "./engines/path.js";
 export {
   parseRefSource,
   REF_MEMBER_INVALID,
@@ -132,11 +133,13 @@ export {
   INCLUDE_TEXT_ENGINE,
   isIncludeSentinel,
   isModulePathSentinel,
+  isPathSentinel,
   isRefSentinel,
   isTaggedSentinel,
   makeTaggedSentinel,
   MODULE_FILE_ENGINE_NAMES,
   MODULE_PATH_ENGINE,
+  PATH_ENGINE,
   plainChainOf,
   REF_ENGINE,
   type RefSentinel,

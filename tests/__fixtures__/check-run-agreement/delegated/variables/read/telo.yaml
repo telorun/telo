@@ -1,0 +1,23 @@
+# Each read of `variables` writes in the value its path reaches and nothing beside it: a URL
+# variable and an object holding a URL member stay out of a card reading other variables.
+kind: Telo.Application
+metadata: { name: DelegatedVariablesReadApp, version: 1.0.0 }
+variables:
+  title: { env: DELEGATED_TITLE, type: string, default: Hello }
+  x: { env: DELEGATED_X, type: string, default: null }
+  site: { env: DELEGATED_SITE, type: string, x-telo-type: Telo.Url, default: "https://example.com" }
+  target:
+    env: DELEGATED_TARGET
+    type: object
+    properties: { name: { type: string }, url: { type: string, x-telo-type: Telo.Url } }
+    default: { name: Home }
+imports: { Deleg: ../../kinds }
+---
+kind: Deleg.Card
+metadata: { name: card }
+body:
+  title: !cel "variables['title'] + variables.target.name"
+  visible: !cel "has(variables.x)"
+  props:
+    optional: !cel "variables.?x.orValue('d')"
+    fallback: !cel "has(variables.x) ? variables.x : 'd'"

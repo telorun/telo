@@ -1,4 +1,4 @@
-import { RuntimeError, type ResourceContext, type TextRecord } from "@telorun/sdk";
+import { celScalarTypeOf, readValueTypeSlot, RuntimeError, type ResourceContext, type TextRecord } from "@telorun/sdk";
 import { labelsOf, schemaText, textContextOf, type ValueLabel } from "./spec-texts.js";
 
 export type JsonSchema = Record<string, any>;
@@ -11,13 +11,13 @@ const SCALARS = new Set(["string", "number", "integer", "boolean"]);
 export function modelSchema(model: unknown, ctx: ResourceContext, owner: string, slot = "model"): JsonSchema {
   if (model && typeof model === "object") {
     const value = model as Record<string, any>;
-    if (value.schema && typeof value.schema === "object") return value.schema;
+    if (value.schema && typeof value.schema === "object") return closeSchema(value.schema, value.schema, ctx);
     const key = typeof value.$ref === "string" ? value.$ref : value.name;
     if (typeof key === "string") {
       const found = ctx.lookupSchema(key);
-      if (found) return found as JsonSchema;
+      if (found) return closeSchema(found as JsonSchema, found, ctx);
     } else if (value.type || value.properties) {
-      return value;
+      return closeSchema(value, value, ctx);
     }
   }
   throw new RuntimeError("ERR_REF_UNRESOLVED", `${owner}: '${slot}' does not name a data shape.`);
@@ -171,6 +171,14 @@ export function headerOf(name: string, target: Shape | undefined): TextRecord {
   return titled ? schemaText(titled.schema.title, textContextOf(titled.schema)) : schemaText(name, null);
 }
 
+/** A column's header, one rule for every kind of column: the one written; else the title (or
+ *  name) of the last member its chain reads; else the title of the shape it reads whole, or the
+ *  empty text where it reads no shape — an expression, a fixed value. */
+export function columnHeader(written: TextRecord | null | undefined, chain: { path: string[] } | undefined, target: Shape | undefined): TextRecord {
+  if (written != null) return written;
+  return headerOf(chain?.path[chain.path.length - 1] ?? "", target);
+}
+
 export function labelOf(name: string, property: JsonSchema | undefined): TextRecord {
   return typeof property?.title === "string"
     ? schemaText(property.title, textContextOf(property))
@@ -184,4 +192,175 @@ export function shapeLabels(target: Shape | undefined): ValueLabel[] {
   const merged: JsonSchema = {};
   for (const { schema } of [...target].reverse()) Object.assign(merged, schema);
   return labelsOf(merged);
+}
+
+/** The keywords of a shape's layers merged, the ones beside a reference winning: the schema a
+ *  renderer binds a root's values by, self-contained ({@link closeSchema}). */
+export function mergedSchema(target: Shape | undefined, reader: ShapeReader): JsonSchema | undefined {
+  if (!target) return undefined;
+  const closer = new SchemaCloser(reader.ctx);
+  const merged: JsonSchema = {};
+  for (const { schema, root } of [...target].reverse()) Object.assign(merged, closer.walk(schema, root, target.length === 1 && schema === root));
+  if (Object.keys(merged).length === 0) return undefined;
+  return closer.finish(merged);
+}
+
+/** `node`, read in `document`, as a schema that needs nothing else to be read: every reference
+ *  followed and inlined, a shape that leads back to itself kept finite as a local `$defs` entry,
+ *  a value type and an untyped numeric enum in the plain `type` it stands for. The names of the
+ *  entries come from the order the walk meets them, so the same shapes are the same text. */
+export function closeSchema(node: JsonSchema, document: JsonSchema, ctx: ResourceContext): JsonSchema {
+  const closer = new SchemaCloser(ctx);
+  return closer.finish(closer.walk(node, document, node === document) as JsonSchema);
+}
+
+const DATA_KEYWORDS = new Set(["enum", "const", "default", "examples"]);
+const ROOT_ENTRY = "Root";
+
+/** The local references a closed schema's node holds: a `$defs` entry, or `#` for the root itself. */
+function localReferences(node: unknown, found: Set<string> = new Set()): Set<string> {
+  if (Array.isArray(node)) node.forEach((member) => localReferences(member, found));
+  else if (isNode(node)) {
+    for (const [keyword, value] of Object.entries(node)) {
+      if (keyword === "$ref" && typeof value === "string") found.add(value);
+      else if (!DATA_KEYWORDS.has(keyword)) localReferences(value, found);
+    }
+  }
+  return found;
+}
+
+function retargeted(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(retargeted);
+  if (!isNode(node)) return node;
+  return Object.fromEntries(
+    Object.entries(node).map(([keyword, value]) => [
+      keyword,
+      keyword === "$ref" && value === "#" ? `#/$defs/${ROOT_ENTRY}` : DATA_KEYWORDS.has(keyword) ? value : retargeted(value),
+    ]),
+  );
+}
+
+/** A node taken out of a closed schema, as a schema that needs nothing else to be read: the
+ *  `$defs` entries it reaches, and the root where it leads back to it, travel with it. */
+export function fragmentSchema(fragment: JsonSchema, root: JsonSchema): JsonSchema {
+  const entries = (root.$defs ?? {}) as Record<string, unknown>;
+  const reached = new Set<string>();
+  const pending = [...localReferences(fragment)];
+  while (pending.length > 0) {
+    const reference = pending.pop()!;
+    if (reached.has(reference)) continue;
+    const name = reference === "#" ? ROOT_ENTRY : reference.startsWith("#/$defs/") ? reference.slice("#/$defs/".length) : undefined;
+    const target = reference === "#" ? { ...root, $defs: undefined } : name === undefined ? undefined : entries[name];
+    if (target === undefined) continue;
+    reached.add(reference);
+    pending.push(...localReferences(target));
+  }
+  if (reached.size === 0) return fragment;
+  const defs: Record<string, unknown> = {};
+  for (const reference of reached) {
+    if (reference === "#") {
+      const { $defs: omitted, ...rest } = root;
+      defs[ROOT_ENTRY] = retargeted(rest);
+    } else defs[reference.slice("#/$defs/".length)] = retargeted(entries[reference.slice("#/$defs/".length)]);
+  }
+  return { ...(retargeted(fragment) as JsonSchema), $defs: defs };
+}
+
+const SCHEMA_MAPS = new Set(["properties", "patternProperties", "dependencies"]);
+const SCHEMA_ONE = new Set(["additionalProperties", "additionalItems", "not", "if", "then", "else", "contains", "propertyNames"]);
+const SCHEMA_LISTS = new Set(["allOf", "anyOf", "oneOf", "prefixItems"]);
+const REGISTRIES = new Set(["$defs", "definitions", "$id", "$schema"]);
+
+class SchemaCloser {
+  private readonly defs: Record<string, JsonSchema | boolean> = {};
+  private readonly names = new Map<string, string>();
+  private readonly documents = new Map<object, number>();
+  private readonly open = new Set<string>();
+  private readonly needed = new Set<string>();
+  private rootKey: string | undefined;
+
+  constructor(private readonly ctx: ResourceContext) {}
+
+  private keyOf(document: object, pointer: string): string {
+    let id = this.documents.get(document);
+    if (id === undefined) this.documents.set(document, (id = this.documents.size));
+    return `${id}#${pointer}`;
+  }
+
+  private nameOf(key: string): string {
+    let name = this.names.get(key);
+    if (name === undefined) this.names.set(key, (name = `S${this.names.size}`));
+    return name;
+  }
+
+  /** Attaches the entries the walk made. */
+  finish(schema: JsonSchema): JsonSchema {
+    return Object.keys(this.defs).length === 0 ? schema : { ...schema, $defs: this.defs };
+  }
+
+  walk(node: unknown, document: JsonSchema, isRoot = false): JsonSchema | boolean {
+    if (isRoot && this.rootKey === undefined) this.rootKey = this.keyOf(document, "");
+    if (typeof node === "boolean") return node;
+    if (!isNode(node)) return {};
+    const { $ref: ref, ...rest } = node;
+    if (typeof ref !== "string") return this.normalized(this.keywords(rest, document));
+    const own = this.keywords(rest, document);
+    const target = this.resolve(ref, document);
+    if (target === undefined) return { ...own, $ref: ref };
+    let body: JsonSchema | boolean;
+    if (target.key === this.rootKey) body = { $ref: "#" };
+    else if (this.open.has(target.key)) {
+      this.needed.add(target.key);
+      body = { $ref: `#/$defs/${this.nameOf(target.key)}` };
+    } else if (this.names.has(target.key) && this.nameOf(target.key) in this.defs) {
+      body = { $ref: `#/$defs/${this.nameOf(target.key)}` };
+    } else {
+      this.open.add(target.key);
+      const inner = this.walk(target.node, target.document);
+      this.open.delete(target.key);
+      if (this.needed.has(target.key)) {
+        this.defs[this.nameOf(target.key)] = inner;
+        body = { $ref: `#/$defs/${this.nameOf(target.key)}` };
+      } else body = inner;
+    }
+    if (Object.keys(own).length === 0) return body;
+    return typeof body === "boolean" ? (body ? own : false) : this.normalized({ ...body, ...own });
+  }
+
+  private resolve(ref: string, document: JsonSchema): { node: unknown; document: JsonSchema; key: string } | undefined {
+    const hash = ref.indexOf("#");
+    const name = hash < 0 ? ref : ref.slice(0, hash);
+    const pointer = hash < 0 ? "" : ref.slice(hash + 1);
+    const named = name === "" ? document : this.ctx.lookupSchema(name);
+    if (!isNode(named)) return undefined;
+    const node = atPointer(named, pointer);
+    if (!isNode(node) && typeof node !== "boolean") return undefined;
+    return { node, document: named, key: this.keyOf(named, pointer) };
+  }
+
+  private keywords(node: JsonSchema, document: JsonSchema): JsonSchema {
+    const out: JsonSchema = {};
+    for (const [keyword, value] of Object.entries(node)) {
+      if (REGISTRIES.has(keyword)) continue;
+      if (SCHEMA_MAPS.has(keyword) && isNode(value)) {
+        out[keyword] = Object.fromEntries(Object.entries(value).map(([name, member]) => [name, this.walk(member, document)]));
+      } else if (SCHEMA_ONE.has(keyword) || (keyword === "items" && !Array.isArray(value))) out[keyword] = this.walk(value, document);
+      else if ((SCHEMA_LISTS.has(keyword) || keyword === "items") && Array.isArray(value)) out[keyword] = value.map((member) => this.walk(member, document));
+      else out[keyword] = value;
+    }
+    return out;
+  }
+
+  /** A value type that is a JSON scalar, and a numeric enum or constant, say their `type`; an unsigned one also its `format`, which is what puts a value in the representation it is declared in. */
+  private normalized(node: JsonSchema): JsonSchema {
+    const base = readValueTypeSlot(node)?.entry;
+    const unsigned = base?.representation === "json" && celScalarTypeOf(base) === "uint" && node.format === undefined;
+    if (node.type !== undefined) return unsigned ? { ...node, format: "uint64" } : node;
+    if (base?.representation === "json" && base.base !== undefined) return { ...node, type: base.base, ...(unsigned ? { format: "uint64" } : {}) };
+    const values: unknown[] | undefined = Array.isArray(node.enum) ? node.enum : "const" in node ? [node.const] : undefined;
+    const numbers = values?.filter((value) => value !== null);
+    if (!numbers || numbers.length === 0 || !numbers.every((value) => typeof value === "number")) return node;
+    const type = numbers.every((value) => Number.isInteger(value)) ? "integer" : "number";
+    return { ...node, type: numbers.length === values!.length ? type : [type, "null"] };
+  }
 }

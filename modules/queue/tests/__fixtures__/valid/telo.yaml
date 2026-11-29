@@ -4,12 +4,8 @@ metadata:
   name: QueueValid
   version: 1.0.0
   description: The queue kinds in ordinary use.
-requires:
-  telo: ">=0.129.0"
-imports:
-  Queue: ../../..
-  Fixture: ../kinds
-  Run: ../../../../run
+requires: { telo: ">=0.129.0" }
+imports: { Queue: ../../.., Fixture: ../kinds, Run: ../../../../run }
 targets:
   - !ref placeOrder
 ---
@@ -28,17 +24,13 @@ kind: Fixture.KeyedQueue
 metadata: { name: orders }
 messageType: !ref Order
 retention: 168h
-groupBy: !cel "message.customerId"
+groupBy: !path "message.customerId"
 ---
 kind: Fixture.PlainQueue
 metadata: { name: emails }
 messageType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    required: [to]
-    properties:
-      to: { type: string }
+  schema: { type: object, required: [to], properties: { to: { type: string } } }
 maxMessageBytes: 4096
 ---
 kind: Queue.Enqueue
@@ -50,10 +42,7 @@ metadata: { name: placeOrder }
 steps:
   - name: enqueue
     invoke: !ref enqueueOrder
-    inputs:
-      id: order-1
-      message: { orderId: order-1, customerId: c-1 }
-      after: 30s
+    inputs: { id: order-1, message: { orderId: order-1, customerId: c-1 }, after: 30s }
   - name: later
     invoke: !ref enqueueOrder
     inputs:
@@ -73,9 +62,7 @@ inputType:
   schema:
     type: object
     required: [orderId, messageId]
-    properties:
-      orderId: { type: string }
-      messageId: { type: string }
+    properties: { orderId: { type: string }, messageId: { type: string } }
 steps:
   - name: done
     value: !cel "inputs.orderId"
@@ -87,9 +74,7 @@ inputType:
   schema:
     type: object
     required: [code]
-    properties:
-      orderId: { type: [string, "null"] }
-      code: { type: string }
+    properties: { orderId: { type: [string, "null"] }, code: { type: string } }
 steps:
   - name: done
     value: !cel "inputs.code"
@@ -105,10 +90,7 @@ invoke: !ref fulfil
 inputs:
   orderId: !cel "message.orderId"
   messageId: !cel "delivery.messageId"
-retry:
-  attempts: 5
-  initialDelay: 1s
-  nonRetryable: [ERR_QUEUE_TIMEOUT]
+retry: { attempts: 5, initialDelay: 1s, nonRetryable: [ERR_QUEUE_TIMEOUT] }
 onDead:
   invoke: !ref park
   inputs:

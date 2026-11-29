@@ -8,7 +8,7 @@ metadata:
     page reference as that page's own path, a chain as data. A link, a value, a
     list column and a menu item go to one through a `Ui.Navigate` destination,
     a reader's source is one, and takes its query parameters under `queryParams`.
-imports: { Ui: ../, Run: ../../run, Assert: ../../assert }
+imports: { Probe: ./__fixtures__/probe, Ui: ../, Run: ../../run, Assert: ../../assert }
 targets:
   - !ref main
 ---
@@ -75,7 +75,7 @@ kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: read
-    invoke: !ref home
+    invoke: { kind: Probe.Invoke, target: !ref home }
     inputs: { request: { headers: {} } }
   - name: links
     invoke: { kind: Assert.Equals }
@@ -101,7 +101,7 @@ steps:
               path: { value: "/items/{id}" }
               pathParams: { id: { value: 7 } }
               queryParams:
-                tag: { root: query, path: [tag] }
+                tag: { expression: query.tag, chain: { root: query, path: [tag] } }
                 page: { value: 2 }
                 flag: { value: true }
                 labels: { value: [a, b] }
@@ -122,7 +122,7 @@ steps:
       expected:
         source:
           path: { value: "/api/accounts/{tag}" }
-          pathParams: { tag: { root: query, path: [tag] } }
+          pathParams: { tag: { expression: query.tag, chain: { root: query, path: [tag] } } }
           queryParams: { expand: { value: [items, home] } }
         content:
           type: stack
@@ -131,22 +131,23 @@ steps:
           children:
             - type: value
               fill: false
-              value: { root: data, path: [home] }
-              to: { type: navigate, href: { path: { root: data, path: [home] }, pathParams: {}, queryParams: {} } }
+              value: { expression: data.home, chain: { root: data, path: [home] } }
+              to: { type: navigate, href: { path: { expression: data.home, chain: { root: data, path: [home] } }, pathParams: {}, queryParams: {} } }
               present: { type: string }
               labels: []
             - type: list
               fill: false
               rowActionsDisplay: auto
-              rows: { root: data, path: [items] }
+              rows: { expression: data.items, chain: { root: data, path: [items] } }
+              row: { type: object, properties: { id: { type: integer }, name: { type: string, title: Name } } }
               columns:
                 - header: { text: Name, context: null, lang: und, computed: false }
-                  value: { root: row, path: [name] }
+                  value: { expression: row.name, chain: { root: row, path: [name] } }
                   present: { type: string }
                   labels: []
                   to:
                     type: navigate
                     href:
                       path: { value: "/items/{id}" }
-                      pathParams: { id: { root: row, path: [id] } }
-                      queryParams: { from: { root: query, path: [tag] } }
+                      pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }
+                      queryParams: { from: { expression: query.tag, chain: { root: query, path: [tag] } } }

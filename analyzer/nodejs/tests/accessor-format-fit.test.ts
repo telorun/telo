@@ -78,39 +78,39 @@ ${content}
 
 describe("format-aware accessor slot fit", () => {
   it("refuses a string with no format where the field takes one", async () => {
-    expect(typeErrors(await analyze(show(`  at: !cel "data.title"`)))).toEqual([
-      "content.at: Self.Show/page: CEL at 'content.at': 'data.title' is a string with no format; the field takes a string of format date-time.",
+    expect(typeErrors(await analyze(show(`  at: !path "data.title"`)))).toEqual([
+      "content.at: Self.Show/page: 'content.at': 'data.title' is a string with no format; the field takes a string of format date-time.",
     ]);
   });
 
   it("refuses a string of a format the field does not take", async () => {
-    expect(typeErrors(await analyze(show(`  at: !cel "data.email"`)))).toEqual([
-      "content.at: Self.Show/page: CEL at 'content.at': 'data.email' is a string of format email; the field takes a string of format date-time.",
+    expect(typeErrors(await analyze(show(`  at: !path "data.email"`)))).toEqual([
+      "content.at: Self.Show/page: 'content.at': 'data.email' is a string of format email; the field takes a string of format date-time.",
     ]);
   });
 
   it("admits a matching format, ignoring a null branch of the source", async () => {
-    expect(typeErrors(await analyze(show(`  since: !cel "data.maybeStamp"`)))).toEqual([]);
-    expect(typeErrors(await analyze(show(`  since: !cel "data.maybeTitle"`)))).toEqual([
-      "content.since: Self.Show/page: CEL at 'content.since': 'data.maybeTitle' is a string with no format; the field takes a string of format date-time.",
+    expect(typeErrors(await analyze(show(`  since: !path "data.maybeStamp"`)))).toEqual([]);
+    expect(typeErrors(await analyze(show(`  since: !path "data.maybeTitle"`)))).toEqual([
+      "content.since: Self.Show/page: 'content.since': 'data.maybeTitle' is a string with no format; the field takes a string of format date-time.",
     ]);
   });
 
   it("takes every format of a union slot whose branches each declare one", async () => {
-    expect(typeErrors(await analyze(show(`  when: !cel "data.day"`)))).toEqual([]);
-    expect(typeErrors(await analyze(show(`  when: !cel "data.stamp"`)))).toEqual([]);
-    expect(typeErrors(await analyze(show(`  when: !cel "data.email"`)))).toEqual([
-      "content.when: Self.Show/page: CEL at 'content.when': 'data.email' is a string of format email; the field takes a string of format date or date-time.",
+    expect(typeErrors(await analyze(show(`  when: !path "data.day"`)))).toEqual([]);
+    expect(typeErrors(await analyze(show(`  when: !path "data.stamp"`)))).toEqual([]);
+    expect(typeErrors(await analyze(show(`  when: !path "data.email"`)))).toEqual([
+      "content.when: Self.Show/page: 'content.when': 'data.email' is a string of format email; the field takes a string of format date or date-time.",
     ]);
   });
 
   it("is silent for an unconstrained field and an open, dyn or non-string source", async () => {
-    const diagnostics = await analyze(show(`  label: !cel "data.email"`));
+    const diagnostics = await analyze(show(`  label: !path "data.email"`));
     expect(typeErrors(diagnostics)).toEqual([]);
     for (const chain of ["data.loose", "data.bag.anything"]) {
-      expect(typeErrors(await analyze(show(`  at: !cel "${chain}"`)))).toEqual([]);
+      expect(typeErrors(await analyze(show(`  at: !path "${chain}"`)))).toEqual([]);
     }
-    const numeric = typeErrors(await analyze(show(`  at: !cel "data.count"`)));
+    const numeric = typeErrors(await analyze(show(`  at: !path "data.count"`)));
     expect(numeric).toHaveLength(1);
     expect(numeric[0]).not.toContain("format");
   });
@@ -129,13 +129,13 @@ resources:
     metadata: { name: shown }
     content:
       at: !cel "self.at"
-      label: !cel "data.title"
-      when: !cel "data.title"
+      label: !path "data.title"
+      when: !path "data.title"
 invoke: !ref shown
 ---
 kind: Self.Box
 metadata: { name: boxed }
-at: !cel "data.title"
+at: !path "data.title"
 ---
 kind: Telo.Sequence
 metadata: { name: seq }
@@ -143,14 +143,14 @@ with:
   - kind: Self.Show
     metadata: { name: member }
     content:
-      at: !cel "data.title"
+      at: !path "data.title"
 steps: []
 `);
     // Reported in source order; with no position table, by path text.
     expect(typeErrors(diagnostics)).toEqual([
-      "at: Self.Box/boxed: 'at' is forwarded into the Self.Show entry 'shown' as 'content.at', which checks it as its own field — CEL at 'at': 'data.title' is a string with no format; the field takes a string of format date-time.",
-      "resources[0].content.when: Telo.Definition/Box: CEL at 'resources[0].content.when': 'data.title' is a string with no format; the field takes a string of format date or date-time.",
-      "with[0].content.at: Self.Show/member: CEL at 'content.at': 'data.title' is a string with no format; the field takes a string of format date-time.",
+      "at: Self.Box/boxed: 'at' is forwarded into the Self.Show entry 'shown' as 'content.at', which checks it as its own field — 'at': 'data.title' is a string with no format; the field takes a string of format date-time.",
+      "resources[0].content.when: Telo.Definition/Box: 'resources[0].content.when': 'data.title' is a string with no format; the field takes a string of format date or date-time.",
+      "with[0].content.at: Self.Show/member: 'content.at': 'data.title' is a string with no format; the field takes a string of format date-time.",
     ]);
   });
 });

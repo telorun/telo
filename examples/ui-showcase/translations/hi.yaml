@@ -136,42 +136,14 @@ texts:
 
   # Conditions.
   - { text: Delivered and drawn, translation: "भेजा और बनाया गया" }
-  - { text: "A node's when decides on the server whether it is delivered; its shown decides in the browser whether a delivered node is drawn.", translation: "नोड का when सर्वर पर तय करता है कि वह भेजा जाए या नहीं; उसका shown ब्राउज़र में तय करता है कि भेजा गया नोड बनाया जाए या नहीं।" }
   - { text: Never delivered — this node is not in the page document., translation: "कभी नहीं भेजा गया — यह नोड पेज दस्तावेज़ में नहीं है।" }
   - { text: "Delivered and never drawn: the status is not paused, so the browser holds this out of sight.", translation: "भेजा गया पर कभी नहीं बनाया गया: स्थिति paused नहीं है, इसलिए ब्राउज़र इसे नज़र से दूर रखता है।" }
-  - { text: Delivered by its when and drawn by its shown., translation: "अपने when से भेजा गया और अपने shown से बनाया गया।" }
   - { text: "A placement's condition around a composite whose node has one of its own is wrapped in a box, and both must hold.", translation: "जिस कंपोज़िट के नोड की अपनी शर्त है, उसके चारों ओर रखने की शर्त एक बॉक्स में लपेटी जाती है, और दोनों का पूरा होना ज़रूरी है।" }
   - { text: Both conditions hold., translation: "दोनों शर्तें पूरी हैं।" }
   - { text: "A view whose content is switched off by its own when provides no node, so the composite placing it is left out.", translation: "जिस व्यू की सामग्री उसका अपना when बंद कर देता है, वह कोई नोड नहीं देता, इसलिए उसे रखने वाला कंपोज़िट छोड़ दिया जाता है।" }
   - { text: Never provided., translation: "कभी नहीं दिया गया।" }
-  - { text: Every keyword of a condition, translation: "शर्त का हर कीवर्ड" }
-  - { text: "Each line below is drawn because its condition holds over the summary of project TEL-42 this page read: status active, four members, velocity 2.5, tags design and web, its lead a manager, a null note and no codename.", translation: "नीचे की हर पंक्ति इसलिए बनी है क्योंकि उसकी शर्त इस पेज द्वारा पढ़े गए प्रोजेक्ट TEL-42 के सारांश पर पूरी होती है: स्थिति active, चार सदस्य, वेलोसिटी 2.5, टैग design और web, लीड एक मैनेजर, note null और कोई codename नहीं।" }
-  - { text: "allOf: between 1 and 10 people work on it.", translation: "allOf: इस पर 1 से 10 लोग काम करते हैं।" }
-  - { text: "required: the lead has an e-mail.", translation: "required: लीड का ई-मेल है।" }
-  - { text: "properties: the lead is a manager.", translation: "properties: लीड एक मैनेजर है।" }
-  - { text: "minimum: at least three people work on it.", translation: "minimum: इस पर कम से कम तीन लोग काम करते हैं।" }
-  - { text: "maximum: at most nine people work on it.", translation: "maximum: इस पर अधिकतम नौ लोग काम करते हैं।" }
-  - { text: "exclusiveMinimum: the velocity is greater than 2.", translation: "exclusiveMinimum: वेलोसिटी 2 से अधिक है।" }
-  - { text: "exclusiveMaximum: the velocity is less than 3.", translation: "exclusiveMaximum: वेलोसिटी 3 से कम है।" }
-  - { text: "multipleOf: the velocity is a multiple of 0.5.", translation: "multipleOf: वेलोसिटी 0.5 का गुणज है।" }
-  - { text: "type: the status is a string.", translation: "type: स्थिति एक स्ट्रिंग है।" }
-  - { text: "type, as a list: the note is a string or null.", translation: "type, सूची के रूप में: note एक स्ट्रिंग या null है।" }
-  - { text: "const: the status is active.", translation: "const: स्थिति active है।" }
-  - { text: "enum: the status is active or paused.", translation: "enum: स्थिति active या paused है।" }
-  - { text: "not: the status is not paused.", translation: "not: स्थिति paused नहीं है।" }
-  - { text: "anyOf: the code starts with TEL or OPS.", translation: "anyOf: code TEL या OPS से शुरू होता है।" }
-  - { text: "items: every tag has at least two letters.", translation: "items: हर टैग में कम से कम दो अक्षर हैं।" }
-  - { text: "minItems: there are at least two tags.", translation: "minItems: कम से कम दो टैग हैं।" }
-  - { text: "maxItems: there are at most five tags.", translation: "maxItems: अधिकतम पाँच टैग हैं।" }
-  - { text: "uniqueItems: no tag repeats.", translation: "uniqueItems: कोई टैग दोहराया नहीं गया है।" }
-  - { text: "minLength: the code has at least three characters.", translation: "minLength: code में कम से कम तीन वर्ण हैं।" }
-  - { text: "maxLength: the code has at most ten characters.", translation: "maxLength: code में अधिकतम दस वर्ण हैं।" }
-  - { text: "pattern: the code is letters, a dash and digits.", translation: "pattern: code में अक्षर, एक डैश और अंक हैं।" }
   - { text: Missing and null, translation: "अनुपस्थित और null" }
-  - { text: "Null is a present value. A missing value satisfies no condition, not even one under not, so absence is tested on the parent.", translation: "Null एक मौजूद मान है। अनुपस्थित मान कोई शर्त पूरी नहीं करता, not के अंतर्गत वाली भी नहीं, इसलिए अनुपस्थिति की जाँच पैरेंट पर की जाती है।" }
   - { text: The note is present and null., translation: "note मौजूद है और null है।" }
-  - { text: "Never drawn: a missing codename does not satisfy not.", translation: "कभी नहीं बनाया गया: अनुपस्थित codename not को पूरा नहीं करता।" }
-  - { text: "The project has no codename, tested on the summary.", translation: "प्रोजेक्ट का कोई codename नहीं है, सारांश पर जाँचा गया।" }
   - { text: Query parameters, translation: "क्वेरी पैरामीटर" }
   - { text: "This reader declares mode, a list of tag values and a ticket held to a pattern. A parameter the address leaves out, a single one given twice or a value its declaration refuses counts as missing.", translation: "यह रीडर mode, tag मानों की एक सूची और एक पैटर्न से बँधा ticket घोषित करता है। पते में छोड़ा गया पैरामीटर, दो बार दिया गया एकल पैरामीटर, या घोषणा द्वारा अस्वीकार किया गया मान अनुपस्थित माना जाता है।" }
   - { text: Mode detailed, translation: "मोड detailed" }
@@ -185,10 +157,11 @@ texts:
   - { text: The ticket matches its pattern., translation: "ticket अपने पैटर्न से मेल खाता है।" }
   - { text: "No ticket, or one its pattern refuses.", translation: "कोई ticket नहीं, या ऐसा जिसे उसका पैटर्न अस्वीकार करता है।" }
   - { text: Enablement, translation: "सक्षमता" }
-  - { text: "The button can be pressed only while its condition over what the form holds is met, and says why while it is not. A tag the project already has is refused, and the lines above read the summary again after a tag is added.", translation: "बटन तभी दबाया जा सकता है जब फ़ॉर्म में मौजूद डेटा पर उसकी शर्त पूरी हो, और जब तक पूरी न हो, वह कारण बताता है। जो टैग प्रोजेक्ट में पहले से है, उसे अस्वीकार किया जाता है, और टैग जुड़ने के बाद ऊपर की पंक्तियाँ सारांश फिर से पढ़ती हैं।" }
+  - { text: "The button can be pressed only while every rule of its enabled holds over what the form holds. While one fails, the first failing rule says why in a tooltip on the button, which stays focusable. A tag the project already has is refused, and the lines above read the summary again after a tag is added.", translation: "बटन तभी दबाया जा सकता है जब तक उसके enabled का हर नियम फ़ॉर्म की सामग्री पर लागू हो। कोई नियम विफल होने पर, पहला विफल नियम बटन पर एक टूलटिप में कारण बताता है, और बटन फ़ोकस योग्य बना रहता है। प्रोजेक्ट में पहले से मौजूद टैग अस्वीकार कर दिया जाता है, और ऊपर की पंक्तियाँ टैग जोड़े जाने के बाद सारांश को फिर से पढ़ती हैं।" }
   - { text: Tag TEL-42, translation: "TEL-42 को टैग करें" }
   - { text: Tag, translation: "टैग" }
   - { text: Type a tag of three letters or more., translation: "तीन या अधिक अक्षरों का टैग लिखें।" }
+  - { text: "Write the tag in lower case.", translation: "टैग छोटे अक्षरों में लिखें।" }
   - text: "Tagged {$tag}: TEL-42 has {$count} tags now."
     translation:
       plural: count
@@ -198,6 +171,31 @@ texts:
   - { text: A page's own query, translation: "पेज की अपनी क्वेरी" }
   - { text: "This page declares mode as well, and its own nodes read it.", translation: "यह पेज भी mode घोषित करता है, और उसके अपने नोड उसे पढ़ते हैं।" }
   - { text: The page reads mode as detailed., translation: "पेज mode को detailed पढ़ता है।" }
+  - { text: "A node's when decides on the server whether it is delivered; its visible decides in the browser whether a delivered node is drawn.", translation: "नोड का when सर्वर पर तय करता है कि वह भेजा जाए या नहीं; उसका visible ब्राउज़र में तय करता है कि भेजा गया नोड बनाया जाए या नहीं।" }
+  - { text: "Delivered by its when and drawn by its visible.", translation: "अपने when से भेजा गया और अपने visible से बनाया गया।" }
+  - { text: "What a condition can say", translation: "शर्त क्या कह सकती है" }
+  - { text: "A condition is a CEL expression the browser evaluates. Each line below is drawn because its expression holds over the summary of project TEL-42 this page read: status active, four members, velocity 2.5, tags design and web, its lead a manager, a null note and no codename.", translation: "शर्त एक CEL एक्सप्रेशन है जिसे ब्राउज़र मूल्यांकित करता है। नीचे की हर पंक्ति इसलिए बनाई जाती है क्योंकि उसका एक्सप्रेशन इस पेज द्वारा पढ़े गए प्रोजेक्ट TEL-42 के सारांश पर लागू होता है: स्थिति active, चार सदस्य, velocity 2.5, टैग design और web, उसका लीड एक manager, एक null नोट और कोई codename नहीं।" }
+  - { text: "comparison: the status is active.", translation: "तुलना: स्थिति active है।" }
+  - { text: "membership: the status is active or paused.", translation: "सदस्यता: स्थिति active या paused है।" }
+  - { text: "negation: the status is not paused.", translation: "निषेध: स्थिति paused नहीं है।" }
+  - { text: "a range joined by &&: between 1 and 10 people work on it.", translation: "&& से जुड़ी एक सीमा: इस पर 1 से 10 लोग काम करते हैं।" }
+  - { text: "a choice joined by ||: the code starts with TEL or OPS.", translation: "|| से जुड़ा एक विकल्प: कोड TEL या OPS से शुरू होता है।" }
+  - { text: "arithmetic: an even number of people work on it.", translation: "अंकगणित: इस पर सम संख्या में लोग काम करते हैं।" }
+  - { text: "has: the lead has an e-mail.", translation: "has: लीड के पास ई-मेल है।" }
+  - { text: "a member of a member: the lead is a manager.", translation: "सदस्य का सदस्य: लीड एक manager है।" }
+  - { text: "all: every tag has at least two letters.", translation: "all: हर टैग में कम से कम दो अक्षर हैं।" }
+  - { text: "exists: one of the tags is web.", translation: "exists: टैगों में से एक web है।" }
+  - { text: "size: there are at least two tags.", translation: "size: कम से कम दो टैग हैं।" }
+  - { text: "size of a text: the code has between three and ten characters.", translation: "टेक्स्ट का आकार: कोड में तीन से दस वर्ण हैं।" }
+  - { text: "matches: the code is letters, a dash and digits.", translation: "matches: कोड अक्षर, एक डैश और अंक हैं।" }
+  - { text: "a number against bounds: the velocity is between 2 and 3.", translation: "सीमाओं के विरुद्ध एक संख्या: velocity 2 और 3 के बीच है।" }
+  - { text: "a conditional: the velocity is high for a team of four.", translation: "एक सशर्त: चार लोगों की टीम के लिए velocity अधिक है।" }
+  - { text: "Null is a present value, and has tells a missing member from one. A plain read of a missing member holds nothing and draws nothing; inside a larger expression it is a failure, which is not drawn either and is logged once to the console.", translation: "Null एक मौजूद मान है, और has अनुपस्थित सदस्य को ऐसे सदस्य से अलग पहचानता है। अनुपस्थित सदस्य को सीधे पढ़ने पर कुछ नहीं मिलता और कुछ नहीं बनता; बड़े एक्सप्रेशन के भीतर यह एक विफलता है, जो न बनाई जाती है और न ही कंसोल में एक बार से अधिक दर्ज होती है।" }
+  - { text: "Never drawn: reading a missing codename inside a comparison is a failure.", translation: "कभी नहीं बनाया गया: तुलना के भीतर अनुपस्थित codename को पढ़ना एक विफलता है।" }
+  - { text: "The project has no codename, tested with has.", translation: "प्रोजेक्ट में कोई codename नहीं है, has से जाँचा गया।" }
+  - { text: "Time", translation: "समय" }
+  - { text: "A page reads the current time from clock.now, which the renderer keeps up to date, and the viewer's zone and language from locale. Today is dateIn(clock.now, locale.timeZone), so it changes at the viewer's midnight.", translation: "पेज वर्तमान समय clock.now से पढ़ता है, जिसे रेंडरर अद्यतन रखता है, और दर्शक का क्षेत्र और भाषा locale से। आज dateIn(clock.now, locale.timeZone) है, इसलिए यह दर्शक की आधी रात को बदलता है।" }
+  - { text: "Today is {$today}, in {$zone}.", translation: "आज {$today} है, {$zone} में।" }
 
   # Data.
   - { text: A reader and its parameters, translation: "एक रीडर और उसके पैरामीटर" }
@@ -262,6 +260,7 @@ texts:
   - { text: Billing migration tasks, translation: "बिलिंग माइग्रेशन के कार्य" }
   - { text: Blocked tasks, translation: "अवरुद्ध कार्य" }
   - { text: "This one is filtered by a fixed value written into the table, and lists only the tasks that are blocked.", translation: "यह तालिका में लिखे एक निश्चित मान से फ़िल्टर होती है, और केवल अवरुद्ध कार्य सूचीबद्ध करती है।" }
+  - { text: "Rank", translation: "रैंक" }
   - { text: Where a form opens, translation: "फ़ॉर्म कहाँ खुलता है" }
   - { text: "Each table below opens its create and edit forms on a different surface. A save reloads every table of tasks on the page.", translation: "नीचे की हर तालिका अपने बनाने और संपादित करने वाले फ़ॉर्म अलग सतह पर खोलती है। सहेजने पर पेज की कार्यों वाली हर तालिका फिर से लोड होती है।" }
   - { text: Dialogs, translation: "डायलॉग" }
@@ -446,6 +445,7 @@ texts:
   - { text: Close this task?, translation: "यह कार्य बंद करें?" }
   - { text: Already started., translation: "पहले ही शुरू हो चुका है।" }
   - { text: Already finished., translation: "पहले ही पूरा हो चुका है।" }
+  - { text: "Another task blocks this one.", translation: "एक और कार्य इसे रोक रहा है।" }
   - { text: Assign, translation: "असाइन करें" }
   - { text: "{$title} is assigned to {$assignee}.", translation: "{$title} {$assignee} को असाइन किया गया।" }
   - { text: "Task {$id} is unchanged.", translation: "कार्य {$id} में कोई बदलाव नहीं हुआ।" }
@@ -511,6 +511,13 @@ texts:
   - { text: "The authors' own screen, generated from their collection. It reads the same address the posts' author filter and picker read, so an author added here is offered there at once.", translation: "लेखकों की अपनी स्क्रीन, उनके संग्रह से बनी। यह वही पता पढ़ती है जो पोस्टों का लेखक फ़िल्टर और चयनकर्ता पढ़ते हैं, इसलिए यहाँ जोड़ा गया लेखक वहाँ तुरंत पेश होता है।" }
   - { text: "Reporting lines as a tree", translation: "रिपोर्टिंग रेखाएँ एक पेड़ के रूप में" }
   - { text: "Each person names who they report to, a relation of the people to themselves. The tree reads the people who report to nobody first, and a person's reports when they are opened. The form picks the manager from the same people.", translation: "हर व्यक्ति बताता है कि वह किसे रिपोर्ट करता है, लोगों का खुद से संबंध। पेड़ पहले उन लोगों को पढ़ता है जो किसी को रिपोर्ट नहीं करते, और किसी व्यक्ति को खोलने पर उसके अधीनस्थों को। फ़ॉर्म प्रबंधक को उन्हीं लोगों में से चुनता है।" }
+  - { text: "Records that open in place", translation: "जगह पर खुलने वाले रिकॉर्ड" }
+  - { text: "Pressing a card opens the post in a drawer at the end of the page, and the drawer is part of the address, so it reopens on reload and Back closes it. The card's own link goes to the post's full page, and the menu opens the first post in a dialog.", translation: "कार्ड दबाने पर पोस्ट पेज के अंत में एक ड्रॉअर में खुलती है, और ड्रॉअर पते का हिस्सा है, इसलिए रीलोड पर वह फिर खुलता है और वापस जाने पर बंद हो जाता है। कार्ड का अपना लिंक पोस्ट के पूरे पेज पर जाता है, और मेनू पहली पोस्ट को डायलॉग में खोलता है।" }
+  - { text: "All records", translation: "सभी रिकॉर्ड" }
+  - { text: "Quick look", translation: "झलक" }
+  - { text: "The first post", translation: "पहली पोस्ट" }
+  - { text: "Open {$title}", translation: "{$title} खोलें" }
+  - { text: "Full page", translation: "पूरा पेज" }
   # The labels of the related-records page's models.
   - { text: "Author", translation: "लेखक" }
   - { text: "Draft", translation: "मसौदा" }
@@ -592,6 +599,13 @@ texts:
   - { text: "The request body is larger than the {$maxBodyBytes} bytes this server accepts.", translation: "अनुरोध की बॉडी इस सर्वर द्वारा स्वीकार किए जाने वाले {$maxBodyBytes} बाइट से बड़ी है।" }
   - { text: "This server does not serve the host {$host}.", translation: "यह सर्वर होस्ट {$host} को सेवा नहीं देता।" }
   - { text: "The list request is not valid.", translation: "सूची का अनुरोध मान्य नहीं है।" }
+  - { text: "Authentication is required to access this resource.", translation: "इस संसाधन तक पहुँचने के लिए प्रमाणीकरण आवश्यक है।" }
+  - { text: "Too many sign-in attempts. Try again in {$retryAfter} seconds.", translation: "साइन-इन के बहुत अधिक प्रयास हुए। {$retryAfter} सेकंड बाद फिर कोशिश करें।" }
+  - { text: "You are not allowed to perform this action.", translation: "आपको यह कार्रवाई करने की अनुमति नहीं है।" }
+  - { text: "This request came from another site and was refused.", translation: "यह अनुरोध किसी दूसरी साइट से आया था और अस्वीकार कर दिया गया।" }
+  - { text: "The access check could not be completed. Try again later.", translation: "एक्सेस जाँच पूरी नहीं हो सकी। बाद में फिर कोशिश करें।" }
+  - { text: "The record was changed since it was read.", translation: "पढ़े जाने के बाद रिकॉर्ड बदल दिया गया।" }
+  - { text: "The update is not valid.", translation: "अपडेट मान्य नहीं है।" }
 
   # Search.
   - { text: "Search posts", translation: "पोस्ट खोजें" }

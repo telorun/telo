@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { addressReads, changeKey, resolveRequest, type AddressWire } from "./address-wire.js";
+import { clockBindings, useClockOutcomes } from "./clock-site.js";
 import { fillAttribute, styleAttribute } from "./bindings.js";
 import { bodyReads, resolveBody, type BodyTemplate } from "./body-template.js";
 import { useFormRoot } from "./form-records.js";
@@ -8,8 +9,9 @@ import { Nodes, type SpecNode } from "./nodes.js";
 import { queryRoot } from "./query-root.js";
 import { QueryReads, type Holder, type QueryRequest, type QueryTerms, type ReadState } from "./query-reads.js";
 import { QueryAddressContext, RendererContext, RootsContext, underMount, VisibleContext } from "./renderer-context.js";
+import { extendRoots, withoutRoots } from "./scope.js";
 import { useSay } from "./texts.js";
-import type { RequestError } from "./ui-error.js";
+import { REQUEST_ERROR_SCHEMA, type RequestError } from "./ui-error.js";
 import type { JsonSchema } from "./validation.js";
 
 /** A query as the page document carries it, every member present (`reloadEvery` when set). */
@@ -51,23 +53,29 @@ export function QueryNode({ node }: { node: SpecNode }) {
   const form = followed?.record;
   // `form` is the query's own: a query naming no form withholds one bound around it.
   const scope = useMemo(() => {
-    const { form: around, ...rest } = outer;
-    return spec.form === null ? { ...rest, query } : { ...rest, query, form };
-  }, [outer, query, spec.form, form]);
+    const rest = withoutRoots(outer, ["form"]);
+    return spec.form === null ? extendRoots(rest, { query }) : extendRoots(rest, { query, form }, { form: followed?.schema });
+  }, [outer, query, spec.form, form, followed?.schema]);
+  // The request is this node's place: an address or body reading `clock` is read again only when the request changes.
+  const requestReads = useMemo(() => clockBindings([spec.url, spec.input]), [spec.url, spec.input]);
+  useClockOutcomes(requestReads, scope);
   const readsForm = useMemo(() => addressReads(spec.url, "form") || (spec.input !== null && bodyReads(spec.input.body, "form")), [spec.url, spec.input]);
   const waiting = followed !== undefined && (!followed.placed || (readsForm && form === undefined));
   // Resolved only once there is a record to read: a url over `form` is not judged while it holds nothing.
-  const resolved = useMemo(() => (waiting ? undefined : resolveRequest(spec.url, scope, `query '${spec.id}' url`)), [waiting, spec.url, scope]);
+  // Read at every draw, never memoized on the scope: a tick that changes what the address or body reads (`clock`) redraws this place, and must be seen.
+  const resolved = waiting ? undefined : resolveRequest(spec.url, scope, `query '${spec.id}' url`);
+  const body = resolved === undefined || !resolved.ok || spec.input === null ? undefined : resolveBody(spec.input.body, scope);
+  // A body with an expression that fails is not sent: the query draws its failure.
+  const bodyFailure = body !== undefined && !body.present ? body.failure : undefined;
   const request = useMemo<QueryRequest | undefined>(() => {
-    if (resolved === undefined || !resolved.ok) return undefined;
-    const body = spec.input === null ? undefined : resolveBody(spec.input.body, scope);
+    if (resolved === undefined || !resolved.ok || bodyFailure !== undefined) return undefined;
     return {
       method: spec.method,
       url: underMount(prefix, resolved.address),
       changeAt: changeKey(resolved.address),
       ...(body?.present ? { body: { value: body.value } } : {}),
     };
-  }, [resolved, spec, scope, prefix]);
+  }, [resolved, spec, body, bodyFailure, prefix]);
   const key = request === undefined ? undefined : QueryReads.keyOf(spec.id, request);
 
   const current = useRef(key);
@@ -101,11 +109,13 @@ export function QueryNode({ node }: { node: SpecNode }) {
   const unauthorized = spec.reloadOn.includes("unauthorized");
   const inside = useMemo<readonly ResponseWatcher[]>(() => (unauthorized ? [holder.current.own, ...watchers] : watchers), [unauthorized, watchers]);
   const data = drawn?.data;
-  const contentRoots = useMemo(() => ({ ...scope, data }), [scope, data]);
+  const contentRoots = useMemo(() => extendRoots(scope, { data }, { data: spec.schema }), [scope, data, spec.schema]);
   // An address that does not resolve sends nothing and draws the failure.
   const failure: RequestError | undefined = resolved !== undefined && !resolved.ok
     ? { code: resolved.error.code, message: resolved.error.message }
-    : drawn?.outcome !== undefined && !drawn.outcome.ok
+    : bodyFailure !== undefined
+      ? { code: "ERR_UI_REQUEST_FAILED", message: `The request body could not be built: ${bodyFailure}.` }
+      : drawn?.outcome !== undefined && !drawn.outcome.ok
       ? drawn.outcome.error
       : undefined;
   const failed = failure !== undefined;
@@ -135,7 +145,7 @@ export function QueryNode({ node }: { node: SpecNode }) {
           </RootsContext.Provider>
         )}
         {failed && (
-          <RootsContext.Provider value={{ ...scope, error: failure }}>
+          <RootsContext.Provider value={extendRoots(scope, { error: failure }, { error: REQUEST_ERROR_SCHEMA })}>
             <Nodes nodes={node.failure} />
           </RootsContext.Provider>
         )}

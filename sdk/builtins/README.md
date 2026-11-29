@@ -4,7 +4,7 @@ One JSON file per built-in document, and one per shared schema fragment under
 `fragments/`, read as one lexically ordered set. The **built-in vocabulary** is
 every kind a manifest names without an import — `Telo.Application`,
 `Telo.Library`, `Telo.Definition`, `Telo.Abstract`, `Telo.Import`,
-`Telo.NeedType`, `Telo.JsonSchema`, `Telo.Function`, `Telo.Sequence`, `Telo.Value`, the sinks,
+`Telo.NeedType`, `Telo.CelEnvironment`, `Telo.JsonSchema`, `Telo.Function`, `Telo.Sequence`, `Telo.Value`, the sinks,
 the capability abstracts, the kernel-declared need types — plus the fragments a
 schema points at with `$ref: "telo://manifest#/$defs/<Name>"`.
 
@@ -65,6 +65,11 @@ and `{ "$roster": "throwsAllowed" }` the sorted names of the roles whose
 them for the `capability:` enum and for the roles a `throws:` block is legal on.
 The renderer refuses an unknown flag; a reader refuses a marker left underived.
 
+One map is derived from the CEL function catalog: `{ "$catalog": "libraries" }` becomes a
+schema property per library the catalog records, admitting each version that exists. The
+`Telo.CelEnvironment` document's `libraries` uses it, so an unknown library or version is a
+schema violation.
+
 ## A fragment
 
 `fragments/<Name>.json` holds the fragment's JSON Schema body, verbatim; the file
@@ -102,3 +107,12 @@ it; an author writing one is refused (`REPEAT_POSITION_INVALID`).
 The two reference fragments, `ResourceRef` and `DispatchTarget`, admit a `!ref`
 sentinel with the `parsed` / `refusal` member the loader attaches — the `!ref`
 engine's verdict on its text.
+
+## Browser entries
+
+`browser-entries/<name>.json` — one `{ specifier, abi, exports }` per browser entry the
+release ships (`ctx.resolveBuiltinBrowserEntry`), rendered into the archive's
+`browserEntries` section keyed by `specifier`. `abi` is `<family>-<version>` and `exports`
+a sorted, duplicate-free list of names the built entry must hold; a name the build lacks
+fails the build (`ERR_BROWSER_BUILD_FAILED`). The entry's file is built from the
+sources of the npm package `specifier` names, so only a package of the telo line belongs here.

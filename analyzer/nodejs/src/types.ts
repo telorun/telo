@@ -65,19 +65,19 @@ export type PositionIndex = Map<string, Range>;
  *  `tag` makes the repair a TAGGED scalar — `!ref <replacement>`,
  *  `!cel "<replacement>"` or `!module-path <replacement>` — for a value that is
  *  wrong because it is untagged (a bare shape name, a bare reference, an
- *  untagged condition, a relative path at a host-path slot). A tagged repair
- *  is only ever stamped over an UNTAGGED value: a node's tag sits outside the
- *  span a repair replaces, so writing one over a tagged node would tag it
- *  twice. */
+ *  untagged condition, a relative path at a host-path slot) — or wrongly tagged
+ *  (a chain behind `!cel` where a `!path` is named). A node's tag sits outside
+ *  the span a repair replaces, so whoever applies a tagged repair to a tagged
+ *  value replaces the written tag with it (`fixSpanStart`, `yaml-source-edit.ts`). */
 export interface DiagnosticFix {
   readonly replacement: string;
   readonly tag?: DiagnosticFixTag;
 }
 
 /** The YAML tags a repair may write. */
-export type DiagnosticFixTag = "ref" | "cel" | "module-path";
+export type DiagnosticFixTag = "ref" | "cel" | "module-path" | "path";
 
-const FIX_TAGS: ReadonlySet<string> = new Set<DiagnosticFixTag>(["ref", "cel", "module-path"]);
+const FIX_TAGS: ReadonlySet<string> = new Set<DiagnosticFixTag>(["ref", "cel", "module-path", "path"]);
 
 /** The `data` stamp diagnostics carry. Loose by design — passes bolt their own
  *  keys on — but the fields every consumer reads are declared. */

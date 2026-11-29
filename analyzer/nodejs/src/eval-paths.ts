@@ -30,6 +30,7 @@ import { isStepSlot } from "./step-slot.js";
 import { canonicalJson } from "./canonical-json.js";
 import { isFrozenSchema } from "./frozen-kind-schema.js";
 import { bindingExistsAt } from "./context-eval.js";
+import type { CelEvalMode } from "./eval-mode.js";
 import { withWithheldReferencesRead } from "./context-withheld.js";
 
 /**
@@ -203,8 +204,9 @@ export function buildEvalPaths(
   const compile: string[] = [];
   const runtime: string[] = [];
 
-  if (schema["x-telo-eval"] === "compile") compile.push("**");
-  else if (schema["x-telo-eval"] === "runtime") runtime.push("**");
+  const root = evalAnnotationOf(schema);
+  if (root === "compile") compile.push("**");
+  else if (root === "runtime") runtime.push("**");
 
   for (const site of collectedOf(schema, shapes).eval) {
     if (site.mode === "compile") compile.push(evalPathOf(site.path));
@@ -224,57 +226,66 @@ export function buildEvalPaths(
 export interface AccessorSite {
   /** The field, in the eval-path grammar. */
   path: string;
-  /** `x-telo-eval: accessor-template`: the value may also be a map or a list
-   *  of accessor values, at any depth, each leaf a chain or a literal. */
-  template?: true;
 }
 
-/** The {@link AccessorSite} an eval site found by the walk is, or none. */
-function accessorSiteOf(site: EvalSite): AccessorSite | undefined {
-  if (site.mode !== "accessor" && site.mode !== "accessor-template") return undefined;
-  return {
-    path: evalPathOf(site.path),
-    ...(site.mode === "accessor-template" ? { template: true as const } : {}),
-  };
+/**
+ * A field annotated `x-telo-eval: { mode: delegated, environment }`: its CEL is
+ * type-checked by the kernel and evaluated by whoever the environment names,
+ * which consumes the resource's output.
+ */
+export interface DelegatedSite {
+  /** The field, in the eval-path grammar. */
+  path: string;
+  /** The environment's name — canonical (`<Module>.<Name>`) in a registered kind. */
+  environment: string;
 }
 
-/** Every field `schema` annotates `x-telo-eval: accessor` or
- *  `accessor-template`, found by the walk
+/** Every field `schema` annotates `x-telo-eval: accessor`, found by the walk
  *  {@link buildEvalPaths} makes. The annotation is a field's; written on the
  *  schema root it names nothing. */
 export function buildAccessorSites(
   schema: Record<string, any>,
   shapes: NamedShapeLookup = NO_NAMED_SHAPES,
 ): AccessorSite[] {
-  return collectedOf(schema, shapes).eval.flatMap((site) => accessorSiteOf(site) ?? []);
+  return collectedOf(schema, shapes).eval.flatMap((site) =>
+    site.mode === "accessor" ? [{ path: evalPathOf(site.path) }] : [],
+  );
 }
 
-/** What `x-telo-eval` says of a field: evaluated at load, evaluated per
- *  invocation, or — `accessor` — named for the resource's consumer and never
- *  evaluated. An `accessor-template` field and every place within it are
- *  `accessor`. */
-export type CelEvalMode = "compile" | "runtime" | "accessor";
+export type { CelEvalMode };
 
-/** The value of `x-telo-eval` itself: a {@link CelEvalMode}, or
- *  `accessor-template` — an accessor whose value may be a structure. */
-export type EvalAnnotation = CelEvalMode | "accessor-template";
+/** The meaning `x-telo-eval` gives a field, comparable as text: a mode, and for
+ *  `delegated` the environment it hands evaluation to. */
+export type EvalAnnotation = Exclude<CelEvalMode, "delegated"> | `delegated:${string}`;
 
-const EVAL_ANNOTATIONS: readonly unknown[] = ["compile", "runtime", "accessor", "accessor-template"];
+/** The environment a delegated annotation names. */
+export function delegatedEnvironmentOf(annotation: EvalAnnotation | undefined): string | undefined {
+  return annotation?.startsWith(DELEGATED_PREFIX) ? annotation.slice(DELEGATED_PREFIX.length) : undefined;
+}
 
-/** The value this schema node's own `x-telo-eval` declares. */
+const DELEGATED_PREFIX = "delegated:";
+
+/** The meaning this schema node's own `x-telo-eval` declares. An environment
+ *  beside another mode, which the strict half refuses, is read as that mode. */
 export function evalAnnotationOf(schema: unknown): EvalAnnotation | undefined {
   if (!schema || typeof schema !== "object") return undefined;
-  const mode = (schema as Record<string, unknown>)["x-telo-eval"];
-  return EVAL_ANNOTATIONS.includes(mode) ? (mode as EvalAnnotation) : undefined;
+  const value = (schema as Record<string, unknown>)["x-telo-eval"];
+  const written = value !== null && typeof value === "object" ? (value as { mode?: unknown; environment?: unknown }) : undefined;
+  const mode = written ? written.mode : value;
+  if (mode === "compile" || mode === "runtime" || mode === "accessor") return mode;
+  return mode === "delegated" && typeof written?.environment === "string"
+    ? `${DELEGATED_PREFIX}${written.environment}`
+    : undefined;
 }
 
-/** The mode this schema node's own `x-telo-eval` declares, an
- *  `accessor-template` read as `accessor`. Node-level, like
+/** The mode this schema node's own `x-telo-eval` declares. Node-level, like
  *  {@link declaresCelRegion}: the one a consumer holding a single field's
  *  schema asks. */
 export function declaredEvalMode(schema: unknown): CelEvalMode | undefined {
   const annotation = evalAnnotationOf(schema);
-  return annotation === "accessor-template" ? "accessor" : annotation;
+  return annotation === undefined || annotation === "compile" || annotation === "runtime" || annotation === "accessor"
+    ? annotation
+    : "delegated";
 }
 
 /** Schema keys that declare a CEL-bearing region: a field carrying any of these
@@ -334,27 +345,6 @@ export function contextRegionsOf(
   return collectedOf(schema, shapes).contexts.map((context) => ({
     scope: `${prefix}${context.path}`,
     schema: context.schema,
-  }));
-}
-
-/** A field annotated `x-telo-match-for`, as the walk reaches it: the JSON
- *  Schema-valued field, in the eval-path grammar, and the pointer to the
- *  accessor it is judged against, relative to the object enclosing the field. */
-export interface MatchForSite {
-  path: string;
-  pointer: string;
-}
-
-export const MATCH_FOR_ANNOTATION = "x-telo-match-for";
-
-/** Every `x-telo-match-for` field the walk reaches. */
-export function matchForSitesOf(
-  schema: Record<string, any>,
-  shapes: NamedShapeLookup,
-): MatchForSite[] {
-  return collectedOf(schema, shapes).matchFor.map((site) => ({
-    path: evalPathOf(site.path),
-    pointer: site.pointer,
   }));
 }
 
@@ -504,7 +494,6 @@ interface Collected {
   /** The regions that are step bodies. */
   steps: string[];
   contexts: Array<{ path: string; schema: Record<string, any> }>;
-  matchFor: Array<{ path: string; pointer: string }>;
   conflicts: EvalModeBranchConflict[];
   refs: DeferredShapeRef[];
   nodes: WalkedNode[];
@@ -516,7 +505,6 @@ const emptyCollected = (): Collected => ({
   regions: [],
   steps: [],
   contexts: [],
-  matchFor: [],
   conflicts: [],
   refs: [],
   nodes: [],
@@ -642,9 +630,6 @@ function walk(
   if (declaresCelRegion(schema)) out.regions.push(path);
   if (isStepSlot(schema)) out.steps.push(path);
   if (isContextNode(schema)) out.contexts.push({ path, schema: contextOf(schema, document, state) });
-  if (typeof schema[MATCH_FOR_ANNOTATION] === "string") {
-    out.matchFor.push({ path, pointer: schema[MATCH_FOR_ANNOTATION] });
-  }
   // A node's own annotation wins over whatever its `$ref` leads to; nothing
   // below it is an eval site, while regions and contexts below it still are.
   const declared = evalAnnotationOf(schema);
@@ -723,7 +708,6 @@ function descendBeyondProperties(
       out.regions.push(...found.regions);
       out.steps.push(...found.steps);
       out.contexts.push(...found.contexts);
-      out.matchFor.push(...found.matchFor);
       out.conflicts.push(...found.conflicts);
       out.refs.push(...found.refs);
       out.nodes.push(...found.nodes);
@@ -965,7 +949,6 @@ function enter(
       regions: absolute.regions.map(relative),
       steps: absolute.steps.map(relative),
       contexts: absolute.contexts.map((context) => ({ ...context, path: relative(context.path) })),
-      matchFor: absolute.matchFor.map((site) => ({ ...site, path: relative(site.path) })),
       conflicts: absolute.conflicts.map((found) => ({
         ...found,
         path: relative(found.path),
@@ -990,7 +973,6 @@ function enter(
   for (const region of inside.regions) out.regions.push(at(region));
   for (const region of inside.steps) out.steps.push(at(region));
   for (const context of inside.contexts) out.contexts.push({ ...context, path: at(context.path) });
-  for (const site of inside.matchFor) out.matchFor.push({ ...site, path: at(site.path) });
   for (const found of inside.conflicts) out.conflicts.push({ ...found, path: at(found.path) });
   for (const found of inside.refs) out.refs.push({ ...found, path: at(found.path) });
   for (const found of inside.nodes) out.nodes.push({ ...found, path: at(found.path) });
@@ -1055,6 +1037,8 @@ export interface CelEvalSites {
   steps?: readonly string[];
   /** The fields whose value is an accessor: named, never evaluated. */
   accessor?: readonly AccessorSite[];
+  /** The fields whose CEL is evaluated by whoever their environment names. */
+  delegated?: readonly DelegatedSite[];
   /** Every `x-telo-context` region, which says what an accessor chain at a
    *  concrete place may start at ({@link accessorBindingNamesAt}). */
   contexts?: readonly ContextRegion[];
@@ -1069,13 +1053,17 @@ export function celEvalSites(
   if (!schema) return NO_CEL_EVAL_SITES;
   // One walk for all four views.
   const found = collectedOf(schema, shapes);
-  const compile: string[] = schema["x-telo-eval"] === "compile" ? ["**"] : [];
-  const runtime: string[] = schema["x-telo-eval"] === "runtime" ? ["**"] : [];
+  const root = evalAnnotationOf(schema);
+  const compile: string[] = root === "compile" ? ["**"] : [];
+  const runtime: string[] = root === "runtime" ? ["**"] : [];
   const accessor: AccessorSite[] = [];
+  const delegated: DelegatedSite[] = [];
   for (const site of found.eval) {
-    if (site.mode === "compile") compile.push(evalPathOf(site.path));
-    else if (site.mode === "runtime") runtime.push(evalPathOf(site.path));
-    else accessor.push(accessorSiteOf(site)!);
+    const path = evalPathOf(site.path);
+    if (site.mode === "compile") compile.push(path);
+    else if (site.mode === "runtime") runtime.push(path);
+    else if (site.mode === "accessor") accessor.push({ path });
+    else delegated.push({ path, environment: delegatedEnvironmentOf(site.mode)! });
   }
   const contexts = found.contexts.map((context) => ({ scope: `$${context.path}`, schema: context.schema }));
   return {
@@ -1084,6 +1072,7 @@ export function celEvalSites(
     regions: found.regions.map((path) => `$${path}`),
     steps: found.steps.map((path) => `$${path}`),
     accessor,
+    delegated,
     contexts,
   };
 }
@@ -1128,6 +1117,7 @@ export function mergeCelEvalSites(...sites: CelEvalSites[]): CelEvalSites {
     regions: sites.flatMap((s) => s.regions),
     steps: sites.flatMap((s) => s.steps ?? []),
     accessor: sites.flatMap((s) => s.accessor ?? []),
+    delegated: sites.flatMap((s) => s.delegated ?? []),
     contexts: sites.flatMap((s) => s.contexts ?? []),
   };
 }
@@ -1195,8 +1185,9 @@ export function governedCelEvalSites(
 /**
  * What the value at `path` is to evaluation: evaluated at load (`compile`),
  * evaluated per invocation (`runtime`), an accessor field's value or a part of
- * one (`accessor` — named for the consumer, never evaluated), or null for a
- * field whose value is read as a literal.
+ * one (`accessor` — named for the consumer, never evaluated), a delegated
+ * field's value or a part of one (`delegated` — evaluated by whoever consumes
+ * the output), or null for a field whose value is read as a literal.
  *
  * An annotated field wins over the region it sits in — a field's own annotation
  * is more specific than an enclosing one, and a region resolves to `runtime`
@@ -1207,14 +1198,15 @@ export function governedCelEvalSites(
  * That overlap rule is the kernel's, read back: its compile expansion skips any
  * compile path a runtime path contains or is contained by, and under a root
  * `**` it skips per top-level key — so a runtime-annotated field under an
- * implicit compile root stays runtime, here as at dispatch. An accessor field
- * is skipped by itself: everything beside it under the same compile path is
- * still evaluated.
+ * implicit compile root stays runtime, here as at dispatch. An accessor or a
+ * delegated field is skipped by itself: everything beside it under the same
+ * compile path is still evaluated.
  *
  * `path` is the `walkCelExpressions` spelling (`routes[0].returns[1].when`).
  */
 export function celEvalModeAt(sites: CelEvalSites, path: string): CelEvalMode | null {
   if (accessorSiteAt(sites, path)) return "accessor";
+  if (delegatedSiteAt(sites, path)) return "delegated";
   const compiled = sites.compile.some((p) => {
     if (!evalPathCovers(p, path)) return false;
     const effective = p === "**" ? topLevelKey(path) : p;
@@ -1259,13 +1251,23 @@ export function contextChainAt(
  * static verdict, the kernel's refusal and the editor offer the same set.
  */
 export function accessorBindingNamesAt(sites: CelEvalSites, path: string): string[] {
+  return bindingNamesAt(sites, path, "accessor");
+}
+
+/** The names the regions in force at the concrete `path` put in scope of a
+ *  delegated expression, beside what its environment supplies. */
+export function delegatedBindingNamesAt(sites: CelEvalSites, path: string): string[] {
+  return bindingNamesAt(sites, path, "delegated");
+}
+
+function bindingNamesAt(sites: CelEvalSites, path: string, mode: CelEvalMode): string[] {
   const names = new Set<string>();
   for (const region of contextChainAt(sites.contexts ?? [], path)) {
     const properties = region.schema?.properties;
     if (!properties || typeof properties !== "object") continue;
     for (const [name, binding] of Object.entries(properties as Record<string, unknown>)) {
       names.delete(name);
-      if (bindingExistsAt(binding, "accessor")) names.add(name);
+      if (bindingExistsAt(binding, mode)) names.add(name);
     }
   }
   return [...names];
@@ -1281,10 +1283,14 @@ export function accessorFieldAt(sites: CelEvalSites, path: string): AccessorSite
   return sites.accessor?.find((site) => evalPathIs(site.path, path));
 }
 
-/** The accessor field whose chain may be written as the whole value at `path`:
- *  an accessor field itself, or any place within an `accessor-template` one. */
-export function accessorChainSiteAt(sites: CelEvalSites, path: string): AccessorSite | undefined {
-  return accessorFieldAt(sites, path) ?? sites.accessor?.find((site) => site.template && evalPathCovers(site.path, path));
+/** The delegated field `path` is, or lies beneath. */
+export function delegatedSiteAt(sites: CelEvalSites, path: string): DelegatedSite | undefined {
+  return sites.delegated?.find((site) => evalPathCovers(site.path, path));
+}
+
+/** The delegated field `path` IS — not a place beneath one. */
+export function delegatedFieldAt(sites: CelEvalSites, path: string): DelegatedSite | undefined {
+  return sites.delegated?.find((site) => evalPathIs(site.path, path));
 }
 
 function topLevelKey(path: string): string {

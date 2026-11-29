@@ -260,6 +260,10 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     return this._variables;
   }
 
+  /** The names the module declares as `variables:`, held or not: a delegated expression may read
+   *  a declared name that holds nothing, and no other. Unset, the names the module holds. */
+  declaredVariables: ReadonlySet<string> | undefined;
+
   get secrets(): Record<string, unknown> {
     return this._secrets;
   }

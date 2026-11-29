@@ -14,7 +14,7 @@ export type { CelEvalMode };
 /**
  * What this field's value is to evaluation: evaluated at load or per
  * invocation, an accessor (named for the resource's consumer, never evaluated),
- * or a literal.
+ * delegated (evaluated by whoever consumes the resource's output), or a literal.
  *
  * Two ways a field becomes CEL-bearing, and reading only the first is what left
  * a `when:` predicate as a bare checkbox: `x-telo-eval` says so directly, while
@@ -25,14 +25,14 @@ export type { CelEvalMode };
  * propagates from the enclosing field, which is how a region reaches a
  * descendant that declares nothing.
  *
- * Everything beneath an accessor field is part of that field's value, whatever
+ * Everything beneath an accessor or a delegated field is part of that field's value, whatever
  * it declares itself — the analyzer reads nothing below one.
  */
 export function getCelEvalMode(
   prop: JsonSchemaProperty,
   rootFallback?: CelEvalMode | null,
 ): CelEvalMode | null {
-  if (rootFallback === "accessor") return "accessor";
+  if (rootFallback === "accessor" || rootFallback === "delegated") return rootFallback;
   const declared = declaredEvalMode(prop);
   if (declared) return declared;
   if (declaresCelRegion(prop)) return "runtime";
@@ -40,7 +40,7 @@ export function getCelEvalMode(
 }
 
 /** Whether `prop` IS an accessor field, rather than a place beneath one: the
- *  field takes one `!cel` chain as its whole value, and nothing below it takes
+ *  field takes one `!path` as its whole value, and nothing below it takes
  *  a tag. */
 export function isAccessorField(
   prop: JsonSchemaProperty,

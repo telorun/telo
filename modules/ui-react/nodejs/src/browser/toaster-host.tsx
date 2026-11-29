@@ -1,3 +1,4 @@
+import { useClockPlace } from "./clock-site.js";
 import { Component, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { DestinationAnchor, resolveDestination, useDestinationContext } from "./destination.js";
 import { useControl } from "./effective-controls.js";
@@ -79,6 +80,7 @@ function ToastContent({ toast, runner }: { toast: PostedToast; runner: MutationR
   const { effect, roots } = toast;
   const store = useHostStore();
   const text = useText();
+  useClockPlace([effect.text, effect.link], roots);
   const destination = effect.link === undefined ? undefined : resolveDestination(effect.link.to, roots, "toast link");
   const href = destination === undefined ? undefined : linkAddress(store, destination.address);
   const linkLabel = effect.link === undefined ? "" : text(effect.link.label, undefined, roots);
@@ -108,7 +110,15 @@ function ToastContent({ toast, runner }: { toast: PostedToast; runner: MutationR
  */
 export function pressToast(board: ToastBoard, runner: MutationRunner, toast: PostedToast, env: CallEnvironment): Promise<void> {
   const call = toast.effect.call!;
-  return board.press(toast.key, (answered) => runner.execute(call, boundRecord(call, toast.roots), { ...env, placed: toast.roots, answered }));
+  return board.press(toast.key, async (answered) => {
+    const bound = boundRecord(call, toast.roots, env.say);
+    const placed = { ...env, placed: toast.roots, answered };
+    if (bound.ok) return runner.execute(call, bound.record, placed);
+    const refused = runner.refuse(call, bound.error, placed);
+    // A call with nothing of its own to run on failure still tells the viewer which input could not be read.
+    if (call.onFailure.length === 0) board.post({ type: "toast", tone: "danger", text: { message: [bound.error.message ?? ""], lang: "und" } }, toast.roots, toast.close);
+    return refused;
+  });
 }
 
 /**
@@ -124,6 +134,7 @@ function ToastCall({ toast, runner }: { toast: PostedToast; runner: MutationRunn
   const say = useSay();
   const text = useText();
   const { prefix } = useContext(RendererContext);
+  useClockPlace([call.label], toast.roots);
   const label = text(call.label, undefined, toast.roots);
   const env = { host, prefix, say, destinations, naming: label, unplaced: true, close: toast.close };
   const press = () => void pressToast(store.toasts, runner, toast, env);

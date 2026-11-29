@@ -119,8 +119,8 @@ steps:
               many: [ { placeholder: count }, " projektów z zalogowanym czasem, ", { placeholder: period } ]
               other: [ { placeholder: count }, " projektu z zalogowanym czasem, ", { placeholder: period } ]
           values:
-            count: { root: result, path: [ projectsInPeriod ] }
-            period: { root: result, path: [ period ] }
+            count: { expression: result.projectsInPeriod, chain: { root: result, path: [projectsInPeriod] } }
+            period: { expression: result.period, chain: { root: result, path: [period] } }
 
   # The sign-in gate: a query node over /api/auth with the page's `signin`
   # parameter, read again on focus and on any 401 inside it, drawing the
@@ -134,7 +134,7 @@ steps:
         query: !cel "steps.nodes.result.gate.query.query"
         reloadOn: !cel "steps.nodes.result.gate.query.reloadOn"
         loading: !cel "steps.nodes.result.gate.loading"
-        branches: !cel "steps.nodes.result.gate.content[0].children.map(c, [c.type, c.shown])"
+        branches: !cel "steps.nodes.result.gate.content[0].children.map(c, [c.type, c.visible])"
         connect:
           path: !cel "steps.nodes.result.connect.action.mutation.url.path.value"
           label: !cel "steps.nodes.result.connect.action.label"
@@ -153,18 +153,18 @@ steps:
         reloadOn: [ focus, unauthorized ]
         loading: [ { type: text, fill: false, text: { lang: en, message: [ Checking your sign-in… ] }, style: muted } ]
         branches:
-          - [ text, { at: { root: query, path: [ signin ] }, matches: { const: denied } } ]
-          - [ text, { at: { root: data, path: [ failure ] }, matches: { const: expired } } ]
-          - [ stack, { at: { root: data, path: [ authorized ] }, matches: { const: false } } ]
-          - [ stack, { at: { root: data, path: [ authorized ] }, matches: { const: true } } ]
+          - [ text, { expression: "has(query.signin) && query.signin == \"denied\"" } ]
+          - [ text, { expression: "has(data.failure) && data.failure == \"expired\"" } ]
+          - [ stack, { expression: "!data.authorized" } ]
+          - [ stack, { expression: "data.authorized", chain: { root: data, path: [authorized] } } ]
         connect:
           path: /api/auth/connect
           label: { lang: en, message: [ Connect Google ] }
-          onSuccess: [ { type: navigate, href: { path: { root: result, path: [ url ] }, pathParams: {}, queryParams: {} } } ]
+          onSuccess: [ { type: navigate, href: { path: { expression: result.url, chain: { root: result, path: [url] } }, pathParams: {}, queryParams: {} } } ]
         account:
           type: query
           url: { path: { value: /api/auth/user }, pathParams: {}, queryParams: {} }
-          email: { root: data, path: [ email ] }
+          email: { expression: data.email, chain: { root: data, path: [email] } }
           signOut: { path: /api/auth/signout, invalidates: [ { path: { value: /api/auth }, pathParams: {}, queryParams: {} } ] }
 
   # The report form: its fields by kind and group, each option source, the
@@ -194,7 +194,7 @@ steps:
         columns:
           order: !cel "steps.nodes.result.form.fields[4].labels.map(l, l.value)"
           default: !cel "steps.nodes.result.form.schema.properties.columns.default"
-        groups: !cel "steps.nodes.result.form.groups.map(g, [g.name, g.label.message[0], 'shown' in g ? g.shown : null])"
+        groups: !cel "steps.nodes.result.form.groups.map(g, [g.name, g.label.message[0], 'visible' in g ? g.visible : null])"
         state: !cel "steps.nodes.result.form.state"
         enabled: !cel "steps.nodes.result.form.onSubmit.enabled"
         clearAnswerOn: !cel "steps.nodes.result.form.clearAnswerOn"
@@ -217,9 +217,9 @@ steps:
             filters: { kind: { value: spreadsheet } }
             pageSize: 25
             value: &rowId { root: row, path: [ id ] }
-            label: &rowName { root: row, path: [ name ] }
-            hint: { root: row, path: [ owner ] }
-            to: &rowUrl { type: navigate, href: { path: { root: row, path: [ url ] }, pathParams: {}, queryParams: {} } }
+            label: &rowName { expression: row.name, chain: { root: row, path: [name] } }
+            hint: { expression: row.owner, chain: { root: row, path: [owner] } }
+            to: &rowUrl { type: navigate, href: { path: { expression: row.url, chain: { root: row, path: [url] } }, pathParams: {}, queryParams: {} } }
             search: &byName { property: name, operator: contains }
           - basePath: /api/drive/files
             filters: { kind: { value: folder } }
@@ -230,11 +230,11 @@ steps:
             to: *rowUrl
             search: *byName
           - basePath: /api/projects
-            filters: { spreadsheetId: { root: values, path: [ spreadsheetId ] } }
+            filters: { spreadsheetId: { expression: values.spreadsheetId, chain: { root: values, path: [spreadsheetId] } } }
             pageSize: 25
             value: *rowId
             label: *rowName
-            hint: { root: row, path: [ email ] }
+            hint: { expression: row.email, chain: { root: row, path: [email] } }
             to: null
             search: null
         surfaces: [ popover, dialog ]
@@ -250,14 +250,13 @@ steps:
         columns: { order: [date, person, task, hours, amount], default: [date, person, hours] }
         groups:
           - [ source, Source, null ]
-          - [ period, Period, &sheetChosen { at: { root: values, path: [ spreadsheetId ] }, matches: { minLength: 1 } } ]
+          - [ period, Period, &sheetChosen { expression: "has(values.spreadsheetId) && size(values.spreadsheetId) > 0" } ]
           - [ content, Content, *sheetChosen ]
           - [ output, Output, *sheetChosen ]
         state: { key: report, address: false, store: { type: local }, fields: [ spreadsheetId, folder ] }
         enabled:
-          at: { root: values, path: [ columns ] }
-          matches: { minItems: 1 }
-          disabledText: { lang: en, message: [ Choose at least one column. ] }
+          - condition: { expression: "size(values.columns) > 0" }
+            message: { lang: en, message: [ Choose at least one column. ] }
         clearAnswerOn: [ spreadsheetId, period, projects, columns ]
         concurrency: parallel
 
@@ -268,22 +267,22 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        drawn: !cel "steps.nodes.result.form.onSubmit.result.children.map(c, [c.type, 'style' in c ? c.style : '-', 'shown' in c ? c.shown : null])"
+        drawn: !cel "steps.nodes.result.form.onSubmit.result.children.map(c, [c.type, 'style' in c ? c.style : '-', 'visible' in c ? c.visible : null])"
         skipped: !cel "steps.nodes.result.form.onSubmit.result.children[1].text"
         warnings: !cel "steps.nodes.result.form.onSubmit.result.children.filter(c, c.type == 'box').map(c, [c.children[0].heading.message[0], c.children[0].rows])"
         failure: !cel "steps.nodes.result.form.onSubmit.failure"
       expected:
         drawn:
-          - [ text, heading, { at: { root: result, path: [ projectsInPeriod ] }, matches: { minimum: 1 } } ]
-          - [ text, muted, { at: { root: result, path: [ skipped ] }, matches: { minimum: 1 } } ]
-          - [ text, "-", { at: { root: result, path: [ projectsInPeriod ] }, matches: { const: 0 } } ]
-          - [ text, "-", { at: { root: result, path: [] }, matches: { properties: { files: { maxItems: 0 }, projectsInPeriod: { minimum: 1 } } } } ]
-          - [ box, danger, { at: { root: result, path: [ unpriced ] }, matches: { minItems: 1 } } ]
-          - [ box, danger, { at: { root: result, path: [ unassigned ] }, matches: { minItems: 1 } } ]
-          - [ box, danger, { at: { root: result, path: [ noCurrency ] }, matches: { minItems: 1 } } ]
-          - [ value, "-", { at: { root: result, path: [] }, matches: { required: [ combined ] } } ]
-          - [ value, "-", { at: { root: result, path: [] }, matches: { required: [ chart ] } } ]
-          - [ list, "-", { at: { root: result, path: [ files ] }, matches: { minItems: 1 } } ]
+          - [ text, heading, { expression: "result.projectsInPeriod >= 1" } ]
+          - [ text, muted, { expression: "result.skipped >= 1" } ]
+          - [ text, "-", { expression: "result.projectsInPeriod == 0" } ]
+          - [ text, "-", { expression: "size(result.files) == 0 && result.projectsInPeriod >= 1" } ]
+          - [ box, danger, { expression: "size(result.unpriced) > 0" } ]
+          - [ box, danger, { expression: "size(result.unassigned) > 0" } ]
+          - [ box, danger, { expression: "size(result.noCurrency) > 0" } ]
+          - [ value, "-", { expression: "has(result.combined)" } ]
+          - [ value, "-", { expression: "has(result.chart)" } ]
+          - [ list, "-", { expression: "size(result.files) > 0" } ]
           - [ value, "-", null ]
         skipped:
           lang: en
@@ -292,11 +291,11 @@ steps:
             cases:
               one: [ { placeholder: count }, " chosen project has no time in the period and was skipped." ]
               other: [ { placeholder: count }, " chosen projects have no time in the period and were skipped." ]
-          values: { count: { root: result, path: [skipped] } }
+          values: { count: { expression: result.skipped, chain: { root: result, path: [skipped] } } }
         warnings:
-          - [ Hours without a rate, { root: result, path: [ unpriced ] } ]
-          - [ Hours on no project, { root: result, path: [ unassigned ] } ]
-          - [ Projects with no currency, { root: result, path: [ noCurrency ] } ]
+          - [ Hours without a rate, { expression: result.unpriced, chain: { root: result, path: [unpriced] } } ]
+          - [ Hours on no project, { expression: result.unassigned, chain: { root: result, path: [unassigned] } } ]
+          - [ Projects with no currency, { expression: result.noCurrency, chain: { root: result, path: [noCurrency] } } ]
         failure:
           type: stack
           style: danger
@@ -309,17 +308,17 @@ steps:
               text:
                 lang: en
                 message: [ "HTTP ", { placeholder: status }, " · ", { placeholder: code } ]
-                values: { status: { root: error, path: [status] }, code: { root: error, path: [code] } }
-              shown: { at: { root: error, path: [] }, matches: { required: [ status ] } }
+                values: { status: { expression: error.status, chain: { root: error, path: [status] } }, code: { expression: error.code, chain: { root: error, path: [code] } } }
+              visible: { expression: "has(error.status)" }
             - type: text
               fill: false
               style: strong
               text:
                 lang: en
                 message: [ "No answer · ", { placeholder: code } ]
-                values: { code: { root: error, path: [code] } }
-              shown: { at: { root: error, path: [] }, matches: { not: { required: [ status ] } } }
-            - { type: value, fill: false, value: { root: error, path: [ message ] }, present: { type: string }, labels: [] }
+                values: { code: { expression: error.code, chain: { root: error, path: [code] } } }
+              visible: { expression: "!has(error.status)" }
+            - { type: value, fill: false, value: { expression: error.message, chain: { root: error, path: [message] } }, present: { type: string }, labels: [] }
 
   # The files list: an amount and a currency only on a billing report, the
   # PDF as a link, and on each row a draft that needs the project's address
@@ -329,36 +328,35 @@ steps:
     inputs:
       actual:
         rows: !cel "steps.nodes.result.files.rows"
-        columns: !cel "steps.nodes.result.files.columns.map(c, [c.header.message[0], c.value, c.present, 'shown' in c ? c.shown : null])"
+        columns: !cel "steps.nodes.result.files.columns.map(c, [c.header.message[0], c.value, c.present, 'visible' in c ? c.visible : null])"
         rowActions: !cel >-
           steps.nodes.result.files.rowActions.map(r, {
             'path': r.mutation.url.path.value, 'label': r.label.message[0], 'concurrency': r.mutation.concurrency,
             'inputs': r.inputs, 'enabled': r.enabled, 'result': r.result})
       expected:
-        rows: { root: result, path: [ files ] }
+        rows: { expression: result.files, chain: { root: result, path: [files] } }
         columns:
-          - [ Project, { root: row, path: [ project ] }, { type: string }, null ]
-          - [ E-mail, { root: row, path: [ email ] }, { type: string }, null ]
-          - [ Hours, { root: row, path: [ hours ] }, { type: string }, null ]
-          - [ Amount, { root: row, path: [ amount ] }, { type: number }, &billing { at: { root: result, path: [ kind ] }, matches: { const: billing } } ]
-          - [ Currency, { root: row, path: [ currency ] }, { type: string }, *billing ]
-          - [ PDF, { root: row, path: [ pdf ] }, { type: string, format: uri-reference }, null ]
+          - [ Project, { expression: row.project, chain: { root: row, path: [project] } }, { type: string }, null ]
+          - [ E-mail, { expression: row.email, chain: { root: row, path: [email] } }, { type: string }, null ]
+          - [ Hours, { expression: row.hours, chain: { root: row, path: [hours] } }, { type: string }, null ]
+          - [ Amount, { expression: row.amount, chain: { root: row, path: [amount] } }, { type: number }, &billing { expression: "result.kind == \"billing\"" } ]
+          - [ Currency, { expression: row.currency, chain: { root: row, path: [currency] } }, { type: string }, *billing ]
+          - [ PDF, { expression: row.pdf, chain: { root: row, path: [pdf] } }, { type: string, format: uri-reference }, null ]
         rowActions:
           - path: /api/draft
             label: Draft e-mail
             concurrency: parallel
             inputs:
-              email: { root: row, path: [ email ] }
-              pdf: { root: row, path: [ pdf ] }
-              project: { root: row, path: [ project ] }
+              email: { expression: row.email, chain: { root: row, path: [email] } }
+              pdf: { expression: row.pdf, chain: { root: row, path: [pdf] } }
+              project: { expression: row.project, chain: { root: row, path: [project] } }
             enabled:
-              at: { root: row, path: [ email ] }
-              matches: { type: string, minLength: 1 }
-              disabledText: { lang: en, message: [ The project has no billing e-mail. ] }
+              - condition: { expression: "row.email != null && size(row.email) > 0" }
+                message: { lang: en, message: [ The project has no billing e-mail. ] }
             result:
               type: value
               fill: false
-              value: { root: result, path: [ url ] }
+              value: { expression: result.url, chain: { root: result, path: [url] } }
               text: { lang: en, message: [ Open the draft ] }
               present: { type: string, format: uri }
               labels: []
@@ -366,22 +364,21 @@ steps:
             label: Upload
             concurrency: serial
             inputs:
-              pdf: { root: row, path: [ pdf ] }
-              folder: { root: values, path: [ folder ] }
-              from: { root: input, path: [ period, from ] }
-              to: { root: input, path: [ period, to ] }
+              pdf: { expression: row.pdf, chain: { root: row, path: [pdf] } }
+              folder: { expression: values.folder, chain: { root: values, path: [folder] } }
+              from: { expression: input.period.from, chain: { root: input, path: [period, from] } }
+              to: { expression: input.period.to, chain: { root: input, path: [period, to] } }
             enabled:
-              at: { root: values, path: [ folder ] }
-              matches: { minLength: 1 }
-              disabledText: { lang: en, message: [ Choose an upload folder first. ] }
+              - condition: { expression: "has(values.folder) && size(values.folder) > 0" }
+                message: { lang: en, message: [ Choose an upload folder first. ] }
             result:
               type: value
               fill: false
-              value: { root: result, path: [ link ] }
+              value: { expression: result.link, chain: { root: result, path: [link] } }
               text:
                 lang: en
                 message: [ "Uploaded to ", { placeholder: target } ]
-                values: { target: { root: result, path: [target] } }
+                values: { target: { expression: result.target, chain: { root: result, path: [target] } } }
               present: { type: string, format: uri }
               labels: []
 
@@ -396,7 +393,7 @@ steps:
         sharedRead: !cel "steps.projectsPage.result.body.children[1].query.id == steps.nodes.result.gate.query.id"
         listing:
           type: !cel "steps.nodes.result.listing.type"
-          shown: !cel "steps.nodes.result.listing.shown"
+          visible: !cel "steps.nodes.result.listing.visible"
           basePath: !cel "steps.nodes.result.listing.basePath"
           query: !cel "steps.nodes.result.listing.query"
           filters: !cel "steps.nodes.result.listing.filters"
@@ -410,18 +407,17 @@ steps:
         sharedRead: true
         listing:
           type: listing
-          shown: { at: { root: data, path: [ authorized ] }, matches: { const: true } }
+          visible: { expression: "data.authorized", chain: { root: data, path: [authorized] } }
           basePath: /api/projects
           query: { sheet: { type: string, minLength: 1 } }
-          filters: { spreadsheetId: { root: query, path: [sheet] } }
+          filters: { spreadsheetId: { expression: query.sheet, chain: { root: query, path: [sheet] } } }
           remind:
             path: /api/projects/remind
             inputs:
-              projectId: { root: row, path: [ id ] }
-              email: { root: row, path: [ email ] }
-              sheet: { root: query, path: [ sheet ] }
+              projectId: { expression: row.id, chain: { root: row, path: [id] } }
+              email: { expression: row.email, chain: { root: row, path: [email] } }
+              sheet: { expression: query.sheet, chain: { root: query, path: [sheet] } }
             confirm: { lang: en, message: [ Remind the client to log this month's time? ] }
             enabled:
-              at: { root: row, path: [ email ] }
-              matches: { minLength: 1 }
-              disabledText: { lang: en, message: [ The project has no billing e-mail. ] }
+              - condition: { expression: "row.email != null && size(row.email) > 0" }
+                message: { lang: en, message: [ The project has no billing e-mail. ] }

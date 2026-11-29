@@ -603,6 +603,26 @@ export interface ResourceContext extends ControllerContext {
    * Polyglot debt: served by the Node kernel only, as above.
    */
   resolveControllerBrowserEntry(specifier: string): Promise<BrowserEntryFiles>;
+  /**
+   * A browser entry the running telo release itself ships, by the specifier its
+   * `Telo.Builtins` archive lists under `browserEntries` (`telo builtins`) —
+   * today `@telorun/cel`, the engine the kernel evaluates with, so a page
+   * evaluates with the same engine as the telo serving it. The answer has the
+   * shape of {@link resolveBrowserEntry}'s; `abi` is the entry's host contract,
+   * for the controller to hold against what it accepts, and `digest` addresses
+   * the files by content.
+   *
+   * The file is the one the telo distribution carries (the CLI package, its
+   * single-file executable, the images) and, from a source checkout, one built
+   * into the cache from the sources. Rejects with `ERR_BROWSER_ENTRY_UNKNOWN`,
+   * listing the specifiers shipped, for a specifier the release does not ship,
+   * and with `ERR_BROWSER_ENTRY_UNAVAILABLE` when this kernel was embedded
+   * without the file.
+   *
+   * Polyglot debt: served by the Node kernel only; the Rust SDK has no
+   * counterpart and the Rust kernel serves no browser code.
+   */
+  resolveBuiltinBrowserEntry(specifier: string): Promise<BrowserEntryFiles>;
   /** Load a single module (its own file + `include`d partials). Use this when
    *  you need just the declaring file's manifests. */
   loadModule(url: string, options?: LoadOptions): Promise<ResourceManifest[]>;

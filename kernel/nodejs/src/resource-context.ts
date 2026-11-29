@@ -1481,6 +1481,11 @@ export class ResourceContextImpl implements ResourceContext {
     return this.kernel.resolveControllerBrowserEntry(this.#resolvedKind, specifier, this.#describeSelf());
   }
 
+  /** Resolve a browser entry the running telo release ships. */
+  resolveBuiltinBrowserEntry(specifier: string): Promise<BrowserEntryFiles> {
+    return this.kernel.resolveBuiltinBrowserEntry(specifier, this.#describeSelf());
+  }
+
   #describeSelf(): string {
     return `${this.#resolvedKind ?? "<unknown-kind>"}/${(this.metadata?.name as string | undefined) ?? "<unnamed>"}`;
   }

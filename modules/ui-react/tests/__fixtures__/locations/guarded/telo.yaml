@@ -1,0 +1,48 @@
+# An application whose mount refuses every caller: its document and the
+# answers to where its expressions are written are refused alike.
+kind: Telo.Application
+metadata: { name: UiReactLocationsGuarded, version: 1.0.0 }
+imports:
+  Http: ../../../../../http-server
+  Authz: ../../../../../authz
+  Ui: ../../../../../ui
+  UiReact: ../../../../
+ports: { http: { env: PORT, default: 19452 } }
+targets:
+  - !ref server
+---
+kind: Authz.CelPolicy
+metadata: { name: closed }
+rules:
+  - when: !cel "true"
+    allow: false
+    reason: the application is closed
+---
+kind: Ui.Page
+metadata: { name: home }
+path: /
+title: Home
+query: { mode: { type: string } }
+children:
+  - type: text
+    text: Closed
+    visible: !cel "query.mode == 'open'"
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Closed
+theme: !ref UiReact.defaultTheme
+pages:
+  - !ref home
+layout: { kind: Ui.PageLayout, footer: [{ type: text, text: Footer }] }
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  address: 127.0.0.1
+  port: !cel "ports.http"
+mounts:
+  - path: /
+    mount: !ref app
+    authentication: { anonymous: allow }
+    authorization: { policy: !ref closed, action: read }

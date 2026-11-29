@@ -135,7 +135,7 @@ The aside stays mounted in every state — open, folded to a rail, or in the com
 surface, a closed drawer included — so what it holds keeps its state: a
 listing on page 2 is on page 2 after the viewport crosses the breakpoint and
 after the aside is folded and opened. While it is not visible it starts no
-request, as for any content a `shown` condition hides, and a change that
+request, as for any content a `visible` condition hides, and a change that
 arrives meanwhile (a write announced to the path it reads) makes it read once
 when it is shown again.
 
@@ -170,11 +170,11 @@ starts from inside the surface — a followed link — closes it.
   },
   "content": { "type": "stack", "children": [] },
   "style": "…",
-  "shown": { "…": "…" }
+  "visible": { "…": "…" }
 }
 ```
 
-Every member is present except `style` and `shown`; `aside` is
+Every member is present except `style` and `visible`; `aside` is
 `Ui.SpecNode`'s `Aside` shape, the one a layout's aside arrives in
 (`aside.actions` is a list of `link` nodes, `[]` for none); `toggle` is a button display
 as the [chat's buttons](chat.md#buttons-as-icons) are; `collapse` is `null` when

@@ -1,0 +1,44 @@
+{
+  "base64": {
+    "1": [
+      "base64Decode",
+      "base64Encode"
+    ]
+  },
+  "clock": {
+    "1": [
+      "now",
+      "nowIso",
+      "nowMillis",
+      "nowSeconds",
+      "today"
+    ]
+  },
+  "filePath": {
+    "1": [
+      "joinPath"
+    ]
+  },
+  "hashing": {
+    "1": [
+      "hmac",
+      "md5",
+      "sha1",
+      "sha256",
+      "sha512"
+    ]
+  },
+  "json": {
+    "1": [
+      "json"
+    ]
+  },
+  "random": {
+    "1": [
+      "uuidv1",
+      "uuidv4",
+      "uuidv6",
+      "uuidv7"
+    ]
+  }
+}

@@ -364,7 +364,11 @@
       "category": "json",
       "summary": "Serialize any value to a JSON string.",
       "deterministic": true,
-      "hostBacked": true
+      "hostBacked": true,
+      "library": {
+        "name": "json",
+        "version": 1
+      }
     },
     {
       "name": "parseJson",
@@ -386,7 +390,11 @@
       "category": "string",
       "summary": "Join a relative path onto a path with the host's separator (`\\` on Windows). On a host path it yields a host path; an absolute argument is refused.",
       "deterministic": true,
-      "hostBacked": true
+      "hostBacked": true,
+      "library": {
+        "name": "filePath",
+        "version": 1
+      }
     },
     {
       "name": "base64Encode",
@@ -397,7 +405,11 @@
       "category": "encoding",
       "summary": "Encode a UTF-8 string as base64.",
       "deterministic": true,
-      "hostBacked": true
+      "hostBacked": true,
+      "library": {
+        "name": "base64",
+        "version": 1
+      }
     },
     {
       "name": "base64Decode",
@@ -408,7 +420,11 @@
       "category": "encoding",
       "summary": "Decode a base64 string to UTF-8.",
       "deterministic": true,
-      "hostBacked": true
+      "hostBacked": true,
+      "library": {
+        "name": "base64",
+        "version": 1
+      }
     },
     {
       "name": "bytesFromBase64",
@@ -463,7 +479,11 @@
       "category": "hashing",
       "summary": "SHA-256 hash, hex-encoded.",
       "deterministic": true,
-      "hostBacked": true
+      "hostBacked": true,
+      "library": {
+        "name": "hashing",
+        "version": 1
+      }
     },
     {
       "name": "md5",
@@ -474,7 +494,11 @@
       "category": "hashing",
       "summary": "MD5 hash, hex-encoded.",
       "deterministic": true,
-      "hostBacked": true
+      "hostBacked": true,
+      "library": {
+        "name": "hashing",
+        "version": 1
+      }
     },
     {
       "name": "sha1",
@@ -485,7 +509,11 @@
       "category": "hashing",
       "summary": "SHA-1 hash, hex-encoded.",
       "deterministic": true,
-      "hostBacked": true
+      "hostBacked": true,
+      "library": {
+        "name": "hashing",
+        "version": 1
+      }
     },
     {
       "name": "sha512",
@@ -496,7 +524,11 @@
       "category": "hashing",
       "summary": "SHA-512 hash, hex-encoded.",
       "deterministic": true,
-      "hostBacked": true
+      "hostBacked": true,
+      "library": {
+        "name": "hashing",
+        "version": 1
+      }
     },
     {
       "name": "hmac",
@@ -507,7 +539,11 @@
       "category": "hashing",
       "summary": "HMAC of message under key for an algorithm (e.g. 'sha256'), hex.",
       "deterministic": true,
-      "hostBacked": true
+      "hostBacked": true,
+      "library": {
+        "name": "hashing",
+        "version": 1
+      }
     },
     {
       "name": "default",
@@ -541,6 +577,10 @@
       "summary": "Current instant as a native timestamp, for comparison and duration arithmetic.",
       "deterministic": false,
       "hostBacked": false,
+      "library": {
+        "name": "clock",
+        "version": 1
+      },
       "deprecated": {
         "reason": "the current instant is a value rather than a call",
         "replacedBy": {
@@ -559,6 +599,10 @@
       "summary": "Current time as ISO-8601; UTC by default, or in the given IANA timezone.",
       "deterministic": false,
       "hostBacked": false,
+      "library": {
+        "name": "clock",
+        "version": 1
+      },
       "deprecated": {
         "reason": "the current instant is a value rather than a call, and without a zone it renders the instant in UTC",
         "replacedBy": {
@@ -578,6 +622,10 @@
       "summary": "Current calendar date (YYYY-MM-DD); UTC by default, or in the given IANA timezone.",
       "deterministic": false,
       "hostBacked": false,
+      "library": {
+        "name": "clock",
+        "version": 1
+      },
       "deprecated": {
         "reason": "the current instant is a value rather than a call, and without a zone it answers the date in UTC",
         "replacedBy": {
@@ -596,6 +644,10 @@
       "summary": "Current time as epoch milliseconds (absolute; timezone-independent).",
       "deterministic": false,
       "hostBacked": false,
+      "library": {
+        "name": "clock",
+        "version": 1
+      },
       "deprecated": {
         "reason": "the current instant is a value rather than a call",
         "replacedBy": {
@@ -613,6 +665,10 @@
       "summary": "Current time as epoch seconds (absolute; timezone-independent).",
       "deterministic": false,
       "hostBacked": false,
+      "library": {
+        "name": "clock",
+        "version": 1
+      },
       "deprecated": {
         "reason": "the current instant is a value rather than a call",
         "replacedBy": {
@@ -743,7 +799,11 @@
       "category": "uuid",
       "summary": "Time-based UUID (v1).",
       "deterministic": false,
-      "hostBacked": false
+      "hostBacked": false,
+      "library": {
+        "name": "random",
+        "version": 1
+      }
     },
     {
       "name": "uuidv4",
@@ -754,7 +814,11 @@
       "category": "uuid",
       "summary": "Random UUID (v4).",
       "deterministic": false,
-      "hostBacked": false
+      "hostBacked": false,
+      "library": {
+        "name": "random",
+        "version": 1
+      }
     },
     {
       "name": "uuidv6",
@@ -765,7 +829,11 @@
       "category": "uuid",
       "summary": "Time-ordered UUID (v6).",
       "deterministic": false,
-      "hostBacked": false
+      "hostBacked": false,
+      "library": {
+        "name": "random",
+        "version": 1
+      }
     },
     {
       "name": "uuidv7",
@@ -776,7 +844,11 @@
       "category": "uuid",
       "summary": "Time-ordered UUID (v7).",
       "deterministic": false,
-      "hostBacked": false
+      "hostBacked": false,
+      "library": {
+        "name": "random",
+        "version": 1
+      }
     },
     {
       "name": "uuidv3",

@@ -10,8 +10,7 @@ import type { ManifestSource } from "../src/types.js";
 /**
  * Typing inside a node tree: context regions, eval paths and accessor sites
  * reached through a recursive named shape; nested regions adding to the one
- * enclosing them; bindings that exist only where a value is named; a schema
- * matched against the accessor it names.
+ * enclosing them; bindings that exist only where a value is named.
  */
 
 function source(files: Record<string, string>): ManifestSource {
@@ -64,7 +63,6 @@ schema:
               status: { type: string }
       properties:
         at: { x-telo-eval: accessor }
-        matches: { type: object, x-telo-match-for: /at }
         label: { type: string, x-telo-eval: runtime }
     tags:
       type: object
@@ -201,8 +199,7 @@ describe("a binding marked x-telo-context-eval", () => {
   it("is in scope at an accessor field and unknown in an evaluated expression", async () => {
     const { diagnostics } = await analyze(
       view(`  shown:
-    at: !cel "row.amount"
-    matches: { type: integer }
+    at: !path "row.amount"
     label: !cel "row.status"`),
     );
     expect(codes(diagnostics, "CEL_UNKNOWN_IDENTIFIER")).toEqual([
@@ -220,9 +217,8 @@ describe("a binding marked x-telo-context-eval", () => {
     );
     const { diagnostics } = await analyze(
       view(`  shown:
-    at: !cel "probe"
-    other: !cel "stamp"
-    matches: { type: string }
+    at: !path "probe"
+    other: !path "stamp"
     label: !cel "probe"
     note: !cel "stamp"`),
       kinds,
@@ -262,125 +258,6 @@ describe("compile-time evaluation beside an accessor", () => {
     });
     expect(celEvalModeAt(sites, "content.at")).toBe("accessor");
     expect(celEvalModeAt(sites, "content.text")).toBe("compile");
-  });
-});
-
-describe("x-telo-match-for", () => {
-  it("refuses a schema that can never hold for the accessor's type", async () => {
-    const { diagnostics } = await analyze(
-      view(`  children:
-    - shown:
-        at: !cel "row.amount"
-        matches: { const: billing }
-      children: []
-  shown:
-    at: !cel "row.amount"
-    matches: { type: string }`),
-    );
-    expect(codes(diagnostics, "MATCH_UNSATISFIABLE")).toEqual([
-      expect.stringMatching(/^content\.children\[0\]\.shown\.matches: .*'content\.children\[0\]\.shown\.at'/),
-      expect.stringMatching(/^content\.shown\.matches: .*requires string/),
-    ]);
-  });
-
-  it("accepts a schema that may hold, and judges a literal accessor as its value", async () => {
-    const holds = await analyze(
-      view(`  shown:
-    at: !cel "row.status"
-    matches: { enum: [paid, open] }`),
-    );
-    expect(codes(holds.diagnostics, "MATCH_UNSATISFIABLE")).toEqual([]);
-    const literal = await analyze(
-      view(`  shown:
-    at: 3
-    matches: { minimum: 1, type: string }`),
-    );
-    expect(codes(literal.diagnostics, "MATCH_UNSATISFIABLE")).toEqual([
-      expect.stringMatching(/^content\.shown\.matches: /),
-    ]);
-  });
-
-  it("is judged in a template body's entry and in a scope member", async () => {
-    const { diagnostics } = await analyze(`---
-kind: Telo.Definition
-metadata: { name: Wrapper }
-capability: Telo.Invocable
-schema: { type: object, properties: { kind_: { type: string } } }
-resources:
-  - kind: Self.View
-    metadata: { name: inner }
-    content:
-      shown:
-        at: !cel "row.amount"
-        matches: { type: boolean }
-invoke: !ref inner
----
-kind: Telo.Definition
-metadata: { name: Scoped }
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./nowhere.mjs#Never
-schema:
-  type: object
-  properties:
-    with:
-      type: array
-      x-telo-scope: /with
-      items: { type: object }
----
-kind: Self.Scoped
-metadata: { name: scoped }
-with:
-  - kind: Self.View
-    metadata: { name: member }
-    content:
-      shown:
-        at: !cel "row.amount"
-        matches: { type: "null" }
-`);
-    expect(codes(diagnostics, "MATCH_UNSATISFIABLE")).toEqual([
-      expect.stringMatching(/^resources\[0\]\.content\.shown\.matches: .*requires boolean/),
-      expect.stringMatching(/^with\[0\]\.content\.shown\.matches: .*requires null/),
-    ]);
-  });
-
-  it("is judged in what a consumer forwards into a template body, at the consumer's path", async () => {
-    const { diagnostics } = await analyze(`---
-kind: Telo.Definition
-metadata: { name: Framed }
-capability: Telo.Invocable
-schema:
-  type: object
-  properties:
-    content: { type: object }
-resources:
-  - kind: Self.View
-    metadata: { name: inner }
-    content: !cel "self.content"
-invoke: !ref inner
----
-kind: Self.Framed
-metadata: { name: framed }
-content:
-  shown:
-    at: !cel "row.amount"
-    matches: { enum: [a, b] }
-`);
-    expect(codes(diagnostics, "MATCH_UNSATISFIABLE")).toEqual([
-      expect.stringMatching(/^content\.shown\.matches: .*one of "a", "b"/),
-    ]);
-  });
-
-  it("is refused where it names no accessor", async () => {
-    const kinds = KINDS.replace("x-telo-match-for: /at", "x-telo-match-for: /label").replace(
-      "children: { type: array, items: { $ref: \"#\" } }",
-      "children: { type: array, items: { $ref: \"#\" }, x-telo-match-for: /x }",
-    );
-    const { diagnostics } = await analyze(view(`  children: []`), kinds);
-    expect(codes(diagnostics, "MATCH_FOR_INVALID")).toEqual([
-      expect.stringMatching(/^schema\.properties\.children\.x-telo-match-for: .*declares nothing/),
-      expect.stringMatching(/^schema\.properties\.shown\.properties\.matches\.x-telo-match-for: .*not an 'x-telo-eval: accessor'/),
-    ]);
   });
 });
 

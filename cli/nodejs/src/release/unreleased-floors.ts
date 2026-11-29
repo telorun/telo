@@ -5,7 +5,8 @@
  * release making it readable is versioned; `telo release apply` (candidate or
  * final) then writes that release's surface — the `major.minor.patch` of the
  * telo line's planned version — into `requires.telo` and every `restrictions:`
- * entry's, spliced so layout and quoting are kept. The line is the group holding
+ * entry's, and writes every entry's `<unreleased` ceiling as `<` that surface,
+ * spliced so layout and quoting are kept. The line is the group holding
  * the unit whose npm anchor is `@telorun/analyzer`.
  */
 
@@ -19,6 +20,7 @@ import { discoverModules } from "./workspace.js";
 
 const SURFACE_PACKAGE = "@telorun/analyzer";
 const UNRELEASED = ">=unreleased";
+const UNRELEASED_CEILING = "<unreleased";
 
 /** The surface the plan moves the telo line to, or `undefined` when it does not. */
 export function plannedSurface(workspace: ReleaseWorkspace, plan: ReleasePlan): string | undefined {
@@ -33,51 +35,83 @@ export function plannedSurface(workspace: ReleaseWorkspace, plan: ReleasePlan): 
   return moved ? /^\d+\.\d+\.\d+/.exec(moved.to)![0] : undefined;
 }
 
-/** `text` with every `>=unreleased` telo floor replaced by `>=<version>`. */
-export function rewriteUnreleasedFloors(text: string, version: string): string {
+interface UnreleasedEdit {
+  start: number;
+  end: number;
+  text: string;
+  /** What the placeholder was: the floor of the pending release, or an entry's ceiling at it. */
+  kind: "floor" | "ceiling";
+}
+
+/** Every `>=unreleased` telo floor (`requires.telo` or an entry's) and `<unreleased` entry
+ *  ceiling of `text`, with the bound `version` replaces it by. */
+function unreleasedEdits(text: string, version: string): UnreleasedEdit[] {
   const owner = parseAllDocuments(text).find((doc) => {
     const kind = doc.get("kind");
     return kind === "Telo.Application" || kind === "Telo.Library";
   });
-  const edits: { start: number; end: number; text: string }[] = [];
-  const consider = (requires: unknown) => {
+  const edits: UnreleasedEdit[] = [];
+  const consider = (requires: unknown, ceilingAllowed: boolean) => {
     if (!isMap(requires)) return;
     const node = requires.get("telo", true);
-    if (!isScalar(node) || node.value !== UNRELEASED || !node.range) return;
+    if (!isScalar(node) || !node.range) return;
+    const kind = node.value === UNRELEASED ? "floor" : ceilingAllowed && node.value === UNRELEASED_CEILING ? "ceiling" : undefined;
+    if (!kind) return;
     const [start, end] = node.range;
     const quote = /^['"]/.exec(text.slice(start, end))?.[0] ?? "";
-    edits.push({ start, end, text: `${quote}>=${version}${quote}` });
+    edits.push({ start, end, kind, text: `${quote}${kind === "floor" ? ">=" : "<"}${version}${quote}` });
   };
   if (owner && isMap(owner.contents)) {
-    consider(owner.contents.get("requires", true));
+    consider(owner.contents.get("requires", true), false);
     const restrictions = owner.contents.get("restrictions", true);
-    if (isSeq(restrictions)) for (const entry of restrictions.items) if (isMap(entry)) consider(entry.get("requires", true));
+    if (isSeq(restrictions)) for (const entry of restrictions.items) if (isMap(entry)) consider(entry.get("requires", true), true);
   }
+  return edits;
+}
+
+/** `text` with every `>=unreleased` telo floor replaced by `>=<version>` and every `<unreleased`
+ *  entry ceiling by `<<version>`. */
+export function rewriteUnreleasedFloors(text: string, version: string): string {
   let out = text;
-  for (const edit of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, edit.start) + edit.text + out.slice(edit.end);
+  for (const edit of unreleasedEdits(text, version).sort((a, b) => b.start - a.start)) {
+    out = out.slice(0, edit.start) + edit.text + out.slice(edit.end);
+  }
   return out;
 }
 
 /**
- * `telo release check`'s refusal of a `>=unreleased` floor the plan strands: the
- * floor names the telo release this plan makes, so a plan that moves no telo
+ * `telo release check`'s refusal of a `>=unreleased` floor or a `<unreleased` entry ceiling the
+ * plan strands: each names the telo release this plan makes, so a plan that moves no telo
  * version leaves it naming a release nothing will carry.
  */
 export function strandedUnreleasedFloors(workspace: ReleaseWorkspace, plan: ReleasePlan): FloorFailure[] {
   if (plannedSurface(workspace, plan)) return [];
-  return discoverModules(workspace.root, workspace.units)
-    .filter((module) => {
-      const text = fs.readFileSync(module.manifestPath, "utf8");
-      return text.includes(UNRELEASED) && rewriteUnreleasedFloors(text, "0.0.0") !== text;
-    })
-    .map((module) => ({
-      module: module.key,
-      code: "REQUIRES_FLOOR_TOO_HIGH",
-      message:
-        `requires a telo floor of '>=unreleased', but this release plan moves no telo version, so no release ` +
-        `will carry the syntax it needs. Release the change that adds that syntax with this module, or measure ` +
-        `the floor again with \`telo release floor --module ${module.key}\`.`,
-    }));
+  return discoverModules(workspace.root, workspace.units).flatMap((module): FloorFailure[] => {
+    const text = fs.readFileSync(module.manifestPath, "utf8");
+    if (!text.includes("unreleased")) return [];
+    const kinds = new Set(unreleasedEdits(text, "0.0.0").map((edit) => edit.kind));
+    const failures: FloorFailure[] = [];
+    if (kinds.has("floor")) {
+      failures.push({
+        module: module.key,
+        code: "REQUIRES_FLOOR_TOO_HIGH",
+        message:
+          `requires a telo floor of '>=unreleased', but this release plan moves no telo version, so no release ` +
+          `will carry the syntax it needs. Release the change that adds that syntax with this module, or measure ` +
+          `the floor again with \`telo release floor --module ${module.key}\`.`,
+      });
+    }
+    if (kinds.has("ceiling")) {
+      failures.push({
+        module: module.key,
+        code: "RESTRICTION_CEILING_STRANDED",
+        message:
+          `a restrictions: entry bounds telo at '<unreleased', but this release plan moves no telo version, so no ` +
+          `release will carry the change it stops at. Release it with the telo line, or remove the entry.`,
+      });
+    }
+    return failures;
+  });
 }
 
 /** Rewrite every workspace module's `>=unreleased` floors when the plan moves
@@ -88,7 +122,7 @@ export function writeUnreleasedFloors(workspace: ReleaseWorkspace, plan: Release
   const written: string[] = [];
   for (const module of discoverModules(workspace.root, workspace.units)) {
     const before = fs.readFileSync(module.manifestPath, "utf8");
-    if (!before.includes(UNRELEASED)) continue;
+    if (!before.includes("unreleased")) continue;
     const after = rewriteUnreleasedFloors(before, surface);
     if (after === before) continue;
     fs.writeFileSync(module.manifestPath, after, "utf8");

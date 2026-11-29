@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type Rendered } from "./harness.js";
 import { call, commentSchema, promptOf } from "./spec-nodes.js";
+import { boundTo, expressionOf } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -90,10 +91,10 @@ describe("the markdown node", () => {
 /** The text a review shows: a heading, a list of two items, a fenced block, ten lines. */
 const plan = "# Plan\n\n## S1 Split\n\n- S1.1 one file\n- S1.2 two files\n\n```\n- S1.3 not an item\n```";
 const comment = call("/api/plans/p7/comments", "Comment", commentSchema, {
-  inputs: { id: { value: "p7" }, revision: { value: 3 }, item: { root: "row", path: ["id"] }, author: { root: "prompt", path: ["author"] }, body: { root: "prompt", path: ["body"] } },
+  inputs: { id: { value: "p7" }, revision: { value: 3 }, item: boundTo("row", "id"), author: boundTo("prompt", "author"), body: boundTo("prompt", "body") },
   prompt: promptOf(commentSchema, ["author", "body"]),
 });
-const row = (...path: string[]) => ({ root: "row", path });
+const row = (...path: string[]) => boundTo("row", ...path);
 
 /** A markdown node over the plan, its annotations over `items`, once drawn. */
 async function annotated(items: Record<string, unknown>[]): Promise<HTMLElement> {
@@ -116,6 +117,24 @@ async function annotated(items: Record<string, unknown>[]): Promise<HTMLElement>
 const counts = (element: Element) => [...element.querySelectorAll('[data-telo-part="markdown-annotation"]')].map((each) => each.querySelector('[data-telo-part="badge"]')?.textContent ?? null);
 
 describe("a markdown node's annotations", () => {
+  it("draws no control where its rows or a line fail, with the text kept, and `value-error` in the badge of a count that fails", async () => {
+    const node = (annotations: Record<string, unknown>) => ({ type: "markdown", value: { value: plan }, annotations: { rows: { value: [{ line: 3, count: 1 }] }, line: row("line"), count: row("count"), action: comment, ...annotations } });
+    const draw = async (annotations: Record<string, unknown>) => {
+      rendered = await render({ path: "/", pages: { "/": { title: "Plan", children: [node(annotations) as never] } } });
+      await vi.waitFor(() => expect(rendered!.part("markdown").getAttribute("data-state")).toBe("idle"));
+      return rendered.part("markdown");
+    };
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failing = expressionOf("1 / 0");
+    for (const annotations of [{ rows: failing }, { line: failing }]) {
+      const markdown = await draw(annotations);
+      expect([within(markdown, "markdown-annotation"), within(markdown, "markdown-heading").length > 0]).toEqual([[], true]);
+      rendered!.unmount();
+    }
+    const markdown = await draw({ count: failing });
+    expect(within(markdown, "markdown-annotation")[0].querySelector('[data-telo-part="badge"] [data-telo-part="value-error"]')).not.toBeNull();
+  });
+
   it("draw each control on the block holding its line, two on one block in order, and one past the text after it", async () => {
     const markdown = await annotated([
       { id: "S1", line: 3, count: 2 },

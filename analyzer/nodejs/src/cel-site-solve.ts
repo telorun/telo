@@ -76,13 +76,14 @@
  *
  * Browser-safe.
  */
+import { readSourcesOf } from "./cel-access-chains.js";
+import { delegatedEnvironmentOf, evalAnnotationOf } from "./eval-paths.js";
 import { resolveSchemaReference, schemaReferenceParts } from "./schema-reference.js";
 import { childNodes, type CelNode, type CelType } from "@telorun/cel";
 import type { ResourceManifest } from "@telorun/sdk";
 import { canonicalTypeSchemaId, schemaPattern } from "@telorun/sdk";
 import {
-  celExpressionsOf,
-  expansionTagLabel,
+    expansionTagLabel,
   extractAccessChains,
   INDEX_SEGMENT,
   isRefSentinel,
@@ -358,6 +359,8 @@ export interface CelSiteSolveInput {
   /** The document declaring the projection of a kind `definitionOf` answered,
    *  nearest along `extends` (the registry's effective-kind answer). */
   readonly projectionDeclarerOf: (definition: Record<string, any> | undefined) => Record<string, any> | undefined;
+  /** What the evaluation environment of a canonical name puts in scope. */
+  readonly environmentContextOf: (environment: string) => Readonly<Record<string, unknown>> | undefined;
   /** A named shape, by its `$ref`, as `witness` holds it. */
   readonly shapeOf: (ref: string, witness: World) => Record<string, any> | undefined;
   /** The name of the declaration a named shape's `$ref` names, when one does. */
@@ -876,10 +879,10 @@ function unionSites(
   return kept;
 }
 
-/** The expressions of a CEL-bearing tag, each parsed. */
+/** The expressions of a CEL-bearing tag, each parsed; a `!path`'s chain. */
 function parsedExpressions(engine: string, source: string, moduleNames: ReadonlySet<string>): CelNode[] {
   const out: CelNode[] = [];
-  for (const expression of celExpressionsOf(engine, source)) {
+  for (const expression of readSourcesOf(engine, source)) {
     const parsed = parseCelSource(expression, moduleNames);
     if (parsed) out.push(parsed.root);
   }
@@ -2893,6 +2896,9 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       for (const [keyword, value] of Object.entries(node)) {
         if (keyword.startsWith("x-telo-")) namesIn(value, shapes, false);
       }
+      // So does what the environment a field is delegated to puts in scope.
+      const environment = delegatedEnvironmentOf(evalAnnotationOf(node));
+      if (environment !== undefined) namesIn(input.environmentContextOf(environment), shapes, false);
     }
     const root = along.reduce<Keys>((deepest, n) => (n.root.length > deepest.length ? n.root : deepest), []);
     let record: ReturnType<typeof stepRecordAt> | undefined;

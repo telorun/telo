@@ -29,7 +29,7 @@ export function errorNode(code: string, message: string): SpecNode {
 export interface EvaluatedNode {
   type: string;
   when?: unknown;
-  shown?: unknown;
+  visible?: unknown;
   style?: unknown;
   children?: EvaluatedNode[];
   ref?: unknown;
@@ -66,7 +66,7 @@ type Invalid = (node: SpecNode, reason: string) => void;
  * tabs whose own `when` holds, each tab's children produced as a container's
  * are, and is left out when none does, a composite stands as the node it
  * provided at start — placed as `ui`
- * places it, the placement's style and `shown` over it — or is left out when
+ * places it, the placement's style and `visible` over it — or is left out when
  * it provided none, a pane stands as the node it answered for this request,
  * placed the same way, or is left out when it answered none, a bound action of a list or a button carries the node
  * its action provided at start, and every node that is not a valid `Ui.SpecNode` once
@@ -108,9 +108,9 @@ export function producedNode(
     // One with nothing to show is left out, like a node switched off.
     if (standing === null) return undefined;
     if (!standing) return refuse(rest as SpecNode, "its 'ref' names nothing this application resolved", invalid);
-    if (node.style == null && node.shown == null && node.fill !== true) return standing;
+    if (node.style == null && node.visible == null && node.fill !== true) return standing;
     const shell = placed(
-      { ...JUDGED, ...(standing.style === undefined ? {} : { style: standing.style }), ...(standing.shown === undefined ? {} : { shown: standing.shown }), fill: standing.fill === true },
+      { ...JUDGED, ...(standing.style === undefined ? {} : { style: standing.style }), ...(standing.visible === undefined ? {} : { visible: standing.visible }), fill: standing.fill === true },
       node,
     );
     const reason = refusalOf(shell.type === "box" ? { ...shell, children: [JUDGED] } : shell, validator);

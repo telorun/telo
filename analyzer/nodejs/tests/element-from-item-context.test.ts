@@ -11,7 +11,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
  * on its `columns` types `row` from them (`0/rows`).
  */
 
-const cel = (source: string) => ({ __tagged: true, engine: "cel", source });
+const path = (source: string) => ({ __tagged: true, engine: "path", source });
 
 const outputModel = {
   type: "object",
@@ -84,7 +84,7 @@ function grid(
     lists: lists.map(({ rows, values, model }) => ({
       ...(rows === undefined ? {} : { rows }),
       ...(model === undefined ? {} : { model }),
-      columns: values.map((value) => ({ value: cel(value) })),
+      columns: values.map((value) => ({ value: path(value) })),
     })),
   } as unknown as ResourceManifest;
 }
@@ -99,7 +99,7 @@ const unknownFields = (diagnostics: { code: string; message: string }[]) =>
 describe("x-telo-context-element-from-item", () => {
   it("types the binding as the element of the collection the item's field names", () => {
     const unknown = unknownFields(
-      check(resultFromRoot, grid([{ rows: cel("result.files"), values: ["row.path", "row.pth"] }])),
+      check(resultFromRoot, grid([{ rows: path("result.files"), values: ["row.path", "row.pth"] }])),
     );
     expect(unknown).toHaveLength(1);
     expect(unknown[0]).toContain("row.pth");
@@ -121,8 +121,8 @@ describe("x-telo-context-element-from-item", () => {
       check(
         def,
         grid([
-          { rows: cel("result.files"), values: ["row.path"] },
-          { rows: cel("extra.tags"), values: ["row.label", "row.path"] },
+          { rows: path("result.files"), values: ["row.path"] },
+          { rows: path("extra.tags"), values: ["row.label", "row.path"] },
         ]),
       ),
     );
@@ -141,7 +141,7 @@ describe("x-telo-context-element-from-item", () => {
             model: {
               lines: { type: "array", items: { type: "object", properties: { text: { type: "string" } } } },
             },
-            rows: cel("entry.lines"),
+            rows: path("entry.lines"),
             values: ["row.text", "row.txt"],
           },
         ]),
@@ -155,7 +155,7 @@ describe("x-telo-context-element-from-item", () => {
     const unknown = unknownFields(
       check(
         gridDef({ inputs: { "x-telo-context-from-root": "inputType" } }),
-        grid([{ rows: cel("inputs.files"), values: ["row.path", "row.pth"] }], {
+        grid([{ rows: path("inputs.files"), values: ["row.path", "row.pth"] }], {
           inputType: outputModel,
         }),
       ),
@@ -165,10 +165,10 @@ describe("x-telo-context-element-from-item", () => {
   });
 
   it.each([
-    ["a chain landing on a non-collection", cel("result.title")],
-    ["a chain through an open object", cel("result.report.entries")],
-    ["a chain naming no binding", cel("nowhere.files")],
-    ["an expression that is not a plain chain", cel("result.files.filter(f, f.size > 0)")],
+    ["a chain landing on a non-collection", path("result.title")],
+    ["a chain through an open object", path("result.report.entries")],
+    ["a chain naming no binding", path("nowhere.files")],
+    ["an expression that is not a plain chain", path("result.files.filter(f, f.size > 0)")],
     ["a literal", [{ path: "a" }]],
     ["an absent field", undefined],
   ])("leaves the binding untyped for %s", (label, rows) => {
@@ -180,7 +180,7 @@ describe("x-telo-context-element-from-item", () => {
     const diagnostics = check(
       resultFromRoot,
       {
-        ...grid([{ rows: cel("result.files"), values: ["row.anything"] }]),
+        ...grid([{ rows: path("result.files"), values: ["row.anything"] }]),
         outputModel: undefined,
       } as unknown as ResourceManifest,
     );
@@ -199,7 +199,7 @@ describe("x-telo-context-element-from-item", () => {
       },
     } as unknown as ResourceManifest;
     const resource = {
-      ...grid([{ rows: cel("result.report.entries"), values: ["row.line", "row.lime"] }]),
+      ...grid([{ rows: path("result.report.entries"), values: ["row.line", "row.lime"] }]),
       outputModel: { type: "object", properties: { report: { $ref: "telo:test/Report" } } },
     } as unknown as ResourceManifest;
     const unknown = unknownFields(
@@ -221,7 +221,7 @@ describe("x-telo-context-element-from-item", () => {
           metadata: { name: "grid" },
           outputModel,
           lists: [
-            { rows: cel("result.files"), columns: [{ value: cel("row.path") }, { value: cel("row.pth") }] },
+            { rows: path("result.files"), columns: [{ value: path("row.path") }, { value: path("row.pth") }] },
           ],
         },
       ],
@@ -245,7 +245,7 @@ describe("x-telo-context-element-from-item", () => {
       },
     };
     const unknown = unknownFields(
-      check(def, grid([{ rows: cel("result.files"), values: ["row.path", "row.pth"] }])),
+      check(def, grid([{ rows: path("result.files"), values: ["row.path", "row.pth"] }])),
     );
     expect(unknown).toHaveLength(1);
     expect(unknown[0]).toContain("row.pth");

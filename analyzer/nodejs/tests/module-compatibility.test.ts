@@ -105,6 +105,19 @@ describe("selectionCompatibility", () => {
     expect(select([v120, v121, rc], "0.121.5")["1.2.0"]).toBe("yes");
   });
 
+  // What `telo release apply` writes for `<unreleased`: the earlier version stops reading
+  // on the release this change ships in, while the declaring version itself is untouched.
+  it("holds back the earlier version at the release a bounded ceiling names, and never the declaring one", () => {
+    const earlier = geocode("0.17.0", `requires: { telo: ">=0.100.0" }\n`);
+    const declaring = geocode(
+      "0.18.0",
+      `requires: { telo: ">=0.100.0" }\nrestrictions:\n  - { versions: "<=0.17.0", requires: { telo: "<0.142.0" }, reason: "Later telos read none of it." }\n`,
+    );
+    const published = [earlier, declaring];
+    expect(select(published, "0.142.0")).toEqual({ "0.17.0": "too-old by 0.18.0", "0.18.0": "yes" });
+    expect(select(published, "0.141.1")).toEqual({ "0.17.0": "yes", "0.18.0": "yes" });
+  });
+
   it("answers unreadable for a candidate whose own entry is malformed, and unknown for no module", () => {
     const malformed = geocode("1.0.0", `restrictions: [{ requires: { telo: "<0.1.0" } }]\n`);
     expect(selectionCompatibility(malformed, [], "0.122.0").compatibility).toBe("unreadable");

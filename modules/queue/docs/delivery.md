@@ -99,8 +99,8 @@ runs `onDead` again.
 ## Ordering
 
 A queue promises no order. A backend whose queue kind declares `groupBy` (the
-`Queue.GroupBy` shape — a plain chain over `message`, such as
-`!cel "message.customerId"`) delivers the messages of one group one at a time,
+`Queue.GroupBy` shape — a path over `message`, such as
+`!path "message.customerId"`) delivers the messages of one group one at a time,
 in enqueue order; different groups are delivered in parallel. A dead message
 holds its group until it is requeued or cancelled, so later messages of the
 group wait rather than overtake it.

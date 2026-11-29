@@ -1,0 +1,166 @@
+kind: Telo.Application
+metadata:
+  name: UiReactLocationsTest
+  version: 1.0.0
+  description: |
+    A served document holds no `location`, and `_telo/ui/page/locations` and
+    `_telo/ui/layout/locations` answer where each expression of it is written:
+    a page's own, one in a partial and one a template forwarded (the consumer's
+    line), never a default `ui` made (a listing's default columns, a form's default failure tree). Loading one application twice, with
+    comment lines inserted above a page's nodes, serves equal digests and a 304
+    to the first's ETag, and answers locations that differ by exactly those
+    lines. A property named `location` survives in the document, and a mount
+    that refuses a caller refuses the locations as it refuses the document.
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: first }, source: ./__fixtures__/locations/a/telo.yaml, ports: { http: 19450 } }
+  - { kind: App.Instance, metadata: { name: second }, source: ./__fixtures__/locations/b/telo.yaml, ports: { http: 19451 } }
+  - { kind: App.Instance, metadata: { name: guarded }, source: ./__fixtures__/locations/guarded/telo.yaml, ports: { http: 19452 } }
+targets: [!ref first, !ref second, !ref guarded]
+steps:
+  - name: page
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page?path=/" }
+  - name: pageAgain
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19451/_telo/ui/page?path=/" }
+    inputs: { headers: { if-none-match: !cel "steps.page.result.headers['etag']" } }
+  - name: moved
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19451/_telo/ui/page?path=/" }
+  - name: partial
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page?path=/partial" }
+  - name: columns
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page?path=/columns" }
+  - name: served
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page?path=/served" }
+  - name: servedLocations
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page/locations?path=/served" }
+  - name: app
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/app" }
+  - name: layout
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !cel "'http://127.0.0.1:19450/_telo/ui/layout?id=' + steps.app.result.body.layout" }
+  - name: pageLocations
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page/locations?path=/" }
+  - name: movedLocations
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19451/_telo/ui/page/locations?path=/" }
+  - name: partialLocations
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page/locations?path=/partial" }
+  - name: movedPartialLocations
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19451/_telo/ui/page/locations?path=/partial" }
+  - name: columnsLocations
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page/locations?path=/columns" }
+  - name: layoutLocations
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !cel "'http://127.0.0.1:19450/_telo/ui/layout/locations?id=' + steps.app.result.body.layout" }
+  - name: movedLayoutLocations
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !cel "'http://127.0.0.1:19451/_telo/ui/layout/locations?id=' + steps.app.result.body.layout" }
+  - name: noPageLocations
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page/locations?path=/nowhere" }
+  - name: noLayoutLocations
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/layout/locations?id=none" }
+  - name: closedPage
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19452/_telo/ui/page?path=/" }
+  - name: closedPageLocations
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19452/_telo/ui/page/locations?path=/" }
+  - name: closedLayoutLocations
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19452/_telo/ui/layout/locations?id=any" }
+  - name: verifyDocuments
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        # No served document holds a `location`: the line is served apart.
+        pageLocationFree: !cel "!json(steps.page.result.body).contains('\"line\":')"
+        # An option source's label and hint, a filter bar, a press, a toast, an answer and a request body.
+        servedLocationFree: !cel "!json(steps.served.result.body).contains('\"line\":')"
+        servedOptionServed: !cel "json(steps.served.result.body).contains('\"expression\":\"row.code\"')"
+        servedLocated: !cel "['row.code', 'row.name'].all(e, steps.servedLocations.result.body.locations.exists(l, l.expression == e))"
+        partialLocationFree: !cel "!json(steps.partial.result.body).contains('\"line\":')"
+        # `ui` made a column for the listing's `title` property: it is in the document.
+        defaultColumnsServed: !cel "json(steps.columns.result.body).contains('\"expression\":\"row.title\"')"
+        layoutLocationFree: !cel "!json(steps.layout.result.body).contains('\"line\":')"
+        # A property named `location` and a read of `result.location` are data, not a line.
+        propertyKept: !cel "has(steps.page.result.body.children[2].schema.properties.location) && steps.page.result.body.children[2].fields[0].property == 'location'"
+        resultKept: !cel "steps.page.result.body.children[2].onSubmit.result.value"
+        # The line a value is written on is not what the viewer sees.
+        sameDigest: !cel "steps.moved.result.body.digest == steps.page.result.body.digest"
+        sameDocument: !cel "steps.moved.result.body == steps.page.result.body"
+        movedHolds: !cel "steps.pageAgain.result.status"
+      expected:
+        pageLocationFree: true
+        servedLocationFree: true
+        servedLocated: true
+        servedOptionServed: true
+        partialLocationFree: true
+        defaultColumnsServed: true
+        layoutLocationFree: true
+        propertyKept: true
+        resultKept: { expression: result.location, chain: { root: result, path: [location] } }
+        sameDigest: true
+        sameDocument: true
+        movedHolds: 304
+  - name: verifyLocations
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        page:
+          status: !cel "steps.pageLocations.result.status"
+          cache: !cel "steps.pageLocations.result.headers['cache-control']"
+          type: !cel "steps.pageLocations.result.headers['content-type']"
+          body: !cel "steps.pageLocations.result.body"
+        moved: !cel "steps.movedLocations.result.body"
+        partial: !cel "steps.partialLocations.result.body"
+        columns: !cel "steps.columnsLocations.result.body"
+        movedPartial: !cel "steps.movedPartialLocations.result.body"
+        layout: !cel "steps.layoutLocations.result.body"
+        movedLayout: !cel "steps.movedLayoutLocations.result.body"
+        notFound: { status: !cel "steps.noPageLocations.result.status", body: !cel "steps.noPageLocations.result.body" }
+        noLayout: { status: !cel "steps.noLayoutLocations.result.status", body: !cel "steps.noLayoutLocations.result.body" }
+      expected:
+        # Distinct and sorted by expression; the notice's line is the consumer's, and the
+        # default failure tree `ui` makes for the form holds no entry.
+        page:
+          status: 200
+          cache: private, no-store
+          type: application/json; charset=utf-8
+          body:
+            locations:
+              - { expression: "query.mode != \"quiet\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 52, column: 21 } }
+              - { expression: "query.mode == \"own\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 47, column: 19 } }
+              - { expression: result.location, location: { module: UiReactLocationsApp, file: telo.yaml, line: 37, column: 38 } }
+              - { expression: values.location, location: { module: UiReactLocationsApp, file: telo.yaml, line: 35, column: 28 } }
+        # Three comment lines above the page's nodes move what is written below them.
+        moved:
+          locations:
+            - { expression: "query.mode != \"quiet\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 55, column: 21 } }
+            - { expression: "query.mode == \"own\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 50, column: 19 } }
+            - { expression: result.location, location: { module: UiReactLocationsApp, file: telo.yaml, line: 37, column: 38 } }
+            - { expression: values.location, location: { module: UiReactLocationsApp, file: telo.yaml, line: 35, column: 28 } }
+        partial:
+          locations:
+            - { expression: "query.mode == \"partial\"", location: { module: UiReactLocationsApp, file: partial.yaml, line: 9, column: 19 } }
+        # The default columns `ui` made are written nowhere.
+        columns: { locations: [] }
+        movedPartial:
+          locations:
+            - { expression: "query.mode == \"partial\"", location: { module: UiReactLocationsApp, file: partial.yaml, line: 9, column: 19 } }
+        layout:
+          locations:
+            - { expression: "locale.lang != \"xx\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 61, column: 54 } }
+        movedLayout:
+          locations:
+            - { expression: "locale.lang != \"xx\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 64, column: 54 } }
+        notFound: { status: 200, body: { locations: [] } }
+        noLayout: { status: 404, body: { type: about:blank, title: Not Found, status: 404 } }
+  # The mount refuses a caller before any route answers: the locations are refused as the document is.
+  - name: verifyRefusal
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "[steps.closedPage.result.status, steps.closedPageLocations.result.status, steps.closedLayoutLocations.result.status]"
+        sameRefusal: !cel "steps.closedPageLocations.result.body == steps.closedPage.result.body && steps.closedLayoutLocations.result.body == steps.closedPage.result.body"
+      expected: { status: [403, 403, 403], sameRefusal: true }

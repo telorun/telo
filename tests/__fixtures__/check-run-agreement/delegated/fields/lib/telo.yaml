@@ -1,0 +1,21 @@
+# Members the browser roots do not have, and a root only a route has.
+kind: Telo.Library
+metadata: { name: DelegatedFieldsLib, version: 1.0.0, description: Fixture library whose cards read members no root holds. }
+imports:
+  Deleg: ../../kinds
+---
+kind: Deleg.Card
+metadata: { name: misspelled }
+body: { title: !cel "string(clock.nwo)" }
+---
+kind: Deleg.Card
+metadata: { name: dated }
+body: { title: !cel "string(clock.today)" }
+---
+kind: Deleg.Card
+metadata: { name: zoned }
+body: { title: !cel "clock.timeZone" }
+---
+kind: Deleg.Card
+metadata: { name: subject }
+body: { title: !cel "locale.subject" }

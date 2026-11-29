@@ -21,7 +21,7 @@ children:
 | --- | --- | --- |
 | `ref` | required | the pane: a `!ref`, or an inline declaration |
 | `when` | `true` | whether the pane is placed at all, decided where the tree is |
-| `shown` | none | a [condition](conditions.md) over the roots the place binds, around what the pane answers |
+| `visible` | none | a [condition](conditions.md) over the roots the place binds, around what the pane answers |
 
 `ui`'s own panes are [`Ui.Navbar` and `Ui.NavigationColumn`](navigation.md#navigation-panes),
 both navigation panes. A pane kind of another module is placed the same way,

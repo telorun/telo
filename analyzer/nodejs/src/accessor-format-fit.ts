@@ -120,3 +120,11 @@ export function accessorFormatMisfit(
       : `a string of format ${orList(named)}${unformatted ? " or with no format" : ""}`;
   return `is ${has}; the field takes a string of format ${orList([...admitted])}`;
 }
+
+/** Why a string an expression computes, whose declared source nothing says, is
+ *  not a string of a format the slot takes — or undefined where the slot takes
+ *  any. */
+export function computedFormatMisfit(slot: unknown, external: ExternalSchemaResolver): string | undefined {
+  const admitted = slotFormats(slot, external);
+  return admitted ? `is a computed string, with no format; the field takes a string of format ${orList([...admitted])}` : undefined;
+}

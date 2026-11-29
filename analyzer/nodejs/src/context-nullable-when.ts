@@ -14,7 +14,7 @@
  * counts as a match: doubt means null.
  *
  * This file is the one reader of the value, of what it decides and of the
- * schema walk its strict half (`validate-match-for.ts`) reports along. The
+ * schema walk its strict half (`annotation-declarations.ts`) reports along. The
  * scope rule applies it (`cel-scope.ts`).
  *
  * Browser-safe: no Node built-ins.

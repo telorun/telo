@@ -76,6 +76,8 @@ export {
     reExportSpecsFromExports,
     resolveExportedKinds,
     selectModuleManifestsForAnalysis,
+    resolveExportedEnvironments,
+    stampExportedEnvironments,
     stampExportedKinds,
     stampReExportedKinds,
     stampRequiredNeeds,
@@ -86,12 +88,14 @@ export {
     type ParsedExportEntry,
     type ReExportSpec,
 } from "./flatten-for-analyzer.js";
+export { pathCrossesNestedResource } from "./cel-judge.js";
 export {
   accessorBindingOf,
-  accessorChainPlaces,
   accessorFields,
   accessorProblems,
   accessorTagEngines,
+  misplacedPathMessage,
+  misplacedPaths,
   withAccessorBindings,
   type AccessorBinding,
   type AccessorField,
@@ -99,8 +103,28 @@ export {
   type AccessorTag,
 } from "./accessor-binding.js";
 export {
+  delegatedBindingOf,
+  delegatedFields,
+  delegatedProblems,
+  delegatedTree,
+  isDelegatedExpression,
+  withDelegatedBindings,
+  type DelegatedBinding,
+  type DelegatedField,
+  type DelegatedLocation,
+  type DelegatedProblem,
+  type DelegatedWriting,
+} from "./delegated-binding.js";
+export {
+  CEL_ENVIRONMENT_KIND,
+  evalAnnotationProblem,
+  isCelEnvironmentDoc,
+  readCelEnvironment,
+  unsuppliedFunctionReason,
+  type CelEnvironmentShape,
+} from "./cel-environment-document.js";
+export {
   accessorBindingNamesAt,
-  accessorChainSiteAt,
   accessorFieldAt,
   accessorSiteAt,
   buildAccessorSites,
@@ -109,6 +133,10 @@ export {
   celEvalSites,
   concreteEvalPaths,
   declaredEvalMode,
+  delegatedBindingNamesAt,
+  delegatedEnvironmentOf,
+  delegatedFieldAt,
+  delegatedSiteAt,
   declaresCelRegion,
   evalAnnotationOf,
   evalPathCovers,
@@ -125,6 +153,7 @@ export type {
   AccessorSite,
   CelEvalMode,
   CelEvalSites,
+  DelegatedSite,
   EvalAnnotation,
   NamedShapeLookup,
   ScopeMatch,
@@ -377,6 +406,7 @@ export {
 // The built-in vocabulary as the `Telo.Builtins` archive: the bytes this build
 // renders, its one reader, and the slicing `telo builtins` prints with.
 export { BUILTIN_VOCABULARY_ARCHIVE } from "./builtin-vocabulary/index.js";
+export { builtinBrowserEntries } from "./builtin-browser-entries.js";
 export {
   BUILTIN_VOCABULARY_KIND,
   BUILTIN_VOCABULARY_NOT_A_MODULE,
@@ -384,7 +414,7 @@ export {
   isBuiltinVocabularyRoot,
   readBuiltinVocabulary,
 } from "./builtin-vocabulary.js";
-export type { BuiltinVocabulary, BuiltinVocabularyReading } from "./builtin-vocabulary.js";
+export type { BuiltinBrowserEntry, BuiltinVocabulary, BuiltinVocabularyReading } from "./builtin-vocabulary.js";
 // The archive's built-in translations, the lowest layer of every application's set.
 export { builtinTranslationCatalogs } from "./builtin-translations.js";
 export type { BuiltinTranslationCatalog } from "./builtin-translations.js";
@@ -906,6 +936,7 @@ export {
   applyTextEdits,
   isPlainSafe,
   quoteStyleOf,
+  fixSpanStart,
   renderFixReplacement,
 } from "./yaml-source-edit.js";
 export type { QuoteStyle, TextEdit } from "./yaml-source-edit.js";

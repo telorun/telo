@@ -58,7 +58,6 @@ export type OwnGroup =
   | "browserExports"
   | "computedRefSlots"
   | "annotations"
-  | "match"
   | "accessorFormats"
   | "slotFitOwn"
   | "slotFitTemplate"

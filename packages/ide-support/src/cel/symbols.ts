@@ -192,6 +192,8 @@ export function celSymbolAt(scope: CelScope, parts: string[]): CelSymbol | undef
 export function celFunctions(scope: CelScope): CelFunctionSymbol[] {
   const byKey = new Map<string, CelFunctionSymbol>();
   for (const fn of scope.env.definitions().functions) {
+    // A delegated expression calls only what its evaluator supplies.
+    if (scope.suppliesFunction?.(fn.name) === false) continue;
     const key = `${fn.receiverType ?? ""}.${fn.name}`;
     const existing = byKey.get(key);
     if (existing) {

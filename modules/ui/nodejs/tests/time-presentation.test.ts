@@ -10,7 +10,7 @@ const model = {
 };
 const timeOf = (member: string) =>
   presented(
-    { type: "time", value: { root: "data", path: [member] } },
+    { type: "time", value: { expression: `data.${member}`, chain: { root: "data", path: [member] } } },
     { data: modelShape(model, reader, "model") },
     reader,
     "content[0]",

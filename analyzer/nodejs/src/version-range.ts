@@ -71,6 +71,9 @@ export interface VersionRange {
   /** `>=unreleased`: met only by a build of the pending telo release, whose
    *  version carries the `+unreleased` build identifier. */
   unreleased?: true;
+  /** `<unreleased`, legal only as a `restrictions:` entry's whole `telo` range:
+   *  met by every runtime whose version lacks `+unreleased`. */
+  unreleasedCeiling?: true;
 }
 
 /** Why a range string was refused. `hint` is the spelling to use instead, when
@@ -214,6 +217,7 @@ export function rangeAccepts(range: VersionRange, version: string): boolean {
   const parsed = parseModuleVersion(core);
   if (!parsed) return false;
   if (range.unreleased && !unreleased) return false;
+  if (range.unreleasedCeiling && unreleased) return false;
   return range.comparators.every((c) => {
     const cmp = compareParsedModuleVersions(parsed, c.parsed);
     switch (c.operator) {

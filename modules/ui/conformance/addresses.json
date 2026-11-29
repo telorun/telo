@@ -106,7 +106,7 @@
         },
         "pathParams": {
           "id": {
-            "value": "a b~c-d_e.f!*'()?#é"
+            "value": "a b~c-d_e.f!*'()?#\u00e9"
           }
         },
         "queryParams": {}
@@ -184,10 +184,13 @@
         },
         "pathParams": {
           "id": {
-            "root": "row",
-            "path": [
-              "id"
-            ]
+            "expression": "row.id",
+            "chain": {
+              "root": "row",
+              "path": [
+                "id"
+              ]
+            }
           }
         },
         "queryParams": {}
@@ -237,10 +240,13 @@
         },
         "pathParams": {
           "id": {
-            "root": "row",
-            "path": [
-              "id"
-            ]
+            "expression": "row.id",
+            "chain": {
+              "root": "row",
+              "path": [
+                "id"
+              ]
+            }
           }
         },
         "queryParams": {}
@@ -303,7 +309,7 @@
         "pathParams": {},
         "queryParams": {
           "q": {
-            "value": "a b&c=d/é"
+            "value": "a b&c=d/\u00e9"
           }
         }
       },
@@ -423,10 +429,13 @@
         "pathParams": {},
         "queryParams": {
           "tag": {
-            "root": "query",
-            "path": [
-              "tag"
-            ]
+            "expression": "query.tag",
+            "chain": {
+              "root": "query",
+              "path": [
+                "tag"
+              ]
+            }
           }
         }
       },
@@ -443,10 +452,13 @@
         },
         "pathParams": {
           "id": {
-            "root": "row",
-            "path": [
-              "id"
-            ]
+            "expression": "row.id",
+            "chain": {
+              "root": "row",
+              "path": [
+                "id"
+              ]
+            }
           }
         },
         "queryParams": {}
@@ -467,10 +479,13 @@
         "pathParams": {},
         "queryParams": {
           "tag": {
-            "root": "row",
-            "path": [
-              "tag"
-            ]
+            "expression": "row.tag",
+            "chain": {
+              "root": "row",
+              "path": [
+                "tag"
+              ]
+            }
           },
           "x": {
             "value": "1"
@@ -601,10 +616,13 @@
       "name": "a path read from data is used as it is and never expanded",
       "address": {
         "path": {
-          "root": "data",
-          "path": [
-            "home"
-          ]
+          "expression": "data.home",
+          "chain": {
+            "root": "data",
+            "path": [
+              "home"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -620,10 +638,13 @@
       "name": "a path read from data takes query parameters",
       "address": {
         "path": {
-          "root": "data",
-          "path": [
-            "home"
-          ]
+          "expression": "data.home",
+          "chain": {
+            "root": "data",
+            "path": [
+              "home"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {
@@ -643,10 +664,13 @@
       "name": "a path read from data that holds nothing is unresolved",
       "address": {
         "path": {
-          "root": "data",
-          "path": [
-            "home"
-          ]
+          "expression": "data.home",
+          "chain": {
+            "root": "data",
+            "path": [
+              "home"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -660,10 +684,13 @@
       "name": "a path read from data that is not text is unresolved",
       "address": {
         "path": {
-          "root": "data",
-          "path": [
-            "home"
-          ]
+          "expression": "data.home",
+          "chain": {
+            "root": "data",
+            "path": [
+              "home"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -679,10 +706,13 @@
       "name": "a result that is not an address is refused",
       "address": {
         "path": {
-          "root": "data",
-          "path": [
-            "home"
-          ]
+          "expression": "data.home",
+          "chain": {
+            "root": "data",
+            "path": [
+              "home"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -698,10 +728,13 @@
       "name": "a result with a control character is refused",
       "address": {
         "path": {
-          "root": "data",
-          "path": [
-            "home"
-          ]
+          "expression": "data.home",
+          "chain": {
+            "root": "data",
+            "path": [
+              "home"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -717,10 +750,13 @@
       "name": "a result that is a relative path is refused",
       "address": {
         "path": {
-          "root": "data",
-          "path": [
-            "home"
-          ]
+          "expression": "data.home",
+          "chain": {
+            "root": "data",
+            "path": [
+              "home"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -736,10 +772,13 @@
       "name": "a result with a javascript scheme is refused",
       "address": {
         "path": {
-          "root": "data",
-          "path": [
-            "home"
-          ]
+          "expression": "data.home",
+          "chain": {
+            "root": "data",
+            "path": [
+              "home"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -755,10 +794,13 @@
       "name": "a result with a data scheme is refused",
       "address": {
         "path": {
-          "root": "data",
-          "path": [
-            "home"
-          ]
+          "expression": "data.home",
+          "chain": {
+            "root": "data",
+            "path": [
+              "home"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -774,10 +816,13 @@
       "name": "a result with a vbscript scheme is refused",
       "address": {
         "path": {
-          "root": "data",
-          "path": [
-            "home"
-          ]
+          "expression": "data.home",
+          "chain": {
+            "root": "data",
+            "path": [
+              "home"
+            ]
+          }
         },
         "pathParams": {},
         "queryParams": {}
@@ -786,6 +831,248 @@
         "data": {
           "home": "vbscript:msgbox(1)"
         }
+      },
+      "unresolved": "path"
+    },
+    {
+      "name": "a computed path parameter is used as its value",
+      "address": {
+        "path": {
+          "value": "/items/{id}"
+        },
+        "pathParams": {
+          "id": {
+            "expression": "row.id + 1"
+          }
+        },
+        "queryParams": {}
+      },
+      "roots": {
+        "row": {
+          "id": 6
+        }
+      },
+      "url": "/items/7",
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "a computed path parameter that fails leaves the address unresolved",
+      "address": {
+        "path": {
+          "value": "/items/{id}"
+        },
+        "pathParams": {
+          "id": {
+            "expression": "row.a + row.b"
+          }
+        },
+        "queryParams": {}
+      },
+      "roots": {
+        "row": {
+          "b": 1
+        }
+      },
+      "unresolved": "id"
+    },
+    {
+      "name": "a path parameter chain with a missing step leaves the address unresolved",
+      "address": {
+        "path": {
+          "value": "/items/{id}"
+        },
+        "pathParams": {
+          "id": {
+            "expression": "row.id",
+            "chain": {
+              "root": "row",
+              "path": [
+                "id"
+              ]
+            }
+          }
+        },
+        "queryParams": {}
+      },
+      "roots": {
+        "row": {}
+      },
+      "unresolved": "id"
+    },
+    {
+      "name": "a path parameter chain reading null leaves the address unresolved",
+      "address": {
+        "path": {
+          "value": "/items/{id}"
+        },
+        "pathParams": {
+          "id": {
+            "expression": "row.id",
+            "chain": {
+              "root": "row",
+              "path": [
+                "id"
+              ]
+            }
+          }
+        },
+        "queryParams": {}
+      },
+      "roots": {
+        "row": {
+          "id": null
+        }
+      },
+      "unresolved": "id"
+    },
+    {
+      "name": "a query parameter chain with a missing step is left out",
+      "address": {
+        "path": {
+          "value": "/items"
+        },
+        "pathParams": {},
+        "queryParams": {
+          "q": {
+            "expression": "query.q",
+            "chain": {
+              "root": "query",
+              "path": [
+                "q"
+              ]
+            }
+          },
+          "page": {
+            "value": "2"
+          }
+        }
+      },
+      "roots": {
+        "query": {}
+      },
+      "url": "/items?page=2"
+    },
+    {
+      "name": "a query parameter expression reading null is left out",
+      "address": {
+        "path": {
+          "value": "/items"
+        },
+        "pathParams": {},
+        "queryParams": {
+          "q": {
+            "expression": "size(query.tags) > 0 ? query.tags : null"
+          },
+          "page": {
+            "value": "2"
+          }
+        }
+      },
+      "roots": {
+        "query": {
+          "tags": []
+        }
+      },
+      "url": "/items?page=2"
+    },
+    {
+      "name": "a query parameter that fails leaves the whole address unresolved",
+      "address": {
+        "path": {
+          "value": "/items"
+        },
+        "pathParams": {},
+        "queryParams": {
+          "page": {
+            "expression": "row.a + row.b"
+          }
+        }
+      },
+      "roots": {
+        "row": {
+          "b": 1
+        }
+      },
+      "unresolved": "page"
+    },
+    {
+      "name": "a computed path is never expanded as a template",
+      "address": {
+        "path": {
+          "expression": "row.link + ''"
+        },
+        "pathParams": {
+          "id": {
+            "value": "7"
+          }
+        },
+        "queryParams": {}
+      },
+      "roots": {
+        "row": {
+          "link": "/items/{id}"
+        }
+      },
+      "url": "/items/{id}"
+    },
+    {
+      "name": "a computed path holding a wildcard segment is exact text",
+      "address": {
+        "path": {
+          "expression": "row.link + ''"
+        },
+        "pathParams": {},
+        "queryParams": {}
+      },
+      "roots": {
+        "row": {
+          "link": "/files/**"
+        }
+      },
+      "url": "/files/**"
+    },
+    {
+      "name": "a computed path that fails is unresolved for the path",
+      "address": {
+        "path": {
+          "expression": "row.a + row.b"
+        },
+        "pathParams": {},
+        "queryParams": {}
+      },
+      "roots": {
+        "row": {
+          "b": 1
+        }
+      },
+      "unresolved": "path"
+    },
+    {
+      "name": "a path chain with a missing step is unresolved for the path",
+      "address": {
+        "path": {
+          "expression": "data.link",
+          "chain": {
+            "root": "data",
+            "path": [
+              "link"
+            ]
+          }
+        },
+        "pathParams": {},
+        "queryParams": {}
+      },
+      "roots": {
+        "data": {}
       },
       "unresolved": "path"
     }

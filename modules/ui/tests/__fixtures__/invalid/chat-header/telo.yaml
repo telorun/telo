@@ -20,7 +20,7 @@ basePath: /api/chat
 ---
 kind: Ui.View
 metadata: { name: commandOutside }
-content: { type: command, command: !cel "chat.stop", text: Stop }
+content: { type: command, command: !path "chat.stop", text: Stop }
 ---
 kind: Ui.View
 metadata: { name: summaryOutside }
@@ -29,14 +29,14 @@ content: { type: value, value: !cel "conversation.title" }
 kind: Ui.Chat
 metadata: { name: unknownCommand }
 source: !ref source
-header: [{ type: command, command: !cel "chat.exportTranscrip", text: Export }]
+header: [{ type: command, command: !path "chat.exportTranscrip", text: Export }]
 ---
 kind: Ui.Chat
 metadata: { name: unknownSummaryField }
 source: !ref source
-header: [{ type: value, value: !cel "conversation.titel" }]
+header: [{ type: value, value: !cel "conversation != null && conversation.titel == null" }]
 ---
 kind: Ui.Chat
 metadata: { name: notACommand }
 source: !ref source
-header: [{ type: command, command: !cel "chat", text: Export }]
+header: [{ type: command, command: !path "chat", text: Export }]

@@ -63,6 +63,7 @@ pub use engines::include::{
 pub use engines::interpolate::{InterpolateEngine, INTERPOLATE_ENGINE};
 pub use engines::literal::{LiteralEngine, LITERAL_ENGINE};
 pub use engines::module_path::{ModulePathEngine, MODULE_PATH_ENGINE};
+pub use engines::path::{PathEngine, PATH_ENGINE};
 pub use engines::r#ref::{parse_ref_source, ParsedRef, RefEngine, RefIndex, RefVerdict, REF_MEMBER_INVALID};
 pub use engines::sql::{SqlEngine, SQL_ENGINE};
 pub use registry::TemplatingEngineRegistry;

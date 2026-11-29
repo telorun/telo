@@ -68,7 +68,7 @@ rowActions:
     inputs: { count: !cel "row.count" }
     label: Remove
     result: { type: value, value: !cel "result.receipt", text: Receipt }
-    enabled: { at: !cel "row.count", matches: { minimum: 1 }, disabledText: Nothing to remove. }
+    enabled: { condition: !cel "row.count != null && row.count >= 1", message: Nothing to remove. }
 ---
 kind: Ui.View
 metadata: { name: listed }

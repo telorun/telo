@@ -91,15 +91,15 @@ schema:
         whatever their age.
       x-telo-type: { name: Telo.Duration, minimum: 0s }
 ---
-# Queue.GroupBy — the field an ordering-capable backend declares: an accessor
+# Queue.GroupBy — the field an ordering-capable backend declares: a path
 # naming the message member that orders delivery within a group.
 kind: Telo.JsonSchema
 metadata: { name: GroupBy }
 schema:
   title: Group by
   description: >-
-    The message member messages are grouped by, as a plain chain over `message`
-    (`!cel "message.customerId"`). Messages of one group are delivered one at a
+    The message member messages are grouped by, a path over `message`
+    (`!path "message.customerId"`). Messages of one group are delivered one at a
     time in enqueue order, a dead message holds its group until it is requeued
     or cancelled, and different groups are delivered in parallel.
   type: string

@@ -5,6 +5,7 @@ import {
   celResourceReads,
   foldIntegrity,
   isInjectedDeclaration,
+  isCelEnvironmentDoc,
   isKindDocument,
   liftFragmentDefs,
   loadImportTarget,
@@ -333,6 +334,7 @@ export async function create(
     authoredModuleMetadata(moduleManifest.metadata as Record<string, unknown> | undefined),
   );
   childCtx.needPath = needPath;
+  childCtx.declaredVariables = new Set(Object.keys(libraryInputs.variables));
   childCtx.setAnalysisView(view);
   // A built value holding a sensitive member (a URL's password) is redacted in the
   // library's context and the importer's — the import is a load-time site.
@@ -469,6 +471,8 @@ export async function create(
     // are a DECLARATION for the analyzer, never an instantiation: the instance
     // is the importer's, already bound above.
     if (isInjectedDeclaration(manifest)) continue;
+    // An evaluation environment is registered by the analysis and never created.
+    if (isCelEnvironmentDoc(manifest)) continue;
     // A kind is registered once per kernel, so a definition an earlier import of
     // this library already registered is not created again. What differs per
     // import — the context a template body runs in — is resolved per instance.

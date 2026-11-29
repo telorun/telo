@@ -62,6 +62,28 @@ describe("builtinVocabularyPayload", () => {
     );
   });
 
+  it("ships the archive's browser entries as a browser layer of format esm and their abi", async () => {
+    const withEntries = `${ARCHIVE.replace("---\nkind: Telo.Abstract", `browserEntries:\n  "@demo/engine":\n    specifier: "@demo/engine"\n    abi: eng-1\n    exports:\n      - Run\n---\nkind: Telo.Abstract`)}`;
+    const manifest = archiveDir(withEntries);
+    const beside = path.join(path.dirname(manifest), "browser-entries");
+    fs.mkdirSync(beside);
+    fs.writeFileSync(path.join(beside, "demo-engine.mjs"), "export const Run = 1;\n");
+    fs.writeFileSync(path.join(beside, "demo-engine.mjs.siblings.json"), '{"files":[]}\n');
+    const payload = await builtinVocabularyPayload(manifest, "oci://ghcr.io/example/telo");
+    expect(readOwnerManifest(payload.manifest)).toMatchObject({
+      layers: [{ role: "common" }, { role: "browser", selector: { format: "esm", abi: "eng-1" } }, { role: "sbom" }],
+    });
+    expect(payload.layers[1]!.files.map((file) => file.name)).toEqual(["demo-engine.mjs", "demo-engine.mjs.siblings.json"]);
+  });
+
+  it("refuses a listed browser entry whose built file is not beside the archive", async () => {
+    const withEntries = ARCHIVE.replace("---\nkind: Telo.Abstract", `browserEntries:\n  "@demo/engine":\n    specifier: "@demo/engine"\n    abi: eng-1\n    exports:\n      - Run\n---\nkind: Telo.Abstract`);
+    await expect(builtinVocabularyPayload(archiveDir(withEntries), "oci://ghcr.io/example/telo")).rejects.toMatchObject({
+      code: "manifest_invalid",
+      message: expect.stringContaining("lists the browser entry '@demo/engine'"),
+    });
+  });
+
   it.each([
     ["an archive the reader refuses", archiveDir.bind(null, ARCHIVE.replace("  license: MIT\n", "")), "does not declare `metadata.license: MIT`"],
     ["an unreleased archive", archiveDir.bind(null, ARCHIVE.replace("0.119.0", "0.119.0+unreleased")), "a build of an unreleased tree"],

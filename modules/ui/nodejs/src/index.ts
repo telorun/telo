@@ -29,6 +29,19 @@ export { placedMutationCall } from "./mutation-calls.js";
 // filled, and the one way a renderer expands it (`conformance/addresses.json`).
 export { addressSpec, type AddressConfig } from "./address-spec.js";
 export { AddressUnresolvedError, expandAddress, isAddress, type AddressSpec } from "./address-expansion.js";
+export {
+  chainOf,
+  isLiteral,
+  mintedChain,
+  mintedValue,
+  readsRoot,
+  rootsRead,
+  type Binding,
+  type Chain,
+  type Location,
+  type PathBinding,
+} from "./row-binding.js";
+export { enablementRules, type EnablementConfig, type EnablementRule } from "./enablement.js";
 // What a listing layout of another module is called with and answers.
 export type { LayoutAnswer, LayoutCollection, LayoutInputs, LayoutProblem } from "./listing-layout.js";
 // The requests a layout's read plan sends, as `conformance/listing-reads.json` pins them.
@@ -44,6 +57,8 @@ export {
 // What a renderer's controller hosts pages with: the pages and layouts it
 // invokes per request, nodes of its own prepared and delivered the same way,
 // the request headers they read, and what a pane is invoked with and answers.
+// A served document holds no `location`: the one reader takes it out and answers where each expression is written.
+export { separateLocations, type ExpressionLocation, type SeparatedLocations } from "./delivered-locations.js";
 export { errorNode, RequestNodes, type EvaluatedNode } from "./delivered-nodes.js";
 export { headerReads, unionReads, type HeaderReads } from "./request-header-reads.js";
 export { isPage, type PageDocument, type PageInputs, type PageInstance, type PageReading, type PageRequest } from "./page-controller.js";

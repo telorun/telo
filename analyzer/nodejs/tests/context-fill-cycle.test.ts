@@ -7,7 +7,10 @@ import type { ManifestSource } from "../src/types.js";
 /** `x-telo-context-item-fills` and `CONTEXT_FILL_CYCLE`: entries of a list
  *  that fill a record's members and read each other's in a cycle. */
 
-const KINDS = `kind: Telo.Definition
+const KINDS = `kind: Telo.CelEnvironment
+metadata: { name: Painter }
+---
+kind: Telo.Definition
 metadata:
   name: Form
 capability: Telo.Provider
@@ -23,7 +26,7 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-from-root: model, x-telo-context-eval: accessor, x-telo-context-item-fills: ["", "/property"] }
+          values: { x-telo-context-from-root: model, x-telo-context-eval: delegated, x-telo-context-item-fills: ["", "/property"] }
       items:
         anyOf:
           - type: string
@@ -45,15 +48,15 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-from-referrer: values, x-telo-context-eval: accessor }
+          values: { x-telo-context-from-referrer: values, x-telo-context-eval: delegated }
       properties:
-        at: { x-telo-eval: accessor }
+        at: { x-telo-eval: { mode: delegated, environment: Self.Painter } }
     options:
       x-telo-ref: { kind: Self.Options, use: dependency }
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-from-referrer: values, x-telo-context-eval: accessor }
+          values: { x-telo-context-from-referrer: values, x-telo-context-eval: delegated }
 ---
 kind: Telo.Definition
 metadata:
@@ -70,8 +73,8 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-from-referrer: values, x-telo-context-eval: accessor }
-      additionalProperties: { x-telo-eval: accessor }
+          values: { x-telo-context-from-referrer: values, x-telo-context-eval: delegated }
+      additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Painter } }
 `;
 
 const source = (files: Record<string, string>): ManifestSource => ({
@@ -108,6 +111,25 @@ ${body}`,
 }
 
 describe("CONTEXT_FILL_CYCLE", () => {
+  it("counts every member an expression reads", async () => {
+    expect(
+      await cycles(`kind: App.Form
+metadata: { name: f }
+model: !ref M
+fields:
+  - kind: App.Field
+    property: sheet
+    shown: { at: !cel "size(values.other) > 0 && values.title != ''" }
+  - kind: App.Field
+    property: title
+    shown: { at: !interpolate "\${{ values.sheet }}" }
+`),
+    ).toEqual([
+      ["CONTEXT_FILL_CYCLE", "fields[0].shown.at"],
+      ["CONTEXT_FILL_CYCLE", "fields[1].shown.at"],
+    ]);
+  });
+
   it("reports each read of a cycle running through a forwarded option source", async () => {
     expect(
       await cycles(`kind: App.Form
@@ -172,7 +194,7 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values: { x-telo-context-eval: accessor, x-telo-context-item-fills: [""] }
+          values: { x-telo-context-eval: delegated, x-telo-context-item-fills: [""] }
 `);
     expect(found.map(([code]) => code)).toEqual(["CONTEXT_ITEM_FILLS_INVALID"]);
   });

@@ -21,7 +21,7 @@ outputModel:
           properties:
             name: { type: string }
 lists:
-  - rows: !cel "result.files"
+  - rows: !path "result.files"
     columns:
-      - value: !cel "row.name"
-      - value: !cel "row.nmae"
+      - value: !path "row.name"
+      - value: !path "row.nmae"

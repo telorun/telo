@@ -43,7 +43,6 @@ schema:
               amount: { type: integer }
       properties:
         at: { x-telo-eval: accessor }
-        matches: { type: object, x-telo-match-for: /at }
         label: { type: string }
 ---
 kind: Telo.Definition

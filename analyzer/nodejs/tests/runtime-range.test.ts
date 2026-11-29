@@ -42,6 +42,18 @@ describe("evaluateRange", () => {
     expect(evaluateRange(telo(">=unreleased"), "0.121.0+unreleased").satisfied).toBe(true);
   });
 
+  it("meets '<unreleased' on every runtime but a build of the pending release", () => {
+    const ceiling = loadRange(
+      module({ requires: { telo: ">=0.100.0" }, restrictions: [{ requires: { telo: "<unreleased" }, reason: "r" }] }),
+    );
+    expect(evaluateRange(ceiling, "0.141.1").satisfied).toBe(true);
+    expect(evaluateRange(ceiling, "0.142.0+unreleased")).toMatchObject({
+      satisfied: false,
+      direction: "older",
+      bound: "<unreleased",
+    });
+  });
+
   // Build metadata leaves precedence alone, so an unreleased build is compared
   // by its version on every numeric bound.
   it("compares an unreleased build by its version", () => {

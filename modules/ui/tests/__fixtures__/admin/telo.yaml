@@ -24,7 +24,7 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-root: "model", x-telo-context-eval: accessor }
+          row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
 resources:
   - kind: Ui.CollectionPresentation
     metadata: { name: presentation }

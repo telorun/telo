@@ -33,9 +33,11 @@ by a React renderer this module ships prebuilt.
   and path variables, and is read again when the body changes, on window
   focus, on a timer (`reloadEvery`, keeping what is drawn) or when a request
   inside one of its nodes answers 401, so a sign-in gate is a query and a
-  condition. A node's `shown`
+  condition. A node's `visible`
   is decided in the browser over the answer, the page's query parameters or a
-  form's values; hidden content keeps what it holds and requests nothing.
+  form's values with the running telo's own CEL engine; hidden content keeps
+  what it holds and requests nothing, and a value that cannot be computed is
+  drawn as a quiet [`value-error`](docs/app.md#outcomes), logged once.
 - **Operations that answer in place.** A mutation is declared once and run from
   anywhere: a row, a [`button`](docs/app.md#buttons) bound to the page's data, a
   control on an item of [Markdown text](docs/markdown.md#annotations), a layout's

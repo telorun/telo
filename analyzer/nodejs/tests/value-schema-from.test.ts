@@ -266,6 +266,7 @@ const rowModel = {
   schema: { type: "object", properties: { label: { type: "string" }, count: { type: "integer" } } },
 };
 const cel = (source: string) => ({ __tagged: true, engine: "cel", source });
+const path = (source: string) => ({ __tagged: true, engine: "path", source });
 function picker(filters: Record<string, unknown>): ResourceManifest {
   return {
     kind: "run.Picker",
@@ -286,14 +287,14 @@ describe("x-telo-value-schema-from with a member", () => {
 
   it("holds an accessor's type to the property its own key names", () => {
     const found = codes(
-      [pickerDef(), picker({ status: cel("row.count"), size: cel("row.count") })],
+      [pickerDef(), picker({ status: path("row.count"), size: path("row.count") })],
       "CEL_TYPE_ERROR",
     );
     expect(found.map((d) => d.data?.path)).toEqual(["filters.status"]);
   });
 
   it("refuses a key the type does not declare", () => {
-    const manifests = [pickerDef(), picker({ statsu: cel("row.label"), size: 3 })];
+    const manifests = [pickerDef(), picker({ statsu: path("row.label"), size: 3 })];
     const found = codes(manifests, "SCHEMA_VIOLATION");
     expect(found.map((d) => d.data?.path)).toEqual(["filters"]);
     expect(found[0]!.message).toContain("'statsu' is not allowed");

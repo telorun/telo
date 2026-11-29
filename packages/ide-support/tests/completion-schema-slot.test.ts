@@ -73,9 +73,9 @@ describe("buildCompletions — JSON Schema slots", () => {
     expect(labels).not.toContain("x-telo-ref");
   });
 
-  it("offers x-telo-match-for in a kind's schema, and the binding marks on a binding alone", async () => {
+  it("offers x-telo-path-params-for in a kind's schema, and the binding marks on a binding alone", async () => {
     const schemaLabels = await completeAt([...DEFINITION_DOC, "schema:", "  type: object", "  "]);
-    expect(schemaLabels).toContain("x-telo-match-for");
+    expect(schemaLabels).toContain("x-telo-path-params-for");
     expect(schemaLabels).not.toContain("x-telo-context-eval");
     expect(schemaLabels).not.toContain("x-telo-context-from-referrer");
     const bindingLabels = await completeAt([

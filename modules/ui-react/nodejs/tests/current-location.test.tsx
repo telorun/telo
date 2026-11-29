@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { HEADER_NAVIGATION, render, type Rendered } from "./harness.js";
 import { wireText } from "./ui-texts.js";
 import { address, navigateTo, listingNode, todos } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -10,7 +11,7 @@ afterEach(() => {
   rendered = undefined;
 });
 
-const row = (...path: string[]) => ({ root: "row", path });
+const row = (...path: string[]) => boundTo("row", ...path);
 const toRow = { type: "link", text: "Open", to: navigateTo(address("/", {}, { conversation: row("id") })) };
 const content = { type: "stack", children: [toRow] };
 const rowsAs = (layout: Record<string, unknown>) => listingNode({ rowStyle: undefined, create: undefined, edit: undefined, delete: false, pageSize: 5, layout });

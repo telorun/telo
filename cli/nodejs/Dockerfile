@@ -55,6 +55,11 @@ RUN set -eu; \
     elif [ "$TELO_PUBLISHED" != "false" ]; then \
       echo "TELO_PUBLISHED must be true or false" >&2; exit 1; \
     fi
+# The browser entries the release ships (`ctx.resolveBuiltinBrowserEntry`) travel in the CLI package's
+# `browser-entries/`, which `pnpm deploy` copies by the package's `files`. They are built here, after the
+# published identity above, from the sources the kernel is built from.
+RUN node cli/nodejs/scripts/place-browser-entries.mjs place \
+ && if [ "$TELO_PUBLISHED" = "true" ]; then node cli/nodejs/scripts/place-browser-entries.mjs check --published; fi
 RUN pnpm --filter=@telorun/cli --prod deploy --legacy /deploy
 # `pnpm deploy` (unlike `pnpm publish`) leaves the `@telorun/debug-ui` devDep
 # pinned at `workspace:*`, so the runtime CLI can't derive a version to fetch the

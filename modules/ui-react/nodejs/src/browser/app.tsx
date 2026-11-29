@@ -12,7 +12,10 @@ import { MutationRunner, MutationRunnerContext } from "./mutation-call.js";
 import { FormRecords, FormRecordsContext } from "./form-records.js";
 import { fetchDocument, fetchNotFound, type PageDocument } from "./page-documents.js";
 import { LayoutFrame, type LayoutDocument } from "./layout.js";
+import { documentAt, pageLocationsUrl } from "./document-locations.js";
 import { queryRoot } from "./query-root.js";
+import { documentRoots } from "./scope.js";
+import { setLocale } from "./ambient-roots.js";
 import { RendererContext, RootsContext, type RendererEnvironment } from "./renderer-context.js";
 import { Confirmation } from "./surface.js";
 import { errorSpec, type ErrorSpec } from "./ui-error.js";
@@ -115,6 +118,8 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
   const [app, setApp] = useState<AppDocument>();
   const compact = useCompact(app?.compactBelow);
   const base = useEnvironment(loadModule, prefix, compact, app?.pages, app?.lang, app?.timeZone);
+  // `locale` is fixed for the life of the application document: what every site reading it sees while it is drawn.
+  setLocale({ lang: app?.lang, timeZone: app?.timeZone });
   // The controls the application draws with, once its theme's sets are loaded.
   const [controls, setControls] = useState<EffectiveControls>();
   const [page, setPage] = useState<PageDocument>();
@@ -283,9 +288,11 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
 
   const shown = declared !== undefined && page?.path === declared.path ? page : undefined;
   const paramsKey = JSON.stringify(matched?.params ?? {});
+  // One document per held page document: its failures are logged once, against the locations of what was served.
+  const pageDocument = useMemo(() => documentAt(host, pageLocationsUrl(prefix, path)), [shown ?? missing, prefix, path]);
   const pageRoots = useMemo(
-    () => ({ query: queryRoot(shown?.query, host.location.search), params: matched?.params ?? {} }),
-    [shown?.query, host.location.search, paramsKey],
+    () => documentRoots(pageDocument, { query: queryRoot(shown?.query, host.location.search), params: matched?.params ?? {} }),
+    [shown?.query, host.location.search, paramsKey, pageDocument],
   );
   // Another value of a variable is another record: the page is drawn afresh.
   const drawing = `${declared?.path ?? ""}\u0000${paramsKey}`;
@@ -303,7 +310,7 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
   // A page fills while one of its own nodes does.
   const fill = !failure && shown?.children.some((child: SpecNode) => child.fill === true) ? "true" : undefined;
   // What a page key's surface is looked for in, once the route's documents are in: the page's nodes, then its layout's regions.
-  const layoutRoots = useMemo(() => ({ query: queryRoot(undefined, host.location.search), params: {} }), [host.location.search]);
+  const layoutRoots = useMemo(() => documentRoots(undefined, { query: queryRoot(undefined, host.location.search), params: {} }), [host.location.search]);
   const routeNodes = !app || !arranged ? undefined : declared ? shown?.children : absent ? (absent.children ?? []) : undefined;
   const documents = useMemo<SearchedDocument[] | undefined>(
     () =>
@@ -340,7 +347,9 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
               ) : !declared ? (
                 absent ? (
                   absent.children ? (
-                    <Nodes nodes={absent.children} />
+                    <RootsContext.Provider value={pageRoots}>
+                      <Nodes nodes={absent.children} />
+                    </RootsContext.Provider>
                   ) : (
                     <>
                       <h1 data-telo-part="text">{say("notFound")}</h1>

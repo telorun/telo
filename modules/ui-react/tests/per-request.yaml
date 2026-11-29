@@ -126,6 +126,8 @@ steps:
   - name: offsite
     invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19312/admin/_telo/ui/page?path=/gallery" }
     inputs: { headers: { x-style: not-a-style } }
+  - name: branded
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19312/plain/_telo/ui/page?path=/branded" }
   - name: components
     invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19312/admin/_telo/ui/page?path=/components" }
   - name: layouts
@@ -154,6 +156,8 @@ steps:
         image:
           status: !cel "steps.image.result.status"
           svg: !cel "steps.image.result.body.startsWith('<svg')"
+        brandedVisible: !cel "steps.branded.result.body.children[0].visible"
+        otherVariableServed: !cel "json(steps.branded.result.body).contains('internal-note-not-for-pages')"
       expected:
         banner:
           type: stack
@@ -175,5 +179,7 @@ steps:
         layouts: [ui_react_layouts-2, ui_react_layouts-2, ERR_UI_COMPONENT_ABI_UNSUPPORTED]
         layoutProps:
           - { title: { value: Todos } }
-          - { title: { value: Tasks }, text: { root: row, path: [text] } }
+          - { title: { value: Tasks }, text: { expression: row.text, chain: { root: row, path: [text] } } }
         image: { status: 200, svg: true }
+        brandedVisible: { expression: '"Acme" == "Acme"' }
+        otherVariableServed: false

@@ -72,7 +72,7 @@
       "picker-empty"
     ],
     "date-range": ["date-range", "date-range-presets", "date-range-preset", "date-range-from", "date-range-to"],
-    "mutation": ["mutation-result", "mutation-failure", "disabled-text", "saving", "retry"],
+    "mutation": ["mutation-result", "mutation-failure", "saving", "retry"],
     "filters": [
       "filters", "filters-bar", "filters-content", "filters-toggle", "filters-count", "filters-add",
       "filters-apply", "filters-reset", "filters-presets", "filters-preset", "filters-summary", "summary-chip",
@@ -87,7 +87,7 @@
     ],
     "shared": ["icon", "glyph", "select-content", "select-item", "combobox-content", "combobox-group", "combobox-item", "menu", "menu-item", "tooltip"],
     "toaster": ["toaster", "toast", "toast-text", "toast-actions"],
-    "status": ["component", "error", "error-code", "error-message", "loading"]
+    "status": ["component", "error", "error-code", "error-message", "loading", "value-error"]
   },
   "states": {
     "data-state": { "values": ["idle", "loading", "error", "empty", "submitting"], "on": ["page", "query", "listing", "form", "filters", "component", "row-action", "button", "markdown", "chat"] },

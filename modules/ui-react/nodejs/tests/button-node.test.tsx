@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type Rendered } from "./harness.js";
 import { buttonOf, call, decisionSchema, literals, promptOf } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -12,7 +13,7 @@ afterEach(() => {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const bound = literals({ id: "p7", decision: "approve", revision: 3 });
-const asked = { author: { root: "prompt", path: ["author"] }, note: { root: "prompt", path: ["note"] } };
+const asked = { author: boundTo("prompt", "author"), note: boundTo("prompt", "note") };
 const decide = (overrides: Record<string, unknown> = {}) => call("/api/plans/p7/decisions", "Approve", decisionSchema, { inputs: bound, ...overrides });
 /** A decision whose dialog asks who decides, and why. */
 const prompted = (overrides: Record<string, unknown> = {}) =>
@@ -51,7 +52,7 @@ describe("a button node", () => {
   });
 
   it("judges the record its inputs make against the mutation's schema before sending it, naming a property they leave empty in the dialog", async () => {
-    const revision = { ...bound, revision: { root: "query", path: ["revision"] } };
+    const revision = { ...bound, revision: boundTo("query", "revision") };
     rendered = await show([prompted({ inputs: { ...revision, ...asked } })]);
     await rendered.click(rendered.part("button"));
     await rendered.enter(inputs()[0], "Ada");

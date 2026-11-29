@@ -1,9 +1,10 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: [2026-11-28-viewer-time-zone.md, 2026-11-28-server-clock.md]
-packages: [cel/nodejs, cel/rust, analyzer/nodejs, analyzer/rust, kernel/nodejs, sdk, templating/nodejs, templating/rust, cli/nodejs, modules/ui, modules/ui-react, modules/queue, modules/queue-sql, modules/crud-ui, packages/ide-support, apps/studio, examples/ui-showcase, apps/hub, apps/authoring-agent, docs]
+packages: [cel/nodejs, cel/rust, analyzer/nodejs, analyzer/rust, kernel/nodejs, sdk, templating/nodejs, templating/rust, cli/nodejs, modules/ui, modules/ui-react, modules/queue, modules/queue-sql, modules/crud-ui, packages/ide-support, apps/studio, examples/ui-showcase, apps/hub, apps/authoring-agent, docs, release, scripts, modules/ui-react-radix, modules/ui-react-conformance, modules/ui-lucide]
 refinement: not-started
+tracking: feat/ui-browser-cel
 ---
 
 # Browser-evaluated CEL for ui
@@ -25,6 +26,12 @@ A tag saying CEL on something no CEL engine runs misleads every reader. A condit
 ## Surface
 
 **Added**
+- `telo-clock-now`: a response header on every application, page and layout document (304 and 404 included), the kernel's `ctx.now()` as an RFC 3339 instant in milliseconds; never in a body, a digest or `Vary`.
+- `Ui.EnablementRule`: the exported shape of one `Ui.Enablement` rule, `{ condition, message }`.
+- `ERR_CEL_SYNTAX_ERROR`: a delegated expression that does not parse, refused at creation (the loader's `CEL_SYNTAX_ERROR` comes first).
+- `_telo/ui/page/locations?path=…` and `_telo/ui/layout/locations?id=…`: where each expression of that document is written, `{ locations: [{ expression, location }] }`, `private, no-store`, read by the renderer on a document's first failure.
+- `<unreleased`: the ceiling of a `restrictions:` entry, the telo release carrying this change; `telo release apply` writes its number.
+- `RESTRICTION_CEILING_STRANDED`: `telo release check`'s refusal of a `<unreleased` in a plan that moves no telo version.
 - `Telo.CelEnvironment`: a built-in kind declaring what an evaluator outside the kernel supplies.
   - `libraries: { <name>: <version> }` names the catalog libraries it binds. Its schema is generated from the catalog, so an unknown library or version is `SCHEMA_VIOLATION`.
   - `context:` is a JSON Schema whose properties are the bindings it supplies at every site delegated to it, the outermost region there. A property named after a kernel root (`variables`, `secrets`, `resources`, `ports`, `request`, `inputs`, `steps`, `self`, `module`) is `SCHEMA_VIOLATION`. `clock` is the one kernel root an environment may declare, and only as exactly the built-in `Clock` fragment; anything else there is `SCHEMA_VIOLATION`.
@@ -48,9 +55,9 @@ A tag saying CEL on something no CEL engine runs misleads every reader. A condit
 
   It is fixed for the life of a document and changes only when the document is revalidated. It holds only how things are shown to the person looking, never identity.
 - `modules/ui/conformance/clock.json`: vectors for the clock's cadence, batching, redraw only on a changed result, deferral under hidden content, and the server-offset estimate.
-- `{ expression, location, chain? }`: the delivered value of a delegated field and its wire leaf.
-  - `expression` is canonical CEL source with `variables` substituted.
-  - `location` is `{ module, file, line, column }`.
+- `{ expression, location?, chain? }` | `{ value }` | `{ map }` | `{ list }`: the delivered value of a delegated field, and, without `location`, its leaf in a served document. An expression is always delivered as `expression`, a value with no tag at any depth as `{ value }` whole, and a map or list holding a tag as `{ map }` / `{ list }` of these.
+  - `expression` is canonical CEL source with each read of `variables` replaced by the literal of exactly the value its longest literal path (`.f`, `.?f`, a literal index) reaches; nothing beside that value is written, an optional read becomes `optional.of(…)` / `optional.none()`, and `has(variables.…)` its boolean.
+  - `location` is `{ module, file, line, column }`: `module` the module's `metadata.name`, `file` module-root-relative (a partial's own path), so it is the same on every host. Always present on a kernel-delivered value; absent on one `ui` mints itself (default columns, content, failure trees, toasts). It never enters a served document: a renderer's controller takes it out, so a document's `digest` depends on what the viewer sees and not on which line it was written on.
   - `chain: { root, path }` is present exactly when the expression is a plain member chain.
 - `ctx.resolveBuiltinBrowserEntry(specifier)`: a controller's handle on a browser entry the running telo release ships. It returns the existing browser-entry files shape.
 - `browserEntries`: a section of the `Telo.Builtins` archive (`specifier`, `abi`, `exports`), printed by `telo builtins`. Its first entry is `@telorun/cel`.
@@ -58,11 +65,13 @@ A tag saying CEL on something no CEL engine runs misleads every reader. A condit
 - `EVAL_ENVIRONMENT_INVALID` / `ERR_EVAL_ENVIRONMENT_INVALID`: an `environment` naming no `Telo.CelEnvironment`, or written beside another mode.
 - `PATH_OUTSIDE_ACCESSOR` / `ERR_PATH_OUTSIDE_ACCESSOR`: a `!path` anywhere but an accessor site.
 - `ERR_FUNCTION_CALL_UNBOUND` and `ERR_CEL_UNKNOWN_IDENTIFIER`: the kernel's refusals when it prepares a delegated value at creation.
-- `UI_COLUMN_HEADER_REQUIRED` / `ERR_UI_COLUMN_HEADER_REQUIRED`: a `list` or table column whose value is not a plain chain and that writes no `header`.
+- The browser ABI `cel-1`, the `@telorun/cel` entry's.
+- `modules/ui/conformance/` vectors for delegated outcomes and for integer binding.
 - `value-error`: an inline `ui-react` part drawn in place of a delegated value that failed to evaluate. It shows the `ui` keyed text `valueUnavailable` ("Unavailable").
 - `modules/ui/conformance/enablement.json`: vectors for rule order and for an evaluation error counting as failing.
 
 **Changed**
+- A `list` or table column's `header` defaults to the title or name of the property its value names; a value naming no property draws a blank header.
 - `Ui.Condition`: now a boolean `!cel` delegated to `Ui.Renderer`. `visible: !cel "!data.signedIn"`.
 - `shown` → `visible`, on:
   - every `Ui.Node` branch, both `list` column forms, `Ui.Field` (so every field kind) and `Ui.FieldGroup`
@@ -80,7 +89,7 @@ A tag saying CEL on something no CEL engine runs misleads every reader. A condit
   - `Ui.Address` / `Ui.RequestTarget` / `Ui.InvalidationTarget` `path` (when not a literal template), `pathParams` and `queryParams`
   - `Ui.OpenPage` `pathParams` / `queryParams`
   - a call's `inputs`, and `Ui.Listing` `filters`
-  - `Ui.Query` `input.body` (`accessor-template` leaves)
+  - `Ui.Query` `input.body` (a map or list of delegated leaves)
   - `Ui.Form` `record.key` and `initialValues`
   - a relation's `label` / `hint`
   - component and layout `props`, and `rowStyle` / column `style`
@@ -88,20 +97,25 @@ A tag saying CEL on something no CEL engine runs misleads every reader. A condit
   - an option source's `value`
   - the `command` node's `command`
   - `Queue.GroupBy`
-- The browser roots `data`, `query`, `params`, `values`, `row`, `result`, `input`, `error`, `form` and `prompt` exist at `delegated`, and also at `accessor` where a `!path` field reads them.
+- Also delegated: `Ui.OptionSource` `label` / `hint`, the `time` node's and the `list` time column's `timeZone`, `Ui.CollectionSource` `basePath.pathParams`, `Ui.CollectionOptions` `filters`, `Ui.MutationPress` `inputs`, `Ui.Form` `onSubmit.inputs` / `autosave.inputs`, `Ui.CollectionPresentation` `relations` (the written-out twin of `Ui.Relations`), and the `destination-kind` fixture's `place`.
+- The browser roots `data`, `query`, `params`, `values`, `row`, `result`, `input`, `error`, `form`, `prompt`, `to`, `conversation` and `chat`, and `crud-ui`'s own regions, exist at `delegated`. `accessor` is also marked only on `chat`, on `row` in `OptionSource.value`'s own region, and on `message` in `Queue.GroupBy`.
+- `modules/ui/conformance/` `addresses`, `template-bindings`, `invalidations` and `toasts` hold the delivered shape, with null, missing-chain and failure rows.
+- `ui`, `ui-react`, `ui-react-radix`, `ui-react-conformance`, `ui-lucide` and `crud-ui` — every module whose published versions, with their own pins, this telo refuses — carry a `restrictions:` entry whose `versions` runs from the first refused version to the last published one and whose ceiling is `<unreleased`. `queue` and its backends carry none: their published versions still read, and a consumer writes `!path` against them.
+- A `restrictions:` entry whose `versions` has an explicit upper bound never covers the document holding it, and `telo publish` refuses one whose bound names the version being published.
 - `ACCESSOR_NOT_PLAIN_CHAIN` is also raised for `!cel` / `!interpolate` at an accessor field, with a fix rewriting it to `!path`.
 - `FUNCTION_CALL_UNBOUND` also covers a delegated site's module call, and a catalog function whose library (or library version) its environment does not supply, naming the library and the environment: *`sha256` belongs to the `hashing` library, which `Ui.Renderer` does not supply.*
 - The `time` node's `relative` display and the relative values of a date filter (`now-1day`) read the same corrected clock and tick as `clock`.
-- `CEL_UNKNOWN_IDENTIFIER` also covers kernel state read at a delegated site (`secrets`, `resources`, `ports`, `request`, `inputs`, `steps`, `self`), and a `variables` read whose type has no CEL literal spelling.
+- `CEL_UNKNOWN_IDENTIFIER` also covers kernel state read at a delegated site (`secrets`, `resources`, `ports`, `request`, `inputs`, `steps`, `self`), a `variables` read whose type has no CEL literal spelling, and `variables` read as a whole (bare, or with a computed key as its first step): at a delegated site only `variables.<name>` is a name.
 - `CEL_NULLABLE_ACCESS` applies at delegated sites. Accessor sites dropped it.
 - `@telorun/ui-react-renderer` and `@telorun/ui-react` list `@telorun/cel` under `external`. `UiReact.App` maps it in the page's import map.
-- A disabled control in `ui-react` is `aria-disabled="true"` and stays focusable. Its reason is a `Tooltip` linked by `aria-describedby`, and a disabled row-action menu item behaves the same.
+- A disabled control in `ui-react` is `aria-disabled="true"` and stays focusable. Its reason is a `Tooltip` linked by `aria-describedby`. A disabled menu entry behaves the same: in `ui_react_controls-5`, which no release has published, every `Menu` entry takes the focus, a disabled one is `aria-disabled` and reports nothing, and an entry's `hint` is a `tooltip` drawn by `Menu` while the entry is highlighted and linked by `aria-describedby`, in place of `title` and `aria-description`. `Tooltip` is held to `aria-describedby` too, by the interpreter's new `describedBy` expectation.
 
 **Removed**
 - `Ui.Condition`'s `{ at, matches }`, and `Ui.Enablement`'s `at`, `matches` and `disabledText`.
 - The `shown` key, renamed `visible`. Written on any node, field or group, it is `SCHEMA_VIOLATION`.
 - `x-telo-match-for`, `MATCH_UNSATISFIABLE` and `MATCH_FOR_INVALID`.
 - `!cel` at accessor fields.
+- `x-telo-eval: accessor-template`, its reader and its docs section. Writing it is `SCHEMA_VIOLATION` at the kind.
 - The `disabled-text` part.
 
 ## Solution
@@ -111,9 +125,27 @@ A tag saying CEL on something no CEL engine runs misleads every reader. A condit
 - A function of a library the environment does not name, or names at an earlier version, is `FUNCTION_CALL_UNBOUND`, and so is a module call. The message names the library and `Ui.Renderer`. Under `Ui.Renderer`, `json`, `base64Encode` and `base64Decode` pass, while `sha256`, `hmac`, `joinPath`, `now()` and `uuidv4()` fail.
 - Kernel state is `CEL_UNKNOWN_IDENTIFIER`. The environment's `context` bindings (`clock`, `locale`) are in scope at every site delegated to it, so a third-party kind delegating to `Ui.Renderer` sees them with no change to its own schema.
 
-`secrets` and `resources` never leave the kernel. That is a rule of the mode, not an environment option, so no environment can admit them. `variables` may be read and is substituted as a literal.
+`secrets` and `resources` never leave the kernel. That is a rule of the mode, not an environment option, so no environment can admit them. A variable may be read by name and only what is named crosses: the literal path read, or a named variable whole where it is used whole or indexed by a computed key. A step the value does not hold leaves its container empty (`{}.x`), so evaluation answers what it would have and no sibling is disclosed.
 
-At creation the kernel parses and judges each delegated value with the same judgement. That covers a dependency's resources, which the load analysis does not judge. It then substitutes variables and writes the expression back with the engine's canonical serializer. An expression that reads no browser root after substitution is evaluated there and delivered as `{ value }`. Delegated values are forwarded through templates and `base:` children as written, as accessor values are today. `!interpolate` at a delegated site crosses as the CEL it means.
+At creation the kernel parses and judges each delegated value with the root, variable and function half of the same judgement; member types are judged by `telo check` alone. That covers a dependency's resources, which the load analysis does not judge. It then substitutes variables and writes the expression back with the engine's canonical serializer. The kernel never folds a delegated expression: even one reading no root is delivered as `expression`, so `{ value }` means exactly "written as a literal" (a folded computed path would be expanded as a template, and a computed null would read as a literal one). A `self`-only expression in a template body is expanded first and is a literal by then, as today. Delegated values are forwarded through templates and `base:` children as written, as accessor values are today. `!interpolate` at a delegated site crosses as the CEL it means.
+
+**Structures.** `delegated` is an evaluated mode, so as at a `compile` or `runtime` field its value may be a map or list to any depth its schema admits, with `!cel` / `!interpolate` at any leaf. A list with `!cel` members at `queryParams.<x>` is legal and arrives as `{ list }`. A `!path` field takes a whole value only; structure under one is `ACCESSOR_NOT_PLAIN_CHAIN`.
+
+**The environment document.**
+- `Telo.CelEnvironment` has capability `Telo.Template`, like `NeedType` and `KeyedTranslations`: it registers an environment, never a kind. `kind: Ui.Renderer` is `UNDEFINED_KIND` and no reference slot accepts one. Only a top-level document registers one. The name is type-level (`INVALID_TYPE_NAME` if lowercase).
+- It is exported through `exports.resources: [Renderer]`, as named shapes are; re-export is transitive.
+- `environment:` is an alias-qualified name string, canonicalized to `<Module>.<Name>` on the registered copy in the scope of the module that writes the annotation, by the walk that canonicalizes annotation kinds (named shapes included), so `Self.Renderer` inside `Ui.Condition` is `Ui.Renderer` from any library that `$ref`s or extends it. `Self` and the module's own name are ungated; another alias must export it; anything else is `EVAL_ENVIRONMENT_INVALID`. `EVAL_MODE_BRANCH_CONFLICT` compares canonical names.
+- Environment documents cross into a consumer's analysis unconditionally, as kind documents do, and register before their module's definitions whatever the file order.
+- The Rust kernel refuses the document up front (`ERR_UNSUPPORTED_MANIFEST_FEATURE`) and refuses `!path` as it refuses `!cel`; the Rust analyzer embeds and validates it.
+
+**Types at a delegated site.**
+- A root is typed by its schema's plain form: a `Telo.Timestamp` is its RFC 3339 string there (`timestamp(data.at)`). `clock.now` stays a real timestamp.
+- Each root is put in its declared representation once, where it is bound, by the schema it is typed from (carried by the wire node binding it), so an integer node is int64. The exact-only conversion is an export of `@telorun/cel`, with vectors.
+- A result leaving the evaluator is plain JSON before it is validated, sent or handed to a component.
+- Slot fit judges the non-null part of the type; `optional<T>` stays refused (write `.orValue(null)`).
+- `x-telo-context-element-from-item` over a computed `rows` types `row` from the expression's checked element type, untyped only where that is `dyn`.
+- `PATH_OUTSIDE_ACCESSOR` is judged where the value ends up: a `!path` in a wrapper's unannotated field is judged at the forward view. A `self`-only `!cel` at an accessor field in a template body stays legal.
+- A deprecated clock function at a delegated site reports both `FUNCTION_CALL_UNBOUND` and `DEPRECATED_FUNCTION`.
 
 **What the browser runs.** The renderer evaluates with the running telo's own engine, never a copy fixed when `ui-react` was published. The kernel offers the release's browser entries through `ctx.resolveBuiltinBrowserEntry`, listed as data in the archive's `browserEntries`. `UiReact.App` serves `@telorun/cel` content-addressed by its digest and maps it in the import map. An `abi` it does not accept is `ERR_BROWSER_ENTRY_ABI_UNSUPPORTED`. A future `abi` bump is answered by a `restrictions:` ceiling on `ui-react`.
 
@@ -127,11 +159,52 @@ The renderer compiles each distinct expression once, against `Ui.Renderer`'s lib
 Where a server or browser decision reads a binding's root and path today, it reads `chain` off a delegated value whose expression is a plain member chain. Resource rules read it the same way (`UI_MUTATION_INPUT_UNSENT`). Those decisions are:
 - a column's header, sort and relation
 - an address input bound as exactly `input.<p>`, consumed into the URL
-- a form whose `initialValues` reads `data`
+- field placement of write findings (`values.<p>`)
+- a record's relation label and current-record marking
+- `consumed` input properties
 
-Any other expression gives up what only a chain can give. Its column must write `header` (`UI_COLUMN_HEADER_REQUIRED`), it is not sortable or presented as a relation, and its input travels in the body. `x-telo-context-item-fills` cycles count every `values.<p>` an expression reads. Format-aware fit, `x-telo-value-schema-from` and the slot checks judge the expression's static type. A computed string is not a `date`.
+Decisions about which roots are read use the tree query over all leaves instead: a form whose `initialValues` reads `data`, whether layout props are fixed or per record, waiting for `form`, reading `result`. A literal column is not a plain chain, so its default header is blank.
 
-**Conditions and enablement.** `visible` and each enablement `condition` are delegated booleans. A missing member is CEL's `no_such_key` unless guarded (`has()`, `.?`, `!= null`). An evaluation error in `visible` draws nothing. In an enablement rule it counts as failing, so the control fails closed. In a value it draws `value-error`. Each error goes to the console with its `expression` and `location`, and the page around it still renders. `Ui.Match` stays as the form-validation profile only.
+Any other expression gives up what only a chain can give. Its column has no default header (blank unless `header` is written), it is not sortable or presented as a relation, and its input travels in the body. `x-telo-context-item-fills` cycles count every `values.<p>` an expression reads. Format-aware fit, `x-telo-value-schema-from` and the slot checks judge the expression's static type. A computed string is not a `date`.
+
+**Conditions and enablement.** `visible` and each enablement `condition` are delegated booleans. Outcomes follow the rule below. `Ui.Match` stays as the form-validation profile only.
+
+**Outcomes.** A delegated value has one of three outcomes:
+1. **A value.**
+2. **Nothing**: the result is null, or the expression is a plain chain (it carries `chain`) and a step or root of it is missing. Nothing keeps its meaning of today at each site.
+3. **A failure**: any other evaluation error (a missing member inside a larger expression is `no_such_key`), or a result its site cannot use. It fails closed at anything that sends, writes or navigates, and is otherwise visible. Every failure is logged to the console once per document, distinct expression and message, with its `expression` and every `location` the document's locations resource names for it (none when that cannot be read, which the entry says), and the page around it still renders.
+
+A missing chain step is nothing because a plain column over an optional property would otherwise draw "Unavailable" for every record omitting it, and an emptied required form field would fail as an expression instead of showing `required`.
+
+| Site | Nothing | Failure |
+|---|---|---|
+| `visible` | not drawn | not drawn |
+| enablement `condition` | failing | failing |
+| `value` / `time` / `markdown` value, column value | empty | `value-error` |
+| `Ui.BoundText` values | formatted as an absent value is today | the whole text becomes `value-error` |
+| `list.rows` | empty list | `value-error` in place of the list |
+| `annotations.rows` / `line` | no control | no control; the text stays |
+| `annotations.count` | no badge | `value-error` in the badge |
+| `timeZone` | the delivered zone | `value-error` for that time, never another zone |
+| relation / option `label` | the value's own text | the text `valueUnavailable` |
+| relation / option `hint` | none | the text `valueUnavailable` |
+| style rule `by` | `default` | `default` |
+| `Ui.Component.props` | prop absent | `value-error` in place of the component |
+| `Ui.ComponentLayout.props`, fixed | prop absent | `value-error` in place of the layout |
+| `Ui.ComponentLayout.props`, per record | prop absent | that prop absent for that record |
+| address `path` / `pathParams` | unresolved, goes nowhere | the same, `ERR_UI_ADDRESS_UNRESOLVED` |
+| address `queryParams` | parameter left out | the whole address is unresolved |
+| request target, `CollectionSource.basePath` | as an address: not sent | not sent; the existing failure is drawn |
+| invalidation target | entry skipped | entry skipped |
+| query body leaf | member or item left out | not sent; the query draws `failure` with `ERR_UI_REQUEST_FAILED`, no `status` |
+| a whole query body | no body | as above |
+| `Listing` / `CollectionOptions` `filters` | reads nothing, silently | reads nothing and draws the existing `error` part, `ERR_UI_ADDRESS_UNRESOLVED`, `data.parameter` the property |
+| call, move, toast-call inputs | input left out, record then held to the input model | nothing sent; outcome `ERR_UI_MUTATION_INPUT_INVALID` |
+| form `onSubmit.inputs` / `autosave.inputs` | left out, held to the model | nothing sent; the finding is drawn as a `form-error` |
+| form `record.key` | existing unresolved error, nothing sent | the same |
+| form `initialValues` | address / store / defaults, as today | the form is replaced by its `error` part, `ERR_UI_NODE_INVALID` |
+
+A press always shows a failure: the call's own `failure` tree, or its `confirm` / `prompt` dialog, shows `error.code` with the message "`<input>`: Unavailable"; `onFailure` runs; a toast call's default danger toast appears. Where only text can be drawn (accessible names, option labels, toasts, document titles), `valueUnavailable` stands alone. A literal null is still sent as written; only an expression's null is nothing. A computed `path` is exact: it is never expanded as a template and never a wildcard.
 
 **Time on a page.** A page reads the time from the `clock` root, as the server does, never from `now()`. It reads the viewer's zone and language from `locale`, the browser's counterpart of `request.timeZone` / `request.lang`:
 
@@ -144,10 +217,10 @@ Any other expression gives up what only a chain can give. Its column must write 
 
 `clock.today` and `clock.timeZone` exist on neither side, `locale` at a server site is `CEL_UNKNOWN_IDENTIFIER`, and so is `request` at a browser site. The renderer keeps `clock` up to date:
 - **Ticking.** There is one shared tick per page, on the second boundary of the corrected clock.
-- **Re-evaluation follows the read.** A site reading `clock` re-evaluates once per tick and redraws only when its result changes, so `dateIn(clock.now, locale.timeZone)` redraws at midnight. There is no date-granular shortcut, which would need a hard-coded table of functions.
+- **Re-evaluation follows the read.** A site reading `clock` re-evaluates once per tick and redraws only when its result changes. A redraw is the place's component running, whether or not its DOM would change, and the result is the outcomes of every clock-reading value that place drew, so every place can judge its own: a node, one list or table row, one call's control, one row menu, a form's submit button, a markdown node, a component, a component layout. So `dateIn(clock.now, locale.timeZone)` redraws at midnight. There is no date-granular shortcut, which would need a hard-coded table of functions.
 - **Batching.** Every site a tick touches is re-evaluated in one batch inside one animation frame, and redrawn only where its result changed.
 - **Hidden content.** A site under content whose `visible` is false is marked stale and evaluated just before it is next drawn. The tick pauses while the document is hidden.
-- **Skew correction.** The renderer estimates its offset from the server's clock from the `Date` header of the documents it already fetches, keeping the sample with the smallest round trip. It applies the offset only beyond the measurement's uncertainty.
+- **Skew correction.** The renderer estimates its offset from the kernel's clock from the `telo-clock-now` header of the documents it already fetches, keeping the sample with the smallest round trip until one disjoint from it arrives. It applies the offset only beyond the measurement's uncertainty (half the round trip plus one millisecond). `Date` is not read: it is real time, and a proxy may replace it.
 - **The zone.** `locale.timeZone` is the zone the server resolved for this request (the viewer-time-zone plan), so `dateIn(clock.now, locale.timeZone)` equals a route's `dateIn(clock.now, request.timeZone)`.
 - **Press time.** A call's `inputs` read at press time see the current tick, up to a second old. An exact time is the server's to stamp.
 - **Never folded.** An expression reading `clock` reads a browser root, so it is never folded into a constant.
@@ -162,6 +235,7 @@ On the server `clock.now` is the kernel's clock at full precision, one instant p
 
 ## Decisions
 
+- **`header` is never required.** A rule saying which key must be present by the form of a sibling value is refused by kind design, cannot reach `list` nodes inside every holder of a node tree, and would refuse what a bare `row` column and a `cell` column already draw. AG Grid, Ant Design and PrimeReact leave it optional.
 - **The mode is `delegated`.** It names what the kernel does: it hands evaluation to the evaluator the environment names. `browser` and `renderer` would put a host name in core vocabulary, `client` names one topology, `deferred` is what `runtime` already means, and `consumer` is Telo's word for an importer.
 - **The environment is a module's declaration (`Telo.CelEnvironment`), not a per-function catalog flag.** The engine holds no host vocabulary. The fact belongs to the module owning the fields ("whoever renders `ui` supplies these"), and a third-party kind references `Ui.Renderer` with no change to `ui`.
 - **An environment names versioned libraries, not functions.** An evaluator commits to facilities, and a version keeps a function added later from silently widening what an older declaration admits. This follows cel-go's `extensions: [{ name, version }]`, Kubernetes CEL's versioned libraries and TypeScript's `lib`. The catalog's categories do not fit, because `encoding` holds pure `urlEncode` beside host-backed `base64Encode`, and unversioned groups grow silently. A separate `deterministic` flag merged two facilities a future evaluator may tell apart, so `clock` and `random` are libraries like the rest.
@@ -185,7 +259,7 @@ On the server `clock.now` is the kernel's clock at full precision, one instant p
   - Viewport facts stay a separate root, because they change continuously while `locale` is fixed per document.
 - **The hashes and `hmac` are refused for now.** The engine is synchronous and the browser's crypto is asynchronous. `joinPath` is refused always, because it is a server path.
 - **Enablement is one rule or a list.** One sentence per cause has to stay a literal `Text` to be translatable, so a ternary over texts cannot pick it. One-or-many is the established form, and `ui` turns one rule into a list so nothing downstream sees two. This is the validation-rule pattern (Kubernetes `x-kubernetes-validations`, Zod `refine`) applied to enablement, not a UI convention; one rule reads like the usual flat pair. The keys are `condition` and `message`, Telo's rule words: `when` is `ui`'s server-side delivery gate, `reason` is a machine code elsewhere, and a `disabled` prefix is redundant under `enabled`.
-- **The reason is a tooltip on a focusable `aria-disabled` control.** That is the established pattern, and the `disabled` attribute would hide the tooltip from keyboard and screen readers.
+- **The reason is a tooltip on a focusable `aria-disabled` control.** That is the established pattern, and the `disabled` attribute would hide the tooltip from keyboard and screen readers. Menu entries follow the WAI-ARIA menu pattern, whose disabled items are focusable and not activatable. The contract changes inside `ui_react_controls-5` because a generation may change until the first release publishing it.
 - **A failed value shows `value-error`, an inline, quiet marker.** It follows the spreadsheet `#VALUE!` pattern, translated for end users. The existing `error` part is a block alert with a developer code.
 
 ## Complete example after the change
@@ -207,23 +281,26 @@ children:
         visible: !cel "!data.signedIn"
       - type: text
         text: { text: "Today is {$today}.", values: { today: !cel "dateIn(clock.now, locale.timeZone)" } }
-  - kind: Ui.Listing
-    presentation: !ref reportPresentation
-    layout:
-      kind: Ui.TableLayout
-      columns:
-        - !cel "row.title"
-        - header: Tags
-          value: !cel "size(row.tags) > 0 ? row.tags.join(', ') : '—'"
-    rowActions:
-      - mutation: !ref archiveReport
-        label: Archive
-        inputs: { id: !cel "row.id" }
-        enabled:
-          - condition: !cel "row.month != null"
-            message: Choose a month first.
-          - condition: !cel "!row.archived && size(row.tags) < variables.maxTags"
-            message: { text: "Already archived by {$name}.", values: { name: !cel "row.archivedBy" } }
+  - type: composite
+    composite:
+      kind: Ui.Listing
+      model: !ref Report
+      presentation: !ref reportPresentation
+      layout:
+        kind: Ui.TableLayout
+        columns:
+          - value: !cel "row.title"
+          - header: Tags
+            value: !cel "size(row.tags) > 0 ? row.tags.join(', ') : '—'"
+      rowActions:
+        - mutation: !ref archiveReport
+          label: Archive
+          inputs: { id: !cel "row.id" }
+          enabled:
+            - condition: !cel "row.month != null"
+              message: Choose a month first.
+            - condition: !cel "!row.archived && size(row.tags) < variables.maxTags"
+              message: { text: "Already archived by {$name}.", values: { name: !cel "row.archivedBy" } }
 ---
 kind: Ui.Form
 metadata: { name: inviteForm }
@@ -232,7 +309,7 @@ fields:
   - email
   - kind: Ui.PickerField
     property: owner
-    options: { kind: Ui.CollectionOptions, presentation: !ref people, value: !path "row.id" }
+    options: { kind: Ui.CollectionOptions, source: !ref people, model: !ref Person, value: !path "row.id", label: !cel "row.name" }
 onSubmit:
   mutation: !ref sendInvite
   label: Send invite
@@ -248,6 +325,7 @@ onSubmit:
   - `now()` and `today()` fail with `FUNCTION_CALL_UNBOUND`, naming the `clock` library.
   - `hmac(…)`, `joinPath(…)` and `Self.fn(…)` fail with `FUNCTION_CALL_UNBOUND`.
   - `secrets.x` and `resources.x` fail with `CEL_UNKNOWN_IDENTIFIER`.
+  - `variables`, `variables[row.k]`, `variables.map(…)` and `'x' in variables` fail with `CEL_UNKNOWN_IDENTIFIER`. `variables["x"]`, `variables.?x` and `has(variables.x)` pass, and no served document holds the value of a variable its expressions do not name.
   - `clock.now` and `dateIn(clock.now, locale.timeZone)` pass. `clock.nwo`, `clock.today` and `clock.timeZone` are `CEL_UNKNOWN_FIELD`, here and in an `Http.Api` route.
   - `locale.timeZone` in a route is `CEL_UNKNOWN_IDENTIFIER`, its message naming `Ui.Renderer`.
   - `locale.subject` is `CEL_UNKNOWN_FIELD`, and `request.principal` is `CEL_UNKNOWN_IDENTIFIER`.
@@ -263,9 +341,10 @@ onSubmit:
   - One reading `clock.now` re-evaluates once per second.
   - 500 such sites produce one batch per tick and redraw only where the result changed.
   - Sites under hidden content are not evaluated until shown.
-  - The offset triples (sent, received, `Date`) give the stated offsets.
-- A relative `time` node and an expression comparing the same instant against `clock.now` change on the same tick. With the device clock an hour wrong and a correct server `Date`, "3 minutes ago" stays correct.
-- A page showing `dateIn(clock.now, locale.timeZone)` beside a route answering `dateIn(clock.now, request.timeZone)` shows the same date on first load, with a stored `telo-time-zone` cookie, and when `preferredTimeZones` overrides the browser. `locale.lang` equals the delivered document's language.
+  - The offset triples (sent, received, `telo-clock-now`) give the stated offsets, and a sample disjoint from the kept one replaces it.
+- In `ui-react`, over 10 ticks with unchanged outcomes, no row of a list, listing or table, no form, no markdown node and no component layout renders. A row whose outcome flips renders alone, once, and an answer drawn over a computed `rows` survives every tick.
+- A relative `time` node and an expression comparing the same instant against `clock.now` change on the same tick. With the device clock an hour wrong, or the kernel's clock shifted by `TELO_HOST_CLOCK_START`, "3 minutes ago" stays correct against the server.
+- A page showing `dateIn(clock.now, locale.timeZone)` beside a route answering `dateIn(clock.now, request.timeZone)` shows the same date on first load, with a stored `telo-time-zone` cookie, and when `preferredTimeZones` overrides the browser, and under `TELO_HOST_CLOCK_START`. `locale.lang` equals the delivered document's language.
 - An expression reading `clock` is delivered as an expression, never as a constant. A document whose browser expressions read only `clock` and `locale` is still served from the shared per-language copy.
 - A repo grep finds no `Ui.Clock`, `ZonedClock`, `clock.today` or `clock.timeZone`.
 - A grep of `cel/`, `analyzer/`, `kernel/`, `sdk/` and `templating/` finds no module or host name.
@@ -276,9 +355,19 @@ onSubmit:
   - Only the second rule fails: its message is shown. Both fail: the first is shown.
   - An erroring rule shows its own message.
 
-  In both cases the button stays focusable with `aria-disabled="true"`, the reason in a tooltip, and nothing drawn beside it.
-- A value reading a missing member renders `[data-telo-part="value-error"]` with the localized "Unavailable" and no `role="alert"`. The console logs the expression with its file, line and column, and the rest of the page renders.
-- A column `!cel "row.a + row.b"` without `header` is `UI_COLUMN_HEADER_REQUIRED`. `!cel "row.title"` gets its header and sort as before.
+  In both cases the button stays focusable with `aria-disabled="true"`, the reason in a tooltip, and nothing drawn beside it. In a row-action menu the entry takes the focus by arrow key with the same attribute, tooltip and link, and Enter and a press report nothing and leave the menu open; the `Menu` and `Tooltip` vectors hold both control sets to it.
+- A computed value reading a missing member (`row.a + row.b` with `a` absent) renders `[data-telo-part="value-error"]` with the localized "Unavailable" and no `role="alert"`. The console logs the expression with its file, line and column, read from the document's locations resource, and the rest of the page renders.
+- A plain column over an absent optional property draws empty and logs nothing.
+- A path expression evaluating to text with `{id}` or `**` is never expanded and never a wildcard.
+- `row.count + 1` over an `integer` property draws the sum.
+- Two replicas installed at different paths serve equal page digests, and so do two loads of one application differing only by inserted comment lines. No served document holds `location`.
+- A wrapper that forwards a text with delegated `values` (`CrudUi.Admin.press`) creates, and a literal map at such a value (`{ expression: x }`) is refused by `telo check` and at creation alike.
+- A row action whose input expression fails sends no request and draws its `failure` tree.
+- A listing whose filter fails shows the `error` part, not an empty list.
+- A third library reaching `Ui.Condition` by `$ref` judges against `Ui.Renderer`.
+- Emptying a required form field shows `required` on the field.
+- Agreement rows: `x-telo-eval: accessor-template`, an unexported environment, an environment named through a re-export.
+- A column `!cel "row.a + row.b"` without `header` draws a blank header and no sort, in a table and in a `list` node at any depth, in `telo check` and at run alike. `!cel "row.title"` gets its header and sort as before.
 - No manifest in the repo holds `shown:`, `matches:` under `visible` or `enabled`, `disabledText`, or `!cel` at an accessor field. `modules/ui/telo.yaml` and `modules/ui-react` hold no `shown:` key and no `#/$defs/Shown` reference.
 - The `listing` and `chat` wire branches keep their own `show` blocks, and every schema registers with no duplicate key.
 
@@ -300,5 +389,5 @@ onSubmit:
 - **Theme:** style `value-error` in `UiReact.defaultTheme`.
 - **Release:**
   - Ship the CLI `prepack` and the telo artifact's `browser` layer at publish.
-  - Add a `ui-react` `restrictions:` floor for `ctx.resolveBuiltinBrowserEntry`, and run `telo release floor` for every module and example adopting the surface.
+  - Add a `ui-react` `restrictions:` floor for `ctx.resolveBuiltinBrowserEntry`; find each ceiling's first refused version by running this telo over the published versions; and run `telo release floor` for every module and example adopting the surface.
   - Add `Added` fragments, with the break described, on `cel`, `analyzer`, `kernel`, `sdk`, `templating`, `cli`, `ui`, `ui-react`, `queue`, `queue-sql` and `crud-ui`.

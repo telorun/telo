@@ -50,8 +50,8 @@ steps:
           input:
             body:
               map:
-                period: { map: { from: { root: query, path: [from] }, to: { root: query, path: [to] } } }
-                projects: { root: query, path: [project] }
+                period: { map: { from: { expression: query.from, chain: { root: query, path: [from] } }, to: { expression: query.to, chain: { root: query, path: [to] } } } }
+                projects: { expression: query.project, chain: { root: query, path: [project] } }
           query: { from: { type: string, format: date }, to: { type: string, format: date }, project: { type: array, items: { type: string } } }
           form: null
           reloadOn: []

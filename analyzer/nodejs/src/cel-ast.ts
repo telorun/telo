@@ -1,5 +1,5 @@
 import { parseExpression, type CelNode as EngineNode } from "@telorun/cel";
-import { defaultRegistry, readInterpolationHoles } from "@telorun/templating";
+import { defaultRegistry, PATH_ENGINE, readInterpolationHoles } from "@telorun/templating";
 import { scalarRawOffsets } from "./scalar-offsets.js";
 
 /** A CEL body that does not parse — an author's expression, mid-typing or
@@ -253,8 +253,8 @@ function parseLenient(
  *  is `text.slice(start, valueEnd)` and `scalarStart` its document offset.
  *
  *  The tag's engine says where its CEL sits (`expressionRegions`): one segment
- *  spanning a `!cel` body, one per hole of a tag with holes. A plain scalar has
- *  none. A tag whose holes cannot be read yet — a `${{` the author is still
+ *  spanning a `!cel` body, one per hole of a tag with holes — and a `!path` is
+ *  one segment holding the chain it names. A plain scalar has none. A tag whose holes cannot be read yet — a `${{` the author is still
  *  typing — yields the holes before it plus a trailing `open` segment, bounded
  *  to its line, so completion still has the region the cursor is in. */
 export function buildCelSegments(
@@ -266,7 +266,8 @@ export function buildCelSegments(
 ): CelSegment[] {
   if (!tag?.startsWith("!") || taggedSource == null) return [];
   const engine = defaultRegistry().get(tag.slice(1));
-  if (!engine?.expressionRegions) return [];
+  const isPath = engine?.name === PATH_ENGINE;
+  if (!engine || (!engine.expressionRegions && !isPath)) return [];
   // Offsets into the parsed source mapped through the scalar's own escapes,
   // indentation and folding; where the text does not align with the source,
   // the source's first occurrence in the text stands in for its start.
@@ -286,7 +287,7 @@ export function buildCelSegments(
     };
   };
 
-  const regions = engine.expressionRegions(taggedSource);
+  const regions = isPath ? [{ start: 0, end: taggedSource.length }] : engine.expressionRegions!(taggedSource);
   const reading = regions.length === 0 ? readInterpolationHoles(taggedSource) : undefined;
   if (!reading || reading.ok) return regions.map((r) => closed(r.start, r.end));
 

@@ -10,14 +10,13 @@ metadata:
     — each as a renderer receives it. Refused by `telo check`: a call leaving
     a required input unbound, binding a key the mutation does not take or
     reading a member the data does not declare, a prompt whose fields leave a
-    required entry out, and a style chosen by anything but a plain chain; a
+    required entry out; a
     call's inputs that make no record of its mutation are refused again when
     the reader is first read.
-imports: { Ui: ../, Assert: ../../assert }
+imports: { Probe: ./__fixtures__/probe, Ui: ../, Assert: ../../assert }
 targets:
   - !ref main
   - !ref refused
-  - !ref stylesRefused
   - !ref buttonInputsAtRuntime
 ---
 kind: Telo.JsonSchema
@@ -149,7 +148,7 @@ kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: page
-    invoke: !ref plan
+    invoke: { kind: Probe.Invoke, target: !ref plan }
     inputs: { request: { headers: {} } }
   - name: buttonIs
     invoke: { kind: Assert.Equals }
@@ -167,11 +166,11 @@ steps:
         members: [action, button, fill, type]
         callMembers: [failure, inputs, label, mutation, onFailure, onSuccess, prompt]
         inputs:
-          id: { root: params, path: [id] }
+          id: { expression: params.id, chain: { root: params, path: [id] } }
           decision: { value: approve }
-          revision: { root: data, path: [plan, latestRevision, seq] }
-          hash: { root: data, path: [plan, latestRevision, hash] }
-          author: { root: prompt, path: [author] }
+          revision: { expression: data.plan.latestRevision.seq, chain: { root: data, path: [plan, latestRevision, seq] } }
+          hash: { expression: data.plan.latestRevision.hash, chain: { root: data, path: [plan, latestRevision, hash] } }
+          author: { expression: prompt.author, chain: { root: prompt, path: [author] } }
         prompted: [author]
         button: { type: text }
         label: { text: Approve, context: null, lang: und, computed: false }
@@ -193,8 +192,8 @@ steps:
           'style': l.columns[0].style
         })
       expected:
-        rowStyle: { by: { root: row, path: [op] }, cases: { added: success, removed: danger } }
-        style: { by: { root: row, path: [op] }, cases: { context: muted }, default: strong }
+        rowStyle: { by: { expression: row.op, chain: { root: row, path: [op] } }, cases: { added: success, removed: danger } }
+        style: { by: { expression: row.op, chain: { root: row, path: [op] } }, cases: { context: muted }, default: strong }
 ---
 kind: Assert.Manifest
 metadata: { name: refused }
@@ -209,16 +208,6 @@ expect:
       message: "Ui.Prompt/commentIncomplete: leaves a property the model requires with no field"
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.View/revisionTypo: !cel: 'data.plan.latestRevison' is not defined (available: id, title, latestRevision)"
----
-kind: Assert.Manifest
-metadata: { name: stylesRefused }
-source: ./__fixtures__/invalid/list-styles/telo.yaml
-expect:
-  errors:
-    - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Ui.View/rowStyleComputed: 'content.content[0].rowStyle.by: !cel \"row.op + 's'\"' is not a plain chain"
-    - code: ACCESSOR_NOT_PLAIN_CHAIN
-      message: "Ui.View/cellStyleComputed: 'content.content[0].columns[0].style.by: !cel \"size(row.op)\"' is not a plain chain"
 ---
 kind: Assert.Manifest
 metadata: { name: buttonInputsAtRuntime }

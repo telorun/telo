@@ -1,11 +1,17 @@
-import { useContext, useEffect } from "react";
-import { conditionHolds, presentValue, readBinding, ruleStyle, styleAttribute, type Binding, type Condition, type Style, type StyleRule } from "./bindings.js";
+import { useContext, useEffect, useMemo } from "react";
+import { presentValue, ruleStyle, styleAttribute, type Style, type StyleRule } from "./bindings.js";
+import { clockBindings, useClockOutcomes } from "./clock-site.js";
+import { evaluate, holds, reportUnusable, type Binding } from "./delegated.js";
+import { useOutcomeKey } from "./outcome-key.js";
+import { extendRoots, type Roots } from "./scope.js";
+import { useTextNode, ValueError } from "./value-error.js";
+import type { JsonSchema } from "./validation.js";
 import { resolveDestination, type DestinationWire } from "./destination.js";
 import { useViewer } from "./current-location.js";
 import { anyLeadsHere, columnLeads } from "./record-selection.js";
 import type { MutationCallSpec } from "./mutation-call.js";
 import { RecordLinkContext, RootsContext } from "./renderer-context.js";
-import { useMutationCalls } from "./mutation-calls.js";
+import { useMutationCalls, type MutationCalls } from "./mutation-calls.js";
 import { useRowActionsDisplay, type ActionsSetting } from "./row-actions-display.js";
 import { useSay, useText, type ValueLabel, type WireText } from "./texts.js";
 import { TimeValue } from "./time-value.js";
@@ -18,7 +24,7 @@ export interface ListColumn {
   value: Binding;
   present?: { type?: unknown; format?: unknown };
   labels?: ValueLabel[];
-  shown?: Condition;
+  visible?: Binding;
   to?: DestinationWire;
   /** A time column's: relative to now, or absolute. */
   relative?: boolean;
@@ -38,6 +44,7 @@ export interface ListColumn {
 export function ListView({
   heading,
   rows,
+  row: rowSchema,
   columns,
   rowActions = [],
   rowActionsDisplay,
@@ -47,6 +54,8 @@ export function ListView({
 }: {
   heading?: string;
   rows: Binding;
+  /** The schema of one row, where the model it comes from is known. */
+  row?: JsonSchema;
   columns: ListColumn[];
   rowStyle?: StyleRule;
   rowActions?: MutationCallSpec[];
@@ -56,16 +65,24 @@ export function ListView({
   fill?: boolean;
 }) {
   const roots = useContext(RootsContext);
-  const viewer = useViewer();
-  const text = useText();
+  const text = useTextNode();
   const say = useSay();
-  const read = readBinding(rows, roots);
-  const items: unknown[] = read.present && Array.isArray(read.value) ? read.value : [];
-  const shown = columns.filter((column) => conditionHolds(column.shown, roots));
-  const actions = useMutationCalls(rowActions, roots, () => {});
+  // The frame draws the rows, the headers and which columns are shown; each row draws its own cells.
+  const frameReads = useMemo(() => clockBindings([rows, columns.map((column) => [column.visible, column.header])]), [rows, columns]);
+  const cellReads = useMemo(() => clockBindings([rowStyle, columns.map(({ visible, header, ...cell }) => cell)]), [rowStyle, columns]);
+  useClockOutcomes(frameReads, roots);
+  const read = evaluate(rows, roots);
+  const rowsKey = useOutcomeKey(read);
+  const rowsUsable = read.kind !== "value" || Array.isArray(read.value);
+  if (read.kind === "value" && !rowsUsable) reportUnusable(rows, roots, "the rows are not a list");
+  const items: unknown[] = read.kind === "value" && Array.isArray(read.value) ? read.value : [];
+  const shown = columns.filter((column) => holds(column.visible, roots));
+  const actions = useMutationCalls(rowActions, roots, () => {}, undefined, rowSchema);
   const offered = rowActions.length > 0;
   const shownActions = useRowActionsDisplay(rowActionsDisplay, `${items.length}|${rowActions.length}`);
-  useEffect(() => actions.clear(), [read.present ? read.value : undefined]);
+  // The answers last as long as the rows' outcome is the same.
+  useEffect(() => actions.clear(), [rowsKey]);
+  if (read.kind === "failure" || !rowsUsable) return <ValueError />;
   return (
     <div data-telo-part="list" data-fill={fill ? "true" : undefined} data-style={styleAttribute(style)} ref={shownActions.container}>
       {heading !== undefined && <h3 data-telo-part="list-heading">{heading}</h3>}
@@ -82,44 +99,19 @@ export function ListView({
             </tr>
           </thead>
           <tbody data-telo-part="table-body">
-            {items.map((row, index) => {
-              const scope = { ...roots, row };
-              return (
-                <tr
-                  key={index}
-                  data-telo-part="table-row"
-                  data-style={styleAttribute(ruleStyle(rowStyle, scope))}
-                  data-selected={anyLeadsHere(columnLeads(shown, scope, "'list' column to"), viewer) ? "true" : undefined}
-                >
-                  {shown.map((column, cell) => {
-                    const value = readBinding(column.value, scope);
-                    const read = value.present ? value.value : undefined;
-                    const to = resolveDestination(column.to, scope, "'list' column to");
-                    const zone = column.timeZone === undefined ? undefined : readBinding(column.timeZone, scope);
-                    return (
-                      <td key={cell} data-telo-part="table-cell" data-style={styleAttribute(ruleStyle(column.style, scope))}>
-                        <RecordLinkContext.Provider value={true}>
-                          {column.type === "time" ? (
-                            <ValueLink to={to} naming={presentValue(read, column.present, say)}>
-                              <TimeValue value={read} relative={column.relative === true} timeZone={zone?.present && typeof zone.value === "string" ? zone.value : undefined} />
-                            </ValueLink>
-                          ) : (
-                            <Presented value={read} present={column.present} labels={column.labels} to={to} />
-                          )}
-                        </RecordLinkContext.Provider>
-                      </td>
-                    );
-                  })}
-                  {offered && (
-                    <td data-telo-part="row-actions" data-display={shownActions.display} ref={shownActions.area}>
-                      {shownActions.display === "menu"
-                        ? actions.menuCell(row as Record<string, unknown>, String(index))
-                        : actions.cell(row as Record<string, unknown>, String(index))}
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
+            {items.map((row, index) => (
+              <ListRow
+                key={index}
+                row={row}
+                index={index}
+                roots={roots}
+                rowSchema={rowSchema}
+                rowStyle={rowStyle}
+                shown={shown}
+                reads={cellReads}
+                actions={offered ? { calls: actions, display: shownActions } : undefined}
+              />
+            ))}
             {items.length === 0 && (
               <tr>
                 <td data-telo-part="list-empty" colSpan={Math.max(shown.length + (offered ? 1 : 0), 1)}>
@@ -132,5 +124,69 @@ export function ListView({
       </div>
       {actions.dialog}
     </div>
+  );
+}
+
+/**
+ * One row of a list, a place of its own: its cells and its style are
+ * evaluated here, over the row, so a tick that changes one row's outcomes
+ * redraws that row alone.
+ */
+function ListRow({
+  row,
+  index,
+  roots,
+  rowSchema,
+  rowStyle,
+  shown,
+  reads,
+  actions,
+}: {
+  row: unknown;
+  index: number;
+  roots: Roots;
+  rowSchema: JsonSchema | undefined;
+  rowStyle: StyleRule | undefined;
+  shown: ListColumn[];
+  reads: readonly Binding[];
+  actions?: { calls: MutationCalls; display: ReturnType<typeof useRowActionsDisplay> };
+}) {
+  const viewer = useViewer();
+  const say = useSay();
+  const scope = extendRoots(roots, { row }, { row: rowSchema });
+  useClockOutcomes(reads, scope);
+  return (
+    <tr
+      data-telo-part="table-row"
+      data-style={styleAttribute(ruleStyle(rowStyle, scope))}
+      data-selected={anyLeadsHere(columnLeads(shown, scope, "'list' column to"), viewer) ? "true" : undefined}
+    >
+      {shown.map((column, cell) => {
+        const value = evaluate(column.value, scope);
+        const read = value.kind === "value" ? value.value : undefined;
+        const to = resolveDestination(column.to, scope, "'list' column to");
+        const zone = column.timeZone === undefined ? undefined : evaluate(column.timeZone, scope);
+        return (
+          <td key={cell} data-telo-part="table-cell" data-style={styleAttribute(ruleStyle(column.style, scope))}>
+            <RecordLinkContext.Provider value={true}>
+              {value.kind === "failure" || zone?.kind === "failure" ? (
+                <ValueError />
+              ) : column.type === "time" ? (
+                <ValueLink to={to} naming={presentValue(read, column.present, say)}>
+                  <TimeValue value={read} relative={column.relative === true} timeZone={zone?.kind === "value" && typeof zone.value === "string" ? zone.value : undefined} />
+                </ValueLink>
+              ) : (
+                <Presented value={read} present={column.present} labels={column.labels} to={to} />
+              )}
+            </RecordLinkContext.Provider>
+          </td>
+        );
+      })}
+      {actions && (
+        <td data-telo-part="row-actions" data-display={actions.display.display} ref={actions.display.area}>
+          {actions.display.display === "menu" ? actions.calls.menuCell(row as Record<string, unknown>, String(index)) : actions.calls.cell(row as Record<string, unknown>, String(index))}
+        </td>
+      )}
+    </tr>
   );
 }

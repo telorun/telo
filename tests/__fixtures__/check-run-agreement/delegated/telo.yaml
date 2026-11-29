@@ -1,0 +1,93 @@
+# A delegated field arrives as the expression it holds, canonical, with the
+# module's `variables` written in and where it was written — never a value, even
+# when it reads nothing — and a literal beside it as `{ value }`. An accessor
+# field in the same body still arrives as its chain.
+kind: Telo.Application
+metadata:
+  name: DelegatedApp
+  version: 1.0.0
+variables:
+  name: { env: DELEGATED_NAME, type: string, default: World }
+  max: { env: DELEGATED_MAX, type: integer, default: 5 }
+imports:
+  Deleg: ./kinds
+  Assert: ../../../../modules/assert
+targets:
+  - !ref main
+---
+kind: Deleg.Card
+metadata: { name: card }
+body:
+  visible: !cel "!data.signedIn"
+  title: !interpolate "Hello ${{ variables.name }}: ${{ data.title }}"
+  props:
+    limit: !cel "variables.max"
+    fixed: 3
+    items: [!cel "data.count + 1", 2]
+    encoded: !cel "json(data) != ''"
+    today: !cel "dateIn(clock.now, locale.timeZone)"
+    constant: !cel "1 + 2"
+  mark: !path "data.title"
+  note: plain
+---
+kind: Deleg.Wrapper
+metadata: { name: wrapper }
+body:
+  title: !cel "data.title + variables.name"
+---
+kind: Deleg.Read
+metadata: { name: readCard }
+source: !ref card
+---
+kind: Deleg.Read
+metadata: { name: readWrapper }
+source: !ref wrapper
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: card
+    invoke: !ref readCard
+  - name: wrapper
+    invoke: !ref readWrapper
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        card: !cel "steps.card.result"
+        wrapper: !cel "steps.wrapper.result"
+      expected:
+        card:
+          visible:
+            expression: '!data.signedIn'
+            location: { module: DelegatedApp, file: telo.yaml, line: 21, column: 17 }
+          title:
+            expression: '"Hello " + string("World") + ": " + string(data.title)'
+            location: { module: DelegatedApp, file: telo.yaml, line: 22, column: 23 }
+          props:
+            map:
+              limit:
+                expression: "5"
+                location: { module: DelegatedApp, file: telo.yaml, line: 24, column: 17 }
+              fixed: { value: 3 }
+              items:
+                list:
+                  - expression: data.count + 1
+                    location: { module: DelegatedApp, file: telo.yaml, line: 26, column: 18 }
+                  - { value: 2 }
+              encoded:
+                expression: 'json(data) != ""'
+                location: { module: DelegatedApp, file: telo.yaml, line: 27, column: 19 }
+              today:
+                expression: dateIn(clock.now, locale.timeZone)
+                location: { module: DelegatedApp, file: telo.yaml, line: 28, column: 17 }
+              constant:
+                expression: 1 + 2
+                location: { module: DelegatedApp, file: telo.yaml, line: 29, column: 20 }
+          mark: { root: data, path: [title] }
+          note: plain
+        wrapper:
+          title:
+            expression: 'data.title + "World"'
+            location: { module: DelegatedApp, file: telo.yaml, line: 36, column: 15 }
+          note: wrapped

@@ -1,0 +1,11 @@
+# A variable of a type with no CEL literal cannot be read, though the one beside it can.
+kind: Telo.Library
+metadata: { name: DelegatedVariablesUrlLib, version: 1.0.0, description: Fixture library whose card reads `variables` in a way no literal can be written for. }
+imports: { Deleg: ../../../kinds }
+variables:
+  title: { type: string, default: Hello }
+  site: { type: string, x-telo-type: Telo.Url }
+---
+kind: Deleg.Card
+metadata: { name: card }
+body: { title: !cel "string(variables.site)" }

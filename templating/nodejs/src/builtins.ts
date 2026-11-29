@@ -4,6 +4,7 @@ import { includeBytesEngine, includeTextEngine } from "./engines/include.js";
 import { interpolateEngine } from "./engines/interpolate.js";
 import { literalEngine } from "./engines/literal.js";
 import { modulePathEngine } from "./engines/module-path.js";
+import { pathEngine } from "./engines/path.js";
 import { refEngine } from "./engines/ref.js";
 import { sqlEngine } from "./engines/sql.js";
 import { TemplatingEngineRegistry } from "./registry.js";
@@ -22,6 +23,7 @@ export const builtinEngines: readonly TemplatingEngine[] = [
   interpolateEngine,
   literalEngine,
   modulePathEngine,
+  pathEngine,
   refEngine,
   sqlEngine,
 ];

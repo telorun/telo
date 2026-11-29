@@ -4,6 +4,7 @@ import { isExpansionSentinel } from "@telorun/templating";
 import { AliasResolver } from "./alias-resolver.js";
 import type { AnalysisRegistry } from "./analysis-registry.js";
 import { capabilityProblem, type CapabilityProblem } from "./capability-roster.js";
+import { isCelEnvironmentDoc, readCelEnvironment } from "./cel-environment-document.js";
 import { inheritedCapability } from "./extends-resolution.js";
 import { keyedTranslationsOf } from "./keyed-translations.js";
 import { isKindDocument, kindDeclarationOf } from "./kind-declaration.js";
@@ -47,7 +48,7 @@ export interface RegisteredDefinition {
 /**
  * One registration of a manifest set's declaration plane — its module docs,
  * its stamped `Telo.Import` docs and its kind documents — into a registry: the
- * module identities, every module scope's aliases and every definition. What
+ * module identities, every module scope's aliases, every evaluation environment and every definition. What
  * every analysis of the set consumes, made once per analysed root.
  */
 export interface DefinitionRegistration {
@@ -209,6 +210,8 @@ export function registerDefinitions(
         for (const [suffix, canonical] of Object.entries(reExportedKinds)) {
           resolver.registerKindReExport(alias, suffix, canonical);
         }
+        const environments = (m.metadata as { exportedEnvironments?: Record<string, string> }).exportedEnvironments;
+        if (environments) resolver.registerEnvironmentExports(alias, environments);
       }
     }
   }
@@ -229,6 +232,13 @@ export function registerDefinitions(
     }
     if (!libResolver.hasAlias("Self")) libResolver.registerUngatedAlias("Self", ownModule);
     if (!libResolver.hasAlias(ownModule)) libResolver.registerUngatedAlias(ownModule, ownModule);
+  }
+
+  // Every evaluation environment, before any definition naming one whatever the
+  // order written, its context read in the declaring module's scope.
+  for (const m of plane) {
+    if (!isCelEnvironmentDoc(m) || typeof m.metadata?.name !== "string") continue;
+    registry.registerEnvironment(m);
   }
 
   // Every `Telo.Definition`, `Telo.Abstract` and synthesized kind, with

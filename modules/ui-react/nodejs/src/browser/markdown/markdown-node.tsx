@@ -1,7 +1,12 @@
-import { lazy, Suspense, useContext, useEffect, type ReactNode } from "react";
-import { readBinding, styleAttribute, type Binding, type Style } from "../bindings.js";
+import { lazy, Suspense, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { styleAttribute, type Style } from "../bindings.js";
+import { clockBindings, outcomeKey, useClockSite } from "../clock-site.js";
+import { evaluate, type Binding } from "../delegated.js";
+import { useOutcomeKey } from "../outcome-key.js";
+import { ValueError } from "../value-error.js";
 import type { MutationCallSpec } from "../mutation-call.js";
 import { RootsContext } from "../renderer-context.js";
+import { extendRoots, withoutRoots } from "../scope.js";
 import { useMutationCalls } from "../mutation-calls.js";
 import { UiError } from "../ui-error.js";
 
@@ -53,6 +58,8 @@ interface AnnotationsSpec {
   rows: Binding;
   line: Binding;
   count?: Binding;
+  /** The schema of one row, where the model the rows come from is known. */
+  row?: unknown;
   action: MutationCallSpec;
 }
 
@@ -62,6 +69,8 @@ export interface MarkdownNodeSpec {
   style?: Style;
   fill?: boolean;
 }
+
+const itemsOf = (rows: ReturnType<typeof evaluate> | undefined): unknown[] => (rows?.kind === "value" && Array.isArray(rows.value) ? rows.value : []);
 
 /**
  * A `markdown` node: its text a binding, nothing drawn while it reads nothing.
@@ -73,30 +82,53 @@ export interface MarkdownNodeSpec {
 export function MarkdownNode({ node }: { node: MarkdownNodeSpec }) {
   const roots = useContext(RootsContext);
   const spec = node.annotations;
-  const actions = useMutationCalls(spec ? [spec.action] : [], roots, () => {});
-  const read = readBinding(node.value, roots);
-  const rows = spec ? readBinding(spec.rows, roots) : undefined;
-  const items: unknown[] = rows?.present && Array.isArray(rows.value) ? rows.value : [];
-  useEffect(() => actions.clear(), [rows?.present ? rows.value : undefined]);
-  const source = read.present ? read.value : "";
+  // The text and the badges are this place's; each annotation's control is a place of its own.
+  const textReads = useMemo(() => clockBindings([node.value, spec?.rows]), [node.value, spec?.rows]);
+  const rowReads = useMemo(() => clockBindings([spec?.line, spec?.count]), [spec?.line, spec?.count]);
+  useClockSite(textReads.length + rowReads.length > 0, () => {
+    const listed = spec ? itemsOf(evaluate(spec.rows, roots)) : [];
+    return [outcomeKey(textReads, roots), ...listed.map((item) => outcomeKey(rowReads, extendRoots(roots, { row: item ?? {} }, { row: spec?.row })))].join("\u0001");
+  });
+  // An annotation's `row` is its own element, never one an enclosing record binds.
+  const around = useMemo(() => withoutRoots(roots, ["row"]), [roots]);
+  const actions = useMutationCalls(spec ? [spec.action] : [], around, () => {}, undefined, spec?.row);
+  const read = evaluate(node.value, roots);
+  const rows = spec ? evaluate(spec.rows, roots) : undefined;
+  const items = itemsOf(rows);
+  // The answers last as long as the rows' outcome is the same.
+  const rowsKey = useOutcomeKey(rows);
+  useEffect(() => actions.clear(), [rowsKey]);
+  if (read.kind === "failure") return <ValueError />;
+  const source = read.kind === "value" ? read.value : "";
   if (typeof source !== "string") {
     throw new UiError("ERR_UI_NODE_INVALID", "A 'markdown' node's value is not a string.");
   }
   const annotations: MarkdownAnnotation[] = spec
-    ? items.map((item, index) => {
+    ? items.flatMap((item, index): MarkdownAnnotation[] => {
         const row = (item ?? {}) as Record<string, unknown>;
-        const scope = { ...roots, row };
-        const line = readBinding(spec.line, scope);
-        const count = spec.count === undefined ? undefined : readBinding(spec.count, scope);
-        const badge = count?.present && count.value !== null ? <span data-telo-part="badge">{String(count.value)}</span> : null;
-        return {
-          line: line.present ? line.value : undefined,
-          control: (
-            <span key={index} data-telo-part="markdown-annotation">
-              {actions.control(0, row, String(index), { beside: badge })}
+        const scope = extendRoots(roots, { row }, { row: spec.row });
+        const line = evaluate(spec.line, scope);
+        // A line that holds nothing or fails puts no control on any block.
+        if (line.kind !== "value") return [];
+        const count = spec.count === undefined ? undefined : evaluate(spec.count, scope);
+        const badge =
+          count?.kind === "failure" ? (
+            <span data-telo-part="badge">
+              <ValueError />
             </span>
-          ),
-        };
+          ) : count?.kind === "value" ? (
+            <span data-telo-part="badge">{String(count.value)}</span>
+          ) : null;
+        return [
+          {
+            line: line.value,
+            control: (
+              <span key={index} data-telo-part="markdown-annotation">
+                {actions.control(0, row, String(index), { beside: badge })}
+              </span>
+            ),
+          },
+        ];
       })
     : [];
   return (

@@ -38,6 +38,7 @@ import { GLOBAL_OPTIONS } from "./global-options.js";
 import { configureOutput, exitOnClosedPipe, outErrLine, parseOutputFormat } from "./output.js";
 import { splitRunInvocation } from "./run-invocation.js";
 import { defaultCliServices, type CliServices } from "./share/cli-services.js";
+import { installBuiltinBrowserEntryProvider } from "./browser-entries/builtin-browser-entry-provider.js";
 import { installStandaloneRuntime } from "./standalone/standalone-runtime.js";
 import { parseCommandLine } from "./usage-refusal.js";
 
@@ -82,6 +83,7 @@ export function main(args: readonly string[], services: CliServices = defaultCli
   // A no-op outside a single-file executable; an executable embedding the CLI
   // under another entry gets the same runtime the CLI's own supplies.
   installStandaloneRuntime();
+  installBuiltinBrowserEntryProvider();
 
   if (appCliSwitch.kind === "refused") {
     outErrLine(appCliSwitch.message);

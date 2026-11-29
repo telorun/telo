@@ -11,10 +11,10 @@ rather than written. That is the same bargain every platform below offers.
 
 Where they part company is **who the tool is for and who owns what it makes**.
 Most low-code platforms build an application for someone who is not a
-programmer, and keep the artifact in their own store. Telo builds backend
-services, and the data screens on top of them, for a team that is, and the
-artifact is a file in your repository. Those
-two choices explain almost every row that follows.
+programmer, and keep the artifact in their own store. Telo builds business
+applications — screens, APIs and processes — for a team of developers, and the
+artifact is a file in your repository. Those two choices explain almost every
+row that follows.
 
 This page compares seven platforms across the axes that actually differ. It
 deliberately avoids connector counts and pricing, both of which change monthly.
@@ -23,7 +23,7 @@ deliberately avoids connector counts and pricing, both of which change monthly.
 
 | | What you build | Where it runs | Source of truth | Extending it | License |
 | --- | --- | --- | --- | --- | --- |
-| **Telo** | A backend service — HTTP APIs, jobs, agents | Your own container, one process | YAML in your repo | A `Telo.Definition` + controller, in TypeScript (Rust for some native modules) | MIT runtime, SDK and standard library; fair-code runners and Studio (Sustainable Use), see [Licensing](/learn/licensing) |
+| **Telo** | A business application — data screens, HTTP APIs, processes, jobs, agents | Your own container, one process | YAML in your repo | A `Telo.Definition` + controller, in TypeScript (Rust for some native modules) | MIT runtime, SDK and standard library; fair-code runners and Studio (Sustainable Use), see [Licensing](/learn/licensing) |
 | **n8n** | An automation between SaaS apps | n8n Cloud, or a self-hosted server | The n8n database; JSON export | A custom node in n8n's SDK | Fair-code (Sustainable Use) |
 | **Windmill** | Scripts and flows, developer-first | Windmill Cloud, or a self-hosted server + workers | Scripts in git, synced to the workspace | Ordinary code in TS/Python/Go | AGPL-3.0 (+ enterprise edition) |
 | **Node-RED** | A message flow, often at the edge | A Node-RED server you host | `flows.json` | A custom node package on npm | Apache-2.0 |
@@ -42,30 +42,34 @@ Others in the same space: **Appsmith** (Apache-2.0) and **Budibase**
 This is the distinction that decides whether the rest of the page is relevant
 to you.
 
-- **Telo** produces a backend process. Something else calls it: a browser, a
-  mobile app, another service, an agent. It can also serve its own interface:
-  pages, data tables, forms and filters are declared in the same manifest as
-  the API they sit on, checked by `telo check`, and drawn by a prebuilt
-  renderer (the `ui` and `ui-react` modules). That is written as YAML, not
-  dragged onto a canvas — there is no page-and-button builder.
-- **Retool, Budibase, Appsmith, OutSystems, Mendix** produce a screen. The
-  point of the tool is that a non-developer opens a browser and clicks a button
-  you placed.
+- **Telo** produces a whole application: the data, the API, the screens over it
+  and the work behind it. Pages, tables, boards, forms and filters are declared
+  in the same manifest as the API they sit on, checked by `telo check`, and
+  drawn by a prebuilt renderer (the `ui` and `ui-react` modules). They are
+  written as YAML, not dragged onto a canvas — there is no page-and-button
+  builder. An application may also have no screen at all and be called by a
+  mobile app, another service or an agent.
+- **OutSystems, Mendix** produce a whole application too. The difference is the
+  artifact: a model in the vendor's platform, edited in the vendor's tools.
+- **Retool, Budibase, Appsmith** produce an internal screen, assembled in a
+  browser over data and services that usually already exist.
 - **n8n, Zapier, Make, Node-RED** produce neither — they produce a running
   automation with no interface at all.
 - **Dify** produces both: a hosted chat interface for end users and an API for
-  your own. It is the closest overlap on this page — Telo's `ai`, `embedding`,
-  `vector-store` and `mcp-server` modules build the same class of thing. The
-  split is what surrounds the model: Dify gives you a chat UI, a prompt-tuning
-  surface and a RAG pipeline out of the box, and an LLM app is what it builds;
-  in Telo an AI model is one resource kind among many, wired to HTTP, SQL,
-  queues and schedulers by the same rules as everything else.
+  your own. It overlaps with Telo on AI — Telo's `ai`, `ai-chat`, `embedding`,
+  `vector-store` and `mcp-server` modules build the same class of thing, with a
+  chat page among the screens. The split is what surrounds the model: Dify gives
+  you a prompt-tuning surface and a RAG pipeline out of the box, and an LLM app
+  is what it builds; in Telo an AI model is one resource kind among many, wired
+  to HTTP, SQL, queues and schedulers by the same rules as everything else.
 
-Telo has a visual editor for the structure of a service, and screens are
+Telo has a visual editor for the structure of an application, and screens are
 declared in YAML. There is no drag-and-drop screen builder. That is a scope
-statement, not a ranking: if what you need is an admin table over a
-database by Thursday, an internal-tool builder will get you there faster and
-this page is not an argument against it.
+statement, not a ranking. A searchable, filterable admin table with create and
+edit forms is a short manifest in Telo, so the choice is about what comes next:
+if the screen is all you need and whoever owns it will not write YAML, an
+internal-tool builder fits better; if the screen is the front of an application
+with rules, processes and other systems behind it, Telo keeps them in one place.
 
 ## Who the visual editor is for
 
@@ -179,6 +183,13 @@ larger catalogue of ready-made connectors to wait on.
 
 ## Where Telo is weaker
 
+- **No enterprise identity or tenancy yet.** The standard library checks access
+  tokens from an identity provider, and has sessions, API keys and authorization
+  rules on routes. It has no user directory kept in a database, no ready-made
+  single sign-on through OpenID Connect or SAML, no SCIM, no organizations or
+  tenant isolation, and screens do not yet change with who is signed in.
+- **No record history or spreadsheet import.** A log of who changed which record,
+  and importing Excel files, are yours to build.
 - **No end-user UI builder.** An admin screen over your API is a few
   declarations, and a custom React component covers what the vocabulary does
   not — but a non-developer cannot assemble a screen by clicking, and a
@@ -194,16 +205,18 @@ larger catalogue of ready-made connectors to wait on.
 
 ## When another platform is the right choice
 
-- A one-off internal screen over a database, needed this week.
+- A one-off internal screen over a database that an operations team will own.
+- An application that must have single sign-on, SCIM or tenant administration
+  from its first release.
 - An automation that a non-developer must own and change without you.
 - A workflow whose value is entirely in the connectors — a chain of SaaS calls
   with no logic worth type-checking.
-- A RAG chatbot that needs a hosted chat UI on day one, and a prompt surface a
+- A RAG chatbot that needs hosting on day one, and a prompt surface a
   non-engineer will iterate on without touching a repository.
 - A team with no appetite for running a container.
 
-Telo earns its place when the thing you are building is a service that will be
-maintained: reviewed in pull requests, tested in CI, refactored a year from now,
+Telo earns its place when the thing you are building is a business application
+that will be maintained: reviewed in pull requests, tested in CI, refactored a year from now,
 and extended with capabilities nobody sells as a connector.
 
 ## Next

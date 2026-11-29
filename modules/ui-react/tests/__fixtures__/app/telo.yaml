@@ -16,6 +16,9 @@ imports:
   Views: ../views
   Api: ../collection-api
 ports: { http: { env: PORT, default: 19310 } }
+variables:
+  brand: { env: UI_FIXTURE_BRAND, type: string, default: Acme }
+  internalNote: { env: UI_FIXTURE_INTERNAL_NOTE, type: string, default: internal-note-not-for-pages }
 targets:
   - !ref server
 ---
@@ -361,6 +364,16 @@ pages:
     title: Home
     children:
       - { type: text, text: Nothing else }
+  - kind: Ui.Page
+    path: /branded
+    title: Branded
+    children:
+      - { type: text, text: Welcome, visible: !cel "variables.brand == 'Acme'" }
+  - kind: Ui.Page
+    path: /internal
+    title: Internal
+    children:
+      - { type: text, text: Internal, visible: !cel "variables.internalNote != ''" }
 ---
 # Full-width pages, with the not-found nodes of its own.
 kind: UiReact.App

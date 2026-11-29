@@ -132,7 +132,7 @@ fields:
   - title
   - kind: App.Field
     property: sheet
-    shown: { at: !cel "values.titel" }
+    shown: { at: !path "values.titel" }
 `),
     );
     expect(found.map(([code, , path]) => [code, path])).toEqual([["CEL_UNKNOWN_FIELD", "fields[1].shown.at"]]);
@@ -150,8 +150,8 @@ fields:
     options:
       kind: App.Options
       filters:
-        sheet: !cel "values.sheet"
-        other: !cel "values.shet"
+        sheet: !path "values.sheet"
+        other: !path "values.shet"
 `),
     );
     expect(found.map(([code, , path]) => [code, path])).toEqual([
@@ -175,7 +175,7 @@ fields: [!ref shared]
 kind: App.Field
 metadata: { name: shared }
 property: title
-shown: { at: !cel "values.sheet" }
+shown: { at: !path "values.sheet" }
 `),
     );
     expect(found).toHaveLength(1);
@@ -195,7 +195,7 @@ ${KINDS}---
 kind: Self.Field
 metadata: { name: shared }
 property: title
-shown: { at: !cel "values.sheet" }
+shown: { at: !path "values.sheet" }
 `,
       "/app/telo.yaml": `kind: Telo.Application
 metadata: { name: App }
@@ -218,7 +218,7 @@ fields: [!ref Lib.shared]
 kind: App.Field
 metadata: { name: lonely }
 property: title
-shown: { at: !cel "values.whatever" }
+shown: { at: !path "values.whatever" }
 `),
     );
     expect(found).toEqual([]);

@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AddressUnresolvedError, expandAddress, isCurrentAddress, refreshCovers, resolveRefresh, type AddressWire } from "../src/browser/address-wire.js";
-import type { Binding } from "../src/browser/bindings.js";
+import { evaluate, type Binding } from "../src/browser/delegated.js";
+import { rootsOf } from "./delegated-support.js";
 
 interface Row {
   name: string;
   address: AddressWire;
   roots?: Record<string, unknown>;
+  schemas?: Record<string, unknown>;
   url?: string;
   unresolved?: string;
 }
@@ -14,16 +16,15 @@ interface Row {
 /** `ui`'s conformance rows: what each address resolves to, or the parameter it fails on. */
 const { rows } = JSON.parse(readFileSync(new URL("../../../ui/conformance/addresses.json", import.meta.url), "utf8")) as { rows: Row[] };
 
-const reading = (roots: Record<string, unknown>) => (binding: Binding) => {
-  if ("value" in binding) return binding.value;
-  let at: unknown = roots[binding.root];
-  for (const key of binding.path) at = (at as Record<string, unknown> | undefined)?.[key];
-  return at;
+const reading = (roots: Record<string, unknown>, schemas?: Record<string, unknown>) => {
+  const scope = rootsOf(roots, schemas);
+  return (binding: Binding) => evaluate(binding, scope);
 };
 
 describe("addresses.json", () => {
   it.each(rows.map((row) => [row.name, row] as const))("%s", (_name, row) => {
-    const read = reading(row.roots ?? {});
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const read = reading(row.roots ?? {}, row.schemas);
     if (row.unresolved === undefined) {
       expect(expandAddress(row.address, read)).toBe(row.url);
       return;
@@ -60,6 +61,7 @@ interface RefreshRow {
   name: string;
   address: AddressWire;
   roots?: Record<string, unknown>;
+  schemas?: Record<string, unknown>;
   path: string;
   match: boolean;
 }
@@ -69,8 +71,9 @@ const refreshRows = (JSON.parse(readFileSync(new URL("../../../ui/conformance/in
 
 describe("invalidations.json", () => {
   it.each(refreshRows.map((row) => [row.name, row] as const))("%s", (_name, row) => {
-    const refresh = resolveRefresh(row.address, row.roots ?? {}, "test");
-    expect(refresh).toBeDefined();
-    expect(refreshCovers(refresh!, row.path)).toBe(row.match);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const refresh = resolveRefresh(row.address, rootsOf(row.roots, row.schemas), "test");
+    // An entry that does not resolve is skipped: it covers nothing.
+    expect(refresh !== undefined && refreshCovers(refresh, row.path)).toBe(row.match);
   });
 });

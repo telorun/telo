@@ -13,7 +13,7 @@
  * Browser-safe.
  */
 import { chainReadsTimeVarying, createdPerScopeRun } from "./clock-root.js";
-import type { CelType } from "@telorun/cel";
+import { rootMemberReads, type CelEnvironment, type CelType, type RootMemberRead } from "@telorun/cel";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { OBSERVED_STATE_KEY } from "@telorun/sdk";
 import {
@@ -22,10 +22,14 @@ import {
   defaultRegistry,
   extractAccessChains,
   makeTaggedSentinel,
+  PATH_ENGINE,
+  pathChainOfSource,
   plainChainOf,
 } from "@telorun/templating";
 import type { AccessorProblem } from "./accessor-binding.js";
-import { accessorChainPlaces, accessorFields, accessorProblems } from "./accessor-binding.js";
+import { accessorFields, accessorProblems, misplacedPathMessage, readsOnlySelf } from "./accessor-binding.js";
+import { isDelegatedExpression } from "./delegated-binding.js";
+import { unsuppliedFunctionReason } from "./cel-environment-document.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import { renderChain } from "./callable-flags.js";
 import { parseCelSource, valueBrandHint } from "./cel-environment.js";
@@ -39,7 +43,6 @@ import { reportCelSiteJudgement } from "./cel-site-judgements.js";
 import type { CelOccurrenceFacts } from "./cel-site-solve.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import {
-  accessorSiteAt,
   celEvalModeAt,
   kindCelEvalSites,
   NO_CEL_EVAL_SITES,
@@ -49,6 +52,7 @@ import {
 } from "./eval-paths.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { isTypeLevelName } from "./identifier-name.js";
+import { expandedAtTemplateInit } from "./template-body-lookup.js";
 import { isSelfForward } from "./template-self-forward.js";
 import { pathInBody, templateBodyEntries } from "./template-body.js";
 import type { KernelGlobalsIndex } from "./kernel-globals.js";
@@ -103,8 +107,9 @@ export interface CelJudgeWorld {
   readonly textLanguages: { langOf(manifest: ResourceManifest): string | null };
   /** How the nested kind of a template body's entry evaluates a field. */
   bodyEvalModeAt(host: ResourceManifest, path: string): CelEvalMode | null | undefined;
-  /** Whether a template body's entry holds an accessor field at `path`. */
-  bodyAccessorAt(host: ResourceManifest, path: string): boolean;
+  /** Whether the kind of the template body's entry at `path` hands its values
+   *  on — a templated kind's or a base child's — rather than to a controller. */
+  bodyHandsOn(host: ResourceManifest, path: string): boolean;
   /** What `CEL_UNKNOWN_FIELD` adds for a `resources.<name>` the record lacks. */
   scopeMemberClause(m: ResourceManifest, path: string, message: string): string;
   /** The schema a resource of this kind is validated against. */
@@ -125,6 +130,19 @@ export type ManifestListFields<T> = {
 /** The judge's input holds no manifest list: adding one fails compilation here. */
 const holdsNoManifestList: [ManifestListFields<CelJudgeWorld>] extends [never] ? true : false = true;
 void holdsNoManifestList;
+
+/** The fields of a kind document holding values rather than declaring them. */
+const TEMPLATE_VALUE_FIELDS: ReadonlySet<string> = new Set([
+  "resources",
+  "invoke",
+  "run",
+  "provide",
+  "mount",
+  "targets",
+  "inputs",
+  "result",
+  "base",
+]);
 
 /** What one judgement of a CEL site found about its value. */
 export interface CelSiteFacts {
@@ -259,20 +277,21 @@ export class CelJudge {
     this.accessorsByPath = new Map();
     if (this.ruleApplies) {
       for (const field of accessorFields(m as Record<string, unknown>, this.sites)) {
-        const problems = accessorProblems(field);
-        if (!field.site.template) {
-          this.accessorsByPath.set(field.path, problems);
-          continue;
-        }
-        // Each value an accessor template holds is a leaf of its own.
-        for (const place of accessorChainPlaces(field)) {
-          this.accessorsByPath.set(place.path, problems.filter((problem) => problem.path === place.path));
-        }
-        for (const problem of problems) {
-          if (!this.accessorsByPath.has(problem.path)) this.accessorsByPath.set(problem.path, [problem]);
-        }
+        this.accessorsByPath.set(field.path, accessorProblems(field));
       }
     }
+  }
+
+  /** Whether a `!path` at `path` of `m`, where no accessor field is, is judged
+   *  here: a value handed on — a wrapper's, inside a body — is judged where it
+   *  ends up, and a kind's schema only describes values. */
+  private pathResolvedByNobody(m: ResourceManifest, path: string): boolean {
+    if (pathCrossesNestedResource(m, path) && !isKindDocument(m)) return false;
+    if (!isKindDocument(m)) return this.ruleApplies || isModuleKind(m.kind as string) || m.kind === "Telo.Import";
+    const field = path.split(/[.[]/, 1)[0]!;
+    if (!TEMPLATE_VALUE_FIELDS.has(field)) return false;
+    const mode = this.world.bodyEvalModeAt(m, path);
+    return mode !== null || !this.world.bodyHandsOn(m, path);
   }
 
   /** What a judged occurrence was typed as. */
@@ -314,7 +333,9 @@ export class CelJudge {
     const resource = { kind: m.kind, name: m.metadata?.name as string };
     const filePath = (m.metadata as { source?: string } | undefined)?.source;
     const { expr, path, engineName, matchedScope } = e;
-    const expressions = celExpressionsOf(engineName, expr);
+    // A `!path` holds one chain and no expression the kernel evaluates.
+    const isPath = engineName === PATH_ENGINE;
+    const expressions = isPath ? [expr] : celExpressionsOf(engineName, expr);
 
     // A forwarded expression is checked once, where it is evaluated: at the
     // entry's view unless this kind evaluates it at compile time.
@@ -329,7 +350,51 @@ export class CelJudge {
     const evalMode = this.ruleApplies ? celEvalModeAt(this.sites, path) : undefined;
     const accessor = evalMode === "accessor";
     const accessorVerdict = accessor ? this.accessorsByPath.get(path) : undefined;
+    const bodyMode = w.bodyEvalModeAt(m as unknown as ResourceManifest, path);
+    const delivered = accessor || bodyMode === "accessor" ? "accessor" : bodyMode === "delegated" ? "delegated" : undefined;
+    // A `!path` names a place for whoever resolves the field: it stands only
+    // where an accessor field's value does, a template body's entry's included.
+    if (isPath && delivered !== "accessor") {
+      if (part !== "never-run" && this.pathResolvedByNobody(m, path)) {
+        diagnostics.push({
+          severity: DiagnosticSeverity.Error,
+          code: "PATH_OUTSIDE_ACCESSOR",
+          source: SOURCE,
+          message: `${m.kind}/${resource.name}: ${misplacedPathMessage(path, expr)}`,
+          data: { resource, filePath, path },
+        });
+      }
+      return;
+    }
+    if (isPath && !pathChainOfSource(expr)) return;
+    // What a template body's entry reads off `self` alone is written into it
+    // before it is created, so it is no expression handed on.
+    const writtenEarlier =
+      delivered === "delegated" &&
+      readsOnlySelf({ engine: engineName, source: expr }) &&
+      expandedAtTemplateInit({ tag: engineName, source: expr });
+    const siteMode: CelEvalMode | undefined = writtenEarlier ? undefined : (delivered ?? evalMode ?? undefined);
     if (accessor && (!accessorVerdict || accessorVerdict.some((p) => p.unboundRoot === undefined))) {
+      return;
+    }
+
+    // A delegated field hands on one expression: a tag building another value
+    // out of the expressions it holds has nobody to build it.
+    if (
+      siteMode === "delegated" &&
+      expressions.length > 0 &&
+      !isDelegatedExpression({ engine: engineName, source: expr })
+    ) {
+      if (part !== "never-run") diagnostics.push({
+        severity: DiagnosticSeverity.Error,
+        code: "CEL_IN_NON_EVAL_FIELD",
+        source: SOURCE,
+        ...quotedAt(
+          `${m.kind}/${resource.name}: '!${engineName}' at '`,
+          `' is never evaluated — the field is delegated, and whoever evaluates it evaluates one expression. Write '!cel' or '!interpolate'.`,
+          { resource, filePath, path },
+        ),
+      });
       return;
     }
 
@@ -441,8 +506,9 @@ export class CelJudge {
       contextSchema: e.contextSchema,
       matchedScope,
       ...(e.contexts ? { contexts: e.contexts } : {}),
-      mode: accessor || w.bodyAccessorAt(m as unknown as ResourceManifest, path) ? "accessor" : (evalMode ?? undefined),
+      mode: siteMode,
     };
+    const delegated = siteMode === "delegated";
     // A binding typed from the resource's referrers may take several
     // types; the site is judged once per distinct one.
     const variants = w.celScope.siteVariants(siteRef);
@@ -452,7 +518,7 @@ export class CelJudge {
       primary: boolean,
       facts: CelSiteFacts,
     ): void => {
-      const engine = defaultRegistry().get(engineName);
+      const engine = defaultRegistry().get(isPath ? CEL_ENGINE : engineName);
       if (!engine) {
         // No registered engine owns this tag — the expression would go
         // entirely unanalyzed. Surface it rather than skipping silently.
@@ -483,6 +549,7 @@ export class CelJudge {
         withheldBindings,
         assumptions,
         rootsDeclared,
+        delegatedTo,
       } = w.celScope.scopeFor({ ...siteRef, ...(variant ? { variant } : {}) });
 
       reportCelSiteJudgement({
@@ -577,8 +644,9 @@ export class CelJudge {
         }
       }
       // A read reaching a value whose type varies with time, for the durable
-      // regions that must not re-read one.
+      // regions that must not re-read one; a delegated read is its evaluator's.
       if (
+        !delegated &&
         celExpressionsOf(engineName, expr).some((expression) =>
           accessChains(expression, siteModuleNames).some((read) => chainReadsTimeVarying(read, effectiveContext)),
         )
@@ -590,7 +658,7 @@ export class CelJudge {
           byPath.set(path, true);
         }
       }
-      const chain = plainChainOf(makeTaggedSentinel(engineName, expr));
+      const chain = isPath ? expr.trim() : plainChainOf(makeTaggedSentinel(engineName, expr));
       if (chain) {
         // A forward carries its node read where it sits in its document.
         const located = !navigated && result.origins?.length === 1 ? result.origins[0]!.schemaNode : undefined;
@@ -611,9 +679,11 @@ export class CelJudge {
       // that declaration's, evaluated where IT is created, so the enclosing
       // field's unbound-calls annotation does not reach it.
       if (!(isModuleKind(m.kind as string) && path.startsWith("imports."))) {
-        const unboundReason = pathCrossesNestedResource(m, path)
-          ? undefined
-          : unboundCallReason(this.unboundSchema, path);
+        const unboundReason = delegatedTo !== undefined
+          ? `the expression is delegated to \`${delegatedTo}\`, which evaluates it where no module's functions are bound`
+          : pathCrossesNestedResource(m, path)
+            ? undefined
+            : unboundCallReason(this.unboundSchema, path);
         diagnostics.push(
           ...moduleCallDiagnostics(
             {
@@ -630,6 +700,22 @@ export class CelJudge {
             w.moduleFunctions,
           ),
         );
+      }
+
+      // A catalog function belongs to a library its evaluator supplies or not.
+      const environment = delegatedTo === undefined ? undefined : w.defs.environment(delegatedTo);
+      if (environment) {
+        for (const name of new Set(result.calls.filter((call) => !call.moduleCall).map((call) => call.name))) {
+          const reason = unsuppliedFunctionReason(name, environment);
+          if (reason === undefined) continue;
+          diagnostics.push({
+            severity: DiagnosticSeverity.Error,
+            code: "FUNCTION_CALL_UNBOUND",
+            source: SOURCE,
+            message: `${m.kind}/${resource.name}: ${reason}.`,
+            data: { resource, filePath, path },
+          });
+        }
       }
 
       // A non-deterministic call in a compile-eval field is baked once at
@@ -691,20 +777,63 @@ export class CelJudge {
       const withheld = regionNames.size > 0 ? withheldNodes(effectiveContext, regionNames) : [];
       if (withheld.length > 0) {
         const reported = new Set<WithheldNode>();
-        for (const expression of celExpressionsOf(engineName, expr)) {
+        for (const expression of expressions) {
           for (const chain of accessChains(expression, siteModuleNames)) {
-            const node = withheldOnChain(withheld, chain);
+            // What a delegated site reads of `variables` is judged by the path each read takes.
+            const node = delegated && chain[0] === "variables" ? undefined : withheldOnChain(withheld, chain);
             if (!node || reported.has(node)) continue;
             reported.add(node);
             const finding: AnalysisDiagnostic = {
               severity: DiagnosticSeverity.Error,
-              code: node.location.length === 1 ? "CEL_UNKNOWN_IDENTIFIER" : "CEL_UNKNOWN_FIELD",
+              code: node.location.length === 1 || delegated && node.location[0] === "variables" ? "CEL_UNKNOWN_IDENTIFIER" : "CEL_UNKNOWN_FIELD",
               source: SOURCE,
               message: `${m.kind}/${resource.name}: !${engineName}: ${withheldMessage(node, withholderOf(variant, node))}`,
               data: { resource, filePath, path },
             };
             namesItsWithholder.add(finding);
             diagnostics.push(finding);
+          }
+        }
+      }
+
+      // What a delegated site reads of `variables` is what each read's literal path reaches,
+      // written into the expression: a read of the whole is refused, and so is a path that ends
+      // at, above or beneath a node no CEL literal spells.
+      if (delegated) {
+        const variableNodes = withheldNodes(effectiveContext, ["variables"]);
+        const reportedNodes = new Set<WithheldNode>();
+        let wholeReported = false;
+        for (const expression of expressions) {
+          const tree = parseCelSource(expression, siteModuleNames)?.root;
+          if (!tree) continue;
+          for (const read of rootMemberReads(tree, "variables")) {
+            if (read.whole) {
+              if (wholeReported) continue;
+              wholeReported = true;
+              diagnostics.push({
+                severity: DiagnosticSeverity.Error,
+                code: "CEL_UNKNOWN_IDENTIFIER",
+                source: SOURCE,
+                message:
+                  `${m.kind}/${resource.name}: !${engineName}: reads \`variables\` as a whole; every value an expression delegated to ` +
+                  `'${delegatedTo ?? "its evaluator"}' reads is written into what it is handed, so name the variable (\`variables.<name>\`).`,
+                data: { resource, filePath, path },
+              });
+              continue;
+            }
+            for (const node of variableNodes) {
+              if (reportedNodes.has(node) || !readMeetsWithheld(read, node)) continue;
+              reportedNodes.add(node);
+              const finding: AnalysisDiagnostic = {
+                severity: DiagnosticSeverity.Error,
+                code: "CEL_UNKNOWN_IDENTIFIER",
+                source: SOURCE,
+                message: `${m.kind}/${resource.name}: !${engineName}: ${withheldMessage(node, withholderOf(variant, node))}`,
+                data: { resource, filePath, path },
+              };
+              namesItsWithholder.add(finding);
+              diagnostics.push(finding);
+            }
           }
         }
       }
@@ -749,6 +878,7 @@ export class CelJudge {
             message:
               `${m.kind}/${resource.name}: !${engineName}: ${f.message}` +
               (f.code === "CEL_TYPE_ERROR" ? valueBrandHint(result.readCheckedTypes) : "") +
+              (f.code === "CEL_UNKNOWN_IDENTIFIER" ? environmentHint(w.defs, typedEnv, expressions, siteModuleNames, delegatedTo) : "") +
               (f.code === "CEL_UNKNOWN_FIELD"
                 ? w.scopeMemberClause(m as unknown as ResourceManifest, path, f.message)
                 : ""),
@@ -775,6 +905,27 @@ export class CelJudge {
       ...mergeVariantFindings(judged, (m.metadata as { module?: string } | undefined)?.module, w.rootModules),
     );
   }
+}
+
+/** What an unknown identifier that some environment supplies adds: the
+ *  environment putting it in scope, at the fields delegated to it. */
+function environmentHint(
+  defs: DefinitionRegistry,
+  env: CelEnvironment,
+  expressions: readonly string[],
+  moduleNames: ReadonlySet<string>,
+  delegatedTo: string | undefined,
+): string {
+  const roots = new Set(expressions.flatMap((expression) => accessChains(expression, moduleNames).map((chain) => chain[0]!)));
+  const hints: string[] = [];
+  for (const root of roots) {
+    if (env.hasVariable(root)) continue;
+    const suppliers = [...defs.environments()].filter((each) => each.name !== delegatedTo && Object.hasOwn(each.context, root));
+    if (suppliers.length > 0) {
+      hints.push(` ('${root}' is supplied by ${suppliers.map((each) => `'${each.name}'`).join(", ")}, at the fields delegated to it.)`);
+    }
+  }
+  return hints.join("");
 }
 
 /** Whether the expression at `path` of `m` is a bare `self.<path>` written in
@@ -961,4 +1112,14 @@ function quotedAt(
 ): { message: string; data: Record<string, unknown> } {
   const quoted = quotingPath(before, data.path, after, data.path);
   return { message: quoted.message, data: { ...data, ...quoteData(quoted) } };
+}
+
+/** Whether a read of `variables` reaches a withheld node: its path ends at, above or beneath it;
+ *  a presence test never reads the value it asks about, so only a path beneath counts. */
+function readMeetsWithheld(read: RootMemberRead, node: WithheldNode): boolean {
+  const location = node.location.slice(1);
+  const path = (read.presence ? read.steps.slice(0, -1) : read.steps).map((step) => step.key);
+  const shared = Math.min(location.length, path.length);
+  for (let at = 0; at < shared; at++) if (location[at] !== path[at]) return false;
+  return read.presence ? location.length <= path.length : true;
 }

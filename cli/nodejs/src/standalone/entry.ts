@@ -7,6 +7,7 @@ import { carriesPayload } from "../package/app-trailer.js";
 import { declareCarrierEntry } from "../package/carrier-entry.js";
 import { outErrLine } from "../output.js";
 import { startFailureText } from "../start-failure-text.js";
+import { installBuiltinBrowserEntryProvider } from "../browser-entries/builtin-browser-entry-provider.js";
 import { installStandaloneRuntime } from "./standalone-runtime.js";
 
 /**
@@ -32,6 +33,7 @@ import { installStandaloneRuntime } from "./standalone-runtime.js";
  * executable is built in.
  */
 installStandaloneRuntime();
+installBuiltinBrowserEntryProvider();
 // This entry starts a payload as the application, which is what makes the
 // executable a carrier for `telo package`.
 declareCarrierEntry();

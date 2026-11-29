@@ -1,0 +1,72 @@
+kind: Telo.Application
+metadata:
+  name: UiColumnHeaderTest
+  version: 1.0.0
+  description: |
+    A `list` column needs no header: one over an expression has a blank header
+    and is not sortable, wherever the list is written — in a query's content, a
+    mutation's result, a page layout and a third-party kind's slot — and the
+    application checks and boots.
+imports:
+  Ui: ../
+  Slot: ./__fixtures__/node-slot
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+targets: [!ref check]
+---
+kind: Ui.View
+metadata: { name: queried }
+content:
+  type: query
+  query: { kind: Ui.Query, model: { kind: Telo.JsonSchema, schema: { type: object, properties: { items: { type: array, items: { type: object, properties: { a: { type: integer }, b: { type: integer } } } } } } }, url: { path: /api/items } }
+  content:
+    - type: list
+      rows: !cel "data.items"
+      columns: [{ value: !cel "row.a + row.b" }]
+---
+kind: Ui.Form
+metadata: { name: answered }
+model: { kind: Telo.JsonSchema, schema: { type: object, properties: {} } }
+onSubmit:
+  mutation:
+    kind: Ui.Mutation
+    inputModel: { kind: Telo.JsonSchema, schema: { type: object, properties: {} } }
+    outputModel: { kind: Telo.JsonSchema, schema: { type: object, properties: { items: { type: array, items: { type: object, properties: { a: { type: integer } } } } } } }
+    url: /api/answer
+  inputs: {}
+  label: Run
+  result:
+    type: list
+    rows: !cel "result.items"
+    columns: [{ value: !cel "row.a * 2" }]
+---
+kind: Ui.PageLayout
+metadata: { name: layout }
+footer:
+  - type: list
+    rows: !cel "[1, 2]"
+    columns: [{ value: !cel "row + 1" }]
+---
+kind: Slot.Holder
+metadata: { name: held }
+node:
+  type: list
+  rows: !cel "[1, 2]"
+  columns: [{ value: !cel "row + 1" }]
+---
+kind: Telo.Sequence
+metadata: { name: check }
+steps:
+  - name: queried
+    invoke: { kind: Probe.Read, source: !ref queried }
+  - name: answered
+    invoke: { kind: Probe.Read, source: !ref answered }
+  - name: columns
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        queried: !cel "steps.queried.result.node.content[0].columns"
+        answered: !cel "steps.answered.result.node.onSubmit.result.columns"
+      expected:
+        queried: [{ header: { text: "", context: null, lang: und, computed: false }, value: { expression: "row.a + row.b" }, labels: [] }]
+        answered: [{ header: { text: "", context: null, lang: und, computed: false }, value: { expression: "row.a * 2" }, labels: [] }]

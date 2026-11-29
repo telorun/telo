@@ -43,7 +43,7 @@ body, which says a read sent again on every change, focus and tick is harmless
 — unless written `POST`; any other method, `GET` included, is a
 `SCHEMA_VIOLATION`, so a body under `GET` cannot be written.
 
-`body` is a template: a map or list to any depth, each leaf a plain chain over
+`body` is a template: a map or list to any depth, each leaf an expression over
 `query` and `params` or a literal.
 
 ```yaml
@@ -70,9 +70,9 @@ reloadEvery: 1m
   are pinned by `conformance/template-bindings.json`.
 - **Typed by `input.model`.** `telo check` judges the template against the
   model as a value is judged against a declared type: a literal that does not
-  fit or a missing member is `SCHEMA_VIOLATION`, a chain whose type or format
-  does not fit its member is `CEL_TYPE_ERROR`, and a computed value that is not
-  a plain chain is `ACCESSOR_NOT_PLAIN_CHAIN`. A chain that may hold nothing is
+  fit or a missing member is `SCHEMA_VIOLATION`, an expression whose type or format
+  does not fit its member is `CEL_TYPE_ERROR` (a computed string has no
+  format). An expression that may hold nothing is
   admitted at a required member: whether the request is complete is the
   route's to say, and a body the route refuses is answered 400 with issues at
   `/body/…`, which the node's `failure` draws.
@@ -155,7 +155,7 @@ resolved request. Two queries that happen to resolve to the same request stay
 two, so a change to one never silently changes the other.
 
 - **Hold.** A read's state is held while at least one mounted node — shown, or
-  hidden by `shown` — resolves to its key.
+  hidden by `visible` — resolves to its key.
 - **Read.** It reads only while a holding node is shown; a trigger arriving
   while all are hidden is read once when one is shown.
 - **Drop.** It is dropped, its request in flight aborted, when the last such
@@ -164,7 +164,7 @@ two, so a change to one never silently changes the other.
 - A node whose request changes keeps drawing its last answer until the new key
   answers; `loading` is drawn only before a node's first answer.
 
-To draw nothing until a parameter is chosen, hide the node with `shown`.
+To draw nothing until a parameter is chosen, hide the node with `visible`.
 
 ## When it reads
 
@@ -205,11 +205,11 @@ A `query` node carries a `Ui.QuerySpec`:
   same in every document a mount serves.
 - `method` `GET`, `QUERY` or `POST`; `GET` exactly when there is no `input`.
 - `url` the address wire, `{ path: { value }, pathParams, queryParams }` with
-  each path variable and query parameter a binding (`{ root, path }` or
-  `{ value }`).
-- `input` `null`, or `{ body }` — the template as bindings: a chain or a
-  `{ value }`, or a `{ map }` / `{ list }` of them for a structure holding a
-  chain, one `{ value }` for a structure holding none.
+  each path variable and query parameter a delegated value
+  (`{ expression, chain? }` or `{ value }`).
+- `input` `null`, or `{ body }` — the template as bindings: an
+  `{ expression, chain? }` or a `{ value }`, or a `{ map }` / `{ list }` of them
+  for a structure holding an expression, one `{ value }` for a structure holding none.
 - `form` the id of the form named, `null` when none.
 - `query` the declared parameters (`{ }` when none), `reloadOn` a list (`[]`
   when none) — plus `reloadEvery`, an integer number of milliseconds of at least

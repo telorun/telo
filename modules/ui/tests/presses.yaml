@@ -84,7 +84,7 @@ kind: Telo.Sequence
 metadata: { name: check }
 steps:
   - name: page
-    invoke: !ref homePage
+    invoke: { kind: Probe.Invoke, target: !ref homePage }
     inputs: { request: { headers: {} } }
   - name: pagePresses
     invoke: { kind: Assert.Equals }
@@ -121,7 +121,7 @@ steps:
       expected:
         - to:
             type: openPage
-            href: { path: { value: "/posts/{id}" }, pathParams: { id: { root: row, path: [id] } }, queryParams: {} }
+            href: { path: { value: "/posts/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} }
             surface:
               type: drawer
               side: end
@@ -132,5 +132,5 @@ steps:
             keepsSurface: false
           label:
             text: { text: "Open {$title}", context: null, lang: und, computed: false }
-            values: { title: { root: row, path: [title] } }
+            values: { title: { expression: row.title, chain: { root: row, path: [title] } } }
         - null

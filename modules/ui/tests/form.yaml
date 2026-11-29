@@ -92,9 +92,8 @@ onSubmit:
             onSuccess:
               - { kind: Ui.Navigate, href: /files }
             enabled:
-              at: !cel "row.url"
-              matches: { type: string }
-              disabledText: Not stored yet.
+              condition: !cel "row.url != null"
+              message: Not stored yet.
       - type: value
         value: !cel "values.month"
   failure:
@@ -112,9 +111,8 @@ onSubmit:
   mutation: { kind: Ui.Mutation, inputModel: !ref ReportRequest, url: /api/reports }
   inputs: { month: !cel "values.month" }
   enabled:
-    at: !cel "values.month"
-    matches: { type: string, minLength: 3 }
-    disabledText: Enter a month first.
+    condition: !cel "values.month != null && size(values.month) >= 3"
+    message: Enter a month first.
   confirm: Send it?
 ---
 kind: Telo.JsonSchema
@@ -222,9 +220,8 @@ rowActions:
       status: !cel "query.status"
     label: Archive
     enabled:
-      at: !cel "row.name"
-      matches: { minLength: 1 }
-      disabledText: Name it first.
+      condition: !cel "row.name != null && size(row.name) >= 1"
+      message: Name it first.
   - mutation:
       kind: Ui.Mutation
       inputModel:
@@ -363,9 +360,9 @@ steps:
               invalidates:
                 - { path: { value: /api/reports }, pathParams: {}, queryParams: {} }
                 - { path: { value: /api/archive }, pathParams: {}, queryParams: {} }
-                - { path: { value: "/api/months/{month}/**" }, pathParams: { month: { root: input, path: [month] } }, queryParams: {} }
+                - { path: { value: "/api/months/{month}/**" }, pathParams: { month: { expression: input.month, chain: { root: input, path: [month] } } }, queryParams: {} }
               concurrency: serial
-            inputs: { month: { root: values, path: [month] } }
+            inputs: { month: { expression: values.month, chain: { root: values, path: [month] } } }
             label: { text: Generate, context: null, lang: und, computed: false }
             result:
               type: stack
@@ -376,11 +373,12 @@ steps:
                   fill: false
                   rowActionsDisplay: auto
                   heading: { text: Files, context: null, lang: und, computed: false }
-                  rows: { root: result, path: [files] }
+                  rows: { expression: result.files, chain: { root: result, path: [files] } }
+                  row: { type: object, properties: { name: { type: string, title: File }, url: { type: string, format: uri-reference } } }
                   columns:
-                    - { header: { text: File, context: null, lang: und, computed: false }, value: { root: row, path: [name] }, present: { type: string }, labels: [] }
-                    - { header: { text: Link, context: null, lang: und, computed: false }, value: { root: row, path: [url] }, present: { type: string, format: uri-reference }, labels: [] }
-                    - { header: { text: Total, context: null, lang: und, computed: false }, value: { root: result, path: [summary, total] }, present: { type: integer }, labels: [] }
+                    - { header: { text: File, context: null, lang: und, computed: false }, value: { expression: row.name, chain: { root: row, path: [name] } }, present: { type: string }, labels: [] }
+                    - { header: { text: Link, context: null, lang: und, computed: false }, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] }
+                    - { header: { text: Total, context: null, lang: und, computed: false }, value: { expression: result.summary.total, chain: { root: result, path: [summary, total] } }, present: { type: integer }, labels: [] }
                     - { header: { text: Kind, context: null, lang: und, computed: false }, value: { value: report }, labels: [] }
                   rowActions:
                     - mutation:
@@ -404,27 +402,26 @@ steps:
                         press: null
                         style: danger
                         children:
-                          - { type: value, fill: false, value: { root: error, path: [code] }, present: { type: string }, style: strong, labels: [] }
-                          - { type: value, fill: false, value: { root: error, path: [message] }, present: { type: string }, labels: [] }
-                      inputs: { name: { root: row, path: [name] }, month: { root: input, path: [month] } }
+                          - { type: value, fill: false, value: { expression: error.code, chain: { root: error, path: [code] } }, present: { type: string }, style: strong, labels: [] }
+                          - { type: value, fill: false, value: { expression: error.message, chain: { root: error, path: [message] } }, present: { type: string }, labels: [] }
+                      inputs: { name: { expression: row.name, chain: { root: row, path: [name] } }, month: { expression: input.month, chain: { root: input, path: [month] } } }
                       enabled:
-                        at: { root: row, path: [url] }
-                        matches: { type: string }
-                        disabledText: { text: Not stored yet., context: null, lang: und, computed: false }
+                        - condition: { expression: "row.url != null" }
+                          message: { text: Not stored yet., context: null, lang: und, computed: false }
                 - type: value
                   fill: false
-                  value: { root: values, path: [month] }
+                  value: { expression: values.month, chain: { root: values, path: [month] } }
                   present: { type: string }
                   labels: []
             failure:
               type: value
               fill: false
-              value: { root: error, path: [message] }
+              value: { expression: error.message, chain: { root: error, path: [message] } }
               present: { type: string }
               labels: []
           autosave: null
           onSuccess:
-            - { type: navigate, href: { path: { root: result, path: [location] }, pathParams: {}, queryParams: {} } }
+            - { type: navigate, href: { path: { expression: result.location, chain: { root: result, path: [location] } }, pathParams: {}, queryParams: {} } }
           onFailure: []
           clearAnswerOn: [month, formats]
         chosen:
@@ -434,16 +431,15 @@ steps:
           label: { set: Ui.Translations, key: save }
           confirm: { text: Send it?, context: null, lang: und, computed: false }
           enabled:
-            at: { root: values, path: [month] }
-            matches: { type: string, minLength: 3 }
-            disabledText: { text: Enter a month first., context: null, lang: und, computed: false }
+            - condition: { expression: "values.month != null && size(values.month) >= 3" }
+              message: { text: Enter a month first., context: null, lang: und, computed: false }
           result: false
         draft:
           record: null
           submit: null
           debounce: 300
           method: PUT
-          inputs: { id: { value: "1" }, title: { root: values, path: [title] } }
+          inputs: { id: { value: "1" }, title: { expression: values.title, chain: { root: values, path: [title] } } }
           result: false
           onSuccess: []
           clear: []
@@ -466,22 +462,21 @@ steps:
         rowActions:
           - path: /api/todos/archive
             label: { text: Archive, context: null, lang: und, computed: false }
-            inputs: { id: { root: row, path: [id] }, status: { root: query, path: [status] } }
+            inputs: { id: { expression: row.id, chain: { root: row, path: [id] } }, status: { expression: query.status, chain: { root: query, path: [status] } } }
             confirm: null
             prompt: null
             enabled:
-              at: { root: row, path: [name] }
-              matches: { minLength: 1 }
-              disabledText: { text: Name it first., context: null, lang: und, computed: false }
+              - condition: { expression: "row.name != null && size(row.name) >= 1" }
+                message: { text: Name it first., context: null, lang: und, computed: false }
           - path: /api/todos/rename
             label: { text: Rename, context: null, lang: und, computed: false }
-            inputs: { name: { root: row, path: [name] } }
+            inputs: { name: { expression: row.name, chain: { root: row, path: [name] } } }
             confirm: { text: Rename it?, context: null, lang: und, computed: false }
             prompt: null
             enabled: null
           - path: /api/todos/archive
             label: { text: Archive, context: null, lang: und, computed: false }
-            inputs: { id: { root: row, path: [id] }, status: { root: prompt, path: [status] }, reason: { root: prompt, path: [reason] } }
+            inputs: { id: { expression: row.id, chain: { root: row, path: [id] } }, status: { expression: prompt.status, chain: { root: prompt, path: [status] } }, reason: { expression: prompt.reason, chain: { root: prompt, path: [reason] } } }
             confirm: null
             prompt:
               schema:

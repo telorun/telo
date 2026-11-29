@@ -1,0 +1,15 @@
+units:
+  cel: Added
+body: "The function catalog records the versioned library each host-backed or
+  non-deterministic function belongs to (`library: { name, version }`: base64, json,
+  hashing, clock, random, filePath, all at version 1), with `catalogFunctionSupply`
+  answering whether a set of supplied libraries supplies a function,
+  `catalogKnownLibraries` listing the libraries and versions, `registerFunctionCatalog({
+  libraries })` registering only what a set supplies, and a validator that fails a
+  function with a missing or superfluous library. New exports for a host evaluating
+  elsewhere: `plainMemberChain`, `rootMemberReads` (each read of a root: its literal
+  path, whether it reads the root whole, a `has()` presence read),
+  `substituteRootMembers` (writes into an expression exactly the value each read's
+  literal path reaches — `variables.o.a` ships the `a` of `o` and nothing beside it —
+  and refuses a read of the root as a whole), `representBySchema` (exact-only int64
+  conversion by schema) and `celResultToPlainJson`."

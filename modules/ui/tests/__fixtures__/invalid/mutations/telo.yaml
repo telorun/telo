@@ -83,15 +83,6 @@ rowActions:
     label: Archive
 ---
 kind: Ui.Listing
-metadata: { name: inputComputed }
-model: !ref Todo
-presentation: !ref todos
-rowActions:
-  - mutation: !ref archive
-    inputs: { id: !cel "row.id + 1" }
-    label: Archive
----
-kind: Ui.Listing
 metadata: { name: inputsAbsent }
 model: !ref Todo
 presentation: !ref todos

@@ -12,7 +12,7 @@ editor, and the VS Code extension. It owns three things:
    the hole grammar, and the chain validator used by static analysis.
 2. **A pluggable engine registry** — every templating engine that participates
    in YAML tag dispatch (`!cel`, `!interpolate`, `!sql`, `!literal`, `!ref`,
-   `!include-text`, `!include-bytes`, `!module-path`) is defined here.
+   `!include-text`, `!include-bytes`, `!module-path`, `!path`) is defined here.
 3. **The YAML `customTags` factory** — a single source of truth that every
    `parseAllDocuments` call site uses, so the parse-side configuration cannot
    drift between hosts.

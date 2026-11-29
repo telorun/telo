@@ -38,7 +38,7 @@ children:
 - Inside `children`, each node's `when:` and its leaf values may read
   `request` — `request.headers` (lower-case names), `request.ip`, `request.lang` (the language the server negotiated) and `request.timeZone` (the zone it resolved) — and are
   evaluated for every request; a [pane](pane.md) placed there is invoked for
-  every request with it. A `shown` condition and a `value` or `list`
+  every request with it. A `visible` condition and a `value` or `list`
   node read `query` and `params` in the browser instead, and never `request`
   (`CEL_UNKNOWN_IDENTIFIER`).
 - A `link`'s `to` is a [destination](presses.md), and is not evaluated per
@@ -104,7 +104,7 @@ children:
 by name, each a string. It is in scope wherever a page's nodes are — in the
 page's own tree, and in every query, listing, layout, source, view, filter bar,
 split view and option source the page places, at any depth of placement and
-across an import — read by a `value` or `list` node, a `shown` condition, a
+across an import — read by a `value` or `list` node, a `visible` condition, a
 text's values, an address's parameters, a query's `url`, a listing's
 `filters`, a row action's `inputs` and a collection source's templated
 `basePath`.

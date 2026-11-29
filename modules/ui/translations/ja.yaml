@@ -76,6 +76,7 @@ messages:
   requestUnauthorized: サインインしていないか、セッションが終了しています。
   requestForbidden: この操作を行う権限がありません。
   requestPreconditionFailed: レコードは他のユーザーによって変更されました。内容を確認して、もう一度保存してください。
+  valueUnavailable: 利用できません
   requestFailedStatus: リクエストはステータス {$status} で失敗しました。
   requestFailed: "リクエストが失敗しました: {$reason}"
   recordRefused: レコードは拒否されました。

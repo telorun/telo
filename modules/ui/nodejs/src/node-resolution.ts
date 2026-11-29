@@ -1,4 +1,4 @@
-import { canonicalTypeSchemaId, RuntimeError, type ResourceContext } from "@telorun/sdk";
+import { canonicalTypeSchemaId, RuntimeError, type ResourceContext, type TextRecord } from "@telorun/sdk";
 import { buttonSpec, providedButton } from "./button-display.js";
 import { destinationAt } from "./destination.js";
 import {
@@ -10,8 +10,8 @@ import {
   type SpecNode,
   type Style,
 } from "./composite.js";
-import { headerOf, itemsOf, presentation, schemaAt, shapeLabels, type Shape, type ShapeReader } from "./model-schema.js";
-import { isChain, type Binding, type Condition } from "./row-binding.js";
+import { columnHeader, itemsOf, mergedSchema, presentation, schemaAt, shapeLabels, type Shape, type ShapeReader } from "./model-schema.js";
+import { chainOf, isChain, type Binding, type Chain, type PathBinding } from "./row-binding.js";
 import {
   mutationCallPlaces,
   mutationCallsOf,
@@ -30,7 +30,7 @@ import { sourceKeys } from "./source-keys.js";
 export interface AuthoredNode {
   type: string;
   when?: boolean;
-  shown?: Condition | null;
+  visible?: Binding | null;
   style?: Style;
   children?: AuthoredNode[];
   ref?: unknown;
@@ -166,17 +166,17 @@ export async function resolveNode(
 
 /**
  * What a composite provided, where a node places it: the placement's style
- * joins the provided one, its `fill` fills it, and the placement's `shown`
+ * joins the provided one, its `fill` fills it, and the placement's `visible`
  * governs it — around it when the provided node has a condition of its own, so
  * both must hold.
  */
-export function placed(provided: SpecNode, placement: { style?: unknown; shown?: unknown; fill?: unknown }): SpecNode {
+export function placed(provided: SpecNode, placement: { style?: unknown; visible?: unknown; fill?: unknown }): SpecNode {
   const style = mergeStyles(provided.style as Style | undefined, placement.style as Style | undefined);
   const fill = provided.fill === true || placement.fill === true;
   const styled: SpecNode = { ...provided, ...(style === undefined ? {} : { style }), fill };
-  if (placement.shown == null) return styled;
-  if (styled.shown === undefined) return { ...styled, shown: placement.shown };
-  return { type: "box", children: [styled], press: null, shown: placement.shown, fill };
+  if (placement.visible == null) return styled;
+  if (styled.visible === undefined) return { ...styled, visible: placement.visible };
+  return { type: "box", children: [styled], press: null, visible: placement.visible, fill };
 }
 
 /**
@@ -313,7 +313,7 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
     return shown;
   }
   if (own.type === "command") {
-    commandAt(own.command as Binding, roots, reader, `${where}.command`);
+    commandAt(own.command as PathBinding, roots, reader, `${where}.command`);
     return own;
   }
   if (own.type === "link") return { ...own, button: own.button ?? null };
@@ -324,7 +324,7 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
     };
   }
   if (own.type === "value") {
-    const target = shapeOf(own.value as Binding, roots, reader, `${where}.value`);
+    const target = shapeOf(chainOf(own.value as Binding), roots, reader, `${where}.value`);
     const present = presentation(target);
     return {
       ...own,
@@ -333,31 +333,38 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
     };
   }
   if (own.type === "time") {
-    const present = timePresentation(shapeOf(own.value as Binding, roots, reader, `${where}.value`), own.value as Binding, `${where}.value`);
+    const present = timePresentation(shapeOf(chainOf(own.value as Binding), roots, reader, `${where}.value`), chainOf(own.value as Binding), `${where}.value`);
     return { ...own, relative: own.relative === true, ...(present ? { present } : {}) };
   }
   if (own.type === "list") {
-    const rows = shapeOf(own.rows as Binding, roots, reader, `${where}.rows`);
+    const rows = shapeOf(chainOf(own.rows as Binding), roots, reader, `${where}.rows`);
     const row = rows && itemsOf(rows, reader, `${where}.rows`);
     const rowRoots: RootShapes = { ...roots, row };
-    const columns = (own.columns as AuthoredColumn[]).map(({ type, header, value, relative, timeZone, to, shown, style }, index) => {
+    const columns = (own.columns as AuthoredColumn[]).map(({ type, header, value, relative, timeZone, to, visible, style }, index) => {
       const at = `${where}.columns[${index}]`;
-      const target = shapeOf(value, rowRoots, reader, `${at}.value`);
-      const last = isChain(value) ? value.path[value.path.length - 1] : undefined;
+      const chain = chainOf(value);
+      const target = shapeOf(chain, rowRoots, reader, `${at}.value`);
       const time = type === "time";
-      const present = time ? timePresentation(target, value, `${at}.value`) : presentation(target);
+      const present = time ? timePresentation(target, chain, `${at}.value`) : presentation(target);
       return {
         ...(time ? { type: "time" } : {}),
-        header: header ?? headerOf(last ?? "", target),
+        header: columnHeader(header as TextRecord | null | undefined, chain, target),
         value,
         ...(time ? { relative: relative === true, ...(timeZone != null ? { timeZone } : {}) } : { labels: shapeLabels(target) }),
         ...(present ? { present } : {}),
         ...(to != null ? { to } : {}),
-        ...(shown != null ? { shown } : {}),
+        ...(visible != null ? { visible } : {}),
         ...(style != null ? { style } : {}),
       };
     });
-    return withPendingActions({ ...own, columns, rowActionsDisplay: own.rowActionsDisplay ?? "auto" }, reader, where);
+    const rowSchema = mergedSchema(row, reader);
+    return withPendingActions({ ...own, ...(rowSchema ? { row: rowSchema } : {}), columns, rowActionsDisplay: own.rowActionsDisplay ?? "auto" }, reader, where);
+  }
+  if (own.type === "markdown" && own.annotations !== null && typeof own.annotations === "object") {
+    const annotations = own.annotations as Record<string, unknown>;
+    const rows = shapeOf(chainOf(annotations.rows as Binding), roots, reader, `${where}.annotations.rows`);
+    const rowSchema = mergedSchema(rows && itemsOf(rows, reader, `${where}.annotations.rows`), reader);
+    return withPendingActions({ ...own, annotations: { ...annotations, ...(rowSchema ? { row: rowSchema } : {}) } }, reader, where);
   }
   if (own.type === "button" || own.type === "markdown") return withPendingActions(own, reader, where);
   return own;
@@ -372,7 +379,7 @@ interface AuthoredColumn {
   relative?: boolean | null;
   timeZone?: Binding | null;
   to?: unknown;
-  shown?: Condition | null;
+  visible?: Binding | null;
   style?: unknown;
 }
 
@@ -391,10 +398,10 @@ function declaresString(type: unknown): boolean {
  * a declared string with no date format — the runtime twin of the type
  * `telo check` gives the field, for a tree it did not judge.
  */
-function timePresentation(target: Shape | undefined, binding: Binding, where: string): Record<string, unknown> | undefined {
+function timePresentation(target: Shape | undefined, chain: Chain | undefined, where: string): Record<string, unknown> | undefined {
   const present = presentation(target);
   if (present && declaresString(present.type) && !DATE_FORMATS.includes(present.format)) {
-    const written = isChain(binding) ? [binding.root, ...binding.path].join(".") : "the value";
+    const written = chain ? [chain.root, ...chain.path].join(".") : "the value";
     const declared = present.format === undefined ? "with no format" : `of format ${String(present.format)}`;
     throw new RuntimeError(
       "ERR_UI_TIME_VALUE_NOT_DATE",
@@ -461,10 +468,10 @@ export function deliveredTabs(tabs: AuthoredTab[]): AuthoredTab[] | undefined {
  * scope offers (a `Ui.Command` member of it): the runtime twin of the type the
  * analyzer gives each root a region binds.
  */
-function commandAt(binding: Binding, roots: RootShapes, reader: ShapeReader, where: string): void {
+function commandAt(binding: PathBinding, roots: RootShapes, reader: ShapeReader, where: string): void {
   const id = canonicalTypeSchemaId("Ui", "Command");
   const command = reader.ctx.lookupSchema(id);
-  const target = shapeOf(binding, roots, reader, where);
+  const target = shapeOf(isChain(binding) ? binding : undefined, roots, reader, where);
   const offered = target?.some(({ root }) => root === command || root.$id === id) === true;
   if (offered) return;
   const written = isChain(binding) ? `'${[binding.root, ...binding.path].join(".")}'` : "a fixed value";
@@ -474,11 +481,11 @@ function commandAt(binding: Binding, roots: RootShapes, reader: ShapeReader, whe
   );
 }
 
-/** The shape the value a binding names is declared as, where its root says. */
-function shapeOf(binding: Binding, roots: RootShapes, reader: ShapeReader, where: string): Shape | undefined {
-  if (!isChain(binding)) return undefined;
-  const root = roots[binding.root];
-  return root && schemaAt(root, binding.path, reader, where);
+/** The shape the place a chain names is declared as, where its root says. */
+function shapeOf(chain: Chain | undefined, roots: RootShapes, reader: ShapeReader, where: string): Shape | undefined {
+  if (!chain) return undefined;
+  const root = roots[chain.root];
+  return root && schemaAt(root, chain.path, reader, where);
 }
 
 /** `node` with every member holding nothing left out. */

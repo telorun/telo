@@ -1,6 +1,7 @@
 export {
   isPlainSafe,
   quoteStyleOf,
+  fixSpanStart,
   renderFixReplacement,
   type QuoteStyle,
 } from "./fix-edit.js";

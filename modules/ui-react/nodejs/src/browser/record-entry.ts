@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { clockBindings, useClockSite } from "./clock-site.js";
 import { presetRange } from "./date-range.js";
 import {
   readValueAddress,
@@ -21,6 +22,7 @@ import {
   type Group,
 } from "./record-fields.js";
 import { RendererContext, RootsContext } from "./renderer-context.js";
+import { extendRoots } from "./scope.js";
 import { validate, type JsonSchema } from "./validation.js";
 import { useSay, useText } from "./texts.js";
 
@@ -91,6 +93,9 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
   const [formError, setFormError] = useState<string>();
 
   const shown = shownFields(schema, fields, values, roots, groups);
+  // Which fields are drawn is this place's: each field's and group's `visible`, over `values`.
+  const visibleReads = useMemo(() => clockBindings([fields.map((field) => field.visible), groups.map((group) => group.visible)]), [fields, groups]);
+  useClockSite(visibleReads.length > 0, () => shownFields(schema, fields, values, roots, groups).map((field) => field.property).join("\u0000"));
   const record = enteredRecord(schema, shown, values);
   const live = fieldFindings(schema, shown, record, values, say);
   const errors: Record<string, string> = {};
@@ -160,7 +165,7 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
     record,
     errors,
     formError,
-    roots: { ...roots, values: record },
+    roots: extendRoots(roots, { values: record }, { values: schema }),
     /** Change one field's value: it is touched, and a server's word on it is gone. */
     change(property: string, next: unknown) {
       setValues((held) => ({ ...held, [property]: next }));

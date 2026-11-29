@@ -1,0 +1,6 @@
+units:
+  analyzer: Added
+body: The Telo.Builtins archive has a browserEntries section listing the browser entries
+  a release ships (specifier, abi, exports), starting with @telorun/cel at abi cel-1. It
+  is derived from sdk/builtins/browser-entries, read by both analyzers, selectable
+  through telo builtins, and read by the new builtinBrowserEntries export.

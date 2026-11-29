@@ -1,5 +1,5 @@
 /**
- * A text slot at or beneath an accessor field — the one reader of
+ * A text slot at or beneath an accessor or a delegated field — the one reader of
  * `TEXT_SLOT_ACCESSOR` (static, at the kind; at the `imports:` entry for a
  * dependency's) and `ERR_TEXT_SLOT_ACCESSOR` (the kernel, when it registers the
  * definition).
@@ -8,7 +8,7 @@
  * binding (`{ root, path }` / `{ value }`). A `Message`, `Text` or `TextCatalog`
  * there could be neither judged in its writer's language nor handed over as its
  * record, while `telo check` would judge the literal written there — so the kind
- * is refused instead. The accessor fields are found by the walk the eval-path
+ * is refused instead. The fields are found by the walk the eval-path
  * reader makes (`eval-paths.ts`); beneath one, the search follows document-local
  * references and named shapes.
  *
@@ -103,6 +103,8 @@ export function textBeneathNode(
  *  in the named shapes `beneath` names: where it is reported (`path`), the
  *  named shape and the place in it when it is inside one. */
 export interface TextSlotAccessorEntry {
+  /** How the field's value is delivered. */
+  readonly mode: "accessor" | "delegated";
   readonly path: ValuePath;
   readonly shape?: { readonly name: string; readonly inner: ValuePath };
   readonly found?: TextBeneath;
@@ -120,17 +122,17 @@ export function textSlotAccessorProblemOf(
   const { shape } = entry;
   const where = renderValuePath(shape ? path : [...path, "x-telo-eval"]);
   const field = shape
-    ? `'${renderValuePath([...shape.inner, "x-telo-eval"])}: accessor' in the named shape '${shape.name}' it names`
-    : `'${where}: accessor'`;
+    ? `'${renderValuePath([...shape.inner, "x-telo-eval"])}: ${entry.mode}' in the named shape '${shape.name}' it names`
+    : `'${where}: ${entry.mode}'`;
   const through = found.shape && found.shape !== shape?.name ? ` through the named shape '${found.shape}'` : "";
   return {
     path: where,
     message:
       `'${kind}' declares ${shape ? `'${where}', which reaches ` : ""}${field}, and the field's value is typed by the ${found.fragment} ` +
-      `fragment${through}. An accessor field is never evaluated — its controller receives a ` +
-      `binding — so a text there can be neither judged in the language of the module that ` +
+      `fragment${through}. ${entry.mode === "accessor" ? "An accessor field is never evaluated — its controller receives a binding" : "A delegated field is evaluated by whoever consumes the output — its controller receives an expression"} ` +
+      `— so a text there can be neither judged in the language of the module that ` +
       `wrote it nor handed over as its record. Give the text a field of its own, or type ` +
-      `the accessor's value as plain data.`,
+      `the ${entry.mode === "accessor" ? "accessor's" : "field's"} value as plain data.`,
   };
 }
 
@@ -179,13 +181,14 @@ export function walkTextSlotAccessors(
     if (!isSchema(node)) return;
     const mode = declaredEvalMode(node);
     if (mode) {
-      if (mode !== "accessor" || judged.has(node)) return;
+      if ((mode !== "accessor" && mode !== "delegated") || judged.has(node)) return;
       judged.add(node);
       const met: string[] = [];
       const found = textBeneath(node, shape?.document ?? schema, resolveRef, new Set(), shape?.name, stop && { stops: stop.stops, met });
       if (!found && met.length === 0) return;
       problems.push({
         path,
+        mode,
         ...(shape ? { shape: { name: shape.name, inner: shape.inner } } : {}),
         ...(found ? { found } : { beneath: met }),
       });

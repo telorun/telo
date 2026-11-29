@@ -67,9 +67,10 @@ export function quoteStyleOf(source: string): QuoteStyle {
  *  value. A quick fix promises a repair that can be applied without review, so
  *  the only honest answer for these is no repair.
  *
- *  With a `tag` the repair is a tagged scalar written over an untagged one, so
- *  the original's quote style says nothing about it: `!ref` stays plain where
- *  it can, and `!cel` takes **whichever quote needs no escaping**.
+ *  With a `tag` the repair is a tagged scalar, so the original's quote style says
+ *  nothing about it: `!ref` stays plain where it can, and `!cel` / `!path` take
+ *  **whichever quote needs no escaping**. Where the value is itself behind a tag,
+ *  the span replaced starts at that tag ({@link fixSpanStart}).
  *
  *  That last rule is not cosmetic. A CEL string literal is serialized in double
  *  quotes — the tree records a string's value, not the quote the author typed —
@@ -88,7 +89,7 @@ export function renderFixReplacement(
   if (tag === "ref" || tag === "module-path") {
     return `!${tag} ${isPlainSafe(replacement) ? replacement : doubleQuoted(replacement)}`;
   }
-  if (tag === "cel") return `!cel ${escapeFreeQuoted(replacement)}`;
+  if (tag === "cel" || tag === "path") return `!${tag} ${escapeFreeQuoted(replacement)}`;
   const style = quoteStyleOf(originalSource);
 
   if (style === "single") {
@@ -101,6 +102,13 @@ export function renderFixReplacement(
   // carry `\"` through every expression that mentions a string.
   if (style === "double" || !isPlainSafe(replacement)) return escapeFreeQuoted(replacement);
   return replacement;
+}
+
+/** Where the span a tagged repair replaces starts, in a document whose value
+ *  starts at `valueStart`: at the tag the value is written behind, if any. */
+export function fixSpanStart(text: string, valueStart: number): number {
+  const tag = /(?:^|[\s,[{:])(![^\s,[\]{}]+)[ \t]+$/.exec(text.slice(0, valueStart));
+  return tag ? tag.index + tag[0].indexOf("!") : valueStart;
 }
 
 function doubleQuoted(value: string): string {

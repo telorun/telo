@@ -454,12 +454,11 @@ children:
             result:
               type: stack
               children:
-                - { type: text, text: Approved. The run continues and pays., style: success, shown: { at: !cel "result.delivered", matches: { const: true } } }
-                - { type: text, text: Nobody is waiting on this expense any more., style: warning, shown: { at: !cel "result.delivered", matches: { const: false } } }
+                - { type: text, text: Approved. The run continues and pays., style: success, visible: !cel "result.delivered" }
+                - { type: text, text: Nobody is waiting on this expense any more., style: warning, visible: !cel "!result.delivered" }
             enabled:
-              at: !cel "row.status"
-              matches: { const: parked }
-              disabledText: Waiting for the run to reach its approval step.
+              condition: !cel "row.status == 'parked'"
+              message: Waiting for the run to reach its approval step.
     failure:
       - { type: text, text: Open an expense by submitting one., style: muted }
 ---

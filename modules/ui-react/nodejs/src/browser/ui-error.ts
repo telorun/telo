@@ -98,3 +98,9 @@ export function unansweredError(error: unknown, say: Say): RequestError {
     message: say("requestFailed", { reason: error instanceof Error ? error.message : String(error) }),
   };
 }
+
+/** What `error` holds where a request failed, `Ui.RequestError`'s shape: the status is an integer. */
+export const REQUEST_ERROR_SCHEMA = {
+  type: "object",
+  properties: { status: { type: "integer" }, code: { type: "string" }, message: { type: "string" } },
+} as const;

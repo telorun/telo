@@ -155,6 +155,13 @@ mod tests {
     }
 
     #[test]
+    fn refuses_a_path_as_it_refuses_an_expression() {
+        let err = refused(json!({ "kind": "X", "at": sentinel("path", "row.id") }));
+        assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE");
+        assert_eq!(err.message, "X/x: field `at` holds `!path`, and this kernel has no expression engine");
+    }
+
+    #[test]
     fn refuses_an_expression_inside_a_nested_declaration_with_the_path_through_it() {
         let err = refused(json!({ "kind": "X", "nested": { "kind": "Y", "v": [sentinel("interpolate", "a ${{ b }}")] } }));
         assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE");

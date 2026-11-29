@@ -12,5 +12,4 @@ kind: Kinds.Probe
 metadata:
   name: byAddress
 condition:
-  at: !cel "request.ip"
-  matches: { type: string }
+  at: !path "request.ip"

@@ -11,6 +11,9 @@ import { matchPage } from "../src/browser/page-route.js";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
+// The timer the harness settles on stays real when a test fakes the page's own.
+const realSetTimeout = globalThis.setTimeout.bind(globalThis);
+
 // What the primitives ask of a browser that jsdom does not have.
 if (typeof Element !== "undefined") {
   (globalThis as any).ResizeObserver ??= class {
@@ -27,9 +30,9 @@ if (typeof Element !== "undefined") {
 export const BUNDLE = "bundle-1";
 
 /** The members of a node that hold a text a person reads. */
-const TEXT_MEMBERS = new Set(["text", "label", "header", "heading", "title", "alt", "confirm", "disabledText", "description"]);
+const TEXT_MEMBERS = new Set(["text", "label", "header", "heading", "title", "alt", "confirm", "description"]);
 /** The members that hold data, never a text. */
-const DATA_MEMBERS = new Set(["schema", "present", "answer", "matches", "value", "inputs", "props", "values", "rows", "at", "by", "cases", "buttons", "button", "toggle"]);
+const DATA_MEMBERS = new Set(["schema", "present", "answer", "matches", "value", "inputs", "props", "values", "rows", "visible", "condition", "by", "cases", "buttons", "button", "toggle"]);
 
 /**
  * A page written with plain strings where a person reads text, as a server
@@ -129,8 +132,12 @@ export interface Rendered {
   unmount(): void;
 }
 
+/** The `telo-clock-now` and `Date` headers the server's answers carry, when a test gives the server a clock. */
+let serverClock: (() => string) | undefined;
+let serverDate: (() => string) | undefined;
+
 const json = (body: unknown, status = 200) =>
-  new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json", ...(serverClock ? { "telo-clock-now": serverClock() } : {}), ...(serverDate ? { date: serverDate() } : {}) } });
 
 // A browser loads a stylesheet it is given and says so; this document does not.
 let holdStylesheets = false;
@@ -188,7 +195,13 @@ export async function render(options: {
   timeZone?: string;
   /** The zone the application chooses itself, which wins over the cookie. */
   timeZoneChoice?: string;
+  /** The server's clock, as the `telo-clock-now` header of every answer; none when not given. */
+  serverClock?: () => string;
+  /** The `Date` header of every answer, which the page does not read; none when not given. */
+  serverDate?: () => string;
 }): Promise<Rendered> {
+  serverClock = options.serverClock;
+  serverDate = options.serverDate;
   const prefix = options.prefix ?? "";
   const pages = { ...options.pages };
   const defaultNavbar = () => ({
@@ -325,7 +338,7 @@ export async function render(options: {
   document.body.append(container);
   let root: Root;
   const settle = async () => {
-    for (let turn = 0; turn < 6; turn++) await act(async () => await new Promise((resolve) => setTimeout(resolve, 0)));
+    for (let turn = 0; turn < 6; turn++) await act(async () => await new Promise((resolve) => realSetTimeout(resolve, 0)));
   };
   await act(async () => {
     root = createRoot(container);

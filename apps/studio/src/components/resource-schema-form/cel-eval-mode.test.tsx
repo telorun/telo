@@ -179,7 +179,7 @@ describe("a predicate inside a CEL region", () => {
 
 describe("an accessor field", () => {
   // Named for the resource's consumer and never evaluated: `telo check` accepts
-  // one `!cel` chain as the field's whole value and refuses any tag beneath it.
+  // one `!path` as the field's whole value and refuses any tag beneath it.
   const schema = {
     type: "object",
     properties: {
@@ -192,7 +192,7 @@ describe("an accessor field", () => {
     },
   };
 
-  it("offers !cel alone at the field, and no tag beneath it", async () => {
+  it("offers !path alone at the field, and no tag beneath it", async () => {
     render(
       <ResourceSchemaForm
         schema={schema}
@@ -210,7 +210,7 @@ describe("an accessor field", () => {
     const offered = (await screen.findAllByRole("menuitem")).map(
       (item) => item.querySelector(".font-mono")?.textContent,
     );
-    expect(offered).toEqual(["value", "!cel"]);
+    expect(offered).toEqual(["value", "!path"]);
   });
 
   it("offers no tag in a form rooted at the field, whose members are its value", () => {

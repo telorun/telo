@@ -176,11 +176,12 @@ export type CheckDiagnosticSeverity = "error" | "warning" | "info" | "hint";
  *  anchor is one nothing can apply.
  *
  *  `tag`, when present, makes the repair a tagged scalar — `!ref <replacement>`,
- *  `!cel "<replacement>"` or `!module-path <replacement>` — written over a value
- *  that is wrong because it is untagged. */
+ *  `!cel "<replacement>"`, `!path "<replacement>"` or `!module-path <replacement>` —
+ *  written over a value that is wrong because it is untagged, or wrongly tagged: the
+ *  tag a value is written behind is replaced with it. */
 export interface CheckDiagnosticFix {
   replacement: string;
-  tag?: "ref" | "cel" | "module-path";
+  tag?: "ref" | "cel" | "module-path" | "path";
 }
 
 /** One analyzer finding, flattened to data. Positions are zero-based, matching

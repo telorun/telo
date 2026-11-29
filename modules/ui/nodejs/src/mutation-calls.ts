@@ -7,7 +7,8 @@ import { modelShape, type JsonSchema } from "./model-schema.js";
 import { nodeLists, resolveNode, type AuthoredNode } from "./node-resolution.js";
 import { isPrompt, type PromptSpec } from "./prompt-controller.js";
 import { DEFAULT_FAILURE, NOTHING } from "./request-failure.js";
-import { isChain, type Binding, type Condition } from "./row-binding.js";
+import { enablementRules, type EnablementConfig } from "./enablement.js";
+import { mintedChain, rootsRead, type Binding } from "./row-binding.js";
 
 /** A `Ui.MutationCall` or `Ui.Move` as written. A member holding nothing is one left out. */
 export interface MutationCallConfig {
@@ -16,7 +17,7 @@ export interface MutationCallConfig {
   label?: unknown;
   confirm?: unknown;
   prompt?: unknown;
-  enabled?: (Condition & { disabledText: unknown }) | null;
+  enabled?: EnablementConfig | null;
   onSuccess?: unknown[] | null;
   onFailure?: unknown[] | null;
   result?: AuthoredNode | null;
@@ -48,7 +49,7 @@ export interface PendingMutationCall {
   inputs: Record<string, Binding>;
   label?: unknown;
   confirm?: unknown;
-  enabled?: Condition & { disabledText: unknown };
+  enabled?: EnablementConfig;
 }
 
 /** The members of a call that stay beside its provided answer. */
@@ -100,8 +101,8 @@ function callInputProblems(schema: JsonSchema, inputs: Record<string, Binding>, 
       if (schema.additionalProperties === false) problems.push(`'${name}' is not a property of the mutation's input model`);
       continue;
     }
-    if (isChain(binding)) {
-      if (binding.root === "prompt" && !prompted) problems.push(`'${name}' reads 'prompt', but the call has no prompt`);
+    if (!("value" in binding)) {
+      if (!prompted && rootsRead(binding).has("prompt")) problems.push(`'${name}' reads 'prompt', but the call has no prompt`);
       continue;
     }
     // Beside the model's own definitions, which the property may reference.
@@ -199,7 +200,7 @@ export function pendingMutationCall(
     inputs: entry.inputs,
     ...(shape === "call" && entry.label != null ? { label: entry.label } : {}),
     ...(entry.confirm != null ? { confirm: entry.confirm } : {}),
-    ...(entry.enabled != null ? { enabled: entry.enabled } : {}),
+    ...(entry.enabled != null ? { enabled: enablementRules(entry.enabled) } : {}),
   };
 }
 
@@ -209,7 +210,7 @@ const DEFAULT_PRESS_FAILURE: ToastSpec = {
   type: "toast",
   text: {
     text: { text: "{$message}", context: null, lang: "und", computed: false },
-    values: { message: { root: "error", path: ["message"] } },
+    values: { message: mintedChain("error", ["message"]) },
   },
   tone: "danger",
 };
@@ -276,7 +277,7 @@ export interface FormWriteConfig {
   inputs: Record<string, Binding>;
   label?: unknown;
   confirm?: unknown;
-  enabled?: (Condition & { disabledText: unknown }) | null;
+  enabled?: EnablementConfig | null;
   debounce?: unknown;
   result?: AuthoredNode | null;
   failure?: AuthoredNode | null;

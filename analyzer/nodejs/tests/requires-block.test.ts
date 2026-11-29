@@ -100,6 +100,9 @@ describe("readRequires", () => {
     expect(combined.issues[0]?.message).toBe(
       "requires.telo '>=unreleased <0.200.0': unreleased is allowed only as the whole range '>=unreleased'.",
     );
+    const ceiling = readRequires({ requires: { telo: "<unreleased" } });
+    expect(ceiling.block.telo).toBeUndefined();
+    expect(ceiling.issues[0]?.path).toBe("requires.telo");
     const host = readRequires({ requires: { host: { node: ">=unreleased" } } });
     expect(host.block.host).toEqual({});
     expect(host.issues[0]?.message).toBe(

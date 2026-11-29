@@ -131,7 +131,7 @@ fields:
     options:
       kind: Ui.CollectionOptions
       model: !ref Todo
-      value: !cel "row.text"
+      value: !path "row.text"
       label: !cel "row.text"
       source: { kind: Ui.CollectionSource, collection: !ref todoValues, basePath: /api/todos }
 content: { type: text, text: Todos }

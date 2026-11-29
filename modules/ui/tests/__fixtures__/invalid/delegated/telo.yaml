@@ -1,0 +1,104 @@
+# Delegated values the renderer cannot evaluate, and the spellings the surface
+# no longer has: a function of a library `Ui.Renderer` does not supply, a
+# module call, kernel state, a clock member that does not exist, `shown`, an
+# enablement that is empty or names no reason, a path that is no plain chain,
+# a path outside an accessor field and a column that names no header.
+kind: Telo.Application
+metadata: { name: UiInvalidDelegatedApp, version: 1.0.0 }
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
+---
+kind: Ui.View
+metadata: { name: hashes }
+content: { type: text, text: Never, visible: !cel "sha256('x') != ''" }
+---
+kind: Ui.View
+metadata: { name: moduleCall }
+content: { type: text, text: Never, visible: !cel "Ui.controlFits('auto', {}, null)" }
+---
+kind: Ui.View
+metadata: { name: kernelState }
+content: { type: text, text: Never, visible: !cel "secrets.token == 'x'" }
+---
+kind: Ui.View
+metadata: { name: clockToday }
+content: { type: text, text: Never, visible: !cel "clock.today == 'x'" }
+---
+kind: Ui.View
+metadata: { name: clockAndLocale }
+content:
+  type: stack
+  children:
+    - { type: text, text: Today, visible: !cel "dateIn(clock.now, locale.timeZone) != ''" }
+    - { type: text, text: Language, visible: !cel "locale.lang != '' && json({}) != ''" }
+---
+kind: Ui.View
+metadata: { name: shownKey }
+content: { type: text, text: Never, shown: true }
+---
+kind: Ui.View
+metadata: { name: conditionAtMatches }
+content: { type: text, text: Never, visible: { at: true, matches: { const: true } } }
+---
+kind: Ui.Mutation
+metadata: { name: archive }
+inputModel: { kind: Telo.JsonSchema, schema: { type: object, properties: { id: { type: string } } } }
+url: /api/archive
+---
+kind: Ui.View
+metadata: { name: emptyEnablement }
+content:
+  type: button
+  action: { mutation: !ref archive, label: Archive, inputs: { id: x }, enabled: [] }
+---
+kind: Ui.View
+metadata: { name: ruleWithoutMessage }
+content:
+  type: button
+  action: { mutation: !ref archive, label: Archive, inputs: { id: x }, enabled: { condition: !cel "true" } }
+---
+kind: Ui.View
+metadata: { name: emptyMessage }
+content:
+  type: button
+  action: { mutation: !ref archive, label: Archive, inputs: { id: x }, enabled: [{ condition: !cel "true", message: "" }] }
+---
+kind: Ui.View
+metadata: { name: oneRuleAndAList }
+content:
+  type: stack
+  children:
+    - type: button
+      action: { mutation: !ref archive, label: One, inputs: { id: x }, enabled: { condition: !cel "true", message: Never } }
+    - type: button
+      action: { mutation: !ref archive, label: List, inputs: { id: x }, enabled: [{ condition: !cel "true", message: First }, { condition: !cel "false", message: Second }] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Person }
+schema: { type: object, required: [id], properties: { id: { type: string }, name: { type: string } } }
+---
+kind: Ui.CollectionSource
+metadata: { name: people }
+basePath: /api/people
+collection:
+  kind: DataModel.Collection
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+  model: !ref Person
+  query: { filters: [{ property: id, operator: in }], sort: [] }
+---
+kind: Ui.CollectionOptions
+metadata: { name: valueComputed }
+model: !ref Person
+value: !cel "row.id"
+label: !cel "row.name"
+source: !ref people
+---
+kind: Ui.CollectionOptions
+metadata: { name: valueCall }
+model: !ref Person
+value: !path "row.id.upperAscii()"
+label: !cel "row.name"
+source: !ref people
+---
+kind: Ui.View
+metadata: { name: pathOutsideAccessor }
+content: { type: text, text: Never, fill: !path "variables.fill" }

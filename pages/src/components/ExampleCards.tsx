@@ -2,10 +2,10 @@ import Link from "@docusaurus/Link";
 
 const EXAMPLES: { icon: string; title: string; anchor: string; body: string }[] = [
   {
-    icon: "📋",
-    title: "A todo service with its admin screen",
-    anchor: "todoapp",
-    body: "A web API and a screen to list, filter, create, edit and delete records, served together from one description. No hand-written frontend.",
+    icon: "✅",
+    title: "An expense that waits for a manager",
+    anchor: "approvalworkflow",
+    body: "The work stops for as long as a person takes to approve, holds nothing while it waits, and picks up when the approval arrives.",
   },
   {
     icon: "📦",
@@ -14,10 +14,10 @@ const EXAMPLES: { icon: string; title: string; anchor: string; body: string }[] 
     body: "Reserve stock, charge a card, ship. Kill the process halfway and start it again: it continues where it stopped instead of charging twice.",
   },
   {
-    icon: "✅",
-    title: "An expense that waits for a manager",
-    anchor: "approvalworkflow",
-    body: "The work stops for as long as a person takes to approve, holds nothing while it waits, and picks up when the approval arrives.",
+    icon: "📋",
+    title: "Records with an admin screen",
+    anchor: "todoapp",
+    body: "A web API and a screen to list, filter, create, edit and delete records (here, todos), served together from one description. No hand-written frontend.",
   },
   {
     icon: "🤖",
@@ -46,7 +46,7 @@ export default function ExampleCards() {
         ))}
       </div>
       <p className="text--center">
-        These are runnable examples from the repository, not customer stories.{" "}
+        These are runnable examples that ship with Telo, not customer stories.{" "}
         <Link to="/examples">See all examples →</Link>
       </p>
     </>

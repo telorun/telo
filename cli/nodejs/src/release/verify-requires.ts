@@ -139,12 +139,15 @@ export function unreleasedEdge(edge: string, published: string[] | null): string
 
 /**
  * The first `telo` bound in a `restrictions:` entry naming a version that is not a
- * published final: a bound nothing can run is a bound nothing can verify.
- * `undefined` when every bound exists, or when the registry could not be asked.
+ * published final: a bound nothing can run is a bound nothing can verify. The line's own
+ * `surface` is accepted while a candidate CLI of it is published, since a release candidate
+ * publishes before its final. `undefined` when every bound exists, or when the registry could
+ * not be asked.
  */
 export function unpublishedRestrictionBound(
   entries: readonly Restriction[],
   published: string[] | null,
+  surface?: string,
 ): { index: number; bound: string } | undefined {
   if (published === null) return undefined;
   const finals = new Set(
@@ -152,7 +155,9 @@ export function unpublishedRestrictionBound(
   );
   for (const entry of entries) {
     for (const comparator of entry.requires.telo?.comparators ?? []) {
-      if (!finals.has(comparator.raw)) return { index: entry.index, bound: comparator.raw };
+      if (finals.has(comparator.raw)) continue;
+      if (comparator.raw === surface && newestCandidateOf(surface, published) !== undefined) continue;
+      return { index: entry.index, bound: comparator.raw };
     }
   }
   return undefined;

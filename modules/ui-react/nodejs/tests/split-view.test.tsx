@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadFixtureComponents, render, wire, type Rendered } from "./harness.js";
 import { address, navigateTo, asideOf, listingNode, todos } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -105,7 +106,7 @@ describe("a split view", () => {
   });
 
   it("marks the direct content of a flush split as embedded, and of a framed one not", async () => {
-    const content = listingNode({ create: undefined, edit: undefined, delete: false, layout: { type: "list", content: { type: "value", value: { root: "row", path: ["text"] }, present: { type: "string" } }, reads: {} } });
+    const content = listingNode({ create: undefined, edit: undefined, delete: false, layout: { type: "list", content: { type: "value", value: boundTo("row", "text"), present: { type: "string" } }, reads: {} } });
     rendered = await show(split({ content }));
     expect([rendered.part("list-layout"), rendered.part("table-frame")].map((part) => part.getAttribute("data-embedded"))).toEqual(["true", "true"]);
     rendered.unmount();

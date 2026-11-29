@@ -1,4 +1,5 @@
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
+import { isCelEnvironmentDoc } from "./cel-environment-document.js";
 import { isKeyedTranslationsDoc, keyedTranslationsDefinition } from "./keyed-translations.js";
 import { isNeedTypeDoc, needTypeDefinition } from "./need-type.js";
 
@@ -44,7 +45,11 @@ export function kindDeclarationOf(
 }
 
 /**
- * True when `doc` declares a kind.
+ * True when `doc` declares a kind, or an evaluation environment
+ * (`Telo.CelEnvironment`) — a document that REGISTERS a name the kernel reads
+ * while it loads a module and that nothing instantiates or references. An
+ * environment declares no kind, so {@link kindDeclarationOf} answers nothing
+ * for it; whoever lists kinds asks that.
  *
  * Such a document's CEL is written for whoever instantiates the kind, not
  * evaluated in the declaring module's own scope: its `examples:` show a
@@ -55,5 +60,5 @@ export function kindDeclarationOf(
  * deleting the example.
  */
 export function isKindDocument(doc: { kind?: unknown } | undefined): boolean {
-  return kindDeclarationOf(doc) !== undefined;
+  return kindDeclarationOf(doc) !== undefined || isCelEnvironmentDoc(doc);
 }

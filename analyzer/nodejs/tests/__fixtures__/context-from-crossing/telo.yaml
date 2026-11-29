@@ -18,17 +18,17 @@ model: !ref Account
 kind: Acme.Panel
 metadata: { name: fits }
 sections:
-  - { reader: !ref keywords, show: !cel "params.type" }
-  - { reader: !ref keywords, show: !cel "params.properties" }
-  - { reader: !ref keywords, show: !cel "record.name" }
-  - { own: { type: { type: string } }, show: !cel "own.type" }
-primary: { reader: !ref keywords, show: !cel "params.type" }
+  - { reader: !ref keywords, show: !path "params.type" }
+  - { reader: !ref keywords, show: !path "params.properties" }
+  - { reader: !ref keywords, show: !path "record.name" }
+  - { own: { type: { type: string } }, show: !path "own.type" }
+primary: { reader: !ref keywords, show: !path "params.type" }
 ---
 kind: Acme.Panel
 metadata: { name: misses }
 sections:
-  - { reader: !ref keywords, show: !cel "params.typo" }
-  - { reader: !ref keywords, show: !cel "record.nmae" }
-  - { reader: !ref bare, show: !cel "params.any" }
-  - { own: { type: { type: string } }, show: !cel "own.typo" }
-primary: { reader: !ref bare, show: !cel "params.other" }
+  - { reader: !ref keywords, show: !path "params.typo" }
+  - { reader: !ref keywords, show: !path "record.nmae" }
+  - { reader: !ref bare, show: !path "params.any" }
+  - { own: { type: { type: string } }, show: !path "own.typo" }
+primary: { reader: !ref bare, show: !path "params.other" }

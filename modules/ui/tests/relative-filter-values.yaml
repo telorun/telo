@@ -6,7 +6,7 @@ metadata:
     A date-time filter's default and a preset's value may be a time relative to
     now, `{ unit, offset }`; the bar a page places carries each as written in
     the filter's list of held values, for the renderer to resolve.
-imports: { Ui: ../, DataModel: ../../data-model, Assert: ../../assert }
+imports: { Probe: ./__fixtures__/probe, Ui: ../, DataModel: ../../data-model, Assert: ../../assert }
 targets: [!ref main]
 ---
 kind: Ui.Page
@@ -54,7 +54,7 @@ kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: page
-    invoke: !ref inbox
+    invoke: { kind: Probe.Invoke, target: !ref inbox }
     inputs: { request: { headers: {} } }
   - name: barIs
     invoke: { kind: Assert.Equals }

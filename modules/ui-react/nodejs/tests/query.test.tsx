@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, type Page, type Rendered } from "./harness.js";
 import { address, buttonOf, call, listingNode, navigateTo, queryNode, reportForm, reportSchema, todos } from "./spec-nodes.js";
+import { boundTo, equalsTo, expressionOf, rule } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
@@ -57,10 +58,10 @@ describe("a query node", () => {
         queryNode(
           {
             content: [
-              { type: "text", text: "Sign in first.", shown: { at: { root: "data", path: ["authorized"] }, matches: { const: false } } },
+              { type: "text", text: "Sign in first.", visible: equalsTo(boundTo("data", "authorized"), false) },
               {
-                ...listingNode({ columns: [], rowActions: [call("/api/todos/archive", "Archive", { type: "object", properties: { id: { type: "integer" } } }, { inputs: { id: { root: "row", path: ["id"] } } })] }),
-                shown: { at: { root: "data", path: ["authorized"] }, matches: { const: true } },
+                ...listingNode({ columns: [], rowActions: [call("/api/todos/archive", "Archive", { type: "object", properties: { id: { type: "integer" } } }, { inputs: { id: boundTo("row", "id") } })] }),
+                visible: boundTo("data", "authorized"),
               },
             ],
           },
@@ -102,7 +103,7 @@ describe("a query node", () => {
             content: [
               {
                 ...reportForm(),
-                shown: { at: { root: "data", path: ["authorized"] }, matches: { const: true } },
+                visible: boundTo("data", "authorized"),
               },
             ],
           },
@@ -146,8 +147,8 @@ describe("a query node", () => {
       pages: page(
         { type: "link", text: "Expired", to: navigateTo(address("/?signin=expired")) },
         queryNode(
-          { content: [{ type: "value", value: { root: "data", path: ["email"] }, present: { type: "string" } }] },
-          { query: { signin: { type: "string" } }, url: address("/api/account", {}, { signin: { root: "query", path: ["signin"] } }) },
+          { content: [{ type: "value", value: boundTo("data", "email"), present: { type: "string" } }] },
+          { query: { signin: { type: "string" } }, url: address("/api/account", {}, { signin: boundTo("query", "signin") }) },
         ),
       ),
     });
@@ -174,7 +175,7 @@ describe("a query node", () => {
             content: [
               {
                 ...queryNode({}, { id: "inner", url: address("/api/inner"), reloadOn: ["focus"] }),
-                shown: { at: { root: "data", path: ["authorized"] }, matches: { const: true } },
+                visible: boundTo("data", "authorized"),
               },
             ],
           },
@@ -199,7 +200,7 @@ describe("a query node", () => {
   });
 });
 
-const email = { type: "value", value: { root: "data", path: ["email"] }, present: { type: "string" } };
+const email = { type: "value", value: boundTo("data", "email"), present: { type: "string" } };
 
 describe("one query, one read", () => {
   it("sends one request for every node drawing the query, each loading and then drawing the same answer", async () => {
@@ -230,8 +231,8 @@ describe("one query, one read", () => {
   it("re-reads once for a 401 inside either node, and never for its own", async () => {
     let authorized = true;
     const archiving = {
-      ...listingNode({ columns: [], rowActions: [call("/api/todos/archive", "Archive", { type: "object", properties: { id: { type: "integer" } } }, { inputs: { id: { root: "row", path: ["id"] } } })] }),
-      shown: { at: { root: "data", path: ["authorized"] }, matches: { const: true } },
+      ...listingNode({ columns: [], rowActions: [call("/api/todos/archive", "Archive", { type: "object", properties: { id: { type: "integer" } } }, { inputs: { id: boundTo("row", "id") } })] }),
+      visible: boundTo("data", "authorized"),
     };
     rendered = await render({
       path: "/",
@@ -259,7 +260,7 @@ describe("one query, one read", () => {
       await act(async () => window.dispatchEvent(new Event("focus")));
       await rendered!.settle();
     };
-    const shownBy = (flag: string) => ({ ...queryNode({ content: [email] }, { reloadOn: ["focus"] }), shown: { at: { root: "data", path: [flag] }, matches: { const: true } } });
+    const shownBy = (flag: string) => ({ ...queryNode({ content: [email] }, { reloadOn: ["focus"] }), visible: boundTo("data", flag) });
     rendered = await render({
       path: "/",
       answers: {
@@ -335,8 +336,8 @@ describe("a query with a body", () => {
   };
   const body = {
     map: {
-      period: { map: { from: { root: "query", path: ["from"] }, to: { root: "query", path: ["to"] } } },
-      projects: { root: "query", path: ["project"] },
+      period: { map: { from: boundTo("query", "from"), to: boundTo("query", "to") } },
+      projects: boundTo("query", "project"),
       cursor: { value: null },
     },
   };
@@ -364,7 +365,7 @@ describe("a query with a body", () => {
 
   it("reads again for a changed body, keeping the last answer drawn until the new one is in and never drawing a late one", async () => {
     const server = deferred();
-    const total = { type: "value", value: { root: "data", path: ["total"] }, present: { type: "integer" } };
+    const total = { type: "value", value: boundTo("data", "total"), present: { type: "integer" } };
     rendered = await render({
       path: "/?from=2026-11-01",
       answers: { "/api/report": server.respond },
@@ -396,7 +397,7 @@ describe("a field's condition", () => {
     reportForm({
       fields: [
         { type: "input", control: "auto", property: "copies", label: "Copies" },
-        { type: "input", control: "auto", property: "month", label: "Month", shown: { at: { root: "values", path: ["copies"] }, matches: { minimum: 2 } } },
+        { type: "input", control: "auto", property: "month", label: "Month", visible: expressionOf("values.copies >= 2") },
       ],
     });
 
@@ -428,7 +429,7 @@ describe("a field's condition", () => {
         reportForm({
           fields: [
             { type: "input", control: "auto", property: "month", label: "Month" },
-            { type: "input", control: "auto", property: "copies", label: "Copies", shown: { at: { root: "values", path: ["month"] }, matches: { const: "2026-09" } } },
+            { type: "input", control: "auto", property: "copies", label: "Copies", visible: equalsTo(boundTo("values", "month"), "2026-09") },
           ],
         }),
       ),
@@ -462,7 +463,7 @@ describe("a mutation's invalidates with wildcard segments", () => {
 });
 
 describe("a call's enabled condition", () => {
-  it("disables the button and says why while it does not hold over the roots in scope", async () => {
+  it("makes the button unavailable and says why in its tooltip while it does not hold over the roots in scope", async () => {
     let authorized = false;
     rendered = await render({
       path: "/",
@@ -472,7 +473,7 @@ describe("a call's enabled condition", () => {
           {
             content: [
               buttonOf(
-                call("/api/archive", "Archive", { type: "object", properties: {} }, { enabled: { at: { root: "data", path: ["authorized"] }, matches: { const: true }, disabledText: "Sign in first." } }),
+                call("/api/archive", "Archive", { type: "object", properties: {} }, { enabled: [rule(boundTo("data", "authorized"), "Sign in first.")] }),
               ),
             ],
           },
@@ -480,33 +481,36 @@ describe("a call's enabled condition", () => {
         ),
       ),
     });
-    expect((rendered.part("button") as HTMLButtonElement).disabled).toBe(true);
-    expect(rendered.part("disabled-text").textContent).toBe("Sign in first.");
+    const button = rendered.part("button");
+    // Focusable, never the `disabled` attribute, and nothing drawn beside it.
+    expect([button.getAttribute("aria-disabled"), button.hasAttribute("disabled"), button.parentElement!.children.length]).toEqual(["true", false, 1]);
+    await rendered.focus(button);
+    expect([rendered.part("tooltip").textContent, button.getAttribute("aria-describedby")]).toEqual(["Sign in first.", rendered.part("tooltip").id]);
     authorized = true;
     await act(async () => window.dispatchEvent(new Event("focus")));
     await rendered.settle();
-    expect((rendered.part("button") as HTMLButtonElement).disabled).toBe(false);
-    expect(rendered.parts("disabled-text")).toEqual([]);
+    expect(rendered.part("button")).toBe(button);
+    expect(button.hasAttribute("aria-disabled")).toBe(false);
   });
 
   it("offers a list's row actions over its rows, draws an answer in place of the button, and drops it with the answer it was drawn in", async () => {
     const remove = call("/api/files/remove", "Remove", { type: "object", required: ["name"], properties: { name: { type: "string" } } }, {
       result: { type: "text", text: "Removed" },
       invalidates: [address("/api/account")],
-      inputs: { name: { root: "row", path: ["name"] } },
-      enabled: { at: { root: "data", path: ["authorized"] }, matches: { const: true }, disabledText: "Sign in first." },
+      inputs: { name: boundTo("row", "name") },
+      enabled: [rule(boundTo("data", "authorized"), "Sign in first.")],
     });
     const files = [{ name: "a.pdf" }, { name: "b.pdf" }];
     rendered = await render({
       path: "/",
-      answers: { "/api/account": () => json({ authorized: true, files }), "/api/files/remove": () => new Response(null, { status: 204 }) },
+      answers: { "/api/account": () => json({ authorized: true, files }), "/api/files/remove": () => (files.pop(), new Response(null, { status: 204 })) },
       pages: page(
         queryNode({
           content: [
             {
               type: "list",
-              rows: { root: "data", path: ["files"] },
-              columns: [{ header: "Name", value: { root: "row", path: ["name"] }, present: { type: "string" } }],
+              rows: boundTo("data", "files"),
+              columns: [{ header: "Name", value: boundTo("row", "name"), present: { type: "string" } }],
               rowActions: [remove],
             },
           ],
@@ -517,15 +521,15 @@ describe("a call's enabled condition", () => {
     const before = reads(rendered);
     await rendered.click(rendered.parts("row-action")[1]);
     expect(rendered.sent.map((each) => [each.request, each.body])).toEqual([["POST /api/files/remove", { name: "b.pdf" }]]);
-    // The success refreshes the query; its new answer is a new list, so the
-    // row's answer goes with the old one.
+    // The success refreshes the query; its new answer holds other rows, so the
+    // row's answer goes with the old ones.
     expect(reads(rendered)).toBe(before + 1);
     expect(rendered.parts("mutation-result")).toEqual([]);
-    expect(rendered.parts("row-action")).toHaveLength(2);
+    expect(rendered.parts("row-action")).toHaveLength(1);
   });
 
   it("keeps a list row's answer while the list's answer stands", async () => {
-    const remove = call("/api/files/remove", "Remove", { type: "object", properties: { name: { type: "string" } } }, { result: { type: "text", text: "Removed" }, inputs: { name: { root: "row", path: ["name"] } } });
+    const remove = call("/api/files/remove", "Remove", { type: "object", properties: { name: { type: "string" } } }, { result: { type: "text", text: "Removed" }, inputs: { name: boundTo("row", "name") } });
     rendered = await render({
       path: "/",
       answers: { "/api/account": () => json({ authorized: true, files: [{ name: "a.pdf" }] }), "/api/files/remove": () => new Response(null, { status: 204 }) },
@@ -534,8 +538,8 @@ describe("a call's enabled condition", () => {
           content: [
             {
               type: "list",
-              rows: { root: "data", path: ["files"] },
-              columns: [{ header: "Name", value: { root: "row", path: ["name"] } }],
+              rows: boundTo("data", "files"),
+              columns: [{ header: "Name", value: boundTo("row", "name") }],
               rowActions: [remove],
             },
           ],

@@ -11,7 +11,7 @@
  *
  * The one reader: the grammar, the holder and the concrete target path (read
  * by the scope rule, `cel-scope.ts`), and the strict half over a schema
- * document (`ELEMENT_FROM_ITEM_INVALID`, reported by `validate-match-for.ts`).
+ * document (`ELEMENT_FROM_ITEM_INVALID`, reported by `annotation-declarations.ts`).
  *
  * Browser-safe: no Node built-ins.
  */

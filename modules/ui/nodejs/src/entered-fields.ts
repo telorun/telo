@@ -4,7 +4,7 @@ import { controlFits } from "./control-fit.js";
 import { isField, type FieldSpec } from "./field-answer.js";
 import { isEnterable, labelOf, propertiesOf, type JsonSchema } from "./model-schema.js";
 import type { OptionSourceSpec } from "./option-source.js";
-import type { Condition } from "./row-binding.js";
+import type { Binding } from "./row-binding.js";
 import { dialogSpec } from "./surface-spec.js";
 
 /** A `Ui.FieldGroup` as written. A member holding nothing is one left out. */
@@ -12,14 +12,14 @@ export interface GroupConfig {
   name: string;
   label: TextRecord;
   description?: TextRecord | null;
-  shown?: Condition | null;
+  visible?: Binding | null;
 }
 
 export interface GroupSpec {
   name: string;
   label: TextRecord;
   description?: TextRecord;
-  shown?: Condition;
+  visible?: Binding;
 }
 
 /** A bare property name's field: `{ kind: Ui.InputField, property }`. */
@@ -53,11 +53,11 @@ export const enterableSpecs = (schema: JsonSchema, relations: Readonly<Record<st
     .filter(([, property]) => isEnterable(property))
     .map(([name, property]) => propertySpec(name, property, relations));
 
-const groupSpec = ({ name, label, description, shown }: GroupConfig): GroupSpec => ({
+const groupSpec = ({ name, label, description, visible }: GroupConfig): GroupSpec => ({
   name,
   label,
   ...(description != null ? { description } : {}),
-  ...(shown != null ? { shown } : {}),
+  ...(visible != null ? { visible } : {}),
 });
 
 /**

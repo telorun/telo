@@ -1,0 +1,11 @@
+units:
+  modules/ui-react: Added
+body: Every Menu entry takes the focus by the arrow keys, Home, End and typing whether
+  or not it is disabled; a disabled one is aria-disabled, reports nothing on Enter,
+  Space or a press and leaves the menu open, and a press highlights it. While an entry
+  that has a hint is highlighted the menu draws the hint as a tooltip placed beside the
+  entry, tied to it by aria-describedby, in place of the entry's title and
+  aria-description; Escape closes the tooltip alone, and the next Escape closes the
+  menu. This changes ui_react_controls-5, which no release has published. The Tooltip
+  control is held to aria-describedby too, by the interpreter's new describedBy
+  expectation.

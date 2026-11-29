@@ -18,9 +18,9 @@ describe("x-telo-context-ref-from across references", () => {
       .filter((d) => d.code.startsWith("CEL_"))
       .map((d) => `${d.code} ${(d.data as { resource?: { name?: string } } | undefined)?.resource?.name} ${(d.data as { path?: string } | undefined)?.path}: ${d.message}`);
     expect(findings).toEqual([
-      "CEL_UNKNOWN_FIELD misses relations.authorId.label: Kinds.Presentation/misses: !cel: 'row.handle' is not defined (available: id, name)",
-      "CEL_UNKNOWN_FIELD misses relations.reviewerId.label: Kinds.Presentation/misses: !cel: 'row.name' is not defined (available: handle, id)",
-      "CEL_UNKNOWN_FIELD misses relations.publisherId.label: Kinds.Presentation/misses: !cel: 'row.handle' is not defined (available: id, name)",
+      "CEL_UNKNOWN_FIELD misses relations.authorId.label: Kinds.Presentation/misses: !path: 'row.handle' is not defined (available: id, name)",
+      "CEL_UNKNOWN_FIELD misses relations.reviewerId.label: Kinds.Presentation/misses: !path: 'row.name' is not defined (available: handle, id)",
+      "CEL_UNKNOWN_FIELD misses relations.publisherId.label: Kinds.Presentation/misses: !path: 'row.handle' is not defined (available: id, name)",
     ]);
   }, 120_000);
 });

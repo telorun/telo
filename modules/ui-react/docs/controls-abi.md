@@ -43,7 +43,7 @@ control's **sub-parts** are the only other parts it may draw.
 | `Drawer` | Overlay | `surface` | `surface-overlay` |
 | `Popover` | Overlay | `surface` | — |
 | `Confirmation` | Overlay | `surface` | `surface-overlay` |
-| `Menu` | Overlay | `menu` | `menu-item` |
+| `Menu` | Overlay | `menu` | `menu-item`, `tooltip` |
 | `Tooltip` | Overlay | `tooltip` | — |
 | `Toaster` | Overlay | `toaster` | `toast`, `icon` |
 | `Navigation` | Navigation | `navigation` | `nav-item`, `nav-toggle`, `nav-group`, `nav-panel`, `icon` |
@@ -177,6 +177,28 @@ confirmation is answered only by Escape or by one of the renderer's buttons.
 carrying no state of theirs on it. `Menu` is a list of things to do
 (`role="menu"`), never a list of places to go: links are `Navigation`'s.
 `Popover` is placed against `anchor`, an element the renderer drew.
+
+While `Tooltip` is `open`, the renderer's element carries `aria-describedby`
+naming the `tooltip` part, which has `role="tooltip"`.
+
+## Menu
+
+Every `menu-item` takes the focus by the arrow keys, Home, End and typing,
+whether or not it is disabled. A disabled one carries `aria-disabled="true"`,
+never the `disabled` attribute. Enter, Space or a press on a disabled entry
+reports no intent and leaves the menu open; a press also highlights the entry,
+which is how touch reaches its hint.
+
+While an entry that has a `hint` is highlighted, the control draws a `tooltip`
+part holding the hint: `role="tooltip"`, a layer root at the end of `<body>`
+carrying `data-telo-layer`, `data-state` `delayed-open` or `instant-open`. The
+entry's `aria-describedby` names it. It opens at once for a key or a press; for
+a moving pointer it may wait as `Tooltip` does. It is placed beside the entry,
+so it covers no other entry where the viewport has room; nothing is drawn
+inside or beside the entry, which carries neither `title` nor
+`aria-description`. Escape while it shows closes the tooltip alone and reports
+nothing, and it stays closed until an entry is highlighted anew; the next
+Escape reports `onOpenChange(false, "escape")`.
 
 ## Combobox
 
@@ -475,6 +497,7 @@ no terms of the contract.
 | `Confirmation` | `data-state` | `open`, `closed` | its root, `surface-overlay` |
 | `Menu` | `data-state` | `open`, `closed` | its root |
 | `Menu` | `data-highlighted` | present | `menu-item` |
+| `Menu` | `data-state` | `delayed-open`, `instant-open`, `closed` | `tooltip` |
 | `Tooltip` | `data-state` | `closed`, `delayed-open`, `instant-open` | its root |
 | `Toaster` | `data-state` | `open`, `closed` | `toast` |
 | `Toaster` | `data-tone` | `info`, `success`, `warning`, `danger` | `toast` |
@@ -773,9 +796,9 @@ export interface ConfirmationProps extends OverlayProps {
 
 /** One thing a menu offers. */
 export interface MenuItem extends Option {
-  /** The entry cannot be chosen: it is drawn, with `aria-disabled`, and reports nothing. */
+  /** The entry cannot be chosen: it is drawn and focusable, with `aria-disabled`, and reports nothing. */
   disabled?: boolean;
-  /** Why or what, as finished text: the entry's `title` and its description. */
+  /** Why or what, as finished text: shown in a `tooltip` while the entry is highlighted. */
   hint?: string;
 }
 
@@ -1026,8 +1049,9 @@ scene's answer is a JSON `body`, a `stream` of server-sent events as text, or
 `text`, `role`, `tag`, `id`, `attributes`, `within` and `index`.
 An expectation names the exact intents reported since the last one, where the
 focus is, which element the focused one names as its `aria-activedescendant`
-(or that it names none), what is drawn and what is not, attributes, text, and
-what is drawn outside the application. The interpreter applies each intent to the prop it
+(or that it names none), which element describes another through
+`aria-describedby` (or that none does), what is drawn and what is not,
+attributes, text, and what is drawn outside the application. The interpreter applies each intent to the prop it
 sets, as the renderer would, unless the vector holds that prop; after every
 step it also holds the control to its documented parts and states, to the
 semantics on the element carrying `id`, and to drawing its overlay parts
@@ -1047,7 +1071,8 @@ implementation and its version are part of the contract's oracle.
 
 ## How the generation grows
 
-For the life of `ui_react_controls-5`:
+A generation may change until the first release publishing it, candidates
+included; from then on, for the life of `ui_react_controls-5`:
 
 - the control set only grows;
 - a prop is added only where an implementation ignoring it still meets the
@@ -1098,4 +1123,10 @@ one hosts `ui_react_controls-5` alone.
 - the parts `toaster` and `toast` (carrying `data-state` and the new state
   `data-tone`), and the renderer's `toast-text` and `toast-actions` it holds;
 - two intents, `onDismiss` and `onPauseChange`;
-- one interpreter term, the `leave` step.
+- one interpreter term, the `leave` step;
+- `Menu`'s entries, which take the focus whether or not they are disabled (a
+  disabled one is `aria-disabled`, never `disabled`) and show a `hint` in a
+  `tooltip` part, in place of the `title` and `aria-description` generation 3
+  gave it, with the new `tooltip` sub-part and its `data-state`;
+- `Tooltip`'s `aria-describedby` while open;
+- one interpreter term, the `describedBy` of an expectation.

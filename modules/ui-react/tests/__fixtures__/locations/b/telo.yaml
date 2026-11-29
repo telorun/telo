@@ -1,0 +1,77 @@
+# Where each expression of a served page is written: a page's own, one in a
+# partial, one a template forwarded, and a place's property named `location`.
+kind: Telo.Application
+metadata: { name: UiReactLocationsApp, version: 1.0.0 }
+imports:
+  Http: ../../../../../http-server
+  Ui: ../../../../../ui
+  DataModel: ../../../../../data-model
+  UiReact: ../../../../
+  Kit: ../lib
+include: [./partial.yaml]
+ports: { http: { env: PORT, default: 19451 } }
+targets:
+  - !ref server
+---
+kind: Telo.JsonSchema
+metadata: { name: Place }
+schema:
+  type: object
+  required: [location]
+  properties: { location: { type: string, title: Place } }
+---
+kind: Ui.Mutation
+metadata: { name: relocate }
+inputModel: !ref Place
+outputModel: !ref Place
+url: /api/relocate
+---
+kind: Ui.Form
+metadata: { name: placeForm }
+model: !ref Place
+fields: [location]
+onSubmit:
+  mutation: !ref relocate
+  inputs: { location: !cel "values.location" }
+  label: Move
+  result: { type: value, value: !cel "result.location" }
+---
+kind: Ui.Page
+metadata: { name: home }
+path: /
+title: Home
+query: { mode: { type: string } }
+children:
+  # Lines above the nodes move
+  # every line below them
+  # and change no served byte.
+  - type: text
+    text: Its own
+    visible: !cel "query.mode == 'own'"
+  - type: composite
+    ref:
+      kind: Kit.Notice
+      text: Forwarded
+      visible: !cel "query.mode != 'quiet'"
+  - { type: composite, ref: !ref placeForm }
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Locations
+theme: !ref UiReact.defaultTheme
+layout:
+  kind: Ui.PageLayout
+  footer: [{ type: text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
+pages:
+  - !ref home
+  - !ref partialPage
+  - !ref columnsPage
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  address: 127.0.0.1
+  port: !cel "ports.http"
+mounts:
+  - path: /
+    mount: !ref app

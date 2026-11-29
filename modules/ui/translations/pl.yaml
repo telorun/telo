@@ -106,6 +106,7 @@ messages:
   requestUnauthorized: Nie jesteś zalogowany albo sesja wygasła.
   requestForbidden: Nie masz do tego uprawnień.
   requestPreconditionFailed: Rekord został zmieniony przez kogoś innego. Sprawdź go i zapisz ponownie.
+  valueUnavailable: Niedostępne
   requestFailedStatus: Żądanie nie powiodło się, status {$status}.
   requestFailed: "Żądanie nie powiodło się: {$reason}"
   recordRefused: Rekord został odrzucony.

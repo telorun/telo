@@ -407,7 +407,7 @@ export function validateTemplateBody(
           refSlotComputedReason(slot, { at: `on ${label}`, forwardable: true }),
         );
       }
-      // An accessor field of the entry holds a plain chain or a literal. An
+      // An accessor field of the entry holds a `!path` or a literal. An
       // expression reading only `self` is a literal by then: the body is
       // expanded against `self` before the entry is created.
       if (body.definition) {
@@ -418,6 +418,7 @@ export function validateTemplateBody(
               "ACCESSOR_NOT_PLAIN_CHAIN",
               `${body.prefix}.${problem.path}`,
               `On ${label}, ${problem.message}`,
+              problem.fix,
             );
           }
         }

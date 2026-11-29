@@ -1,0 +1,13 @@
+# A `!path` where nothing resolves it, and a `!cel` where only a place can stand.
+kind: Telo.Library
+metadata: { name: DelegatedMisplacedLib, version: 1.0.0, description: Fixture library misplacing a path and an expression. }
+imports:
+  Deleg: ../../kinds
+---
+kind: Deleg.Card
+metadata: { name: pathAtLiteral }
+body: { note: !path "data.title" }
+---
+kind: Deleg.Card
+metadata: { name: celAtAccessor }
+body: { mark: !cel "data.title" }

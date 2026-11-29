@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render, wireText, type Rendered } from "./harness.js";
 import { buttonOf, call, formNode } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
@@ -41,7 +42,7 @@ describe("a page in Polish", () => {
   ])("draws an author's heading over an answer holding %d in its plural case", async (count, expected) => {
     const heading = {
       ...wireText({ plural: "n", cases: { one: "{$n} nieopłacona pozycja", few: "{$n} nieopłacone pozycje", other: "{$n} nieopłaconych pozycji" } }, "pl"),
-      values: { n: { root: "result", path: ["unpaid"] } },
+      values: { n: boundTo("result", "unpaid") },
     };
     rendered = await render({
       path: "/",

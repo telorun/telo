@@ -142,7 +142,7 @@ export type RangeVerdict =
       key: RequirementKey;
       /** The bound it failed, as written: `>=0.121.0`, `<0.122.0`, `>=unreleased`. */
       bound: string;
-      /** The failed comparator; absent for `>=unreleased`. */
+      /** The failed comparator; absent for `>=unreleased` and `<unreleased`. */
       comparator?: VersionComparator;
       running: string;
       source: RequirementSource;
@@ -176,6 +176,9 @@ export function evaluateRange(
       if (floor) return failed("newer", key, floor, running, c.source);
     }
     for (const c of onKey) {
+      if (c.range.unreleasedCeiling && unreleased) {
+        return { satisfied: false, direction: "older", key, bound: c.range.raw, running, source: c.source };
+      }
       const ceiling = c.range.comparators.find((cmp) => (cmp.operator === "<=" || cmp.operator === "<") && !holds(cmp, core));
       if (ceiling) return failed("older", key, ceiling, running, c.source);
     }
@@ -184,9 +187,11 @@ export function evaluateRange(
 }
 
 /** True when some version meets every range at once. `>=unreleased` lies above
- *  every published release, so it meets no ceiling, which must name one. */
+ *  every published release, so it meets no ceiling, `<unreleased` included; and
+ *  `<unreleased` lies below every pending build, so it overlaps any numbered floor. */
 export function rangesOverlap(ranges: readonly VersionRange[]): boolean {
   const comparators = ranges.flatMap((r) => r.comparators);
+  if (ranges.some((r) => r.unreleased) && ranges.some((r) => r.unreleasedCeiling)) return false;
   if (ranges.some((r) => r.unreleased) && comparators.some((c) => c.operator === "<" || c.operator === "<=")) {
     return false;
   }
@@ -202,6 +207,7 @@ export function rangeOf(block: RequiresBlock, key: RequirementKey): VersionRange
 /** `range` without its upper bounds, or `undefined` when nothing is left. */
 export function floorOf(range: VersionRange): VersionRange | undefined {
   if (range.unreleased) return range;
+  if (range.unreleasedCeiling) return undefined;
   const comparators = range.comparators.filter((c) => c.operator === ">=" || c.operator === ">");
   if (comparators.length === 0) return undefined;
   return { raw: comparators.map((c) => `${c.operator}${c.raw}`).join(" "), comparators };

@@ -140,7 +140,7 @@ steps:
     inputs:
       actual: !cel >-
         cel.bind(bar, steps.admin.result.node, cel.bind(l, bar.content, {
-          'column': l.layout.columns.filter(c, c.value.path[0] == 'authorId').map(c, {'relation': c.relation}),
+          'column': l.layout.columns.filter(c, c.value.chain.path[0] == 'authorId').map(c, {'relation': c.relation}),
           'relation': l.relations.authorId,
           'filter': bar.fields.filter(f, f.property == 'authorId').map(f, {'operator': f.operator, 'options': f.options == l.relations.authorId})
         }))
@@ -150,7 +150,7 @@ steps:
           type: collection
           schema: { type: object, required: [name, id], additionalProperties: false, properties: { name: { type: string }, id: { type: integer } } }
           value: { root: row, path: [id] }
-          label: { root: row, path: [name] }
+          label: { expression: row.name, chain: { root: row, path: [name] } }
           basePath: /api/authors
           filters: {}
           search: { property: name, operator: contains }
@@ -176,7 +176,7 @@ steps:
             - { value: draft, label: { text: draft, context: null, lang: und, computed: false } }
             - { value: review, label: { text: review, context: null, lang: und, computed: false } }
             - { value: published, label: { text: published, context: null, lang: und, computed: false } }
-        content: { type: value, value: { root: row, path: [title] }, present: { type: string }, labels: [], fill: false }
+        content: { type: value, value: { expression: row.title, chain: { root: row, path: [title] } }, present: { type: string }, labels: [], fill: false }
         move:
-          inputs: { id: { root: row, path: [id] }, status: { root: to, path: [status] } }
+          inputs: { id: { expression: row.id, chain: { root: row, path: [id] } }, status: { expression: to.status, chain: { root: to, path: [status] } } }
           path: /api/posts/move

@@ -11,7 +11,7 @@ turns what it produces into a web application.
 ## Why use this
 
 - **The interface is checked with the rest of the manifest.** A column reads a
-  property of the row model through a typed accessor, so renaming the property
+  property of the row model through a typed expression, so renaming the property
   is an error at `telo check`, not a blank cell in production.
 - **Derived by default.** A listing with no layout is a table showing the
   model's properties;
@@ -101,11 +101,11 @@ turns what it produces into a web application.
   valid record as `form`; a form's `autosave` sends a replacing write as the
   values settle and a form with an `onSubmit` publishes it, checked against the
   mutations' input models before anything is sent.
-- **What is drawn can depend on data, declared as data.** A node's `shown` is a
-  condition — a value it names and a schema the value must satisfy — decided in
-  the browser, while `when` decides on the server what is delivered at all. A
-  condition that can never hold for the type it reads is refused by
-  `telo check`.
+- **What is drawn can depend on data, declared as data.** A node's `visible` is a
+  boolean CEL expression the browser evaluates, checked against the roots and the
+  functions the renderer supplies before the app runs, while `when` decides on the
+  server what is delivered at all. A function the browser cannot run (`sha256`,
+  `now()`) is refused by `telo check`.
 - **Every word on screen can be translated.** Labels, headings, presets, a
   model's titles and enumeration labels are texts in the module's `lang:`, and
   `ui`'s own texts — "Save", a pager's range, each validation message — are
@@ -180,8 +180,8 @@ Which fields are texts, a text over data (`Ui.BoundText`), `ui`'s own texts and 
 The node vocabulary and the style list are in [Nodes](docs/nodes.md); where a
 press goes, the roots a destination reads, and a pressed region or record —
 `Ui.Press` — in [Presses and destinations](docs/presses.md);
-`when`, `shown`, `Ui.Condition`, `Ui.Enablement`, `Ui.QueryParameters` and the
-interpreted profile `Ui.Match` are in [Conditions](docs/conditions.md). What a
+`when`, `visible`, `Ui.Condition`, `Ui.Enablement`, `Ui.Renderer`, `Ui.QueryParameters` and the
+form-validation profile `Ui.Match` are in [Conditions](docs/conditions.md). What a
 collection source speaks is [the collection contract](https://hub.telo.run/module/oci/ghcr.io/telorun/data-model/),
 what a query's speaks is [the record contract](docs/record-contract.md), and
 what a mutation's speaks is [the mutation contract](docs/mutation-contract.md).

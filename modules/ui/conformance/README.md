@@ -2,8 +2,8 @@
 
 Data files a renderer's tests read, so every renderer answers what `ui`
 answers. Each is one JSON object, `{ description, rows }`, every row carrying a
-`name` and the case's inputs and expected outcome. All eleven ship with the
-module through `files:`.
+`name` and the case's inputs and expected outcome. All fifteen ship with the
+module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `rows`.
 
 | File | Pins |
 | --- | --- |
@@ -17,7 +17,11 @@ module through `files:`.
 | `template-bindings.json` | the body a query's `input.body` template resolves to from the roots it reads |
 | `merge-patch.json` | the merge patch an edit form sends, and the `If-Match` a write carries |
 | `form-writes.json` | when entered values settle, what a form's `form` root holds, and when its `autosave` sends |
-| `toasts.json` | how long a toast stays, how many show at once, which toasts are one, and what a toast's call does when pressed, dismissed or dropped while pending |
+| `toasts.json` | how long a toast stays, how many show at once, which toasts are one, and what a toast's call does when pressed, dismissed or dropped while pending, its inputs failing or holding nothing included |
+| `delegated-outcomes.json` | the three outcomes of a delegated expression over its roots: a value, nothing, a failure |
+| `integer-binding.json` | how a root's JSON numbers are put in the representation its schema declares before an expression reads them |
+| `enablement.json` | which rule's message an enablement shows, an erroring or null rule counting as failing, and the wire form of one rule or a list |
+| `clock.json` | the cadence of the `clock` root: ticks, batching, redraw only on a changed result, deferral under hidden content, and the server-offset estimate |
 
 ## `listing-reads.json`
 
@@ -55,7 +59,9 @@ to every row.
 ## `addresses.json`
 
 One row is one address in the wire form `ui` produces (`{ path, pathParams,
-queryParams }`, every member a binding), the `roots` its chains read from, and
+queryParams }`, every member a delegated binding: `{ expression, chain? }` or
+`{ value }`), the `roots` its expressions read from (`schemas` saying what each is
+typed from), and
 either `url` — the text it resolves to — or `unresolved`, the `parameter` the
 `ERR_UI_ADDRESS_UNRESOLVED` error names (`path` when the whole address, or a
 path read from data, is unusable). The rules the rows pin:
@@ -65,7 +71,11 @@ path read from data, is unusable). The rules the rows pin:
   unreserved characters stay, a whole `.` or `..` becoming `%2E` / `%2E%2E`.
   An integer is its decimal; an empty, null, absent or non-text value is
   unresolved.
-- A `path` read from data is used as it is, never expanded.
+- A `path` read from data — an expression of any kind — is used as it is, never
+  expanded as a template and never a wildcard.
+- A member holding nothing (null, or a plain chain with a missing step) leaves a
+  path parameter unresolved and a query parameter out; a member whose expression
+  fails leaves the whole address unresolved, for that parameter.
 - `queryParams` follow in declaration order, form-urlencoded; null, absent and
   empty lists are left out, a list repeats its key, a boolean is `true` or
   `false`, a number its JSON text. They are appended after the path's own query
@@ -129,18 +139,19 @@ on it), `operator-unsupported` (none of its filters takes the operator),
 ## `template-bindings.json`
 
 One row is one body template in the wire form `ui` produces for a query's
-`input.body` — a binding (`{ root, path }` or `{ value }`), or a `{ map }` /
+`input.body` — a delegated binding (`{ expression, chain? }` or `{ value }`), or a `{ map }` /
 `{ list }` of templates, to any depth — the `roots` its chains read from, and
 either `body`, the value sent, or `omitted: true` when no body is. The rules the
 rows pin:
 
-- A chain is the value its path names under its root.
-- A chain holding nothing — a missing member, a missing root, or `null` — leaves
+- An expression is the value it evaluates to over the roots; a plain chain is
+  the value its path names.
+- An expression holding nothing — a missing member, a missing root, or `null` — leaves
   its member (or its list item) out of the body; `false`, `0` and `""` are values.
 - A `value` is sent as written, `null` included.
 - A map is sent even when every member was left out; a list keeps the order of
   the items that remain.
-- A whole body that is a chain holding nothing is no body.
+- A whole body that is an expression holding nothing is no body.
 
 `ui` resolves no body itself — it hands the template through in its wire form —
 so these rows bind the renderer, whose tests read them.
@@ -261,3 +272,102 @@ mutation and inputs) is not added, and restarts the timer of the one shown. A
 call pending takes no second press; its success withdraws the toast, its
 failure leaves the toast pressable again, and a toast dismissed or dropped while
 its call is pending changes nothing about the call: its list is still posted.
+A call's `inputs` are the values when the toast was posted; an input written
+`{ "fails": true }` fails when the call is pressed and one written `{ "nothing":
+true }` holds nothing. A press carries `sent`, whether the request left: a
+failing input sends nothing and is a failure, so `onFailure` runs, or with none
+the default danger toast reads "`<input>`: Unavailable"; an input holding nothing
+is left out and the rest is sent.
+
+## Delegated values
+
+`delegated-outcomes.json`, `integer-binding.json` and `enablement.json` pin what
+evaluating a delegated value means, whatever evaluates it. A value is an
+expression (source text, with `chain` where it is a plain member chain), a fixed
+`{ value }`, or a `{ map }` / `{ list }` of those. Before an expression reads a
+root its JSON is put in the representation the root's schema declares, once, so
+an `integer` property is an int64 (`integer-binding.json`); every result leaves
+as plain JSON.
+
+An expression has one of three outcomes. **A value.** **Nothing**: the result is
+null, or the expression is a plain chain and a step or the root of it is
+missing. **A failure**: any other evaluation error — a missing member inside a
+larger expression is `no_such_key` — or a result its site cannot use.
+
+| Site | Nothing | Failure |
+| --- | --- | --- |
+| `visible` | not drawn | not drawn |
+| enablement `condition` | failing | failing |
+| `value` / `time` / `markdown` value, column value | empty | `value-error` |
+| `Ui.BoundText` values | formatted as an absent value is | the whole text becomes `value-error` |
+| `list.rows` | empty list | `value-error` in place of the list |
+| `annotations.rows` / `line` | no control | no control; the text stays |
+| `annotations.count` | no badge | `value-error` in the badge |
+| `timeZone` | the delivered zone | `value-error` for that time, never another zone |
+| relation / option `label` | the value's own text | the text `valueUnavailable` |
+| relation / option `hint` | none | the text `valueUnavailable` |
+| style rule `by` | `default` | `default` |
+| `Ui.Component.props` | prop absent | `value-error` in place of the component |
+| `Ui.ComponentLayout.props`, fixed | prop absent | `value-error` in place of the layout |
+| `Ui.ComponentLayout.props`, per record | prop absent | that prop absent for that record |
+| address `path` / `pathParams` | unresolved, goes nowhere | the same, `ERR_UI_ADDRESS_UNRESOLVED` |
+| address `queryParams` | parameter left out | the whole address is unresolved |
+| request target, `CollectionSource.basePath` | not sent | not sent; the existing failure is drawn |
+| invalidation target | entry skipped | entry skipped |
+| query body leaf | member or item left out | not sent; the query draws `failure` with `ERR_UI_REQUEST_FAILED`, no `status` |
+| a whole query body | no body | as above |
+| `Listing` / `CollectionOptions` `filters` | reads nothing, silently | reads nothing and draws the `error` part, `ERR_UI_ADDRESS_UNRESOLVED`, `data.parameter` the property |
+| call, move, toast-call inputs | input left out, record then held to the input model | nothing sent; outcome `ERR_UI_MUTATION_INPUT_INVALID` |
+| form `onSubmit.inputs` / `autosave.inputs` | left out, held to the model | nothing sent; the finding is drawn as a `form-error` |
+| form `record.key` | existing unresolved error, nothing sent | the same |
+| form `initialValues` | address / store / defaults | the form is replaced by its `error` part, `ERR_UI_NODE_INVALID` |
+
+A press always shows a failure: the call's own `failure` tree, or its `confirm`
+/ `prompt` dialog, shows `error.code` with the message "`<input>`: Unavailable";
+`onFailure` runs; a toast call's default danger toast appears. Where only text
+can be drawn (accessible names, option labels, toasts, document titles), the
+keyed text `valueUnavailable` stands alone. A literal null is still sent as
+written; only an expression's null is nothing. Every failure is logged to the
+console once per held document, distinct expression and message, with its
+`expression` and every location the document's locations resource names for it
+(none when that cannot be read, which the entry says), and the page around it
+still renders.
+
+## `delegated-outcomes.json`
+
+One row is an `expression`, the `roots` it reads (plain JSON; `schemas` what each
+is typed from), the `site` it sits at (`any`, or `boolean` where only a boolean
+is usable) and its `outcome`: `value` with the `value`, `nothing`, or `failure`
+with the engine's `code` where the row states it.
+
+## `integer-binding.json`
+
+One row is an `expression` over `roots` and `schemas`, and the `result` as plain
+JSON, or `outcome: failure` where the expression does not evaluate.
+
+## `enablement.json`
+
+One row is `rules` (each an `expression` and the `message` shown while it does not
+hold) over `roots`, and the `enabled` answer with the `message` shown when not.
+A rule holds only when its expression evaluates to `true`; the first failing
+rule's message is shown. A row with `authored` and `wire` pins the normalization:
+one rule written alone, or a list, is always a list on the wire.
+
+## `clock.json`
+
+`scenarios` run on a fake clock: one row is a `start` instant, the `seconds` run,
+the `sites` reading `clock` (`now`, or `dateIn` a `timeZone`; `count` of each, and
+`hiddenUntil` where they sit under content that is not yet drawn), and what must
+result: `evaluations`, `batches`, `redraws` and the instants they happened at. A
+renderer ticks once on each whole second of the corrected clock, evaluates every
+site in one batch and redraws only where a result changed; a hidden site is
+evaluated once when drawn, and no tick runs while the document is hidden. `offsets`
+pin the estimate of the server's clock from the `telo-clock-now` header of a document
+(RFC 3339, milliseconds, `Z`, the server's instant as it sent the reply): `now -
+(sent + received) / 2` with an uncertainty of `(received - sent) / 2 + 1`; of the
+samples in order the smallest round trip is kept, unless a new sample's interval
+does not overlap the kept one's, which replaces it whatever its round trip; the
+offset is applied only beyond the kept sample's uncertainty.
+
+`ui`'s own unit tests hold every row to a reference reading over `@telorun/cel`;
+`ui-react` holds its evaluator and scheduler to the same rows.

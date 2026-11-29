@@ -78,18 +78,14 @@ content:
                         values:
                           status: !cel "error.status"
                           code: !cel "error.code"
-                      shown:
-                        at: !cel "error"
-                        matches: { required: [status] }
+                      visible: !cel "has(error.status)"
                     - type: text
                       style: strong
                       text:
                         text: No answer · {$code}
                         values:
                           code: !cel "error.code"
-                      shown:
-                        at: !cel "error"
-                        matches: { not: { required: [status] } }
+                      visible: !cel "!has(error.status)"
                     - type: value
                       value: !cel "error.message"
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: data.yaml, anchor: readerParameters } } }
@@ -171,9 +167,7 @@ content:
             - type: stack
               children:
                 - type: stack
-                  shown:
-                    at: !cel "data.signedIn"
-                    matches: { const: false }
+                  visible: !cel "!data.signedIn"
                   children:
                     - { type: text, text: You are signed out., style: subheading }
                     - type: composite
@@ -189,9 +183,7 @@ content:
                           inputs: { email: !cel "values.email" }
                           label: Sign in
                 - type: stack
-                  shown:
-                    at: !cel "data.signedIn"
-                    matches: { const: true }
+                  visible: !cel "data.signedIn"
                   children:
                     - type: query
                       query:

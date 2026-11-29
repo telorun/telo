@@ -1,0 +1,18 @@
+# An environment its module does not export.
+kind: Telo.Library
+metadata: { name: DelegatedHiddenEnv, version: 1.0.0, description: Fixture library with an environment it keeps to itself. }
+exports: { kinds: [Hidden] }
+---
+kind: Telo.CelEnvironment
+metadata: { name: Private }
+libraries: { json: 1 }
+---
+kind: Telo.Definition
+metadata: { name: Hidden, description: A kind delegating to its own environment. }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Card]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    text: { type: string, x-telo-eval: { mode: delegated, environment: Self.Private } }

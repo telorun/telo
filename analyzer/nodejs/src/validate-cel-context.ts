@@ -9,7 +9,7 @@ import {
   type ReferentPlace,
   type ReferentReads,
 } from "./read-place.js";
-import { CEL_ENGINE, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
+import { CEL_ENGINE, isRefSentinel, isTaggedSentinel, PATH_ENGINE } from "@telorun/templating";
 import {
   elementSchemaOf,
   isLiveSlot,
@@ -375,11 +375,11 @@ export function foldTypeExtends(
   return withJoinedRootContext(mergeTypeSchemas(chain) as Record<string, any>, chain);
 }
 
-/** The expression a `!cel` field value holds — its sentinel or its compiled
- *  value — or null. Any other tag builds something other than the value of one
+/** The expression a `!cel` or `!path` field value holds — its sentinel or its
+ *  compiled value — or null. Any other tag builds something other than the value of one
  *  expression, and a plain string is text. */
 function celExprSource(raw: unknown): string | null {
-  if (isTaggedSentinel(raw)) return raw.engine === CEL_ENGINE ? raw.source.trim() : null;
+  if (isTaggedSentinel(raw)) return raw.engine === CEL_ENGINE || raw.engine === PATH_ENGINE ? raw.source.trim() : null;
   if (raw && typeof raw === "object" && (raw as { __compiled?: unknown }).__compiled === true) {
     const source = (raw as { source?: unknown }).source;
     return typeof source === "string" ? source.trim() : null;

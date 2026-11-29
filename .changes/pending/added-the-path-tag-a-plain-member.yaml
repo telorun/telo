@@ -1,0 +1,5 @@
+units:
+  templating: Added
+body: The `!path` tag, a plain member chain in CEL member syntax naming a place (`!path
+  row.id`), registered in both the Node and Rust tag tables, with `pathChainOfSource`
+  reading its grammar. The Rust kernel refuses it as it refuses `!cel`.

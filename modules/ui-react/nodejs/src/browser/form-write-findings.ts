@@ -1,4 +1,4 @@
-import type { Binding } from "./bindings.js";
+import { chainOf, type Binding } from "./delegated.js";
 import { issuePlace, issueText, problemOf } from "./problem-details.js";
 import type { Field } from "./record-fields.js";
 import { findingText, type Say } from "./texts.js";
@@ -15,9 +15,9 @@ export interface PlacedFindings {
 /** The field an input of a write lands on: one bound to exactly `values.<property>` of a shown field. */
 function fieldOf(inputs: Record<string, Binding>, input: string | undefined, shown: ReadonlySet<string>): string | undefined {
   if (input === undefined) return undefined;
-  const binding = inputs[input];
-  if (binding === undefined || !("root" in binding) || binding.root !== "values" || binding.path.length !== 1) return undefined;
-  return shown.has(binding.path[0]) ? binding.path[0] : undefined;
+  const chain = chainOf(inputs[input]);
+  if (chain === undefined || chain.root !== "values" || chain.path.length !== 1) return undefined;
+  return shown.has(chain.path[0]) ? chain.path[0] : undefined;
 }
 
 function place(found: { input: string | undefined; field: string; whole: string }[], inputs: Record<string, Binding>, fields: Field[]): PlacedFindings {

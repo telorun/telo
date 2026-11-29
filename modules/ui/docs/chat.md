@@ -61,7 +61,7 @@ regenerate and the version switcher have no switch: they follow the spec's
 ## The header
 
 `header` is a list of [nodes](nodes.md) drawn top to bottom above the
-transcript. Two roots are in scope there, read as accessor chains:
+transcript. Two roots are in scope there, read by expressions (a `command` node names a command with `!path`):
 
 - `conversation` — the open conversation's `Conversation.ConversationSummary`
   (`id`, `title`, `archived`, `turn`, `running`, `updatedAt`), or `null` for a
@@ -70,9 +70,9 @@ transcript. Two roots are in scope there, read as accessor chains:
   holds and a new conversation's label does not flash while one loads. It is
   read again whenever the chat reads `<basePath>/conversations/<id>`: on open,
   on a refresh announced for it, and when a turn starts or ends. A condition
-  reading through `null` holds nothing, so `conversation.title` matches `null`
-  only for an untitled conversation, and a new one is matched by
-  `conversation` itself.
+  reading through `null` needs its guard, so `conversation != null &&
+  conversation.title == null` holds only for an untitled conversation, and a
+  new one is `conversation == null`.
 - `chat` — the chat's [commands](nodes.md#commands), each a `Ui.Command`
   `{ offered, enabled }`:
 
@@ -91,9 +91,9 @@ disabled. A failed export or copy is drawn under the header
 header:
   - type: bar
     start:
-      - { type: value, value: !cel "conversation.title", style: heading, shown: { at: !cel "conversation.title", matches: { type: string } } }
-      - { type: text, text: Untitled conversation, style: heading, shown: { at: !cel "conversation.title", matches: { type: "null" } } }
-      - { type: text, text: New conversation, style: heading, shown: { at: !cel "conversation", matches: { type: "null" } } }
+      - { type: value, value: !cel "conversation.title", style: heading, visible: !cel "conversation.title != null" }
+      - { type: text, text: Untitled conversation, style: heading, visible: !cel "conversation.title == null" }
+      - { type: text, text: New conversation, style: heading, visible: !cel "conversation == null" }
     end:
       - type: command
         command: !cel "chat.exportTranscript"
@@ -163,7 +163,7 @@ each default:
 | `composer` | `{ actions }`, `inside` or `outside` |
 | `conversation` | `{ parameter }`, or `null` when the choice lives in memory |
 | `invalidates` | the [address](nodes.md#addresses) wires of `invalidates`, `[]` when none; read over the root `conversation` (`{ id }`) |
-| `style`, `shown`, `fill` | as every [node](nodes.md) |
+| `style`, `visible`, `fill` | as every [node](nodes.md) |
 
 An icon's file travels in the chat composite's `assets`, addressed by its
 content digest. Every text the node carries is found by `SpecTranslator`, so a
@@ -237,7 +237,7 @@ children:
                 type: stack
                 children:
                   - { type: value, value: !cel "row.title", to: { kind: Ui.Navigate, href: { path: !ref assistant, queryParams: { conversation: !cel "row.id" } } } }
-                  - { type: badge, text: Replying, shown: { at: !cel "row.running", matches: { const: true } } }
+                  - { type: badge, text: Replying, visible: !cel "row.running" }
       content:
         type: composite
         ref:

@@ -33,8 +33,7 @@ schema:
                       properties:
                         amount: { type: integer }
                 properties:
-                  at: { x-telo-eval: accessor }
-                  matches: { type: object, x-telo-match-for: /at }
+                  at: { type: string, x-telo-eval: accessor }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }

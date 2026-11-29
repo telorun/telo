@@ -6,8 +6,8 @@ export default function AiFirst() {
       slug="/for-ai"
       emoji="✨"
       title="For AI"
-      tagline="Agents can generate, review, and transform entire applications without losing intent."
-      intro="YAML is explicit and structured, so manifests are as readable to a model as they are to a person. Telo turns that legibility into a tight loop: an agent emits a manifest, the analyzer checks it statically, and the feedback points at the exact line to fix - no runtime guesswork."
+      tagline="Let an assistant write the business application, and still know what it does."
+      intro="A business application outlives the prompt that made it, so someone other than its author has to review it. YAML is explicit and structured, so manifests are as readable to a model as they are to a person. Telo turns that legibility into a tight loop: an agent emits a manifest, the analyzer checks it statically, and the feedback points at the exact line to fix - no runtime guesswork."
       points={[
         {
           icon: "📝",

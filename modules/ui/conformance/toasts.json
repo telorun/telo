@@ -188,6 +188,28 @@
         {"post": {"tone": "warning", "text": "Four"}, "shown": ["Two", "Three", "Four"], "busy": []},
         {"answer": "failure", "shown": ["Three", "Four", "Could not undo."], "busy": []}
       ]
+    },
+    {
+      "name": "a call whose input fails when pressed sends nothing and runs its onFailure",
+      "steps": [
+        {"post": {"tone": "success", "text": "Archived.", "call": {"label": "Undo", "mutation": "restore", "inputs": {"id": {"fails": true}}, "onFailure": [{"tone": "danger", "text": "Could not undo."}]}}, "shown": ["Archived."]},
+        {"press": "Archived.", "shown": ["Archived.", "Could not undo."], "busy": [], "sent": false}
+      ]
+    },
+    {
+      "name": "a call whose input fails, with no onFailure, posts the default danger toast naming the input",
+      "steps": [
+        {"post": {"tone": "success", "text": "Archived.", "call": {"label": "Undo", "mutation": "restore", "inputs": {"id": {"fails": true}}}}, "shown": ["Archived."]},
+        {"press": "Archived.", "shown": ["Archived.", "id: Unavailable"], "busy": [], "sent": false}
+      ]
+    },
+    {
+      "name": "a call input holding nothing is left out and the rest is sent",
+      "steps": [
+        {"post": {"tone": "success", "text": "Archived.", "call": {"label": "Undo", "mutation": "restore", "inputs": {"id": "1", "note": {"nothing": true}}, "onSuccess": [{"tone": "success", "text": "Restored."}]}}, "shown": ["Archived."]},
+        {"press": "Archived.", "shown": ["Archived."], "busy": ["Archived."], "sent": true},
+        {"answer": "success", "shown": ["Restored."], "busy": []}
+      ]
     }
   ]
 }

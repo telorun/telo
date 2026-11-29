@@ -1,0 +1,38 @@
+# A template forwarding what its consumer writes: the consumer's expression is
+# the one delivered, so the line it reports is the consumer's.
+kind: Telo.Library
+metadata:
+  name: UiLocationsKit
+  version: 1.0.0
+  description: >-
+    Test fixture: a notice placed on a page, drawn only while a condition its
+    placer writes holds.
+imports: { Ui: ../../../../../ui }
+exports: { kinds: [Notice] }
+---
+kind: Telo.Definition
+metadata:
+  name: Notice
+  description: A line of text drawn while the condition its placer writes holds.
+capability: Telo.Provider
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [text, visible]
+  properties:
+    text: { type: string }
+    visible:
+      $ref: "telo://Ui/Condition"
+      x-telo-context:
+        type: object
+        properties:
+          query:
+            x-telo-context-eval: delegated
+            type: object
+            properties: { mode: { type: string } }
+resources:
+  - kind: Ui.View
+    metadata: { name: view }
+    content: { type: text, text: !cel "self.text", visible: !cel "self.visible" }
+provide: !ref view

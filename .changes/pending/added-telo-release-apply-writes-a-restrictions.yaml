@@ -1,0 +1,7 @@
+units:
+  cli: Added
+body: "telo release apply writes a restrictions: entry's `<unreleased` ceiling as the
+  telo line's planned surface, telo release check refuses one in a plan that moves no
+  telo version (RESTRICTION_CEILING_STRANDED), and telo publish refuses an unresolved
+  one, an entry whose versions upper bound admits the version being published, and
+  accepts a bound at the line's surface while a candidate CLI of it is published."

@@ -1,0 +1,187 @@
+{
+  "description": "What a delegated value is once evaluated over the roots in scope, one row per case. A value has one of three outcomes: `value` (the result, plain JSON, in the representation its roots' schemas declare), `nothing` (the result is null, or the expression is a plain member chain and a step or the root of it is missing) and `failure` (any other evaluation error \u2014 a missing member inside a larger expression is `no_such_key` \u2014 or a result its `site` cannot use). `site` is `any` or `boolean`; a boolean site cannot use a result that is no boolean. `roots` are the plain JSON values the expression reads, `schemas` what each root is typed from. Every renderer must answer every row; what a site does with each outcome is the table in the README.",
+  "rows": [
+    {
+      "name": "a plain chain reading a present member is that value",
+      "site": "any",
+      "expression": "row.title",
+      "roots": {
+        "row": {
+          "title": "Report"
+        }
+      },
+      "outcome": "value",
+      "value": "Report"
+    },
+    {
+      "name": "a plain chain reading an absent last step is nothing",
+      "site": "any",
+      "expression": "row.title",
+      "roots": {
+        "row": {}
+      },
+      "outcome": "nothing"
+    },
+    {
+      "name": "a plain chain through an absent middle step is nothing",
+      "site": "any",
+      "expression": "row.owner.name",
+      "roots": {
+        "row": {}
+      },
+      "outcome": "nothing"
+    },
+    {
+      "name": "a plain chain from a root nothing binds is nothing",
+      "site": "any",
+      "expression": "data.title",
+      "roots": {},
+      "outcome": "nothing"
+    },
+    {
+      "name": "a plain chain reading null is nothing",
+      "site": "any",
+      "expression": "row.title",
+      "roots": {
+        "row": {
+          "title": null
+        }
+      },
+      "outcome": "nothing"
+    },
+    {
+      "name": "a backtick member is a plain chain too",
+      "site": "any",
+      "expression": "row.`first-name`",
+      "roots": {
+        "row": {
+          "first-name": "Ada"
+        }
+      },
+      "outcome": "value",
+      "value": "Ada"
+    },
+    {
+      "name": "a computed expression with a missing member is a failure",
+      "site": "any",
+      "expression": "row.a + row.b",
+      "roots": {
+        "row": {
+          "b": 1
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "integer"
+            },
+            "b": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "outcome": "failure",
+      "code": "no_such_key"
+    },
+    {
+      "name": "a guarded read of a missing member is a value",
+      "site": "any",
+      "expression": "has(row.a) ? row.a : 'none'",
+      "roots": {
+        "row": {}
+      },
+      "outcome": "value",
+      "value": "none"
+    },
+    {
+      "name": "a comparison with null of a missing member is a failure",
+      "site": "any",
+      "expression": "row.owner == null",
+      "roots": {
+        "row": {}
+      },
+      "outcome": "failure",
+      "code": "no_such_key"
+    },
+    {
+      "name": "a comparison with null of a present null is a value",
+      "site": "any",
+      "expression": "row.owner == null",
+      "roots": {
+        "row": {
+          "owner": null
+        }
+      },
+      "outcome": "value",
+      "value": true
+    },
+    {
+      "name": "a computed null is nothing",
+      "site": "any",
+      "expression": "size(row.tags) > 0 ? row.tags : null",
+      "roots": {
+        "row": {
+          "tags": []
+        }
+      },
+      "outcome": "nothing"
+    },
+    {
+      "name": "a division by zero is a failure",
+      "site": "any",
+      "expression": "row.count / 0",
+      "roots": {
+        "row": {
+          "count": 3
+        }
+      },
+      "schemas": {
+        "row": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "outcome": "failure",
+      "code": "division_by_zero"
+    },
+    {
+      "name": "a boolean site takes a boolean",
+      "site": "boolean",
+      "expression": "!data.signedIn",
+      "roots": {
+        "data": {
+          "signedIn": false
+        }
+      },
+      "outcome": "value",
+      "value": true
+    },
+    {
+      "name": "a boolean site cannot use a number",
+      "site": "boolean",
+      "expression": "row.count",
+      "roots": {
+        "row": {
+          "count": 1
+        }
+      },
+      "outcome": "failure"
+    },
+    {
+      "name": "a boolean site reading nothing is nothing",
+      "site": "boolean",
+      "expression": "data.signedIn",
+      "roots": {
+        "data": {}
+      },
+      "outcome": "nothing"
+    }
+  ]
+}

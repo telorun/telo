@@ -331,23 +331,24 @@
     "Menu": {
       "group": "overlay",
       "layer": true,
-      "description": "A list of things to do, opened from the renderer's button: the filters a bar can add.",
+      "description": "A list of things to do, opened from the renderer's button: the filters a bar can add, a row's actions. Every entry takes the focus, a disabled one included; the highlighted entry's hint is drawn as a tooltip.",
       "props": ["open", "items", "onOpenChange", "onChange", "children"],
       "roots": ["menu"],
       "rootProp": null,
-      "subParts": ["menu-item"],
+      "subParts": ["menu-item", "tooltip"],
       "intents": { "onOpenChange": "open", "onChange": null },
       "states": [
         { "attribute": "data-state", "values": ["open", "closed"], "on": ["$root"] },
-        { "attribute": "data-highlighted", "values": [""], "on": ["menu-item"] }
+        { "attribute": "data-highlighted", "values": [""], "on": ["menu-item"] },
+        { "attribute": "data-state", "values": ["delayed-open", "instant-open", "closed"], "on": ["tooltip"] }
       ],
       "semantics": false,
-      "portal": ["menu"]
+      "portal": ["menu", "tooltip"]
     },
     "Tooltip": {
       "group": "overlay",
       "layer": true,
-      "description": "The name of an icon-only button, shown on hover and focus.",
+      "description": "The name of an icon-only button, shown on hover and focus; while it is open the button is described by it.",
       "props": ["open", "label", "onOpenChange", "children"],
       "roots": ["tooltip"],
       "rootProp": null,

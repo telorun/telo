@@ -118,7 +118,7 @@ Row actions, edit and delete are drawn the same way in every layout, as
 folds them into one icon button (the glyph `more`, named by the text
 `rowActionsMenu`, "Actions") opening a menu of the row actions, then edit, then
 delete, each labelled by its call's `label`, `edit` and `delete`. An entry
-whose `enabled` condition does not hold is a disabled item, its `disabledText`
+whose `enabled` condition does not hold is a disabled item, the first failing rule's `message`
 the item's hint; a `confirm` or `prompt` opens as it does from a button, with
 the focus returning to the menu button. A pressed call's answer is drawn in
 the record's actions before the menu button, a failure beside it.
@@ -197,7 +197,7 @@ property values the place that asked proposes — a board's column its
 grouping value, a calendar day its start — typed as the listing's `model` with
 every member optional and nullable (`values.status` may hold nothing, a name
 the model lacks is `CEL_UNKNOWN_FIELD`), and `{}` from the listing's own button.
-It is an accessor root, so a destination reads it only in accessor fields such
+It is a delegated root, so a destination reads it in fields such
 as `queryParams`; a parameter whose value holds nothing is left out of the
 address, and `values` outside a `create` is `CEL_UNKNOWN_IDENTIFIER`.
 
@@ -424,7 +424,7 @@ is read again, and the facet requests over its source with it.
 
 - A tick is skipped while a read of the listing is in flight, and is not run
   while the document is hidden; coming back to visibility reads once if an
-  interval has passed. A listing hidden by `shown` reads nothing.
+  interval has passed. A listing hidden by `visible` reads nothing.
 - A tick that fails keeps what is drawn and shows the failure beside it; the
   next tick tries again.
 - It is a literal: a value below `5s` is refused by `telo check`

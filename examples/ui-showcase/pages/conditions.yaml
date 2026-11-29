@@ -1,6 +1,6 @@
-# Conditions: what decides that a node is delivered and that it is drawn, one
-# demonstration per keyword of the profile a condition is written in, missing
-# against null, query parameters and an enabled button. Every application
+# Conditions: what decides that a node is delivered and that it is drawn, the
+# expressions a condition can write, missing against null, query parameters,
+# the page clock and an enabled button with a reason per cause. Every application
 # places this view on its `/conditions` page.
 kind: Ui.View
 metadata: { name: conditionsPage }
@@ -28,11 +28,11 @@ content:
           content:
             - type: stack
               children:
-                # ---- when and shown ----
+                # ---- when and visible ----
                 - { type: text, text: Delivered and drawn, style: heading }
                 - type: text
                   style: muted
-                  text: A node's when decides on the server whether it is delivered; its shown decides in the browser whether a delivered node is drawn.
+                  text: A node's when decides on the server whether it is delivered; its visible decides in the browser whether a delivered node is drawn.
                 - type: stack
                   children:
                     - type: text
@@ -41,195 +41,115 @@ content:
                     - type: text
                       style: muted
                       text: "Delivered and never drawn: the status is not paused, so the browser holds this out of sight."
-                      shown:
-                        at: !cel "data.status"
-                        matches: { const: paused }
+                      visible: !cel "data.status == 'paused'"
                     - type: text
                       style: success
-                      text: Delivered by its when and drawn by its shown.
+                      text: Delivered by its when and drawn by its visible.
                       when: true
-                      shown: { at: 1, matches: { minimum: 1 } }
+                      visible: !cel "data.memberCount >= 1"
                     - type: text
                       style: muted
                       text: A placement's condition around a composite whose node has one of its own is wrapped in a box, and both must hold.
                     - type: composite
-                      shown: { at: true, matches: { const: true } }
+                      visible: true
                       ref:
                         kind: Ui.View
                         content:
                           type: text
                           style: success
                           text: Both conditions hold.
-                          shown: { at: 2, matches: { minimum: 1 } }
+                          visible: !cel "clock.now > timestamp('2020-01-01T00:00:00Z')"
                     - type: text
                       style: muted
                       text: A view whose content is switched off by its own when provides no node, so the composite placing it is left out.
                     - type: composite
                       ref: { kind: Ui.View, content: { type: text, text: Never provided., when: false } }
-                # ---- Every keyword ----
-                - { type: text, text: Every keyword of a condition, style: heading }
+                # ---- Expressions ----
+                - { type: text, text: What a condition can say, style: heading }
                 - type: text
                   style: muted
-                  text: "Each line below is drawn because its condition holds over the summary of project TEL-42 this page read: status active, four members, velocity 2.5, tags design and web, its lead a manager, a null note and no codename."
+                  text: "A condition is a CEL expression the browser evaluates. Each line below is drawn because its expression holds over the summary of project TEL-42 this page read: status active, four members, velocity 2.5, tags design and web, its lead a manager, a null note and no codename."
                 - type: stack
                   children:
                     - type: text
                       style: success
-                      text: "type: the status is a string."
-                      shown:
-                        at: !cel "data.status"
-                        matches: { type: string }
+                      text: "comparison: the status is active."
+                      visible: !cel "data.status == 'active'"
                     - type: text
                       style: success
-                      text: "type, as a list: the note is a string or null."
-                      shown:
-                        at: !cel "data.note"
-                        matches: { type: [string, "null"] }
+                      text: "membership: the status is active or paused."
+                      visible: !cel "data.status in ['active', 'paused']"
                     - type: text
                       style: success
-                      text: "const: the status is active."
-                      shown:
-                        at: !cel "data.status"
-                        matches: { const: active }
+                      text: "negation: the status is not paused."
+                      visible: !cel "data.status != 'paused'"
                     - type: text
                       style: success
-                      text: "enum: the status is active or paused."
-                      shown:
-                        at: !cel "data.status"
-                        matches: { enum: [active, paused] }
+                      text: "a range joined by &&: between 1 and 10 people work on it."
+                      visible: !cel "data.memberCount >= 1 && data.memberCount <= 10"
                     - type: text
                       style: success
-                      text: "not: the status is not paused."
-                      shown:
-                        at: !cel "data.status"
-                        matches: { not: { const: paused } }
+                      text: "a choice joined by ||: the code starts with TEL or OPS."
+                      visible: !cel "data.code.startsWith('TEL-') || data.code.startsWith('OPS-')"
                     - type: text
                       style: success
-                      text: "allOf: between 1 and 10 people work on it."
-                      shown:
-                        at: !cel "data.memberCount"
-                        matches:
-                          allOf:
-                            - { minimum: 1 }
-                            - { maximum: 10 }
+                      text: "arithmetic: an even number of people work on it."
+                      visible: !cel "data.memberCount % 2 == 0"
                     - type: text
                       style: success
-                      text: "anyOf: the code starts with TEL or OPS."
-                      shown:
-                        at: !cel "data.code"
-                        matches:
-                          anyOf:
-                            - { pattern: ^TEL- }
-                            - { pattern: ^OPS- }
+                      text: "has: the lead has an e-mail."
+                      visible: !cel "has(data.lead.email)"
                     - type: text
                       style: success
-                      text: "required: the lead has an e-mail."
-                      shown:
-                        at: !cel "data.lead"
-                        matches: { required: [email] }
+                      text: "a member of a member: the lead is a manager."
+                      visible: !cel "data.lead.role == 'manager'"
                     - type: text
                       style: success
-                      text: "properties: the lead is a manager."
-                      shown:
-                        at: !cel "data.lead"
-                        matches: { properties: { role: { const: manager } } }
+                      text: "all: every tag has at least two letters."
+                      visible: !cel "data.tags.all(t, size(t) >= 2)"
                     - type: text
                       style: success
-                      text: "items: every tag has at least two letters."
-                      shown:
-                        at: !cel "data.tags"
-                        matches: { items: { minLength: 2 } }
+                      text: "exists: one of the tags is web."
+                      visible: !cel "data.tags.exists(t, t == 'web')"
                     - type: text
                       style: success
-                      text: "minItems: there are at least two tags."
-                      shown:
-                        at: !cel "data.tags"
-                        matches: { minItems: 2 }
+                      text: "size: there are at least two tags."
+                      visible: !cel "size(data.tags) >= 2"
                     - type: text
                       style: success
-                      text: "maxItems: there are at most five tags."
-                      shown:
-                        at: !cel "data.tags"
-                        matches: { maxItems: 5 }
+                      text: "size of a text: the code has between three and ten characters."
+                      visible: !cel "size(data.code) >= 3 && size(data.code) <= 10"
                     - type: text
                       style: success
-                      text: "uniqueItems: no tag repeats."
-                      shown:
-                        at: !cel "data.tags"
-                        matches: { uniqueItems: true }
+                      text: "matches: the code is letters, a dash and digits."
+                      visible: !cel "data.code.matches('^[A-Z]+-[0-9]+$')"
                     - type: text
                       style: success
-                      text: "minLength: the code has at least three characters."
-                      shown:
-                        at: !cel "data.code"
-                        matches: { minLength: 3 }
+                      text: "a number against bounds: the velocity is between 2 and 3."
+                      visible: !cel "data.velocity > 2.0 && data.velocity < 3.0"
                     - type: text
                       style: success
-                      text: "maxLength: the code has at most ten characters."
-                      shown:
-                        at: !cel "data.code"
-                        matches: { maxLength: 10 }
-                    - type: text
-                      style: success
-                      text: "pattern: the code is letters, a dash and digits."
-                      shown:
-                        at: !cel "data.code"
-                        matches: { pattern: "^[A-Z]+-[0-9]+$" }
-                    - type: text
-                      style: success
-                      text: "minimum: at least three people work on it."
-                      shown:
-                        at: !cel "data.memberCount"
-                        matches: { minimum: 3 }
-                    - type: text
-                      style: success
-                      text: "maximum: at most nine people work on it."
-                      shown:
-                        at: !cel "data.memberCount"
-                        matches: { maximum: 9 }
-                    - type: text
-                      style: success
-                      text: "exclusiveMinimum: the velocity is greater than 2."
-                      shown:
-                        at: !cel "data.velocity"
-                        matches: { exclusiveMinimum: 2 }
-                    - type: text
-                      style: success
-                      text: "exclusiveMaximum: the velocity is less than 3."
-                      shown:
-                        at: !cel "data.velocity"
-                        matches: { exclusiveMaximum: 3 }
-                    - type: text
-                      style: success
-                      text: "multipleOf: the velocity is a multiple of 0.5."
-                      shown:
-                        at: !cel "data.velocity"
-                        matches: { multipleOf: 0.5 }
+                      text: "a conditional: the velocity is high for a team of four."
+                      visible: !cel "data.memberCount == 4 ? data.velocity >= 2.0 : data.velocity >= 1.0"
                 # ---- Missing against null ----
                 - { type: text, text: Missing and null, style: heading }
                 - type: text
                   style: muted
-                  text: Null is a present value. A missing value satisfies no condition, not even one under not, so absence is tested on the parent.
+                  text: Null is a present value, and has tells a missing member from one. A plain read of a missing member holds nothing and draws nothing; inside a larger expression it is a failure, which is not drawn either and is logged once to the console.
                 - type: stack
                   children:
                     - type: text
                       style: success
                       text: The note is present and null.
-                      shown:
-                        at: !cel "data.note"
-                        matches: { type: "null" }
+                      visible: !cel "data.note == null"
                     - type: text
                       style: danger
-                      text: "Never drawn: a missing codename does not satisfy not."
-                      shown:
-                        at: !cel "data.codename"
-                        matches: { not: { type: string } }
+                      text: "Never drawn: reading a missing codename inside a comparison is a failure."
+                      visible: !cel "data.codename == 'none'"
                     - type: text
                       style: success
-                      text: The project has no codename, tested on the summary.
-                      shown:
-                        at: !cel "data"
-                        matches: { not: { required: [codename] } }
+                      text: The project has no codename, tested with has.
+                      visible: !cel "!has(data.codename)"
                 # ---- Query parameters ----
                 - { type: text, text: Query parameters, style: heading }
                 - type: text
@@ -260,36 +180,41 @@ content:
                     - type: text
                       style: success
                       text: mode is detailed.
-                      shown:
-                        at: !cel "query.mode"
-                        matches: { const: detailed }
+                      visible: !cel "has(query.mode) && query.mode == 'detailed'"
                     - type: text
                       style: success
                       text: There are two tag values or more.
-                      shown:
-                        at: !cel "query.tag"
-                        matches: { minItems: 2 }
+                      visible: !cel "has(query.tag) && size(query.tag) >= 2"
                     - type: text
                       style: success
                       text: The ticket matches its pattern.
-                      shown:
-                        at: !cel "query"
-                        matches: { required: [ticket] }
+                      visible: !cel "has(query.ticket)"
                     - type: text
                       style: muted
                       text: No ticket, or one its pattern refuses.
-                      shown:
-                        at: !cel "query"
-                        matches: { not: { required: [ticket] } }
+                      visible: !cel "!has(query.ticket)"
                     - type: value
                       value: !cel "query.ticket"
+                # ---- The clock and the viewer's zone ----
+                - { type: text, text: Time, style: heading }
+                - type: text
+                  style: muted
+                  text: A page reads the current time from clock.now, which the renderer keeps up to date, and the viewer's zone and language from locale. Today is dateIn(clock.now, locale.timeZone), so it changes at the viewer's midnight.
+                - type: stack
+                  children:
+                    - type: text
+                      text:
+                        text: "Today is {$today}, in {$zone}."
+                        values:
+                          today: !cel "dateIn(clock.now, locale.timeZone)"
+                          zone: !cel "locale.timeZone"
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: conditions.yaml, anchor: conditionsReader } } }
 
     # ---- An enabled button ----
     - { type: text, text: Enablement, style: heading }
     - type: text
       style: muted
-      text: The button can be pressed only while its condition over what the form holds is met, and says why while it is not. A tag the project already has is refused, and the lines above read the summary again after a tag is added.
+      text: The button can be pressed only while every rule of its enabled holds over what the form holds. While one fails, the first failing rule says why in a tooltip on the button, which stays focusable. A tag the project already has is refused, and the lines above read the summary again after a tag is added.
     - type: composite
       ref: &enablement
         kind: Ui.Form
@@ -304,9 +229,10 @@ content:
           inputs: { tag: !cel "values.tag" }
           label: Tag TEL-42
           enabled:
-            at: !cel "values.tag"
-            matches: { minLength: 3 }
-            disabledText: Type a tag of three letters or more.
+            - condition: !cel "has(values.tag) && size(values.tag) >= 3"
+              message: Type a tag of three letters or more.
+            - condition: !cel "has(values.tag) && values.tag == values.tag.lowerAscii()"
+              message: Write the tag in lower case.
           result:
             type: text
             style: success

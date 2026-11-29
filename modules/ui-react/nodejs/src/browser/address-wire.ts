@@ -1,4 +1,5 @@
-import { readBinding, type Binding } from "./bindings.js";
+import { evaluate, readsRoot, type Binding, type Outcome } from "./delegated.js";
+import type { Roots } from "./scope.js";
 
 /** An address or request target as the page document carries it, every member present. */
 export interface AddressWire {
@@ -12,11 +13,14 @@ export interface AddressWire {
 export class AddressUnresolvedError extends Error {
   readonly code = "ERR_UI_ADDRESS_UNRESOLVED";
   readonly data: { parameter: string };
+  /** Whether an expression of the address failed, which the evaluator has already logged. */
+  readonly failed: boolean;
 
-  constructor(parameter: string, reason: string) {
+  constructor(parameter: string, reason: string, failed = false) {
     super(`The address does not resolve: ${reason}.`);
     this.name = "AddressUnresolvedError";
     this.data = { parameter };
+    this.failed = failed;
   }
 }
 
@@ -85,28 +89,35 @@ function filled(template: string, params: Record<string, unknown>): string {
   return authority + out.join(authority === "mailto:" ? "" : "/") + rest;
 }
 
+/** What an address member reads: its value, nothing as `undefined`; a failed expression leaves the whole address unresolved at that parameter. */
+function member(read: (binding: Binding) => Outcome, binding: Binding, parameter: string): unknown {
+  const outcome = read(binding);
+  if (outcome.kind === "failure") throw new AddressUnresolvedError(parameter, `'${parameter}' failed to evaluate: ${outcome.message}`, true);
+  return outcome.kind === "value" ? outcome.value : undefined;
+}
+
 /**
- * The text an address resolves to, `read` giving the value a binding names: the
+ * The text an address resolves to, `read` giving the outcome of a binding: the
  * browser twin of `@telorun/ui`'s expansion, held to the same vectors
  * (`conformance/addresses.json`). Throws {@link AddressUnresolvedError} when it
  * does not resolve.
  */
-export function expandAddress(address: AddressWire, read: (binding: Binding) => unknown): string {
+export function expandAddress(address: AddressWire, read: (binding: Binding) => Outcome): string {
   const path = address.path;
   let text: string;
   if ("value" in path) {
     if (typeof path.value !== "string") throw new AddressUnresolvedError("path", "the path is not text");
     const params: Record<string, unknown> = {};
-    for (const [name, binding] of Object.entries(address.pathParams)) params[name] = read(binding);
+    for (const [name, binding] of Object.entries(address.pathParams)) params[name] = member(read, binding, name);
     text = filled(path.value, params);
   } else {
-    const value = read(path);
+    const value = member(read, path, "path");
     if (typeof value !== "string") throw new AddressUnresolvedError("path", "the path holds no text");
     text = value;
   }
   const pairs: string[] = [];
   for (const [name, binding] of Object.entries(address.queryParams)) {
-    const value = read(binding);
+    const value = member(read, binding, name);
     for (const one of Array.isArray(value) ? value : [value]) {
       const written = queryValue(one);
       if (written !== undefined) pairs.push(`${formEncoded(name)}=${formEncoded(written)}`);
@@ -130,28 +141,25 @@ const reported = new Set<string>();
 /** What an address resolved to: its text, or why it did not. */
 export type Resolution = { ok: true; address: string } | { ok: false; error: AddressUnresolvedError };
 
-const readFrom = (roots: Readonly<Record<string, unknown>>) => (binding: Binding) => {
-  const read = readBinding(binding, roots);
-  return read.present ? read.value : undefined;
-};
+const readFrom = (roots: Roots) => (binding: Binding) => evaluate(binding, roots);
 
 /** Whether any binding of an address reads the named root. */
 export const addressReads = (address: AddressWire | undefined, root: string): boolean =>
   address !== undefined &&
-  [address.path, ...Object.values(address.pathParams), ...Object.values(address.queryParams)].some((binding) => "root" in binding && binding.root === root);
+  [address.path, ...Object.values(address.pathParams), ...Object.values(address.queryParams)].some((binding) => readsRoot(binding, root));
 
 /**
  * A request target over the roots in scope: an address that stays under the
  * application's mount. A failure is reported once in the console.
  */
-export function resolveRequest(address: AddressWire, roots: Readonly<Record<string, unknown>>, where: string): Resolution {
+export function resolveRequest(address: AddressWire, roots: Roots, where: string): Resolution {
   try {
     const text = expandAddress(address, readFrom(roots));
     if (!text.startsWith("/")) throw new AddressUnresolvedError("path", "a request target stays under the application's mount");
     return { ok: true, address: text };
   } catch (error) {
     if (!(error instanceof AddressUnresolvedError)) throw error;
-    reportUnresolved(error, where);
+    if (!error.failed) reportUnresolved(error, where);
     return { ok: false, error };
   }
 }
@@ -168,12 +176,12 @@ function reportUnresolved(error: AddressUnresolvedError, where: string): void {
  * Where an address leads over the roots in scope: its text, or nothing when it
  * does not resolve, which is reported once in the console.
  */
-export function resolveAddress(address: AddressWire, roots: Readonly<Record<string, unknown>>, where: string): string | undefined {
+export function resolveAddress(address: AddressWire, roots: Roots, where: string): string | undefined {
   try {
     return expandAddress(address, readFrom(roots));
   } catch (error) {
     if (!(error instanceof AddressUnresolvedError)) throw error;
-    reportUnresolved(error, where);
+    if (!error.failed) reportUnresolved(error, where);
     return undefined;
   }
 }
@@ -216,7 +224,7 @@ const isWildcardSegment = (text: string): boolean => text === "*" || text === "*
  * read from data is exact). Nothing for an entry that does not resolve or leaves
  * the application.
  */
-export function resolveRefresh(address: AddressWire, roots: Readonly<Record<string, unknown>>, where: string): Refresh | undefined {
+export function resolveRefresh(address: AddressWire, roots: Roots, where: string): Refresh | undefined {
   const text = resolveAddress(address, roots, where);
   const path = text === undefined ? undefined : changeKey(text);
   if (path === undefined) return undefined;

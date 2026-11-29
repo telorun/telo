@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type Rendered } from "./harness.js";
 import { address, buttonOf, call, literals, navigateTo, listingNode, promptOf, queryNode, reportForm, reportResult, reportSchema } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -10,8 +11,8 @@ afterEach(() => {
 });
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const row = (...path: string[]) => ({ root: "row", path });
-const input = (...path: string[]) => ({ root: "input", path });
+const row = (...path: string[]) => boundTo("row", ...path);
+const input = (...path: string[]) => boundTo("input", ...path);
 
 const conversations = [
   { id: "cnv_x", title: "Old name" },
@@ -63,7 +64,7 @@ describe("addresses", () => {
     const report = vi.spyOn(console, "error").mockImplementation(() => {});
     rendered = await render({
       path: "/",
-      pages: { "/": { title: "Home", children: [{ type: "link", text: "Open", to: navigateTo(address("/open/{id}", { id: { root: "query", path: ["id"] } })) }] as never } },
+      pages: { "/": { title: "Home", children: [{ type: "link", text: "Open", to: navigateTo(address("/open/{id}", { id: boundTo("query", "id") })) }] as never } },
     });
     expect(rendered.parts("link")).toEqual([]);
     expect(rendered.part("text").textContent).toBe("Open");
@@ -87,7 +88,7 @@ describe("addresses", () => {
 describe("a query over an address", () => {
   it("sends nothing for a url that does not resolve, and draws its failure", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const url = address("/api/reports/{id}", { id: { root: "query", path: ["id"] } });
+    const url = address("/api/reports/{id}", { id: boundTo("query", "id") });
     rendered = await render({ path: "/", pages: { "/": { title: "Home", children: [queryNode({}, { url, query: { id: { type: "string" } } })] } } });
     expect(rendered.part("query").getAttribute("data-state")).toBe("error");
     expect(rendered.parts("value")[0].textContent).toBe("ERR_UI_ADDRESS_UNRESOLVED");
@@ -101,14 +102,14 @@ describe("a request target", () => {
       method,
       url: address("/api/chat/conversations/{id}", { id: input("id") }),
       consumed: ["id"],
-      inputs: { id: row("id"), ...(method === "PATCH" ? { title: { root: "prompt", path: ["title"] } } : {}) },
+      inputs: { id: row("id"), ...(method === "PATCH" ? { title: boundTo("prompt", "title") } : {}) },
       ...(method === "PATCH" ? { prompt: promptOf(conversationSchema, ["title"]) } : {}),
     });
 
   it("sends a rename without the consumed id, and reads the listing and the record at the path again", async () => {
     const item = vi.fn(({ method }: { method: string }) => (method === "PATCH" ? new Response(null, { status: 204 }) : json({ id: "cnv_x", title: "Old name" })));
     const reader = queryNode(
-      { content: [{ type: "value", value: { root: "data", path: ["title"] }, present: { type: "string" } }] },
+      { content: [{ type: "value", value: boundTo("data", "title"), present: { type: "string" } }] },
       { schema: conversationSchema, url: address("/api/chat/conversations/cnv_x") },
     );
     rendered = await showConversations([conversationList(renaming("PATCH")), reader], { "/api/chat/conversations/cnv_x": item });

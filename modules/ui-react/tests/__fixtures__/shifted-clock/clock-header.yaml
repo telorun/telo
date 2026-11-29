@@ -1,0 +1,75 @@
+kind: Telo.Application
+metadata: { name: UiReactClockHeader, version: 1.0.0 }
+imports: { App: ../../../../app, HttpClient: ../../../../http-client, Timer: ../../../../timer, Assert: ../../../../assert }
+targets: [!ref test]
+---
+kind: HttpClient.Request
+metadata: { name: get }
+client: { kind: HttpClient.Client, baseUrl: "http://127.0.0.1:19460", throwOnHttpError: false }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: fixture }, source: ../clock/telo.yaml, ports: { http: 19460 } }
+targets: [!ref fixture]
+steps:
+  - { name: app, invoke: !ref get, inputs: { url: /_telo/ui/app } }
+  - { name: appAgain, invoke: !ref get, inputs: { url: /_telo/ui/app } }
+  - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms, value: {} } }
+  - { name: appLater, invoke: !ref get, inputs: { url: /_telo/ui/app } }
+  - { name: app304, invoke: !ref get, inputs: { url: /_telo/ui/app, headers: { if-none-match: !cel "steps.app.result.headers['etag']" } } }
+  - { name: page, invoke: !ref get, inputs: { url: "/_telo/ui/page?path=/" } }
+  - { name: pageOtherHeaders, invoke: !ref get, inputs: { url: "/_telo/ui/page?path=/", headers: { x-role: admin, accept-language: en } } }
+  - { name: page304, invoke: !ref get, inputs: { url: "/_telo/ui/page?path=/", headers: { if-none-match: !cel "steps.page.result.headers['etag']" } } }
+  - { name: page404, invoke: !ref get, inputs: { url: "/_telo/ui/page?path=/nowhere" } }
+  - { name: layout, invoke: !ref get, inputs: { url: !cel "'/_telo/ui/layout?id=' + steps.app.result.body.layout" } }
+  - { name: layout304, invoke: !ref get, inputs: { url: !cel "'/_telo/ui/layout?id=' + steps.app.result.body.layout", headers: { if-none-match: !cel "steps.layout.result.headers['etag']" } } }
+  - { name: layout404, invoke: !ref get, inputs: { url: "/_telo/ui/layout?id=none" } }
+  - { name: route, invoke: !ref get, inputs: { url: /api/zone } }
+  - { name: routeCookie, invoke: !ref get, inputs: { url: /api/zone, headers: { cookie: telo-time-zone=Asia/Tokyo } } }
+  - { name: appCookie, invoke: !ref get, inputs: { url: /_telo/ui/app, headers: { cookie: telo-time-zone=Asia/Tokyo } } }
+  - { name: routePreferred, invoke: !ref get, inputs: { url: /api/zone, headers: { cookie: "telo-time-zone=Asia/Tokyo; zone=Europe/Lisbon" } } }
+  - { name: appPreferred, invoke: !ref get, inputs: { url: /_telo/ui/app, headers: { cookie: "telo-time-zone=Asia/Tokyo; zone=Europe/Lisbon" } } }
+  - name: verifyHeaders
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        stamped: !cel "[steps.app, steps.app304, steps.page, steps.page304, steps.page404, steps.layout, steps.layout304, steps.layout404].map(s, s.result.headers['telo-clock-now'].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\\\.[0-9]{3}Z$'))"
+        statuses: !cel "[steps.app, steps.app304, steps.page, steps.page304, steps.page404, steps.layout, steps.layout304, steps.layout404].map(s, s.result.status)"
+        headersDiffer: !cel "steps.app.result.headers['telo-clock-now'] != steps.appLater.result.headers['telo-clock-now']"
+        sameEtag: !cel "steps.app.result.headers['etag'] == steps.appLater.result.headers['etag']"
+        sameBody: !cel "steps.app.result.body == steps.appLater.result.body"
+        sameVary: !cel "steps.app.result.headers['vary'] == steps.appLater.result.headers['vary']"
+        bodyHoldsNoInstant: !cel "!json(steps.app.result.body).contains('telo-clock')"
+        sharedCopy: !cel "steps.page.result.headers['etag'] == steps.pageOtherHeaders.result.headers['etag'] && steps.page.result.body == steps.pageOtherHeaders.result.body && (!('vary' in steps.pageOtherHeaders.result.headers) || !steps.pageOtherHeaders.result.headers['vary'].lowerAscii().contains('x-role'))"
+        pageSite: !cel "steps.page.result.body.children[0].value.expression"
+      expected:
+        stamped: [true, true, true, true, true, true, true, true]
+        statuses: [200, 304, 200, 304, 404, 200, 304, 404]
+        headersDiffer: true
+        sameEtag: true
+        sameBody: true
+        sameVary: true
+        bodyHoldsNoInstant: true
+        sharedCopy: true
+        pageSite: dateIn(clock.now, locale.timeZone)
+  - name: verifyClock
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        # The server's clock started at 2026-03-01T09:00:00Z; the header and a route agree within seconds.
+        shifted: !cel "timestamp(steps.app.result.headers['telo-clock-now']) >= timestamp('2026-03-01T09:00:00Z') && timestamp(steps.app.result.headers['telo-clock-now']) < timestamp('2026-03-01T09:05:00Z')"
+        agree: !cel "timestamp(steps.app.result.headers['telo-clock-now']) - timestamp(steps.route.result.body.now) < duration('5s') && timestamp(steps.route.result.body.now) - timestamp(steps.app.result.headers['telo-clock-now']) < duration('5s')"
+        dateAgrees: !cel "dateIn(timestamp(steps.app.result.headers['telo-clock-now']), steps.route.result.body.timeZone) == steps.route.result.body.date"
+      expected: { shifted: true, agree: true, dateAgrees: true }
+  - name: verifyZones
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        first: [!cel "steps.app.result.body.timeZone", !cel "steps.route.result.body.timeZone"]
+        cookie: [!cel "steps.appCookie.result.body.timeZone", !cel "steps.routeCookie.result.body.timeZone"]
+        preferred: [!cel "steps.appPreferred.result.body.timeZone", !cel "steps.routePreferred.result.body.timeZone"]
+      expected:
+        first: [Europe/Warsaw, Europe/Warsaw]
+        cookie: [Asia/Tokyo, Asia/Tokyo]
+        preferred: [Europe/Lisbon, Europe/Lisbon]

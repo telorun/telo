@@ -106,6 +106,7 @@ messages:
   requestUnauthorized: Ви не ввійшли, або ваш сеанс завершився.
   requestForbidden: У вас немає дозволу на цю дію.
   requestPreconditionFailed: Запис змінив хтось інший. Перевірте його й збережіть знову.
+  valueUnavailable: Недоступно
   requestFailedStatus: Запит не виконано, статус {$status}.
   requestFailed: "Запит не виконано: {$reason}"
   recordRefused: Запис відхилено.

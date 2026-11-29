@@ -175,13 +175,13 @@ steps:
           - type: toast
             text:
               text: { text: "{$name} deleted.", context: null, lang: en, computed: false }
-              values: { name: { root: row, path: [name] } }
+              values: { name: { expression: row.name, chain: { root: row, path: [name] } } }
             tone: success
         onFailure:
           - type: toast
             text:
               text: { text: "Could not delete {$name}: {$message}", context: null, lang: en, computed: false }
-              values: { name: { root: row, path: [name] }, message: { root: error, path: [message] } }
+              values: { name: { expression: row.name, chain: { root: row, path: [name] } }, message: { expression: error.message, chain: { root: error, path: [message] } } }
             tone: danger
   - name: deleteBooleans
     invoke: { kind: Assert.Equals }
@@ -197,7 +197,7 @@ steps:
           - type: toast
             text:
               text: { text: "{$name} archived.", context: null, lang: en, computed: false }
-              values: { name: { root: result, path: [name] } }
+              values: { name: { expression: result.name, chain: { root: result, path: [name] } } }
             tone: success
         - []
   - name: archiveToast
@@ -211,13 +211,13 @@ steps:
         link:
           to:
             type: openPage
-            href: { path: { value: "/projects/{id}" }, pathParams: { id: { root: result, path: [id] } }, queryParams: {} }
+            href: { path: { value: "/projects/{id}" }, pathParams: { id: { expression: result.id, chain: { root: result, path: [id] } } }, queryParams: {} }
             surface: { type: dialog, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             keepsSurface: true
           label: { text: View, context: null, lang: en, computed: false }
         call:
           label: { text: Undo, context: null, lang: en, computed: false }
-          inputs: { id: { root: result, path: [id] } }
+          inputs: { id: { expression: result.id, chain: { root: result, path: [id] } } }
           method: POST
           onSuccess:
             - type: toast
@@ -228,7 +228,7 @@ steps:
             - type: toast
               text:
                 text: { text: "{$message}", context: null, lang: und, computed: false }
-                values: { message: { root: error, path: [message] } }
+                values: { message: { expression: error.message, chain: { root: error, path: [message] } } }
               tone: danger
   - name: failureToast
     invoke: { kind: Assert.Equals }
@@ -239,7 +239,7 @@ steps:
       expected:
         tone: warning
         call:
-          inputs: { id: { root: input, path: [id] } }
+          inputs: { id: { expression: input.id, chain: { root: input, path: [id] } } }
           onSuccess: [success]
           onFailure: [{ type: close }]
   - name: formLists
@@ -257,6 +257,6 @@ steps:
             - type: toast
               text:
                 text: { text: "Could not create {$name}: {$message}", context: null, lang: en, computed: false }
-                values: { name: { root: values, path: [name] }, message: { root: error, path: [message] } }
+                values: { name: { expression: values.name, chain: { root: values, path: [name] } }, message: { expression: error.message, chain: { root: error, path: [message] } } }
               tone: danger
         rename: { onSuccess: [success], onFailure: [] }

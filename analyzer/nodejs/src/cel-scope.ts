@@ -50,11 +50,15 @@ import { isModuleKind } from "./module-kinds.js";
 import {
   celEvalModeAt,
   celEvalSites,
+  delegatedSiteAt,
   type CelEvalMode,
   type CelEvalSites,
   kindCelEvalSites,
   type NamedShapeLookup,
 } from "./eval-paths.js";
+import { unsuppliedFunctionReason, type CelEnvironmentShape } from "./cel-environment-document.js";
+import { computedElementSchema, delegatedContext, DELEGATED_WITHHELD_NAMES } from "./delegated-scope.js";
+import { plainFormSchema } from "./plain-form-schema.js";
 import { ELEMENT_FROM_ITEM, itemTargetPath, readRelativePointer } from "./element-from-item.js";
 import {
   CEL_ENGINE,
@@ -62,8 +66,10 @@ import {
   defaultRegistry,
   extractAccessChains,
   INDEX_SEGMENT,
+  isPathSentinel,
   isTaggedSentinel,
   makeTaggedSentinel,
+  pathChainOfSource,
   plainChainOf,
 } from "@telorun/templating";
 import { bindingExistsAt, bindingsAbsentAt } from "./context-eval.js";
@@ -630,6 +636,12 @@ export interface CelScope {
   /** Bindings named at the site that hold no value there, beside the ones its
    *  regions withhold: what the withheld-read check refuses every read of. */
   withheldBindings?: ReadonlySet<string>;
+  /** The environment the site's expression is delegated to, by name; absent at
+   *  a site the kernel evaluates. */
+  delegatedTo?: string;
+  /** Whether the evaluator the site is delegated to supplies a catalog function;
+   *  absent where nothing decides it. */
+  suppliesFunction?: (name: string) => boolean;
   /** The step guards enclosing the site, outermost first, as the checker's
    *  assumptions; absent where none does. */
   assumptions?: readonly CheckAssumption[];
@@ -811,7 +823,8 @@ export interface CelSiteRef {
   contexts?: readonly MatchedContext[];
   /** The site's eval mode: a binding whose `x-telo-context-eval` does not list
    *  it is out of scope there. Unknown, a binding listing `compile` or
-   *  `runtime` stays. */
+   *  `runtime` stays. At a `delegated` one nothing the kernel binds is in scope
+   *  but `variables`, and the environment's own bindings are. */
   mode?: CelEvalMode;
   /** How the bindings typed from the resource's referrers are typed here —
    *  one of {@link CelScopeResolver.siteVariants}. Absent, the first. */
@@ -837,8 +850,10 @@ const GLOBALS_TYPED_FROM_MODULE: ReadonlySet<string> = new Set(["ports", "module
  *  inlined for the readers placing the site. */
 const engineContexts = new WeakMap<Record<string, any>, Record<string, any>>();
 
-/** The one resolver of each analysis's named-shape lookup. */
+/** The one resolver of each analysis's named-shape lookup, and the one reading
+ *  every shape in its plain form. */
 const resolvers = new WeakMap<object, import("@telorun/cel").SchemaTypeResolver>();
+const plainResolvers = new WeakMap<object, import("@telorun/cel").SchemaTypeResolver>();
 
 export class CelScopeResolver {
   /** The context standing in where no `x-telo-context` matched, one per
@@ -1228,9 +1243,14 @@ export class CelScopeResolver {
     let build: () => CelEnvironment;
     let scopeContext = contextSchema;
     let withheldBindings: ReadonlySet<string> | undefined;
-    const resolver = this.schemaResolver();
+    const delegatedTo = site.mode === "delegated" && !parameterScope ? this.delegationAt(site.path) : undefined;
+    const resolver = this.schemaResolver(delegatedTo !== undefined);
     const engineContext = contextSchema ? (engineContexts.get(contextSchema) ?? contextSchema) : null;
-    if (parameterScope) {
+    if (delegatedTo) {
+      typing = { typing: "delegated", environment: delegatedTo.name, context: engineContext };
+      build = () => buildParameterCelEnvironment(celEnv, engineContext, resolver);
+      withheldBindings = DELEGATED_WITHHELD_NAMES;
+    } else if (parameterScope) {
       typing = { typing: "parameter", context: engineContext };
       build = () => buildParameterCelEnvironment(celEnv, engineContext, resolver);
     } else if (m.kind === "Telo.Import" && !importNeeds) {
@@ -1298,7 +1318,7 @@ export class CelScopeResolver {
       return built;
     });
 
-    const assumptions = parameterScope ? undefined : this.assumptionsAt(site, env);
+    const assumptions = parameterScope || delegatedTo ? undefined : this.assumptionsAt(site, env);
     return {
       env,
       contextSchema: scopeContext,
@@ -1306,13 +1326,17 @@ export class CelScopeResolver {
       // fallback, which declares nothing the site's own scope binds.
       rootsDeclared: !isKindDocument(m) || (contextSchema !== null && contextSchema !== this.inputs.observedStateContext),
       ...(withheldBindings ? { withheldBindings } : {}),
+      ...(delegatedTo?.name !== undefined ? { delegatedTo: delegatedTo.name } : {}),
+      ...(delegatedTo?.shape
+        ? { suppliesFunction: (name: string) => unsuppliedFunctionReason(name, delegatedTo.shape!) === undefined }
+        : {}),
       ...(assumptions ? { assumptions } : {}),
       moduleNames,
       moduleCallType: (qualified) => resolved(qualified)?.celType,
       moduleCallResult: (qualified) => resolved(qualified)?.returns,
       moduleCallFlags: (qualified) => this.inputs.callableFlags?.ofCall(m, qualified),
       moduleFunction: resolved,
-      moduleFunctionsOf: (receiver) => functions?.callablesThrough(m, receiver) ?? [],
+      moduleFunctionsOf: (receiver) => (delegatedTo ? [] : (functions?.callablesThrough(m, receiver) ?? [])),
       chainSchema: (chain) => chainSchemaIn(env, chain),
       chainForward: (chain) => chainForwardIn(env, chain),
     };
@@ -1391,25 +1415,37 @@ export class CelScopeResolver {
     return this.typedEnvironments.environments();
   }
 
+  /** The environment the site at `path` is delegated to: its name, and what it
+   *  supplies where one is registered under that name. */
+  private delegationAt(path: string): { name: string | undefined; shape: CelEnvironmentShape | undefined } {
+    const body = this.bodyScopes.length > 0 ? bodyForPath(this.bodyScopes, path) : undefined;
+    const name = body
+      ? delegatedSiteAt(body.sites, path.slice(body.prefix.length + 1))?.environment
+      : delegatedSiteAt(this.kindSites, path)?.environment;
+    return { name, shape: name === undefined ? undefined : this.inputs.defs.environment(name) };
+  }
+
   /** The resolver every environment of this analysis reads its bindings
    *  through: the analysis's named-shape lookup, each shape made canonical in
    *  the module declaring it. */
-  private schemaResolver(): import("@telorun/cel").SchemaTypeResolver {
+  private schemaResolver(plain = false): import("@telorun/cel").SchemaTypeResolver {
     const shapes = this.inputs.shapes;
-    let resolver = resolvers.get(shapes);
+    const known = plain ? plainResolvers : resolvers;
+    let resolver = known.get(shapes);
     if (!resolver) {
       const { aliases, scopes } = this.inputs;
       resolver = celSchemaResolver(this.inputs.celEnv, shapes, (id, schema) => {
         const module = parseCanonicalTypeSchemaId(id)?.moduleName;
-        if (module === undefined) return schema;
+        if (module === undefined) return plain ? plainFormSchema(schema) : schema;
         // The shape's own module's import aliases: the root's table for an
         // entry module, a library's own otherwise.
         const scope = scopes.rootModules.has(module) ? aliases : scopes.aliasesByModule.get(module);
         const moduleForAlias = (alias: string) =>
           scope && "moduleForAlias" in scope ? (scope as AliasResolver).moduleForAlias(alias) : undefined;
-        return canonicalShapeSchema(schema, module, moduleForAlias);
+        const canonical = canonicalShapeSchema(schema, module, moduleForAlias);
+        return plain ? plainFormSchema(canonical) : canonical;
       });
-      resolvers.set(shapes, resolver);
+      known.set(shapes, resolver);
     }
     return resolver;
   }
@@ -1417,14 +1453,18 @@ export class CelScopeResolver {
   /** The context schema in force at `site`: the matched `x-telo-context` (or the
    *  resource-wide invocation context), plus the step and error regions this
    *  path falls in, resolved and merged with the kernel globals. A parameter
-   *  scope is resolved alone: it replaces all of those. */
+   *  scope is resolved alone: it replaces all of those. A delegated site reads
+   *  its regions and its environment's bindings ({@link delegatedContext}). */
   resolveContextFor(
     site: CelSiteRef,
     parameterScope: boolean,
   ): Record<string, any> | null {
     const { path } = site;
     const m = site.source;
-    let matched: Record<string, any> | undefined = site.contextSchema ?? this.invocationContext;
+    const delegated = site.mode === "delegated" && !parameterScope;
+    let matched: Record<string, any> | undefined = delegated
+      ? (site.contextSchema ?? { type: "object", properties: {}, additionalProperties: true })
+      : (site.contextSchema ?? this.invocationContext);
     const declaredInnermost = matched;
 
     // Inside a template body the step and error regions are the NESTED kind's.
@@ -1435,11 +1475,12 @@ export class CelScopeResolver {
     // as the entry's kind evaluates it — and never in a parameter scope.
     const perCall =
       !parameterScope &&
+      !delegated &&
       (inBody
         ? clockInScope(celEvalModeAt(inBody.sites, path.slice(inBody.prefix.length + 1)))
         : clockInScope(site.mode, this.kindSites, path) || (site.mode === "compile" && createdPerScopeRun(m)));
-    const stepContext = parameterScope ? undefined : inBody ? inBody.stepContext : this.stepContext;
-    const errorScopes = parameterScope
+    const stepContext = parameterScope || delegated ? undefined : inBody ? inBody.stepContext : this.stepContext;
+    const errorScopes = parameterScope || delegated
       ? new Map<string, Record<string, any>>()
       : inBody
         ? inBody.errorScopes
@@ -1639,7 +1680,7 @@ export class CelScopeResolver {
     const caught = this.inputs.caughtDataAt?.(m, path);
     if (caught) resolved = withCaughtData(resolved, caught);
     // A loop's binding is in scope throughout what the loop emits.
-    const loops = this.inputs.loopBindingsAt?.(m, path);
+    const loops = delegated ? undefined : this.inputs.loopBindingsAt?.(m, path);
     if (loops) resolved = { ...resolved, properties: { ...(resolved.properties ?? {}), ...loops } };
     // A named shape nested anywhere in the context — a contract's
     // `outputType: { properties: { x: !ref Money } }`, an input declared as
@@ -1669,6 +1710,14 @@ export class CelScopeResolver {
     // Typed in the module that DECLARED this resource — for a manifest
     // forwarded from an imported library, that is its `moduleGlobals` stamp,
     // not the consuming application's block.
+    if (delegated) {
+      const variables = kernelGlobals.forResource(m, path).properties?.variables as Record<string, any> | undefined;
+      const read = (schema: Record<string, any>) =>
+        delegatedContext(nullable(partial(schema)), this.delegationAt(path), variables, this.inputs.shapes);
+      const placed = read(expand(resolved));
+      engineContexts.set(placed, read(resolved));
+      return placed;
+    }
     const globalsMerged = parameterScope ? resolved : mergeKernelGlobalsIntoContext(resolved, kernelGlobals.forResource(m, path));
     const merged = perCall ? withClock(globalsMerged) : globalsMerged;
     const placed = nullable(partial(expand(merged)));
@@ -1875,7 +1924,8 @@ export class CelScopeResolver {
 
   /** `resolved` with every binding an `x-telo-context-element-from-item`
    *  pointer types — by the innermost region declaring its name — replaced by
-   *  the element of the collection the chain at the pointed field names. */
+   *  the element of the collection the chain at the pointed field names, or a
+   *  delegated expression there computes. */
   private withItemElements(
     site: CelSiteRef,
     regions: ReadonlyArray<{ scope: string | undefined; schema: Record<string, any> | undefined }>,
@@ -1905,10 +1955,10 @@ export class CelScopeResolver {
   private itemElementAt(
     site: CelSiteRef,
     scope: string,
-    written: unknown,
+    pointed: unknown,
     body: CelScopeResolver["bodyScopes"][number] | undefined,
   ): Record<string, any> | undefined {
-    const pointer = readRelativePointer(written);
+    const pointer = readRelativePointer(pointed);
     if (!pointer) return undefined;
     const m = site.source;
     const prefix = body ? `${body.prefix}.` : "";
@@ -1922,8 +1972,16 @@ export class CelScopeResolver {
     if (!localScope) return undefined;
     const target = itemTargetPath(localPath, localScope, root, pointer);
     if (target === undefined) return undefined;
-    const chain = plainChainSource(navigateConcretePath(root, target));
-    if (!chain) return undefined;
+    const written = navigateConcretePath(root, target);
+    const chain = plainChainSource(written);
+    const mode = celEvalModeAt(body ? body.sites : this.kindSites, target) ?? undefined;
+    // An expression a delegated field computes its collection by names an
+    // element too; anything else that is no chain leaves the binding untyped.
+    const computed =
+      chain === undefined && mode === "delegated" && isTaggedSentinel(written) && written.engine === CEL_ENGINE
+        ? written.source.trim()
+        : undefined;
+    if (chain === undefined && computed === undefined) return undefined;
     const full = `${prefix}${target}`;
     if (this.itemsInProgress.has(full)) return undefined;
     const regions = contextChainAt(body ? body.contexts : this.kindContexts, target).map((ctx) =>
@@ -1934,14 +1992,14 @@ export class CelScopeResolver {
     try {
       // The chain is read by the engine in the environment of its own site,
       // and its collection is the node the engine read the result from.
-      const collection = this.scopeFor({
+      const scope = this.scopeFor({
         source: m,
         path: full,
         ...(innermost ? { contextSchema: innermost.schema, matchedScope: innermost.scope } : {}),
         contexts: regions,
-        mode: celEvalModeAt(body ? body.sites : this.kindSites, target) ?? undefined,
-      }).chainSchema(chain);
-      return elementOfCollection(collection);
+        mode,
+      });
+      return chain !== undefined ? elementOfCollection(scope.chainSchema(chain)) : computedElementSchema(scope.env, computed!);
     } finally {
       this.itemsInProgress.delete(full);
     }
@@ -1949,8 +2007,9 @@ export class CelScopeResolver {
 
 }
 
-/** The expression a plain `!cel` member chain holds, or undefined. */
+/** The expression a plain `!cel` member chain, or a `!path`, holds, or undefined. */
 function plainChainSource(value: unknown): string | undefined {
+  if (isPathSentinel(value)) return pathChainOfSource(value.source) ? value.source.trim() : undefined;
   const source = isTaggedSentinel(value) && value.engine === CEL_ENGINE ? value.source.trim() : undefined;
   return source !== undefined && /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(source) ? source : undefined;
 }

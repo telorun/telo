@@ -2,12 +2,13 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, type Rendered } from "./harness.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 let visibility: DocumentVisibilityState = "visible";
 const NOW = new Date("2026-11-06T12:00:00Z");
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "Date"] });
   vi.setSystemTime(NOW);
   visibility = "visible";
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
@@ -35,11 +36,12 @@ describe("a time node", () => {
     expect(shown(rendered)).toEqual([["time", "3 hours ago", "2026-11-06T09:00:00.000Z", exact]]);
   });
 
-  it("is drawn again every minute while the document is visible, and on its return to it", async () => {
+  it("is drawn again as the page's clock reaches the next minute while the document is visible, and on its return to it", async () => {
     rendered = await show([time(ago(5), true)]);
     await pass(rendered, 60_000);
     expect(rendered.part("time").textContent).toBe("6 minutes ago");
     visibility = "hidden";
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
     await pass(rendered, 120_000);
     expect(rendered.part("time").textContent).toBe("6 minutes ago");
     visibility = "visible";
@@ -61,7 +63,7 @@ describe("a time node", () => {
 
 describe("a list", () => {
   it("styles each row by its rowStyle and each cell by its column's style, and draws a time column as a time node does", async () => {
-    const row = (...path: string[]) => ({ root: "row", path });
+    const row = (...path: string[]) => boundTo("row", ...path);
     rendered = await show([
       {
         type: "list",
@@ -91,7 +93,7 @@ describe("the zone a time is drawn in", () => {
     render({ path: "/", ...(timeZone === undefined ? {} : { timeZone }), pages: { "/": { title: "Times", children: children as never } } });
 
   it("is the delivered zone for a time node and a time column naming none, and their own when they name one", async () => {
-    const row = (...path: string[]) => ({ root: "row", path });
+    const row = (...path: string[]) => boundTo("row", ...path);
     rendered = await zoned(
       [
         time(AT, false),

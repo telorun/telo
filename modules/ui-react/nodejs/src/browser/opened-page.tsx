@@ -1,6 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { isAppRelative, type CurrentLocation } from "./address-wire.js";
-import { readBinding } from "./bindings.js";
+import { evaluate } from "./delegated.js";
 import { PageHostContext, type DetailSlot, type PageHost, type PageOpening } from "./destination.js";
 import { HostContext, type HostLocation, type HostStore } from "./host.js";
 import { anchorMove } from "./link-address.js";
@@ -13,7 +13,9 @@ import { fetchDocument, fetchNotFound, type PageDocument } from "./page-document
 import { pageEntries, pageKey, sameSurface, surfaceDeclaring, type DeclaredSurface } from "./page-key.js";
 import { matchPage } from "./page-route.js";
 import { queryRoot } from "./query-root.js";
+import { documentAt, pageLocationsUrl } from "./document-locations.js";
 import { OpenedPageContext, RendererContext, RootsContext } from "./renderer-context.js";
+import { documentRoots } from "./scope.js";
 import { Surface, type SurfaceSpec } from "./surface.js";
 import { formatText, TextsContext, useSay, type Texts, type TranslatedText, type WireText } from "./texts.js";
 import { errorSpec, type ErrorSpec } from "./ui-error.js";
@@ -54,7 +56,7 @@ export interface SearchedDocument {
 
 /** A text formatted over roots, or nothing when a value it reads is not there. */
 function boundText(texts: Texts, text: WireText, roots: Readonly<Record<string, unknown>>): string | undefined {
-  if ("message" in text) for (const binding of Object.values(text.values ?? {})) if (!readBinding(binding, roots).present) return undefined;
+  if ("message" in text) for (const binding of Object.values(text.values ?? {})) if (evaluate(binding, roots).kind !== "value") return undefined;
   return formatText(texts, text, roots);
 }
 
@@ -384,7 +386,8 @@ function OpenedPageContent({
   const shown = drawing?.path === path ? drawing : undefined;
   const document = shown !== undefined && "page" in shown ? shown.page : undefined;
   const paramsKey = JSON.stringify(params);
-  const roots = useMemo(() => ({ query: queryRoot(document?.query, page.location.search), params }), [document?.query, page.location.search, paramsKey]);
+  const locations = useMemo(() => documentAt(page, pageLocationsUrl(environment.prefix, path)), [document, shown, environment.prefix, path]);
+  const roots = useMemo(() => documentRoots(locations, { query: queryRoot(document?.query, page.location.search), params }), [document?.query, page.location.search, paramsKey, locations]);
   const follow = (event: MouseEvent) => {
     const to = anchorMove(event, environment.prefix, environment.pages);
     if (to !== undefined) opened.store.follow(to);

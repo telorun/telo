@@ -22,9 +22,7 @@ pages:
     children:
       - type: text
         text: Local
-        shown:
-          at: !cel "request.ip"
-          matches: { const: 127.0.0.1 }
+        visible: !cel "request.ip == '127.0.0.1'"
       - type: text
         text: Tabbed
         when: !cel "query.tab == 'one'"

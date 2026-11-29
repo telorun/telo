@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Surface } from "../src/browser/surface.js";
 import { loadFixtureComponents, render, type Page, type Rendered } from "./harness.js";
 import { address, asideOf, component, decisionSchema, dialogSurface, buttonOf, call, listingNode, literals, navigateTo, openPageAt, querySpec, recordPages, recordPresses, todoSchema, todos } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
@@ -505,13 +506,13 @@ describe("a form restarting", () => {
         id: "section",
         schema: { type: "object", properties: { id: { type: "integer" }, text: { type: "string" } } },
         method: "GET",
-        url: address("/api/todos/{id}", { id: { root: "query", path: ["record"] } }),
+        url: address("/api/todos/{id}", { id: boundTo("query", "record") }),
         input: null,
         query: { record: { type: "string" } },
         form: null,
         reloadOn: ["focus"],
       },
-      content: [{ ...(edit.content[0] as object), record: { basePath: "/api/todos", key: { root: "data", path: ["id"] }, answer: todoSchema } }],
+      content: [{ ...(edit.content[0] as object), record: { basePath: "/api/todos", key: boundTo("data", "id"), answer: todoSchema } }],
       loading: [],
       failure: [],
       fill: false,

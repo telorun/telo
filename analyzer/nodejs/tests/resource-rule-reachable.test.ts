@@ -40,7 +40,7 @@ describe("resource rules — reachable", () => {
       // A bar written inline in an inline layout.
       "RESOURCE_RULE_VIOLATED site layout.header[1].items[1].page",
       // A page named at an accessor field; an address there names none, nor
-      // does an accessor template's structure.
+      // does an delegated structure.
       "RESOURCE_RULE_VIOLATED site layout.header[1].items[3].href",
     ]);
     expect(diagnostics.some((d) => d.code === "DEPENDENCY_CYCLE")).toBe(false);

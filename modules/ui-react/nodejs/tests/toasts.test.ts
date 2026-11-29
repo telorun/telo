@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MutationRunner, type MutationSpec } from "../src/browser/mutation-call.js";
 import { pressToast } from "../src/browser/toaster-host.js";
 import { ToastBoard, type ToastWire } from "../src/browser/toasts.js";
+import type { Binding } from "../src/browser/delegated.js";
+import { expressionOf } from "./delegated-support.js";
 import { mutationSpec } from "./spec-nodes.js";
 
 interface Descriptor {
@@ -18,12 +20,19 @@ type Step = (
   | { pause: boolean }
   | { hidden: boolean }
   | { dismiss: string }
-  | { press: string }
+  | { press: string; sent?: boolean }
   | { answer: "success" | "failure" }
 ) & { shown: string[]; busy?: string[] };
 
 /** `ui`'s conformance rows: the lifetime, limit, deduplication and press of a toaster's board. */
 const { rows } = JSON.parse(readFileSync(new URL("../../../ui/conformance/toasts.json", import.meta.url), "utf8")) as { rows: { name: string; steps: Step[] }[] };
+
+/** An input as a row writes it: a literal, an expression that fails, or one that holds nothing. */
+const inputOf = (value: unknown): Binding => {
+  if (value !== null && typeof value === "object" && "fails" in value) return expressionOf("1 / 0");
+  if (value !== null && typeof value === "object" && "nothing" in value) return expressionOf("row.nothing");
+  return { value };
+};
 
 const words = (text: string) => ({ message: [text], lang: "en" });
 const wireOf = (toast: Descriptor): ToastWire => ({
@@ -34,7 +43,7 @@ const wireOf = (toast: Descriptor): ToastWire => ({
     ...(toast.call && {
       call: {
         mutation: mutationSpec(`/api/${toast.call.mutation}`, {}) as MutationSpec,
-        inputs: Object.fromEntries(Object.entries(toast.call.inputs).map(([name, value]) => [name, { value }])),
+        inputs: Object.fromEntries(Object.entries(toast.call.inputs).map(([name, value]) => [name, inputOf(value)])),
         label: words(toast.call.label),
         onSuccess: (toast.call.onSuccess ?? []).map((next) => wireOf(next)),
         onFailure: (toast.call.onFailure ?? []).map((next) => wireOf(next)),
@@ -53,7 +62,7 @@ describe("the toast board, held to ui's conformance rows", () => {
     const waiting: ((response: Response) => void)[] = [];
     const host = { fetch: () => new Promise<Response>((resolve) => waiting.push(resolve)), notifyChanged: () => {} };
     const destinations = { store: { toasts: board, notifyRefresh: () => {}, toast: () => ({ dismiss: () => {} }) }, prefix: "", pages: [], pageHost: null };
-    const env = { host, prefix: "", say: (key: string) => key, destinations, naming: "" } as never;
+    const env = { host, prefix: "", say: (key: string) => (key === "valueUnavailable" ? "Unavailable" : key), destinations, naming: "" } as never;
     const post = (toast: Descriptor) => board.post(wireOf(toast), {});
     const text = (key: string) => (board.snapshot().find((toast) => toast.key === key)?.effect.text as { message: string[] } | undefined)?.message[0] as string;
     for (const [index, step] of row.steps.entries()) {
@@ -62,7 +71,13 @@ describe("the toast board, held to ui's conformance rows", () => {
       else if ("pause" in step) board.setPaused(step.pause);
       else if ("hidden" in step) board.setHidden(step.hidden);
       else if ("dismiss" in step) board.withdraw(board.snapshot().find((toast) => text(toast.key) === step.dismiss)!.key);
-      else if ("press" in step) void pressToast(board, runner, board.snapshot().find((each) => text(each.key) === step.press)!, env);
+      else if ("press" in step) {
+        const before = waiting.length;
+        void pressToast(board, runner, board.snapshot().find((each) => text(each.key) === step.press)!, env);
+        await vi.advanceTimersByTimeAsync(0);
+        // Whether the request left: a call whose input fails sends nothing.
+        if (step.sent !== undefined) expect([`step ${index + 1} sent`, waiting.length > before]).toEqual([`step ${index + 1} sent`, step.sent]);
+      }
       else waiting.shift()!(new Response(null, { status: step.answer === "success" ? 204 : 500 }));
       await vi.advanceTimersByTimeAsync(0);
       const at = `step ${index + 1}`;

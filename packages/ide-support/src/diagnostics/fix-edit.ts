@@ -16,6 +16,7 @@
 
 export {
   applyTextEdits,
+  fixSpanStart,
   isPlainSafe,
   quoteStyleOf,
   renderFixReplacement,

@@ -62,7 +62,7 @@ resources:
     metadata: { name: table }
     model: !cel "self.model"
     title: !cel "'Preset ' + self.label"
-    rowStyle: !cel "row.status"
+    rowStyle: !path "row.status"
     columns:
       - header: Label
         value: !cel "self.label"

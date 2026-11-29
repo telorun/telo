@@ -61,6 +61,7 @@ const ROOT_KEYS = new Set([
   "formats",
   "errorCodes",
   "translations",
+  "browserEntries",
   "layers",
 ]);
 const DOCUMENT_KINDS = new Set(["Telo.Abstract", "Telo.Definition", "Telo.NeedType"]);
@@ -84,6 +85,16 @@ export interface BuiltinVocabulary {
   readonly errorCodes: Readonly<Record<string, unknown>>;
   /** Text catalogs translating the error codes' display messages, by language. */
   readonly translations: Readonly<Record<string, unknown>>;
+  /** The browser entries this release ships, by specifier. */
+  readonly browserEntries: Readonly<Record<string, BuiltinBrowserEntry>>;
+}
+
+/** One browser entry a telo release ships: the bare specifier a page imports it
+ *  by, the host contract it was written against and the export names it holds. */
+export interface BuiltinBrowserEntry {
+  readonly specifier: string;
+  readonly abi: string;
+  readonly exports: readonly string[];
 }
 
 export type BuiltinVocabularyReading =
@@ -152,6 +163,26 @@ export function readBuiltinVocabulary(text: string): BuiltinVocabularyReading {
   const formats = section("formats");
   const errorCodes = section("errorCodes");
   const translations = section("translations");
+  const browserEntries: Record<string, BuiltinBrowserEntry> = {};
+  for (const [specifier, entry] of Object.entries(section("browserEntries"))) {
+    const where = `\`browserEntries.${specifier}\``;
+    const names = isMap(entry) ? entry.exports : undefined;
+    if (
+      !isMap(entry) ||
+      entry.specifier !== specifier ||
+      typeof entry.abi !== "string" ||
+      !/^[a-z]+-[0-9]+$/.test(entry.abi) ||
+      !Array.isArray(names) ||
+      names.length === 0 ||
+      names.some((name) => typeof name !== "string" || name === "")
+    ) {
+      problems.push(
+        `${where} is not an entry declaring \`specifier: ${specifier}\`, an \`abi\` of the form <family>-<version> and a non-empty \`exports\` list of names.`,
+      );
+      continue;
+    }
+    browserEntries[specifier] = { specifier, abi: entry.abi, exports: names as string[] };
+  }
   for (const name of Object.keys(defs)) {
     if (name.startsWith(HOISTED_KEY_PREFIX)) {
       problems.push(
@@ -251,6 +282,7 @@ export function readBuiltinVocabulary(text: string): BuiltinVocabularyReading {
       formats,
       errorCodes,
       translations,
+      browserEntries,
     },
     problems: [],
   };

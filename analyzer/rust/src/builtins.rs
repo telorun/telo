@@ -19,6 +19,7 @@ const ENTRY_FILES: &[(&str, &str)] = &[
     ("Abstract.json", include_str!("../../../sdk/builtins/Abstract.json")),
     ("Application.json", include_str!("../../../sdk/builtins/Application.json")),
     ("Callable.json", include_str!("../../../sdk/builtins/Callable.json")),
+    ("CelEnvironment.json", include_str!("../../../sdk/builtins/CelEnvironment.json")),
     ("ConsoleSink.json", include_str!("../../../sdk/builtins/ConsoleSink.json")),
     ("Definition.json", include_str!("../../../sdk/builtins/Definition.json")),
     ("DesktopHost.json", include_str!("../../../sdk/builtins/DesktopHost.json")),

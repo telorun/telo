@@ -8,6 +8,8 @@ import { equal, validate, type JsonSchema } from "./validation.js";
 export interface FormRoot {
   placed: boolean;
   record?: Record<string, unknown>;
+  /** The model the record is of, which types `form` where it is read. */
+  schema?: JsonSchema;
 }
 
 const ABSENT: FormRoot = { placed: false };
@@ -111,7 +113,7 @@ export class FormRecords {
   settle(id: string, schema: JsonSchema, record: Record<string, unknown>): void {
     const session = this.session(id);
     const settled = settledRecord(schema, session.root.record, record);
-    if (settled.changed) this.publish(id, { placed: session.root.placed, record: settled.record });
+    if (settled.changed) this.publish(id, { placed: session.root.placed, record: settled.record, schema });
   }
 
   /** Tell every placement of a form, and every reader of its record, that it changed. */

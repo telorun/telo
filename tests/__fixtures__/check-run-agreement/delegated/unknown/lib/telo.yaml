@@ -1,0 +1,25 @@
+# Kernel state and names no root holds, read at a delegated field.
+kind: Telo.Library
+metadata: { name: DelegatedUnknownLib, version: 1.0.0, description: Fixture library whose cards read what their evaluator never holds. }
+imports:
+  Deleg: ../../kinds
+variables:
+  token: { type: string, default: abc }
+secrets:
+  key: { type: string, default: hunter2 }
+---
+kind: Deleg.Card
+metadata: { name: secretive }
+body: { title: !cel "secrets.key" }
+---
+kind: Deleg.Card
+metadata: { name: resourceful }
+body: { title: !cel "resources.other.name" }
+---
+kind: Deleg.Card
+metadata: { name: requesting }
+body: { visible: !cel "request.principal != ''" }
+---
+kind: Deleg.Card
+metadata: { name: portly }
+body: { title: !cel "string(ports.http)" }

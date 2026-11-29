@@ -1,7 +1,10 @@
 import { Component, lazy, Suspense, useContext, useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { resolveBinding, styleAttribute, type Binding } from "./bindings.js";
+import { styleAttribute } from "./bindings.js";
+import { clockBindings, useClockOutcomes } from "./clock-site.js";
+import { evaluate, type Binding } from "./delegated.js";
+import { ValueError } from "./value-error.js";
 import { ErrorNode, Loading, type SpecNode } from "./nodes.js";
-import { assetUrl, RendererContext, RowContext, type RendererEnvironment } from "./renderer-context.js";
+import { assetUrl, RendererContext, RootsContext, type RendererEnvironment } from "./renderer-context.js";
 import { errorSpec, UiError, type ErrorSpec } from "./ui-error.js";
 
 type Loader = RendererEnvironment["loadModule"];
@@ -108,10 +111,14 @@ export function LoadedComponent({
  * those bound to a row resolved against the row it is drawn for.
  */
 export function ComponentNode({ node }: { node: SpecNode }) {
-  const row = useContext(RowContext);
+  const roots = useContext(RootsContext);
+  const reads = clockBindings(node.props);
+  useClockOutcomes(reads, roots);
   const props: Record<string, unknown> = {};
   for (const [name, binding] of Object.entries(node.props as Record<string, Binding>)) {
-    props[name] = resolveBinding(binding, { row });
+    const outcome = evaluate(binding, roots);
+    if (outcome.kind === "failure") return <ValueError />;
+    if (outcome.kind === "value") props[name] = outcome.value;
   }
   return <LoadedComponent module={node.module} name={node.export} stylesheets={node.stylesheets} style={styleAttribute(node.style)} fill={node.fill === true} props={props} />;
 }

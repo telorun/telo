@@ -207,12 +207,13 @@ the same glyph, its file served by the same rule.
 
 ## What the browser decides
 
-A node's `shown` is a [condition](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), and a `value`
-or `list` node names what it draws; on a page's own nodes they read `query` —
-the declared parameters, from the address — in the browser. They never read
-`request`, which only the server has: a condition naming it is
-`CEL_UNKNOWN_IDENTIFIER` at `telo check` and refused when the application
-starts. Delivery that depends on the request is `when:`, below.
+A node's `visible` is a [condition](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), a boolean
+expression the browser evaluates, and a `value` or `list` node names what it
+draws; on a page's own nodes they read `query` — the declared parameters, from
+the address — in the browser. They never read `request`, which only the server
+has: a condition naming it is `CEL_UNKNOWN_IDENTIFIER` at `telo check` and
+refused when the application starts. Delivery that depends on the request is
+`when:`, below.
 
 ```yaml
 pages:
@@ -224,12 +225,98 @@ pages:
     children:
       - type: text
         text: Your sign-in was refused.
-        shown: { at: !cel "query.signin", matches: { const: denied } }
+        visible: !cel "query.signin == 'denied'"
 ```
 
-A composite placed with a `shown` is drawn under it; when what it provides has
-a `shown` of its own, the page document wraps it in a `box` carrying the
-placement's, so both must hold.
+A composite placed with a `visible` is drawn under it; when what it provides has
+a `visible` of its own, the page document wraps it in a `box` carrying the
+placement's, so both must hold. A `visible` that holds nothing or fails draws
+nothing.
+
+### The evaluator
+
+Every delegated value — a `visible`, an enablement `condition`, a `value`, a
+column, an address, a call's `inputs`, a query's body, a text's `values` — is
+CEL source the page evaluates with the running telo's own engine, `@telorun/cel`,
+which `UiReact.App` serves content-addressed and maps in the page's import map.
+The renderer bundle holds none of it, so an expression `telo check` accepted
+cannot meet a function or a grammar the browser lacks.
+
+- **Compiled once.** Each distinct expression is compiled once per page load, on
+  the engine's closure backend, against exactly the libraries `Ui.Renderer`
+  names — `base64` and `json` — with their handlers bound. Which roots it reads
+  comes from the engine's tree query; no list of reads travels beside it.
+- **Roots are typed by their schemas.** `data`, `row`, `values` and the other
+  roots are plain JSON; each is put in the representation its schema declares
+  once, where an expression reads it, so an `integer` property is an int64
+  (`row.count + 1` is an integer). Every binding site passes the schema it
+  types its root by (a listing's records, a form's `values`, a call's `input`,
+  `result` and `error`, a prompt, a markdown annotation's `row`), and `ui` delivers each
+  schema self-contained, references inlined and recursion as local `$defs`. A root
+  with no schema (a `list` over rows no model describes) is read as the JSON it is. What an expression yields leaves as plain JSON.
+- **`clock` and `locale`.** `clock.now` is one instant, a whole second, read
+  through one seam; `locale.lang` and `locale.timeZone` are the application
+  document's own language and the zone the server resolved for the request, fixed
+  until the document is revalidated, when whatever reads them is drawn again.
+  [The page's clock](#time-on-a-page) keeps `clock` up to date.
+- **A plain chain is read, not evaluated.** An expression the kernel delivers
+  with a `chain` (`row.title`) is read from the roots as it stands, without
+  conversion, so a missing step is nothing and not an error.
+
+#### Outcomes
+
+An expression has one of three outcomes. **A value.** **Nothing**: the result is
+null, or the expression is a plain chain and a step or the root of it is
+missing. **A failure**: any other evaluation error — a missing member inside a
+larger expression is a `no_such_key` — or a result its site cannot use. Each site
+gives them exactly the answer below; `modules/ui/conformance/` pins the rows.
+
+| Site | Nothing | Failure |
+| --- | --- | --- |
+| `visible` | not drawn | not drawn |
+| enablement `condition` | failing | failing |
+| `value` / `time` / `markdown` value, column value | empty | `value-error` |
+| `Ui.BoundText` values | formatted as an absent value | the whole text becomes `value-error` |
+| `list.rows` | empty list | `value-error` in place of the list |
+| `annotations.rows` / `line` | no control | no control; the text stays |
+| `annotations.count` | no badge | `value-error` in the badge |
+| `timeZone` | the delivered zone | `value-error` for that time, never another zone |
+| relation / option `label` | the value's own text | the text `valueUnavailable` |
+| relation / option `hint` | none | the text `valueUnavailable` |
+| style rule `by` | `default` | `default` |
+| `Ui.Component.props` | prop absent | `value-error` in place of the component |
+| `Ui.ComponentLayout.props`, fixed | prop absent | `value-error` in place of the layout |
+| `Ui.ComponentLayout.props`, per record | prop absent | that prop absent for that record |
+| address `path` / `pathParams` | unresolved, goes nowhere | the same, `ERR_UI_ADDRESS_UNRESOLVED` |
+| address `queryParams` | parameter left out | the whole address is unresolved |
+| request target, `CollectionSource.basePath` | not sent | not sent; the existing failure is drawn |
+| invalidation target | entry skipped | entry skipped |
+| query body leaf | member or item left out | not sent; the query draws `failure` with `ERR_UI_REQUEST_FAILED`, no `status` |
+| `Listing` / `CollectionOptions` `filters` | reads nothing, silently | reads nothing and draws the `error` part, `ERR_UI_ADDRESS_UNRESOLVED` |
+| call, move, toast-call inputs | input left out, record then held to the input model | nothing sent; outcome `ERR_UI_MUTATION_INPUT_INVALID` |
+| form `onSubmit.inputs` / `autosave.inputs` | left out, held to the model | nothing sent; the finding is drawn as a `form-error` |
+| form `record.key` | existing unresolved error, nothing sent | the same |
+| form `initialValues` | address / store / defaults | the form is replaced by its `error` part, `ERR_UI_NODE_INVALID` |
+
+A press always shows a failure: the call's own `failure` tree, or its `confirm` /
+`prompt` dialog, shows `error.code` with the message "`<input>`: Unavailable";
+`onFailure` runs; a toast call with none of its own posts a danger toast saying
+the same. Where only text can be drawn — accessible names, option labels, toasts
+— the keyed text `valueUnavailable` stands alone. A literal null is still sent as
+written; only an expression's null is nothing. A computed `path` is exact: never
+expanded as a template, never a wildcard.
+
+A `value-error` is an inline, quiet marker (no `role="alert"`) showing the `ui`
+keyed text `valueUnavailable`; the page around it still renders.
+
+#### Failures in the console
+
+Every failure is logged to the console once per held document, for each distinct
+expression and message, with the `expression` and every place the document's
+[locations resource](urls.md#locations) says it is written — an expression
+written in two places is one entry naming both. The renderer asks that resource
+once per document, on its first failure; with no answer in five seconds, or a
+failed request, the failure is logged without a place and says so.
 
 ## What is evaluated per request
 
@@ -380,7 +467,10 @@ A custom component's own failure keeps its own codes; see
 ## Files it serves
 
 Everything under `_telo/ui/assets/<digest>/…` — the renderer and its chunks,
-component modules, every stylesheet including yours, font faces, icon files —
+component modules, every stylesheet including yours, font faces, icon files,
+and the running telo's CEL engine (`@telorun/cel`, which the import map points
+at; an engine written against a generation the renderer does not accept stops
+the application at start) —
 is read when
 the application starts and served from memory under an address that never
 changes. Editing one of your `stylesheets` takes effect when the application
@@ -515,7 +605,7 @@ is drawn as an error node in place of its listing
 - A `date` or `date-time` filter holding a value relative to now — from a
   relative `default` or preset — holds it as `now<±n><unit>` (`now-1day`) in
   the bar, the address and the store, so its preset stays active. Its control
-  shows it as it resolves now. A read resolves it in the viewer's time zone
+  shows it as it resolves now, on [the page's clock](#time-on-a-page). A read resolves it in the viewer's time zone
   when it asks for a first page — of a listing read, of a reload cycle (every
   loaded page of the cycle sends that one value), of a grouping's or a
   filter's present values — and every later page of that sequence sends the
@@ -579,7 +669,7 @@ delete. A [`button` node](#buttons) and a markdown node's
 - Written `rowActionsDisplay: menu`, or `auto` where the listing's own width
   does not give the buttons room, they are folded with edit and delete into
   one `row-menu` button per row opening a `Menu`; a call whose condition
-  does not hold is a disabled entry whose hint is its `disabledText`. `auto`
+  does not hold is a disabled entry whose hint is the message of the first rule that fails. `auto`
   is judged once for the listing, in the container the records are drawn in
   and never the viewport, before the page is painted and again whenever that
   container is resized or the records or actions change.
@@ -592,8 +682,11 @@ delete. A [`button` node](#buttons) and a markdown node's
   one sends nothing; the pressed button carries `data-state="submitting"`.
   Other rows stay usable, and so do edit, the create button, sorting and
   paging. While a delete is being sent, every row action is disabled.
-- An entry's `enabled` disables its button while its condition does not hold
-  over the row and the roots in scope, with `disabled-text` beside it.
+- An entry's `enabled` — a list of rules, each a `condition` and a `message` —
+  makes its button [unavailable](#unavailable-controls) while a rule's
+  condition does not hold over the row and the roots in scope (a condition that
+  holds nothing or fails does not hold), the message of the first that fails
+  being its reason. A call whose inputs fail sends nothing and ends as `ERR_UI_MUTATION_INPUT_INVALID`.
 - An entry with `confirm` asks first, in the confirmation a delete uses: the
   question is its title and its button carries the call's `label`. Cancel or
   Escape sends nothing.
@@ -728,8 +821,8 @@ Every place that runs a [`Ui.Mutation`](https://hub.telo.run/module/oci/ghcr.io/
 A form without a `record` runs its writes through the same calls.
 
 - **`onSubmit`.** The submit button, labelled with `onSubmit.label` (the text
-  `save` when none is written), is disabled while its `enabled` condition does
-  not hold, with `disabled-text` beside it. A press judges the record against
+  `save` when none is written), is [unavailable](#unavailable-controls) while a rule of its `enabled` does
+  not hold, the first failing rule's message being its reason. A press judges the record against
   the mutation's input model — an invalid one sends nothing and marks the
   fields — then flushes `autosave` and waits for it, and is not sent if that
   fails. With `confirm` a confirmation asks first. The answer is drawn beneath
@@ -772,8 +865,79 @@ binds read over the roots in scope when it is pressed: at once, or through its
 disabled and carries `data-state="submitting"`; a success draws the call's
 `result` tree in its place (`mutation-result`) and runs `onSuccess`, and a
 failure draws the `failure` tree beside it (`mutation-failure`), or in the open
-confirmation. Its `enabled` disables it while its condition does not hold, with
-`disabled-text` beside it.
+confirmation. Its `enabled` makes it [unavailable](#unavailable-controls) while a rule's condition does not hold.
+
+### Unavailable controls
+
+A button whose `enabled` fails is not given the `disabled` attribute, which would
+take it out of the keyboard's reach and its reason out of a screen reader's: it
+carries `aria-disabled="true"` and stays focusable. Pressing it does nothing —
+not the pointer, not Enter or Space, and not the form submission Enter in a field
+makes — and its reason, the message of the first rule that fails, is the text of
+a `Tooltip` the control opens on hover (after the tooltip's own delay) and on keyboard focus,
+linked to the button by `aria-describedby` while it is open. Nothing is drawn
+beside the button. A button drawn as a glyph alone keeps its name as its
+accessible name and shows the reason in place of it as its tooltip. The same
+button stays the same element when its reason comes and goes, so it keeps its
+focus. A press that is under way, or a place that says a button cannot be pressed
+at all, still sets `disabled`. A theme styles the state with
+`[aria-disabled="true"]`, and leaves the pointer to the button, since the
+tooltip needs it.
+
+## Time on a page
+
+A page reads the time from the `clock` root, never `now()`: `clock.now` is the
+server's clock as the page estimates it, in whole seconds, and the viewer's date
+is `dateIn(clock.now, locale.timeZone)`, the browser's twin of a route's
+`dateIn(clock.now, request.timeZone)`.
+
+- **One tick.** The page has one tick, on each whole second of the corrected
+  clock, running only while a site on the page reads `clock` or draws a relative
+  time (a relative `time` node or column) and the document is visible. With no such
+  site nothing is scheduled.
+- **Re-evaluation follows the read.** A place reading `clock` is evaluated once per
+  tick and drawn again only when its result changed, so a place over
+  `dateIn(clock.now, locale.timeZone)` is evaluated every second and drawn at
+  midnight. There is no shortcut by date, which would need a table of functions.
+- **A place.** A place is the smallest component that evaluates delegated values
+  and draws them: one node, one list or table row, one call control or row menu,
+  one form's submit button, one form's set of fields (the `visible` of each field
+  and group), one field's label and description, one markdown node, one component,
+  one component layout (which takes every record as one set of props), a `menu`
+  node, a `command` node, a `tabs` node, a press (its `label` and `to`), a call's
+  confirmation, a toast, a filter bar, a navbar and an aside's label. A call's
+  control and a row menu draw an entry's rules, its label and its reason. A place registers once
+  if any value it draws reads `clock`, and its result is the list of outcomes —
+  a value, nothing, or a failure by its message — of every clock-reading value it
+  drew (a rule's message values, a `rowStyle`, a column `style`, a `visible`, a
+  `to` and a `press` included), each over the roots it was drawn under. A tick
+  draws it exactly when that list differs, and draws no other place: a place
+  never registers for values another place evaluates, a result is always known,
+  and a relative `time` keeps its text as its result. Two draws with equal
+  outcomes behave alike, so an answer drawn over a list's or a markdown text's
+  rows lasts as long as the rows' outcome is the same, compared by value. A
+  query's address and body, and a listing's or an option source's filters,
+  register too: what they read is requested again only when the evaluated request
+  changes, so a filter over the day is read again at midnight, not each second.
+- **One batch.** Every site a tick reaches is evaluated in one batch, in one
+  animation frame, over one instant: the one the tick pinned, which every
+  evaluation of the pass reads, and which a press reads, up to a second old.
+- **Hidden content.** A site under content whose `visible` is false is not
+  evaluated by the tick; it is read when the content is next drawn. The tick
+  pauses while the document is hidden, and its return to view runs one batch.
+- **Skew.** The page estimates the server's clock from the `telo-clock-now`
+  header of the documents it fetches anyway — the application's, each page's
+  and each layout's, whatever the status — and reads no `Date`. The header is
+  the server's instant as it sent the reply (milliseconds), so a sample gives
+  `offset = now - (sent + received) / 2`, wrong by at most half the round trip
+  plus a millisecond. The sample with the smallest round trip is kept, unless a
+  new one's range does not overlap the kept one's, which replaces it whatever
+  its round trip; the offset is applied only when it exceeds that uncertainty.
+  A device clock an hour wrong therefore changes nothing a viewer sees, and an
+  answer with no readable header leaves the clock alone.
+  `modules/ui/conformance/clock.json` pins the cadence and the estimate.
+- **Relative values.** A relative `time` node and a date filter's relative value
+  (`now-1day`) count from the same clock.
 
 ## Times
 
@@ -783,8 +947,8 @@ is a `<time>` whose `datetime` is the machine-readable time — a date-time in
 UTC. `relative: true` draws it relative to now in the page's language
 (`3 hours ago`, `yesterday`, `in 2 weeks`; a date by calendar days in the
 time zone it is drawn in), its exact date and time in `title`, and draws it again
-every minute while it is shown and the document is visible, and on the
-document's return to view. `relative: false` draws the date, or the date and
+again on [the page's clock](#time-on-a-page), when the words change, while it
+is shown and the document is visible. `relative: false` draws the date, or the date and
 time in that zone, in the page's language. The zone is the node's own
 `timeZone` when it names one, else the application document's `timeZone`
 ([the viewer's time zone](#the-viewers-time-zone)), never the browser's. A value of any other

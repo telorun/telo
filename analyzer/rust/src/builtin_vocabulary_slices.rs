@@ -22,6 +22,7 @@ pub enum EntryClass {
     Format,
     ErrorCode,
     Translation,
+    BrowserEntry,
 }
 
 impl EntryClass {
@@ -34,6 +35,7 @@ impl EntryClass {
             EntryClass::Format => "format",
             EntryClass::ErrorCode => "error code",
             EntryClass::Translation => "translation",
+            EntryClass::BrowserEntry => "browser entry",
         }
     }
 
@@ -45,13 +47,14 @@ impl EntryClass {
             "formats" => Some(EntryClass::Format),
             "errorCodes" => Some(EntryClass::ErrorCode),
             "translations" => Some(EntryClass::Translation),
+            "browserEntries" => Some(EntryClass::BrowserEntry),
             _ => None,
         }
     }
 }
 
 /// The order classes are listed in when a name is unknown.
-const CLASS_ORDER: [EntryClass; 7] = [
+const CLASS_ORDER: [EntryClass; 8] = [
     EntryClass::Kind,
     EntryClass::Fragment,
     EntryClass::ValueType,
@@ -59,6 +62,7 @@ const CLASS_ORDER: [EntryClass; 7] = [
     EntryClass::Format,
     EntryClass::ErrorCode,
     EntryClass::Translation,
+    EntryClass::BrowserEntry,
 ];
 
 /// One selectable entry: the names selecting it and the text printed for it.
@@ -202,6 +206,7 @@ pub fn describe_builtin_names(entries: &[BuiltinVocabularyEntry]) -> String {
         }
         let label = match class {
             EntryClass::Kind => "kinds (with or without 'Telo.')".to_string(),
+            EntryClass::BrowserEntry => "browser entries".to_string(),
             other => format!("{}s", other.label()),
         };
         lines.push(format!("  {label}: {}", names.join(", ")));

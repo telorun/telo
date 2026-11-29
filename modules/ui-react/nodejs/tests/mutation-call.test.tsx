@@ -4,6 +4,7 @@ import reportRequest from "../../tests/__fixtures__/mutation/report-request.json
 import { HostStore } from "../src/browser/host.js";
 import { render, type Rendered } from "./harness.js";
 import { address, buttonOf, call, formNode, literals, navigateTo, openPageAt, promptOf, reportResult, reportSchema } from "./spec-nodes.js";
+import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -14,9 +15,9 @@ afterEach(() => {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const answer = { month: "2026-09", files: [{ name: "2026-09.pdf", url: "/files/2026-09.pdf" }], totals: "none" };
-const row = (...path: string[]) => ({ root: "row", path });
-const result = (...path: string[]) => ({ root: "result", path });
-const input = (...path: string[]) => ({ root: "input", path });
+const row = (...path: string[]) => boundTo("row", ...path);
+const result = (...path: string[]) => boundTo("result", ...path);
+const input = (...path: string[]) => boundTo("input", ...path);
 const posts = (r: Rendered) => r.sent.filter((each) => each.request.startsWith("POST"));
 const texts = (elements: Element[]) => elements.map((element) => element.textContent);
 const within = (r: Rendered, part: string, name: string) => [...r.part(part).querySelectorAll<HTMLElement>(`[data-telo-part="${name}"]`)];
@@ -45,7 +46,7 @@ describe("a call's request", () => {
       method: "PATCH",
       url: address("/api/items/{id}", { id: input("id") }),
       consumed: ["id"],
-      inputs: { id: { value: "i1" }, title: { value: "New" }, note: { root: "query", path: ["note"] } },
+      inputs: { id: { value: "i1" }, title: { value: "New" }, note: boundTo("query", "note") },
     });
     rendered = await render({ path: "/", answers: { "/api/items/i1": () => new Response(null, { status: 204 }) }, pages: { "/": { title: "Items", children: [buttonOf(renaming)] } } });
     await rendered.click(rendered.part("button"));
@@ -153,7 +154,7 @@ describe("a call's effects", () => {
 
   it("run in the order written, each over the answer and the record sent", async () => {
     const follow = vi.spyOn(HostStore.prototype, "follow").mockImplementation(async () => true);
-    rendered = await withEffects([navigateTo(address("/first")), navigateTo(address({ root: "result", path: ["next"] })), navigateTo(address("/second", {}, { month: input("month") }))]);
+    rendered = await withEffects([navigateTo(address("/first")), navigateTo(address(boundTo("result", "next"))), navigateTo(address("/second", {}, { month: input("month") }))]);
     await rendered.click(rendered.part("button"));
     expect(follow.mock.calls.map(([to]) => to)).toEqual(["/first", "/done", "/second?month=2026-09"]);
   });
@@ -161,7 +162,7 @@ describe("a call's effects", () => {
   it("leave the page for an absolute address the answer names, and move within the application for a declared page", async () => {
     const leave = vi.spyOn(HostStore.prototype, "leave").mockImplementation(() => {});
     let next = "https://example.com/report";
-    rendered = await withEffects([navigateTo(address({ root: "result", path: ["next"] }))], () => json({ next }));
+    rendered = await withEffects([navigateTo(address(boundTo("result", "next")))], () => json({ next }));
     await rendered.click(rendered.part("button"));
     expect(leave.mock.calls).toEqual([["https://example.com/report"]]);
     next = "/done";
@@ -242,7 +243,7 @@ describe("a call's effects", () => {
 describe("a call's prompt", () => {
   const rejectSchema = { type: "object", required: ["id", "note"], properties: { id: { type: "integer" }, note: { type: "string", title: "Note", minLength: 1 } } };
   const reject = call("/api/todos/reject", "Reject", rejectSchema, {
-    inputs: { id: row("id"), note: { root: "prompt", path: ["note"] } },
+    inputs: { id: row("id"), note: boundTo("prompt", "note") },
     prompt: promptOf(rejectSchema, ["note"]),
   });
   const list = { type: "list", rowActionsDisplay: "auto", rows: { value: [{ id: 1 }, { id: 2 }] }, columns: [{ header: "Id", value: row("id"), present: { type: "integer" } }], rowActions: [reject] };
@@ -272,7 +273,7 @@ describe("a call's prompt", () => {
 describe("one mutation run from several places", () => {
   const schema = { type: "object", required: ["name"], properties: { name: { type: "string" } } };
   const archive = (inputs: Record<string, unknown>, over: Record<string, unknown> = {}) =>
-    call("/api/archive", "Archive", schema, { inputs, result: { type: "value", value: input("name") }, failure: { type: "value", value: { root: "error", path: ["code"] } }, ...over });
+    call("/api/archive", "Archive", schema, { inputs, result: { type: "value", value: input("name") }, failure: { type: "value", value: boundTo("error", "code") }, ...over });
   const places = (over: Record<string, unknown> = {}) => ({
     list: { type: "list", rowActionsDisplay: "auto", rows: { value: [{ name: "from-row" }] }, columns: [{ header: "Name", value: row("name"), present: { type: "string" } }], rowActions: [archive({ name: row("name") }, over)] },
     button: buttonOf(archive({ name: { value: "from-button" } }, over)),

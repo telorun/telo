@@ -1,3 +1,4 @@
+import { useClockPlace } from "./clock-site.js";
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { NavigationEntry } from "../contract/ui-react-controls.js";
@@ -147,6 +148,7 @@ function useTree(items: NavigationEntrySpec[]): Tree {
   const environment = useContext(RendererContext);
   const context = useDestinationContext();
   const text = useText();
+  useClockPlace([items]);
   const tree: Tree = {
     drawn: drawn(items, viewer, (address) => linkAddress(context.store, address), text, environment),
     follow: (key, then) => {
@@ -171,6 +173,7 @@ function useTree(items: NavigationEntrySpec[]): Tree {
 export function NavbarNode({ node }: { node: NavbarNodeSpec }): ReactNode {
   const { compact } = useContext(RendererContext);
   const text = useText();
+  useClockPlace([node.title]);
   const tree = useTree(node.navigation.items);
   const placement = compact && node.placement.type === "header" ? node.placement.compact : node.placement;
   const empty = node.navigation.items.length === 0;

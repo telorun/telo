@@ -63,7 +63,7 @@ source:
 kind: Ui.CollectionOptions
 metadata: { name: personOptions }
 model: !ref Person
-value: !cel "row.id"
+value: !path "row.id"
 label: !cel "row.name"
 source: !ref people
 search: { property: name, operator: contains }
@@ -227,7 +227,7 @@ fields: [!ref twoMonths]
 kind: Ui.CollectionOptions
 metadata: { name: searchNotAccepted }
 model: !ref Person
-value: !cel "row.id"
+value: !path "row.id"
 label: !cel "row.name"
 source: !ref people
 search: { property: team, operator: contains }
@@ -235,14 +235,14 @@ search: { property: team, operator: contains }
 kind: Ui.CollectionOptions
 metadata: { name: valueNotFilterable }
 model: !ref Person
-value: !cel "row.name"
+value: !path "row.name"
 label: !cel "row.name"
 source: !ref people
 ---
 kind: Ui.CollectionOptions
 metadata: { name: optionFilterNotAccepted }
 model: !ref Person
-value: !cel "row.id"
+value: !path "row.id"
 label: !cel "row.name"
 source: !ref people
 filters: { name: Ada }
@@ -250,7 +250,7 @@ filters: { name: Ada }
 kind: Ui.CollectionOptions
 metadata: { name: optionFilterUnknown }
 model: !ref Person
-value: !cel "row.id"
+value: !path "row.id"
 label: !cel "row.name"
 source: !ref people
 filters: { nickname: Ada }

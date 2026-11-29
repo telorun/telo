@@ -1,6 +1,7 @@
-import { useContext, useState, type ReactNode } from "react";
-import { RendererContext, VisibleContext } from "./renderer-context.js";
-import { useReloadEvery } from "./timed-reload.js";
+import { useContext, type ReactNode } from "react";
+import { clockSeconds } from "./ambient-roots.js";
+import { useClockSite } from "./clock-site.js";
+import { RendererContext } from "./renderer-context.js";
 
 /** A date or a date-time as the text it was read from, or nothing when the text is neither. */
 type Moment = { format: "date"; year: number; month: number; day: number; text: string } | { format: "date-time"; at: Date };
@@ -67,13 +68,11 @@ function relativeText(moment: Moment, now: number, lang: string, zone: string | 
   return daysText(Math.round(seconds / 86_400), format);
 }
 
-/** How often a relative time is drawn again while it is shown. */
-const REFRESH_MS = 60_000;
-
 /**
  * A date or a date-time, as a `time` node and a time column draw it: relative
- * to now with the exact time as its tooltip, drawn again every minute while it
- * is shown and the document is visible, or absolute. Its `datetime` carries
+ * to the page's clock with the exact time as its tooltip, drawn again when the
+ * words change, on the clock's tick, while it is shown and the document is
+ * visible, or absolute. Its `datetime` carries
  * the machine-readable time. Drawn in the node's own zone, else the zone the
  * server delivered, never the browser's. A string that is no date is drawn as plain text,
  * and nothing as nothing.
@@ -94,10 +93,8 @@ export function TimeValue({
 }): ReactNode {
   const { lang, timeZone: delivered } = useContext(RendererContext);
   const zone = timeZone ?? delivered;
-  const visible = useContext(VisibleContext);
-  const [, redraw] = useState(0);
   const moment = momentOf(value);
-  useReloadEvery(REFRESH_MS, relative && moment !== undefined && visible, () => false, () => redraw((count) => count + 1));
+  useClockSite(relative && moment !== undefined, () => (moment === undefined ? "" : relativeText(moment, clockSeconds() * 1000, lang, zone)));
   if (value === undefined || value === null) return null;
   if (!moment) {
     return (
@@ -115,7 +112,7 @@ export function TimeValue({
       dateTime={machine}
       title={relative ? absoluteText(moment, lang, zone, true) : undefined}
     >
-      {relative ? relativeText(moment, Date.now(), lang, zone) : absoluteText(moment, lang, zone, false)}
+      {relative ? relativeText(moment, clockSeconds() * 1000, lang, zone) : absoluteText(moment, lang, zone, false)}
     </time>
   );
 }

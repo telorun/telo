@@ -66,13 +66,13 @@ kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: page
-    invoke: !ref planPage
+    invoke: { kind: Probe.Invoke, target: !ref planPage }
     inputs: { request: { headers: {} } }
   - name: pageIs
     invoke: { kind: Assert.Equals }
     inputs:
       actual: !cel "steps.page.result.children[0]"
-      expected: { type: value, fill: false, value: { root: params, path: [id] }, present: { type: string }, labels: [] }
+      expected: { type: value, fill: false, value: { expression: params.id, chain: { root: params, path: [id] } }, present: { type: string }, labels: [] }
   - name: plan
     invoke: { kind: Probe.Read, source: !ref plan }
   - name: planIs
@@ -80,7 +80,7 @@ steps:
     inputs:
       actual: !cel "{'source': steps.plan.result.node.query.url, 'reloadEvery': steps.plan.result.node.query.reloadEvery}"
       expected:
-        source: { path: { value: "/api/plans/{id}" }, pathParams: { id: { root: params, path: [id] } }, queryParams: {} }
+        source: { path: { value: "/api/plans/{id}" }, pathParams: { id: { expression: params.id, chain: { root: params, path: [id] } } }, queryParams: {} }
         reloadEvery: 30000
   - name: commands
     invoke: { kind: Probe.Read, source: !ref commands }
@@ -89,7 +89,7 @@ steps:
     inputs:
       actual: !cel "{'basePath': steps.commands.result.node.basePath, 'reloadEvery': steps.commands.result.node.reloadEvery}"
       expected:
-        basePath: { path: "/api/runners/{name}/commands", pathParams: { name: { root: params, path: [name] } } }
+        basePath: { path: "/api/runners/{name}/commands", pathParams: { name: { expression: params.name, chain: { root: params, path: [name] } } } }
         reloadEvery: 5000
 ---
 kind: Assert.Manifest

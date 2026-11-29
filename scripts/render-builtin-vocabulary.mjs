@@ -11,8 +11,10 @@
 // `{ "$roster": "declarable" | "throwsAllowed" }`, and this script replaces it with
 // the lexically sorted names of the capability roster entries whose flag is true.
 // The roster is the built-in `Telo.Abstract` entries carrying `declarable`; a
-// role is one whose own `capability:` names itself. Every other field is copied
-// unchanged, so the derived entry is the source entry with its markers resolved.
+// role is one whose own `capability:` names itself. `{ "$catalog": "libraries" }`
+// becomes one schema property per library of the CEL function catalog, the version it
+// may be named at. Every other field is copied unchanged, so the derived entry is the
+// source entry with its markers resolved.
 //
 // From the same derivation it renders the ARCHIVE — the `Telo.Builtins` YAML
 // stream `kernel/specs/builtin-vocabulary.md` specifies, the bytes a telo release
@@ -51,8 +53,11 @@ const SECTION_SRC = {
   formats: join(ROOT, "sdk", "formats"),
   errorCodes: join(ROOT, "sdk", "error-codes"),
   translations: join(ROOT, "sdk", "translations"),
+  browserEntries: join(ROOT, "sdk", "builtins", "browser-entries"),
 };
 const LICENSE_SRC = join(ROOT, "sdk", "LICENSE");
+// The signature data the CEL engine registers its function catalog from.
+const CATALOG_SRC = join(ROOT, "cel", "nodejs", "src", "signatures", "function-catalog.json");
 
 // A checkout holding no analyzer (an image's build context) has no archive to render.
 if (!existsSync(join(ROOT, "analyzer", "nodejs", "package.json"))) {
@@ -61,6 +66,7 @@ if (!existsSync(join(ROOT, "analyzer", "nodejs", "package.json"))) {
 }
 
 const MARKER = "$roster";
+const CATALOG_MARKER = "$catalog";
 const ROSTER_FLAGS = ["declarable", "throwsAllowed"];
 
 function fail(message) {
@@ -70,13 +76,14 @@ function fail(message) {
 
 // A missing source directory is a packaging mistake: a build shipping no
 // built-ins would register no `Telo.*` kind at all.
-for (const path of [SRC, FRAGMENT_SRC, ...Object.values(SECTION_SRC), LICENSE_SRC]) {
+for (const path of [SRC, FRAGMENT_SRC, ...Object.values(SECTION_SRC), LICENSE_SRC, CATALOG_SRC]) {
   if (!existsSync(path)) {
     fail(
       `'${path}' does not exist. The built-in vocabulary is data that ships beside the ` +
         `language halves — if this is a container or package build, its file allowlist ` +
         `has to include 'sdk/builtins', 'sdk/value-types', 'sdk/zone-attributes', ` +
-        `'sdk/formats', 'sdk/error-codes', 'sdk/translations' and 'sdk/LICENSE'.`,
+        `'sdk/formats', 'sdk/error-codes', 'sdk/translations', 'sdk/LICENSE' and ` +
+        `'cel/nodejs/src/signatures'.`,
     );
   }
 }
@@ -123,7 +130,23 @@ function derivedList(flag, where) {
     .sort();
 }
 
-/** Replace every `{ "$roster": <flag> }` value with the roster names it derives. */
+/** One schema property per library of the function catalog, admitting each version that
+ *  exists — every version from 1 to the newest one a function joined at. */
+function derivedCatalogLibraries(where) {
+  const newest = new Map();
+  for (const { library } of JSON.parse(readFileSync(CATALOG_SRC, "utf8")).functions) {
+    if (library) newest.set(library.name, Math.max(newest.get(library.name) ?? 0, library.version));
+  }
+  if (newest.size === 0) fail(`${where}: the function catalog records no library.`);
+  return Object.fromEntries(
+    [...newest.entries()]
+      .sort(([left], [right]) => (left < right ? -1 : 1))
+      .map(([name, top]) => [name, { type: "integer", enum: Array.from({ length: top }, (_, i) => i + 1) }]),
+  );
+}
+
+/** Replace every `{ "$roster": <flag> }` value with the roster names it derives, and every
+ *  `{ "$catalog": "libraries" }` with the catalog's libraries. */
 function derive(node, where) {
   if (Array.isArray(node)) return node.map((item, i) => derive(item, `${where}[${i}]`));
   if (!node || typeof node !== "object") return node;
@@ -132,6 +155,12 @@ function derive(node, where) {
       fail(`${where}: a '${MARKER}' marker stands alone in place of a list.`);
     }
     return derivedList(node[MARKER], where);
+  }
+  if (Object.hasOwn(node, CATALOG_MARKER)) {
+    if (Object.keys(node).length !== 1 || node[CATALOG_MARKER] !== "libraries") {
+      fail(`${where}: a '${CATALOG_MARKER}' marker stands alone and names 'libraries'.`);
+    }
+    return derivedCatalogLibraries(where);
   }
   return Object.fromEntries(
     Object.entries(node).map(([key, value]) => [key, derive(value, `${where}.${key}`)]),
@@ -198,7 +227,7 @@ const ROOT_DESCRIPTION =
   "documents that declare applications, libraries, kinds, imports and needs; the lifecycle " +
   "roles a kind may take; log and trace destinations; named schema shapes, CEL " +
   "functions and ordered step sequences; public address needs; and the schema fragments, value types, zone " +
-  "attributes and string formats they reference; and the error codes the runtime raises " +
+  "attributes and string formats they reference; the browser entries it ships; and the error codes the runtime raises " +
   "itself, with the text a person is shown for each and its translations.";
 
 /**
@@ -298,6 +327,22 @@ function sortedByKey(map) {
   return Object.fromEntries(Object.keys(map).sort().map((key) => [key, map[key]]));
 }
 
+const browserEntries = readSection("browserEntries", SECTION_SRC.browserEntries, "specifier");
+for (const [specifier, entry] of Object.entries(browserEntries)) {
+  const where = `sdk/builtins/browser-entries: '${specifier}'`;
+  if (!/^[a-z]+-[0-9]+$/.test(entry.abi ?? "")) fail(`${where} declares no \`abi\` of the form <family>-<version>.`);
+  const names = entry.exports;
+  if (!Array.isArray(names) || names.length === 0 || names.some((n) => typeof n !== "string" || n === "")) {
+    fail(`${where} declares no non-empty \`exports\` list of names.`);
+  }
+  if ([...names].sort().join("\n") !== names.join("\n") || new Set(names).size !== names.length) {
+    fail(`${where}: \`exports\` is sorted and holds no name twice.`);
+  }
+  if (Object.keys(entry).some((key) => !["specifier", "abi", "exports"].includes(key))) {
+    fail(`${where} declares a key other than specifier, abi and exports.`);
+  }
+}
+
 const derivedFragments = Object.fromEntries(
   fragments.map(({ file, data }) => [file.slice(0, -".json".length), derive(data, `fragments/${file}`)]),
 );
@@ -308,6 +353,7 @@ const sections = {
   formats: sortedByKey(readSection("formats", SECTION_SRC.formats)),
   errorCodes: sortedByKey(readSection("errorCodes", SECTION_SRC.errorCodes, "code")),
   translations: sortedByKey(translations),
+  browserEntries: sortedByKey(browserEntries),
 };
 
 let version;
@@ -336,6 +382,7 @@ const SECTION_CLASS = {
   formats: "format",
   errorCodes: "error code",
   translations: "translation",
+  browserEntries: "browser entry",
 };
 for (const [section, entries] of Object.entries(sections)) {
   const head = `${scalarText(section, "root")}:`;

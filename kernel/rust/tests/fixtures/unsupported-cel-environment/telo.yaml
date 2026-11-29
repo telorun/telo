@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata:
+  name: UnsupportedCelEnvironment
+  version: 1.0.0
+  description: |
+    Declares an evaluation environment, which describes what an evaluator
+    outside the kernel supplies to expressions this kernel cannot evaluate, so
+    the load must fail naming the declaration.
+---
+kind: Telo.CelEnvironment
+metadata: { name: Painter }
+libraries: { json: 1 }

@@ -39,6 +39,14 @@ describe("a union giving one property two eval meanings", () => {
     ]);
   });
 
+  it("tells a delegated field from one delegated elsewhere, by the environment's name", () => {
+    const to = (environment: string) => ({ properties: { text: { "x-telo-eval": { mode: "delegated", environment } } } });
+    expect(brief(kind({ oneOf: [to("Acme.Painter"), to("Acme.Painter")] }))).toEqual([]);
+    expect(brief(kind({ oneOf: [to("Acme.Painter"), to("Acme.Printer")] }))).toMatchObject([
+      { place: ".text", mode: "delegated:Acme.Printer", otherMode: "delegated:Acme.Painter" },
+    ]);
+  });
+
   it("compares the sites beneath a property both branches declare", () => {
     const schema = kind({
       anyOf: [

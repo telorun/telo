@@ -201,7 +201,7 @@ values: { count: "three" }`,
           `kind: Labels.Line
 metadata: { name: task }
 text: "{$name} is {$state}"
-values: { name: !cel "row.name", state: !cel "row.done" }`,
+values: { name: !path "row.name", state: !path "row.done" }`,
         ),
       ),
     ).toEqual([["MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED", "values.state"]]);

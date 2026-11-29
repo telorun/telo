@@ -1,7 +1,8 @@
 import { formatMessage, type Message, type MessageValue } from "@telorun/message-format";
 import { createContext, useContext } from "react";
-import { readBinding, type Binding } from "./bindings.js";
+import { evaluate, type Binding } from "./delegated.js";
 import { RootsContext } from "./renderer-context.js";
+import type { Roots } from "./scope.js";
 
 /**
  * A text as the browser receives it: the Message the server chose — translated,
@@ -43,20 +44,34 @@ function messageValue(value: unknown): MessageValue {
     : (value as MessageValue);
 }
 
-/** `text` formatted: a key looked up in its set, a page's values read from the roots in scope. */
-export function formatText(
+/** What a text with a failing value is drawn as, where only text can be drawn: the keyed `valueUnavailable` alone. */
+export const UNAVAILABLE = Symbol("telo.ui.unavailable");
+
+/**
+ * `text` formatted: a key looked up in its set, a page's values evaluated over
+ * the roots in scope. A value holding nothing is formatted as an absent one; a
+ * value that fails makes the whole text {@link UNAVAILABLE}.
+ */
+export function formatTextOutcome(
   texts: Texts,
   text: WireText,
-  roots: Readonly<Record<string, unknown>>,
+  roots: Roots,
   values: Readonly<Record<string, MessageValue>> = {},
-): string {
+): string | typeof UNAVAILABLE {
   if ("set" in text) return formatKeyed(texts, text.set, text.key, values);
   const bound: Record<string, MessageValue> = { ...values };
   for (const [name, binding] of Object.entries(text.values ?? {})) {
-    const read = readBinding(binding, roots);
-    if (read.present) bound[name] = messageValue(read.value);
+    const outcome = evaluate(binding, roots);
+    if (outcome.kind === "failure") return UNAVAILABLE;
+    if (outcome.kind === "value") bound[name] = messageValue(outcome.value);
   }
   return formatMessage(text.message, text.lang, bound);
+}
+
+/** `text` formatted, as text alone: a failing value is the text `valueUnavailable`. */
+export function formatText(texts: Texts, text: WireText, roots: Roots, values: Readonly<Record<string, MessageValue>> = {}): string {
+  const formatted = formatTextOutcome(texts, text, roots, values);
+  return formatted === UNAVAILABLE ? formatOwn(texts, "valueUnavailable") : formatted;
 }
 
 /** The message of `key` in `set`, formatted. */

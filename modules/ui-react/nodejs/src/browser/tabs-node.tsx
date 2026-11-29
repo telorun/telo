@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useControl } from "./effective-controls.js";
 import { useHost, useHostStore } from "./host.js";
 import { Nodes, type SpecNode } from "./nodes.js";
 import { openValue } from "./open-address.js";
+import { useClockPlace } from "./clock-site.js";
 import { useText, type WireText } from "./texts.js";
 
 interface Tab {
@@ -27,6 +28,8 @@ export function TabsNode({ node }: { node: SpecNode }): ReactNode {
   const Tabs = useControl("Tabs");
   const [held, setHeld] = useState<string>();
   const tabs = node.tabs as Tab[];
+  const labels = useMemo(() => tabs.map((tab) => tab.text), [tabs]);
+  useClockPlace([labels]);
   const address = (node.address as { name: string } | undefined)?.name;
   const asked = address === undefined ? held : openValue(host.location.search, address);
   // An address naming no tab of this node chooses the first.

@@ -1825,7 +1825,7 @@ function referentPaddingDocs(p: number, thingOutputType: string[]): string {
     "---",
     "kind: Self.Field",
     "metadata: { name: field }",
-    `show: !cel "values.a"`,
+    `show: !path "values.a"`,
     "---",
     "kind: Self.Thing",
     "metadata: { name: thing }",
@@ -2099,55 +2099,6 @@ export function valueSchemaCrossingFit(): string {
     "src: !ref thing",
     `value: !cel "{'a': 'x'}"`,
   ]);
-}
-
-/** A matcher naming a shape declared under a flag, an integer in one option
- *  and a string in the other, against an accessor typed as an integer. */
-export function matchShapeChoice(): string {
-  return [
-    "kind: Telo.Application",
-    "metadata: { name: MatchShape }",
-    "variables:",
-    ...flags(1),
-    "--- !if",
-    "metadata: { name: Amount }",
-    `if: !cel "variables.flag1"`,
-    "then:",
-    "  kind: Telo.JsonSchema",
-    "  schema: { type: integer }",
-    "else:",
-    "  kind: Telo.JsonSchema",
-    "  schema: { type: string }",
-    "---",
-    "kind: Telo.Definition",
-    "metadata: { name: Show }",
-    "capability: Telo.Provider",
-    "controllers:",
-    "  - pkg:npm/none@0.0.0",
-    "schema:",
-    "  type: object",
-    "  properties:",
-    "    shown:",
-    "      type: object",
-    "      x-telo-context:",
-    "        type: object",
-    "        properties:",
-    "          row:",
-    "            x-telo-context-eval: accessor",
-    "            type: object",
-    "            properties:",
-    "              amount: { type: integer }",
-    "      properties:",
-    "        at: { x-telo-eval: accessor }",
-    "        matches: { type: object, x-telo-match-for: /at }",
-    "---",
-    "kind: Self.Show",
-    "metadata: { name: show }",
-    "shown:",
-    `  at: !cel "row.amount"`,
-    '  matches: { $ref: "telo:MatchShape/Amount" }',
-    "",
-  ].join("\n");
 }
 
 /** A templated kind whose body entry names a module declaration holding a

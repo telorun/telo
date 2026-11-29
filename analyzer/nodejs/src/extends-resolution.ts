@@ -103,6 +103,15 @@ export function controllerBearingAncestor(
   return undefined;
 }
 
+/** True when a resource of this kind hands the values it holds to a controller
+ *  — its own or an inherited one — rather than on to a template body's entries
+ *  or a `base:` mapping's parent. */
+export function deliversToController(def: ResourceDefinition | undefined, resolve: DefResolver): boolean {
+  if (body(def).base != null) return false;
+  const bearer = hasOwnControllerOrTemplate(def) ? def : controllerBearingAncestor(def, resolve);
+  return !bearer || (body(bearer).controllers?.length ?? 0) > 0;
+}
+
 /** True when this definition inherits its controller by delegation: it declares
  *  `extends`, has no own controller/template body, and its nearest concrete
  *  ancestor is controller-bearing. */

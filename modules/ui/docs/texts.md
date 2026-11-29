@@ -10,7 +10,7 @@ judges each one where it is written.
 | Where | Typed |
 | --- | --- |
 | a node's `text`, `badge`, link `text`, `alt`, a value's `text`, a list's `heading`, a column's `header` | `Ui.BoundText` |
-| an enablement's `disabledText`, a call's `confirm` | `Ui.BoundText`, not empty |
+| an enablement rule's `message`, a call's `confirm` | `Ui.BoundText`, not empty |
 | a call's `label`, a form's `onSubmit.label`, a table layout column's `header`, a group's `label` and `description`, a preset's `label` | `Text`, formatted with no values |
 | a model's `title`, `description` and the `title` of an enumeration's `const` branch | the schema's own texts |
 
@@ -20,8 +20,8 @@ a call's label is refused by `telo check`.
 ## A text over data
 
 `Ui.BoundText` is a `Text`, or `{ text, values }` — a text with placeholders and
-the [accessors](https://telo.run/docs/extend/accessor-fields) that fill them,
-read in the browser over the roots in scope:
+the [expressions](conditions.md) that fill them,
+evaluated in the browser over the roots in scope:
 
 ```yaml
 - type: text
@@ -178,6 +178,7 @@ receive the messages of every served language.
 | `requestUnauthorized` | You are not signed in, or your session has ended. |
 | `requestForbidden` | You are not allowed to do this. |
 | `requestPreconditionFailed` | The record was changed by someone else. Review it and save again. |
+| `valueUnavailable` | Unavailable |
 | `requestFailedStatus` | The request failed with status {$status}. |
 | `requestFailed` | The request failed: {$reason} |
 | `recordRefused` | The record was refused. |

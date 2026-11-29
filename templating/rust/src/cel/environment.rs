@@ -49,7 +49,7 @@ pub fn cel_builtin_functions() -> Vec<FunctionDefinition> {
 /// CEL face, and the live `Stream` type.
 pub fn build_cel_environment(handlers: CelHandlers) -> CelEnvironment {
     let mut environment = build_cel_language_environment();
-    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers, placeholders: catalog_placeholders() });
+    register_function_catalog(&mut environment, RegisterCatalogOptions { handlers, placeholders: catalog_placeholders(), ..RegisterCatalogOptions::default() });
     register_value_types(&mut environment);
     // A live handle: `dyn` underneath with no conversion and no member, so reading anything
     // off one is refused at check.

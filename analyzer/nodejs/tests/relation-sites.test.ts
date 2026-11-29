@@ -24,7 +24,6 @@ import {
   derivedEntrySibling,
   dispatchDerivedInput,
   valueSchemaCrossingFit,
-  matchShapeChoice,
   kindDocumentReferentChoice,
   nestedConsumers,
   RUN,
@@ -237,7 +236,6 @@ describe("relation census and region parity", () => {
     ["derived-entry-sibling.yaml", derivedEntrySibling()],
     ["dispatch-derived-input.yaml", dispatchDerivedInput()],
     ["value-schema-crossing-fit.yaml", valueSchemaCrossingFit()],
-    ["match-shape-choice.yaml", matchShapeChoice()],
     ["kind-document-referent-choice.yaml", kindDocumentReferentChoice()],
     ...(["inline", "with"] as const).flatMap((form) =>
       [1, 2, 3].map((n): [string, string] => [`forwarded-sequence-${form}-${n}.yaml`, forwardedSequenceNested(n, form)]),

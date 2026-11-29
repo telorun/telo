@@ -1,8 +1,10 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { IconName } from "../contract/ui-react-controls.js";
-import { readBinding, styleAttribute, type Binding, type Style } from "./bindings.js";
+import { styleAttribute, type Style } from "./bindings.js";
+import { readPath, type PathBinding } from "./delegated.js";
 import { Displayed, type ButtonSpec } from "./display-button.js";
 import { RootsContext } from "./renderer-context.js";
+import { useClockPlace } from "./clock-site.js";
 import { useText, type WireText } from "./texts.js";
 import { UiError } from "./ui-error.js";
 
@@ -22,7 +24,7 @@ export interface CommandHandler {
 export const CommandsContext = createContext<Readonly<Record<string, CommandHandler>>>({});
 
 interface CommandNodeSpec {
-  command: Binding;
+  command: PathBinding;
   text: WireText;
   button: ButtonSpec;
   style?: Style;
@@ -38,11 +40,12 @@ export function CommandNode({ node }: { node: CommandNodeSpec }): ReactNode {
   const roots = useContext(RootsContext);
   const handlers = useContext(CommandsContext);
   const text = useText();
+  useClockPlace([node.text], roots);
   const binding = node.command;
   const name = "root" in binding ? [binding.root, ...binding.path].join(".") : undefined;
-  const read = readBinding(binding, roots);
+  const read = readPath(binding, roots);
   const handler = name === undefined ? undefined : handlers[name];
-  const command = read.present ? (read.value as Partial<Command> | null) : undefined;
+  const command = read as Partial<Command> | null | undefined;
   if (!handler || typeof command?.offered !== "boolean" || typeof command.enabled !== "boolean") {
     throw new UiError("ERR_UI_COMMAND_UNRESOLVED", `The 'command' node names ${name === undefined ? "a fixed value" : `'${name}'`}, which is no command this place offers.`);
   }

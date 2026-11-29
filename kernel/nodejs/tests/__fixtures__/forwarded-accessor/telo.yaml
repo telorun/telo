@@ -45,4 +45,4 @@ provide: !ref column
 kind: Self.Labelled
 metadata:
   name: labelled
-label: !cel "row.name"
+label: !path "row.name"

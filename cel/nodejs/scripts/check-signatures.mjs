@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import {
   CelEnvironment,
   catalogImplementation,
+  catalogLibraryProblems,
   catalogReplacementProblems,
   functionCatalog,
   parseSignature,
@@ -158,6 +159,7 @@ const CATALOG_ENTRY_KEYS = [
   "summary",
   "deterministic",
   "hostBacked",
+  "library",
   "checksLiteralArguments",
   "deprecated",
 ];
@@ -251,6 +253,7 @@ for (const [name, placeholder] of Object.entries(catalog.placeholders ?? {})) {
   }
 }
 problems.push(...catalogReplacementProblems());
+problems.push(...catalogLibraryProblems());
 
 // The catalog must load onto an environment through the public registration surface, which
 // is the one reader that matters — and it is the only reader that sees a host's own

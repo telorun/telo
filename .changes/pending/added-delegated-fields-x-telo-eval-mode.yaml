@@ -1,0 +1,15 @@
+units:
+  analyzer: Added
+body: "Delegated fields: `x-telo-eval: { mode: delegated, environment: <Alias>.<Name> }`
+  holds full CEL that whoever consumes the output evaluates, type-checked against the
+  field's bindings, `variables` and what the `Telo.CelEnvironment` it names supplies (a
+  new built-in document declaring versioned function `libraries` and `context` bindings,
+  exported through `exports.resources`; `EVAL_ENVIRONMENT_INVALID`). Kernel state there
+  is `CEL_UNKNOWN_IDENTIFIER`, and a module call or a function of a library the
+  environment does not supply is `FUNCTION_CALL_UNBOUND`. New `x-telo-context-eval:
+  delegated`, the `telo://manifest#/$defs/Locale` fragment, `PATH_OUTSIDE_ACCESSOR`, and
+  exports reading and writing a delegated value. **Breaking:** an accessor field takes
+  `!path`, and a `!cel` or `!interpolate` there is `ACCESSOR_NOT_PLAIN_CHAIN` (with a
+  fix rewriting it); `x-telo-eval: accessor-template` is `SCHEMA_VIOLATION` (declare the
+  field delegated), and `x-telo-match-for`, `MATCH_UNSATISFIABLE` and
+  `MATCH_FOR_INVALID` are removed (write the condition as a delegated boolean)."

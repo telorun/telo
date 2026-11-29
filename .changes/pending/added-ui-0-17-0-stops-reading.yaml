@@ -1,0 +1,5 @@
+units:
+  modules/ui: Added
+body: "ui 0.17.0 stops reading at the telo release this change ships in, through a
+  restrictions: entry: it declares an accessor-template field the new telo refuses when
+  the kind registers."

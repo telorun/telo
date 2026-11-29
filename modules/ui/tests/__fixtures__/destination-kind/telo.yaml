@@ -17,4 +17,4 @@ schema:
   type: object
   additionalProperties: false
   required: [place]
-  properties: { place: { type: string, x-telo-eval: accessor } }
+  properties: { place: { type: string, x-telo-eval: { mode: delegated, environment: Ui.Renderer } } }

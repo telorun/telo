@@ -1,3 +1,5 @@
+import { useClockPlace } from "./clock-site.js";
+import { pageNow } from "./ambient-roots.js";
 import { useContext, useEffect, useState } from "react";
 import type { Option, Semantics } from "../contract/ui-react-controls.js";
 import { MultiSelectList, SelectList } from "./choice-lists.js";
@@ -113,6 +115,7 @@ function ChoiceFilter({ field, id, name, values, onChange, choices }: FilterCont
 function PropertyFilter({ field, id, name, values, onChange, onCommit }: FilterControlProps) {
   const say = useSay();
   const text = useText();
+  useClockPlace([field.label]);
   const options = optionsOf(field.schema, useShowValue(field.labels));
   const control = useControls();
   const many = field.operator === "in";
@@ -199,7 +202,7 @@ function Typed({ field, id, name, values, onChange, onCommit }: FilterControlPro
   const format = relativeFormat(field.schema, field.operator);
   const shown = values.map((value) => {
     const relative = format === undefined ? undefined : readRelative(value);
-    return relative === undefined || format === undefined ? value : resolveRelative(relative, format, new Date());
+    return relative === undefined || format === undefined ? value : resolveRelative(relative, format, pageNow());
   });
   const [text, setText] = useState(shown.join(", "));
   // Follow a value set from elsewhere — a reset, a preset — and leave what is

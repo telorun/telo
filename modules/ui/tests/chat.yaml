@@ -43,8 +43,8 @@ metadata: { name: written }
 source: !ref source
 header:
   - type: bar
-    start: [{ type: value, value: !cel "conversation.title", style: heading }]
-    end: [{ type: command, command: !cel "chat.stop", text: Stop, button: { kind: Ui.IconButton } }]
+    start: [{ type: value, value: !cel "conversation != null ? conversation.title : null", style: heading }]
+    end: [{ type: command, command: !path "chat.stop", text: Stop, button: { kind: Ui.IconButton } }]
 placeholder: Ask anything
 starters: [Summarise this, { prompt: Explain that, onChoose: fill }, { prompt: Say hi }]
 show: { usage: false }
@@ -124,7 +124,7 @@ steps:
         basePath: /api/chat
         header:
           - type: bar
-            start: [{ type: value, value: { root: conversation, path: [title] }, present: { type: [string, "null"] }, labels: [], style: heading, fill: false }]
+            start: [{ type: value, value: { expression: "conversation != null ? conversation.title : null" }, labels: [], style: heading, fill: false }]
             center: []
             end:
               - type: command
@@ -151,7 +151,7 @@ steps:
         invalidates:
           - { path: { value: /api/chat/conversations }, pathParams: {}, queryParams: {} }
           - path: { value: "/api/chat/conversations/{id}" }
-            pathParams: { id: { root: conversation, path: [id] } }
+            pathParams: { id: { expression: conversation.id, chain: { root: conversation, path: [id] } } }
             queryParams: {}
         fill: false
   - name: iconedIs

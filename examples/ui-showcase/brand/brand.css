@@ -303,6 +303,7 @@ h3[data-telo-part="text"] { font-size: var(--telo-font-size-lg); font-style: ita
   font-size: var(--telo-font-size-sm);
 }
 [data-telo-part="field-error"], [data-telo-part="form-error"] { color: var(--telo-color-danger); font-size: var(--telo-font-size-sm); }
+[data-telo-part="value-error"] { color: var(--telo-color-muted); font-style: italic; }
 [data-telo-part="field-warning"] { color: var(--telo-color-warning); font-size: var(--telo-font-size-sm); }
 [data-telo-part="form-actions"] { gap: var(--telo-space-sm); padding-top: var(--telo-space-sm); background: var(--telo-color-surface); }
 [data-telo-part="field-group"] {
@@ -346,7 +347,6 @@ h3[data-telo-part="text"] { font-size: var(--telo-font-size-lg); font-style: ita
 [data-telo-part="row-actions"] [data-telo-part="mutation-failure"] { padding: var(--telo-space-xs) var(--telo-space-sm); }
 [data-telo-part="saving"] { color: var(--telo-color-muted); font-style: italic; }
 [data-telo-part="retry"] { border-color: var(--telo-color-danger); color: var(--telo-color-danger); }
-[data-telo-part="disabled-text"] { color: var(--telo-color-muted); font-style: italic; }
 
 /* ---- Filter bars ---- */
 [data-telo-part="filters"] { gap: var(--telo-space-md); }

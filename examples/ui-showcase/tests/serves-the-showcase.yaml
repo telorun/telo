@@ -600,13 +600,13 @@ steps:
         url: !cel "steps.nodes.result.overview[16].query.url"
         presented: !cel >-
           (steps.nodes.result.record[2].children + steps.nodes.result.record[3].children)
-            .map(s, [s.children[1].value.path[0], s.children[1].present])
+            .map(s, [s.children[1].value.chain.path[0], s.children[1].present])
         linkText: !cel "steps.nodes.result.record[2].children[0].children[1].text"
         planLabels: !cel "steps.nodes.result.record[3].children[3].children[1].labels.map(l, [l.value, l.label.message[0]])"
         list:
           heading: !cel "steps.nodes.result.record[6].heading"
           rows: !cel "steps.nodes.result.record[6].rows"
-          columns: !cel "steps.nodes.result.record[6].columns.map(c, [c.header.message[0], c.value, 'shown' in c ? c.shown : null])"
+          columns: !cel "steps.nodes.result.record[6].columns.map(c, [c.header.message[0], c.value, 'visible' in c ? c.visible : null])"
         plural: !cel "steps.nodes.result.record[9].text"
         values: !cel "steps.nodes.result.record[10].text"
       expected:
@@ -625,11 +625,11 @@ steps:
         planLabels: [ [ free, Free ], [ team, Team ], [ enterprise, Enterprise ] ]
         list:
           heading: { lang: en, message: [ Projects under way ] }
-          rows: { root: data, path: [ projects ] }
+          rows: { expression: data.projects, chain: { root: data, path: [projects] } }
           columns:
-            - [ Code, { root: row, path: [ code ] }, null ]
-            - [ Project, { root: row, path: [ name ] }, null ]
-            - [ Started, { root: row, path: [ startedOn ] }, { at: { root: data, path: [ hiring ] }, matches: { const: true } } ]
+            - [ Code, { expression: row.code, chain: { root: row, path: [code] } }, null ]
+            - [ Project, { expression: row.name, chain: { root: row, path: [name] } }, null ]
+            - [ Started, { expression: row.startedOn, chain: { root: row, path: [startedOn] } }, { expression: "data.hiring", chain: { root: data, path: [hiring] } } ]
         plural:
           lang: en
           message:
@@ -638,13 +638,13 @@ steps:
               "=0": [ No projects yet. ]
               one: [ { placeholder: count }, " project so far." ]
               other: [ { placeholder: count }, " projects so far." ]
-          values: { count: { root: data, path: [projectCount] } }
+          values: { count: { expression: data.projectCount, chain: { root: data, path: [projectCount] } } }
         values:
           lang: en
           message: [ { placeholder: team }, " started ", { placeholder: project }, " most recently." ]
           values:
-            team: { root: data, path: [ name ] }
-            project: { root: data, path: [ latestProject ] }
+            team: { expression: data.name, chain: { root: data, path: [name] } }
+            project: { expression: data.latestProject, chain: { root: data, path: [latestProject] } }
 
   # Style rules on a table listing's rows and on a column's cells, and one word told
   # apart by its context in two column headers and in two nodes' own texts.
@@ -660,11 +660,11 @@ steps:
         polishNodeTexts: !cel "steps.polishOverview.result.body.children[1].children[22].children[1].children.map(c, c.text.message[0])"
       expected:
         basePath: /api/projects
-        rowStyle: { by: { root: row, path: [ featured ] }, cases: { "true": strong } }
+        rowStyle: { by: { expression: row.featured, chain: { root: row, path: [featured] } }, cases: { "true": strong } }
         columns:
           - [ { lang: und, message: [ Code ] }, null ]
           - [ { lang: und, message: [ Name ] }, null ]
-          - [ { lang: und, message: [ Status ] }, { by: { root: row, path: [ status ] }, cases: { active: success, paused: warning }, default: muted } ]
+          - [ { lang: und, message: [ Status ] }, { by: { expression: row.status, chain: { root: row, path: [status] } }, cases: { active: success, paused: warning }, default: muted } ]
           - [ { lang: und, message: [ Budget ] }, null ]
           - [ { lang: en, message: [ Open ] }, null ]
           - [ { lang: en, message: [ Open ] }, null ]
@@ -725,13 +725,14 @@ steps:
         query: !cel "steps.nodes.result.reader.query.query"
         neverDelivered: !cel "steps.nodes.result.readerFlat.exists(c, c.type == 'text' && c.text.message[0].startsWith('Never delivered'))"
         neverProvided: !cel "steps.nodes.result.readerFlat.exists(c, c.type == 'text' && c.text.message[0] == 'Never provided.')"
-        hidden: !cel "steps.nodes.result.reader.content[0].children[2].children[0].shown"
+        hidden: !cel "steps.nodes.result.reader.content[0].children[2].children[0].visible"
         wrapped: !cel "steps.nodes.result.reader.content[0].children[2].children[3]"
-        keywords: !cel "steps.nodes.result.readerFlat.filter(c, 'shown' in c && 'root' in c.shown.at && c.shown.at.root == 'data').map(c, [c.shown.at.path, c.shown.matches])"
-        byQuery: !cel "steps.nodes.result.readerFlat.filter(c, 'shown' in c && 'root' in c.shown.at && c.shown.at.root == 'query').map(c, [c.shown.at.path, c.shown.matches])"
+        conditions: !cel "steps.nodes.result.readerFlat.filter(c, 'visible' in c && 'expression' in c.visible && c.visible.expression.contains('data.')).map(c, c.visible.expression)"
+        byQuery: !cel "steps.nodes.result.readerFlat.filter(c, 'visible' in c && 'expression' in c.visible && c.visible.expression.contains('query.')).map(c, c.visible.expression)"
         links: !cel "steps.nodes.result.reader.content[0].children[11].children[0].children.map(c, c.to.href.path.value)"
         pageQuery: !cel "steps.conditions.result.body.query"
-        pageOwn: !cel "steps.conditions.result.body.children[2].children[2].shown"
+        time: !cel "steps.nodes.result.reader.content[0].children[14].children[0].text.values"
+        pageOwn: !cel "steps.conditions.result.body.children[2].children[2].visible"
       expected:
         url: { path: { value: /api/project-summary }, pathParams: {}, queryParams: { code: { value: TEL-42 } } }
         query:
@@ -740,52 +741,26 @@ steps:
           ticket: { type: string, pattern: "^[A-Z]{2,4}-[0-9]+$" }
         neverDelivered: false
         neverProvided: false
-        hidden: { at: { root: data, path: [ status ] }, matches: { const: paused } }
+        hidden: { expression: "data.status == \"paused\"" }
         wrapped:
           type: box
           fill: false
-          shown: { at: { value: true }, matches: { const: true } }
+          visible: { value: true }
           press: null
           children:
             - type: text
               fill: false
               style: success
               text: { lang: en, message: [ Both conditions hold. ] }
-              shown: { at: { value: 2 }, matches: { minimum: 1 } }
-        keywords:
-          - [ [ status ], { const: paused } ]
-          - [ [ status ], { type: string } ]
-          - [ [ note ], { type: [ string, "null" ] } ]
-          - [ [ status ], { const: active } ]
-          - [ [ status ], { enum: [ active, paused ] } ]
-          - [ [ status ], { not: { const: paused } } ]
-          - [ [ memberCount ], { allOf: [ { minimum: 1 }, { maximum: 10 } ] } ]
-          - [ [ code ], { anyOf: [ { pattern: "^TEL-" }, { pattern: "^OPS-" } ] } ]
-          - [ [ lead ], { required: [ email ] } ]
-          - [ [ lead ], { properties: { role: { const: manager } } } ]
-          - [ [ tags ], { items: { minLength: 2 } } ]
-          - [ [ tags ], { minItems: 2 } ]
-          - [ [ tags ], { maxItems: 5 } ]
-          - [ [ tags ], { uniqueItems: true } ]
-          - [ [ code ], { minLength: 3 } ]
-          - [ [ code ], { maxLength: 10 } ]
-          - [ [ code ], { pattern: "^[A-Z]+-[0-9]+$" } ]
-          - [ [ memberCount ], { minimum: 3 } ]
-          - [ [ memberCount ], { maximum: 9 } ]
-          - [ [ velocity ], { exclusiveMinimum: 2 } ]
-          - [ [ velocity ], { exclusiveMaximum: 3 } ]
-          - [ [ velocity ], { multipleOf: 0.5 } ]
-          - [ [ note ], { type: "null" } ]
-          - [ [ codename ], { not: { type: string } } ]
-          - [ [], { not: { required: [ codename ] } } ]
-        byQuery:
-          - [ [ mode ], { const: detailed } ]
-          - [ [ tag ], { minItems: 2 } ]
-          - [ [], { required: [ ticket ] } ]
-          - [ [], { not: { required: [ ticket ] } } ]
+              visible: { expression: "clock.now > timestamp(\"2020-01-01T00:00:00Z\")" }
+        conditions: ["data.status == \"paused\"", "data.memberCount >= 1", "data.status == \"active\"", "data.status in [\"active\", \"paused\"]", "data.status != \"paused\"", "data.memberCount >= 1 && data.memberCount <= 10", "data.code.startsWith(\"TEL-\") || data.code.startsWith(\"OPS-\")", "data.memberCount % 2 == 0", "has(data.lead.email)", "data.lead.role == \"manager\"", "data.tags.all(t, size(t) >= 2)", "data.tags.exists(t, t == \"web\")", "size(data.tags) >= 2", "size(data.code) >= 3 && size(data.code) <= 10", "data.code.matches(\"^[A-Z]+-[0-9]+$\")", "data.velocity > 2.0 && data.velocity < 3.0", "data.memberCount == 4 ? data.velocity >= 2.0 : data.velocity >= 1.0", "data.note == null", "data.codename == \"none\"", "!has(data.codename)"]
+        byQuery: ["has(query.mode) && query.mode == \"detailed\"", "has(query.tag) && size(query.tag) >= 2", "has(query.ticket)", "!has(query.ticket)"]
         links: [/conditions?mode=detailed, /conditions?tag=red&tag=blue, /conditions?ticket=OPS-7, /conditions?ticket=nope, /conditions?mode=detailed&mode=compact, /conditions]
+        time:
+          today: { expression: "dateIn(clock.now, locale.timeZone)" }
+          zone: { expression: locale.timeZone, chain: { root: locale, path: [timeZone] } }
         pageQuery: { mode: { type: string, enum: [compact, detailed] } }
-        pageOwn: { at: { root: query, path: [ mode ] }, matches: { const: detailed } }
+        pageOwn: { expression: "has(query.mode) && query.mode == \"detailed\"" }
 
   # A button enabled only while what the form holds meets its condition, which
   # reads the summary above again once it has added a tag.
@@ -806,9 +781,10 @@ steps:
         label: { lang: en, message: [ Tag TEL-42 ] }
         fields: [ tag ]
         enabled:
-          at: { root: values, path: [ tag ] }
-          matches: { minLength: 3 }
-          disabledText: { lang: en, message: [ Type a tag of three letters or more. ] }
+          - condition: { expression: "has(values.tag) && size(values.tag) >= 3" }
+            message: { lang: en, message: [ Type a tag of three letters or more. ] }
+          - condition: { expression: "has(values.tag) && values.tag == values.tag.lowerAscii()" }
+            message: { lang: en, message: [ Write the tag in lower case. ] }
         invalidates: [ { path: { value: /api/project-summary }, pathParams: {}, queryParams: {} } ]
         result:
           lang: en
@@ -817,7 +793,7 @@ steps:
             cases:
               one: [ "Tagged ", { placeholder: tag }, ": TEL-42 has ", { placeholder: count }, " tag now." ]
               other: [ "Tagged ", { placeholder: tag }, ": TEL-42 has ", { placeholder: count }, " tags now." ]
-          values: { tag: { root: result, path: [tag] }, count: { root: result, path: [count] } }
+          values: { tag: { expression: result.tag, chain: { root: result, path: [tag] } }, count: { expression: result.count, chain: { root: result, path: [count] } } }
 
   # Readers: a parameter from the page's query, a loading and a failure tree, a
   # nested reader, three readers that fail with the default failure, one read
@@ -830,18 +806,18 @@ steps:
           url: !cel "steps.nodes.result.data[2].children[1].query.url"
           query: !cel "steps.nodes.result.data[2].children[1].query.query"
           loading: !cel "steps.nodes.result.data[2].children[1].loading"
-          failure: !cel "steps.nodes.result.data[2].children[1].failure[0].children.map(c, [c.type, 'shown' in c ? c.shown : null])"
+          failure: !cel "steps.nodes.result.data[2].children[1].failure[0].children.map(c, [c.type, 'visible' in c ? c.visible : null])"
           reloadOn: !cel "steps.nodes.result.data[2].children[1].query.reloadOn"
         nested:
           url: !cel "steps.nodes.result.data[2].children[1].content[0].children[2].query.url"
           content: !cel "steps.nodes.result.data[2].children[1].content[0].children[2].content[0].columns.map(c, c.header.message[0])"
-        failing: !cel "steps.nodes.result.data[6].children.map(c, [c.query.url, c.failure[0].children.map(f, f.value.path[0])])"
+        failing: !cel "steps.nodes.result.data[6].children.map(c, [c.query.url, c.failure[0].children.map(f, f.value.chain.path[0])])"
         clock: !cel "[steps.nodes.result.data[10].query.url.path.value, steps.nodes.result.data[10].query.reloadOn]"
         gate:
           type: !cel "steps.nodes.result.data[14].type"
           url: !cel "steps.nodes.result.data[14].query.url.path.value"
           reloadOn: !cel "steps.nodes.result.data[14].query.reloadOn"
-          branches: !cel "steps.nodes.result.data[14].content[0].children.map(c, c.shown)"
+          branches: !cel "steps.nodes.result.data[14].content[0].children.map(c, c.visible)"
           signIn: !cel "[steps.nodes.result.data[14].content[0].children[0].children[1].onSubmit.mutation.url.path.value, steps.nodes.result.data[14].content[0].children[0].children[1].fields.map(f, f.property), steps.nodes.result.data[14].content[0].children[0].children[1].onSubmit.mutation.invalidates]"
           account: !cel "[steps.nodes.result.data[14].content[0].children[1].children[0].query.url.path.value, steps.nodes.result.data[14].content[0].children[1].children[0].query.reloadOn]"
           actions: !cel "steps.nodes.result.data[14].content[0].children[1].children[1].children.map(a, [a.action.mutation.url.path.value, a.action.label.message[0], a.action.mutation.invalidates])"
@@ -850,16 +826,16 @@ steps:
           url:
             path: { value: /api/project-summary }
             pathParams: {}
-            queryParams: { code: { root: query, path: [ project ] } }
+            queryParams: { code: { expression: query.project, chain: { root: query, path: [project] } } }
           query: { project: { type: string, pattern: "^[A-Z]{2,4}-[0-9]+$" } }
           loading: [ { type: text, fill: false, style: muted, text: { lang: en, message: [ Reading the project… ] } } ]
           failure:
-            - [ text, { at: { root: error, path: [] }, matches: { required: [ status ] } } ]
-            - [ text, { at: { root: error, path: [] }, matches: { not: { required: [ status ] } } } ]
+            - [ text, { expression: "has(error.status)" } ]
+            - [ text, { expression: "!has(error.status)" } ]
             - [ value, null ]
           reloadOn: []
         nested:
-          url: { path: { value: /api/project-people }, pathParams: {}, queryParams: { code: { root: query, path: [ project ] } } }
+          url: { path: { value: /api/project-people }, pathParams: {}, queryParams: { code: { expression: query.project, chain: { root: query, path: [project] } } } }
           content: [ Name, Role, E-mail ]
         failing:
           - [ { path: { value: /api/project-summary }, pathParams: {}, queryParams: { code: { value: NOPE-1 } } }, [ code, message ] ]
@@ -871,8 +847,8 @@ steps:
           url: /api/session
           reloadOn: [ focus, unauthorized ]
           branches:
-            - { at: { root: data, path: [ signedIn ] }, matches: { const: false } }
-            - { at: { root: data, path: [ signedIn ] }, matches: { const: true } }
+            - { expression: "!data.signedIn" }
+            - { expression: "data.signedIn", chain: { root: data, path: [signedIn] } }
           signIn: [ /api/session/signin, [ email ], [ { path: { value: /api/session }, pathParams: {}, queryParams: {} } ] ]
           account: [ /api/private/account, [ focus ] ]
           actions:
@@ -901,12 +877,13 @@ steps:
           columns: !cel "steps.nodes.result.tables[6].layout.columns.map(c, [c.header.message[0], 'sort' in c ? c.sort : '-', 'style' in c ? c.style : null])"
         members:
           source: !cel "[steps.nodes.result.tables[10].basePath, steps.nodes.result.tables[10].pageSize]"
-          columns: !cel "steps.nodes.result.tables[10].layout.columns.map(c, [c.header.message[0], c.value.path, c.present])"
+          columns: !cel "steps.nodes.result.tables[10].layout.columns.map(c, [c.header.message[0], c.value.chain.path, c.present])"
         byQuery:
           links: !cel "steps.nodes.result.tables[14].children[0].children.map(c, c.to.href.path.value)"
           query: !cel "steps.nodes.result.tables[14].children[1].query"
           filters: !cel "steps.nodes.result.tables[14].children[1].filters"
           fixed: !cel "steps.nodes.result.tables[18].filters"
+          computed: !cel "cel.bind(c, steps.nodes.result.tables[18].layout.columns[3], [c.header.message[0], c.value.expression, 'sort' in c ? c.sort : '-', 'chain' in c.value])"
         surfaces: !cel >-
           [24, 28, 32, 36, 40, 44].map(i, steps.nodes.result.tables[i]).map(t, [
             t.create.to.type, t.create.to.surface, t.edit.to.type, t.edit.to.surface, t.delete])
@@ -937,12 +914,12 @@ steps:
           delete: { onSuccess: [], onFailure: [] }
         written:
           pageSize: 8
-          rowStyle: { by: { root: row, path: [ blocked ] }, cases: { "true": [ strong, danger ] } }
+          rowStyle: { by: { expression: row.blocked, chain: { root: row, path: [blocked] } }, cases: { "true": [ strong, danger ] } }
           columns:
             - [ Task, title, null ]
             - [ Where, "-", null ]
-            - [ Status, status, { by: { root: row, path: [ status ] }, cases: { todo: muted, doing: accent, review: warning, done: success } } ]
-            - [ Priority, priority, { by: { root: row, path: [ priority ] }, cases: { "5": danger, "4": warning }, default: muted } ]
+            - [ Status, status, { by: { expression: row.status, chain: { root: row, path: [status] } }, cases: { todo: muted, doing: accent, review: warning, done: success } } ]
+            - [ Priority, priority, { by: { expression: row.priority, chain: { root: row, path: [priority] } }, cases: { "5": danger, "4": warning }, default: muted } ]
             - [ Estimate, estimate, null ]
             - [ Due, dueOn, null ]
             - [ Assignee, "-", null ]
@@ -958,8 +935,9 @@ steps:
         byQuery:
           links: [ "/tables?project=TEL-42", "/tables?project=OPS-7", /tables ]
           query: { project: { type: string, pattern: "^[A-Z]{2,4}-[0-9]+$" } }
-          filters: { projectCode: { root: query, path: [project] } }
+          filters: { projectCode: { expression: query.project, chain: { root: query, path: [project] } } }
           fixed: { blocked: { value: true } }
+          computed: [ Rank, "\"P\" + string(row.priority) + (row.status == \"review\" ? \" · waiting for review\" : \"\")", "-", false ]
         surfaces:
           # Dialogs.
           - - openPage
@@ -1010,7 +988,7 @@ steps:
         # A page of its own: both navigate.
         ownPage:
           - { type: navigate, href: { path: { value: /tasks/new }, pathParams: {}, queryParams: {} } }
-          - { type: navigate, href: { path: { value: "/tasks/{id}" }, pathParams: { id: { root: row, path: [ id ] } }, queryParams: {} } }
+          - { type: navigate, href: { path: { value: "/tasks/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} } }
         polish: [ Kolumny z modelu, W toku ]
 
   # Filter bars: one deriving everything; one with every control, presets, a
@@ -1193,11 +1171,11 @@ steps:
         requests: !cel "[steps.nodes.result.forms[11].query.url, steps.nodes.result.forms[11].content[0].columns.map(c, c.header.message[0])]"
         booking:
           basePath: !cel "steps.nodes.result.forms[16].record.basePath"
-          groups: !cel "steps.nodes.result.forms[16].groups.map(g, [g.name, g.label.message[0], has(g.description) ? g.description.message[0] : '-', has(g.shown) ? g.shown : null])"
+          groups: !cel "steps.nodes.result.forms[16].groups.map(g, [g.name, g.label.message[0], has(g.description) ? g.description.message[0] : '-', has(g.visible) ? g.visible : null])"
           fields: !cel >-
             steps.nodes.result.forms[16].fields.map(f, [f.type, f.property, f.group,
               f.type == 'picker' ? f.surface.type : (f.type == 'dateRange' ? '-' : f.control),
-              has(f.shown) ? f.shown : null])
+              has(f.visible) ? f.visible : null])
           projectSource: !cel >-
             cel.bind(o, steps.nodes.result.forms[16].fields[0].options,
               [o.basePath, o.filters, o.pageSize, o.value, o.label, o.hint, 'to' in o, 'search' in o])
@@ -1251,7 +1229,7 @@ steps:
           basePath: /api/bookings
           groups:
             - [ project, The project, "Which project, and who leads the work.", null ]
-            - [ people, Around the lead, "Who reviews the work, who sponsors it and who helps.", { at: { root: values, path: [ leadEmail ] }, matches: { minLength: 1 } } ]
+            - [ people, Around the lead, "Who reviews the work, who sponsors it and who helps.", { expression: "has(values.leadEmail) && size(values.leadEmail) > 0" } ]
             - [ dates, When and where, "-", null ]
           fields:
             - [ choice, projectCode, project, select, null ]
@@ -1262,25 +1240,25 @@ steps:
             - [ choice, helperEmails, people, options, null ]
             - [ dateRange, period, dates, "-", null ]
             - [ input, onSite, dates, auto, null ]
-            - [ input, site, dates, auto, { at: { root: values, path: [ onSite ] }, matches: { const: true } } ]
+            - [ input, site, dates, auto, { expression: "values.onSite", chain: { root: values, path: [onSite] } } ]
             - [ input, notes, dates, auto, null ]
           projectSource:
             - /api/projects
             - {}
             - 25
             - { root: row, path: [ code ] }
-            - { root: row, path: [ name ] }
-            - { root: row, path: [ code ] }
+            - { expression: row.name, chain: { root: row, path: [name] } }
+            - { expression: row.code, chain: { root: row, path: [code] } }
             - false
             - false
           lead:
             - /api/people
-            - { role: { root: values, path: [ leadRole ] }, active: { value: true } }
+            - { role: { expression: values.leadRole, chain: { root: values, path: [leadRole] } }, active: { value: true } }
             - 25
             - { root: row, path: [ email ] }
-            - { root: row, path: [ name ] }
-            - { root: row, path: [ location ] }
-            - { type: navigate, href: { path: { root: row, path: [ contact ] }, pathParams: {}, queryParams: {} } }
+            - { expression: row.name, chain: { root: row, path: [name] } }
+            - { expression: row.location, chain: { root: row, path: [location] } }
+            - { type: navigate, href: { path: { expression: row.contact, chain: { root: row, path: [contact] } }, pathParams: {}, queryParams: {} } }
             - { property: name, operator: contains }
           surfaces:
             - { type: dialog, size: small, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
@@ -1325,9 +1303,9 @@ steps:
           result: !cel "steps.nodes.result.actions[6].onSubmit.result.children.map(c, c.type)"
           texts: !cel "steps.nodes.result.actions[6].onSubmit.result.children.filter(c, c.type == 'text').map(c, c.text.values)"
           value: !cel "[steps.nodes.result.actions[6].onSubmit.result.children[2].value, steps.nodes.result.actions[6].onSubmit.result.children[2].present]"
-          list: !cel "cel.bind(l, steps.nodes.result.actions[6].onSubmit.result.children[3], [l.heading.message[0], l.rows, l.columns.map(c, [c.header.message[0], c.value.path[0], c.labels.size()])])"
+          list: !cel "cel.bind(l, steps.nodes.result.actions[6].onSubmit.result.children[3], [l.heading.message[0], l.rows, l.columns.map(c, [c.header.message[0], c.value.chain.path[0], c.labels.size()])])"
         failure:
-          assign: !cel "cel.bind(a, steps.nodes.result.actions[10].children[0], [a.onSubmit.mutation.url.path.value, a.onSubmit.label.message[0], a.fields.map(f, f.property), a.onSubmit.failure.style, a.onSubmit.failure.children.map(c, [c.type, 'shown' in c ? c.shown : null]), a.onSubmit.failure.children[0].text.values, a.onSubmit.result.text.values])"
+          assign: !cel "cel.bind(a, steps.nodes.result.actions[10].children[0], [a.onSubmit.mutation.url.path.value, a.onSubmit.label.message[0], a.fields.map(f, f.property), a.onSubmit.failure.style, a.onSubmit.failure.children.map(c, [c.type, 'visible' in c ? c.visible : null]), a.onSubmit.failure.children[0].text.values, a.onSubmit.result.text.values])"
           refused: !cel "cel.bind(a, steps.nodes.result.actions[10].children[2], [a.onSubmit.mutation.url.path.value, a.onSubmit.mutation.answer.required, a.onSubmit.result, a.onSubmit.failure.style, a.onSubmit.failure.children[0].text.values, a.onSubmit.failure.children[1].value])"
         navigate: !cel "steps.nodes.result.actions[14].children.map(a, a.type == 'form' ? [a.onSubmit.mutation.url.path.value, a.fields.map(f, f.type), a.onSuccess] : [a.action.mutation.url.path.value, [], a.action.onSuccess])"
         counts: !cel "[steps.nodes.result.actions[18].children[0].query.url, steps.nodes.result.actions[18].children[0].content[0].text.values.code]"
@@ -1338,7 +1316,7 @@ steps:
           rowActions: !cel >-
             steps.nodes.result.actions[26].rowActions.map(r, [r.mutation.url.path.value, r.label.message[0], r.inputs,
               has(r.confirm) ? r.confirm.message[0] : '-', r.prompt != null ? r.prompt.fields.map(f, f.property) : [],
-              has(r.enabled) ? [r.enabled.matches, r.enabled.disabledText.message[0]] : [],
+              has(r.enabled) ? r.enabled.map(e, [e.condition.expression, e.message.message[0]]) : [],
               r.result.text.message])
         list:
           url: !cel "steps.nodes.result.actions[30].query.url"
@@ -1346,7 +1324,7 @@ steps:
           rowActions: !cel >-
             steps.nodes.result.actions[30].content[0].rowActions.map(r, [r.mutation.url.path.value, r.label.message[0], r.inputs,
               has(r.confirm) ? r.confirm.message[0] : '-', r.prompt != null ? r.prompt.fields.map(f, f.property) : [],
-              has(r.enabled) ? [r.enabled.at, r.enabled.matches] : [], r.mutation.invalidates])
+              has(r.enabled) ? r.enabled.map(e, [e.condition.expression, e.message.message[0]]) : [], r.mutation.invalidates])
         more: !cel >-
           steps.nodes.result.actions[34].children.map(a, a.type == 'form'
             ? [a.onSubmit.mutation.url.path.value, a.onSubmit.label.message[0], a.fields.map(f, [f.type, f.property]), a.onSuccess, a.onSubmit.mutation.invalidates, 'answer' in a.onSubmit.mutation]
@@ -1355,7 +1333,7 @@ steps:
         pause: !cel >-
           cel.bind(a, steps.nodes.result.actions[38].children[0], [a.onSubmit.mutation.url.path.value, a.fields.map(f, [f.type, f.property]), a.onSubmit.mutation.answer.required,
             a.onSubmit.mutation.invalidates, a.onSubmit.failure.children.map(c, c.value)])
-        loop: !cel "cel.bind(a, steps.nodes.result.actions[38].children[2].action, [a.mutation.url.path.value, 'answer' in a.mutation, a.failure.children.map(c, 'shown' in c ? c.shown.matches : null)])"
+        loop: !cel "cel.bind(a, steps.nodes.result.actions[38].children[2].action, [a.mutation.url.path.value, 'answer' in a.mutation, a.failure.children.map(c, 'visible' in c ? c.visible.expression : null)])"
         byAddress:
           links: !cel "steps.nodes.result.actions[42].children[0].children.map(c, c.to.href.path.value)"
           query: !cel "steps.nodes.result.actions[42].children[1].query"
@@ -1388,14 +1366,14 @@ steps:
           answer: [ projectCode, hours, tasks, weeks, finishBy, breakdown ]
           result: [ text, text, value, list ]
           texts:
-            - hours: { root: result, path: [ hours ] }
-              tasks: { root: result, path: [ tasks ] }
-              project: { root: result, path: [ projectCode ] }
-            - { weeks: { root: result, path: [weeks] }, pace: { root: input, path: [pace] } }
-          value: [ { root: result, path: [ finishBy ] }, { type: string, format: date } ]
+            - hours: { expression: result.hours, chain: { root: result, path: [hours] } }
+              tasks: { expression: result.tasks, chain: { root: result, path: [tasks] } }
+              project: { expression: result.projectCode, chain: { root: result, path: [projectCode] } }
+            - { weeks: { expression: result.weeks, chain: { root: result, path: [weeks] } }, pace: { expression: input.pace, chain: { root: input, path: [pace] } } }
+          value: [ { expression: result.finishBy, chain: { root: result, path: [finishBy] } }, { type: string, format: date } ]
           list:
             - By label
-            - { root: result, path: [ breakdown ] }
+            - { expression: result.breakdown, chain: { root: result, path: [breakdown] } }
             - [ [ Label, label, 5 ], [ Tasks, tasks, 0 ], [ Hours, hours, 0 ] ]
         failure:
           assign:
@@ -1404,109 +1382,107 @@ steps:
             - [ id, assigneeEmail ]
             - danger
             - - [ text, null ]
-              - [ text, { at: { root: error, path: [] }, matches: { required: [ status ] } } ]
+              - [ text, { expression: "has(error.status)" } ]
               - [ value, null ]
-            - { id: { root: input, path: [ id ] } }
-            - { title: { root: result, path: [ title ] }, assignee: { root: result, path: [ assignee ] } }
+            - { id: { expression: input.id, chain: { root: input, path: [id] } } }
+            - { title: { expression: result.title, chain: { root: result, path: [title] } }, assignee: { expression: result.assignee, chain: { root: result, path: [assignee] } } }
           refused:
             - /api/estimate
             - [ days ]
-            - { type: value, fill: false, value: { root: result, path: [ days ] }, labels: [], present: { type: integer } }
+            - { type: value, fill: false, value: { expression: result.days, chain: { root: result, path: [days] } }, labels: [], present: { type: integer } }
             - warning
-            - { code: { root: error, path: [ code ] } }
-            - { root: error, path: [ message ] }
+            - { code: { expression: error.code, chain: { root: error, path: [code] } } }
+            - { expression: error.message, chain: { root: error, path: [message] } }
         navigate:
-          - [ /api/project-page, [ choice ], [ { type: navigate, href: { path: { root: result, path: [ page ] }, pathParams: {}, queryParams: {} } } ] ]
-          - [ /api/homepage, [], [ { type: navigate, href: { path: { root: result, path: [ homepage ] }, pathParams: {}, queryParams: {} } } ] ]
-        counts: [ { path: { value: /api/task-counts }, pathParams: {}, queryParams: { code: { value: TEL-42 } } }, { root: data, path: [ code ] } ]
+          - [ /api/project-page, [ choice ], [ { type: navigate, href: { path: { expression: result.page, chain: { root: result, path: [page] } }, pathParams: {}, queryParams: {} } } ] ]
+          - [ /api/homepage, [], [ { type: navigate, href: { path: { expression: result.homepage, chain: { root: result, path: [homepage] } }, pathParams: {}, queryParams: {} } } ] ]
+        counts: [ { path: { value: /api/task-counts }, pathParams: {}, queryParams: { code: { value: TEL-42 } } }, { expression: data.code, chain: { root: data, path: [code] } } ]
         move: [ /api/task-status, [ id, status ], [ { path: { value: /api/task-counts }, pathParams: {}, queryParams: {} }, { path: { value: /api/tasks }, pathParams: {}, queryParams: {} } ], [ text, value ] ]
         comment:
           - /api/comments
           - serial
           - [ taskId ]
-          - at: { root: values, path: [ body ] }
-            matches: { minLength: 3 }
-            disabledText: { lang: en, message: [ Write three characters or more. ] }
+          - - condition: { expression: "has(values.body) && size(values.body) >= 3" }
+              message: { lang: en, message: [ Write three characters or more. ] }
           - [ { path: { value: /api/comments }, pathParams: {}, queryParams: {} } ]
-          - id: { root: result, path: [ id ] }
-            title: { root: result, path: [ taskTitle ] }
-            count: { root: result, path: [ count ] }
+          - id: { expression: result.id, chain: { root: result, path: [id] } }
+            title: { expression: result.taskTitle, chain: { root: result, path: [taskTitle] } }
+            count: { expression: result.count, chain: { root: result, path: [count] } }
         table:
           source: [ /api/tasks, { projectCode: { value: TEL-42 } }, 8 ]
           rowActions:
             - - /api/task-status
               - Start
-              - { id: { root: row, path: [ id ] }, status: { value: doing } }
+              - { id: { expression: row.id, chain: { root: row, path: [id] } }, status: { value: doing } }
               - "-"
               - []
-              - [ { const: todo }, Already started. ]
+              - [ [ "row.status == \"todo\"", Already started. ] ]
               - [ Started ]
             - - /api/task-status
               - Close
-              - { id: { root: row, path: [ id ] }, status: { value: done } }
+              - { id: { expression: row.id, chain: { root: row, path: [id] } }, status: { value: done } }
               - Close this task?
               - []
-              - [ { not: { const: done } }, Already finished. ]
+              - [ [ "row.status != \"done\"", Already finished. ], [ "!row.blocked", Another task blocks this one. ] ]
               - [ Closed ]
             - - /api/assign
               - Assign
-              - { id: { root: row, path: [ id ] }, assigneeEmail: { root: prompt, path: [ assigneeEmail ] } }
+              - { id: { expression: row.id, chain: { root: row, path: [id] } }, assigneeEmail: { expression: prompt.assigneeEmail, chain: { root: prompt, path: [assigneeEmail] } } }
               - "-"
               - [ assigneeEmail ]
               - []
               - [ { placeholder: title }, " is assigned to ", { placeholder: assignee }, "." ]
         list:
           url: { path: { value: /api/comments }, pathParams: {}, queryParams: {} }
-          rows: { root: data, path: [ comments ] }
+          rows: { expression: data.comments, chain: { root: data, path: [comments] } }
           rowActions:
             - - /api/comments/pin
               - Pin
-              - { id: { root: row, path: [ id ] } }
+              - { id: { expression: row.id, chain: { root: row, path: [id] } } }
               - "-"
               - []
-              - [ { root: row, path: [ pinned ] }, { const: false } ]
+              - [ [ "!row.pinned", Already pinned. ] ]
               - [ { path: { value: /api/comments }, pathParams: {}, queryParams: {} } ]
             - - /api/comments/delete
               - Delete
-              - { id: { root: row, path: [ id ] } }
+              - { id: { expression: row.id, chain: { root: row, path: [id] } } }
               - Delete this comment?
               - []
               - []
               - [ { path: { value: /api/comments }, pathParams: {}, queryParams: {} } ]
             - - /api/comments/edit
               - Edit
-              - { id: { root: row, path: [ id ] }, body: { root: prompt, path: [ body ] } }
+              - { id: { expression: row.id, chain: { root: row, path: [id] } }, body: { expression: prompt.body, chain: { root: prompt, path: [body] } } }
               - Rewrite this comment?
               - [ body ]
               - []
               - [ { path: { value: /api/comments }, pathParams: {}, queryParams: {} } ]
         more:
           - [ /api/tasks, Add it and open the tables, [ [ input, title ], [ choice, projectCode ] ], [ { type: navigate, href: { path: { value: /tables }, pathParams: {}, queryParams: {} } } ], [ { path: { value: /api/tasks }, pathParams: {}, queryParams: {} } ], false ]
-          - [ /api/team-links, Open the handbook, [], [ { type: navigate, href: { path: { root: result, path: [ handbook ] }, pathParams: {}, queryParams: {} } } ], [], true ]
-          - [ /api/team-links, Open the mirror, [], [ { type: navigate, href: { path: { root: result, path: [ mirror ] }, pathParams: {}, queryParams: {} } } ], [], true ]
-        mirrorResult: { mirror: { root: result, path: [ mirror ] } }
+          - [ /api/team-links, Open the handbook, [], [ { type: navigate, href: { path: { expression: result.handbook, chain: { root: result, path: [handbook] } }, pathParams: {}, queryParams: {} } } ], [], true ]
+          - [ /api/team-links, Open the mirror, [], [ { type: navigate, href: { path: { expression: result.mirror, chain: { root: result, path: [mirror] } }, pathParams: {}, queryParams: {} } } ], [], true ]
+        mirrorResult: { mirror: { expression: result.mirror, chain: { root: result, path: [mirror] } } }
         pause:
           - /api/private/pause
           - [ [ choice, code ] ]
           - [ code, name, status ]
           - [ { path: { value: /api/projects }, pathParams: {}, queryParams: {} } ]
-          - [ { root: error, path: [ code ] }, { root: error, path: [ message ] } ]
-        loop: [ /api/loop, false, [ { required: [ status ] }, { not: { required: [ status ] } }, null ] ]
+          - [ { expression: error.code, chain: { root: error, path: [code] } }, { expression: error.message, chain: { root: error, path: [message] } } ]
+        loop: [ /api/loop, false, [ "has(error.status)", "!has(error.status)", null ] ]
         byAddress:
           links: [/actions?project=TEL-42&moveTo=review, /actions?project=APP-5&moveTo=done, /actions?project=OPS-7&moveTo=doing, /actions]
           query:
             project: { type: string, pattern: "^[A-Z]{2,4}-[0-9]+$" }
             moveTo: { type: string, enum: [ todo, doing, review, done ] }
-          filters: { projectCode: { root: query, path: [ project ] } }
+          filters: { projectCode: { expression: query.project, chain: { root: query, path: [project] } } }
           rowActions:
             - - /api/task-status
               - Move
-              - { id: { root: row, path: [ id ] }, status: { root: query, path: [ moveTo ] } }
+              - { id: { expression: row.id, chain: { root: row, path: [id] } }, status: { expression: query.moveTo, chain: { root: query, path: [moveTo] } } }
               - Move this task to the status the address names?
               - null
-              - at: { root: query, path: [ moveTo ] }
-                matches: { type: string }
-                disabledText: { lang: en, message: [ Choose a status above first. ] }
+              - - condition: { expression: "has(query.moveTo)" }
+                  message: { lang: en, message: [ Choose a status above first. ] }
         polish:
           [
             Sam przycisk, Oszacuj, Rozpocznij, Zamknąć to zadanie?, Nowa treść, Dodaj i otwórz tabele,
@@ -1546,7 +1522,7 @@ steps:
         cell:
           - Priority
           - PriorityMeter
-          - { priority: { root: row, path: [ priority ] }, blocked: { root: row, path: [ blocked ] } }
+          - { priority: { expression: row.priority, chain: { root: row, path: [priority] } }, blocked: { expression: row.blocked, chain: { root: row, path: [blocked] } } }
           - true
         module: [ 200, text/javascript, true ]
         stylesheet: [ 200, text/css, true ]
@@ -1565,7 +1541,7 @@ steps:
             f.state.store, size(f.fields)])
         sharedState: !cel "[steps.nodes.result.crud[4].state.key, steps.nodes.result.crud[4].state.store] == [steps.nodes.result.filters[10].state.key, steps.nodes.result.filters[10].state.store]"
         table: !cel >-
-          cel.bind(t, steps.nodes.result.crud[4].content, [t.basePath, t.key, t.delete, t.layout.columns.map(c, c.value.path[0])])
+          cel.bind(t, steps.nodes.result.crud[4].content, [t.basePath, t.key, t.delete, t.layout.columns.map(c, c.value.chain.path[0])])
         create: !cel "cel.bind(o, steps.nodes.result.crud[4].content.create, [o.to.type, o.to.href.path, o.to.surface.type, o.to.surface.side])"
         edit: !cel "cel.bind(o, steps.nodes.result.crud[4].content.edit, [o.to.type, o.to.surface.type, o.to.surface.address])"
         polish: !cel "steps.polishCrud.result.body.children[0].children[0].text"
@@ -1678,25 +1654,25 @@ steps:
         press:
           to:
             type: openPage
-            href: { path: { value: "/records/{id}" }, pathParams: { id: { root: row, path: [id] } }, queryParams: {} }
+            href: { path: { value: "/records/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} }
             surface: { type: drawer, side: end, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true }, address: { name: post } }
             keepsSurface: false
           label:
             lang: en
             message: [ "Open ", { placeholder: title } ]
-            values: { title: { root: row, path: [ title ] } }
+            values: { title: { expression: row.title, chain: { root: row, path: [title] } } }
         fullPage:
           type: navigate
-          href: { path: { value: "/records/{id}" }, pathParams: { id: { root: row, path: [id] } }, queryParams: {} }
+          href: { path: { value: "/records/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} }
         # A board column's create button opens the new-post page with its status.
         boardCreate:
           - type: openPage
-            href: { path: { value: /records/posts/new }, pathParams: {}, queryParams: { status: { root: values, path: [ status ] } } }
+            href: { path: { value: /records/posts/new }, pathParams: {}, queryParams: { status: { expression: values.status, chain: { root: values, path: [status] } } } }
             surface: { type: dialog, modal: true, size: medium, dismiss: { escape: true, outside: true, closeButton: true } }
             keepsSurface: true
         page:
           - "/records/{id}"
           - Post
           - path: { value: "/api/posts/{id}" }
-            pathParams: { id: { root: params, path: [id] } }
+            pathParams: { id: { expression: params.id, chain: { root: params, path: [id] } } }
             queryParams: {}

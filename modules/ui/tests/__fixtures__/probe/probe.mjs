@@ -1,7 +1,39 @@
-// Reads a provider, so a manifest test can assert on what it provides.
+const isLocation = (value) =>
+  value !== null && typeof value === "object" && ["module", "file", "line", "column"].every((key) => key in value);
+
+/** The value without the `location` of every delegated expression in it, so an expectation
+ *  is written over what an expression is, not the line it sits on. */
+export function withoutLocations(value) {
+  if (Array.isArray(value)) return value.map(withoutLocations);
+  if (value === null || typeof value !== "object") return value;
+  const kept = {};
+  for (const [key, member] of Object.entries(value)) if (!(key === "location" && isLocation(member))) kept[key] = withoutLocations(member);
+  return kept;
+}
+
+// Reads a provider, so a manifest test can assert on what it provides, its
+// expressions' locations left out unless `locations` asks for them.
 export const Read = {
   async create(resource) {
-    return { invoke: () => resource.source.provide() };
+    return {
+      invoke: async () => {
+        const provided = await resource.source.provide();
+        return resource.locations === true ? provided : withoutLocations(provided);
+      },
+    };
+  },
+};
+
+// Invokes a page or any invocable and returns its answer, expression locations left out
+// unless `locations` asks for them.
+export const Invoke = {
+  async create(resource) {
+    return {
+      invoke: async (inputs) => {
+        const answered = await resource.target.invoke(inputs);
+        return resource.locations === true ? answered : withoutLocations(answered);
+      },
+    };
   },
 };
 

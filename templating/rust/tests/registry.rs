@@ -16,7 +16,7 @@ fn returns_nothing_for_unknown_engine_names() {
 fn ships_the_closed_built_in_set() {
     let mut names: Vec<&str> = BUILTIN_ENGINES.iter().map(|engine| engine.name()).collect();
     names.sort();
-    assert_eq!(names, ["cel", "include-bytes", "include-text", "interpolate", "literal", "module-path", "ref", "sql"]);
+    assert_eq!(names, ["cel", "include-bytes", "include-text", "interpolate", "literal", "module-path", "path", "ref", "sql"]);
 }
 
 #[test]

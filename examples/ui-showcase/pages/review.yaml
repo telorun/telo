@@ -286,9 +286,7 @@ children:
               - type: text
                 style: muted
                 text: Too large to compare line by line.
-                shown:
-                  at: !cel "data.comparable"
-                  matches: { const: false }
+                visible: !cel "!data.comparable"
               # A line diff as a list with row and column styles.
               - type: list
                 rows: !cel "data.lines"

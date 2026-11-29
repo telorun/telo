@@ -2,17 +2,13 @@ import { RuntimeError, type ResourceContext, type ResourceInstance, type Runtime
 import type { AddressSpec } from "./address-expansion.js";
 import { addressSpec, referenceOf, type AddressConfig } from "./address-spec.js";
 import { modelSchema, type JsonSchema } from "./model-schema.js";
+import type { Binding } from "./row-binding.js";
 import { reloadEveryOf } from "./timed-reload.js";
 
 type Reload = "focus" | "unauthorized";
 
-/** What an accessor-template field arrives as: a chain, a fixed value, or a map
- *  or list of them. */
-export type BodyBinding =
-  | { root: string; path: string[] }
-  | { value: unknown }
-  | { map: Record<string, BodyBinding> }
-  | { list: BodyBinding[] };
+/** What a query body arrives as: a delegated value, a map or list of them. */
+export type BodyBinding = Binding;
 
 /** One query as a renderer receives it, every member present. */
 export interface QuerySpec {

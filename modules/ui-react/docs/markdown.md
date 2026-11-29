@@ -2,10 +2,11 @@
 
 A [`markdown` node](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) draws a string as formatted text,
 and so does the chat renderer for a conversation's text: one renderer, shared.
-Its `value` is a binding, read like any other bound leaf — `{ value }` for a
-fixed string, `{ root, path }` for a path into a root in scope. A path that
-reads nothing draws an empty `markdown` part; one that reads a value that is
-not a string draws the `error` node `ERR_UI_NODE_INVALID`.
+Its `value` is a delegated value, [evaluated](app.md#the-evaluator) like any
+other: a fixed string, or an expression over the roots in scope. One that holds
+nothing draws an empty `markdown` part, one that fails the
+[`value-error`](app.md#outcomes) part, and one that holds a value that is not a
+string the `error` node `ERR_UI_NODE_INVALID`.
 
 ## What is drawn
 

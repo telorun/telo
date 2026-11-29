@@ -922,6 +922,11 @@ describe("the record of a release on main", () => {
       assert.equal(plan.writes["modules/a/telo.yaml"], manifest("1.1.0", ">=0.85.0", ">=0.85.0"));
     });
 
+    it("carry a `<unreleased` ceiling as the resolved ceiling the tag holds", () => {
+      const root = recorded({ tagged: manifest("1.1.0", ">=0.85.0", "<0.85.0"), mainManifest: manifest("1.0.0", ">=unreleased", "<unreleased") });
+      assert.equal(recordPlanOf(root, "modules-0.85-1").writes["modules/a/telo.yaml"], manifest("1.1.0", ">=0.85.0", "<0.85.0"));
+    });
+
     it("take it whatever fragments main still holds pending", () => {
       for (const pending of [{ other: ["modules/b"] }, { own: ["modules/a"] }]) {
         const plan = recordPlanOf(recorded({ pending }), "modules-0.85-1");

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { render, wireText, type Rendered } from "./harness.js";
 import { address, buttonOf, call as mutationCall, navigateTo, queryNode } from "./spec-nodes.js";
 import { transcriptMarkdown } from "../src/browser/chat/chat-blocks.js";
+import { boundTo, expressionOf } from "./delegated-support.js";
 
 // The markdown renderer is a chunk fetched on first use; transforming it is slower than a test waits.
 await import("../src/browser/markdown/markdown-view.js");
@@ -206,7 +207,7 @@ describe("the header", () => {
     const header = [
       {
         type: "bar",
-        start: [{ type: "value", value: { root: "conversation", path: ["title"] }, present: { type: ["string", "null"] }, labels: [], style: "heading", fill: false }],
+        start: [{ type: "value", value: boundTo("conversation", "title"), present: { type: ["string", "null"] }, labels: [], style: "heading", fill: false }],
         center: [],
         end: [command("newConversation", "New conversation")],
         fill: false,
@@ -226,8 +227,8 @@ describe("the header", () => {
       {
         type: "bar",
         start: [
-          { type: "value", value: { root: "conversation", path: ["title"] }, present: { type: ["string", "null"] }, labels: [], style: "heading", fill: false },
-          { type: "text", text: "New conversation", shown: { at: { root: "conversation", path: [] }, matches: { type: "null" } } },
+          { type: "value", value: boundTo("conversation", "title"), present: { type: ["string", "null"] }, labels: [], style: "heading", fill: false },
+          { type: "text", text: "New conversation", visible: expressionOf("conversation == null") },
         ],
         center: [],
         end: [],
@@ -1346,7 +1347,7 @@ describe("the chat follows the page", () => {
   it("notifies its invalidates, over the conversation's id, when a send is admitted and when its turn ends", async () => {
     const events = tail();
     const readers = [queryNode({}, { id: "conversations", url: address("/api/chat/conversations") }), queryNode({}, { id: "conversation", url: address("/api/chat/conversations/c1") })];
-    const invalidates = [address("/api/chat/conversations"), address("/api/chat/conversations/{id}", { id: { root: "conversation", path: ["id"] } })];
+    const invalidates = [address("/api/chat/conversations"), address("/api/chat/conversations/{id}", { id: boundTo("conversation", "id") })];
     const { r, calls } = await show(
       [...readers, chat({ operations: [] }, { invalidates })],
       (call) => {

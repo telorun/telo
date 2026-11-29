@@ -14,7 +14,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { readValueTypeSlot } from "@telorun/sdk";
 import { admitsNull, formatType, withoutNull as withoutNullType, type CelType } from "@telorun/cel";
 import type { CelValueSlot } from "./analyzer.js";
-import { accessorFormatMisfit } from "./accessor-format-fit.js";
+import { accessorFormatMisfit, computedFormatMisfit } from "./accessor-format-fit.js";
 import { declaredResultSchemaAt, RETURNS_FROM_ANNOTATION } from "./callable-signature.js";
 import type { CelSiteFacts } from "./cel-judge.js";
 import { producedValueMisfits } from "./cel-produced-value.js";
@@ -31,6 +31,7 @@ import {
   leadingRelativeLiteral,
 } from "./host-path-slot.js";
 import { withoutNull } from "./output-to-slot.js";
+import { plainFormSchema, schemaOfPlainType } from "./plain-form-schema.js";
 import { withQuotedPath } from "./quoted-place.js";
 import { shapeNamedBy } from "./referenced-shape.js";
 import {
@@ -63,8 +64,11 @@ function slotFinding(
   slot: JoinSlot,
   facts: CelSiteFacts,
   expression: string,
-  namedShape: ExternalSchemaResolver,
+  shapes: ExternalSchemaResolver,
 ): AnalysisDiagnostic | undefined {
+  // A delegated expression's result leaves its evaluator as plain JSON, so it is
+  // held to the plain form of what the field takes.
+  const namedShape = slot.delegated ? plainShapes(shapes) : shapes;
   const type = facts.type;
   if (facts.checkedType === undefined && facts.origins === undefined) return undefined;
   // A field whose value IS a callable's result is held to the declared
@@ -75,7 +79,7 @@ function slotFinding(
   );
   const fit: SlotFit = {
     slot,
-    target: result ?? slot.schema,
+    target: slot.delegated ? plainFormSchema(result ?? slot.schema) : (result ?? slot.schema),
     result,
     literal: facts.literal,
     whole: expression.trim(),
@@ -91,11 +95,38 @@ function slotFinding(
       ...(facts.produced ? { node: facts.produced } : {}),
     },
   ];
-  for (const origin of origins) {
+  for (const each of origins) {
+    const origin = slot.delegated ? plainOrigin(each) : each;
     const found = originMisfit(fit, origin);
     if (found) return found;
   }
   return undefined;
+}
+
+const plainShapeLookups = new WeakMap<ExternalSchemaResolver, ExternalSchemaResolver>();
+
+/** `shapes`, each answered in its plain form. */
+function plainShapes(shapes: ExternalSchemaResolver): ExternalSchemaResolver {
+  let plain = plainShapeLookups.get(shapes);
+  if (!plain) {
+    plain = (ref) => {
+      const shape = shapes(ref);
+      return shape && plainFormSchema(shape);
+    };
+    plainShapeLookups.set(shapes, plain);
+  }
+  return plain;
+}
+
+/** An origin as the plain JSON it leaves its evaluator as: the node it is read
+ *  from in its plain form, or — an instance no node says — its type's. */
+function plainOrigin(origin: SlotOrigin): SlotOrigin {
+  if (origin.node) return { ...origin, node: plainFormSchema(origin.node) };
+  const type = origin.type && withoutNullType(origin.type);
+  const instance =
+    type?.kind === "primitive" && (type.name === "timestamp" || type.name === "duration" || type.name === "bytes" || type.name === "uint");
+  const node = instance ? schemaOfPlainType(type) : undefined;
+  return node ? { ...origin, node } : origin;
 }
 
 /** One slot as the fit of each origin reads it. */
@@ -151,12 +182,14 @@ function originMisfit(fit: SlotFit, origin: SlotOrigin): AnalysisDiagnostic | un
     const proved = nonNullNode(node);
     return valueMisfit(fit, proved ? { ...origin, node: proved } : origin);
   }
-  if (!nullable || slot.accessorTemplate || slotAdmitsNull(target)) return valueMisfit(fit, origin);
+  if (!nullable || slotAdmitsNull(target)) return valueMisfit(fit, origin);
   const restNode = node ? nonNullNode(node) : undefined;
   const restType = origin.type !== undefined ? withoutNullType(origin.type) : undefined;
   const onlyNull = node
     ? restNode === undefined || isNullOnlySchema(restNode)
     : restType !== undefined && isNullType(restType);
+  // A delegated expression's null is nothing, which every site takes.
+  if (onlyNull && slot.delegated) return undefined;
   if (onlyNull) {
     return {
       severity: DiagnosticSeverity.Error,
@@ -175,7 +208,7 @@ function originMisfit(fit: SlotFit, origin: SlotOrigin): AnalysisDiagnostic | un
     ...(origin.composed ? { composed: origin.composed } : {}),
   };
   const misfit = valueMisfit(fit, rest);
-  if (misfit) return misfit;
+  if (misfit || slot.delegated) return misfit;
   return {
     severity: DiagnosticSeverity.Error,
     code,
@@ -295,7 +328,13 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): AnalysisDiagnostic | und
     };
   }
   const produced = origin.node;
-  const formatMisfit = slot.accessorTemplate && produced ? accessorFormatMisfit(target, produced, namedShape) : undefined;
+  const formatMisfit = !slot.delegated
+    ? undefined
+    : produced
+      ? accessorFormatMisfit(target, produced, namedShape)
+      : text && !origin.composed
+        ? computedFormatMisfit(target, namedShape)
+        : undefined;
   if (formatMisfit) {
     return {
       severity: DiagnosticSeverity.Error,
@@ -492,10 +531,9 @@ export type JoinSlot = CelValueSlot & {
   /** Set for a call-site argument: the target whose declared inputType the
    *  slot's schema is. */
   callTarget?: string;
-  /** Set for a chain within an `accessor-template` field: its consumer leaves
-   *  out a member whose chain holds nothing, and the chain names a value, so
-   *  its format is judged as an accessor's. */
-  accessorTemplate?: true;
+  /** Set for an expression in a delegated field: its result leaves its evaluator
+   *  as plain JSON, its null is nothing, and a string it computes has no format. */
+  delegated?: true;
 };
 
 /** What a slot holds, as a type-mismatch message names it: its value type, its

@@ -1,24 +1,140 @@
 ---
 sidebar_label: Accessor Fields
 slug: /extend/accessor-fields
-description: "Let a kind take a field that names a value instead of computing one — a plain, statically typed CEL chain the controller receives as a binding and resolves wherever its data lives."
+description: "Let a kind take a field its own consumer resolves — a delegated field, whose CEL is type-checked here and evaluated there, or an accessor field, whose `!path` names a place."
 ---
 
-# Accessor fields
+# Accessor and delegated fields
 
-Some fields do not hold a value. They say **where a value comes from**, for
-something else to fetch later: the column of a table that shows each row's
-`text`, the field a chart reads as its x axis, the member a list sorts by. The
-controller cannot evaluate such a field — the rows do not exist when the resource
-is created, and they may never exist in this process at all, because the code
-that finally reads them runs in a browser.
+Some fields do not hold a value the kernel can compute. They say **where a value
+comes from**, or **how to compute it**, for something else to do later: the column
+of a table that shows each row's `text`, the condition a page checks in a browser,
+the member a list sorts by. The controller cannot evaluate such a field — the rows
+do not exist when the resource is created, and they may never exist in this
+process at all.
 
-`x-telo-eval: accessor` is the annotation for that field. The author writes an
-ordinary `!cel` expression, `telo check` types it like any other, and the
-controller receives it as plain data describing the path — never as something to
-evaluate.
+There are two, and both are type-checked before the application runs:
 
-## Declaring one
+- **`x-telo-eval: { mode: delegated, environment: <Alias>.<Name> }`** — the field
+  holds full CEL, evaluated by whoever consumes the resource's output. The
+  `Telo.CelEnvironment` it names says what that evaluator supplies.
+- **`x-telo-eval: accessor`** — the field names a *place*: a key, a property a
+  lookup filters on. The author writes `!path`, and the controller receives the
+  path as plain data.
+
+## Delegated fields
+
+```yaml
+kind: Telo.CelEnvironment
+metadata: { name: Painter }
+libraries: { json: 1 }
+context:
+  type: object
+  properties:
+    clock: { $ref: "telo://manifest#/$defs/Clock" }
+---
+kind: Telo.Definition
+metadata: { name: Badge }
+capability: Telo.Provider
+schema:
+  type: object
+  properties:
+    model:
+      x-telo-ref: { kind: Telo.Type, use: schema }
+    visible:
+      type: boolean
+      x-telo-eval: { mode: delegated, environment: Self.Painter }
+      x-telo-context:
+        type: object
+        properties:
+          row: { x-telo-context-ref-from: "model/schema", x-telo-context-eval: delegated }
+```
+
+```yaml
+kind: Reports.Badge
+metadata: { name: overdue }
+model: !ref Todo
+visible: !cel "timestamp(row.dueAt) < clock.now && size(row.tags) < variables.maxTags"
+```
+
+**What an expression may read.** The bindings of every `x-telo-context` covering
+the place it is written, and what the environment's `context` puts in scope
+everywhere it is delegated to. `variables` may be read too, by name: each read
+(`variables.title`, `variables['title']`, `variables.config.limit`, `variables.?x`,
+`has(variables.x)`) is replaced by exactly the value its literal path reaches, as a CEL
+literal, and no variable beside it is written in — so `variables.config.limit` ships the
+`limit` of `config` and nothing else of it. A step the object does not hold stays in the
+expression and fails where it is evaluated, as it would have; `variables.?x` is
+`optional.of(…)` or `optional.none()`, and `has(variables.config.limit)` is `true` or
+`false` with no value shipped. Reading `variables` as a whole — bare, as an argument,
+with `in`, or with a computed first key (`variables[row.key]`) — is
+`CEL_UNKNOWN_IDENTIFIER`, since it would write every variable into the page; a named
+variable read whole or by a computed key (`variables.config[row.key]`) is written whole.
+A value with no CEL literal (a `Telo.Url`, a stream) is refused where the path reaches
+it, ends above it or goes beneath it (`variables.config.url.host`), and a sibling of it
+stays readable. Everything else the kernel holds — `secrets`, `resources`,
+`ports`, `request`, `inputs`, `steps`, `self`, `module` — is
+`CEL_UNKNOWN_IDENTIFIER`, and no environment can admit it.
+
+**What it may call.** Every pure function of the catalog, and the functions of the
+libraries the environment names. One of a library it does not name, or names at an
+earlier version than the function joined at, is `FUNCTION_CALL_UNBOUND`, naming the
+library and the environment; so is a module's function.
+
+**How it is typed.** A root is read as the plain JSON its evaluator holds: a
+`Telo.Timestamp` member is its RFC 3339 string (`timestamp(row.at)`), while a
+binding of the environment's own keeps its type (`clock.now` is an instant). A read
+through a value that may be null needs its guard (`CEL_NULLABLE_ACCESS`). The field
+takes the non-null part of the expression's type — a null is nothing, which the
+consumer decides the meaning of — and an `optional` is refused (write
+`.orValue(null)`). A result leaves the evaluator as plain JSON, and a string it
+computes has no format: at a field declaring `format: date`, only a declared `date`
+string fits.
+
+**What it may be.** A map or a list to any depth the field's schema admits, with
+`!cel` or `!interpolate` at any leaf; an `!interpolate` is the CEL it means.
+
+### The environment
+
+`Telo.CelEnvironment` declares an evaluator, never a kind: nothing instantiates or
+references it, and it is written at the top level of a module. `libraries` names the
+versioned function libraries it binds — an unknown library or version is
+`SCHEMA_VIOLATION` — and `context` is a JSON Schema whose `properties` are the
+bindings it puts in scope. A property named like a root the kernel binds is
+`SCHEMA_VIOLATION`; `clock` may be declared, and only as the `Clock` fragment. Two
+fragments are ready-made: `telo://manifest#/$defs/Clock` (`now`) and
+`telo://manifest#/$defs/Locale` (`lang`, `timeZone`).
+
+A library exports one through `exports.resources: [Painter]`, as it does a named
+shape, and re-exports another's as `<Alias>.Painter`. `environment:` names one in
+the scope of the module writing the annotation — `Self.Painter`, or an import's
+exported one — so a kind of another library that reaches the annotation through a
+named shape is judged against the same environment. A name that resolves to none,
+or an `environment` beside another mode, is `EVAL_ENVIRONMENT_INVALID`.
+
+### What the controller receives
+
+| Written | Received |
+| --- | --- |
+| `!cel "row.count + 1"` | `{ expression: "row.count + 1", location }` |
+| `!cel "row.title"` | `{ expression: "row.title", location, chain: { root: "row", path: ["title"] } }` |
+| `!interpolate "Hi ${{ row.name }}"` | `{ expression: "\"Hi \" + string(row.name)", location }` |
+| `{ a: !cel "row.id", b: 1 }` | `{ map: { a: { expression: … }, b: { value: 1 } } }` |
+| `[!cel "row.id"]` | `{ list: [{ expression: … }] }` |
+| `muted`, or any structure holding no expression | `{ value: … }` |
+
+`expression` is canonical CEL source with each `variables` read written in as the literal its path reaches, and is
+never folded into a value, so `{ value }` means exactly "written as a literal".
+`chain` is present exactly when the expression is a plain member chain, for a
+decision that needs the place a value comes from. `location` is where the expression
+was written: `{ module, file, line, column }`, the file relative to the module's root.
+
+## Accessor fields
+
+`x-telo-eval: accessor` is for a field that names a place: what its consumer does
+with it is look it up, so anything but a path has no meaning there.
+
+### Declaring one
 
 ```yaml
 kind: Telo.Definition
@@ -30,7 +146,7 @@ schema:
   properties:
     model:
       x-telo-ref: { kind: Telo.Type, use: schema }
-    rowStyle:
+    groupBy:
       type: string
       x-telo-eval: accessor
       x-telo-context:
@@ -52,10 +168,9 @@ Two annotations work together:
   start with data segments before its first reference, and a list of paths is
   read as ordered alternatives — see Referrer-typed bindings.
 
-It is the third value of `x-telo-eval`, beside `compile` and `runtime`, and it
-wins over a provider's implicit compile-eval: the field is left out of what the
-kernel evaluates when the resource is created, while everything beside it is
-still evaluated.
+It wins over a provider's implicit compile-eval, as a delegated field does: the
+field is left out of what the kernel evaluates when the resource is created, while
+everything beside it is still evaluated.
 
 A chain may start at a binding of every `x-telo-context` enclosing the place it
 is written — the field's own and each one above it, an inner binding hiding an
@@ -79,7 +194,8 @@ says what holds the shape.
 Inside a `oneOf` / `anyOf`, a property two branches declare must have the same
 eval mode in each — the same `x-telo-eval`, at the same paths beneath it, and the
 same `x-telo-context` regions at and beneath it, since a region is an eval
-meaning too — though its type may differ. Every branch is read at one path before any value says
+meaning too, and a delegated field's environment is part of its mode — though its
+type may differ. Every branch is read at one path before any value says
 which one applies, so an accessor `text` in one branch would make `text` an
 accessor in every branch. `telo check` refuses such a union where it is declared
 and the kernel refuses every kind reaching it when it registers the kind, naming
@@ -89,17 +205,17 @@ both branches and what each declares. Give the other meaning another property na
 ## Where a binding exists
 
 `x-telo-context-eval` on a binding names the eval modes it exists at —
-`compile`, `runtime`, `accessor`, or a list of them; absent, every mode. It is
+`compile`, `runtime`, `accessor`, `delegated`, or a list of them; absent, every mode. It is
 how a kind declares a value only its consumer has — a row a page renders in the
-browser — that an author may name but nothing on the server can read, and a
-value only the server has — the request — that an accessor must not name:
+browser — that nothing on the server can read, and a value only the server has —
+the request — that its consumer must not be handed:
 
 ```yaml
 x-telo-context:
   type: object
   properties:
     row:
-      x-telo-context-eval: accessor
+      x-telo-context-eval: [delegated, accessor]
       type: object
       properties: { amount: { type: integer } }
     request:
@@ -108,46 +224,18 @@ x-telo-context:
       properties: { ip: { type: string } }
 ```
 
-At an accessor field `row.amount` is a typed chain; in an evaluated `!cel` or
-`!interpolate` in the same region, `row` is `CEL_UNKNOWN_IDENTIFIER`. An
+At a delegated or an accessor field `row.amount` is typed; in a `!cel` or
+`!interpolate` the kernel evaluates in the same region, `row` is
+`CEL_UNKNOWN_IDENTIFIER`. An
 accessor chain rooted at `request` is `CEL_UNKNOWN_IDENTIFIER` too, and the
 kernel refuses it when it creates the resource (`ERR_ACCESSOR_NOT_PLAIN_CHAIN`).
 A value that is no mode, an empty list or a list naming a mode twice is
 `SCHEMA_VIOLATION`, and the mark written anywhere but directly on a binding is
 the warning `CONTEXT_EVAL_MISPLACED`.
 
-## A schema matched against what an accessor names
+### What an author may write
 
-`x-telo-match-for: "<pointer>"` on a field holding a JSON Schema names the
-accessor field — a JSON Pointer relative to the object enclosing the annotated
-field — whose value the schema is matched against:
-
-```yaml
-condition:
-  type: object
-  properties:
-    at: { x-telo-eval: accessor }
-    matches: { type: object, x-telo-match-for: /at }
-```
-
-`telo check` judges the schema against the static type of the accessor's chain
-(a literal accessor is judged as `{ const: <value> }`) and reports a schema that
-can never hold for it as `MATCH_UNSATISFIABLE`. Only definite disjointness is
-reported: `type` (an integer is a number), `const`, `enum`, and `required`
-naming a member a closed object lacks — through `properties` the value always
-has, `items` of a list never empty, `allOf` (one disjoint member suffices) and
-`anyOf` (every branch disjoint); never `not`, and against a value that is a union
-only when the schema is disjoint from every branch. An open or untyped value is
-never judged. It is judged in every resource, `with:` member, template-body entry
-and forwarded value of the entry's own modules, and the kernel refuses the same
-manifest at load, through its analysis. A pointer naming nothing, crossing an
-array or naming a field that is not an accessor, a field that is not a property
-of an object schema, and one at or beneath an accessor field are
-`MATCH_FOR_INVALID`, reported where the annotation is written.
-
-## What an author may write
-
-A **plain chain** — identifiers joined by dots, rooted at one of the field's
+A **`!path`** — a name and the members read from it, rooted at one of the field's
 bindings:
 
 ```yaml
@@ -155,13 +243,13 @@ kind: Reports.Table
 metadata:
   name: todos
 model: !ref Todo
-rowStyle: !cel "row.status"
+groupBy: !path "row.status"
 ```
 
-or a **literal**, which means "this value, for every row":
+or a **literal**, where the kind gives one a meaning:
 
 ```yaml
-rowStyle: muted
+groupBy: all
 ```
 
 Nothing else. The chain is checked against the binding's type, so a member the
@@ -180,26 +268,27 @@ refused as `ACCESSOR_NOT_PLAIN_CHAIN`:
 
 | Written | Why it is refused |
 | --- | --- |
-| `!cel "row.text.upperAscii()"` | a call |
-| `!cel "row.text + '!'"` | an operator |
-| `!cel "row.tags[0]"` | an index |
-| `!interpolate "${{ row.text }}!"` | interpolation |
-| `{ label: !cel "row.text" }` | a tag beneath the field — the chain is the field's whole value |
-| `!cel "variables.style"` | a chain rooted outside the field's bindings |
+| `!path "row.text.upperAscii()"` | a call |
+| `!path "row.tags[0]"` | an index that is no member name |
+| `!cel "row.text"`, `!interpolate "${{ row.text }}"` | an expression, where a place is named — the editor rewrites a plain chain to `!path` |
+| `{ label: !path "row.text" }` | a tag beneath the field — the path is the field's whole value |
+| `!path "variables.style"` | a path rooted outside the field's bindings |
 
 The kernel refuses the same values when the resource is created, as
-`ERR_ACCESSOR_NOT_PLAIN_CHAIN`.
+`ERR_ACCESSOR_NOT_PLAIN_CHAIN`. A `!path` anywhere but an accessor field's value is
+`PATH_OUTSIDE_ACCESSOR`: nothing resolves it there. It is judged where the value
+ends up, so a wrapper may take one in a field it forwards to an accessor field.
 
-## What the controller receives
+### What the controller receives for one
 
 A **binding**: a plain map, with no class and nothing to call.
 
 | Written | Received |
 | --- | --- |
-| `!cel "row.status"` | `{ root: "row", path: ["status"] }` |
-| `!cel "row.owner.name"` | `{ root: "row", path: ["owner", "name"] }` |
-| `!cel "row"` | `{ root: "row", path: [] }` |
-| `muted` | `{ value: "muted" }` |
+| `!path "row.status"` | `{ root: "row", path: ["status"] }` |
+| `!path "row.owner.name"` | `{ root: "row", path: ["owner", "name"] }` |
+| `!path "row"` | `{ root: "row", path: [] }` |
+| `all` | `{ value: "all" }` |
 | `{ root: row, path: [text] }` | `{ value: { root: "row", path: ["text"] } }` |
 
 A literal is always wrapped, so a literal that happens to look like a chain is
@@ -215,103 +304,26 @@ function resolve(binding, bindings) {
 }
 ```
 
-The same seven lines work in a browser, which is the point: a controller can put
-the binding in a document it serves, and the page resolves it against each row
-with no expression engine on the client.
+The same seven lines work wherever the consumer runs, with no expression engine.
 
-## Accessor templates
+## A value held to a declared type
 
-A field whose value is a whole record of accessors — a request body built from
-a page's query parameters, search criteria nested a few levels deep — declares
-`x-telo-eval: accessor-template`. Its value may be a map or a list of accessor
-values, at any depth; each leaf is a plain chain or a literal:
-
-```yaml
-kind: Telo.Definition
-metadata:
-  name: Criteria
-capability: Telo.Provider
-schema:
-  type: object
-  properties:
-    criteria:
-      type: object
-      x-telo-eval: accessor-template
-      x-telo-context:
-        type: object
-        properties:
-          query: { x-telo-context-eval: accessor, type: object, additionalProperties: { type: string } }
-```
-
-```yaml
-kind: Search.Criteria
-metadata: { name: titleSearch }
-criteria: { match: { title: !cel "query.q" }, size: 20, tags: [news, !cel "query.tag"] }
-```
-
-Each leaf is judged as an accessor at its own path: a binding marked
-`x-telo-context-eval: accessor` is in scope there, a chain rooted at a binding
-that exists at no accessor is `CEL_UNKNOWN_IDENTIFIER`, and a computed value
-anywhere in the structure that is not a plain chain is `ACCESSOR_NOT_PLAIN_CHAIN`
-— refused again by the kernel at creation as `ERR_ACCESSOR_NOT_PLAIN_CHAIN`. A
-plain `accessor` field keeps its own grammar: `{ a: !cel "row.x" }` there is
-still `ACCESSOR_NOT_PLAIN_CHAIN`.
-
-A structure holding a chain reaches the controller as `{ map }` or `{ list }` of
-its entries' bindings, each leaf as a chain's `{ root, path }` or a literal's
-`{ value }`:
-
-```json
-{ "map": {
-    "match": { "map": { "title": { "root": "query", "path": ["q"] } } },
-    "size": { "value": 20 },
-    "tags": { "list": [{ "value": "news" }, { "root": "query", "path": ["tag"] }] } } }
-```
-
-A structure holding no chain is one literal: `criteria: { size: 20 }` arrives
-as `{ value: { size: 20 } }`, and a single chain written as the whole value is a
-single `{ root, path }`. A resolver handles the two structural forms beside the
-two leaf forms:
-
-```ts
-function resolveTemplate(binding, bindings) {
-  if ("map" in binding) {
-    return Object.fromEntries(Object.entries(binding.map).map(([key, entry]) => [key, resolveTemplate(entry, bindings)]));
-  }
-  if ("list" in binding) return binding.list.map((entry) => resolveTemplate(entry, bindings));
-  return resolve(binding, bindings);
-}
-```
-
-What the consumer does with a chain that resolves to nothing — leave its member
-out, send `null` — is the kind's to say and document.
-
-**A template judged against a declared type.** With
-`x-telo-value-schema-from: <location>` beside it, the structure is judged against
-the type the location names: a literal that does not fit or a missing member is
-`SCHEMA_VIOLATION` (`` `body` does not satisfy the type declared at `model`: / is
-missing required property 'period' ``), and a chain whose type or format does
-not fit its member is `CEL_TYPE_ERROR` — format-aware, as an accessor field is,
-so a string with no format at a member declared `format: date` is refused. The
-check types the value a chain holds when it holds one: a chain that may hold
-nothing (a nullable or optional member of its binding) is admitted at a required
-member.
-
-`x-telo-match-for` and `x-telo-text-values-for` cannot name an
-`accessor-template` field (`MATCH_FOR_INVALID`, `TEXT_VALUES_INVALID` at the
-kind): neither a schema match nor a message's placeholders can be judged over a
-structure. Inside a `oneOf` / `anyOf`, `accessor` and `accessor-template` are two
-eval modes like any other two.
+With `x-telo-value-schema-from: <location>` beside a delegated field, its structure
+is judged against the type the location names: a literal that does not fit or a
+missing member is `SCHEMA_VIOLATION` (`` `body` does not satisfy the type declared at
+`model`: / is missing required property 'period' ``), and an expression whose type or
+format does not fit its member is `CEL_TYPE_ERROR`. One that may be null is admitted
+at a required member.
 
 ## What a rule reads
 
 A [resource rule](./resource-rules.md) or a [referrer rule](./referrer-rules.md)
-reads an accessor field as the same binding — an accessor template's `{ map }` /
-`{ list }` included, as plain data — in every declaration it binds — so
-a rule over a resource that fills such a field evaluates rather than being
-skipped for holding an expression, and may state a relation over what the field
-names (`this.value.root == 'row'`). A field holding something other than a
-plain chain or a literal reads as `{ value: … }` with the expression still
+reads an accessor or a delegated field as what the controller receives — its
+`location` aside — in every declaration it binds — so a rule over a resource that
+fills such a field evaluates rather than being skipped for holding an expression,
+and may state a relation over the place it names (`this.key.root == 'row'`,
+`this.value.chain.path == ['id']`). An accessor field holding something other than a
+path or a literal reads as `{ value: … }` with the expression still
 inside it, and a rule reading that value is skipped. In a
 [template body](./templated-definitions.md)'s entry, an expression reading only
 `self` is read the same way — a literal whose value is not yet known.
@@ -319,9 +331,9 @@ inside it, and a rule reading that value is skipped. In a
 ## Typing a binding from a list the resource names
 
 A kind that shows several lists lets each entry name its own rows with an
-accessor, and wants the columns beneath it typed by one row of *that* list.
+expression, and wants the columns beneath it typed by one row of *that* list.
 `x-telo-context-element-from-item: "<relative pointer>"` types a binding as the
-element of the collection the chain at another field names. The pointer is a
+element of the collection the expression at another field produces. The pointer is a
 [Relative JSON Pointer](https://datatracker.ietf.org/doc/html/draft-bhutton-relative-json-pointer-00)
 from the object holding the field the region is declared on: a number of
 levels to climb, then a JSON Pointer down from there.
@@ -334,7 +346,7 @@ lists:
     properties:
       rows:
         type: array
-        x-telo-eval: accessor
+        x-telo-eval: { mode: delegated, environment: Self.Painter }
         x-telo-context:
           type: object
           properties:
@@ -349,7 +361,7 @@ lists:
         items:
           type: object
           properties:
-            value: { x-telo-eval: accessor }
+            value: { x-telo-eval: { mode: delegated, environment: Self.Painter } }
 ```
 
 The context sits on the `columns` field, so the object holding it is the
@@ -363,10 +375,11 @@ the column is the holder, one level up is the `columns` list, two levels up the
 The chain at the named field is typed exactly as at its own site, every region
 covering it included — so `rows: !cel "data.items"`, rooted at a binding an
 enclosing region declares, types `row` too. The element is an array's `items`,
-or what an iterable value type declares as its element. When the data cannot be
-followed to a collection — the field is a literal or absent, the root binding is
-untyped, the chain passes through an open object or ends on something that is
-not a collection — the binding is untyped and nothing is reported.
+or what an iterable value type declares as its element; computed rows
+(`!cel "result.files.filter(f, f.size > 0)"`) give the element of the expression's
+checked type. When nothing types a collection — the field is a literal or absent,
+the root binding is untyped, a chain passes through an open object, the element is
+`dyn` — the binding is untyped and nothing is reported.
 
 A pointer outside the grammar is `SCHEMA_VIOLATION`. One that climbs above the
 resource (or, in a named shape, above the shape), names a member the schema
@@ -387,20 +400,17 @@ resource:
 
 ```yaml
 # on the field kind
-shown:
-  type: object
+visible:
+  type: boolean
+  x-telo-eval: { mode: delegated, environment: Self.Painter }
   x-telo-context:
     type: object
     properties:
-      values:
-        x-telo-context-from-referrer: values
-        x-telo-context-eval: accessor
-  properties:
-    at: { x-telo-eval: accessor }
+      values: { x-telo-context-from-referrer: values, x-telo-context-eval: delegated }
 ```
 
 A form whose `fields` region binds `values` from its `model` then types
-`shown.at: !cel "values.titel"` in every field it lists — written inline or by
+`visible: !cel "values.titel != ''"` in every field it lists — written inline or by
 `!ref` — as `CEL_UNKNOWN_FIELD`. A kind forwarding the binding to what it
 references in turn (a field's `options` slot) declares the same annotation on a
 region over that slot, and the chain is followed. A field two forms list is
@@ -410,7 +420,7 @@ declares itself, untyped when it declares nothing, so a field nothing lists yet
 is not refused. The editor offers a member only when every referrer's type
 declares it.
 
-The annotation is not limited to accessor bindings: it types an evaluated
+The annotation is not limited to a delegated binding: it types an evaluated
 binding, or a member beneath one, from a path through the referrer's scope, and
 `x-telo-context-nullable-when` says where such a node may be null — see
 [Referrer-typed bindings](./referrer-typed-bindings.md).
@@ -422,7 +432,8 @@ says so on the binding: `x-telo-context-item-fills: ["", "/property"]` names the
 member an entry fills, the first pointer that yields a string (`""` the entry
 itself, a bare property name; `/property` the entry's `property`, read through
 the declaration a reference names). An entry whose condition, or whose option
-source's filter, reads a member that another entry fills depends on it; entries
+source's filter, reads a member that another entry fills — anywhere in an
+expression — depends on it; entries
 depending on each other in a cycle — or one on the member it fills itself —
 could never be entered first, and each read forming the cycle is
 `CONTEXT_FILL_CYCLE`. The annotation is legal only on a binding of a region
@@ -430,8 +441,8 @@ declared on a list (`CONTEXT_ITEM_FILLS_INVALID`).
 
 ## Inside a template
 
-A templated kind composing a kind with accessor fields writes the chain in its
-body as it would anywhere:
+A templated kind composing a kind with such fields writes the value in its body as
+it would anywhere:
 
 ```yaml
 resources:
@@ -439,32 +450,30 @@ resources:
     metadata: { name: table }
     model: !cel "self.model"
     title: !cel "'Report: ' + self.label"
-    rowStyle: !cel "row.status"
+    visible: !cel "row.status != 'done'"
+    groupBy: !path "row.status"
 ```
 
 The body is expanded against `self` before the entry is created, so an
 expression reading only `self` has become a literal by then and is delivered as
-`{ value: … }`. A chain rooted at one of the field's own bindings is left as
-written and reaches the entry as a chain.
+`{ value: … }` — at an accessor field too, where it is the one `!cel` allowed. An
+expression over the field's own bindings is left as written; one that reads `self`
+beside them is refused, since nothing on the other side holds it.
 
 ## Limits
 
-- The annotation is a field's: the whole value is one chain or one literal.
-  A map of accessors annotates the map's values (`additionalProperties`), a list
-  its `items`; a value that is a structure of accessors is an
-  `accessor-template` field.
-- Under a provider's implicit compile-eval, only the accessor field itself is
-  left unevaluated: an expression beside it under the same top-level property is
+- An accessor field's whole value is one path or one literal. A map of accessors
+  annotates the map's values (`additionalProperties`), a list its `items`.
+- Under a provider's implicit compile-eval, only the field itself is left unevaluated: an expression beside it under the same top-level property is
   evaluated at creation. A `runtime` field still keeps its whole top-level
   property from being evaluated there.
-- A kind that only forwards an accessor into a template body does not annotate
-  its own field `accessor` — the entry that finally holds it does. Annotating
-  both would deliver a binding into a field that then reads it as a literal.
-- An accessor field's value is never text shown to a person: a `Text`,
+- A kind that only forwards such a value into a template body does not annotate
+  its own field — the entry that finally holds it does. Annotating both would
+  deliver a binding into a field that then reads it as a literal.
+- A field of either mode never holds text shown to a person: a `Text`,
   `Message` or `TextCatalog` at or beneath one — written there, or reached
   through a named shape — is refused at the kind, since the controller would
   receive a binding where it expects a text record. Text over data is a `Text`
-  field of its own whose values are accessors: an object marked
-  `x-telo-text-values-for` whose entries are accessor fields is read as its
-  bindings, a literal's `{ value }` judged as that value and a chain's
-  `{ root, path }` as a value its consumer resolves, typed by `telo check`.
+  field of its own: an object marked `x-telo-text-values-for` whose entries are
+  delegated or accessor fields is read as what they hold, a literal's `{ value }`
+  judged as that value and the rest typed by `telo check`.

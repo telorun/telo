@@ -49,7 +49,7 @@ schema:
 kind: Ui.CollectionOptions
 metadata: { name: people }
 model: !ref Person
-value: !cel "row.id"
+value: !path "row.id"
 label: !cel "row.name"
 hint: !cel "row.team"
 to: { kind: Ui.Navigate, href: { path: !cel "row.page" } }
@@ -100,7 +100,7 @@ groups:
   - { name: who, label: Who, description: The people on it. }
   - name: when
     label: When
-    shown: { at: !cel "values.title", matches: { minLength: 1 } }
+    visible: !cel "values.title != null && size(values.title) >= 1"
 fields:
   - title
   - { kind: Ui.ChoiceField, property: owner, options: !ref people, control: options, group: who }
@@ -154,11 +154,11 @@ steps:
                   team: { type: string }
                   page: { type: string, format: uri-reference }
               value: { root: row, path: [id] }
-              label: { root: row, path: [name] }
-              hint: { root: row, path: [team] }
-              to: { type: navigate, href: { path: { root: row, path: [page] }, pathParams: {}, queryParams: {} } }
+              label: { expression: row.name, chain: { root: row, path: [name] } }
+              hint: { expression: row.team, chain: { root: row, path: [team] } }
+              to: { type: navigate, href: { path: { expression: row.page, chain: { root: row, path: [page] } }, pathParams: {}, queryParams: {} } }
               basePath: /api/people
-              filters: { team: { root: values, path: [title] } }
+              filters: { team: { expression: values.title, chain: { root: values, path: [title] } } }
               pageSize: 25
               search: { property: name, operator: contains }
             description: null
@@ -189,7 +189,7 @@ steps:
           - { name: who, label: { text: Who, context: null, lang: und, computed: false }, description: { text: The people on it., context: null, lang: und, computed: false } }
           - name: when
             label: { text: When, context: null, lang: und, computed: false }
-            shown: { at: { root: values, path: [title] }, matches: { minLength: 1 } }
+            visible: { expression: "values.title != null && size(values.title) >= 1" }
         state:
           key: task
           address: true

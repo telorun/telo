@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import reportRequest from "../../tests/__fixtures__/mutation/report-request.json" with { type: "json" };
 import { render, type Rendered } from "./harness.js";
 import { HostStore } from "../src/browser/host.js";
 import { address, defaultFailure, formNode, memoryState, mutationSpec, navigateTo, openPageAt, queryNode, reportResult, reportSchema, todos } from "./spec-nodes.js";
 import { uiText } from "./ui-texts.js";
+import { boundTo, equalsTo, expressionOf, rule } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => {
@@ -15,7 +17,7 @@ afterEach(() => {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const answer = { month: "2026-09", files: [{ name: "2026-09.pdf", url: "/files/2026-09.pdf" }], totals: "none" };
-const values = (...path: string[]) => ({ root: "values", path });
+const values = (...path: string[]) => boundTo("values", ...path);
 const posts = (r: Rendered) => r.sent.filter((each) => each.request.startsWith("POST"));
 const texts = (elements: Element[]) => elements.map((element) => element.textContent);
 const within = (r: Rendered, part: string, name: string) => [...r.part(part).querySelectorAll<HTMLElement>(`[data-telo-part="${name}"]`)];
@@ -116,7 +118,7 @@ describe("a form's onSubmit", () => {
   });
 
   it("leaves out an input reading a hidden field's property", async () => {
-    const fields = reportFields.map((field) => (field.property === "copies" ? { ...field, shown: { at: values("month"), matches: { const: "never" } } } : field));
+    const fields = reportFields.map((field) => (field.property === "copies" ? { ...field, visible: equalsTo(values("month"), "never") } : field));
     rendered = await show(undefined, submitForm({}, { fields }));
     await rendered.enter(rendered.part("input"), "2026-09");
     await rendered.enter(rendered.parts("input")[1], "3");
@@ -126,7 +128,7 @@ describe("a form's onSubmit", () => {
   });
 
   it("draws its result over the answer, the record sent and what the form holds now, and clears it when pressed again", async () => {
-    const tree = { type: "stack", children: [reportResult(), { type: "value", value: { root: "values", path: ["month"] }, present: { type: "string" } }, { type: "value", value: { root: "input", path: ["month"] }, present: { type: "string" } }] };
+    const tree = { type: "stack", children: [reportResult(), { type: "value", value: boundTo("values", "month"), present: { type: "string" } }, { type: "value", value: boundTo("input", "month"), present: { type: "string" } }] };
     let respond = (): Response | Promise<Response> => json(answer);
     rendered = await show(() => respond(), submitForm({ result: tree }));
     await rendered.enter(rendered.part("input"), "2026-09");
@@ -164,11 +166,20 @@ describe("a form's onSubmit", () => {
     expect(rendered.parts("mutation-result")).toEqual([]);
   });
 
-  it("is enabled only while its condition holds over the form's values, saying why beside the button", async () => {
-    rendered = await show(undefined, submitForm({ enabled: { at: values("month"), matches: { type: "string" }, disabledText: "Choose a month first" } }));
-    expect([(rendered.part("submit") as HTMLButtonElement).disabled, rendered.part("disabled-text").textContent]).toEqual([true, "Choose a month first"]);
+  it("is available only while its condition holds over the form's values, saying why in a tooltip and sending nothing from Enter or the button until then", async () => {
+    rendered = await show(undefined, submitForm({ enabled: [rule(expressionOf("has(values.month)"), "Choose a month first")] }));
+    const submit = rendered.part("submit");
+    expect([submit.getAttribute("aria-disabled"), submit.hasAttribute("disabled")]).toEqual(["true", false]);
+    await rendered.focus(submit);
+    expect([rendered.part("tooltip").textContent, submit.getAttribute("aria-describedby")]).toEqual(["Choose a month first", rendered.part("tooltip").id]);
+    // The button, and the implicit submission Enter in a field makes.
+    await rendered.click(submit);
+    await act(async () => (rendered!.part("form") as HTMLFormElement).requestSubmit());
+    await rendered.settle();
+    expect(posts(rendered)).toEqual([]);
     await rendered.enter(rendered.part("input"), "2026-09");
-    expect([(rendered.part("submit") as HTMLButtonElement).disabled, rendered.parts("disabled-text")]).toEqual([false, []]);
+    expect(rendered.part("submit")).toBe(submit);
+    expect(submit.hasAttribute("aria-disabled")).toBe(false);
   });
 
   it("asks its confirmation before sending, and sends nothing when it is dismissed", async () => {
@@ -195,7 +206,7 @@ describe("a form's onSubmit", () => {
         "/": {
           title: "Reports",
           children: [
-            submitForm({}, { onSuccess: [navigateTo(address({ root: "result", path: ["next"] }))] }, { invalidates: [address("/api/account")] }),
+            submitForm({}, { onSuccess: [navigateTo(address(boundTo("result", "next")))] }, { invalidates: [address("/api/account")] }),
             reader("account", "/api/account"),
             reader("other", "/api/other"),
           ],
@@ -239,7 +250,7 @@ describe("a record form's write", () => {
       required: ["text"],
       collections: { "/api/todos": todos },
       pages: {
-        "/todos/new": { title: "New", children: [formNode("/api/todos", { afterSubmit: "keep", onSuccess: [navigateTo(address("/todos/{id}", { id: { root: "result", path: ["id"] } }))] })] },
+        "/todos/new": { title: "New", children: [formNode("/api/todos", { afterSubmit: "keep", onSuccess: [navigateTo(address("/todos/{id}", { id: boundTo("result", "id") }))] })] },
         "/todos/{id}": { title: "Todo", children: [] },
       },
     });
@@ -268,7 +279,7 @@ describe("a record form's write", () => {
       collections: { "/api/todos": todos },
       answers: { "/api/todos": () => new Response(null, { status: 201 }) },
       pages: {
-        "/todos/new": { title: "New", children: [formNode("/api/todos", { afterSubmit: "keep", onSuccess: [navigateTo(address("/todos/{id}", { id: { root: "result", path: ["id"] } }))] })] },
+        "/todos/new": { title: "New", children: [formNode("/api/todos", { afterSubmit: "keep", onSuccess: [navigateTo(address("/todos/{id}", { id: boundTo("result", "id") }))] })] },
         "/todos/{id}": { title: "Todo", children: [] },
       },
     });

@@ -113,6 +113,11 @@ export type RequirementPlace = "module" | "restriction";
  *  `telo release apply` writes in, met only by a build of it. */
 export const UNRELEASED_FLOOR = ">=unreleased";
 
+/** The `<unreleased` ceiling: legal only as the whole `telo` range of a
+ *  `restrictions:` entry, it says the covered versions stop reading on the telo
+ *  release this change ships in, which `telo release apply` writes in. */
+export const UNRELEASED_CEILING = "<unreleased";
+
 /**
  * Read and parse the block off a module doc. Never throws. A malformed entry
  * yields an issue AND is omitted from the block, so a consumer enforcing the
@@ -213,9 +218,17 @@ function parseTeloAt(
   if (namesUnreleased(value)) {
     const text = value.trim();
     if (text === UNRELEASED_FLOOR) return { raw: text, comparators: [], unreleased: true };
+    if (text === UNRELEASED_CEILING && place === "restriction") {
+      return { raw: text, comparators: [], unreleasedCeiling: true };
+    }
     issues.push({
       path,
-      message: `${path} '${text}': unreleased is allowed only as the whole range '${UNRELEASED_FLOOR}'.`,
+      message:
+        place === "restriction"
+          ? `${path} '${text}': unreleased is allowed only as the whole range '${UNRELEASED_FLOOR}' or '${UNRELEASED_CEILING}'.`
+          : text === UNRELEASED_CEILING
+            ? `${path} '${text}': '${UNRELEASED_CEILING}' is a ceiling and belongs to a restrictions: entry; requires.telo is a floor only.`
+            : `${path} '${text}': unreleased is allowed only as the whole range '${UNRELEASED_FLOOR}'.`,
     });
     return undefined;
   }

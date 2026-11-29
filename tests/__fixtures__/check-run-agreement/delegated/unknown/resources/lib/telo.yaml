@@ -1,0 +1,8 @@
+# A resource reading is kernel state and never written into an expression.
+kind: Telo.Library
+metadata: { name: DelegatedResourcesLib, version: 1.0.0, description: Fixture library whose card reads a resource where its evaluator holds none. }
+imports: { Deleg: ../../../kinds }
+---
+kind: Deleg.Card
+metadata: { name: resourceful }
+body: { title: !cel "resources.other.name" }

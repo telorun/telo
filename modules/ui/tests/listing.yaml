@@ -194,15 +194,15 @@ steps:
           type: table
           reads: {}
           columns:
-            - { header: { text: Task, context: null, lang: und, computed: false }, value: { root: row, path: [text] }, sort: text, present: { type: string }, labels: [] }
-            - { header: { text: isDone, context: null, lang: und, computed: false }, value: { root: row, path: [isDone] }, present: { type: boolean }, labels: [] }
+            - { header: { text: Task, context: null, lang: und, computed: false }, value: { expression: row.text, chain: { root: row, path: [text] } }, sort: text, present: { type: string }, labels: [] }
+            - { header: { text: isDone, context: null, lang: und, computed: false }, value: { expression: row.isDone, chain: { root: row, path: [isDone] } }, present: { type: boolean }, labels: [] }
             - header: { text: dueOn, context: null, lang: und, computed: false }
-              value: { root: row, path: [dueOn] }
+              value: { expression: row.dueOn, chain: { root: row, path: [dueOn] } }
               sort: dueOn
               present: { type: [string, "null"], format: date }
               labels: []
-            - { header: { text: ownerId, context: null, lang: und, computed: false }, value: { root: row, path: [ownerId] }, relation: ownerId, present: { type: integer }, labels: [] }
-            - { header: { text: owner, context: null, lang: und, computed: false }, value: { root: row, path: [owner] }, present: { type: object }, labels: [] }
+            - { header: { text: ownerId, context: null, lang: und, computed: false }, value: { expression: row.ownerId, chain: { root: row, path: [ownerId] } }, relation: ownerId, present: { type: integer }, labels: [] }
+            - { header: { text: owner, context: null, lang: und, computed: false }, value: { expression: row.owner, chain: { root: row, path: [owner] } }, present: { type: object }, labels: [] }
         rest:
           basePath: /api/todos
           key: id
@@ -221,8 +221,8 @@ steps:
               type: collection
               schema: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
               value: { root: row, path: [id] }
-              label: { root: row, path: [name] }
-              to: { type: navigate, href: { path: { value: "/people/{id}" }, pathParams: { id: { root: row, path: [id] } }, queryParams: {} } }
+              label: { expression: row.name, chain: { root: row, path: [name] } }
+              to: { type: navigate, href: { path: { value: "/people/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} } }
               basePath: /api/people
               filters: {}
               pageSize: 25
@@ -312,15 +312,15 @@ steps:
         dateColumnsAgree: true
         columns:
           - header: { text: dueOn, context: null, lang: und, computed: false }
-            value: { root: row, path: [dueOn] }
+            value: { expression: row.dueOn, chain: { root: row, path: [dueOn] } }
             sort: dueOn
             present: { type: [string, "null"], format: date }
             labels: []
           - header: { text: Owner, context: null, lang: und, computed: false }
-            value: { root: row, path: [owner, name] }
-            to: { type: navigate, href: { path: { value: "/owners/{id}" }, pathParams: { id: { root: row, path: [ownerId] } }, queryParams: {} } }
+            value: { expression: row.owner.name, chain: { root: row, path: [owner, name] } }
+            to: { type: navigate, href: { path: { value: "/owners/{id}" }, pathParams: { id: { expression: row.ownerId, chain: { root: row, path: [ownerId] } } }, queryParams: {} } }
             present: { type: string }
-            style: { by: { root: row, path: [owner, name] }, cases: { ada: [accent, strong] } }
+            style: { by: { expression: row.owner.name, chain: { root: row, path: [owner, name] } }, cases: { ada: [accent, strong] } }
             labels: []
           - { header: { text: Fixed, context: null, lang: und, computed: false }, value: { value: always }, labels: [] }
           - header: { text: Status, context: null, lang: und, computed: false }
@@ -331,20 +331,20 @@ steps:
               external: [react]
               entry: badges.js
               stylesheets: [badges.css]
-              props: { done: { root: row, path: [isDone] }, label: { value: Done } }
+              props: { done: { expression: row.isDone, chain: { root: row, path: [isDone] } }, label: { value: Done } }
         filters: { isDone: { value: false } }
         pageSize: 10
         paging: more
         sort: { sortable: [], initial: -dueOn }
         show: { count: false }
         rowActionsDisplay: menu
-        rowStyle: { by: { root: row, path: [isDone] }, cases: { "true": muted }, default: strong }
+        rowStyle: { by: { expression: row.isDone, chain: { root: row, path: [isDone] } }, cases: { "true": muted }, default: strong }
         empty: { type: text, fill: false, text: { text: Nothing to do, context: null, lang: und, computed: false } }
         create:
           to: { type: navigate, href: { path: { value: /todos/new }, pathParams: {}, queryParams: {} } }
           label: { set: Ui.Translations, key: create }
         edit:
-          to: { type: navigate, href: { path: { value: "/todos/{id}" }, pathParams: { id: { root: row, path: [id] } }, queryParams: {} } }
+          to: { type: navigate, href: { path: { value: "/todos/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} } }
           label: { text: Change, context: null, lang: und, computed: false }
         pressIsEdit: true
         delete: { onSuccess: [], onFailure: [] }

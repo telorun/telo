@@ -1,11 +1,12 @@
 import { createContext } from "react";
 import { addressReads, resolveRefresh, resolveRequest, type AddressWire } from "./address-wire.js";
-import type { Binding, Condition } from "./bindings.js";
+import { readsRoot, type Binding } from "./delegated.js";
+import { documentRoots, extendRoots, type Roots } from "./scope.js";
 import { destinationReads, openDestination, resolveDestination, type DestinationContext, type DestinationWire } from "./destination.js";
 import type { Host } from "./host.js";
 import type { Field, Group } from "./record-fields.js";
 import { underMount } from "./renderer-context.js";
-import { errorSpec, requestErrorOf, unansweredError, type RequestError } from "./ui-error.js";
+import { errorSpec, requestErrorOf, unansweredError, REQUEST_ERROR_SCHEMA, type RequestError } from "./ui-error.js";
 import { validate, type JsonSchema } from "./validation.js";
 import { findingText, type Say, type WireText } from "./texts.js";
 import type { ToastWire } from "./toasts.js";
@@ -45,13 +46,19 @@ export type EffectSpec = DestinationWire | ToastWire | { type: "close" };
 export function effectReads(effect: EffectSpec, root: string): boolean {
   if (effect.type === "close") return false;
   if (effect.type !== "toast") return destinationReads(effect, root);
-  const reads = (binding: unknown) => (binding as { root?: unknown } | null)?.root === root;
+  const reads = (binding: unknown) => readsRoot(binding as Binding | null, root);
   const textReadsRoot = (text: unknown) => Object.values((text as { values?: Record<string, unknown> }).values ?? {}).some(reads);
   return (
     textReadsRoot(effect.text) ||
     (effect.link !== undefined && (destinationReads(effect.link.to, root) || textReadsRoot(effect.link.label))) ||
     (effect.call !== undefined && (Object.values(effect.call.inputs).some(reads) || textReadsRoot(effect.call.label)))
   );
+}
+
+/** One rule of an enablement: a delegated boolean and the reason shown while it does not hold. */
+export interface EnablementRule {
+  condition: Binding;
+  message: WireText;
 }
 
 /** What a call is, wherever it is held: a row's, an annotation's, a `button` node's or a layout's move. */
@@ -64,7 +71,8 @@ export interface MutationCallSpec {
   confirm?: WireText;
   /** What its dialog enters before it runs; null when it asks nothing. */
   prompt: PromptSpec | null;
-  enabled?: Condition & { disabledText: WireText };
+  /** The rules deciding whether it can be pressed, in order; the first that does not hold gives the reason. */
+  enabled?: EnablementRule[];
   /** Run in order once the answer arrives. */
   onSuccess: EffectSpec[];
   /** Run in order when the write does not succeed, over `error` and `input`. */
@@ -95,7 +103,7 @@ export async function requestMutation(host: Host, url: string, mutation: Mutatio
 }
 
 /** Whether a binding reads `result`. */
-const readsAnswer = (binding: unknown): boolean => (binding as { root?: unknown } | null)?.root === "result";
+const readsAnswer = (binding: unknown): boolean => readsRoot((binding as Binding | null | undefined) ?? undefined, "result");
 
 /**
  * Whether a tree drawn over an answer reads `result`. A node a composite
@@ -105,7 +113,7 @@ const readsAnswer = (binding: unknown): boolean => (binding as { root?: unknown 
  */
 export function readsResult(node: Node | undefined): boolean {
   if (!node) return false;
-  if (readsAnswer(node.shown?.at)) return true;
+  if (readsAnswer(node.visible)) return true;
   // A text formatted with values reads what they name.
   if (["text", "heading", "alt"].some((member) => textReads(node[member]))) return true;
   switch (node.type) {
@@ -118,8 +126,8 @@ export function readsResult(node: Node | undefined): boolean {
     case "link":
       return destinationReads(node.to, "result");
     case "menu":
-      return (node.items as { to: DestinationWire; text: unknown; shown?: { at: unknown } }[]).some(
-        (item) => destinationReads(item.to, "result") || textReads(item.text) || readsAnswer(item.shown?.at),
+      return (node.items as { to: DestinationWire; text: unknown; visible?: unknown }[]).some(
+        (item) => destinationReads(item.to, "result") || textReads(item.text) || readsAnswer(item.visible),
       );
     case "value":
       return readsAnswer(node.value) || destinationReads(node.to, "result");
@@ -133,9 +141,9 @@ export function readsResult(node: Node | undefined): boolean {
       return (
         readsAnswer(node.rows) ||
         readsAnswer(node.rowStyle?.by) ||
-        (node.columns as { value: unknown; header?: unknown; shown?: { at: unknown }; style?: { by: unknown }; to?: DestinationWire }[]).some(
+        (node.columns as { value: unknown; header?: unknown; visible?: unknown; style?: { by: unknown }; to?: DestinationWire }[]).some(
           (column) =>
-            readsAnswer(column.value) || readsAnswer(column.shown?.at) || readsAnswer(column.style?.by) || textReads(column.header) || destinationReads(column.to, "result"),
+            readsAnswer(column.value) || readsAnswer(column.visible) || readsAnswer(column.style?.by) || textReads(column.header) || destinationReads(column.to, "result"),
         ) ||
         ((node.rowActions ?? []) as MutationCallSpec[]).some(boundReads)
       );
@@ -145,7 +153,8 @@ export function readsResult(node: Node | undefined): boolean {
 }
 
 /** Whether a nested call's inputs or its condition read the enclosing answer. */
-const boundReads = (call: MutationCallSpec): boolean => Object.values(call.inputs).some(readsAnswer) || readsAnswer(call.enabled?.at);
+const boundReads = (call: MutationCallSpec): boolean =>
+  Object.values(call.inputs).some(readsAnswer) || (call.enabled ?? []).some((rule) => readsAnswer(rule.condition) || textReads(rule.message));
 
 /** Whether a text's values read the answer. */
 function textReads(text: unknown): boolean {
@@ -169,13 +178,13 @@ const readsBody = (call: Reads): boolean =>
  * follows reads it — the `result` tree, an effect or an invalidation through
  * it — and is then held to the declared answer.
  */
-export async function runMutation(host: Host, prefix: string, call: Reads, input: Record<string, unknown>, say: Say): Promise<Outcome> {
+export async function runMutation(host: Host, prefix: string, call: Reads, input: Record<string, unknown>, say: Say, placed?: Roots): Promise<Outcome> {
   const { mutation } = call;
   const findings = validate(mutation.schema, input);
   if (findings.length > 0) {
     return { ok: false, error: { code: "ERR_UI_MUTATION_INPUT_INVALID", message: findingText(findings[0], say) }, input };
   }
-  const resolved = resolveRequest(mutation.url, { input }, "mutation url");
+  const resolved = resolveRequest(mutation.url, extendRoots(placed ?? documentRoots(undefined, {}), { input }, { input: mutation.schema }), "mutation url");
   if (!resolved.ok) return { ok: false, error: { code: resolved.error.code, message: resolved.error.message }, input };
   const target = resolved.address;
   let response: Response;
@@ -226,7 +235,7 @@ export interface CallEnvironment {
   /** Closes the opened surface the call ran in, if it is still open; absent where it ran in none. */
   close?: () => void;
   /** The roots the call is placed under; its effects read them beside `result` / `error` and `input`, which shadow them. */
-  placed?: Readonly<Record<string, unknown>>;
+  placed?: Roots;
   /** Told whether the write succeeded, before its lists run. */
   answered?: (ok: boolean) => void;
 }
@@ -268,8 +277,8 @@ export class MutationRunner {
    * each resolved `invalidates` path and `also` (a listing's own paths) reads
    * again. An invalidation that does not resolve is skipped.
    */
-  invalidate(mutation: Pick<MutationSpec, "invalidates">, outcome: Extract<Outcome, { ok: true }>, env: CallEnvironment): void {
-    const roots = { result: outcome.result, input: outcome.input };
+  invalidate(mutation: Pick<MutationSpec, "invalidates" | "schema" | "answer">, outcome: Extract<Outcome, { ok: true }>, env: CallEnvironment): void {
+    const roots = extendRoots(env.placed ?? documentRoots(undefined, {}), { result: outcome.result, input: outcome.input }, { input: mutation.schema, result: mutation.answer });
     for (const path of [outcome.target, ...(env.also ?? [])]) env.host.notifyChanged(path);
     for (const each of mutation.invalidates) {
       const invalidated = resolveRefresh(each, roots, "mutation invalidates");
@@ -284,7 +293,7 @@ export class MutationRunner {
    * toast is posted into the application's toaster over the same roots, and
    * `close` closes the surface the call ran in.
    */
-  async follow(effects: readonly EffectSpec[], roots: Readonly<Record<string, unknown>>, env: Pick<CallEnvironment, "destinations" | "naming" | "opener" | "unplaced" | "close">): Promise<void> {
+  async follow(effects: readonly EffectSpec[], roots: Roots, env: Pick<CallEnvironment, "destinations" | "naming" | "opener" | "unplaced" | "close">): Promise<void> {
     const close = env.close ?? this.close;
     for (const effect of effects) {
       if (effect.type === "toast") {
@@ -309,17 +318,26 @@ export class MutationRunner {
   /** What a call's success does beyond being drawn: its invalidations, then its effects over `result` and `input`. */
   async succeed(call: Pick<MutationCallSpec, "mutation" | "onSuccess">, outcome: Extract<Outcome, { ok: true }>, env: CallEnvironment): Promise<void> {
     this.invalidate(call.mutation, outcome, env);
-    await this.follow(call.onSuccess, { ...env.placed, result: outcome.result, input: outcome.input }, env);
+    await this.follow(call.onSuccess, extendRoots(env.placed ?? documentRoots(undefined, {}), { result: outcome.result, input: outcome.input }, { input: call.mutation.schema, result: call.mutation.answer }), env);
   }
 
   /** What a write that did not succeed does: its `onFailure` effects over `error` and `input`. */
-  fail(call: Pick<MutationCallSpec, "onFailure">, outcome: Extract<Outcome, { ok: false }>, env: CallEnvironment): Promise<void> {
-    return this.follow(call.onFailure, { ...env.placed, error: outcome.error, input: outcome.input }, env);
+  fail(call: Pick<MutationCallSpec, "onFailure" | "mutation">, outcome: Extract<Outcome, { ok: false }>, env: CallEnvironment): Promise<void> {
+    return this.follow(call.onFailure, extendRoots(env.placed ?? documentRoots(undefined, {}), { error: outcome.error, input: outcome.input }, { error: REQUEST_ERROR_SCHEMA, input: call.mutation.schema }), env);
   }
 
   /** Run a call with its record: queued as its mutation says, then followed by its `onSuccess` or its `onFailure`. */
   async execute(call: Answered, input: Record<string, unknown>, env: CallEnvironment): Promise<Outcome> {
-    const outcome = await this.enqueue(call.mutation, () => runMutation(env.host, env.prefix, call, input, env.say));
+    const outcome = await this.enqueue(call.mutation, () => runMutation(env.host, env.prefix, call, input, env.say, env.placed));
+    return this.settle(call, outcome, env);
+  }
+
+  /** A call whose inputs could not be read sends nothing: it fails as an input the mutation refuses, and its `onFailure` runs. */
+  refuse(call: Answered, error: RequestError, env: CallEnvironment): Outcome {
+    return this.settle(call, { ok: false, error, input: {} }, env);
+  }
+
+  private settle(call: Answered, outcome: Outcome, env: CallEnvironment): Outcome {
     env.answered?.(outcome.ok);
     const followed = outcome.ok ? this.succeed(call, outcome, env) : this.fail(call, outcome, env);
     followed.catch((error) => this.report(error, env));
@@ -327,7 +345,7 @@ export class MutationRunner {
   }
 
   /** Follow `effects` where nothing awaits them, a list that could not run reported rather than lost. */
-  run(effects: readonly EffectSpec[], roots: Readonly<Record<string, unknown>>, env: Parameters<MutationRunner["follow"]>[2]): void {
+  run(effects: readonly EffectSpec[], roots: Roots, env: Parameters<MutationRunner["follow"]>[2]): void {
     this.follow(effects, roots, env).catch((error) => this.report(error, env));
   }
 
