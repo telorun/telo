@@ -230,7 +230,7 @@ export class LocalSessionWorkload implements BackendWorkload {
    * cannot bind one port, and reporting it beats letting the second fail with
    * `EADDRINUSE` on a stream nobody connects to the cause.
    */
-  applyDeclaredPorts(appName: string, declared: PortMapping[]): void {
+  async applyDeclaredPorts(appName: string, declared: PortMapping[]): Promise<void> {
     const slot = this.slots.get(appName);
     if (!slot) return;
     const app = slot.app;
@@ -259,6 +259,12 @@ export class LocalSessionWorkload implements BackendWorkload {
           }
         : {}),
     });
+  }
+
+  /** An app is reached at this host's own ports, which are no origin this
+   *  runner serves. */
+  portForOrigin(): undefined {
+    return undefined;
   }
 
   /** Every live run ends; the new set's slots are ready once each has its telo. */

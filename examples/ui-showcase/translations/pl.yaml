@@ -26,10 +26,8 @@ texts:
   - { text: Search, translation: Wyszukiwanie }
   - { text: Navigation, translation: Nawigacja }
 
-  # The header of every application: the mark, the Language and Theme
-  # menus and the Theme menu's items. The language names are each written
-  # in its own language, so neither is translated; they are listed as identical
-  # below on purpose.
+  # The header of every application. The language names are each written in its own language, so they
+  # are listed as identical below on purpose.
   - { text: UI showcase logo, translation: Logo pokazu interfejsu }
   - { text: Language, translation: Język }
   - { text: Theme, translation: Motyw }
@@ -288,7 +286,6 @@ texts:
   - { text: "Edit post", translation: "Edytuj wpis" }
   - { text: "New person", translation: "Nowa osoba" }
   - { text: "Person", translation: "Osoba" }
-  - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "Przycisk tworzenia w kolumnie otwiera stronę nowego wpisu z uzupełnionym statusem kolumny, a własny przycisk tablicy rozpoczyna pusty formularz." }
 
   # Filters.
   - { text: Every filter the collection accepts, translation: "Każdy filtr, który przyjmuje kolekcja" }
@@ -507,20 +504,33 @@ texts:
   - { text: "The bar sits beside the table at the end edge and shows only the filters you choose, each as a chip that opens its control. It keeps its choice in this browser under the key aside — the key of the bar beside the table on the Filters page, so a filter chosen on either page is chosen on both.", translation: "Pasek stoi obok tabeli przy końcowej krawędzi i pokazuje tylko wybrane filtry, każdy jako żeton otwierający swoją kontrolkę. Swój wybór trzyma w tej przeglądarce pod kluczem aside — kluczem paska obok tabeli na stronie filtrów, więc filtr wybrany na jednej stronie jest wybrany na obu." }
   - { text: "A new task opens in a drawer from the end edge and stays open, emptied, for the next one. A task is changed in a panel beside the list, which is part of the address, and leaving it with unsaved input asks first.", translation: "Nowe zadanie otwiera się w szufladzie od końcowej krawędzi i zostaje otwarte, wyczyszczone, dla następnego. Zadanie zmienia się w panelu obok listy, który jest częścią adresu, a opuszczenie go z niezapisanymi danymi najpierw pyta." }
 
+  # Layouts.
+  - { text: "Layouts", translation: "Układy" }
+  - { text: "As cards, or a list on a narrow screen", translation: "Jako karty albo lista na wąskim ekranie" }
+  - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "Wpisy jako karty, które doczytują kolejne, gdy dojdziesz do końca. Poniżej punktu przełamania to samo zestawienie jest listą: układ mówi, jak rysowane są rekordy, a cała reszta należy do samego zestawienia." }
+  - { text: "On a board by status", translation: "Na tablicy według statusu" }
+  - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Jedna kolumna na status, każda czytana i liczona osobno. Przeciągnij kartę do innej kolumny albo przenieś ją z jej menu, aby zmienić jej status; każda lista wpisów na stronie czyta się ponownie." }
+  - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "Przycisk tworzenia w kolumnie otwiera stronę nowego wpisu z uzupełnionym statusem kolumny, a własny przycisk tablicy rozpoczyna pusty formularz." }
+  - { text: "On a calendar", translation: "W kalendarzu" }
+  - { text: "The posts on the day each is published, a month at a time; the month shown reads every post dated in it. A post with no date is not on the calendar.", translation: "Wpisy w dniu publikacji każdego z nich, po miesiącu naraz; pokazany miesiąc czyta każdy wpis datowany w nim. Wpis bez daty nie trafia do kalendarza." }
+  - { text: "On a timeline", translation: "Na osi czasu" }
+  - { text: "Each milestone as a bar from the day it starts to the day it ends, in a lane per status. Drag a bar onto a column to move it to start there, keeping its length, or onto another lane to change its status; its menu offers the same moves.", translation: "Każdy kamień milowy jako pasek od dnia rozpoczęcia do dnia zakończenia, na torze dla każdego statusu. Przeciągnij pasek na kolumnę, aby zaczynał się tam, zachowując długość, albo na inny tor, aby zmienić jego status; jego menu oferuje te same przeniesienia." }
+  - { text: "Reporting lines as a tree", translation: "Hierarchia jako drzewo" }
+  - { text: "Each person names who they report to, a relation of the people to themselves. The tree reads the people who report to nobody first, and a person's reports when they are opened. The form picks the manager from the same people.", translation: "Każda osoba wskazuje, komu podlega: relacja osób z nimi samymi. Drzewo czyta najpierw osoby, które nikomu nie podlegają, a podwładnych osoby, gdy zostanie rozwinięta. Formularz wybiera przełożonego spośród tych samych osób." }
+  # The labels of the layouts page's milestones.
+  - { text: "Planned", translation: "Planowany" }
+  - { text: "Starts", translation: "Początek" }
+  - { text: "Ends", translation: "Koniec" }
+  - { text: "Milestone", translation: "Kamień milowy" }
+
   # Related records.
   - { text: "Related records", translation: "Powiązane rekordy" }
   - { text: "Posts and their authors", translation: "Wpisy i ich autorzy" }
   - { text: "Each post names its author by key. The author column shows the author's name instead, read in one request for every author on the page, and the bar's author filter offers every author by name. The create and edit forms pick the author from a list of authors, searched by name.", translation: "Każdy wpis wskazuje swojego autora kluczem. Kolumna autora pokazuje zamiast tego imię i nazwisko autora, odczytane jednym żądaniem dla wszystkich autorów na stronie, a filtr autora na pasku oferuje każdego autora z nazwiska. Formularze tworzenia i edycji wybierają autora z listy autorów, przeszukiwanej po nazwisku." }
   - { text: "Only the authors with posts", translation: "Tylko autorzy z wpisami" }
   - { text: "These filters offer only the authors and the statuses present among the posts the other filters leave, each with how many posts it has. The posts are drawn as cards, and as a list below the breakpoint, loading more as you reach the end.", translation: "Te filtry oferują tylko tych autorów i te statusy, które występują we wpisach pozostawionych przez inne filtry, każdy z liczbą wpisów. Wpisy są rysowane jako karty, a poniżej punktu przełamania jako lista, która doczytuje kolejne, gdy dojdziesz do końca." }
-  - { text: "On a board by status", translation: "Na tablicy według statusu" }
-  - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Jedna kolumna na status, każda czytana i liczona osobno. Przeciągnij kartę do innej kolumny albo przenieś ją z jej menu, aby zmienić jej status; każda lista wpisów na stronie czyta się ponownie." }
-  - { text: "On a calendar", translation: "W kalendarzu" }
-  - { text: "The posts on the day each is published, a month at a time; the month shown reads every post dated in it. A post with no date is not on the calendar.", translation: "Wpisy w dniu publikacji każdego z nich, po miesiącu naraz; pokazany miesiąc czyta każdy wpis datowany w nim. Wpis bez daty nie trafia do kalendarza." }
   - { text: "The authors", translation: "Autorzy" }
   - { text: "The authors' own screen, generated from their collection. It reads the same address the posts' author filter and picker read, so an author added here is offered there at once.", translation: "Własny ekran autorów, wygenerowany z ich kolekcji. Czyta ten sam adres co filtr i wybór autora wpisów, więc dodany tu autor jest tam od razu dostępny." }
-  - { text: "Reporting lines as a tree", translation: "Hierarchia jako drzewo" }
-  - { text: "Each person names who they report to, a relation of the people to themselves. The tree reads the people who report to nobody first, and a person's reports when they are opened. The form picks the manager from the same people.", translation: "Każda osoba wskazuje, komu podlega: relacja osób z nimi samymi. Drzewo czyta najpierw osoby, które nikomu nie podlegają, a podwładnych osoby, gdy zostanie rozwinięta. Formularz wybiera przełożonego spośród tych samych osób." }
   - { text: "Records that open in place", translation: "Rekordy otwierane na miejscu" }
   - { text: "Pressing a card opens the post in a drawer at the end of the page, and the drawer is part of the address, so it reopens on reload and Back closes it. The card's own link goes to the post's full page, and the menu opens the first post in a dialog.", translation: "Naciśnięcie karty otwiera wpis w szufladzie na końcu strony, a szuflada jest częścią adresu, więc po przeładowaniu otwiera się ponownie, a Wstecz ją zamyka. Własny link karty prowadzi do pełnej strony wpisu, a menu otwiera pierwszy wpis w oknie dialogowym." }
   - { text: "All records", translation: "Wszystkie rekordy" }

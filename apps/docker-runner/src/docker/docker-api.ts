@@ -6,7 +6,7 @@ export interface InspectedSessionContainer {
   Name?: string;
   Config?: { Image?: string; User?: string; Env?: string[]; Labels?: Record<string, string> };
   State?: { Status?: string; Running?: boolean; ExitCode?: number; Error?: string; OOMKilled?: boolean };
-  NetworkSettings?: { Networks?: Record<string, { IPAddress?: string }> };
+  NetworkSettings?: { Networks?: Record<string, { IPAddress?: string; Aliases?: string[] | null }> };
 }
 
 export interface ListedSessionContainer {

@@ -1,0 +1,7 @@
+units:
+  packages/runner-protocol: Added
+body: 'The `openUrl` event gains `reach: "public"`: the URL is an address this runner
+  serves the session on, `port` is the port behind it, and a client opens it as written.
+  `reach` is decided once every port change announced before the request is routed or
+  has failed, or 10 seconds have passed since it was announced, judged then by what is
+  served. A client treats a `reach` it does not know as `external`.'

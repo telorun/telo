@@ -4,7 +4,7 @@
 
 <h1 align="center">Telo</h1>
 
-<p align="center">The runtime for business applications: screens, APIs and processes in files your team can read, checked before they run.</p>
+<p align="center"><strong>Business applications built right from day one.</strong><br />Job queues, transactional outbox, crash recovery, request cancellation: what teams put off until something breaks is built in or a ready-made module.</p>
 
 <p align="center">
   <a href="https://github.com/telorun/telo/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/telorun/telo/actions/workflows/test.yml/badge.svg" /></a>
@@ -48,6 +48,7 @@ Then follow [**Getting Started**](https://telo.run/learn/getting-started) on [te
 
 ## Why use Telo?
 
+- **The right way is a module away:** job queues, a transactional outbox, idempotency, durable runs, locks and rate limits are modules you import and declare; cancellation, graceful shutdown and validation come with the runtime; and an outbox write outside its transaction or an error nothing handles is refused before the app runs.
 - **Screens, APIs and processes in one place:** the screen, the API behind it and the approval it starts are declared together, with no separate frontend project.
 - **Reviewable by people who did not write it:** the files that run are the description of what the app does, and every change is a readable diff.
 - **Processes that finish:** durable runs continue after a crash and wait days for a person, and queues, schedules and retries are declared rather than coded.

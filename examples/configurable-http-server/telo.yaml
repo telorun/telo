@@ -17,8 +17,12 @@ requires: { telo: ">=0.133.0" }
 imports: { Http: ../../modules/http-server, JavaScript: ../../modules/javascript }
 targets:
   - !ref paymentServer
-  - { name: openDocs, invoke: !ref openDocs, inputs: { url: !interpolate "http://localhost:${{ ports.http }}/docs/" } }
+  - name: openDocs
+    invoke: !ref openDocs
+    inputs:
+      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.paymentServer.status.localUrl), '/') + '/docs/'"
 ports: { http: { env: PORT, default: 4444 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   apiBaseUrl: { env: API_BASE_URL, type: string, default: https://api.stripe.com }
 secrets:

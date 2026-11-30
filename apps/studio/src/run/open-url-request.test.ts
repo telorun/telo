@@ -34,6 +34,14 @@ describe("the address of an open request", () => {
     expect(openAddressFor(request, [{ host: "h", port: 4000, protocol: "tcp" }], "http://runner.test")).toEqual({ kind: "waiting" });
   });
 
+  it("is a public address as written, with no endpoint to wait for", () => {
+    const url = "https://admin--3000-s1.run.test/docs/a?x=1#top";
+    const endpoints: RunnerEndpoint[] = [{ host: "3000-s1.run.test", port: 3000, protocol: "tcp", url: "https://3000-s1.run.test" }];
+    const ready = { kind: "ready", address: url, host: "admin--3000-s1.run.test" };
+    expect(openAddressFor({ ...request, url, reach: "public" }, [], null)).toEqual(ready);
+    expect(openAddressFor({ ...request, url, reach: "public" }, endpoints, null)).toEqual(ready);
+  });
+
   it("refuses an address that is not http or https", () => {
     expect(openAddressFor({ ...request, url: "javascript:alert(1)" }, [], null).kind).toBe("refused");
   });

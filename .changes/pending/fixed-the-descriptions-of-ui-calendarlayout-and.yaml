@@ -1,0 +1,5 @@
+units:
+  modules/ui: Fixed
+body: "The descriptions of Ui.CalendarLayout and Ui.TimelineLayout no longer say an
+  event or a bar is resized by dragging: a move reschedules it and keeps its length,
+  which is what the renderer does."

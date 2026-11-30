@@ -6,7 +6,8 @@ import http from "node:http";
 import http2 from "node:http2";
 import type { IncomingMessage } from "node:http";
 
-import { WebSocket } from "ws";
+// Bun replaces the bare specifier `ws` with a builtin that hands out no raw socket.
+import { WebSocket } from "ws-npm";
 
 import { classifyTunnelClose, type ShareLostReason, type ShareTunnelWarningReason } from "./close-classification.js";
 import {

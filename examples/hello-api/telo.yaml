@@ -14,8 +14,12 @@ requires: { telo: ">=0.133.0" }
 imports: { Http: ../../modules/http-server, Run: ../../modules/run }
 targets:
   - !ref exampleServer
-  - { name: openDocs, invoke: !ref openDocs, inputs: { url: !interpolate "http://localhost:${{ ports.http }}/docs/" } }
+  - name: openDocs
+    invoke: !ref openDocs
+    inputs:
+      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.exampleServer.status.localUrl), '/') + '/docs/'"
 ports: { http: { env: PORT, protocol: tcp, default: 8845 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 ---
 kind: Http.Server
 metadata: { name: exampleServer }

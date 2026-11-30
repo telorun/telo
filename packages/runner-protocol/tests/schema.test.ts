@@ -28,6 +28,15 @@ describe("runner-protocol-schema.json", () => {
     expect(unclosed).toEqual([]);
   });
 
+  it("accepts an openUrl event of a page the runner serves, and no reach outside the list", () => {
+    const ajv = new Ajv({ strict: false, validateFormats: false });
+    ajv.addSchema(schema);
+    const accepts = ajv.getSchema(`${schema.$id}#/$defs/RunEvent`)!;
+    const event = { type: "openUrl", app: "web", generation: 1, url: "https://a--3000-s1.run.test/x", port: 3000 };
+    expect(accepts({ ...event, reach: "public" })).toBe(true);
+    expect(accepts({ ...event, reach: "elsewhere" })).toBe(false);
+  });
+
   it("states the byte channel's close codes the TypeScript does", () => {
     expect(schema["x-telo-byte-channel"].closeCodes).toEqual(IO_CLOSE);
   });

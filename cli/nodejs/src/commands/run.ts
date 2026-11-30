@@ -810,7 +810,6 @@ export async function run(given: RunArgv, services: CliServices = defaultCliServ
 
   // As the desktop host, the inputs are asked in a form in its window instead (below).
   let inputs = inputSessionFor(argv);
-  const openUrl = openUrlHookFor(argv, debug);
   // Held outside the try so the catch can reach the loaded graph a static
   // failure's location resolves against.
   let bootedKernel: Kernel | undefined;
@@ -833,6 +832,7 @@ export async function run(given: RunArgv, services: CliServices = defaultCliServ
       process.exit(process.exitCode || 1);
     }
     share = taken;
+    const openUrl = openUrlHookFor(argv, debug, share);
 
     const hosting = await hostDesktop(given.path, argv, env, executable, packaged, log);
     if (hosting === "refused" || hosting === "running") {
@@ -1089,12 +1089,14 @@ function inputSessionFor(argv: RunArgv): ApplicationInputSession | undefined {
 function openUrlHookFor(
   argv: RunArgv,
   debug: DebugSession | undefined,
+  share: ShareSession | undefined,
 ): ((url: string) => void) | undefined {
   return createOpenUrlHook({
     input: argv.input,
     stdin: process.stdin,
     stderr: process.stderr,
     ...(debug ? { emit: (url) => debug.emitEvent("Kernel.OpenUrlRequested", { url }) } : {}),
+    ...(share ? { open: (url: string) => share.open(url, (address) => openBrowser(address)) } : {}),
   });
 }
 
@@ -1250,7 +1252,7 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
     given.debug || given.inspect !== undefined
       ? await startDebugSession(first.argv, log, sessionCacheRoot)
       : undefined;
-  const openUrl = openUrlHookFor(given, debug);
+  const openUrl = openUrlHookFor(given, debug, share);
 
   let stopping = false;
   let signalChange: (() => void) | null = null;

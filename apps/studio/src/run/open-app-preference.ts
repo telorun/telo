@@ -1,7 +1,7 @@
 import { LOCAL_PREFIXES } from "../storage-keys";
 
 /** Whether the user chose "Always open this app" for an app of a workspace —
- *  asked once per (workspace, app name), and only ever for a `port` request. */
+ *  asked once per (workspace, app name), and only ever for the app's own page. */
 
 function keyFor(workspaceKey: string, app: string): string {
   return `${LOCAL_PREFIXES.openApp}${encodeURIComponent(workspaceKey)}:${encodeURIComponent(app)}`;

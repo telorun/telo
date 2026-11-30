@@ -46,11 +46,12 @@
     "postpack": "node ../../scripts/rewrite-pack-links.mjs . --restore"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws-npm": "npm:ws@^8.18.0"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "@types/ws": "^8.5.13",
+    "@types/ws-npm": "npm:@types/ws@^8.5.13",
+    "bun": "^1.4.2",
     "typescript": "^5.0.0",
     "vitest": "^2.1.8"
   }

@@ -32,6 +32,7 @@ imports:
 targets:
   - !ref app
 ports: { http: { env: PORT, protocol: tcp, default: 8101 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   orderLimitCents:
     env: ORDER_LIMIT_CENTS

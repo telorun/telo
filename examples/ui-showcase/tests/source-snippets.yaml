@@ -52,6 +52,8 @@ steps:
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /source/filters.yaml, responseType: text }
   - name: forms
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /source/forms.yaml, responseType: text }
+  - name: layouts
+    invoke: { kind: HttpClient.Request, client: !ref browser, url: /source/layouts.yaml, responseType: text }
   - name: overview
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /source/overview.yaml, responseType: text }
   - name: records
@@ -78,6 +80,7 @@ steps:
         'data': steps.data.result.body,
         'filters': steps.filters.result.body,
         'forms': steps.forms.result.body,
+        'layouts': steps.layouts.result.body,
         'overview': steps.overview.result.body,
         'records': steps.records.result.body,
         'review': steps.review.result.body,
@@ -98,6 +101,7 @@ steps:
             steps.data.result.status,
             steps.filters.result.status,
             steps.forms.result.status,
+            steps.layouts.result.status,
             steps.overview.result.status,
             steps.records.result.status,
             steps.review.result.status,
@@ -113,6 +117,7 @@ steps:
           data: !cel "regexGroups(steps.data.result.body, '(?m)^metadata: [{] name: ([A-Za-z]+) [}]')[0]"
           filters: !cel "regexGroups(steps.filters.result.body, '(?m)^metadata: [{] name: ([A-Za-z]+) [}]')[0]"
           forms: !cel "regexGroups(steps.forms.result.body, '(?m)^metadata: [{] name: ([A-Za-z]+) [}]')[0]"
+          layouts: !cel "regexGroups(steps.layouts.result.body, '(?m)^metadata: [{] name: ([A-Za-z]+) [}]')[0]"
           overview: !cel "regexGroups(steps.overview.result.body, '(?m)^metadata: [{] name: ([A-Za-z]+) [}]')[0]"
           records: !cel "regexGroups(steps.records.result.body, '(?m)^metadata: [{] name: ([A-Za-z]+) [}]')[0]"
           review: !cel "regexGroups(steps.review.result.body, '(?m)^metadata: [{] name: ([A-Za-z]+) [}]')[0]"
@@ -122,7 +127,7 @@ steps:
         underMount: !cel "steps.underMount.result.body == steps.tables.result.body"
         outside: !cel "steps.outside.result.status"
       expected:
-        statuses: [ 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200 ]
+        statuses: [ 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200 ]
         firstResource:
           actions: actionsPage
           components: componentsPage
@@ -131,6 +136,7 @@ steps:
           data: dataPage
           filters: filtersPage
           forms: formsPage
+          layouts: layoutsPage
           overview: overviewPage
           records: recordsPage
           review: inbox

@@ -30,10 +30,7 @@ restrictions:
       browser evaluates, and `shown` is `visible`; a later telo reads none of
       the earlier spellings.
 lang: en
-# The conformance rows a renderer's tests read: the interpreted profile's,
-# which control fits which property, what a listing's read plan requests, and how
-# text typed into a search box becomes filter values, and what a query's body
-# template resolves to, how entered values settle and autosave sends, and what a toaster's board shows.
+# The conformance rows a renderer's tests read.
 files: [conformance/match.json, conformance/control-fits.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/form-writes.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json]
 # ui's own texts translated, one `Self.Translations` per language.
 include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
@@ -77,11 +74,8 @@ exports:
       path: ./nodejs/ui.mjs
       source: ./nodejs/src/index.ts
 ---
-# What a renderer of `ui` supplies to the expressions delegated to it: the
-# `base64` and `json` functions, the corrected server clock and the delivered
-# language and zone. A renderer's controller takes every `location` out of what
-# it serves and answers where each expression is written on request: a served
-# document never depends on the line it was written on.
+# What a renderer supplies to the expressions delegated to it. It answers an expression's `location`
+# on request and never serves it, so a served document does not depend on the line it was written on.
 kind: Telo.CelEnvironment
 metadata: { name: Renderer }
 libraries: { base64: 1, json: 1 }
@@ -234,12 +228,8 @@ schema:
                 type: { const: array }
                 items: { required: [type], properties: { type: { const: string } } }
 ---
-# Where a link or a navigation leads: a literal string, or a path template, the
-# values that fill its `{name}` segments and the query parameters appended to it.
-# It binds no root: the place it is written does. A literal path is an
-# app-relative path or an `https:` / `http:` / `mailto:` address; a chain reads a
-# whole address from data and is never expanded; a page reference is read as the
-# page's `path`.
+# Where a link leads; it binds no root, the place it is written does. A chain reads a whole address
+# from data and is never expanded; a page reference is read as the page's `path`.
 kind: Telo.JsonSchema
 metadata: { name: Address }
 schema:
@@ -330,10 +320,8 @@ schema:
               type: [string, integer, number, boolean, "null", array]
               items: { type: [string, integer, number, boolean, "null"] }
 ---
-# Which requests to read again: as a request target, except that a whole
-# segment of a literal path may be `*` (any one segment) or `**` (any number,
-# none included). A path read from data, and every value of `pathParams`, is
-# exact: a `*` in either is text.
+# Which requests to read again. A whole segment of a literal path may be `*` (any one) or `**` (any
+# number, none included); in a path read from data or a `pathParams` value, `*` is text.
 kind: Telo.JsonSchema
 metadata: { name: InvalidationTarget }
 schema:
@@ -493,12 +481,9 @@ schema:
             property: { type: string }
             operator: { enum: [eq, contains, gt, gte, lt, lte, in] }
 ---
-# How one set of screens shows the records a collection's properties point at,
-# keyed by property. Presentation only: which records are related, and the
-# value a relation holds (the target's key), are the collection's own. A kind
-# forwarding a presentation's relations types them with this shape; it is
-# written out in `CollectionPresentation.relations` too, since a rule's
-# `resolve:` does not follow `$ref`, and a unit test holds the two equal.
+# How screens show related records, keyed by property; which are related is the collection's own.
+# Written out in `CollectionPresentation.relations` too, since a rule's `resolve:` does not follow
+# `$ref`; a unit test holds the two equal.
 kind: Telo.JsonSchema
 metadata: { name: Relations }
 schema:
@@ -601,10 +586,8 @@ schema:
         Omitted, a record is an instant at `start`.
       type: string
 ---
-# How a listing's records are drawn, as a renderer receives it: renderer-neutral
-# and closed, one branch per layout, tagged on `type`. `reads` is the read plan
-# — one read per group value, per shown period, or per tree level, each paged —
-# so a renderer executes it and never chooses a query itself.
+# How a listing's records are drawn, as a renderer receives it: closed, one branch per layout.
+# `reads` is the read plan, so a renderer executes it and never chooses a query itself.
 kind: Telo.JsonSchema
 metadata: { name: ListingLayoutSpec }
 schema:
@@ -779,12 +762,9 @@ schema:
           file: { type: string }
           mediaType: { type: string }
 ---
-# Whether a control can enter a property. `operator` is the filter's, or null
-# for a form field, whose value is a list when the property is an `array` and
-# is then entered by its `items`. A control states what it needs, so a type it
-# cannot read is refused: types are read with `null` set aside. A field's
-# property must hold one plain value or a list of them whatever its control.
-# `absent` holds whether the property is missing, so it is entered as a toggle.
+# Whether a control can enter a property, its type read with `null` set aside. `operator` is null for
+# a form field, whose value is a list when the property is an `array`. `absent` holds whether the
+# property is missing, so it is entered as a toggle.
 kind: Telo.Function
 metadata:
   name: controlFits
@@ -874,11 +854,8 @@ schema:
           input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
           result: { x-telo-context-eval: delegated, x-telo-context-withheld: a failure has no result. }
 ---
-# A pressed run of a mutation, where it is placed: the write, what it is sent,
-# how the press is asked and allowed, and what is drawn of its answer. Used by
-# a listing's and a list node's rows, a markdown annotation and a `button`
-# node; the roots its delegated values read — `row` among them — are bound where it
-# is used. A key that means nothing to a holder is not listed in its shape.
+# A pressed run of a mutation, where it is placed. Its roots — `row` among them — are bound where it
+# is used, and a key that means nothing to a holder is not listed in its shape.
 kind: Telo.JsonSchema
 metadata: { name: MutationCall }
 schema:
@@ -1022,15 +999,9 @@ schema:
         text the region shows, so speech input finds it.
       $ref: "telo:Ui/BoundText"
 ---
-# One node of a page, as an author writes it. Internally tagged on `type`, each
-# branch closed, so a misspelled type lists the valid ones and a stray key is
-# reported on the branch it was written in. Spacing — gap, alignment, width —
-# is not a field anywhere: it belongs to the styling contract of whatever
-# renders the tree. `when` decides whether a node is delivered — evaluated per
-# request on a page's own nodes, at creation inside a composite — and `visible`
-# whether a delivered node is drawn, a condition the renderer reads over the
-# roots the place it is written binds. `fill` stretches the node to the bottom
-# of the page or surface body it sits in; `ui` marks every node above it.
+# One node of a page, each branch closed so a stray key is reported on its own branch. Spacing is no
+# field: it belongs to the renderer's styling contract. `when` decides whether a node is delivered
+# (per request, or at creation inside a composite), `visible` whether a delivered one is drawn.
 kind: Telo.JsonSchema
 metadata: { name: Node }
 schema:
@@ -1334,10 +1305,8 @@ schema:
         when: { type: boolean, default: true }
         visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
-    # One query's answer drawn: `content` over `data`, `loading` before the
-    # first answer, `failure` over `error`; each also over the query's own
-    # `query` and the placing page's `params`. A query drawn by several nodes is
-    # read once.
+    # One query's answer drawn, each tree also over the query's own `query` and the page's `params`.
+    # A query drawn by several nodes is read once.
     - additionalProperties: false
       required: [type, query, content]
       properties:
@@ -2239,10 +2208,8 @@ schema:
       anyOf:
         - { $ref: "#/$defs/StyleName" }
         - { type: array, items: { $ref: "#/$defs/StyleName" } }
-    # A delegated value as a renderer receives it: an expression it evaluates
-    # over the roots in scope, a fixed value, or a map or list holding either.
-    # `chain` is present exactly when the expression is a plain member chain;
-    # `location` where the kernel read it from, absent on one `ui` made itself.
+    # A delegated value as a renderer receives it. `chain` is present exactly when the expression is a
+    # plain member chain; `location` is absent on one `ui` made itself.
     Binding:
       oneOf:
         - type: object
@@ -2314,10 +2281,8 @@ schema:
       additionalProperties: false
       required: [digest, name]
       properties: { digest: { type: string }, name: { type: string } }
-    # A fold-out column beside its content, every member present: a split
-    # view's, and a page layout's. `actions` holds the button-shaped links drawn
-    # under its top bar; `compact` is the surface it becomes below the
-    # application's breakpoint.
+    # A fold-out column beside its content, every member present. `actions` holds the button-shaped links
+    # under its top bar; `compact` is the surface it becomes below the breakpoint.
     Aside:
       type: object
       additionalProperties: false
@@ -2487,11 +2452,9 @@ schema:
         address: { $ref: "telo:Ui/OverlaySpec#/$defs/Address" }
         compact: { $ref: "telo:Ui/OverlaySpec#/$defs/Compact" }
 ---
-# Where a press goes, as a renderer receives it. Tagged on `type`, one branch
-# per kind of destination; `href` is the address it leads to, resolved in the
-# browser. A page opened over the current one carries its surface filled, and
-# `keepsSurface`: whether a press inside an opened page keeps that page's
-# surface instead (true exactly when no surface was written).
+# Where a press goes, as a renderer receives it. An opened page carries its surface filled, and
+# `keepsSurface`: whether a press inside an opened page keeps that page's surface (true exactly
+# when no surface was written).
 kind: Telo.JsonSchema
 metadata: { name: DestinationSpec }
 schema:
@@ -2588,10 +2551,9 @@ schema:
     fields: { type: array, items: { $ref: "telo:Ui/SpecNode#/$defs/Field" } }
     groups: { type: array, items: { $ref: "telo:Ui/SpecNode#/$defs/Group" } }
 ---
-# One write as a renderer receives it, every member present: `id` the
-# declaration's identity, so every call of it shares one `concurrency` queue;
-# `answer` what a success's body is held to, present when declared; `consumed`
-# the input properties the url reads whole, which the body leaves out.
+# One write as a renderer receives it, every member present: calls sharing an `id` share one
+# `concurrency` queue; `answer` is what a success's body is held to; `consumed` the input
+# properties the url reads whole, which the body leaves out.
 kind: Telo.JsonSchema
 metadata: { name: MutationSpec }
 schema:
@@ -2660,10 +2622,8 @@ schema:
         only. At least one of `address: true` and `store` is written.
       $ref: "telo:Ui/StateRecord"
 ---
-# How the controls of a bar are drawn, written on each placement that draws
-# controls: which filters are on show, how each is drawn and what summarises the
-# bar. A placement omitting a member means the first value listed; a `compact`
-# placement omitting one takes the holding placement's.
+# How the controls of a bar are drawn, written on each placement that draws them. A placement omitting
+# a member means the first value listed; a `compact` one takes the holding placement's.
 kind: Telo.JsonSchema
 metadata: { name: FilterDisplay }
 schema:
@@ -2770,10 +2730,8 @@ schema:
   required: [type]
   properties: { type: { enum: [memory, local, session] } }
 ---
-# A navigation tree. A page is named by reference, never by path, so a path
-# changes in one place and a library's pages are put in the tree like the
-# application's own. It binds nothing: whoever holds it declares what an
-# entry's `when:` reads.
+# A navigation tree. A page is named by reference, so its path changes in one place. It binds nothing:
+# whoever holds it declares what an entry's `when:` reads.
 kind: Telo.JsonSchema
 metadata: { name: Navigation }
 schema:
@@ -4090,10 +4048,9 @@ schema:
           params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
           query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query }
 ---
-# A piece of chrome placed by a `pane` node: invoked with the request where the
-# tree placing it is delivered per request (a page's children, a layout region),
-# and once with none where it is resolved at creation (inside a composite). Its
-# files are published in its `assets` reading at creation.
+# A piece of chrome placed by a `pane` node: invoked with the request where its tree is delivered per
+# request, and once with none where it is resolved at creation. Its `assets` reading is published
+# at creation.
 kind: Telo.Abstract
 metadata:
   name: Pane
@@ -5465,10 +5422,8 @@ schema:
         starts sorted by a property the collection does not accept a sort on.
         Declare it under the collection's `query.sort`, or change `sort.by`.
 ---
-# How a listing's records are drawn. The listing calls its layout with its row
-# model, its collection and its relations; the layout answers the spec it draws
-# them with, or why it cannot. A layout's fit to a listing is a referrer rule on
-# the listing, so `telo check` reports what the call refuses.
+# How a listing's records are drawn: the layout answers the spec it draws them with, or why it cannot.
+# Its fit to a listing is a referrer rule on the listing, so `telo check` reports what the call refuses.
 kind: Telo.Abstract
 metadata:
   name: ListingLayout
@@ -5767,8 +5722,7 @@ metadata:
   description: >-
     Draws records on a month, week or day calendar by a date or date-time
     property, or from a start to an end, reading every record of the shown
-    period; an event is rescheduled or resized by dragging or from the
-    keyboard. Dates the API cannot filter by are caught before deploy.
+    period; an event is rescheduled by dragging or from the keyboard. Dates the API cannot filter by are caught before deploy.
 capability: Telo.Invocable
 extends: Self.ListingLayout
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CalendarLayoutController]
@@ -5801,7 +5755,7 @@ schema:
     move:
       title: Move
       description: >-
-        The operation a record is moved by — rescheduled or resized by dragging, or chosen from its "Move
+        The operation a record is moved by — rescheduled by dragging, or chosen from its "Move
         to" menu — over `row`, the record as read, and `to`, the record as the
         move leaves it. A success reloads the collection. Omitted, records stay
         where they are.
@@ -5861,7 +5815,7 @@ metadata:
     Draws records as bars along time — a Gantt chart or schedule — from a
     start to an end date, at a day, week, month or quarter scale, optionally
     in a lane per value of a property, reading every record of the shown
-    period; a bar is moved or resized by dragging or from the keyboard.
+    period; a bar is moved by dragging or from the keyboard.
 capability: Telo.Invocable
 extends: Self.ListingLayout
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TimelineLayoutController]
@@ -5900,8 +5854,8 @@ schema:
     move:
       title: Move
       description: >-
-        The operation a record is moved by — moved or resized by dragging, or chosen from its "Move
-        to" menu — over `row`, the record as read, and `to`, the record as the
+        The operation a record is moved by — by dragging, or chosen from its "Move
+        to" menu, keeping its length — over `row`, the record as read, and `to`, the record as the
         move leaves it. A success reloads the collection. Omitted, records stay
         where they are.
       $ref: "telo://Self/Move"
@@ -7820,10 +7774,7 @@ schema:
       type: string
       pattern: "^(0|[0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|rem)$"
 ---
-# The texts a renderer of this vocabulary shows of its own — loading, empty
-# states, buttons, confirmations, each profile keyword's validation message, the
-# date range's — by key, in English. A translation per language is shipped
-# beside it (`translations/`).
+# The texts a renderer shows of its own, by key, in English; translations are in `translations/`.
 kind: Telo.KeyedTranslations
 metadata: { name: Translations }
 keys:

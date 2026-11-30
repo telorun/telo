@@ -59,9 +59,13 @@ imports:
   Timer: ../../modules/timer
 targets:
   - !ref server
-  - { name: openUi, invoke: !ref openUi, inputs: { url: !cel "resources.server.status.localUrl" } }
+  - name: openUi
+    invoke: !ref openUi
+    inputs:
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
   - !ref resumer
 ports: { http: { env: PORT, protocol: tcp, default: 8081 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   autoApproveBelowCents:
     env: AUTO_APPROVE_BELOW_CENTS

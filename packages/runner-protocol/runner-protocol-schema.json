@@ -460,7 +460,7 @@
             "app": { "type": "string" },
             "generation": { "type": "integer" },
             "url": { "type": "string" },
-            "reach": { "enum": ["port", "unrouted", "external"] },
+            "reach": { "enum": ["port", "public", "unrouted", "external"] },
             "port": { "type": "integer" }
           }
         },

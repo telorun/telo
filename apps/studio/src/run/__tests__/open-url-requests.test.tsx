@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openExternal } from "../../external-link";
-import { setAlwaysOpen } from "../open-app-preference";
+import { isAlwaysOpen, setAlwaysOpen } from "../open-app-preference";
 import { openWithoutGesture } from "../open-url-launch";
 import { RunProvider, useRun, type WorkspaceBinding } from "../context";
 import type { RunEvent } from "../types";
@@ -168,6 +168,35 @@ describe("open requests from an app", () => {
     expect(openWithoutGesture).toHaveBeenCalledOnce();
     expect(openWithoutGesture).toHaveBeenCalledWith("http://runner.test:3000/x");
     expect(result.current.openUrlRequests.map((r) => r.app)).toEqual(["b"]);
+  });
+
+  it("remembers 'always' for a public address and opens the next one at once, as written", async () => {
+    const { result } = renderHook(() => useRun(), { wrapper });
+    const fake = await bound(() => result.current);
+    await runApp(() => result.current, APP_A);
+    const asked = (url: string): RunEvent => ({ type: "openUrl", app: "a", generation: 1, url, reach: "public", port: 3000 });
+
+    act(() => fake.emit(asked("https://3000-s1.run.test/")));
+    expect(result.current.openUrlRequests.map((r) => r.mode)).toEqual(["confirm"]);
+    act(() => result.current.answerOpenUrl(result.current.openUrlRequests[0]!.id, { open: true, always: true }));
+    expect(openExternal).toHaveBeenCalledWith("https://3000-s1.run.test/");
+    expect(isAlwaysOpen("/workspace", "a")).toBe(true);
+
+    act(() => fake.emit(asked("https://admin--3000-s1.run.test/p?q=1#f")));
+    expect(openWithoutGesture).toHaveBeenCalledWith("https://admin--3000-s1.run.test/p?q=1#f");
+    expect(result.current.openUrlRequests).toEqual([]);
+  });
+
+  it("asks about a reach it does not know even for an app answered 'always'", async () => {
+    setAlwaysOpen("/workspace", "a");
+    const { result } = renderHook(() => useRun(), { wrapper });
+    const fake = await bound(() => result.current);
+    await runApp(() => result.current, APP_A);
+
+    act(() => fake.emit({ type: "openUrl", app: "a", generation: 1, url: "https://x.example/", reach: "invented" } as unknown as RunEvent));
+
+    expect(openWithoutGesture).not.toHaveBeenCalled();
+    expect(result.current.openUrlRequests.map((r) => [r.mode, r.host])).toEqual([["confirm", "x.example"]]);
   });
 
   it("falls back to the dialog when the browser blocks an automatic open", async () => {

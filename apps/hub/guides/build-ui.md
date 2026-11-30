@@ -1,29 +1,29 @@
 # Building a user interface
 
 `ui` is the vocabulary (pages, listings, forms, actions, filters, surfaces, tokens);
-`ui-react` is a renderer serving it as data a prebuilt React app interprets.
+`ui-react` is a renderer serving it as data to a prebuilt React app.
 
 Rules:
 
 - **No frontend code, and no `JS.Script`.** Everything a screen does is a
   declared kind; a component of your own is a library's browser entry.
 - **Exact schemas and `imports:` lines** of `ui`, `ui-react`, `http-server`,
-  `data-model` and (admin screens) `crud` / `crud-ui`: the [hub](https://hub.telo.run) (`get_kinds`).
-- **The API comes first.** A screen calls routes, never a database; declare the routes first.
+  `data-model` and (admin screens) `crud` / `crud-ui`: the hub's `get_kinds`.
+- **The API comes first.** A screen calls routes, never a database.
 
 ## When a screen is the answer
 
 Reach for `ui` when a person browses, filters or edits records or runs an operation.
 
 The **application** imports `ui`, `ui-react` and `http-server`, mounts the
-renderer on its server and owns the pages. A **library** describing its
+renderer and owns the pages. A **library** describing its
 domain's interface imports `ui` alone and exports composites (a listing, a
 form, a `Ui.View`) as instances; it never imports a renderer.
 
 ## The application
 
-`UiReact.App` is a mount. List it under `Http.Server.mounts` beside the API it
-calls, after the API's own mounts:
+`UiReact.App` is a mount: list it under `Http.Server.mounts` after the mounts of
+the API it calls:
 
 ```yaml
 kind: Telo.Application
@@ -70,9 +70,10 @@ mounts:
   - { path: /admin, mount: !ref admin }
 ```
 
-`UiReact.App` stays named, as any mounted router; a composite used once is
-inline; `taskTable` is used twice. List a `Telo.OpenUrl` after the server in
-`targets:`.
+`UiReact.App` stays named; a composite used once is inline.
+List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
+"resources.site != null ? resources.site.url : resources.server.status.localUrl"`,
+`site` an optional `Telo.PublicUrl` need (`parameters: { port: http }`).
 
 - `title` (the document title) and `theme` (`!ref UiReact.defaultTheme`, or
   another) are required. `pages` (at least one) are `Ui.Page`s — `{ path,
@@ -110,7 +111,7 @@ inline; `taskTable` is used twice. List a `Telo.OpenUrl` after the server in
 
 ### Nodes
 
-A page's `children` are nodes, plain data with a `type`:
+A page's `children` are nodes:
 
 | `type` | Fields |
 | --- | --- |

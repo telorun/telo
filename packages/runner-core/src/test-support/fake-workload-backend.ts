@@ -17,7 +17,7 @@ import {
 } from "../backend.js";
 import type { RunnerAgent, RunnerCoreConfig } from "../config.js";
 import { openInspectSocket } from "../debug/inspect-socket.js";
-import type { AppRunEnding, RunnerCapabilities, WorkspaceChangeSet } from "../contract.js";
+import type { AppRunEnding, PortMapping, RunnerCapabilities, WorkspaceChangeSet } from "../contract.js";
 import { buildServer, type ServerDeps, type ServerHandle } from "../server.js";
 import type { SessionContainerEngine } from "../session-containers/session-container-engine.js";
 import { SqliteSessionStore } from "../session-store/sqlite-session-store.js";
@@ -104,6 +104,10 @@ export class FakeWorkload implements BackendWorkload {
   readonly reloads: string[] = [];
   readonly applied: WorkspaceChangeSet[] = [];
   readonly declaredPorts: Array<{ app: string; ports: number[] }> = [];
+  /** The origins it serves, by the port behind each. */
+  readonly served = new Map<string, number>();
+  /** What `applyDeclaredPorts` settles with. */
+  onDeclaredPorts: ((app: string, ports: PortMapping[]) => Promise<void>) | undefined;
   /** Live run id per app. */
   readonly live = new Map<string, string>();
   suspended = false;
@@ -188,8 +192,13 @@ export class FakeWorkload implements BackendWorkload {
     this.reloads.push(app);
   }
 
-  applyDeclaredPorts(app: string, ports: Array<{ port: number }>): void {
+  async applyDeclaredPorts(app: string, ports: PortMapping[]): Promise<void> {
     this.declaredPorts.push({ app, ports: ports.map((p) => p.port) });
+    await this.onDeclaredPorts?.(app, ports);
+  }
+
+  portForOrigin(origin: string): number | undefined {
+    return this.served.get(origin);
   }
 
   async setApps(apps: BackendAppSpec[]): Promise<void> {

@@ -41,9 +41,13 @@ imports:
 targets:
   - !ref migrate
   - !ref server
-  - { name: openDocs, invoke: !ref openDocs, inputs: { url: !interpolate "http://localhost:${{ ports.http }}/docs/" } }
+  - name: openDocs
+    invoke: !ref openDocs
+    inputs:
+      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"
   - !ref sweeper
 ports: { http: { env: PORT, protocol: tcp, default: 8099 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   sweepEvery: { env: SWEEP_EVERY, type: string, default: "3s" }
   dbFile:

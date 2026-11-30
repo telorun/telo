@@ -39,6 +39,7 @@ targets:
   - !ref migrate
   - !ref server
 ports: { http: { env: PORT, protocol: tcp, default: 8067 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 secrets:
   apiToken:
     env: API_TOKEN

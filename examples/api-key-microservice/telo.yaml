@@ -46,11 +46,15 @@ variables:
 ports:
   http: { env: PORT, protocol: tcp, default: 8080 }
   issuer: { env: ISSUER_PORT, protocol: tcp, default: 9100 }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 targets:
   - !ref devIssuer
   - !ref schema
   - !ref server
-  - { name: openDocs, invoke: !ref openDocs, inputs: { url: !interpolate "http://localhost:${{ ports.http }}/docs/" } }
+  - name: openDocs
+    invoke: !ref openDocs
+    inputs:
+      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"
 ---
 # The issuer the tokens come from when `JWKS_URL` names none.
 kind: App.Instance

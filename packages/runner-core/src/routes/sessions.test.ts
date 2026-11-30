@@ -1,5 +1,6 @@
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { PassThrough } from "node:stream";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
@@ -10,10 +11,12 @@ import { AGENT_NAME, loadAgentFromEnv } from "../config.js";
 import type { RunEvent } from "../contract.js";
 import { openInspectSocket } from "../debug/inspect-socket.js";
 import { resumeSecretHash } from "../session/session-credentials.js";
+import { ROUTING_WAIT_MS } from "../session/session-lifecycle.js";
 import { SessionRefusal } from "../session/session-refusal.js";
 import {
   bootTestServer,
   FakeWorkloadBackend,
+  settled,
   temporaryStore,
   testConfig,
 } from "../test-support/fake-workload-backend.js";
@@ -270,19 +273,142 @@ describe("running an app", () => {
 
   it("publishes an openUrl event for a relayed Kernel.OpenUrlRequested frame, once per generation", async () => {
     const urls = ["http://localhost:3000/docs/", "http://localhost:3000/docs/", "javascript:alert(1)"];
-    const inspect = await sseServer(() => undefined, urls);
-    const backend = new FakeWorkloadBackend();
-    backend.addresses = () => ({
-      inspect: { listen: "127.0.0.1:9230", connect: (signal) => openInspectSocket("127.0.0.1", inspect.port, signal) },
-      host: "127.0.0.1",
-    });
-    const b = await boot({ backend });
-    const s = await create(b);
+    const { b, s } = await bootEmitting(urls.map(asksFor));
 
     await call(b, s, "POST", "/apps/web/run", { env: {}, io: "tty" });
     await expect.poll(() => events(b, s.id).filter((e) => e.type === "openUrl")).toEqual([
       { type: "openUrl", app: "web", generation: 1, url: "http://localhost:3000/docs/", reach: "port", port: 3000 },
     ]);
+  });
+
+  it("classifies a request after the routing announced before it, in arrival order, with the generation it arrived in", async () => {
+    const { b, s, workload } = await bootEmitting([
+      announces([3000, 4000]),
+      asksFor("http://localhost:4000/"),
+      asksFor("https://4000-s1.run.test/a?b#c"),
+      asksFor("https://shop.example/"),
+      { event: "Kernel.Stopped", payload: { exitCode: 0 } },
+      { event: "Kernel.Starting", payload: {} },
+    ]);
+    const publish = gate();
+    workload.onDeclaredPorts = async (app) => {
+      await publish.opened;
+      workload.served.set("https://4000-s1.run.test", 4000);
+      workload.callbacks.onEndpoints(app, { added: [{ host: "", port: 4000, protocol: "tcp" }] });
+    };
+
+    await call(b, s, "POST", "/apps/web/run", { env: {}, io: "tty" });
+    await expect.poll(() => workload.declaredPorts).toEqual([{ app: "web", ports: [3000, 4000] }]);
+    await expect.poll(() => debugUrls(b, s.id)).toHaveLength(3);
+    await expect.poll(() => runStarts(b, s.id)).toHaveLength(2);
+    expect(openUrls(b, s.id)).toEqual([]);
+
+    publish.open();
+    const of = { type: "openUrl", app: "web", generation: 1 };
+    await expect.poll(() => openUrls(b, s.id)).toEqual([
+      { ...of, url: "http://localhost:4000/", reach: "port", port: 4000 },
+      { ...of, url: "https://4000-s1.run.test/a?b#c", reach: "public", port: 4000 },
+      { ...of, url: "https://shop.example/", reach: "external" },
+    ]);
+  });
+
+  it("judges a request by what is served when the routing before it failed", async () => {
+    const { b, s, workload } = await bootEmitting([
+      announces([3000, 4000]),
+      asksFor("https://4000-s1.run.test/"),
+      asksFor("http://localhost:3000/"),
+    ]);
+    workload.onDeclaredPorts = async () => {
+      throw new Error("the API server is gone");
+    };
+
+    await call(b, s, "POST", "/apps/web/run", { env: {}, io: "tty" });
+    await expect.poll(() => openUrls(b, s.id).map((e) => e.reach)).toEqual(["external", "port"]);
+  });
+
+  it("drops a request whose run ended while it waited", async () => {
+    const { b, s, workload } = await bootEmitting([announces([3000]), asksFor("http://localhost:3000/")]);
+    const publish = gate();
+    workload.onDeclaredPorts = () => publish.opened;
+
+    await call(b, s, "POST", "/apps/web/run", { env: {}, io: "tty" });
+    await expect.poll(() => debugUrls(b, s.id)).toHaveLength(1);
+    await call(b, s, "POST", "/apps/web/stop");
+    publish.open();
+    await settled();
+    expect(openUrls(b, s.id)).toEqual([]);
+  });
+
+  describe("behind a port change that does not settle", () => {
+    /** A run emitting `frames`, on a clock the test moves, whose every port change hangs. */
+    async function runStuck(frames: KernelEvent[]) {
+      const log = new PassThrough();
+      const { b, s, workload, emit } = await bootEmitting(frames, {
+        config: testConfig({ logLevel: "warn" }),
+        logStream: log,
+      });
+      workload.onDeclaredPorts = () => new Promise(() => {});
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      await call(b, s, "POST", "/apps/web/run", { env: {}, io: "tty" });
+      const asked = frames.filter((f) => f.event === "Kernel.OpenUrlRequested").length;
+      await expect.poll(() => debugUrls(b, s.id)).toHaveLength(asked);
+      let logged = "";
+      const warnings = () => {
+        logged += log.read()?.toString() ?? "";
+        return logged
+          .split("\n")
+          .filter((line) => line.includes("has not settled"))
+          .map((line) => JSON.parse(line) as { sessionId: string; app: string })
+          .map(({ sessionId, app }) => ({ sessionId, app }));
+      };
+      return { b, s, emit, warnings };
+    }
+
+    it("publishes the requests at the bound by what is served then, in order, and a later one at once", async () => {
+      const { b, s, emit, warnings } = await runStuck([
+        announces([3000, 4000]),
+        asksFor("https://shop.example/"),
+        asksFor("http://localhost:3000/"),
+      ]);
+      vi.advanceTimersByTime(ROUTING_WAIT_MS - 1);
+      await settled();
+      expect(openUrls(b, s.id)).toEqual([]);
+
+      vi.advanceTimersByTime(1);
+      const of = { type: "openUrl", app: "web", generation: 1 };
+      const held = [
+        { ...of, url: "https://shop.example/", reach: "external" },
+        { ...of, url: "http://localhost:3000/", reach: "port", port: 3000 },
+      ];
+      await expect.poll(() => openUrls(b, s.id)).toEqual(held);
+      expect(warnings()).toEqual([{ sessionId: s.id, app: "web" }]);
+
+      emit(asksFor("https://late.example/"));
+      await expect.poll(() => openUrls(b, s.id)).toEqual([
+        ...held,
+        { ...of, url: "https://late.example/", reach: "external" },
+      ]);
+      expect(warnings()).toHaveLength(1);
+    });
+
+    it("holds a request behind two changes announced together no longer than one bound", async () => {
+      const { b, s, warnings } = await runStuck([
+        announces([3000, 4000]),
+        announces([3000, 5000]),
+        asksFor("https://shop.example/"),
+      ]);
+      vi.advanceTimersByTime(ROUTING_WAIT_MS);
+      await expect.poll(() => openUrls(b, s.id)).toHaveLength(1);
+      expect(warnings()).toHaveLength(2);
+    });
+
+    it("publishes nothing for a run that ended while it waited", async () => {
+      const { b, s } = await runStuck([announces([3000, 4000]), asksFor("https://shop.example/")]);
+      await call(b, s, "POST", "/apps/web/stop");
+      vi.advanceTimersByTime(ROUTING_WAIT_MS);
+      await settled();
+      expect(openUrls(b, s.id)).toEqual([]);
+    });
   });
 
   it("reports reachability of an app's ports only while it runs", async () => {
@@ -754,11 +880,59 @@ function runStarts(b: Booted, sessionId: string) {
   return events(b, sessionId).filter((e) => e.type === "run" && e.phase === "started");
 }
 
+/** A session whose app, once run, emits these kernel events after `Kernel.Starting`,
+ *  and more through `emit`. */
+async function bootEmitting(frames: KernelEvent[], deps: Parameters<typeof bootTestServer>[0] = {}) {
+  const inspect = await sseServer(() => undefined, frames);
+  const backend = new FakeWorkloadBackend();
+  backend.addresses = () => ({
+    inspect: { listen: "127.0.0.1:9230", connect: (signal) => openInspectSocket("127.0.0.1", inspect.port, signal) },
+    host: "127.0.0.1",
+  });
+  const b = await boot({ ...deps, backend });
+  const s = await create(b);
+  return { b, s, workload: backend.workloadOf(s.id), emit: inspect.emit };
+}
+
+interface KernelEvent {
+  event: string;
+  payload: unknown;
+}
+
+function asksFor(url: string): KernelEvent {
+  return { event: "Kernel.OpenUrlRequested", payload: { url } };
+}
+
+function announces(ports: number[]): KernelEvent {
+  return { event: "Kernel.PortsResolved", payload: { ports: ports.map((port) => ({ port, protocol: "tcp" })) } };
+}
+
+function openUrls(b: Booted, sessionId: string) {
+  return events(b, sessionId).filter((e) => e.type === "openUrl");
+}
+
+/** The open requests relayed as debug frames, so already accepted. */
+function debugUrls(b: Booted, sessionId: string) {
+  return events(b, sessionId).filter(
+    (e) => e.type === "debug" && (e.frame as { event?: string }).event === "Kernel.OpenUrlRequested",
+  );
+}
+
+/** A promise the test opens. */
+function gate(): { opened: Promise<void>; open(): void } {
+  let open!: () => void;
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { opened, open };
+}
+
 /** An inspect endpoint that answers each connection with one `Kernel.Starting`. */
 async function sseServer(
   onConnect: (headers: IncomingHttpHeaders) => void,
-  openUrls: string[] = [],
-): Promise<{ port: number }> {
+  frames: KernelEvent[] = [],
+): Promise<{ port: number; emit: (frame: KernelEvent) => void }> {
+  let emit: (frame: KernelEvent) => void = () => {
+    throw new Error("nothing is connected to the inspect endpoint");
+  };
   const server: Server = createServer((req, res) => {
     onConnect(req.headers);
     res.writeHead(200, { "content-type": "text/event-stream" });
@@ -770,16 +944,17 @@ async function sseServer(
         payload: {},
       })}\n\n`,
     );
-    openUrls.forEach((url, i) =>
+    let id = 8;
+    emit = (frame) => {
       res.write(
-        `id: ${8 + i}\nevent: debug\ndata: ${JSON.stringify({
+        `id: ${id++}\nevent: debug\ndata: ${JSON.stringify({
           kind: "event",
           timestamp: "2026-01-01T00:00:00.000Z",
-          event: "Kernel.OpenUrlRequested",
-          payload: { url },
+          ...frame,
         })}\n\n`,
-      ),
-    );
+      );
+    };
+    frames.forEach((frame) => emit(frame));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   cleanups.push(
@@ -789,7 +964,7 @@ async function sseServer(
         server.close(() => resolve());
       }),
   );
-  return { port: (server.address() as AddressInfo).port };
+  return { port: (server.address() as AddressInfo).port, emit: (frame) => emit(frame) };
 }
 
 function closeCode(url: string): Promise<number> {

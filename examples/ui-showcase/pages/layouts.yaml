@@ -1,0 +1,206 @@
+# One listing, many layouts: cards, a board, a calendar, a timeline and a tree.
+# Every application places this view on its `/layouts` page.
+kind: Ui.View
+metadata: { name: layoutsPage }
+content:
+  type: stack
+  children:
+    # ---- As cards ----
+    - { type: text, text: "As cards, or a list on a narrow screen", style: heading }
+    - type: text
+      style: muted
+      text: >-
+        The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a
+        list: a layout says how records are drawn, and everything else is the listing's own.
+    - type: composite
+      ref: &cards
+        kind: Ui.Listing
+        presentation: !ref postsPresentation
+        model: !ref Post
+        pageSize: 4
+        paging: scroll
+        layout:
+          kind: Ui.CardLayout
+          size: small
+          content:
+            type: stack
+            children:
+              - { type: value, value: !cel "row.title" }
+              - { type: value, value: !cel "row.publishedOn", style: muted }
+        compact:
+          kind: Ui.ListLayout
+          content:
+            type: stack
+            children:
+              - { type: value, value: !cel "row.title" }
+              - { type: value, value: !cel "row.publishedOn", style: muted }
+    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: cards } } }
+
+    # ---- On a board ----
+    - { type: text, text: On a board by status, style: heading }
+    - type: text
+      style: muted
+      text: >-
+        One column per status, each read and counted on its own. Drag a card to another column, or move it
+        from its menu, to change its status; every list of posts on the page reads again.
+    - type: text
+      style: muted
+      text: >-
+        A column's create button opens the new-post page with that column's status filled in, and the board's
+        own button starts an empty form.
+    - type: composite
+      ref: &board
+        kind: Ui.Listing
+        presentation: !ref postsPresentation
+        model: !ref Post
+        pageSize: 5
+        create:
+          to:
+            kind: Ui.OpenPage
+            page: !ref newPostPage
+            queryParams: { status: !cel "values.status" }
+        edit:
+          to:
+            kind: Ui.OpenPage
+            page: !ref postEditPage
+            pathParams: { id: !cel "row.id" }
+            surface: { kind: Ui.Drawer, side: end }
+        layout:
+          kind: Ui.BoardLayout
+          groups: { property: status }
+          content:
+            type: stack
+            children:
+              - { type: value, value: !cel "row.title" }
+              - { type: value, value: !cel "row.authorId" }
+          move:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: !ref PostMove
+              url: /api/post-status
+            inputs: { id: !cel "row.id", status: !cel "to.status" }
+    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: board } } }
+
+    # ---- On a calendar ----
+    - { type: text, text: On a calendar, style: heading }
+    - type: text
+      style: muted
+      text: >-
+        The posts on the day each is published, a month at a time; the month shown reads every post dated in
+        it. A post with no date is not on the calendar.
+    - type: composite
+      ref: &calendar
+        kind: Ui.Listing
+        presentation: !ref postsPresentation
+        model: !ref Post
+        edit: { to: { kind: Ui.OpenPage, page: !ref postEditPage, pathParams: { id: !cel "row.id" } } }
+        layout:
+          kind: Ui.CalendarLayout
+          span: { start: publishedOn }
+          content: { type: value, value: !cel "row.title" }
+    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: calendar } } }
+
+    # ---- On a timeline ----
+    - { type: text, text: On a timeline, style: heading }
+    - type: text
+      style: muted
+      text: >-
+        Each milestone as a bar from the day it starts to the day it ends, in a lane per status. Drag a bar
+        onto a column to move it to start there, keeping its length, or onto another lane to change its
+        status; its menu offers the same moves.
+    - type: composite
+      ref: &timeline
+        kind: Ui.Listing
+        presentation: { kind: Ui.CollectionPresentation, source: !ref milestonesSource }
+        model: !ref Milestone
+        layout:
+          kind: Ui.TimelineLayout
+          span: { start: startsOn, end: endsOn }
+          groups: { property: status }
+          content: { type: value, value: !cel "row.title" }
+          move:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: !ref MilestoneMove
+              method: PATCH
+              url: { path: "/api/milestones/{id}", pathParams: { id: !cel "input.id" } }
+            inputs:
+              id: !cel "row.id"
+              status: !cel "to.status"
+              startsOn: !cel "to.startsOn"
+              endsOn: !cel "to.endsOn"
+    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: timeline } } }
+
+    # ---- A tree ----
+    - { type: text, text: Reporting lines as a tree, style: heading }
+    - type: text
+      style: muted
+      text: >-
+        Each person names who they report to, a relation of the people to themselves. The tree reads the
+        people who report to nobody first, and a person's reports when they are opened. The form picks the
+        manager from the same people.
+    - type: composite
+      ref: &tree
+        kind: Ui.Listing
+        presentation: !ref employeesPresentation
+        model: !ref Employee
+        create: { to: { kind: Ui.OpenPage, page: !ref newEmployeePage } }
+        edit: { to: { kind: Ui.OpenPage, page: !ref employeePage, pathParams: { id: !cel "row.id" } } }
+        layout:
+          kind: Ui.TreeLayout
+          parent: managerId
+          content:
+            type: columns
+            children:
+              - { type: value, value: !cel "row.name" }
+              - { type: value, value: !cel "row.title", style: muted }
+    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: tree } } }
+---
+# How the reporting lines are shown: a manager by name, with their title as a
+# hint, searched by name.
+kind: Ui.CollectionPresentation
+metadata: { name: employeesPresentation }
+source: !ref employeesSource
+relations:
+  managerId:
+    source: !ref employeesSource
+    label: !cel "row.name"
+    hint: !cel "row.title"
+    search: { property: name, operator: contains }
+---
+kind: Ui.Page
+metadata: { name: newEmployeePage }
+path: /records/employees/new
+title: New person
+children:
+  - type: composite
+    ref:
+      kind: Ui.Form
+      model: !ref EmployeeDraft
+      record: { presentation: !ref employeesPresentation }
+---
+kind: Ui.Page
+metadata: { name: employeePage }
+path: /records/employees/{id}
+title: Person
+children:
+  - type: query
+    query:
+      kind: Ui.Query
+      model: !ref Employee
+      url: { path: "/api/employees/{id}", pathParams: { id: !cel "params.id" } }
+    content:
+      - type: composite
+        ref:
+          kind: Ui.Form
+          model: !ref EmployeeDraft
+          record: { presentation: !ref employeesPresentation, key: !cel "data.id" }
+          initialValues: !cel "data"
+---
+# The page every application lists at /layouts, placing the view.
+kind: Ui.Page
+metadata: { name: layoutsScreen }
+path: /layouts
+title: Layouts
+children:
+  - { type: composite, ref: !ref layoutsPage }

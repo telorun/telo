@@ -287,8 +287,18 @@ export interface BackendWorkload {
 
   /** The declared port set an app's kernel announced on this load
    *  (`Kernel.PortsResolved`). The backend re-routes and reports the change
-   *  through `onEndpoints`. */
-  applyDeclaredPorts?(app: string, ports: PortMapping[]): void;
+   *  through `onEndpoints`. The promise always settles, in time bounded by the
+   *  backend's own request deadlines: once the change is published and reported,
+   *  has failed, or gave way to a newer one. A rejection is for the runner's log, what a client must know
+   *  having been reported. Calls may overlap, and ordering them is the backend's
+   *  job. */
+  applyDeclaredPorts?(app: string, ports: PortMapping[]): Promise<void>;
+
+  /** The tcp port of the session's apps this backend serves a whole origin
+   *  (scheme, host and port, as `URL.origin` writes it) on. Answered from the
+   *  last successful publish, never from what an app announced; `undefined` for
+   *  the agent's origin and for a port fronted under a path prefix. */
+  portForOrigin(origin: string): number | undefined;
 
   /** Replace the app set. Recreates the workload when its structure changes
    *  (apps added or removed, a telo version or declared ports changed); every

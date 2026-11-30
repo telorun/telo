@@ -60,8 +60,17 @@ describe("OpenUrlDialog", () => {
     expect(answerOpenUrl).toHaveBeenCalledWith(base.id, { open: true, always: true });
   });
 
-  it("shows an external host and offers no 'always'", () => {
-    requests = [{ ...base, reach: "external", address: "https://example.org/p", host: "example.org" }];
+  it("asks about a public address as the app's own page", () => {
+    requests = [{ ...base, reach: "public", address: "https://a--3000-s1.run.test/p", host: "a--3000-s1.run.test" }];
+    render(<OpenUrlDialog />);
+
+    expect(screen.getByText("The app asked to open its page.")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Always open this app" })).toBeTruthy();
+    expect(screen.queryByText(/another site/)).toBeNull();
+  });
+
+  it.each(["external", "invented"])("shows the host of an address of reach '%s' and offers no 'always'", (reach) => {
+    requests = [{ ...base, reach: reach as OpenUrlRequest["reach"], address: "https://example.org/p", host: "example.org" }];
     render(<OpenUrlDialog />);
 
     expect(screen.getByText("example.org")).toBeTruthy();

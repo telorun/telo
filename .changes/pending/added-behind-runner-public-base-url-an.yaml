@@ -1,0 +1,4 @@
+units:
+  apps/docker-runner: Added
+body: 'Behind `RUNNER_PUBLIC_BASE_URL`, an app asking to open its own address is
+  reported as its own page (`openUrl` with `reach: "public"`).'

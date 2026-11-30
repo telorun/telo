@@ -1,4 +1,5 @@
 import { isEventFrame, type DebugFrame } from "@telorun/debug-wire";
+import { openUrlPort } from "@telorun/runner-protocol";
 
 import type { OpenUrlReach } from "../contract.js";
 
@@ -17,10 +18,12 @@ export interface OpenUrlRequest {
   port?: number;
 }
 
-/** What the session routes: the tcp ports each app declares, by app. */
+/** What the session routes. */
 export interface RoutedPorts {
   /** The tcp ports of every app of the session, as currently declared. */
   declared(): Array<{ app: string; ports: number[] }>;
+  /** The session's tcp port the backend serves a whole origin on. */
+  portForOrigin(origin: string): number | undefined;
 }
 
 /**
@@ -31,7 +34,9 @@ export interface RoutedPorts {
  * re-serialized here, and a payload that is not that shape is ignored rather
  * than failing the relay. Per (app, generation) a URL is published once and at
  * most {@link OPEN_URL_MAX_PER_GENERATION} are; the state is one set per app,
- * replaced when the app's generation changes.
+ * replaced when the app's generation changes. Accepting (on arrival) and
+ * classifying (once the routing announced before it is applied) are separate, so
+ * the bound holds for the requests still waiting.
  */
 export class OpenUrlRequests {
   private readonly seen = new Map<string, { generation: number; urls: Set<string> }>();
@@ -47,19 +52,13 @@ export class OpenUrlRequests {
     else this.rejected.delete(app);
   }
 
-  /** The request a frame stands for, or undefined when there is none to publish. */
-  request(
-    app: string,
-    generation: number,
-    frame: DebugFrame,
-    routed: RoutedPorts,
-  ): OpenUrlRequest | undefined {
+  /** The URL a frame asks for, or undefined when there is none to publish. */
+  accept(app: string, generation: number, frame: DebugFrame): URL | undefined {
     if (!isEventFrame(frame) || frame.event !== OPEN_URL_REQUESTED_EVENT) return undefined;
     const raw = (frame.payload as { url?: unknown } | undefined)?.url;
     const url = parseOpenUrl(raw);
     if (!url) return undefined;
 
-    const classified = this.classify(url, routed);
     let state = this.seen.get(app);
     if (!state || state.generation !== generation) {
       state = { generation, urls: new Set() };
@@ -67,7 +66,7 @@ export class OpenUrlRequests {
     }
     if (state.urls.has(url.href) || state.urls.size >= OPEN_URL_MAX_PER_GENERATION) return undefined;
     state.urls.add(url.href);
-    return { url: url.href, ...classified };
+    return url;
   }
 
   /** An app left the session. */
@@ -76,13 +75,17 @@ export class OpenUrlRequests {
     this.rejected.delete(app);
   }
 
-  private classify(url: URL, routed: RoutedPorts): { reach: OpenUrlReach; port?: number } {
-    if (!isLoopbackHost(url.hostname)) return { reach: "external" };
-    const port = url.port !== "" ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+  /** An accepted URL as the request to publish, by what is routed now. */
+  classify(url: URL, routed: RoutedPorts): OpenUrlRequest {
+    // First: a runner may serve sessions beneath `*.localhost`.
+    const served = routed.portForOrigin(url.origin);
+    if (served !== undefined) return { url: url.href, reach: "public", port: served };
+    const port = openUrlPort(url);
+    if (port === undefined) return { url: url.href, reach: "external" };
     const isRouted = routed
       .declared()
       .some(({ app, ports }) => ports.includes(port) && !this.rejected.get(app)?.has(port));
-    return { reach: isRouted ? "port" : "unrouted", port };
+    return { url: url.href, reach: isRouted ? "port" : "unrouted", port };
   }
 }
 
@@ -101,18 +104,4 @@ function parseOpenUrl(raw: unknown): URL | undefined {
   // The event carries `href`, which percent-encodes non-ASCII, so it is bounded itself.
   if (url.href.length > OPEN_URL_MAX_BYTES) return undefined;
   return url;
-}
-
-/** `localhost`, `*.localhost`, 127.0.0.0/8, `[::1]` and the unspecified
- *  addresses, on the WHATWG-normalized host. */
-function isLoopbackHost(hostname: string): boolean {
-  const host = hostname.endsWith(".") ? hostname.slice(0, -1) : hostname;
-  return (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
-    host === "0.0.0.0" ||
-    host === "[::1]" ||
-    host === "[::]"
-  );
 }

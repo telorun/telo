@@ -53,6 +53,7 @@ targets:
   - !ref server
   - !ref poller
 ports: { http: { env: PORT, protocol: tcp, default: 8106 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   upstreamBaseUrl:
     env: UPSTREAM_BASE_URL

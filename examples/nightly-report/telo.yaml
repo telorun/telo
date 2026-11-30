@@ -32,8 +32,12 @@ targets:
   - !ref buildReport
   - !ref nightly
   - !ref server
-  - { name: openDocs, invoke: !ref openDocs, inputs: { url: !interpolate "http://localhost:${{ ports.http }}/docs/" } }
+  - name: openDocs
+    invoke: !ref openDocs
+    inputs:
+      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"
 ports: { http: { env: PORT, protocol: tcp, default: 8044 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables: { reportCron: { env: REPORT_CRON, type: string, default: "0 3 * * *" } }
 ---
 kind: SQLite.Connection

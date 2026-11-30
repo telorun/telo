@@ -1,5 +1,5 @@
 import { ApplicationHostValues } from "./application-host-values.js";
-import { isEventFrame } from "@telorun/debug-wire";
+import { isEventFrame, type DebugFrame } from "@telorun/debug-wire";
 
 import {
   AppRunRefused,
@@ -17,6 +17,7 @@ import {
   SessionStartError,
   type AppState,
   type IoMode,
+  type PortMapping,
   type RunEvent,
   type RunStatus,
   type SessionConfig,
@@ -37,13 +38,16 @@ import type {
 } from "../session-store/session-store.js";
 import { agentPortClash } from "./app-set.js";
 import type { IoTickets } from "./io-tickets.js";
-import type { AppChannel, SessionEntry, SessionRegistry } from "./registry.js";
+import type { AppChannel, AppRunState, SessionEntry, SessionRegistry } from "./registry.js";
 import { randomBase32 } from "./session-id.js";
 import { SessionRefusal } from "./session-refusal.js";
 import { generateWorkloadToken, statusWithTokens } from "./workload-token.js";
 
 /** How long a stopped run may take to end before it is killed. */
 export const STOP_GRACE_MS = 10_000;
+
+/** How long an announced port change holds the open requests behind it. */
+export const ROUTING_WAIT_MS = 10_000;
 
 /** How often the lifecycle wakes: its windows are minutes long. */
 const TICK_MS = 5_000;
@@ -501,6 +505,9 @@ export class SessionLifecycle {
   /** What each session's apps asked to have opened, and which ports it routes. */
   private readonly openUrls = new WeakMap<SessionEntry, OpenUrlRequests>();
 
+  /** Each session's routing changes and the open requests waiting behind them. */
+  private readonly routing = new WeakMap<SessionEntry, { epoch: number; tail: Promise<void> }>();
+
   private openUrlsOf(entry: SessionEntry): OpenUrlRequests {
     let requests = this.openUrls.get(entry);
     if (!requests) {
@@ -782,23 +789,9 @@ export class SessionLifecycle {
             if (isEventFrame(frame)) {
               this.publish(entry, { type: "debug", app: channel.name, frame });
             }
-            const open = this.openUrlsOf(entry).request(channel.name, channel.generation, frame, {
-              declared: () =>
-                [...entry.apps.values()].map((c) => ({
-                  app: c.name,
-                  ports: c.ports.filter((p) => p.protocol === "tcp").map((p) => p.port),
-                })),
-            });
-            if (open) {
-              this.publish(entry, {
-                type: "openUrl",
-                app: channel.name,
-                generation: channel.generation,
-                ...open,
-              });
-            }
+            this.requestOpenUrl(entry, channel, run, frame);
             const declared = portsResolvedFrom(frame);
-            if (declared) entry.workload?.applyDeclaredPorts?.(channel.name, declared);
+            if (declared) this.applyDeclaredPorts(entry, channel.name, declared);
           },
           onError: (err) =>
             this.deps.log.debug(
@@ -815,6 +808,78 @@ export class SessionLifecycle {
           "the backend could not say where a running app is reached",
         ),
     );
+  }
+
+  /** Start routing an announced port set; a request received after it waits
+   *  until it settles, or {@link ROUTING_WAIT_MS} from now. */
+  private applyDeclaredPorts(entry: SessionEntry, app: string, ports: PortMapping[]): void {
+    const applied = entry.workload?.applyDeclaredPorts?.(app, ports).catch((err) =>
+      this.deps.log.warn({ err, sessionId: entry.sessionId, app }, "routing an app's declared ports failed"),
+    );
+    if (!applied) return;
+    // The clock starts here, not at the change's turn in the queue, so changes
+    // stuck together hold a request no longer than one does.
+    const held = this.boundedRouting(entry, app, applied);
+    this.afterRouting(entry, () => held);
+  }
+
+  /** `applied`, or the end of its wait: the change itself goes on and reports. */
+  private boundedRouting(entry: SessionEntry, app: string, applied: Promise<void>): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.deps.log.warn(
+          { sessionId: entry.sessionId, app },
+          `routing an app's declared ports has not settled after ${ROUTING_WAIT_MS / 1000} s; ` +
+            "the open requests behind it are judged by what is served now",
+        );
+        resolve();
+      }, ROUTING_WAIT_MS);
+      timer.unref();
+      void applied.then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  }
+
+  /** Publish the page a frame asks for, once the routing announced before it is
+   *  applied or its wait is over: judged by what is served then and never again,
+   *  dropped if its run ended. */
+  private requestOpenUrl(
+    entry: SessionEntry,
+    channel: AppChannel,
+    run: AppRunState,
+    frame: DebugFrame,
+  ): void {
+    const requests = this.openUrlsOf(entry);
+    const generation = channel.generation;
+    const url = requests.accept(channel.name, generation, frame);
+    if (!url) return;
+    this.afterRouting(entry, () => {
+      if (run.abort.signal.aborted) return;
+      const open = requests.classify(url, {
+        declared: () =>
+          [...entry.apps.values()].map((c) => ({
+            app: c.name,
+            ports: c.ports.filter((p) => p.protocol === "tcp").map((p) => p.port),
+          })),
+        portForOrigin: (origin) => entry.workload?.portForOrigin(origin),
+      });
+      this.publish(entry, { type: "openUrl", app: channel.name, generation, ...open });
+    });
+  }
+
+  /** Queue a step behind the session's routing changes and open requests, in
+   *  arrival order. A workload's queue is its own: one replaced is not waited on. */
+  private afterRouting(entry: SessionEntry, step: () => void | Promise<void>): void {
+    const queued = this.routing.get(entry);
+    const tail = queued?.epoch === entry.epoch ? queued.tail : Promise.resolve();
+    const next = tail
+      .then(step)
+      .catch((err) =>
+        this.deps.log.error({ err, sessionId: entry.sessionId }, "an open request could not be classified"),
+      );
+    this.routing.set(entry, { epoch: entry.epoch, tail: next });
   }
 
   private watchPorts(entry: SessionEntry, channel: AppChannel, ports: number[]): void {

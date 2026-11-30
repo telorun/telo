@@ -48,8 +48,12 @@ targets:
   - !ref migrate
   - !ref worker
   - !ref server
-  - { name: openDocs, invoke: !ref openDocs, inputs: { url: !interpolate "http://localhost:${{ ports.http }}/docs/" } }
+  - name: openDocs
+    invoke: !ref openDocs
+    inputs:
+      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"
 ports: { http: { env: PORT, protocol: tcp, default: 8051 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   instanceId: { env: INSTANCE_ID, type: string, default: a }
   tickEvery: { env: TICK_EVERY, type: string, default: "500ms" }

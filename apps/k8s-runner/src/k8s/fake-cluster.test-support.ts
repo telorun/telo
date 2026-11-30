@@ -94,6 +94,7 @@ export class FakeCluster {
         this.deletedClaims.push(name);
         return {};
       },
+      createNamespacedService: async ({ body }: { body: unknown }) => body,
       readNamespacedConfigMap: async () => ({}),
       listNamespacedConfigMap: async () => ({ items: [] }),
     },

@@ -1,7 +1,6 @@
-# Tables: columns derived and written, sorting, style rules, members behind a
-# reference, the pager, filters from the address and fixed ones, and a table's
-# create and edit pages opening on every kind of surface. Every table but the
-# task board lists the tasks crud serves, so each write reloads them all.
+# Tables: columns, sorting, style rules, the pager, filters, and create and edit pages opening on every
+# kind of surface. Every table but the task board lists the tasks crud serves, so each write reloads
+# them all.
 kind: Ui.View
 metadata: { name: tablesPage }
 content:
@@ -366,7 +365,7 @@ content:
 ---
 # A task's pages. The listings above open them in every kind of surface, and
 # each is a full page at its own address. This one starts a fresh form after a
-# save; the posts board on /records opens a page like it with a status filled in.
+# save; the posts board on /layouts opens a page like it with a status filled in.
 kind: Ui.Page
 metadata: { name: newTaskPage }
 path: /tasks/new

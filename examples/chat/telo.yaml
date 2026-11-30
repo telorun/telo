@@ -44,8 +44,12 @@ targets:
   - !ref server
   - !ref journalExpiry
   - !ref attachmentExpiry
-  - { name: openChat, invoke: !ref openChat, inputs: { url: !interpolate "http://localhost:${{ ports.http }}" } }
+  - name: openChat
+    invoke: !ref openChat
+    inputs:
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: tcp, default: 8080 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   stateDir:
     env: STATE_DIR

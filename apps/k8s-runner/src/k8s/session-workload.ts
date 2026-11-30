@@ -61,12 +61,14 @@ import {
   createOrReplace,
   endpointsFor,
   hostForPort,
+  hostsForPort,
   publicUrlTemplateEnv,
   sessionObjectName,
   watchRouteHealth,
   type PublishedRoute,
   type SessionRouter,
 } from "./routing/index.js";
+import { RoutingQueue } from "./routing-queue.js";
 import { ensureSessionVolume } from "./session-volume.js";
 import { TeloReleaseFetcher } from "./telo-release.js";
 import { ensureWorkspaceConfigMap } from "./workspace-configmap.js";
@@ -114,6 +116,13 @@ interface PodRuntime {
   abort: AbortController;
   stopWatch: () => void;
   routeAbort?: AbortController;
+  /** Every change of what this pod's routes serve takes a turn here. */
+  routing: RoutingQueue;
+  /** Whether the last publish succeeded. A failed one may have written part of
+   *  its set, so the next announcement publishes whatever it declares. */
+  published: boolean;
+  /** The session port behind each origin the last successful publish routed. */
+  served: Map<string, number>;
   /** Set once this pod's failure was reported, so it is reported once. */
   failed: boolean;
 }
@@ -189,8 +198,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
     }
     workload.runtime = rt;
     workload.armPodWatch(rt);
-    await workload.publishOrReport(rt);
-    workload.reportRunning(rt);
+    await rt.routing.turn(() => workload.publishAndReport(rt));
     return {
       kind: "adopted",
       adopted: { workload, tokens: read.agentToken !== undefined ? { agent: read.agentToken } : {} },
@@ -250,8 +258,13 @@ export class KubernetesSessionWorkload implements BackendWorkload {
    * `containerPort` list is documentation; the Service and the routing objects
    * are what make a port reachable, so this needs no pod recreate.
    */
-  applyDeclaredPorts(appName: string, declared: PortMapping[]): void {
-    void this.rerouteApp(appName, declared);
+  async applyDeclaredPorts(appName: string, declared: PortMapping[]): Promise<void> {
+    const rt = this.runtime;
+    await rt?.routing.announce(appName, declared, (latest) => this.rerouteApp(rt, appName, latest));
+  }
+
+  portForOrigin(origin: string): number | undefined {
+    return this.runtime?.served.get(origin);
   }
 
   /**
@@ -261,6 +274,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
    */
   async setApps(next: BackendAppSpec[]): Promise<void> {
     const rt = this.requireRuntime();
+    rt.routing.discardAnnouncements();
     const kept = new Set(next.map((a) => a.name));
     for (const [app, supervisor] of rt.supervisors) {
       const live = supervisor.liveRunId;
@@ -270,13 +284,15 @@ export class KubernetesSessionWorkload implements BackendWorkload {
         await supervisor.close();
       }
     }
-    this.apps = next.map(copyApp);
-    this.slots = assignSlots(this.slots, this.apps);
-    const added = this.apps.filter((a) => !rt.supervisors.has(a.name)).map((a) => this.addSupervisor(rt, a.name));
-    await Promise.all(added.map((s) => s.connect(SUPERVISOR_CONNECT_TIMEOUT_MS)));
-    await this.recordSlots(rt);
-    await this.publishOrReport(rt);
-    this.reportRunning(rt);
+    await rt.routing.turn(async () => {
+      if (this.runtime !== rt) return;
+      this.apps = next.map(copyApp);
+      this.slots = assignSlots(this.slots, this.apps);
+      const added = this.apps.filter((a) => !rt.supervisors.has(a.name)).map((a) => this.addSupervisor(rt, a.name));
+      await Promise.all(added.map((s) => s.connect(SUPERVISOR_CONNECT_TIMEOUT_MS)));
+      await this.recordSlots(rt);
+      await this.publishAndReport(rt);
+    });
   }
 
   async setAgent(agent: RunnerAgent | undefined, tokens: WorkloadTokens): Promise<void> {
@@ -363,8 +379,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
 
     this.runtime = rt;
     this.armPodWatch(rt);
-    await this.publishOrReport(rt);
-    this.reportRunning(rt);
+    await rt.routing.turn(() => this.publishAndReport(rt));
   }
 
   private newRuntime(name: string, uid: string, ip: string, token: string): PodRuntime {
@@ -382,6 +397,9 @@ export class KubernetesSessionWorkload implements BackendWorkload {
       ),
       abort: new AbortController(),
       stopWatch: () => {},
+      routing: new RoutingQueue(),
+      published: true,
+      served: new Map(),
       failed: false,
     };
   }
@@ -599,14 +617,17 @@ export class KubernetesSessionWorkload implements BackendWorkload {
     return port === undefined ? ports : [...ports, { port, protocol: "tcp" as const }];
   }
 
-  /** Publish, and report a failure on the route channel rather than failing
-   *  the session: the endpoints are advertised on `running`, so a log line
-   *  alone would leave a URL that 404s with nothing said. */
-  private async publishOrReport(rt: PodRuntime): Promise<void> {
+  /** Publish and report `running`, in a turn of the pod's queue. A failed
+   *  publish is reported on the route channel rather than failing the session:
+   *  the endpoints are advertised on `running`, so a log line alone would leave
+   *  a URL that 404s with nothing said. */
+  private async publishAndReport(rt: PodRuntime): Promise<void> {
+    if (this.runtime !== rt) return;
     try {
       await this.publishEndpoints(rt);
     } catch (err) {
-      const reason = `could not publish the session route: ${apiReason(err)}`;
+      if (this.runtime !== rt) return;
+      const reason = unpublished(err);
       for (const p of this.routedPorts()) {
         if (p.protocol !== "tcp") continue;
         this.callbacks.onRoute(this.ownerOf(p.port), {
@@ -617,12 +638,14 @@ export class KubernetesSessionWorkload implements BackendWorkload {
         });
       }
     }
+    if (this.runtime === rt) this.reportRunning(rt);
   }
 
   /**
    * Create or re-patch the Service and the routing objects for the session's
    * whole routed port set. An EMPTY set still reaches the router, because
-   * dropping the last declared port must take its routes with it.
+   * dropping the last declared port must take its routes with it. A pod replaced
+   * meanwhile writes no more routes and changes nothing it is answered from.
    */
   private async publishEndpoints(rt: PodRuntime): Promise<void> {
     const router = this.deps.router;
@@ -630,7 +653,9 @@ export class KubernetesSessionWorkload implements BackendWorkload {
     const { kube, config } = this.deps;
     const ns = config.sessionNamespace;
     const ports = this.routedPorts();
+    const served = this.originsOf(ports);
     const serviceName = sessionObjectName(this.spec.sessionId);
+    rt.published = false;
     if (ports.length > 0) {
       const service = buildSessionService(config, this.spec.sessionId, rt.name, rt.uid, ports);
       await createOrReplace(
@@ -651,6 +676,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
         },
       );
     }
+    if (this.runtime !== rt) return;
     const published = await router.publish({
       sessionId: this.spec.sessionId,
       serviceName,
@@ -658,7 +684,36 @@ export class KubernetesSessionWorkload implements BackendWorkload {
       podUid: rt.uid,
       ports,
     });
+    if (this.runtime !== rt) return;
+    rt.published = true;
+    rt.served = served;
     this.watchRoutes(rt, router, published);
+  }
+
+  /** The apps' tcp port behind each origin publishing `ports` routes; the
+   *  agent's is no app's. */
+  private originsOf(ports: PortMapping[]): Map<string, number> {
+    const origins = new Map<string, number>();
+    for (const p of ports) {
+      if (p.protocol !== "tcp" || p.port === this.agent?.port) continue;
+      for (const host of hostsForPort(this.deps.config, this.spec.sessionId, p, ports)) {
+        origins.set(originOf(host), p.port);
+      }
+    }
+    return origins;
+  }
+
+  /** Name the hosts of kept ports a failed publish left unrouted: the ports
+   *  themselves are still served. */
+  private reportUnroutedHosts(rt: PodRuntime, kept: PortMapping[], reason: string): void {
+    const ports = this.routedPorts();
+    for (const p of kept) {
+      if (p.protocol !== "tcp") continue;
+      for (const host of hostsForPort(this.deps.config, this.spec.sessionId, p, ports)) {
+        if (rt.served.has(originOf(host))) continue;
+        this.callbacks.onRoute(this.ownerOf(p.port), { host, port: p.port, state: "unprogrammed", reason });
+      }
+    }
   }
 
   /** Verify the routing layer programmed what was just published; a republish
@@ -684,35 +739,26 @@ export class KubernetesSessionWorkload implements BackendWorkload {
     return this.apps.find((a) => a.ports.some((p) => p.port === port))?.name;
   }
 
-  private async rerouteApp(appName: string, declared: PortMapping[]): Promise<void> {
-    const rt = this.runtime;
+  /** One announcement's whole change, in its turn of the pod's queue. */
+  private async rerouteApp(rt: PodRuntime, appName: string, declared: PortMapping[]): Promise<void> {
     const app = this.apps.find((a) => a.name === appName);
-    if (!rt || !app) return;
+    if (this.runtime !== rt || !app) return;
     const { config } = this.deps;
     const sessionId = this.spec.sessionId;
     const routed = Boolean(this.deps.router);
 
-    const before = new Map(app.ports.map((p) => [portKey(p), p]));
+    const current = app.ports;
+    const before = new Map(current.map((p) => [portKey(p), p]));
     const after = new Map(declared.map((p) => [portKey(p), p]));
     const added = declared.filter((p) => !before.has(portKey(p)));
-    const removed = app.ports.filter((p) => !after.has(portKey(p)));
+    const removed = current.filter((p) => !after.has(portKey(p)));
     // A reload adding a `Telo.PublicUrl` changes a kept port's hosts, not its ports.
-    const rehosted = app.ports.filter((p) => {
-      const now = after.get(portKey(p));
-      return now !== undefined && (now.publicHosts ?? []).join(",") !== (p.publicHosts ?? []).join(",");
+    const rehosted = declared.filter((p) => {
+      const was = before.get(portKey(p));
+      return was !== undefined && (was.publicHosts ?? []).join(",") !== (p.publicHosts ?? []).join(",");
     });
-    if (added.length === 0 && removed.length === 0 && rehosted.length === 0) return;
-    if (added.length === 0 && removed.length === 0) {
-      app.ports = app.ports.map((p) => after.get(portKey(p)) ?? p);
-      try {
-        await this.publishEndpoints(rt);
-      } catch (err) {
-        this.callbacks.onEndpoints(appName, {
-          rejected: rehosted.map((p) => ({ port: p.port, reason: apiReason(err) })),
-        });
-      }
-      return;
-    }
+    const portsChanged = added.length > 0 || removed.length > 0;
+    if (!portsChanged && rehosted.length === 0 && rt.published) return;
 
     // Taken: another app's port (session hosts carry no app name), the agent's
     // (same pod IP, same Service) and every port the pod binds for an app's
@@ -736,16 +782,30 @@ export class KubernetesSessionWorkload implements BackendWorkload {
     const rejected = added.filter((p) => taken.has(portKey(p)));
     const accepted = added.filter((p) => !taken.has(portKey(p)));
 
-    app.ports = [...app.ports.filter((p) => after.has(portKey(p))).map((p) => after.get(portKey(p))!), ...accepted];
+    const next = [...current.filter((p) => after.has(portKey(p))).map((p) => after.get(portKey(p))!), ...accepted];
+    app.ports = next;
+    // A set that was not published and reported is not the app's, so announcing
+    // it again is a change again. A newer pod's turn may have replaced it already.
+    const revert = (): void => {
+      if (app.ports === next) app.ports = current;
+    };
 
     try {
       await this.publishEndpoints(rt);
     } catch (err) {
-      this.callbacks.onEndpoints(appName, {
-        rejected: accepted.map((p) => ({ port: p.port, reason: apiReason(err) })),
-      });
-      return;
+      revert();
+      if (this.runtime === rt) {
+        if (portsChanged) {
+          this.callbacks.onEndpoints(appName, {
+            rejected: accepted.map((p) => ({ port: p.port, reason: apiReason(err) })),
+          });
+        }
+        this.reportUnroutedHosts(rt, rehosted, unpublished(err));
+      }
+      throw withCause(new Error(unpublished(err)), err);
     }
+    if (this.runtime !== rt) return revert();
+    if (!portsChanged) return;
     this.callbacks.onEndpoints(appName, {
       ...(accepted.length > 0 ? { added: endpointsFor(config, sessionId, accepted, routed) } : {}),
       ...(removed.length > 0 ? { removed: endpointsFor(config, sessionId, removed, routed) } : {}),
@@ -892,6 +952,15 @@ function stopWatchers(rt: PodRuntime): void {
 async function closeSupervisors(rt: PodRuntime): Promise<void> {
   await Promise.all([...rt.supervisors.values()].map((s) => s.close()));
   await rt.fetcher.close();
+}
+
+/** A published host's origin: routes are https on the default port. */
+function originOf(host: string): string {
+  return new URL(`https://${host}`).origin;
+}
+
+function unpublished(err: unknown): string {
+  return `could not publish the session route: ${apiReason(err)}`;
 }
 
 /** Every pod a session ever creates gets its own name: the pod it replaces may

@@ -9,6 +9,7 @@ import type { ShareTunnel, ShareTunnelEnding, ShareTunnelOptions, SharePort } fr
 import { main } from "../src/cli.js";
 import { run, type RunArgv } from "../src/commands/run.js";
 import { createLogger } from "../src/logger.js";
+import { createOpenUrlHook } from "../src/open-url-hook.js";
 import { Output, installOutput } from "../src/output.js";
 import { defaultCliServices, type StartShareTunnel } from "../src/share/cli-services.js";
 import { userAppDirectory } from "../src/desktop/desktop-app-directory.js";
@@ -406,5 +407,102 @@ describe("the share session", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  describe("opening the application's pages", () => {
+    const connected = { type: "connected" as const, epoch: 1, reconnect: false, afterWarning: false };
+    function sharing() {
+      const tunnel = fakeTunnel();
+      const session = new ShareSession({ ...SHARE, name: "n" }, "https://runner.test", LIMITS, { credentials: new TestCredentialProvider(), startTunnel: tunnel.startTunnel });
+      session.loaded(kernelOf([{ name: "http", port: 8080 }, { name: "stats", port: 8125, protocol: "udp" }]));
+      const opened: string[] = [];
+      const asked: string[] = [];
+      const tty = { isTTY: true };
+      const hook = createOpenUrlHook({ stdin: tty, stderr: tty, emit: (url) => asked.push(url), open: (url) => session.open(url, (address) => opened.push(address)) })!;
+      return { tunnel, session, opened, asked, hook, emit: tunnel.started[0]!.onEvent! };
+    }
+
+    it("opens a shared port's page at the share's address, once, when the tunnel first connects", () => {
+      const { hook, opened, asked, emit, session } = sharing();
+      hook("http://localhost:8080/ui?tab=1#top");
+      expect(opened).toEqual([]);
+      emit(connected);
+      expect(opened).toEqual(["https://8080-k3xqz2m7ahc4.telorun.test/ui?tab=1#top"]);
+      session.loaded(kernelOf([{ name: "http", port: 8080 }]));
+      hook("http://localhost:8080/ui?tab=1#top");
+      emit({ ...connected, reconnect: true });
+      expect(opened).toHaveLength(1);
+      hook("http://localhost:8080/other");
+      expect(opened[1]).toBe("https://8080-k3xqz2m7ahc4.telorun.test/other");
+      expect(asked).toEqual(["http://localhost:8080/ui?tab=1#top", "http://localhost:8080/ui?tab=1#top", "http://localhost:8080/other"]);
+    });
+
+    it.each([
+      "http://localhost:9999/",
+      "http://localhost:8125/",
+      "https://localhost:8080/",
+      "http://u:p@localhost:8080/",
+      "https://auth.acme.test/consent?x=a%20b",
+    ])("opens %s as asked, without waiting for the tunnel", (url) => {
+      const { hook, opened } = sharing();
+      hook(url);
+      expect(opened).toEqual([url]);
+    });
+
+    it("judges the ports of the latest load", () => {
+      const { hook, opened, emit, session } = sharing();
+      emit(connected);
+      session.loaded(kernelOf([{ name: "http", port: 9090 }]));
+      hook("http://localhost:8080/");
+      hook("http://localhost:9090/");
+      expect(opened).toEqual(["http://localhost:8080/", "https://9090-k3xqz2m7ahc4.telorun.test/"]);
+    });
+
+    describe("the share's own https addresses", () => {
+      const needed = (env: NodeJS.ProcessEnv = {}) => {
+        const tunnel = fakeTunnel();
+        const session = new ShareSession({ ...SHARE, name: "n" }, "https://runner.test", LIMITS, { credentials: new TestCredentialProvider(), startTunnel: tunnel.startTunnel }, env);
+        session.loaded({
+          getResolvedPorts: () => [
+            {
+              name: "http",
+              port: 8080,
+              protocol: "tcp" as const,
+              publicUrls: [
+                { need: "site", host: "8080-k3xqz2m7ahc4.telorun.test" },
+                { need: "admin", host: "admin-k3xqz2m7ahc4.telorun.test" },
+                { need: "custom", host: "app.acme.test" },
+              ],
+            },
+          ],
+          needTable: { environment: [{ path: ["custom"], fields: { url: { env: "CUSTOM_URL" } } }] } as never,
+        });
+        const opened: string[] = [];
+        return { session, opened, emit: tunnel.started[0]!.onEvent!, open: (url: string) => session.open(url, (address) => opened.push(address)) };
+      };
+
+      it("holds a primary and a secondary address until the tunnel first connects, then opens it as written", () => {
+        const { open, opened, emit } = needed();
+        open("https://8080-k3xqz2m7ahc4.telorun.test/ui");
+        open("https://admin-k3xqz2m7ahc4.telorun.test/x?y=1");
+        expect(opened).toEqual([]);
+        emit(connected);
+        expect(opened).toEqual(["https://8080-k3xqz2m7ahc4.telorun.test/ui", "https://admin-k3xqz2m7ahc4.telorun.test/x?y=1"]);
+      });
+
+      it("does not hold a host whose need the environment supplies", () => {
+        const { open, opened } = needed({ CUSTOM_URL: "https://app.acme.test" });
+        open("https://app.acme.test/");
+        expect(opened).toEqual(["https://app.acme.test/"]);
+      });
+    });
+
+    it("drops what it held when the share ends before connecting", async () => {
+      const { hook, opened, emit, session } = sharing();
+      hook("http://localhost:8080/");
+      await session.close();
+      emit(connected);
+      expect(opened).toEqual([]);
+    });
   });
 });

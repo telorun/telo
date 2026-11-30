@@ -7,7 +7,7 @@ export default function DeveloperFirst() {
       emoji="🛠"
       title="For developers"
       tagline="Errors caught early, surfaced clearly, and traced to the line that needs fixing."
-      intro="Business applications are mostly the same plumbing around different rules, and the plumbing is where they break. Telo checks what a typed framework leaves to discipline: that every error a handler throws is rendered, that a write meant for a transaction is inside one, that a retry won't resend a consumed stream, that shutdown cancels and cleans up. Manifests are plain text in Git, reviewed and rolled back like any code, and what you read is what runs."
+      intro="You already know an order should go through an outbox, a job through a queue and a long process through something that survives a restart. Most applications ship without them, because each is a project of its own and the quick version works on day one. In Telo each is a module you import and declare, and cancellation, shutdown and validation come with the runtime. It also checks what a typed framework leaves to discipline: that every error a handler throws is rendered, that a write meant for a transaction is inside one, that a retry won't resend a consumed stream, that shutdown cancels and cleans up. Manifests are plain text in Git, reviewed and rolled back like any code, and what you read is what runs."
       points={[
         {
           icon: "🔍",

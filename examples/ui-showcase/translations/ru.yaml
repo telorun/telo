@@ -26,10 +26,8 @@ texts:
   - { text: Search, translation: Поиск }
   - { text: Navigation, translation: Навигация }
 
-  # The header of every application: the mark, the Language and Theme
-  # menus and the Theme menu's items. The language names are each written
-  # in its own language, so neither is translated; they are listed as identical
-  # below on purpose.
+  # The header of every application. The language names are each written in its own language, so they
+  # are listed as identical below on purpose.
   - { text: UI showcase logo, translation: Логотип витрины интерфейса }
   - { text: Language, translation: Язык }
   - { text: Theme, translation: Тема }
@@ -288,7 +286,6 @@ texts:
   - { text: "Edit post", translation: "Редактировать публикацию" }
   - { text: "New person", translation: "Новый человек" }
   - { text: "Person", translation: "Человек" }
-  - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "Кнопка создания в столбце открывает страницу новой публикации с уже заполненным статусом столбца, а собственная кнопка доски запускает пустую форму." }
 
   # Filters.
   - { text: Every filter the collection accepts, translation: "Все фильтры, которые принимает коллекция" }
@@ -508,20 +505,33 @@ texts:
   - { text: "The bar sits beside the table at the end edge and shows only the filters you choose, each as a chip that opens its control. It keeps its choice in this browser under the key aside — the key of the bar beside the table on the Filters page, so a filter chosen on either page is chosen on both.", translation: "Панель фильтров стоит рядом с таблицей у конечного края и показывает только выбранные вами фильтры, каждый — чипом, открывающим его элемент управления. Свой выбор она хранит в этом браузере под ключом aside — тем же, что у панели фильтров рядом с таблицей на странице фильтров, поэтому фильтр, выбранный на одной странице, выбран на обеих." }
   - { text: "A new task opens in a drawer from the end edge and stays open, emptied, for the next one. A task is changed in a panel beside the list, which is part of the address, and leaving it with unsaved input asks first.", translation: "Новая задача открывается в шторке от конечного края, которая остаётся открытой и очищается для следующей. Задача изменяется в панели рядом со списком, которая входит в адрес, а при уходе из неё с несохранёнными данными сначала задаётся вопрос." }
 
+  # Layouts.
+  - { text: "Layouts", translation: "Макеты" }
+  - { text: "As cards, or a list on a narrow screen", translation: "Карточками или списком на узком экране" }
+  - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "Публикации карточками, которые подгружаются ещё, когда вы доходите до конца. Ниже точки перелома тот же перечень становится списком: макет говорит, как рисуются записи, а всё остальное принадлежит самому перечню." }
+  - { text: "On a board by status", translation: "На доске по статусу" }
+  - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Один столбец на статус, каждый читается и считается отдельно. Перетащите карточку в другой столбец или переместите её через её меню, чтобы изменить статус; каждый список публикаций на странице читается заново." }
+  - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "Кнопка создания в столбце открывает страницу новой публикации с уже заполненным статусом столбца, а собственная кнопка доски запускает пустую форму." }
+  - { text: "On a calendar", translation: "В календаре" }
+  - { text: "The posts on the day each is published, a month at a time; the month shown reads every post dated in it. A post with no date is not on the calendar.", translation: "Публикации в день выхода каждой, по месяцу за раз; показанный месяц читает каждую публикацию, датированную в нём. Публикация без даты в календарь не попадает." }
+  - { text: "On a timeline", translation: "На шкале времени" }
+  - { text: "Each milestone as a bar from the day it starts to the day it ends, in a lane per status. Drag a bar onto a column to move it to start there, keeping its length, or onto another lane to change its status; its menu offers the same moves.", translation: "Каждая веха — полоса от дня начала до дня окончания, на дорожке своего статуса. Перетащите полосу на столбец, чтобы она начиналась там, сохранив длину, или на другую дорожку, чтобы изменить статус; её меню предлагает те же перемещения." }
+  - { text: "Reporting lines as a tree", translation: "Подчинённость в виде дерева" }
+  - { text: "Each person names who they report to, a relation of the people to themselves. The tree reads the people who report to nobody first, and a person's reports when they are opened. The form picks the manager from the same people.", translation: "Каждый человек указывает, кому он подчиняется, — отношение людей к самим себе. Дерево сначала читает тех, кто никому не подчиняется, а подчинённых человека — когда его раскрывают. Форма выбирает руководителя среди тех же людей." }
+  # The labels of the layouts page's milestones.
+  - { text: "Planned", translation: "Запланирован" }
+  - { text: "Starts", translation: "Начало" }
+  - { text: "Ends", translation: "Окончание" }
+  - { text: "Milestone", translation: "Веха" }
+
   # Related records.
   - { text: "Related records", translation: "Связанные записи" }
   - { text: "Posts and their authors", translation: "Публикации и их авторы" }
   - { text: "Each post names its author by key. The author column shows the author's name instead, read in one request for every author on the page, and the bar's author filter offers every author by name. The create and edit forms pick the author from a list of authors, searched by name.", translation: "Каждая публикация указывает своего автора по ключу. Столбец автора показывает вместо этого имя автора, прочитанное одним запросом для всех авторов на странице, а фильтр автора на панели предлагает каждого автора по имени. Формы создания и изменения выбирают автора из списка авторов с поиском по имени." }
   - { text: "Only the authors with posts", translation: "Только авторы с публикациями" }
   - { text: "These filters offer only the authors and the statuses present among the posts the other filters leave, each with how many posts it has. The posts are drawn as cards, and as a list below the breakpoint, loading more as you reach the end.", translation: "Эти фильтры предлагают только тех авторов и те статусы, что встречаются среди публикаций, оставленных другими фильтрами, каждый с числом его публикаций. Публикации рисуются карточками, а ниже точки перелома — списком, который подгружает ещё, когда вы доходите до конца." }
-  - { text: "On a board by status", translation: "На доске по статусу" }
-  - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Один столбец на статус, каждый читается и считается отдельно. Перетащите карточку в другой столбец или переместите её через её меню, чтобы изменить статус; каждый список публикаций на странице читается заново." }
-  - { text: "On a calendar", translation: "В календаре" }
-  - { text: "The posts on the day each is published, a month at a time; the month shown reads every post dated in it. A post with no date is not on the calendar.", translation: "Публикации в день выхода каждой, по месяцу за раз; показанный месяц читает каждую публикацию, датированную в нём. Публикация без даты в календарь не попадает." }
   - { text: "The authors", translation: "Авторы" }
   - { text: "The authors' own screen, generated from their collection. It reads the same address the posts' author filter and picker read, so an author added here is offered there at once.", translation: "Собственный экран авторов, созданный из их коллекции. Он читает тот же адрес, что фильтр и выбор автора публикаций, поэтому добавленный здесь автор сразу предлагается там." }
-  - { text: "Reporting lines as a tree", translation: "Подчинённость в виде дерева" }
-  - { text: "Each person names who they report to, a relation of the people to themselves. The tree reads the people who report to nobody first, and a person's reports when they are opened. The form picks the manager from the same people.", translation: "Каждый человек указывает, кому он подчиняется, — отношение людей к самим себе. Дерево сначала читает тех, кто никому не подчиняется, а подчинённых человека — когда его раскрывают. Форма выбирает руководителя среди тех же людей." }
   - { text: "Records that open in place", translation: "Записи, которые открываются на месте" }
   - { text: "Pressing a card opens the post in a drawer at the end of the page, and the drawer is part of the address, so it reopens on reload and Back closes it. The card's own link goes to the post's full page, and the menu opens the first post in a dialog.", translation: "Нажатие на карточку открывает публикацию в шторке в конце страницы, и шторка входит в адрес, поэтому при перезагрузке она открывается снова, а «Назад» её закрывает. Собственная ссылка карточки ведёт на полную страницу публикации, а меню открывает первую публикацию в диалоговом окне." }
   - { text: "All records", translation: "Все записи" }

@@ -1,9 +1,6 @@
-# Related records: posts that name their author by key, drawn as a table, as
-# cards, on a board by status and on a calendar by publication day; filter bars
-# offering the authors by name, every one or only those with posts; a post
-# form picking its author; the authors' own screen; and the reporting lines as
-# a tree, and records that open in place, in a drawer and a dialog. Every
-# application places this view on its `/records` page.
+# Posts shown with their authors by name, filter bars offering those authors, the
+# authors' own screen, and records that open in place. Every application places
+# this view on its `/records` page.
 kind: Ui.View
 metadata: { name: recordsPage }
 content:
@@ -84,71 +81,6 @@ content:
                   - { type: value, value: !cel "row.authorId" }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: presentValues } } }
 
-    # ---- On a board ----
-    - { type: text, text: On a board by status, style: heading }
-    - type: text
-      style: muted
-      text: >-
-        One column per status, each read and counted on its own. Drag a card to another column, or move it
-        from its menu, to change its status; every list of posts on the page reads again.
-
-    - type: text
-      style: muted
-      text: >-
-        A column's create button opens the new-post page with that column's status filled in, and the board's
-        own button starts an empty form.
-    - type: composite
-      ref: &board
-        kind: Ui.Listing
-        presentation: !ref postsPresentation
-        model: !ref Post
-        pageSize: 5
-        create:
-          to:
-            kind: Ui.OpenPage
-            page: !ref newPostPage
-            queryParams: { status: !cel "values.status" }
-        edit:
-          to:
-            kind: Ui.OpenPage
-            page: !ref postEditPage
-            pathParams: { id: !cel "row.id" }
-            surface: { kind: Ui.Drawer, side: end }
-        layout:
-          kind: Ui.BoardLayout
-          groups: { property: status }
-          content:
-            type: stack
-            children:
-              - { type: value, value: !cel "row.title" }
-              - { type: value, value: !cel "row.authorId" }
-          move:
-            mutation:
-              kind: Ui.Mutation
-              inputModel: !ref PostMove
-              url: /api/post-status
-            inputs: { id: !cel "row.id", status: !cel "to.status" }
-    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: board } } }
-
-    # ---- On a calendar ----
-    - { type: text, text: On a calendar, style: heading }
-    - type: text
-      style: muted
-      text: >-
-        The posts on the day each is published, a month at a time; the month shown reads every post dated in
-        it. A post with no date is not on the calendar.
-    - type: composite
-      ref: &calendar
-        kind: Ui.Listing
-        presentation: !ref postsPresentation
-        model: !ref Post
-        edit: { to: { kind: Ui.OpenPage, page: !ref postEditPage, pathParams: { id: !cel "row.id" } } }
-        layout:
-          kind: Ui.CalendarLayout
-          span: { start: publishedOn }
-          content: { type: value, value: !cel "row.title" }
-    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: calendar } } }
-
     # ---- The authors ----
     - { type: text, text: The authors, style: heading }
     - type: text
@@ -159,31 +91,6 @@ content:
     - type: composite
       ref: &authorsScreen { kind: CrudUi.Admin, source: !ref authorsSource }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: authorsScreen } } }
-
-    # ---- A tree ----
-    - { type: text, text: Reporting lines as a tree, style: heading }
-    - type: text
-      style: muted
-      text: >-
-        Each person names who they report to, a relation of the people to themselves. The tree reads the
-        people who report to nobody first, and a person's reports when they are opened. The form picks the
-        manager from the same people.
-    - type: composite
-      ref: &tree
-        kind: Ui.Listing
-        presentation: !ref employeesPresentation
-        model: !ref Employee
-        create: { to: { kind: Ui.OpenPage, page: !ref newEmployeePage } }
-        edit: { to: { kind: Ui.OpenPage, page: !ref employeePage, pathParams: { id: !cel "row.id" } } }
-        layout:
-          kind: Ui.TreeLayout
-          parent: managerId
-          content:
-            type: columns
-            children:
-              - { type: value, value: !cel "row.name" }
-              - { type: value, value: !cel "row.title", style: muted }
-    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: tree } } }
 
     # ---- Records that open in place ----
     - { type: text, text: Records that open in place, style: heading }
@@ -236,7 +143,7 @@ content:
 ---
 # The pages that write a post, opened by every listing of posts: the author is
 # picked from the authors, as the presentation's relation says. The create page
-# takes a `status` in its address, which the board's columns fill in.
+# takes a `status` in its address, which the layouts page's board fills in.
 kind: Ui.Page
 metadata: { name: newPostPage }
 path: /records/posts/new
@@ -269,47 +176,6 @@ children:
           kind: Ui.Form
           model: !ref PostDraft
           record: { presentation: !ref postsPresentation, key: !cel "data.id" }
-          initialValues: !cel "data"
----
-# How the reporting lines are shown: a manager by name, with their title as a
-# hint, searched by name.
-kind: Ui.CollectionPresentation
-metadata: { name: employeesPresentation }
-source: !ref employeesSource
-relations:
-  managerId:
-    source: !ref employeesSource
-    label: !cel "row.name"
-    hint: !cel "row.title"
-    search: { property: name, operator: contains }
----
-kind: Ui.Page
-metadata: { name: newEmployeePage }
-path: /records/employees/new
-title: New person
-children:
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref EmployeeDraft
-      record: { presentation: !ref employeesPresentation }
----
-kind: Ui.Page
-metadata: { name: employeePage }
-path: /records/employees/{id}
-title: Person
-children:
-  - type: query
-    query:
-      kind: Ui.Query
-      model: !ref Employee
-      url: { path: "/api/employees/{id}", pathParams: { id: !cel "params.id" } }
-    content:
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref EmployeeDraft
-          record: { presentation: !ref employeesPresentation, key: !cel "data.id" }
           initialValues: !cel "data"
 ---
 # The page every application lists at /records, placing the view.
