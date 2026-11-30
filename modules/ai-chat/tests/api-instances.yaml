@@ -274,7 +274,8 @@ steps:
 
   # A writer that died mid-turn: its turn key was claimed under a writer token nothing drains
   # or heartbeats, and the conversation's header names it. It is failed as lost once the
-  # journal's writer timeout (3s) has passed, the way a killed instance's turn is.
+  # writer timeout that claim recorded (3s; the instances' own is 30s) has passed, the way
+  # a killed instance's turn is.
   - name: lostSeed
     invoke: { kind: Http.Request, method: POST, url: "http://127.0.0.1:19421/chat/turns" }
     inputs:
