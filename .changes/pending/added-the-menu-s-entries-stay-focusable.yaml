@@ -1,7 +1,0 @@
-units:
-  modules/ui-react-radix: Added
-body: The menu's entries stay focusable while disabled, carrying aria-disabled instead
-  of the disabled attribute and reporting nothing when chosen, and the hint of the
-  highlighted entry is a tooltip placed beside it and tied to it by aria-describedby;
-  the tooltip control is tied to its element by aria-describedby naming the tooltip
-  part. The theme dims a disabled menu entry, highlighted or not.

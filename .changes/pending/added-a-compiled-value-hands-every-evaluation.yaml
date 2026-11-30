@@ -1,6 +1,0 @@
-units:
-  templating: Added
-body: A compiled value hands every evaluation the instant bound on its activation under
-  `EVALUATION_NOW_KEY` (`CompiledValue::call`'s third argument in Rust), and a
-  dispatched module function receives the calling evaluation's instant beside its
-  arguments, so a CEL body evaluates under its caller's time.

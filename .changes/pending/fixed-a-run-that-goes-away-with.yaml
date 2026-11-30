@@ -1,5 +1,0 @@
-units:
-  packages/runner-core: Fixed
-body: A run that goes away with its workload (a suspend, an app-set or agent change, a
-  failure) is reported as ended, with the reason, when its app is next ready, so a
-  client replaying the stream no longer reads it as live.

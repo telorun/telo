@@ -1,4 +1,0 @@
-units:
-  modules/web-search: Added
-body: The engine authoring guide tells an engine author to pass `clock.now` as the end
-  of a recency window.

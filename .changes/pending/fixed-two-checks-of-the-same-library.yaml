@@ -1,4 +1,0 @@
-units:
-  cli: Fixed
-body: Two checks of the same library in one process no longer lose its stored dependency
-  verdict to each other's temporary file.

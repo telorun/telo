@@ -1,4 +1,0 @@
-units:
-  modules/queue: Added
-body: 'Queue.GroupBy is written !path: groupBy: !path "message.customerId" replaces the
-  !cel a plain-chain accessor took, and a later telo refuses !cel at an accessor field.'

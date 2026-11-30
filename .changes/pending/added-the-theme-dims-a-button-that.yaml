@@ -1,5 +1,0 @@
-units:
-  modules/ui-react-radix: Added
-body: The theme dims a button that is `aria-disabled` without taking the pointer from
-  it, so its reason's tooltip opens, draws `value-error` muted and italic in the size of
-  the text around it, and no longer styles the removed `disabled-text` part.

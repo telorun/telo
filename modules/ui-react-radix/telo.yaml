@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: UiReactRadix
-  version: 0.14.0
+  version: 0.15.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [UI]
@@ -13,10 +13,10 @@ metadata:
     accessible primitives.
     Picked by one theme reference; a theme of another module can take its
     controls whole and give them a look of its own.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.142.0" }
 restrictions:
   - versions: ">=0.14.0 <=0.14.0"
-    requires: { telo: "<unreleased" }
+    requires: { telo: "<0.142.0" }
     reason: >-
       This release pins a `ui` this telo does not read: ui 0.17.0 declares
       `x-telo-eval: accessor-template`, which the telo carrying the delegated-field

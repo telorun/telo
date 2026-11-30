@@ -1,5 +1,0 @@
-units:
-  kernel: Fixed
-body: "Writing the `layers:` index into a manifest no longer adds an empty document
-  between its documents. `serializeManifestDocs` is exported: a manifest's parsed
-  documents as text, each separated by the one `---` it was parsed with."

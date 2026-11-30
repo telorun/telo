@@ -1,5 +1,0 @@
-units:
-  cel: Added
-body: representBySchema reads an integer node declaring format uint64 as an unsigned
-  integer where the number is not negative, so a delegated expression over a Telo.Uint64
-  value composes with 1u literals.

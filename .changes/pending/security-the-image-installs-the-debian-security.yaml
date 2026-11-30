@@ -1,6 +1,0 @@
-units:
-  apps/k8s-runner: Security
-  apps/docker-runner: Security
-  apps/hub-web: Security
-body: The image installs the Debian security updates published since its base image was
-  built, among them the linux-pam fix for CVE-2025-6020.

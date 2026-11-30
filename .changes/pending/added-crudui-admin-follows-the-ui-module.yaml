@@ -1,5 +1,0 @@
-units:
-  modules/crud-ui: Added
-body: "CrudUi.Admin follows the ui module's delegated vocabulary: its create, edit,
-  layout and press regions bind their roots at delegated sites, and the documents it
-  generates carry delivered expressions."

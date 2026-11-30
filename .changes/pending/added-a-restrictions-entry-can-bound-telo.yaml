@@ -1,7 +1,0 @@
-units:
-  analyzer: Added
-body: "A restrictions: entry can bound telo at `<unreleased`, the release the change
-  ships in, to say its earlier versions stop reading there; it is legal only as an
-  entry's whole telo range and `telo release apply` writes it as the planned surface. An
-  entry with an explicit versions upper bound now covers the versions it admits and
-  never the declaring document."

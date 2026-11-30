@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.4 - 2026-11-29
+### Fixed
+* The README says why an interactive chart for a browser is a different vocabulary: its accessors would be evaluated in the client, per interaction, which this module's kinds do not declare.
+
 ## 0.3.3 - 2026-11-22
 ### Security
 * Refreshed locked dependency versions within their declared ranges, as part of a workspace-wide refresh that clears known security advisories.

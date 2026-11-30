@@ -1,5 +1,0 @@
-units:
-  modules/ui: Added
-body: "A Telo.Uint64 property is delivered in a schema as an integer of format uint64,
-  and a filter field's schema is self-contained like every other schema a node delivers:
-  a reference to the model's own entries travels with it."

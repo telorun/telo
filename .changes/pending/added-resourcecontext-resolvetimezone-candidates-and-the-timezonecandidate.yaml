@@ -1,8 +1,0 @@
-units:
-  sdk: Added
-body: "`ResourceContext.resolveTimeZone(candidates)` and the `TimeZoneCandidate` type
-  (`{ timeZone, source, suppliedBy: \"application\" | \"client\" }`): the kernel's one
-  step resolving the zone a viewer is in, answering the first candidate that names an
-  IANA time zone, else the Application's `timeZone:`, else `UTC`. The controller
-  protocol gains `TimeZone.Resolve`, additive within generation 10, and the built-in
-  vocabulary gains the `time-zone` format and the Application's `timeZone` key."

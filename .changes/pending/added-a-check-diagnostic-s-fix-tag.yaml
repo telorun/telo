@@ -1,3 +1,0 @@
-units:
-  sdk: Added
-body: A check diagnostic's `fix.tag` may be `path`.
