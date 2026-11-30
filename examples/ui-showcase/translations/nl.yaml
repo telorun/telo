@@ -26,10 +26,8 @@ texts:
   - { text: Search, translation: Zoeken }
   - { text: Navigation, translation: Navigatie }
 
-  # The header of every application: the mark, the Language and Theme
-  # menus and the Theme menu's items. The language names are each written
-  # in its own language, so neither is translated; they are listed as identical
-  # below on purpose.
+  # The header of every application. The language names are each written in its own language, so they
+  # are listed as identical below on purpose.
   - { text: UI showcase logo, translation: Logo van de UI-showcase }
   - { text: Language, translation: Taal }
   - { text: Theme, translation: Thema }
@@ -284,7 +282,6 @@ texts:
   - { text: "Edit post", translation: "Bericht bewerken" }
   - { text: "New person", translation: "Nieuwe persoon" }
   - { text: "Person", translation: "Persoon" }
-  - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "De knop Aanmaken van een kolom opent de pagina voor een nieuw bericht met de status van de kolom al ingevuld, en de eigen knop van het bord start een leeg formulier." }
 
   # Filters.
   - { text: Every filter the collection accepts, translation: Elk filter dat de collectie accepteert }
@@ -497,20 +494,33 @@ texts:
   - { text: "The bar sits beside the table at the end edge and shows only the filters you choose, each as a chip that opens its control. It keeps its choice in this browser under the key aside — the key of the bar beside the table on the Filters page, so a filter chosen on either page is chosen on both.", translation: "De balk staat naast de tabel aan de eindrand en toont alleen de filters die je kiest, elk als chip die zijn besturingselement opent. Hij bewaart zijn keuze in deze browser onder de sleutel aside — de sleutel van de balk naast de tabel op de pagina Filters, dus een filter dat op een van beide pagina's is gekozen, is op beide gekozen." }
   - { text: "A new task opens in a drawer from the end edge and stays open, emptied, for the next one. A task is changed in a panel beside the list, which is part of the address, and leaving it with unsaved input asks first.", translation: "Een nieuwe taak opent in een lade vanaf de eindrand en blijft open, leeggemaakt, voor de volgende. Een taak wordt gewijzigd in een paneel naast de lijst, dat deel uitmaakt van het adres, en wie het verlaat met niet-opgeslagen invoer, krijgt eerst een vraag." }
 
+  # Layouts.
+  - { text: "Layouts", translation: "Lay-outs" }
+  - { text: "As cards, or a list on a narrow screen", translation: "Als kaarten, of een lijst op een smal scherm" }
+  - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "De berichten als kaarten, die meer laden zodra je het einde bereikt. Onder het breekpunt is hetzelfde overzicht een lijst: een lay-out zegt hoe records worden getekend, en al het andere is van het overzicht zelf." }
+  - { text: "On a board by status", translation: "Op een bord per status" }
+  - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Eén kolom per status, elk apart gelezen en geteld. Sleep een kaart naar een andere kolom, of verplaats hem via zijn menu, om zijn status te wijzigen; elke lijst met berichten op de pagina wordt opnieuw gelezen." }
+  - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "De knop Aanmaken van een kolom opent de pagina voor een nieuw bericht met de status van de kolom al ingevuld, en de eigen knop van het bord start een leeg formulier." }
+  - { text: "On a calendar", translation: "Op een kalender" }
+  - { text: "The posts on the day each is published, a month at a time; the month shown reads every post dated in it. A post with no date is not on the calendar.", translation: "De berichten op de dag dat elk verschijnt, een maand tegelijk; de getoonde maand leest elk bericht dat erin gedateerd is. Een bericht zonder datum staat niet op de kalender." }
+  - { text: "On a timeline", translation: "Op een tijdlijn" }
+  - { text: "Each milestone as a bar from the day it starts to the day it ends, in a lane per status. Drag a bar onto a column to move it to start there, keeping its length, or onto another lane to change its status; its menu offers the same moves.", translation: "Elke mijlpaal als een balk van de dag waarop hij begint tot de dag waarop hij eindigt, in een baan per status. Sleep een balk naar een kolom om hem daar te laten beginnen, met behoud van zijn lengte, of naar een andere baan om zijn status te wijzigen; zijn menu biedt dezelfde verplaatsingen." }
+  - { text: "Reporting lines as a tree", translation: "Rapportagelijnen als boom" }
+  - { text: "Each person names who they report to, a relation of the people to themselves. The tree reads the people who report to nobody first, and a person's reports when they are opened. The form picks the manager from the same people.", translation: "Elke persoon noemt aan wie hij rapporteert, een relatie van de mensen met zichzelf. De boom leest eerst de mensen die aan niemand rapporteren, en de medewerkers van een persoon zodra die wordt geopend. Het formulier kiest de leidinggevende uit dezelfde mensen." }
+  # The labels of the layouts page's milestones.
+  - { text: "Planned", translation: "Gepland" }
+  - { text: "Starts", translation: "Begint" }
+  - { text: "Ends", translation: "Eindigt" }
+  - { text: "Milestone", translation: "Mijlpaal" }
+
   # Related records.
   - { text: "Related records", translation: "Gerelateerde records" }
   - { text: "Posts and their authors", translation: "Berichten en hun auteurs" }
   - { text: "Each post names its author by key. The author column shows the author's name instead, read in one request for every author on the page, and the bar's author filter offers every author by name. The create and edit forms pick the author from a list of authors, searched by name.", translation: "Elk bericht noemt zijn auteur bij diens sleutel. De auteurskolom toont in plaats daarvan de naam van de auteur, gelezen in één verzoek voor alle auteurs op de pagina, en het auteursfilter van de balk biedt elke auteur bij naam aan. De formulieren voor aanmaken en bewerken kiezen de auteur uit een lijst van auteurs, doorzoekbaar op naam." }
   - { text: "Only the authors with posts", translation: "Alleen de auteurs met berichten" }
   - { text: "These filters offer only the authors and the statuses present among the posts the other filters leave, each with how many posts it has. The posts are drawn as cards, and as a list below the breakpoint, loading more as you reach the end.", translation: "Deze filters bieden alleen de auteurs en statussen aan die voorkomen onder de berichten die de andere filters overlaten, elk met het aantal berichten. De berichten worden als kaarten getekend, en onder het breekpunt als een lijst die meer laadt zodra je het einde bereikt." }
-  - { text: "On a board by status", translation: "Op een bord per status" }
-  - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Eén kolom per status, elk apart gelezen en geteld. Sleep een kaart naar een andere kolom, of verplaats hem via zijn menu, om zijn status te wijzigen; elke lijst met berichten op de pagina wordt opnieuw gelezen." }
-  - { text: "On a calendar", translation: "Op een kalender" }
-  - { text: "The posts on the day each is published, a month at a time; the month shown reads every post dated in it. A post with no date is not on the calendar.", translation: "De berichten op de dag dat elk verschijnt, een maand tegelijk; de getoonde maand leest elk bericht dat erin gedateerd is. Een bericht zonder datum staat niet op de kalender." }
   - { text: "The authors", translation: "De auteurs" }
   - { text: "The authors' own screen, generated from their collection. It reads the same address the posts' author filter and picker read, so an author added here is offered there at once.", translation: "Het eigen scherm van de auteurs, gegenereerd uit hun collectie. Het leest hetzelfde adres als het auteursfilter en de auteurskiezer van de berichten, dus een auteur die hier wordt toegevoegd, wordt daar meteen aangeboden." }
-  - { text: "Reporting lines as a tree", translation: "Rapportagelijnen als boom" }
-  - { text: "Each person names who they report to, a relation of the people to themselves. The tree reads the people who report to nobody first, and a person's reports when they are opened. The form picks the manager from the same people.", translation: "Elke persoon noemt aan wie hij rapporteert, een relatie van de mensen met zichzelf. De boom leest eerst de mensen die aan niemand rapporteren, en de medewerkers van een persoon zodra die wordt geopend. Het formulier kiest de leidinggevende uit dezelfde mensen." }
   - { text: "Records that open in place", translation: "Records die ter plaatse openen" }
   - { text: "Pressing a card opens the post in a drawer at the end of the page, and the drawer is part of the address, so it reopens on reload and Back closes it. The card's own link goes to the post's full page, and the menu opens the first post in a dialog.", translation: "Op een kaart drukken opent het bericht in een lade aan het einde van de pagina, en de lade maakt deel uit van het adres, dus hij opent opnieuw bij herladen en Terug sluit hem. De eigen link van de kaart gaat naar de volledige pagina van het bericht, en het menu opent het eerste bericht in een dialoogvenster." }
   - { text: "All records", translation: "Alle records" }

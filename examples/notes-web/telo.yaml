@@ -64,11 +64,17 @@ variables:
 ports:
   http: { env: PORT, default: 8080 }
   provider: { env: PROVIDER_PORT, default: 8081 }
+needs:
+  site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http, primary: true } }
+  provider: { kind: Telo.PublicUrl, optional: true, parameters: { port: provider } }
 targets:
   - !ref identityProvider
   - !ref migrate
   - !ref server
-  - { name: openUi, invoke: !ref openUi, inputs: { url: !cel "resources.server.status.localUrl" } }
+  - name: openUi
+    invoke: !ref openUi
+    inputs:
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
 ---
 # The provider the sign-in goes through when `PROVIDER_URL` names none.
 kind: App.Instance
@@ -118,12 +124,12 @@ scheme: Session
 kind: HttpDispatch.UnprefixedCookie
 metadata: { name: sessionCookie }
 name: notes-session
-secure: false
+secure: !cel "resources.site != null && resources.site.url.scheme == 'https'"
 ---
 kind: HttpDispatch.UnprefixedCookie
 metadata: { name: stateCookie }
 name: notes-state
-secure: false
+secure: !cel "resources.site != null && resources.site.url.scheme == 'https'"
 ---
 # Checks the returned state against the one this browser was sent away with, then
 # trades the code for the user and starts a session.
@@ -200,10 +206,12 @@ catches:
   - status: 503
     content: { text/html: { body: "<p>Sign-in is unavailable; try again</p>" } }
 routes:
-  # The return address is on the host the browser used — a runner may open the page on
-  # another host than the one the app listens as — so the state cookie comes back with it.
+  # The return address is the site's when the browser came in through it, else the host the
+  # browser used, so the state cookie comes back with it. The authorize address is the one
+  # the browser reaches the provider at.
   - request: { path: /login, method: GET }
-    inputs: { callback: !cel "'http://' + request.headers.host + '/auth/callback'" }
+    inputs:
+      callback: &callbackUrl !cel "(resources.site != null && lower(resources.site.url.host) == request.host ? trimSuffix(string(resources.site.url), '/') : 'http://' + request.headers.host) + '/auth/callback'"
     handler:
       kind: Telo.Value
       inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [callback], properties: { callback: { type: string } } } }
@@ -211,7 +219,7 @@ routes:
     returns:
       - status: 302
         headers:
-          Location: !interpolate "${{ variables.providerUrl != '' ? variables.providerUrl : 'http://127.0.0.1:' + string(ports.provider) }}/authorize?response_type=code&client_id=${{ urlEncode(variables.clientId) }}&redirect_uri=${{ urlEncode(result.callback) }}&state=${{ result.state }}&response_mode=${{ variables.responseMode }}"
+          Location: !interpolate "${{ variables.providerUrl != '' ? variables.providerUrl : resources.provider != null ? trimSuffix(string(resources.provider.url), '/') : 'http://127.0.0.1:' + string(ports.provider) }}/authorize?response_type=code&client_id=${{ urlEncode(variables.clientId) }}&redirect_uri=${{ urlEncode(result.callback) }}&state=${{ result.state }}&response_mode=${{ variables.responseMode }}"
         cookies: [{ cookie: !ref stateCookie, value: !cel "result.state" }]
         content: { text/html: { body: "<p>Redirecting to the provider</p>" } }
   - request: { path: /callback, method: GET }
@@ -220,7 +228,7 @@ routes:
       code: !cel "'code' in request.query ? request.query.code : ''"
       state: !cel "'state' in request.query ? request.query.state : ''"
       heldStates: !cel "'cookie' in request.headers ? request.headers.cookie.split('; ').filter(p, p.startsWith('notes-state=')).map(p, p.substring(12)) : []"
-      redirectUri: !cel "'http://' + request.headers.host + '/auth/callback'"
+      redirectUri: *callbackUrl
     returns: &signInReturns
       - status: 302
         when: !cel "result.accepted"
@@ -238,7 +246,7 @@ routes:
       code: !cel "request.body.split('&').filter(p, p.startsWith('code=')).map(p, urlDecode(p.substring(5))).join('')"
       state: !cel "request.body.split('&').filter(p, p.startsWith('state=')).map(p, urlDecode(p.substring(6))).join('')"
       heldStates: !cel "'cookie' in request.headers ? request.headers.cookie.split('; ').filter(p, p.startsWith('notes-state=')).map(p, p.substring(12)) : []"
-      redirectUri: !cel "'http://' + request.headers.host + '/auth/callback'"
+      redirectUri: *callbackUrl
     returns: *signInReturns
 ---
 # Who is signed in, for the page to read; an empty `user` means nobody.

@@ -1,5 +1,5 @@
 import { Check, ChevronDown } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { MultiSelectProps, SelectProps } from "../../contract/ui-react-controls.js";
 import { FloatingList, opensList } from "./floating-list.js";
 import { aria, invalidMark } from "./shared.js";
@@ -18,12 +18,15 @@ export function Select({
   onOpenChange,
   onChange,
   onEndReached,
+  loading,
+  hasMore,
   required,
   disabled,
   ...semantics
 }: SelectProps) {
   const listId = useId();
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+  const touched = useRef(false);
   const chosen = options.find((option) => option.key === value);
   const entries = [{ key: "", label: noneLabel }, ...options];
   const choose = (index: number) => {
@@ -46,8 +49,12 @@ export function Select({
         id={id}
         disabled={disabled}
         ref={setTrigger}
+        onPointerDown={(event) => {
+          touched.current = event.pointerType === "touch";
+        }}
         onClick={() => (open ? onOpenChange(false, "close") : onOpenChange(true))}
         onKeyDown={(event) => {
+          touched.current = false;
           if (open || !opensList(event)) return;
           event.preventDefault();
           onOpenChange(true);
@@ -57,7 +64,8 @@ export function Select({
         <ChevronDown data-telo-part="icon" aria-hidden="true" focusable="false" />
       </button>
       {open && (
-        <FloatingList part="select-content" id={listId} trigger={trigger} role="listbox" entryRole="option" onOpenChange={onOpenChange} onEndReached={onEndReached} onEntryKey={choose}>
+        // A page still to come would move the chosen entry off the trigger.
+        <FloatingList part="select-content" id={listId} trigger={trigger} role="listbox" entryRole="option" aligned={!touched.current && !loading && !hasMore} onOpenChange={onOpenChange} onEndReached={onEndReached} onEntryKey={choose}>
           {(entryProps) =>
             entries.map((entry, index) => {
               // The entry choosing nothing is never the chosen one.

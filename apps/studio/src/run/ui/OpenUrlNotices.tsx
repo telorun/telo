@@ -2,6 +2,7 @@ import { ExternalLink, X } from "lucide-react";
 
 import { Button } from "../../components/ui/button";
 import { useRun } from "../context";
+import { isOwnPage } from "../open-url-request";
 
 /** Open requests of this app's runs that are shown rather than asked: a run
  *  this page did not start, and an address no declared port answers. */
@@ -25,7 +26,7 @@ export function OpenUrlNotices({ appPath }: { appPath: string }) {
               <a href={notice.address} target="_blank" rel="noopener noreferrer" className="underline">
                 {notice.address}
               </a>
-              {notice.reach === "external" && <> (another site: {notice.host})</>}
+              {!isOwnPage(notice.reach) && <> (another site: {notice.host})</>}
             </span>
           )}
           <Button

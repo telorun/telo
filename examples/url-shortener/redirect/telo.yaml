@@ -4,19 +4,14 @@ metadata:
   version: 1.0.0
   categories: [ Transport, Performance ]
   description: |
-    Public side of the URL shortener: create a short link and redirect by code.
+    Public side of the URL shortener: record a short link and redirect by code.
     Owns the read-through cache (Cache.View over the SQL lookup), the rate-limit
-    guard, and the fire-and-forget click recorder (Run.Detach). Exports `Routes`
-    for the app to mount.
+    guard, and the fire-and-forget click recorder (Run.Detach). Exports `routes`
+    for the app to mount and `createLink`, which the app answers with the short
+    URL at its own address.
 requires:
-  # 0.118.0: `site` is a `Telo.PublicUrl` need, a kind an older analyzer does not
-  # declare.
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
-needs:
-  # The address the short links are served at, which the importing application
-  # forwards from its own root need.
-  site: { kind: Telo.PublicUrl }
 variables:
   dbFile:
     type: string
@@ -34,7 +29,7 @@ imports:
     source: ../database
     variables:
       dbFile: !cel "variables.dbFile"
-exports: { resources: [routes, shortenRoutes] }
+exports: { resources: [routes, createLink] }
 ---
 kind: CacheMemory.Store
 metadata: { name: mem }
@@ -102,9 +97,6 @@ outputs:
   allowed: !cel "steps.guard.result.allowed"
   retryAfter: !cel "steps.guard.result.retryAfter"
   code: !cel "inputs.code"
-  shortUrl: !cel >-
-    string(resources.site.url) + (string(resources.site.url).endsWith('/') ? '' : '/') +
-    inputs.code
 ---
 kind: Telo.Sequence
 metadata: { name: resolveAndRedirect }
@@ -140,71 +132,13 @@ outputs:
   found: !cel "has(steps.resolve) && size(steps.resolve.result.value.rows) > 0"
   target: !cel "has(steps.resolve) && size(steps.resolve.result.value.rows) > 0 ? steps.resolve.result.value.rows[0].target : ''"
 ---
-# What the web form posts to: only the URL, the code is generated.
-kind: Http.Api
-metadata: { name: shortenRoutes }
-routes:
-  - request:
-      path: /shorten
-      method: POST
-      schema:
-        body:
-          type: object
-          required: [url]
-          properties: { url: { type: string, pattern: "^https?://[^\\s]+$" } }
-    handler: !ref createLink
-    inputs:
-      code: !cel "replace(uuidv4(), '-', '').substring(0, 8)"
-      url: !cel "request.body.url"
-      ip: !cel "request.ip"
-    returns:
-      - status: 429
-        when: !cel "!result.allowed"
-        headers:
-          Retry-After: !cel "string(result.retryAfter)"
-        content: { application/json: { body: { ok: false, message: "Rate limit exceeded" } } }
-      - status: 201
-        content:
-          application/json:
-            body:
-              code: !cel "result.code"
-              shortUrl: !cel "result.shortUrl"
----
 kind: Http.Api
 metadata: { name: routes }
 routes:
   # The renderer's mount cannot answer `/`: `/{code}` also matches the empty path.
   - request: { path: /, method: GET }
     returns:
-      - status: 302
-        headers: { Location: /ui/ }
-
-  - request:
-      path: /links
-      method: POST
-      schema:
-        body:
-          type: object
-          required: [code, url]
-          properties: { code: { type: string, minLength: 1 }, url: { type: string, minLength: 1 } }
-    handler: !ref createLink
-    inputs:
-      code: !cel "request.body.code"
-      url: !cel "request.body.url"
-      ip: !cel "request.ip"
-    returns:
-      - status: 429
-        when: !cel "!result.allowed"
-        headers:
-          Retry-After: !cel "string(result.retryAfter)"
-        content: { application/json: { body: { ok: false, message: "Rate limit exceeded" } } }
-      - status: 201
-        content:
-          application/json:
-            body:
-              ok: true
-              code: !cel "result.code"
-              shortUrl: !cel "result.shortUrl"
+      - { status: 302, headers: { Location: /ui/ } }
 
   - request:
       path: /{code}

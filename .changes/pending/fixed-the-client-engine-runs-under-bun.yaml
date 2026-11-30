@@ -1,0 +1,5 @@
+units:
+  packages/share-tunnel: Fixed
+body: "The client engine runs under Bun: it loads the npm `ws` package under the alias
+  `ws-npm`, since Bun replaces the specifier `ws` with a builtin that exposes no raw
+  socket, on which every connection crashed."

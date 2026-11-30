@@ -90,7 +90,7 @@ collection's `query.filters[].property` is, because they are sent on the wire.
 
 ## Moving a record
 
-Dragging a card to another column, rescheduling or resizing an event, and
+Dragging a card to another column, rescheduling an event, moving a bar and
 reparenting a tree item are one gesture: the layout's `move`. The gesture fills
 `to` — the record with the column's value, the new dates, the new parent — and
 runs the mutation with the inputs written over `row` and `to`:
@@ -243,7 +243,7 @@ its pages.
 | `span` | required | the [date properties](#shared-keys) a record starts and ends at |
 | `period` | `month` | the period shown first: `month`, `week` or `day`; the viewer moves between periods and changes it |
 | `content` | derived | the node drawn per event |
-| `move` | none | the operation rescheduling or resizing an event |
+| `move` | none | the operation rescheduling an event, keeping its length |
 
 ## `Ui.TimelineLayout`
 
@@ -256,7 +256,7 @@ reads all of its pages, per lane.
 | `groups` | none | the [grouping](#shared-keys) records are laid in lanes by |
 | `scale` | `month` | the time a column spans: `day`, `week`, `month` or `quarter`; the viewer changes it |
 | `content` | derived | the node drawn per bar |
-| `move` | none | the operation moving or resizing a bar |
+| `move` | none | the operation moving a bar, keeping its length |
 
 ## `Ui.TreeLayout`
 

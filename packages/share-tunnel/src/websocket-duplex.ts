@@ -1,6 +1,6 @@
 import { Duplex } from "node:stream";
 
-import type { WebSocket } from "ws";
+import type { WebSocket } from "ws-npm";
 
 import { TUNNEL_BINARY_MESSAGE_MAX_BYTES } from "./tunnel-protocol.js";
 

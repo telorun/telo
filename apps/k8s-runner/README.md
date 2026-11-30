@@ -253,8 +253,9 @@ Every application container gets
 which its runs inherit and the Run's env may override. The runner routes every
 host a port's `publicUrls` on `Kernel.PortsResolved` names that ends in
 `-<session id>.<base domain>`, beside the port's own host, and re-routes on every
-load. A host outside the session's suffix came from the session's env and is not
-routed; `Telo.PublicHostPattern` and `customDomains` needs are always the session
+load. An app's request to open one of those addresses is reported as its own page
+(`openUrl` with `reach: "public"`). A host outside the session's suffix came from
+the session's env and is not routed; `Telo.PublicHostPattern` and `customDomains` needs are always the session
 env's.
 
 ### Reload

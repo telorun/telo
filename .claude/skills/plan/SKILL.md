@@ -77,7 +77,8 @@ Do NOT write the plan until the user explicitly says to write it (e.g. "write th
 
 Write to `./plans/<kebab-case-name>.md`. The plan must be:
 
-- **Short** — aim for one page; never more than two.
+- **As short as the feature allows** — no length limit; cut redundant text, never scope.
+- **One feature, one plan** — packages, layers, build order and size never justify a second plan, because `implement` cuts the work. Write a second only for an outcome the user would approve or drop on its own, and ask first. When an open draft already covers the feature, propose extending it.
 - **High-level** — architecture, module boundaries, data flow, key decisions and their rationale.
 - **No code** — no TypeScript, SQL, YAML, or pseudocode blocks. File paths and module names are fine; implementation snippets are not.
 - **Decision-focused** — capture _why_ choices were made (especially rejected alternatives) so future readers understand the trade-offs.

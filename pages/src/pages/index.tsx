@@ -22,6 +22,7 @@ type LandingSample = { cases: SampleCase[] };
 export default function Home() {
   const { siteConfig } = useDocusaurusContext();
   const sample = siteConfig.customFields?.landingSample as LandingSample;
+  const subheadline = siteConfig.customFields?.subheadline as string;
   const logo = useBaseUrl("/telo.svg");
 
   return (
@@ -35,7 +36,10 @@ export default function Home() {
             <img src={logo} alt="Telo" width={96} />
             <h1 className="hero__title">Telo</h1>
           </TeloOrbit>
-          <p className="hero__subtitle">{siteConfig.tagline}</p>
+          <p className="hero__subtitle margin-bottom--sm">
+            Business applications built right from day one.
+          </p>
+          <p style={{ maxWidth: 640, margin: "0 auto 1.5rem" }}>{subheadline}</p>
           <div className="heroButtons">
             <Link className="button button--primary button--lg margin-right--md" to="/learn/getting-started">
               Get started
@@ -111,6 +115,60 @@ export default function Home() {
           Developers declare them in YAML — the data, the screens, the routes and the steps — and
           Telo wires them together and runs them. Everything is checked before anything starts.
           There is no drag-and-drop screen builder.
+        </p>
+
+        <h2 className="text--center margin-top--xl margin-bottom--none">The right way is a module away</h2>
+        <p className="text--center margin-bottom--lg" style={{ maxWidth: 720, marginInline: "auto" }}>
+          Teams know they need an outbox, a queue and a way to survive a crash. They skip them
+          because the quick version is cheaper on day one. Here the right version is a module you import and
+          declare.
+        </p>
+        <div className="row">
+          <div className="col col--4 margin-bottom--md">
+            <div className="card">
+              <div className="card__header text--center">
+                <div style={{ fontSize: "2.5rem", lineHeight: 1 }} aria-hidden>
+                  🎁
+                </div>
+                <h3 className="margin-top--sm margin-bottom--none">Built in</h3>
+              </div>
+              <div className="card__body">
+                You declare nothing: request cancellation, graceful shutdown, validation on every
+                call, structured logs.
+              </div>
+            </div>
+          </div>
+          <div className="col col--4 margin-bottom--md">
+            <div className="card">
+              <div className="card__header text--center">
+                <div style={{ fontSize: "2.5rem", lineHeight: 1 }} aria-hidden>
+                  📥
+                </div>
+                <h3 className="margin-top--sm margin-bottom--none">Import and declare</h3>
+              </div>
+              <div className="card__body">
+                Job queues, a transactional outbox, idempotency, durable runs, locks and rate limits
+                are modules you configure instead of code you write.
+              </div>
+            </div>
+          </div>
+          <div className="col col--4 margin-bottom--md">
+            <div className="card">
+              <div className="card__header text--center">
+                <div style={{ fontSize: "2.5rem", lineHeight: 1 }} aria-hidden>
+                  🚫
+                </div>
+                <h3 className="margin-top--sm margin-bottom--none">Refused when wrong</h3>
+              </div>
+              <div className="card__body">
+                An outbox write outside its transaction, an error code nothing handles, a retry that
+                would resend a consumed stream: each is refused before the app runs.
+              </div>
+            </div>
+          </div>
+        </div>
+        <p className="text--center margin-top--sm">
+          <Link to="/learn/what-you-get">Everything you get for free →</Link>
         </p>
 
         <h2 className="text--center margin-top--xl margin-bottom--none">Whole applications</h2>

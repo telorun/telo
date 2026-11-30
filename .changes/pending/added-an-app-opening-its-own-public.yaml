@@ -1,0 +1,6 @@
+units:
+  apps/studio: Added
+body: An app opening its own public address asks, and is remembered by "Always open this
+  app", as its own page rather than as another site; the address is opened exactly as
+  the app asked for it. An address of a kind Studio does not know still asks, naming its
+  host.

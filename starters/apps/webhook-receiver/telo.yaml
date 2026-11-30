@@ -43,6 +43,7 @@ targets:
   - !ref server
   - !ref sweeper
 ports: { http: { env: PORT, protocol: tcp, default: 8047 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 secrets: { webhookToken: { env: WEBHOOK_TOKEN, type: string, default: local-dev-token } }
 variables:
   dbFile:

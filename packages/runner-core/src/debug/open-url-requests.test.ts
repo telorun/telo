@@ -5,14 +5,23 @@ import { OpenUrlRequests } from "./open-url-requests.js";
 
 const routed = (...ports: Array<[string, number[]]>) => ({
   declared: () => ports.map(([app, p]) => ({ app, ports: p })),
+  portForOrigin: (origin: string): number | undefined => SERVED[origin],
 });
+/** What the backend serves the session's port 8080 on. */
+const SERVED: Record<string, number> = {
+  "https://8080-s1.run.test": 8080,
+  "https://admin--8080-s1.run.test": 8080,
+  "http://8080-s1.run.localhost:8060": 8080,
+};
 const WEB = routed(["web", [8080, 80, 443]]);
 
 function frame(payload: unknown): DebugFrame {
   return { kind: "event", timestamp: "t", event: "Kernel.OpenUrlRequested", payload } as DebugFrame;
 }
-const ask = (r: OpenUrlRequests, url: unknown, generation = 1, app = "web", ports = WEB) =>
-  r.request(app, generation, frame({ url }), ports);
+const ask = (r: OpenUrlRequests, url: unknown, generation = 1, app = "web", ports = WEB) => {
+  const accepted = r.accept(app, generation, frame({ url }));
+  return accepted && r.classify(accepted, ports);
+};
 
 describe("classifying a request", () => {
   it.each([
@@ -35,6 +44,26 @@ describe("classifying a request", () => {
     expect(ask(r, "http://localhost:8080/")).toEqual({ url: "http://localhost:8080/", reach: "unrouted", port: 8080 });
     r.routing("web", { added: [{ port: 8080 }] });
     expect(ask(r, "http://localhost:8080/", 2)?.reach).toBe("port");
+  });
+
+  it.each([
+    ["https://8080-s1.run.test/docs/?x=1#top"],
+    ["https://admin--8080-s1.run.test/"],
+    // A proxy beneath *.localhost is the runner's, not the app's own machine.
+    ["http://8080-s1.run.localhost:8060/docs"],
+  ])("%s is a public page of the port the runner serves there", (url) => {
+    expect(ask(new OpenUrlRequests(), url)).toEqual({ url, reach: "public", port: 8080 });
+  });
+
+  it.each([
+    ["https://evil.example/"],
+    ["https://8080-other.run.test/"],
+    ["https://9090-s1.run.test/"],
+    ["http://8080-s1.run.test/"],
+    ["https://8080-s1.run.test:8443/"],
+    ["https://8080-s1.run.test./"],
+  ])("%s is external", (url) => {
+    expect(ask(new OpenUrlRequests(), url)).toEqual({ url, reach: "external" });
   });
 
   it("is external for any other host, with the serialization kept and no port", () => {
@@ -69,7 +98,7 @@ describe("refusing a request", () => {
   });
 
   it("drops a frame with no payload", () => {
-    expect(new OpenUrlRequests().request("web", 1, frame(undefined), WEB)).toBeUndefined();
+    expect(new OpenUrlRequests().accept("web", 1, frame(undefined))).toBeUndefined();
   });
 });
 

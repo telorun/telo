@@ -6,6 +6,8 @@
  * referenced by the README, not restated here.
  */
 
+export { openUrlPort } from "./open-url-port.js";
+
 /** A JSON Schema document, kept structurally open. */
 export type JsonSchema = Record<string, unknown>;
 
@@ -363,7 +365,8 @@ export type RunOutcomeEvent =
     }
   | { type: "run"; app: string; generation: number; phase: "failed"; reason: string };
 
-export type OpenUrlReach = "port" | "unrouted" | "external";
+/** A client treats a reach it does not know as `external`. */
+export type OpenUrlReach = "port" | "public" | "unrouted" | "external";
 
 /** One event of `GET /v1/sessions/:id/events`. Clients ignore types they do
  *  not know. Workload output never travels here: it goes over the byte

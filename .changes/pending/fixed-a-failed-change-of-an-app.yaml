@@ -1,0 +1,8 @@
+units:
+  apps/k8s-runner: Fixed
+body: A failed change of an app's ports or their public addresses is published again
+  when the app announces it again. A failed change of the addresses alone no longer
+  reports the port `rejected`, which left it `unrouted` for good; the addresses left
+  unrouted are named by `route` events instead. A session's port changes are applied one
+  at a time, so overlapping ones end with the newest set routed and its addresses
+  recognised as the app's own.

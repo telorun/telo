@@ -35,10 +35,9 @@ imports:
   HttpClient: ../../../modules/http-client
   Assert: ../../../modules/assert
 variables:
-  # The DIRECTORY each run's database goes in, anchored at the working
-  # directory: a value supplied to the app by name must already be an absolute
-  # host path. Named after the key it feeds, since `telo check` reads
-  # `variables` inside an App.Instance's own `variables:` map as that map.
+  # The DIRECTORY each run's database goes in: a value supplied to the app must already be an absolute
+  # host path. Named after the key it feeds, since `telo check` reads `variables` inside an
+  # App.Instance's own `variables:` map as that map.
   dbFile:
     env: UI_SHOWCASE_TEST_DIR
     type: string
@@ -266,12 +265,8 @@ steps:
       crud: !cel "steps.crud.result.body.children[0].children"
       themes: !cel "steps.themes.result.body.children[1].children"
 
-  # Four mounts of one design: the same pages, under the built-in look with
-  # the example's stylesheet, under Radix, under a theme of the example's own
-  # with Radix's controls, and under the built-in look with the navigation in a
-  # aside — its rail and store, and a drawer on a phone — every
-  # entry's icon served under each mount. Every
-  # mount reads a cookie for its language, and `/` also for its brand.
+  # Four mounts of one design: the same pages under four looks, every entry's icon served under each.
+  # Every mount reads a cookie for its language, and `/` also for its brand.
   - name: verifyApps
     invoke: { kind: Assert.Equals }
     inputs:
@@ -307,6 +302,7 @@ steps:
           - [ /conditions, Conditions ]
           - [ /data, Data ]
           - [ /tables, Tables ]
+          - [ /layouts, Layouts ]
           - [ /filters, Filters ]
           - [ /forms, Forms ]
           - [ /actions, Actions ]
@@ -340,6 +336,7 @@ steps:
               - - [ /conditions, split.svg ]
                 - [ /data, database.svg ]
                 - [ /tables, table.svg ]
+                - [ /layouts, layout-grid.svg ]
                 - [ /filters, funnel.svg ]
                 - [ Input, text-cursor-input.svg, [ [ /forms, clipboard-list.svg ], [ /actions, zap.svg ] ] ]
             - [ /components, puzzle.svg ]
@@ -382,11 +379,9 @@ steps:
           - *vary
           - *vary
 
-  # The header every application draws on every page: the mark, then two
-  # menus — Language, the language in effect marked, and Theme, the four
-  # mounts' home pages, another mount's through `/api/mount`, this mount
-  # marked. The root's Theme menu adds the brand switch, each item delivered
-  # only while it changes something.
+  # The header every application draws: the mark, a Language menu and a Theme menu, the one in effect
+  # marked. The root's Theme menu adds the brand switch, each item delivered only while it changes
+  # something.
   - name: verifyHeader
     invoke: { kind: Assert.Equals }
     inputs:
@@ -482,15 +477,14 @@ steps:
       expected:
         polish:
           lang: pl
-          pages: [ Przegląd, Warunki, Dane, Tabele, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy ]
+          pages: [ Przegląd, Warunki, Dane, Tabele, Układy, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy ]
           logo: { lang: pl, message: [ Logo pokazu interfejsu ] }
           menus: [ Język, Motyw ]
         english: { lang: en, title: { lang: en, message: [UI showcase] } }
         radix: { lang: pl, title: { lang: pl, message: [Pokaz interfejsu — Radix] } }
-        # No header, Accept-Language Polish, the cookie Polish over English,
-        # the cookie English over Polish, the cookie Polish under /radix, a
-        # weighted header the server answers in Polish, an unserved cookie
-        # the server skips for Accept-Language.
+        # No header, Accept-Language Polish, the cookie Polish over English, the cookie English over Polish,
+        # the cookie Polish under /radix, a weighted header answered in Polish, an unserved cookie skipped
+        # for Accept-Language.
         marked: [ [ English ], [ Polski ], [ Polski ], [ English ], [ Polski ], [ Polski ], [ Polski ] ]
 
   # The derived theme names its typefaces and serves no face; the `/brand`
@@ -547,7 +541,7 @@ steps:
       expected:
         lang: pl
         title: { lang: pl, message: [ Pokaz interfejsu ] }
-        pages: [ Przegląd, Warunki, Dane, Tabele, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy ]
+        pages: [ Przegląd, Warunki, Dane, Tabele, Układy, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy ]
         save: { lang: pl, message: [ Zapisz ] }
         heading: { lang: pl, message: [ Każdy rodzaj węzła ] }
 
@@ -856,10 +850,8 @@ steps:
             - [ /api/session/signout, End the session quietly, [] ]
             - [ /api/session/signout, Sign out, [ { path: { value: /api/session }, pathParams: {}, queryParams: {} } ] ]
 
-  # Tables: listings drawn as tables, columns derived from the model with the
-  # default page size and dialog; written columns with style rules and the
-  # sortable ones marked; members behind references; a filter from the page's query and a fixed one;
-  # and create and edit on every kind of surface, every member filled.
+  # Tables: derived and written columns with style rules, members behind references, filters from the
+  # page's query and fixed, and create and edit on every kind of surface, every member filled.
   - name: verifyTables
     invoke: { kind: Assert.Equals }
     inputs:
@@ -1145,11 +1137,8 @@ steps:
         label: { lang: und, message: [ Status ] }
         polish: [ "Każdy filtr, który przyjmuje kolekcja", Pilne, Status ]
 
-  # Forms: one deriving a control per property with a write-only one never
-  # kept, one choosing each control, and a booking form over option sources —
-  # a select and options side by side, pickers on three surfaces, a source
-  # narrowed by the form's values — with a date range, groups and a field
-  # shown on a condition. A list under each reads what they wrote.
+  # Forms: one deriving its controls with a write-only one never kept, one choosing each control, and a
+  # booking form over option sources with a date range, groups and a conditional field.
   - name: verifyForms
     invoke: { kind: Assert.Equals }
     inputs:
@@ -1284,11 +1273,8 @@ steps:
           - [ Project, Lead, Sponsor, From, To ]
         polish: [ Każda kontrolka z modelu, Tytuł, Budowa, Wokół prowadzącego, Przyszły miesiąc, Od ]
 
-  # Actions: a bare button; an answer drawn with values and a list; a failure
-  # tree of an action's own and an answer its output model refuses; successes
-  # moving the page and reading other content again; presses one after
-  # another, enabled by the form and clearing their answer; and row actions —
-  # plain, confirmed, prompting and enabled per row — on a table and a list.
+  # Actions: answer and failure trees, an answer the output model refuses, successes moving the page and
+  # reading again, serial presses, and row actions — plain, confirmed, prompting, enabled per row.
   - name: verifyActions
     invoke: { kind: Assert.Equals }
     inputs:
@@ -1628,10 +1614,8 @@ steps:
         sidebar: full
         headers: [ contained, contained, contained, full ]
 
-  # Records that open in place: a card's press opens the post's page in an
-  # addressed drawer, its own link is a plain navigation to the full page, and
-  # a menu item opens the same page in a dialog with no address. A press is
-  # `null` on every other pressable node.
+  # Records that open in place: a card's press opens the post in an addressed drawer, its own link goes
+  # to the full page, and a menu item opens the same page in a dialog with no address.
   - name: records
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/records" }
   - name: recordPage
@@ -1640,10 +1624,9 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        menu: !cel "steps.records.result.body.children[0].children[27].children[0].items.map(i, i.to)"
-        press: !cel "steps.records.result.body.children[0].children[27].children[1].press"
-        fullPage: !cel "steps.records.result.body.children[0].children[27].children[1].layout.content.children[1].to"
-        boardCreate: !cel "steps.records.result.body.children[0].children.filter(c, c.type == 'filters' || c.type == 'listing').map(c, c.type == 'listing' ? c : c.content).filter(l, l.layout.type == 'board').map(l, l.create.to)"
+        menu: !cel "steps.records.result.body.children[0].children[14].children[0].items.map(i, i.to)"
+        press: !cel "steps.records.result.body.children[0].children[14].children[1].press"
+        fullPage: !cel "steps.records.result.body.children[0].children[14].children[1].layout.content.children[1].to"
         page: !cel "[steps.recordPage.result.body.path, steps.recordPage.result.body.title.message[0], steps.recordPage.result.body.children[0].query.url]"
       expected:
         menu:
@@ -1664,12 +1647,6 @@ steps:
         fullPage:
           type: navigate
           href: { path: { value: "/records/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} }
-        # A board column's create button opens the new-post page with its status.
-        boardCreate:
-          - type: openPage
-            href: { path: { value: /records/posts/new }, pathParams: {}, queryParams: { status: { expression: values.status, chain: { root: values, path: [status] } } } }
-            surface: { type: dialog, modal: true, size: medium, dismiss: { escape: true, outside: true, closeButton: true } }
-            keepsSurface: true
         page:
           - "/records/{id}"
           - Post

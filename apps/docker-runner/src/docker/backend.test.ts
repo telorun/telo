@@ -66,7 +66,7 @@ afterEach(async () => {
   rmSync(bundleRoot, { recursive: true, force: true });
 });
 
-function boot() {
+function boot(publicBaseUrl?: string) {
   engine = new FakeEngine();
   bundleRoot = mkdtempSync(join(tmpdir(), "docker-runner-bundles-"));
   return createDockerBackend({
@@ -74,6 +74,7 @@ function boot() {
     bundleRoot,
     bundleVolume: VOLUME,
     childNetwork: NETWORK,
+    ...(publicBaseUrl ? { publicBaseUrl } : {}),
     teloImages: loadTeloImageSource({}),
     workspaceImage: "telorun/node:0-slim",
     supervisor: SUPERVISOR,
@@ -249,6 +250,44 @@ describe.skipIf(NO_LOOPBACK_ALIASES)("a session's containers", () => {
         },
       ],
     });
+  });
+});
+
+describe.skipIf(NO_LOOPBACK_ALIASES)("the origins a session's ports are served on", () => {
+  const BASE = "http://run.telo.localhost:8060";
+  const served = "http://3000-s1.run.telo.localhost:8060";
+
+  it("are, behind a proxy, each routed port's `<port>-<sessionId>` host, adopted or not, and never the agent's", async () => {
+    const backend = boot(BASE);
+    const agent = { ...AGENT, env: { ...AGENT.env, AGENT_TOKEN: "agent-token" } };
+    const workload = await backend.create(spec("s1", { agent }), recorder().callbacks);
+    expect(workload.portForOrigin(served)).toBe(3000);
+    await workload.applyDeclaredPorts!("web", [...APPS[0]!.ports, { port: 4000, protocol: "tcp" }]);
+    expect(workload.portForOrigin("http://4000-s1.run.telo.localhost:8060")).toBe(4000);
+    for (const origin of [
+      "http://8080-s1-agent.run.telo.localhost:8060",
+      "http://8080-s1.run.telo.localhost:8060",
+      "http://3000-s2.run.telo.localhost:8060",
+      "https://3000-s1.run.telo.localhost:8060",
+      "http://3000-s1.run.telo.localhost",
+    ]) {
+      expect(workload.portForOrigin(origin), origin).toBeUndefined();
+    }
+
+    await workload.detach();
+    const adopted = await backend.adopt!(spec("s1", { agent: AGENT }), recorder().callbacks);
+    expect(adopted!.workload.portForOrigin(served)).toBe(3000);
+  });
+
+  it("are none when no app holds the session's name, or ports are published to the host", async () => {
+    const two = [APPS[0]!, { ...APPS[1]!, ports: [{ port: 4000, protocol: "tcp" as const }] }];
+    const ambiguous = await boot(BASE).create(spec("s1", { apps: two }), recorder().callbacks);
+    expect(ambiguous.portForOrigin(served)).toBeUndefined();
+    await engine.close();
+    rmSync(bundleRoot, { recursive: true, force: true });
+
+    const published = await boot().create(spec("s1"), recorder().callbacks);
+    expect(published.portForOrigin("http://localhost:3000")).toBeUndefined();
   });
 });
 

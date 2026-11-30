@@ -132,16 +132,31 @@ core derives one `openUrl` event from the `Kernel.OpenUrlRequested` frame on the
 app's debug stream, and from nothing else: `{ app, generation, url, reach,
 port? }`. `url` is the runner's own WHATWG serialization; only an absolute
 `http:` / `https:` URL without credentials, at most 8 KiB, is accepted, and
-anything else is dropped without an event. `reach` is `port` (a loopback or
-unspecified host on a port some app of the session declares and the runner
-routes), `unrouted` (a loopback host on any other port, or one whose routing was
-rejected) or `external` (any other host); `port` is present for the first two,
-the scheme's default when the URL writes none. The runner never builds an
-address a client opens: the client builds it from the `endpoints` it already
-holds for a `port` request, opens an `external` one as written and opens an
-`unrouted` one never. Per app and generation a URL is published once and at
-most 16 distinct ones are. A client ignores an event `type` it does not know; a
-runner older than this event never sends it.
+anything else is dropped without an event. `reach` is `public` (the backend
+serves a tcp port of the session's apps on the URL's whole origin, a main or a
+secondary address alike), `port` (else a loopback or unspecified host on a port
+some app of the session declares and the runner routes), `unrouted` (a loopback
+host on any other port, or one whose routing was rejected) or `external` (any
+other host); `port` is present for the first three, for a loopback host the
+scheme's default when the URL writes none. The runner never builds an address a
+client opens: the client builds it from the `endpoints` it already holds for a
+`port` request, opens a `public` one as written, an `external` one as written
+after asking, and an `unrouted` one never. Per app and generation a URL is
+published once and at most 16 distinct ones are. A client ignores an event
+`type` it does not know and treats an unknown `reach` as `external`; a runner
+older than this event never sends it.
+
+`public` is the backend's answer (`BackendWorkload.portForOrigin`), from what it
+last published and never from what an app announced: kubernetes serves each
+routed port's own host and the hosts derived from its templates, docker behind a
+proxy the `<port>-<sessionId>` host, and a runner that publishes ports on its
+host serves none. A host the session's env supplied is `external`. An app's port
+change is routed while its debug stream runs on, so a request is classified once
+each change announced before it is routed or has failed, or 10 seconds have
+passed since it was announced, judged then by what is served. A change still
+unsettled at 10 seconds is logged as a warning, goes on, and reports through
+`endpoints`; a request already published is not corrected. One whose run ended
+meanwhile is dropped.
 
 ## Ownership
 

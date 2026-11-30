@@ -3574,8 +3574,10 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   link in a response or an email, an OAuth `redirect_uri`, a webhook endpoint
   the user registers with a provider (print it at boot, after the server, so
   the user pastes exactly that) — is built from `resources.site.url`, never a
-  `BASE_URL` variable, a literal host or `status.localUrl` (the socket, not a
-  public address). Name no router `site` beside it.
+  `BASE_URL` variable or a literal host; `status.localUrl` (the socket, not a
+  public address) is only the fallback when an optional `site` need is
+  unsupplied: `resources.site != null ? resources.site.url :
+  resources.server.status.localUrl`. Name no router `site` beside it.
 - `targets:` (Application only) — a flat boot list of `!ref`s to the
   Runnables / Services to start after resources init. ORDER MATTERS: a Service
   prepares in `init()` but does not begin accepting events until it is run
@@ -3599,8 +3601,12 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   NAMED resource and list a step AFTER the server in `targets:` (an inline
   `invoke: { kind: … }` is not allowed in an Application's `targets:`):
   `targets: [!ref server, { invoke: !ref openBrowser, inputs: { url: !cel
-  "resources.server.status.localUrl" } }]` with `kind: Telo.OpenUrl, metadata:
-  { name: openBrowser }`. `Http.Server` reports `status.localUrl` once it
+  "resources.site != null ? resources.site.url :
+  resources.server.status.localUrl" } }]` with `kind: Telo.OpenUrl, metadata:
+  { name: openBrowser }`, over an optional `Telo.PublicUrl` need named `site`
+  on the Application (`needs: { site: { kind: Telo.PublicUrl, optional: true,
+  parameters: { port: http } } }`; the host's public address, else the local
+  one). `Http.Server` reports `status.localUrl` once it
   listens (the socket's URL, `localhost` for a wildcard address, `https` under
   `tls` — not a public address); read before `!ref server` it fails with
   `ERR_OBSERVED_STATE_UNAVAILABLE`. To ask first, put the question and the open
@@ -6570,8 +6576,12 @@ applied to every app you build:
 - **The page is opened.** An app serving a UI, or an API with docs, lists a
   `Telo.OpenUrl` step in `targets:` right after the server (the bullet "Opening
   the app's own page" above has the shape), with the UI's address — or the
-  docs' `/docs/` — as its `url`, built from the port:
-  `url: !interpolate "http://localhost:${{ ports.http }}/docs/"`. Declaring
+  docs' `/docs/` — as its `url`. Declare the address as an optional need
+  (`needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port:
+  http } } }`), which is how a host learns the address to serve, and build the
+  URL from it: `url: !cel "trimSuffix(string(resources.site != null ?
+  resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"`.
+  Declaring
   `Telo.OpenUrl` needs `requires: { telo: ">=0.133.0" }` on the Application, the
   release that introduced the kind; an app that already requires a newer telo
   keeps its own floor.

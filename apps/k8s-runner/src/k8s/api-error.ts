@@ -34,9 +34,21 @@ export function withCause<E extends Error>(error: E, cause: unknown): E {
   return error;
 }
 
+/** A request of a typed API client that its deadline ended. */
+export class ApiRequestTimeout extends Error {
+  constructor(
+    readonly timeoutMs: number,
+    options?: ErrorOptions,
+  ) {
+    super(`the Kubernetes API did not answer within ${timeoutMs / 1000} s`, options);
+    this.name = "ApiRequestTimeout";
+  }
+}
+
 /** The client-safe half of a Kubernetes API error: what was refused, and who
  *  can act on it — never the `Status` message, which names cluster identities. */
 export function apiReason(err: unknown): string {
+  if (err instanceof ApiRequestTimeout) return err.message;
   const code = statusCode(err);
   // No HTTP status means the request never got an answer: a refused connection,
   // a DNS failure, an abort. Those carry a `code` too (`ECONNREFUSED`, an

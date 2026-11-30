@@ -1,0 +1,5 @@
+units:
+  apps/hub: Added
+body: The build-ui authoring guide says the Telo.OpenUrl listed after the server opens
+  the address of an optional Telo.PublicUrl need named site, falling back to the
+  server's localUrl.

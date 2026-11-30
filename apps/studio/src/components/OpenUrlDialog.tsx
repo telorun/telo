@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { useRun } from "../run";
+import { isOwnPage } from "../run/open-url-request";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -15,7 +16,7 @@ import { Checkbox } from "./ui/checkbox";
 
 /** Asks whether an app of a run this page started may open its page in another
  *  tab. Mounted once, where the run context is available; shows one request at
- *  a time, oldest first. An external address always asks and shows its host. */
+ *  a time, oldest first. One that is not the app's own page always asks and shows its host. */
 export function OpenUrlDialog() {
   const { openUrlRequests, answerOpenUrl } = useRun();
   const request = openUrlRequests.find((r) => r.mode === "confirm") ?? null;
@@ -24,7 +25,7 @@ export function OpenUrlDialog() {
   useEffect(() => setAlways(false), [request?.id]);
 
   if (!request) return null;
-  const external = request.reach === "external";
+  const external = !isOwnPage(request.reach);
 
   return (
     <AlertDialog open onOpenChange={(next) => !next && answerOpenUrl(request.id, { open: false })}>

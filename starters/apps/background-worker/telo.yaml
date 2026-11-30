@@ -54,6 +54,7 @@ targets:
   - !ref worker
   - !ref server
 ports: { http: { env: PORT, protocol: tcp, default: 8105 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   instanceId:
     env: INSTANCE_ID

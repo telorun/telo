@@ -39,6 +39,7 @@ import {
   inspectPortFor,
   reservedPortsFor,
   ROLE_LABEL,
+  sessionAlias,
   SUPERVISOR_LISTEN_ENV,
   SUPERVISOR_TOKEN_ENV,
   supervisorPortFor,
@@ -112,6 +113,8 @@ interface Runtime {
   client: WorkspaceClient;
   agent?: Slot;
   apps: Map<string, AppSlot>;
+  /** The app holding the session's alias, the one the proxy reaches. */
+  aliasOwner?: string;
   /** Set once this workload's failure was reported, so it is reported once. */
   failed: boolean;
 }
@@ -201,6 +204,11 @@ export class DockerSessionWorkload implements BackendWorkload {
       client: new WorkspaceClient(`http://${workspace.ip}:${WORKSPACE_PORT}`),
       ...(read.agent ? { agent: slot(read.agent) } : {}),
       apps: new Map(),
+      aliasOwner: workload.apps.find((app) =>
+        read.apps.get(app.name)!.NetworkSettings?.Networks?.[deps.childNetwork]?.Aliases?.includes(
+          sessionAlias(spec.sessionId),
+        ),
+      )?.name,
       failed: false,
     };
     try {
@@ -270,7 +278,7 @@ export class DockerSessionWorkload implements BackendWorkload {
    * port bindings are fixed at container creation, so a new port is reported
    * as unroutable rather than left silently unreachable.
    */
-  applyDeclaredPorts(appName: string, declared: PortMapping[]): void {
+  async applyDeclaredPorts(appName: string, declared: PortMapping[]): Promise<void> {
     const app = this.apps.find((a) => a.name === appName);
     if (!app) return;
     const before = new Map(app.ports.map((p) => [portKey(p), p]));
@@ -317,6 +325,14 @@ export class DockerSessionWorkload implements BackendWorkload {
       ...(removed.length > 0 ? { removed: this.endpointsFor(removed) } : {}),
       ...(rejected.length > 0 ? { rejected: rejected.map((p) => ({ port: p.port, reason: taken.get(portKey(p))! })) } : {}),
     });
+  }
+
+  /** Behind a proxy, the `<port>-<sessionId>` origin of each routed tcp port of
+   *  the app holding the session's alias; published to the host, none. */
+  portForOrigin(origin: string): number | undefined {
+    const app = this.apps.find((a) => a.name === this.runtime?.aliasOwner);
+    if (!app) return undefined;
+    return this.endpointsFor(app.ports).find((e) => e.url !== undefined && new URL(e.url).origin === origin)?.port;
   }
 
   async setApps(next: BackendAppSpec[]): Promise<void> {
@@ -478,6 +494,7 @@ export class DockerSessionWorkload implements BackendWorkload {
   private async startApps(rt: Runtime, timeoutMs: number): Promise<void> {
     const declaring = this.apps.filter((a) => a.ports.length > 0);
     const aliasOwner = declaring.length === 1 ? declaring[0]!.name : undefined;
+    rt.aliasOwner = aliasOwner;
     if (declaring.length > 1 && this.deps.publicBaseUrl) {
       // Docker round-robins a shared alias, so with several port-declaring apps
       // the session's name would reach a random one of them: nothing takes it,

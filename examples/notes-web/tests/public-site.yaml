@@ -1,0 +1,60 @@
+kind: Telo.Application
+metadata:
+  name: NotesWebPublicSiteTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/notes-web` with a public `site` and `provider` supplied, reached over plain http. Sign-in
+    sends the browser to the provider's public address and returns it to the site's address with a `Secure` state
+    cookie when the page is opened at the site's host, and to the host it used otherwise.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+targets:
+  - !ref publicSite
+---
+kind: HttpClient.Client
+metadata: { name: browser }
+followRedirects: false
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: visit }
+client: !ref browser
+responseType: text
+---
+kind: Telo.Sequence
+metadata: { name: publicSite }
+with:
+  - kind: App.Instance
+    metadata: { name: notes }
+    source: ../telo.yaml
+    ports: { http: 8872, provider: 8873 }
+    needs:
+      site: { url: "https://localhost" }
+      provider: { url: "https://idp.example.test" }
+targets: [!ref notes]
+steps:
+  - name: atSite
+    invoke: !ref visit
+    inputs: { url: "http://localhost:8872/auth/login" }
+  - name: elsewhere
+    invoke: !ref visit
+    inputs: { url: "http://127.0.0.1:8872/auth/login" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        atSite:
+          status: !cel "steps.atSite.result.status"
+          location: !cel "steps.atSite.result.headers['location'].split('&state=')[0]"
+          stateCookieSecure: !cel "steps.atSite.result.headers['set-cookie'].contains('Secure')"
+        elsewhere:
+          location: !cel "steps.elsewhere.result.headers['location'].split('&state=')[0]"
+      expected:
+        atSite:
+          status: 302
+          location: https://idp.example.test/authorize?response_type=code&client_id=notes-example&redirect_uri=https%3A%2F%2Flocalhost%2Fauth%2Fcallback
+          stateCookieSecure: true
+        elsewhere:
+          location: https://idp.example.test/authorize?response_type=code&client_id=notes-example&redirect_uri=http%3A%2F%2F127.0.0.1%3A8872%2Fauth%2Fcallback

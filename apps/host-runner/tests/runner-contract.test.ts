@@ -151,6 +151,33 @@ describe("host runner capabilities", () => {
   });
 });
 
+describe("a session's workload", () => {
+  it("serves no origin: an app is reached at this host's own ports", async () => {
+    const workload = await createProcessBackend({
+      stateRoot,
+      self: async () => ({ command: process.execPath, prefix: [FAKE_TELO] }),
+      telo: createTeloSupply({ identity: "0.50.0", hostTarget: "linux-amd64-gnu", cacheRoot: stateRoot }),
+    }).create(
+      {
+        sessionId: "origins",
+        apps: [{ name: "a", entryRelativePath: "a.yaml", ports: [{ port: 3000, protocol: "tcp" }] }],
+        config: {},
+        tokens: {},
+      },
+      {
+        onStatus: () => undefined,
+        onProgress: () => undefined,
+        onAppState: () => undefined,
+        onOutput: () => undefined,
+        onRoute: () => undefined,
+        onEndpoints: () => undefined,
+      },
+    );
+    expect(workload.portForOrigin("http://127.0.0.1:3000")).toBeUndefined();
+    await workload.suspend();
+  });
+});
+
 describe("a session's directory", () => {
   it("is kept by id across suspend and a runner restart, and resumed from", async () => {
     const session = await create({ apps: [{ name: "a", entryRelativePath: "a.yaml" }] });

@@ -45,6 +45,11 @@ needs:
   listed as `not shared: set by TELO_NEED_SITE__URL`: whoever sets it is its host.
 - A `Telo.PublicHostPattern` need, or a `customDomains` one, still comes from
   the environment, as for any partial host.
+- A `Telo.OpenUrl` page on a shared port — an `http` address such as a server's
+  `status.localUrl` — opens in your browser at the share's address, path, query
+  and fragment kept, and a page on one of the share's own addresses opens as
+  written; both once the share is first connected. Any other address, one with
+  credentials included, opens as the app asked.
 - A port that does not speak HTTP answers visitors `502`.
 - An application declaring `Telo.DesktopHost`, or no `tcp` port, cannot be shared.
 

@@ -28,8 +28,12 @@ imports:
 targets:
   - !ref migrate
   - !ref server
-  - { name: openApp, invoke: !ref openApp, inputs: { url: !interpolate "http://localhost:${{ ports.http }}" } }
+  - name: openApp
+    invoke: !ref openApp
+    inputs:
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: tcp, default: 8077 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   dbFile:
     env: DB_FILE

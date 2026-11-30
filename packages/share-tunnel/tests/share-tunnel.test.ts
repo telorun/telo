@@ -1,12 +1,16 @@
 // The client engine against a fake relay speaking the tunnel's HTTP/2 as the
 // client, forwarding to real HTTP servers on loopback.
 
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import http from "node:http";
+import { createRequire } from "node:module";
 import net, { type AddressInfo } from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
-import { WebSocketServer } from "ws";
+import { WebSocketServer } from "ws-npm";
 
 import {
   startShareTunnel,
@@ -14,6 +18,7 @@ import {
   type ShareTunnelOptions,
   type SharePort,
 } from "../src/index.js";
+import { TUNNEL_TEXT_MESSAGE_MAX_BYTES } from "../src/tunnel-protocol.js";
 import { FakeRelay } from "./support/fake-relay.js";
 import { readProof, TestCredentialProvider, tokenHash } from "./support/test-credential-provider.js";
 
@@ -359,3 +364,39 @@ async function readBytes(stream: NodeJS.ReadableStream, count: number): Promise<
   }
   return Buffer.concat(chunks).subarray(0, count);
 }
+
+describe("under Bun", () => {
+  it("connects, forwards and refuses an oversize message, as under Node", async () => {
+    const { port } = await localServer((_req, res) => res.end("hello"));
+    const relay = await FakeRelay.start();
+    cleanup.push(() => relay.close());
+    const bun = path.join(path.dirname(createRequire(import.meta.url).resolve("bun/package.json")), "bin", "bun.exe");
+    const script = fileURLToPath(new URL("./support/bun-client.ts", import.meta.url));
+    const child = spawn(bun, [script, relay.tunnelUrl, String(port)], { stdio: ["ignore", "pipe", "pipe"] });
+    cleanup.push(async () => void child.kill());
+    let output = "";
+    let errors = "";
+    child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => (errors += chunk.toString()));
+    const exited = new Promise<void>((resolve) => child.once("close", () => resolve()));
+
+    const connection = await relay.nextConnection(20_000);
+    await connection.handshake(7);
+    const answer = await connection.fetch({ ":path": "/", ":authority": AUTHORITY, "telo-share-port": String(port) });
+    expect([answer.status, answer.body.toString()]).toEqual([200, "hello"]);
+
+    connection.ws.send("x".repeat(TUNNEL_TEXT_MESSAGE_MAX_BYTES + 1));
+    expect((await connection.closed).code).toBe(4400);
+    await exited;
+    expect(errors).toBe("");
+    expect(output.trim().split("\n").map((line) => JSON.parse(line) as unknown)).toEqual([
+      { type: "connected", epoch: 7, reconnect: false, afterWarning: false },
+      {
+        outcome: "runner-unsupported",
+        offered: ["telo-share-1"],
+        cause: "protocol-error",
+        detail: `a text message over ${TUNNEL_TEXT_MESSAGE_MAX_BYTES} bytes`,
+      },
+    ]);
+  }, 40_000);
+});

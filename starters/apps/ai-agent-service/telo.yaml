@@ -38,15 +38,9 @@ imports:
 targets:
   - !ref migrate
   - !ref assistant
-ports:
-  http:
-    env: PORT
-    protocol: tcp
-    default: 8103
-secrets:
-  openaiApiKey:
-    env: OPENAI_API_KEY
-    type: string
+ports: { http: { env: PORT, protocol: tcp, default: 8103 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string } }
 variables:
   model:
     env: OPENAI_MODEL
@@ -102,8 +96,7 @@ tables:
 # your own order system — a query against yours, or an HTTP request.
 migrations:
   0001_seed_orders:
-    statements:
-      - "INSERT OR IGNORE INTO orders (id, status, expected_on) VALUES ('A-1001', 'shipped', '2026-11-03'), ('A-1002', 'processing', NULL), ('A-1003', 'delivered', '2026-10-01')"
+    statements: ["INSERT OR IGNORE INTO orders (id, status, expected_on) VALUES ('A-1001', 'shipped', '2026-11-03'), ('A-1002', 'processing', NULL), ('A-1003', 'delivered', '2026-10-01')"]
 ---
 kind: AgentApp.App
 metadata: { name: assistant }
@@ -138,8 +131,7 @@ tools:
       type: object
       additionalProperties: false
       required: [ orderId ]
-      properties:
-        orderId: { type: string, description: "The order number, e.g. A-1001." }
+      properties: { orderId: { type: string, description: "The order number, e.g. A-1001." } }
     inputs:
       sql: "SELECT id, status, expected_on AS expectedOn FROM orders WHERE id = ?"
       bindings:

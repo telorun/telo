@@ -16,9 +16,13 @@ imports:
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
 ports: { http: { env: PORT, default: 8080 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 targets:
   - !ref helloServer
-  - { name: openUi, invoke: !ref openUi, inputs: { url: !cel "resources.helloServer.status.localUrl" } }
+  - name: openUi
+    invoke: !ref openUi
+    inputs:
+      url: !cel "resources.site != null ? resources.site.url : resources.helloServer.status.localUrl"
 ---
 kind: Ui.Page
 metadata: { name: home }

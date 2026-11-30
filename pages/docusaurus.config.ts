@@ -86,10 +86,12 @@ const analyticsTags: Config["headTags"] = plausibleDomain
     ]
   : [];
 
+const subheadline =
+  "Job queues, transactional outbox, crash recovery, request cancellation: what teams put off until something breaks is built in or a ready-made module.";
+
 const config: Config = {
   title: "Telo",
-  tagline:
-    "The runtime for business applications: screens, APIs and processes in files your team can read, checked before they run.",
+  tagline: `The runtime for business applications built right from day one. ${subheadline}`,
   url: "https://telo.run",
   baseUrl: siteBaseUrl,
   trailingSlash: false,
@@ -104,6 +106,7 @@ const config: Config = {
   // Each manifest is version-substituted at build time, exactly as the docs are;
   // the terminal panes are real captured output and pass through untouched.
   customFields: {
+    subheadline,
     landingSample: {
       cases: landingSample.cases.map((c) => ({
         ...c,

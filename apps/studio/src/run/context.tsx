@@ -16,7 +16,7 @@ import { type DebugFrame, isEventFrame } from "@telorun/debug-wire";
 import type { SessionAgentState, WorkspaceBridge } from "../agent/types";
 import { openExternal } from "../external-link";
 import { isAlwaysOpen, setAlwaysOpen } from "./open-app-preference";
-import { openAddressFor, parseWebUrl, type OpenUrlEvent, type OpenUrlRequest } from "./open-url-request";
+import { isOwnPage, openAddressFor, parseWebUrl, type OpenUrlEvent, type OpenUrlRequest } from "./open-url-request";
 import { openWithoutGesture } from "./open-url-launch";
 import type { ResumeSecretStore } from "./runner-credentials";
 import type { DesiredAppSet } from "./session-apps";
@@ -653,7 +653,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
         return;
       }
       const workspaceKey = bindingRef.current?.workspaceKey;
-      if (event.reach === "port" && workspaceKey !== undefined && isAlwaysOpen(workspaceKey, record.app)) {
+      if (isOwnPage(event.reach) && workspaceKey !== undefined && isAlwaysOpen(workspaceKey, record.app)) {
         // No gesture here: a browser may block the tab, and then the dialog asks.
         openWithoutGesture(address)
           .then((opened) => {
@@ -704,7 +704,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
     // Re-parsed: only an http(s) address is ever handed to the host.
     if (!parseWebUrl(request.address)) return;
     const workspaceKey = bindingRef.current?.workspaceKey;
-    if (answer.always && request.reach === "port" && workspaceKey !== undefined) {
+    if (answer.always && isOwnPage(request.reach) && workspaceKey !== undefined) {
       try {
         setAlwaysOpen(workspaceKey, request.app);
       } catch (err) {

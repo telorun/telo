@@ -1,3 +1,5 @@
+import type { OpenUrlReach } from "@telorun/runner-protocol";
+
 import type { RunnerEndpoint } from "./types";
 
 /** What the runner's `openUrl` event says, as far as Studio reads it. */
@@ -5,7 +7,7 @@ export interface OpenUrlEvent {
   app: string;
   generation: number;
   url: string;
-  reach: "port" | "unrouted" | "external";
+  reach: OpenUrlReach;
   port?: number;
 }
 
@@ -19,10 +21,16 @@ export interface OpenUrlRequest {
   reach: OpenUrlEvent["reach"];
   /** The address to open (for `unrouted`, the address the app asked for). */
   address: string;
-  /** The host the address names, shown prominently for an external one. */
+  /** The host the address names, shown prominently when it is not the app's own page. */
   host: string;
   /** `confirm` asks in a dialog; `notice` is a link in the run dock. */
   mode: "confirm" | "notice";
+}
+
+/** Whether the address is the app's own page: asked as such, and remembered by
+ *  "Always open this app". A reach Studio does not know is not. */
+export function isOwnPage(reach: OpenUrlReach): boolean {
+  return reach === "port" || reach === "public";
 }
 
 export type OpenAddress = { kind: "ready"; address: string; host: string } | { kind: "waiting" } | { kind: "refused"; reason: string };
@@ -43,8 +51,8 @@ export function parseWebUrl(text: string): URL | null {
  * the request's scheme with the endpoint's host (an empty one is the runner's
  * own host) and port — keeping the request's path, query and fragment, and is
  * `waiting` until that endpoint is known; the runner-internal address is never
- * returned. An `external` one is the runner's serialization, re-parsed; so is an
- * `unrouted` one, which the caller shows and never opens.
+ * returned. Any other is the runner's serialization, re-parsed: an `unrouted`
+ * one the caller shows and never opens.
  */
 export function openAddressFor(event: OpenUrlEvent, endpoints: readonly RunnerEndpoint[], runnerBaseUrl: string | null): OpenAddress {
   const requested = parseWebUrl(event.url);

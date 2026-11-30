@@ -1,7 +1,7 @@
 import { ApiException } from "@kubernetes/client-node";
 import { describe, expect, it } from "vitest";
 
-import { apiFailure, apiReason } from "./api-error.js";
+import { apiFailure, apiReason, ApiRequestTimeout } from "./api-error.js";
 
 /** A 403 with an arbitrary admission message. `body` is the raw JSON text,
  *  which is what the client-node deserializer leaves for a status code it does
@@ -84,6 +84,12 @@ describe("apiReason", () => {
     for (const err of [refused, aborted, new Error("socket hang up")]) {
       expect(apiReason(err)).toBe("the Kubernetes API could not be reached");
     }
+  });
+});
+
+describe("apiReason of a request its deadline ended", () => {
+  it("says the API did not answer in time", () => {
+    expect(apiReason(new ApiRequestTimeout(30_000))).toBe("the Kubernetes API did not answer within 30 s");
   });
 });
 

@@ -8,13 +8,14 @@ metadata:
     http-server modules end to end. A thin root that owns the shared schema
     and HTTP server and wires two libraries:
 
-      redirect/  POST /links {code,url} → {code,shortUrl}, GET /{code} (cache
-                 read-through, rate-limit, detached click recording)
+      redirect/  GET /{code} (cache read-through, rate-limit, detached click
+                 recording) and the link creation behind POST /links
+                 {code,url} → {code,shortUrl}
       admin/     GET /admin/links, GET /admin/links/{code}
 
     Zero external infra: a shared SQLite file + in-process CacheMemory.Store.
-    The address short links point at is the `site` need, so run it locally with
-    `TELO_NEED_SITE__URL=http://localhost:8080`.
+    Short links point at the `site` need's address, or at the server's local one
+    when nothing supplies it.
 requires:
   # 0.118.0: `site` is a `Telo.PublicUrl` need, a kind an older analyzer does not
   # declare.
@@ -36,8 +37,6 @@ imports:
     source: ./redirect
     variables:
       dbFile: !cel "variables.dbFile"
-    needs:
-      site: !ref site
   Admin:
     source: ./admin
     variables:
@@ -49,11 +48,14 @@ variables:
     x-telo-type: { name: Telo.HostPath, entry: file }
     default: ./tmp/url-shortener.db
 ports: { http: { env: PORT, default: 8080 } }
-needs: { site: { kind: Telo.PublicUrl, parameters: { port: http } } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 targets:
   - !ref setupDb
   - !ref server
-  - { name: openApp, invoke: !ref openApp, inputs: { url: !interpolate "http://localhost:${{ ports.http }}/ui" } }
+  - name: openApp
+    invoke: !ref openApp
+    inputs:
+      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/ui'"
 ---
 kind: SQLite.Schema
 metadata: { name: setupDb }
@@ -71,12 +73,74 @@ openapi: { info: { title: URL Shortener, version: 1.0.0 } }
 mounts:
   - path: /
     mount: !ref Redirect.routes
+  - path: /links
+    mount: !ref linkRoutes
   - path: /admin
     mount: !ref Admin.routes
   - path: /ui/api
-    mount: !ref Redirect.shortenRoutes
+    mount: !ref shortenRoutes
   - path: /ui
     mount: !ref app
+---
+kind: Http.Api
+metadata: { name: linkRoutes }
+routes:
+  - request:
+      path: /
+      method: POST
+      schema:
+        body:
+          type: object
+          required: [code, url]
+          properties: { code: { type: string, minLength: 1 }, url: { type: string, minLength: 1 } }
+    handler: !ref Redirect.createLink
+    inputs:
+      code: !cel "request.body.code"
+      url: !cel "request.body.url"
+      ip: !cel "request.ip"
+    returns:
+      - status: 429
+        when: !cel "!result.allowed"
+        headers:
+          Retry-After: !cel "string(result.retryAfter)"
+        content: { application/json: { body: { ok: false, message: "Rate limit exceeded" } } }
+      - status: 201
+        content:
+          application/json:
+            body:
+              ok: true
+              code: !cel "result.code"
+              shortUrl: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/' + result.code"
+---
+# What the web form posts to: only the URL, the code is generated.
+kind: Http.Api
+metadata: { name: shortenRoutes }
+routes:
+  - request:
+      path: /shorten
+      method: POST
+      schema:
+        body:
+          type: object
+          required: [url]
+          properties: { url: { type: string, pattern: "^https?://[^\\s]+$" } }
+    handler: !ref Redirect.createLink
+    inputs:
+      code: !cel "replace(uuidv4(), '-', '').substring(0, 8)"
+      url: !cel "request.body.url"
+      ip: !cel "request.ip"
+    returns:
+      - status: 429
+        when: !cel "!result.allowed"
+        headers:
+          Retry-After: !cel "string(result.retryAfter)"
+        content: { application/json: { body: { ok: false, message: "Rate limit exceeded" } } }
+      - status: 201
+        content:
+          application/json:
+            body:
+              code: !cel "result.code"
+              shortUrl: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/' + result.code"
 ---
 kind: Telo.JsonSchema
 metadata: { name: ShortenRequest }

@@ -35,8 +35,12 @@ imports:
 targets:
   - !ref migrate
   - !ref server
-  - { name: openUi, invoke: !ref openUi, inputs: { url: !cel "resources.server.status.localUrl" } }
+  - name: openUi
+    invoke: !ref openUi
+    inputs:
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, default: 8844 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   dbFile:
     env: DB_FILE

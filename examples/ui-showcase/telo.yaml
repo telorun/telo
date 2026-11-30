@@ -43,7 +43,7 @@ imports:
 # The database, the routes crud does not give, the translations with one file
 # per language, and one file per page holding the view every application
 # places there.
-include: [./data.yaml, ./api.yaml, ./translations/en.yaml, ./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml, ./pages/overview.yaml, ./pages/conditions.yaml, ./pages/data.yaml, ./pages/tables.yaml, ./pages/filters.yaml, ./pages/forms.yaml, ./pages/actions.yaml, ./pages/components.yaml, ./pages/crud.yaml, ./pages/records.yaml, ./pages/search.yaml, ./pages/review.yaml, ./pages/themes.yaml]
+include: [./data.yaml, ./api.yaml, ./translations/en.yaml, ./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml, ./pages/overview.yaml, ./pages/conditions.yaml, ./pages/data.yaml, ./pages/tables.yaml, ./pages/layouts.yaml, ./pages/filters.yaml, ./pages/forms.yaml, ./pages/actions.yaml, ./pages/components.yaml, ./pages/crud.yaml, ./pages/records.yaml, ./pages/search.yaml, ./pages/review.yaml, ./pages/themes.yaml]
 # The texts are written in English, the module's `lang`; `english` covers the
 # one text crud writes with no `lang`, and ui's own texts come translated with ui.
 translations:
@@ -80,8 +80,13 @@ translations:
 targets:
   - !ref migrate
   - !ref server
-  - { name: openApp, invoke: !ref openApp, inputs: { url: !interpolate "http://localhost:${{ ports.http }}" } }
+  - name: openApp
+    invoke: !ref openApp
+    inputs:
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: tcp, default: 8150 } }
+# Optional, so a run whose host gives no public address opens the local one.
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   dbFile:
     env: DB_FILE
@@ -153,6 +158,7 @@ pages:
   - !ref rootConditions
   - !ref dataScreen
   - !ref tablesScreen
+  - !ref layoutsScreen
   - !ref filtersScreen
   - !ref formsScreen
   - !ref actionsScreen
@@ -274,6 +280,7 @@ layout:
                 - { type: page, page: !ref rootConditions, icon: !ref conditionsIcon }
                 - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
                 - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
+                - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
                 - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
                 - type: group
                   text: Input
@@ -393,6 +400,7 @@ pages:
   - !ref conditionsScreen
   - !ref dataScreen
   - !ref tablesScreen
+  - !ref layoutsScreen
   - !ref filtersScreen
   - !ref formsScreen
   - !ref actionsScreen
@@ -506,6 +514,7 @@ layout:
                 - { type: page, page: !ref conditionsScreen, icon: !ref conditionsIcon }
                 - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
                 - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
+                - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
                 - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
                 - type: group
                   text: Input
@@ -543,6 +552,7 @@ pages:
   - !ref conditionsScreen
   - !ref dataScreen
   - !ref tablesScreen
+  - !ref layoutsScreen
   - !ref filtersScreen
   - !ref formsScreen
   - !ref actionsScreen
@@ -656,6 +666,7 @@ layout:
                 - { type: page, page: !ref conditionsScreen, icon: !ref conditionsIcon }
                 - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
                 - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
+                - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
                 - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
                 - type: group
                   text: Input
@@ -692,6 +703,7 @@ pages:
   - !ref conditionsScreen
   - !ref dataScreen
   - !ref tablesScreen
+  - !ref layoutsScreen
   - !ref filtersScreen
   - !ref formsScreen
   - !ref actionsScreen
@@ -814,6 +826,7 @@ layout:
                 - { type: page, page: !ref conditionsScreen, icon: !ref conditionsIcon }
                 - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
                 - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
+                - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
                 - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
                 - type: group
                   text: Input
@@ -856,6 +869,10 @@ name: database
 kind: UiLucide.Icon
 metadata: { name: tablesIcon }
 name: table
+---
+kind: UiLucide.Icon
+metadata: { name: layoutsIcon }
+name: layout-grid
 ---
 kind: UiLucide.Icon
 metadata: { name: filtersIcon }
@@ -1003,6 +1020,14 @@ singular: employee
 plural: employees
 collection: !ref employees
 ---
+# The milestones the layouts page draws on a timeline.
+kind: Crud.Api
+metadata: { name: milestonesApi }
+connection: !ref db
+singular: milestone
+plural: milestones
+collection: !ref milestones
+---
 # The pages' request paths are app-relative, so the API and the files are
 # served under each of the four mounts; the brand switch is the root
 # application's alone.
@@ -1034,6 +1059,8 @@ mounts:
     mount: !ref postsApi
   - path: /api/employees
     mount: !ref employeesApi
+  - path: /api/milestones
+    mount: !ref milestonesApi
   - path: /api/review
     mount: !ref reviewApi
   - path: /api
@@ -1059,6 +1086,8 @@ mounts:
     mount: !ref postsApi
   - path: /radix/api/employees
     mount: !ref employeesApi
+  - path: /radix/api/milestones
+    mount: !ref milestonesApi
   - path: /radix/api/review
     mount: !ref reviewApi
   - path: /radix/api
@@ -1084,6 +1113,8 @@ mounts:
     mount: !ref postsApi
   - path: /brand/api/employees
     mount: !ref employeesApi
+  - path: /brand/api/milestones
+    mount: !ref milestonesApi
   - path: /brand/api/review
     mount: !ref reviewApi
   - path: /brand/api
@@ -1109,6 +1140,8 @@ mounts:
     mount: !ref postsApi
   - path: /sidebar/api/employees
     mount: !ref employeesApi
+  - path: /sidebar/api/milestones
+    mount: !ref milestonesApi
   - path: /sidebar/api/review
     mount: !ref reviewApi
   - path: /sidebar/api

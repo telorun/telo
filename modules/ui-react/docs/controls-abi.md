@@ -84,7 +84,12 @@ thumb already announces it. A slider that does not draw it is still complete.
 
 Placement and collision — where an overlay or a list lands, and how it avoids
 the viewport's edge — are a control's to provide and are not terms of the
-contract: no check can observe them without a layout engine.
+contract: no check can observe them without a layout engine. The built-in
+`Select` opens over its trigger, the chosen entry's text on the trigger's (the
+first entry's while nothing is chosen), cut to the viewport and scrolled; it
+opens beside the trigger by touch, where too little of the list would show, and
+while options are `loading` or `hasMore`. Every other built-in list opens beside
+what it is placed against.
 
 ## Values
 

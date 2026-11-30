@@ -135,6 +135,11 @@ function homeEnv(): string[] {
   return [`HOME=${HOME_DIR}`, `npm_config_cache=${HOME_DIR}/.npm`];
 }
 
+/** The name the proxy resolves `<port>-<sessionId>` hosts to. */
+export function sessionAlias(sessionId: string): string {
+  return `telo-run-${sessionId}`;
+}
+
 function aliased(args: SessionContainerArgs, alias: string): Pick<CreateContainerOpts, "NetworkingConfig"> {
   return { NetworkingConfig: { EndpointsConfig: { [args.childNetwork]: { Aliases: [alias] } } } };
 }
@@ -178,7 +183,7 @@ export interface AppContainerArgs {
   token: string;
   /** Where the supervisor this container mounts lives, relative to the volume. */
   supervisor: { build: string; subpath: string };
-  /** Whether it takes the session's alias, `telo-run-<sessionId>`. */
+  /** Whether it takes the session's alias ({@link sessionAlias}). */
   ownsSessionAlias: boolean;
 }
 
@@ -210,7 +215,7 @@ export function appContainer(args: SessionContainerArgs, a: AppContainerArgs): C
     Labels: labels(args.sessionId, "app", { [APP_LABEL]: a.app.name, [SUPERVISOR_BUILD_LABEL]: a.supervisor.build }),
     ...idle(),
     ...(a.app.ports.length > 0 ? { ExposedPorts: exposed } : {}),
-    ...(a.ownsSessionAlias ? aliased(args, `telo-run-${args.sessionId}`) : {}),
+    ...(a.ownsSessionAlias ? aliased(args, sessionAlias(args.sessionId)) : {}),
     HostConfig: {
       Binds: [],
       AutoRemove: false,

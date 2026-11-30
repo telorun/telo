@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CloseReason } from "../../contract/ui-react-controls.js";
+import { useAlignedPlacement } from "./aligned-placement.js";
 import { LAYER, useLayer } from "./layers.js";
 import { useListFocus } from "./list-navigation.js";
 import { usePlacement } from "./placement.js";
@@ -12,8 +13,9 @@ type OpenChange = (open: boolean, reason?: CloseReason) => void;
 export const opensList = (event: KeyboardEvent) => event.key === "ArrowDown" || event.key === "ArrowUp";
 
 /**
- * A list over the page, placed under its trigger: the focus moves into it as it
- * opens and back to the trigger as it closes.
+ * A list over the page, placed under its trigger — or, `aligned`, over it where
+ * it fits, the entry it opens on lying on the trigger's text. The focus moves
+ * into it as it opens and back to the trigger as it closes.
  */
 export function FloatingList({
   part,
@@ -21,6 +23,7 @@ export function FloatingList({
   trigger,
   role,
   entryRole,
+  aligned = false,
   onOpenChange,
   onEndReached,
   children,
@@ -31,6 +34,8 @@ export function FloatingList({
   trigger: HTMLElement | null;
   role: "listbox" | "menu";
   entryRole: "option" | "menuitemcheckbox" | "menuitem";
+  /** Read as the list opens. */
+  aligned?: boolean;
   onOpenChange: OpenChange;
   onEndReached?: () => void;
   children: (entryProps: ReturnType<typeof useListFocus>["entryProps"]) => ReactNode;
@@ -38,8 +43,11 @@ export function FloatingList({
   onEntryKey: (index: number) => void;
 }) {
   const list = useRef<HTMLDivElement | null>(null);
-  const { setFloating, style } = usePlacement(trigger, "bottom", "start", 4);
   const entry = `[role="${entryRole}"]`;
+  const openingEntry = () =>
+    list.current?.querySelector<HTMLElement>(`${entry}[aria-checked="true"], ${entry}[aria-selected="true"]`) ?? list.current?.querySelector<HTMLElement>(entry) ?? null;
+  const over = useAlignedPlacement(aligned, list, trigger, openingEntry);
+  const { setFloating, style } = usePlacement(over ? null : trigger, "bottom", "start", 4);
   const { onKeyDown, entryProps } = useListFocus(list, entry);
   useLayer(true, {
     roots: () => [list.current],
@@ -48,8 +56,7 @@ export function FloatingList({
     stopsBeneath: true,
     onEscape: () => onOpenChange(false, "escape"),
     onOutside: () => onOpenChange(false, "outside"),
-    initialFocus: () =>
-      list.current?.querySelector<HTMLElement>(`${entry}[aria-checked="true"], ${entry}[aria-selected="true"]`) ?? list.current?.querySelector<HTMLElement>(entry) ?? list.current,
+    initialFocus: () => openingEntry() ?? list.current,
     returnsFocus: true,
   });
   return createPortal(
@@ -61,7 +68,7 @@ export function FloatingList({
       id={id}
       tabIndex={-1}
       ref={refs(list, setFloating)}
-      style={style}
+      style={over ?? style}
       onScroll={(event) => atEnd(event.currentTarget) && onEndReached?.()}
       onKeyDown={(event) => {
         // The list keeps the focus: Tab leaves it through Escape or a choice.

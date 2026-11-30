@@ -49,6 +49,7 @@ targets:
   - !ref server
   - !ref nightly
 ports: { http: { env: PORT, protocol: tcp, default: 8046 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   jobCron:
     env: JOB_CRON

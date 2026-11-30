@@ -52,6 +52,7 @@ targets:
   - !ref server
   - !ref nightly
 ports: { http: { env: PORT, protocol: tcp, default: 8107 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   title:
     env: REPORT_TITLE

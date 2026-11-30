@@ -140,7 +140,7 @@ The repo's [docker-compose.yml](../../docker-compose.yml) wires the runner along
 
 **Without a proxy** (`RUNNER_PUBLIC_BASE_URL` unset) every declared port is published to the same host port, and endpoints carry an empty `host` the client fills from the base URL it reached the runner on. A port's bindings are fixed when its container is created, so a port a reload adds is reported `rejected` until the app set changes or the session resumes.
 
-**Behind a proxy** (`RUNNER_PUBLIC_BASE_URL` set) nothing is published; each tcp port is announced as `<port>-<sessionId>.<base-domain>`, which the proxy splits back into `telo-run-<sessionId>:<port>` — a network alias the one app declaring ports takes. With several port-declaring apps the name would be ambiguous (docker round-robins a shared alias), so nothing takes it and every such port is reported `rejected`. A port a reload adds is routable once something binds it.
+**Behind a proxy** (`RUNNER_PUBLIC_BASE_URL` set) nothing is published; each tcp port is announced as `<port>-<sessionId>.<base-domain>`, which the proxy splits back into `telo-run-<sessionId>:<port>` — a network alias the one app declaring ports takes. With several port-declaring apps the name would be ambiguous (docker round-robins a shared alias), so nothing takes it and every such port is reported `rejected`. A port a reload adds is routable once something binds it. An app's request to open such an address is reported as its own page (`openUrl` with `reach: "public"`).
 
 ### Reaching the co-resident agent
 

@@ -224,12 +224,13 @@ export class FakeEngine {
 
 function inspection(c: FakeContainer): InspectedSessionContainer {
   const network = c.opts.HostConfig?.NetworkMode;
+  const aliases = network ? c.opts.NetworkingConfig?.EndpointsConfig[network]?.Aliases : undefined;
   return {
     Id: c.id,
     Name: `/${c.name}`,
     Config: { Image: c.opts.Image, User: c.opts.User, Env: c.opts.Env, Labels: c.opts.Labels },
     State: { Status: c.status, Running: c.status === "running", ExitCode: c.exitCode },
-    NetworkSettings: { Networks: network && c.ip ? { [network]: { IPAddress: c.ip } } : {} },
+    NetworkSettings: { Networks: network && c.ip ? { [network]: { IPAddress: c.ip, Aliases: aliases ?? null } } : {} },
   };
 }
 

@@ -1,9 +1,13 @@
-import type { V1Pod } from "@kubernetes/client-node";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { KubeConfig, type V1Pod } from "@kubernetes/client-node";
 import {
   SUPERVISOR_GENERATION,
   WORKSPACE_MARKER_CONTENTS,
   type AppState,
   type BackendStatus,
+  type PortMapping,
   type WorkloadCallbacks,
   type WorkloadSpec,
 } from "@telorun/runner-core";
@@ -15,8 +19,10 @@ const NO_LOOPBACK_ALIASES = process.platform === "darwin";
 import { loadK8sRunnerConfig } from "../config.js";
 import { resolveResources } from "../limits.js";
 import { createKubernetesBackend } from "./backend.js";
+import { kubeClientOf } from "./client.js";
 import { FakeCluster } from "./fake-cluster.test-support.js";
 import { buildSessionPod } from "./pod-spec.js";
+import type { SessionRouter } from "./routing/index.js";
 
 const config = loadK8sRunnerConfig({
   RUNNER_SUPERVISOR_IMAGE: "telorun/k8s-runner:test",
@@ -44,16 +50,21 @@ function spec(sessionId: string, overrides: Partial<WorkloadSpec> = {}): Workloa
 function recorder() {
   const statuses: BackendStatus[] = [];
   const states: Array<{ app: string } & AppState> = [];
-  const endpoints: Array<{ app: string; rejected?: Array<{ port: number; reason: string }> }> = [];
+  const endpoints: Array<{
+    app: string;
+    added?: Array<{ port: number }>;
+    rejected?: Array<{ port: number; reason: string }>;
+  }> = [];
+  const routes: Array<{ host: string; state: string }> = [];
   const callbacks: WorkloadCallbacks = {
     onStatus: (status) => statuses.push(status),
     onProgress: () => {},
     onAppState: (app, state) => states.push({ app, ...state }),
     onOutput: () => {},
-    onRoute: () => {},
+    onRoute: (_app, { host, state }) => routes.push({ host, state }),
     onEndpoints: (app, change) => endpoints.push({ app, ...change }),
   };
-  return { statuses, states, endpoints, callbacks };
+  return { statuses, states, endpoints, routes, callbacks };
 }
 
 /** A pod an earlier runner process created, as it reads back from the API. */
@@ -224,6 +235,220 @@ describe.skipIf(NO_LOOPBACK_ALIASES)("running an app", () => {
         { port: 9331, reason: "this runner reserves tcp port 9331 for the session supervisor" },
       ],
     });
+  });
+});
+
+const tcp = (port: number, ...publicHosts: string[]) => ({
+  port,
+  protocol: "tcp" as const,
+  ...(publicHosts.length > 0 ? { publicHosts } : {}),
+});
+
+/** A routed runner whose publish the test may make fail or hold. */
+function bootRouted() {
+  cluster = new FakeCluster();
+  const layer = {
+    failure: undefined as Error | undefined,
+    /** Holds every publish that starts while it is set. */
+    held: undefined as Promise<void> | undefined,
+    /** The ports of each publish, as it started. */
+    published: [] as number[][],
+  };
+  const router: SessionRouter = {
+    layer: "ingress",
+    publish: async ({ ports }) => {
+      layer.published.push(ports.map((p) => p.port));
+      const { failure, held } = layer;
+      await held;
+      if (failure) throw failure;
+      return [];
+    },
+    verdictFor: async () => ({ kind: "programmed" }),
+    unclaimedReason: () => "unclaimed",
+  };
+  const routed = { ...config, sessionRouting: { ...config.sessionRouting, baseDomain: "run.test" } };
+  return { backend: createKubernetesBackend({ kube: cluster.kube, config: routed, router, log }), layer };
+}
+
+describe.skipIf(NO_LOOPBACK_ALIASES)("the origins a session's ports are served on", () => {
+  it("are each port's own host and the derived ones it announced, never a host it only names or the agent's", async () => {
+    const { backend } = bootRouted();
+    const workload = await backend.create(spec("s1", { agent: AGENT }), recorder().callbacks);
+    expect(workload.portForOrigin("https://admin--3000-s1.run.test")).toBeUndefined();
+
+    await workload.applyDeclaredPorts!("web", [tcp(3000, "admin--3000-s1.run.test", "evil.example", "3000-s2.run.test")]);
+
+    const served = (origin: string) => workload.portForOrigin(origin);
+    expect(served("https://3000-s1.run.test")).toBe(3000);
+    expect(served("https://admin--3000-s1.run.test")).toBe(3000);
+    for (const origin of ["https://evil.example", "https://3000-s2.run.test", "https://8080-s1.run.test", "http://3000-s1.run.test"]) {
+      expect(served(origin), origin).toBeUndefined();
+    }
+  });
+
+  it("stay the last published ones when a publish fails, which rejects no kept port", async () => {
+    const { backend, layer } = bootRouted();
+    const r = recorder();
+    const workload = await backend.create(spec("s1"), r.callbacks);
+    layer.failure = new Error("the API server is gone");
+
+    await expect(workload.applyDeclaredPorts!("web", [tcp(3000, "admin--3000-s1.run.test")])).rejects.toThrow(
+      /^could not publish the session route/,
+    );
+    expect(r.endpoints).toEqual([]);
+    expect(r.routes).toEqual([{ host: "admin--3000-s1.run.test", state: "unprogrammed" }]);
+
+    await expect(workload.applyDeclaredPorts!("web", [tcp(3000), tcp(4000)])).rejects.toThrow();
+    expect(r.endpoints.map((e) => e.rejected?.map((p) => p.port))).toEqual([[4000]]);
+
+    expect(workload.portForOrigin("https://3000-s1.run.test")).toBe(3000);
+    expect(workload.portForOrigin("https://admin--3000-s1.run.test")).toBeUndefined();
+    expect(workload.portForOrigin("https://4000-s1.run.test")).toBeUndefined();
+  });
+
+  it("are an adopted pod's own hosts until its ports are announced again", async () => {
+    const { backend } = bootRouted();
+    await cluster.start(earlierPod("s1", false));
+    const adopted = await backend.adopt!(spec("s1"), recorder().callbacks);
+    expect(adopted!.workload.portForOrigin("https://3000-s1.run.test")).toBe(3000);
+    expect(adopted!.workload.portForOrigin("https://admin--3000-s1.run.test")).toBeUndefined();
+  });
+
+  it("are none on a runner that routes nothing", async () => {
+    const workload = await boot().create(spec("s1"), recorder().callbacks);
+    expect(workload.portForOrigin("https://3000-s1.run.test")).toBeUndefined();
+  });
+});
+
+describe.skipIf(NO_LOOPBACK_ALIASES)("the routing changes of one pod", () => {
+  const gone = new Error("the API server is gone");
+
+  /** A session of the `web` app on port 3000, its first publish done, and a
+   *  publish of `first` in flight until the answer is given. */
+  async function inFlight(first: ReturnType<typeof tcp>[], failure?: Error) {
+    const { backend, layer } = bootRouted();
+    const r = recorder();
+    const workload = await backend.create(spec("s1", { apps: [APPS[0]!] }), r.callbacks);
+    let release!: () => void;
+    layer.published = [];
+    layer.failure = failure;
+    layer.held = new Promise((resolve) => (release = resolve));
+    const change = workload.applyDeclaredPorts!("web", first);
+    await expect.poll(() => layer.published).toHaveLength(1);
+    layer.failure = undefined;
+    layer.held = undefined;
+    const served = () => [3000, 4000, 5000].filter((p) => workload.portForOrigin(`https://${p}-s1.run.test`) === p);
+    // The answer arrives after everything that does not wait for it is done.
+    const answer = async () => {
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+      release();
+    };
+    return { workload, layer, r, change, answer, served };
+  }
+
+  it("end with the newest set served, however late the API answers an earlier one", async () => {
+    const { workload, change, answer, served } = await inFlight([tcp(3000), tcp(4000)]);
+    const second = workload.applyDeclaredPorts!("web", [tcp(3000), tcp(5000)]);
+    await answer();
+    await Promise.all([change, second]);
+    expect(served()).toEqual([3000, 5000]);
+  });
+
+  it("keep a waiting set's ports when the publish before it fails", async () => {
+    const { workload, r, change, answer, served } = await inFlight([tcp(3000), tcp(4000)], gone);
+    const second = workload.applyDeclaredPorts!("web", [tcp(3000), tcp(5000)]);
+    await answer();
+    await expect(change).rejects.toThrow();
+    await second;
+    expect(served()).toEqual([3000, 5000]);
+    expect(r.endpoints.map((e) => e.rejected ?? e.added)).toMatchObject([[{ port: 4000 }], [{ port: 5000 }]]);
+  });
+
+  it.each([
+    ["ports", [tcp(3000), tcp(4000)]],
+    ["only hosts", [tcp(3000, "admin--3000-s1.run.test")]],
+    ["nothing the app had, part of the failed set being written", [tcp(3000)]],
+  ] as Array<[string, PortMapping[]]>)("publish an announcement after a failure, which changes %s", async (_what, declared) => {
+    const { workload, layer, r, change, answer } = await inFlight([tcp(3000), tcp(4000)], gone);
+    await answer();
+    await expect(change).rejects.toThrow();
+    layer.failure = gone;
+    await expect(workload.applyDeclaredPorts!("web", declared)).rejects.toThrow();
+    layer.failure = undefined;
+    await workload.applyDeclaredPorts!("web", declared);
+    expect(layer.published.slice(1)).toEqual([declared.map((p) => p.port), declared.map((p) => p.port)]);
+    expect(r.endpoints.flatMap((e) => e.added ?? []).map((p) => p.port)).toEqual(
+      declared.map((p) => p.port).filter((port) => port !== 3000),
+    );
+    for (const host of declared.flatMap((p) => p.publicHosts ?? [])) {
+      expect(workload.portForOrigin(`https://${host}`)).toBe(3000);
+    }
+
+    await workload.applyDeclaredPorts!("web", declared);
+    expect(layer.published).toHaveLength(3);
+  });
+
+  it("publish once for however many announcements of one app wait, the newest, and settle them all", async () => {
+    const { workload, layer, change, answer, served } = await inFlight([tcp(3000), tcp(4000)]);
+    const waiting = Array.from({ length: 10 }, (_, i) =>
+      workload.applyDeclaredPorts!("web", i % 2 === 0 ? [tcp(3000)] : [tcp(3000), tcp(5000)]),
+    );
+    await answer();
+    await Promise.all([change, ...waiting]);
+    expect(layer.published).toEqual([
+      [3000, 4000],
+      [3000, 5000],
+    ]);
+    expect(served()).toEqual([3000, 5000]);
+  });
+
+  it("end with a replaced app set routed, the announcements waiting before it settled unreported", async () => {
+    const { workload, layer, r, change, answer, served } = await inFlight([tcp(3000), tcp(4000)]);
+    const discarded = workload.applyDeclaredPorts!("web", [tcp(3000), tcp(6000)]);
+    const replaced = workload.setApps([{ ...APPS[0]!, ports: [tcp(5000)] }]);
+    await discarded;
+    await answer();
+    await Promise.all([change, replaced]);
+    expect(layer.published).toEqual([[3000, 4000], [5000]]);
+    expect(served()).toEqual([5000]);
+    expect(r.endpoints.map((e) => e.added)).toMatchObject([[{ port: 4000 }]]);
+  });
+
+  it("report nothing and serve nothing of a pod that is gone", async () => {
+    const { workload, layer, r, change, answer } = await inFlight([tcp(3000), tcp(4000)]);
+    const waiting = workload.applyDeclaredPorts!("web", [tcp(3000), tcp(5000)]);
+    await workload.suspend();
+    await answer();
+    await Promise.all([change, waiting]);
+    expect(layer.published).toHaveLength(1);
+    expect(r.endpoints).toEqual([]);
+  });
+
+  it("reject at the deadline of a request the API never answers, and the next one publishes", async () => {
+    const { backend, layer } = bootRouted();
+    const workload = await backend.create(spec("s1", { apps: [APPS[0]!] }), recorder().callbacks);
+    const silent: Server = createServer(() => {});
+    await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+    const kc = new KubeConfig();
+    kc.loadFromClusterAndUser(
+      { name: "silent", server: `http://127.0.0.1:${(silent.address() as AddressInfo).port}`, skipTLSVerify: true },
+      { name: "silent" },
+    );
+    const answering = cluster.kube.core;
+    (cluster.kube as { core: unknown }).core = kubeClientOf(kc, 50).core;
+    try {
+      const declared = [tcp(3000), tcp(4000)];
+      await expect(workload.applyDeclaredPorts!("web", declared)).rejects.toThrow(
+        "could not publish the session route: the Kubernetes API did not answer within",
+      );
+      (cluster.kube as { core: unknown }).core = answering;
+      await workload.applyDeclaredPorts!("web", declared);
+      expect(layer.published.at(-1)).toEqual([3000, 4000]);
+      expect(workload.portForOrigin("https://4000-s1.run.test")).toBe(4000);
+    } finally {
+      silent.closeAllConnections();
+      silent.close();
+    }
   });
 });
 

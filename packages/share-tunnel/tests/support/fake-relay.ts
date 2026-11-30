@@ -5,7 +5,7 @@ import http from "node:http";
 import http2, { type ClientHttp2Session, type IncomingHttpHeaders, type OutgoingHttpHeaders } from "node:http2";
 import type { AddressInfo } from "node:net";
 
-import { WebSocket, WebSocketServer } from "ws";
+import { WebSocket, WebSocketServer } from "ws-npm";
 
 import { TUNNEL_SUBPROTOCOL } from "../../src/index.js";
 import { WebSocketDuplex } from "../../src/websocket-duplex.js";

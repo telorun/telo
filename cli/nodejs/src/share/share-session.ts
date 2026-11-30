@@ -19,6 +19,7 @@ import { SignInError } from "../sign-in/sign-in-error.js";
 import { resolveRunnerUrl } from "./share-runner-url.js";
 import { refusalOfSignIn, ShareRefusal } from "./share-refusal.js";
 import { shareNameFor } from "./share-names.js";
+import { shareOwnAddress, sharePageAddress } from "./share-page-address.js";
 
 /** What a booted kernel tells the share about the ports it resolved. */
 export interface SharedKernel {
@@ -114,6 +115,13 @@ export class ShareSession {
   private failure: ShareRefusal | undefined;
   private announced = false;
   private readonly shared = new Set<string>();
+  /** The `tcp` ports of the latest load. */
+  private tcpPorts: ReadonlySet<number> = new Set();
+  /** The hosts of the share's own addresses for the latest load's `tcp` ports. */
+  private shareHosts: ReadonlySet<string> = new Set();
+  private everConnected = false;
+  /** Openings held until the tunnel first connects. */
+  private heldOpenings: Array<() => void> = [];
   private readonly forwardWarned = new Map<number, Set<string>>();
 
   constructor(
@@ -162,6 +170,8 @@ export class ShareSession {
   loaded(kernel: SharedKernel): void {
     const resolved = kernel.getResolvedPorts();
     const tcp = resolved.filter((port) => port.protocol === "tcp");
+    this.tcpPorts = new Set(tcp.map((port) => port.port));
+    this.shareHosts = this.hostsOf(kernel, tcp);
     this.tunnel.setPorts(tcp.map<SharePort>(({ name, port }) => ({ name, port })));
     if (!this.announced) {
       this.announced = true;
@@ -177,18 +187,57 @@ export class ShareSession {
     for (const line of this.table(kernel, added)) outErrLine(line);
   }
 
+  /**
+   * Opens a page the application asked for: at the share's address when it is on
+   * a shared port, once the tunnel has first connected, else as asked and at once.
+   * An opening still held when the share ends is dropped with it.
+   */
+  open(asked: string, open: (url: string) => void): void {
+    const address =
+      sharePageAddress(asked, this.tcpPorts, this.share.publicUrlTemplate) ?? shareOwnAddress(asked, this.shareHosts);
+    if (address === undefined) open(asked);
+    else if (this.everConnected) open(address);
+    else if (!this.failure) this.heldOpenings.push(() => open(address));
+  }
+
   async close(): Promise<void> {
+    this.heldOpenings = [];
     await this.tunnel.close();
   }
 
-  private table(kernel: SharedKernel, ports: ReturnType<SharedKernel["getResolvedPorts"]>): string[] {
-    const template = this.share.publicUrlTemplate;
-    const scheme = new URL(template.replaceAll("{port}", "0")).protocol;
+  /** The variable each `Telo.PublicUrl` need's `url` is read from, by need path. */
+  private envNamesOf(kernel: SharedKernel): Map<string, string> {
     const envNameOf = new Map<string, string>();
     for (const entry of kernel.needTable?.environment ?? []) {
       const variable = entry.fields.url?.env;
       if (variable !== undefined) envNameOf.set(entry.path.join("."), variable);
     }
+    return envNameOf;
+  }
+
+  /** The variable supplying a need's address from the environment, when one does. */
+  private suppliedBy(envNameOf: ReadonlyMap<string, string>, need: string): { variable: string; given: string } | undefined {
+    const variable = envNameOf.get(need);
+    const given = variable === undefined ? undefined : this.env[variable];
+    return variable !== undefined && given !== undefined && given !== "" ? { variable, given } : undefined;
+  }
+
+  private hostsOf(kernel: SharedKernel, tcp: ReturnType<SharedKernel["getResolvedPorts"]>): ReadonlySet<string> {
+    const envNameOf = this.envNamesOf(kernel);
+    const hosts = new Set<string>();
+    for (const port of tcp) {
+      hosts.add(new URL(this.share.publicUrlTemplate.replaceAll("{port}", String(port.port))).host);
+      for (const need of port.publicUrls ?? []) {
+        if (this.suppliedBy(envNameOf, need.need) === undefined) hosts.add(need.host);
+      }
+    }
+    return hosts;
+  }
+
+  private table(kernel: SharedKernel, ports: ReturnType<SharedKernel["getResolvedPorts"]>): string[] {
+    const template = this.share.publicUrlTemplate;
+    const scheme = new URL(template.replaceAll("{port}", "0")).protocol;
+    const envNameOf = this.envNamesOf(kernel);
     const rows: string[][] = [];
     const outside: string[][] = [];
     for (const port of ports) {
@@ -200,10 +249,9 @@ export class ShareSession {
       const ownHost = new URL(own).host;
       const names: string[] = [];
       for (const need of port.publicUrls ?? []) {
-        const variable = envNameOf.get(need.need);
-        const given = variable === undefined ? undefined : this.env[variable];
-        if (variable !== undefined && given !== undefined && given !== "") {
-          outside.push([need.need, "", given, `not shared: set by ${variable}`]);
+        const supplied = this.suppliedBy(envNameOf, need.need);
+        if (supplied !== undefined) {
+          outside.push([need.need, "", supplied.given, `not shared: set by ${supplied.variable}`]);
         } else if (need.host === ownHost) {
           names.push(need.need);
         } else {
@@ -216,6 +264,10 @@ export class ShareSession {
   }
 
   private onEvent(event: ShareTunnelEvent): void {
+    if (event.type === "connected" && !this.everConnected) {
+      this.everConnected = true;
+      for (const open of this.heldOpenings.splice(0)) open();
+    }
     if (event.type === "forward-failed") {
       const seen = this.forwardWarned.get(event.port) ?? new Set<string>();
       this.forwardWarned.set(event.port, seen);
@@ -290,6 +342,7 @@ export class ShareSession {
   private fail(refusal: ShareRefusal): void {
     if (this.failure) return;
     this.failure = refusal;
+    this.heldOpenings = [];
     for (const handler of this.failureHandlers.splice(0)) handler(refusal);
   }
 }

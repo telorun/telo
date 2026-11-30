@@ -1,12 +1,6 @@
-# The showcase's data: one SQLite database holding a small studio — its team
-# record, its people, its projects with their members, tags and tasks, the
-# documents it reviews and its workers' commands, and the sessions the sign-in
-# gate opens. Every table declares the rows it starts with
-# (`seeds`), so each page is populated on a fresh database; a row edited
-# through the screens stays edited, and a seeded column is restored on the next
-# start. Every collection a screen lists is one `Crud.Collection` served by one
-# `Crud.Api`, so its list pages, sorts, filters and writes for real — except the
-# review pages' two, each a `Crud.Reader` route over a SELECT of its own.
+# The showcase's data: a small studio in one SQLite database. A row edited through the screens stays
+# edited; a seeded column is restored on the next start. Every collection is one `Crud.Collection`
+# served by one `Crud.Api`, except the review pages' two, each a `Crud.Reader` route.
 kind: SQLite.Connection
 metadata: { name: db }
 file: !cel "variables.dbFile"
@@ -28,6 +22,7 @@ tables:
   - !ref authorsTable
   - !ref postsTable
   - !ref employeesTable
+  - !ref milestonesTable
   - !ref reviewProductsTable
   - !ref reviewsTable
   - !ref reviewRevisionsTable
@@ -413,10 +408,7 @@ metadata: { name: Task }
 extends: TaskEdit
 schema: { type: object, required: [id], properties: { id: { type: integer } } }
 ---
-# Every operator a filter bar can send, each over the property it suits: text
-# contains, an equality on each enumerated, boolean and key property, a range
-# of dates, numbers compared both ways, and `in` over status, label and
-# assignee.
+# Every operator a filter bar can send, each over the property it suits.
 kind: Crud.Collection
 metadata: { name: tasks }
 model: !ref Task
@@ -500,7 +492,7 @@ metadata: { name: peopleSource }
 collection: !ref people
 basePath: /api/people
 ---
-# ---- Related records: authors, their posts, and the people they report to ----
+# ---- Related records and layouts: authors, their posts, the people they report to, and milestones ----
 # The writers of the studio's blog. Seeded with their keys, so the posts seeded
 # below name them on every start.
 kind: SQLite.Table
@@ -567,6 +559,26 @@ seeds:
     - { id: 6, name: Sofia Rossi, title: Writer, manager_id: 3 }
     - { id: 7, name: Grace Okafor, title: Studio manager }
 ---
+# The studio's milestones, each from the day it starts to the day it ends.
+kind: SQLite.Table
+metadata: { name: milestonesTable }
+table: milestones
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  seed_key: { type: text, unique: true }
+  title: { type: text, nullable: false }
+  status: { type: text, nullable: false, default: planned }
+  starts_on: { type: text, nullable: false }
+  ends_on: { type: text, nullable: false }
+seeds:
+  key: [seed_key]
+  rows:
+    - { seed_key: M01, title: Handbook 2.0, status: done, starts_on: "2026-06-01", ends_on: "2026-08-14" }
+    - { seed_key: M02, title: Billing cutover, status: active, starts_on: "2026-09-07", ends_on: "2026-12-18" }
+    - { seed_key: M03, title: Mobile beta, status: active, starts_on: "2026-10-19", ends_on: "2026-11-27" }
+    - { seed_key: M04, title: New navigation, status: active, starts_on: "2026-11-02", ends_on: "2026-12-04" }
+    - { seed_key: M05, title: Store launch, status: planned, starts_on: "2026-12-07", ends_on: "2026-12-30" }
+---
 kind: Telo.JsonSchema
 metadata: { name: AuthorDraft }
 schema:
@@ -628,10 +640,8 @@ metadata: { name: Post }
 extends: PostDraft
 schema: { type: object, required: [id], properties: { id: { type: integer } } }
 ---
-# The posts. `authorId` holds an author's key, which the relation declares and
-# the table's foreign key agrees with; its present values and counts, and the
-# statuses', are what a facet request answers. One search text matches a post
-# when its title or its body contains it.
+# The posts. `authorId` holds an author's key, which the table's foreign key agrees with; its present
+# values and the statuses' are what a facet request answers.
 kind: Crud.Collection
 metadata: { name: posts }
 model: !ref Post
@@ -707,10 +717,67 @@ metadata: { name: employeesSource }
 collection: !ref employees
 basePath: /api/employees
 ---
+kind: Telo.JsonSchema
+metadata: { name: MilestoneDraft }
+schema:
+  type: object
+  additionalProperties: false
+  required: [title, status, startsOn, endsOn]
+  properties:
+    title: { type: string, title: Title, minLength: 1 }
+    status:
+      type: string
+      title: Status
+      enum: [planned, active, done]
+      oneOf:
+        - { const: planned, title: Planned }
+        - { const: active, title: Active }
+        - { const: done, title: Finished }
+      default: planned
+    startsOn: { type: string, title: Starts, format: date }
+    endsOn: { type: string, title: Ends, format: date }
+---
+kind: Telo.JsonSchema
+metadata: { name: Milestone }
+extends: MilestoneDraft
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+# What dragging a milestone on the timeline sends: its key in the address, and
+# what the gesture may change as the PATCH body.
+kind: Telo.JsonSchema
+metadata: { name: MilestoneMove }
+schema:
+  type: object
+  additionalProperties: false
+  required: [id, status, startsOn, endsOn]
+  properties:
+    id: { type: integer, title: Milestone, minimum: 1 }
+    status: { type: string, title: Status, enum: [planned, active, done] }
+    startsOn: { type: string, title: Starts, format: date }
+    endsOn: { type: string, title: Ends, format: date }
+---
+# A timeline reads the milestones overlapping the shown period: those that
+# started by its end and end after its start, per status.
+kind: Crud.Collection
+metadata: { name: milestones }
+model: !ref Milestone
+table: !ref milestonesTable
+schemas: { list: !ref Milestone, create: !ref MilestoneDraft, update: !ref MilestoneDraft }
+query:
+  filters:
+    - { property: status, operator: eq }
+    - { property: startsOn, operator: lte }
+    - { property: endsOn, operator: gte }
+  sort: [{ property: startsOn }]
+---
+kind: CrudUi.CollectionSource
+metadata: { name: milestonesSource }
+collection: !ref milestones
+basePath: /api/milestones
+---
 # ---- Document review: the review pages' documents and the workers' commands ----
-# A product's deadline is how long a review may wait for a decision. The
-# website's is a century, so its reviews are never overdue and the inbox reads
-# the same on every run.
+# A product's deadline is how long a review may wait. The website's is a century, so its reviews are
+# never overdue and the inbox reads the same on every run.
 kind: SQLite.Table
 metadata: { name: reviewProductsTable }
 table: review_products

@@ -133,8 +133,25 @@ replay cursor (resume with `Last-Event-ID` or `?lastEventId=`) and its `data` on
   generation of one process: `started` carries `trigger` (`run` / `watch` /
   `manual`) and the runtime's reported `telo?`; `completed` carries `code` and
   `durationMs?`; `failed` carries `reason`.
-- `openUrl { app, generation, url, reach: port|unrouted|external, port? }` — the
-  app asked for a page; the runner never builds an address a client opens.
+- `openUrl { app, generation, url, reach: port|public|unrouted|external, port? }` —
+  the app asked for a page; the runner never builds an address a client opens.
+  `reach` is decided once every port change the session's apps announced before
+  the request is routed or has failed, or 10 seconds have passed since it was
+  announced, judged then by what is served:
+  - `public` — the URL's origin (scheme, host and port, exactly) is one this
+    runner serves a `tcp` port of the session's apps on, whichever app asked and
+    whichever of the port's addresses it is; `port` is that port. Decided by what
+    the runner routed, never by what the app announced. A client opens `url` as
+    written, after re-parsing it, and may treat it as the app's own page.
+  - `port` / `unrouted` — else, the URL names a port of the app's own machine: its
+    host is `localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`, `0.0.0.0` or
+    `[::]` (a trailing dot ignored), and `port` is the explicit port or else 443
+    for `https` and 80 for `http`. `port` when that is a routed `tcp` port of an
+    app, else `unrouted`. `openUrlPort(url)` is the rule for `port` as code.
+  - `external` — any other URL, with no `port`: a served host under another
+    scheme, port or a trailing dot included.
+
+  A client treats a `reach` it does not know as `external`.
 - `reachability { app, port, state: checking|reachable|unreachable }`.
 - `route { app?, host, port, state: pending|programmed|unprogrammed, reason? }`.
 - `endpoints { app, added?, removed?, rejected? }` — an app's declared port set
