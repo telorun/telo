@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.43.0 - 2026-11-29
+### Added
+* Rename a resource from the detail panel: the language engine renames every reference to it in the module, the new name is checked first, and a refusal is shown in words.
+* Schema forms and the source view know delegated fields and `!path`.
+### Fixed
+* A field shaped by another module's schema is drawn and edited like one written inline: a route's matcher shows its method, path and request schemas, `catches` is a list and a mount's `authentication` an object. Forms follow a `$ref` to a named shape (and a pointer into one) and both forms of `x-telo-schema-from`, each in the module that declares it, and a workspace loads what its dependencies import so the shapes are there. A shape that cannot be loaded is named at the field instead of "No schema fields." or a text box.
+* A field whose schema type is a list now shows its label as "object | boolean" instead of the names run together.
+* A long CEL expression in a form field wraps, and the box grows with it up to eight lines before it scrolls.
+* A map or list entry holding an object or a list its field does not describe is drawn read-only in words ("object with 2 keys" and its JSON) instead of an editable text box reading [object Object].
+* A new list item leaves a required number, string or boolean unset unless the schema gives a default, const or single enum value, instead of inventing 0 or an empty string.
+* A new port's suggested environment variable avoids the ones the application's variables and secrets already bind.
+* A resource rename that meets unsaved text, a paused editor or a failed save changes nothing and says why, instead of renaming the wrong place or reporting success; Enter while it runs asks once.
+* A resource's form keeps its work in progress to that resource: an unfinished map row no longer follows the selection to another entry or resource, leaving one resource no longer writes another's entries, a reorder or relocation is not undone by the next field edit, and the whole-resource form follows undo, agent writes and Source edits.
+* A run whose session was suspended, restarted or failed under it reads "Ended — the session was restarted" instead of staying live: Run is offered again, its address is no longer shown as reachable, and Stop on a run that is not live settles it. A request that meets the session's workload being replaced is sent again.
+* Adding a route opens its form at once, and a route nothing is written in reads "New route" (by the item's own title) instead of "Empty object". The header of an entry's selection reads in words — "Port · http", "Variable · x", "server › Mount 1" — and the resource's name in it goes back to its whole form. The canvas brings a node selected from a list, or just created, into view. A new port starts usable: an env name derived from its key (PORT for http) and the next free default port.
+* An application with an import that could not be loaded no longer takes down the whole editor in Agent or Manual mode, and neither does opening a remote (oci) import: it opens read-only, with its manifest in the Source view and a note in place of its graph. An import that failed to load is marked Unresolved with the reason in the Outline and has no Open button.
+* An empty module canvas offers a way to start: a standing "Add resource" button on the module canvas, and an empty-canvas prompt with "Add import" and "Add resource". The create-resource dialog is searchable, groups kinds by import with entry points first and shows each kind's description (also on the import row's + menu), and offers "Add import" when there is no kind to create.
+* Exactly one chip always says the session's status: the run bar's while the session is not up, and the top bar's otherwise, including for an idle running session.
+* Forms list required fields first, mark them, open a required object field, show a field its schema deprecates only while it holds a value, and keep long object and map descriptions inside the card. Every control is named by its field's label (or by what it is a part of), and icon-only buttons carry a name.
+* Opening a manifest that fails to parse no longer takes time quadratic in its length while Studio reads its module kind: a file holding a long run of blank lines is read in linear time.
+* Studio draws an object with no declared members as a map of named values (value, !cel or !interpolate each) when it is evaluated or declares additionalProperties, instead of a JSON Schema editor; a bare object schema keeps the schema editor.
+* Studio edits a CEL expression in every scalar field with the completing CEL editor, and the evaluation chip reads in words (at start, per call, in the browser) with the technical term in its tooltip.
+* Studio forms draw the built-in kinds (Telo.Value, Telo.Sequence, Telo.OpenUrl and the rest the vocabulary lets a module declare) from their definition, and the create-resource dialog offers them under a Telo group.
+* Studio offers the file tags (!include-text, !include-bytes, !module-path) only where the analyzer reads them: never on a module document's own fields, and !module-path only on a host-path field.
+* Studio's JSON Schema editor offers a Format choice for string properties, from the formats the runtime validates, keeps a format it does not list, and no longer drops keys it does not draw when a property's type changes.
+* The create-resource dialog always opens on the kind list, names its second step, labels its back button and pre-fills a free name; an empty canvas keeps its prompt when imports fill the drawer; the selected node stays in view after a layout change, and the canvas has a Fit to view control.
+* The detail panel's Form for a resource whose kind has an entry list, a router or a step body now shows every field: the body (mounts, routes, steps) is a section under the field's title with its Add action always available, and the remaining fields follow in the ordinary form. An empty list names itself ("No mounts yet.") instead of "No entries yet.".
+* The graph canvas no longer takes Space or Backspace while you type in the CEL editor, the YAML pane or any other panel: its keys act only from the canvas itself.
+* The import row's type badge is hidden while its actions show, the Add import search box has a real label, a chosen result exposes its selection, and a module the manifest cache does not hold (404) is asked for once per workspace session, until Retry.
+* The Outline lists every resource the module declares (a Telo.Value included) except the module document and the documents that declare a kind or a CEL environment, which are listed under Definitions, and its Kinds table no longer lists the built-in vocabulary.
+* The whole-resource form shows each diagnostic at its field, a missing required field included, and a removal made from an entry list no longer comes back when a field is edited before the editor re-reads the resource.
+* The whole-resource form (the detail panel's Form tab) now gives a !cel value the CEL editor with completion instead of a plain text box, and every value-tag choice is offered there as in the entry form.
+* The whole-resource form writes as the entry form does: 250 ms after typing pauses, and when the selection changes or the form is left, instead of only when a field loses focus. A CEL editor inside a map row is now named by its entry key ("Inputs name").
+* Typing in a form field is never interrupted: a commit, a re-analysis, a diagnostic arriving or a sibling edit no longer remounts the control being typed in or puts older text back — a CEL editor inside a map entry kept losing focus and characters. Rows of a map keep their identity through a rename, a change of how the value is written and an outside edit.
+* Typing quickly in a CEL or code field no longer loses characters or closes the completion popup: the editor owns its text while it is typed in, and a late re-render of the form cannot write an older value over it.
+
 ## 0.42.0 - 2026-11-27
 ### Added
 * A boot step that calls something can now be added: the Boot + offers Call beside Start, listing every resource and imported ready-made instance a step can invoke, and opens the new step's arguments form.

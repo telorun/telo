@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.2 - 2026-11-29
+### Fixed
+* Reads the current instant from the kernel clock, so its expiries, leeways, wake times and stored timestamps follow TELO_HOST_CLOCK_START like the rest of the application.
+
 ## 0.15.0 - 2026-11-19
 ### Added
 * Requires the telo release that applies library migrations, since the SQL module it imports now declares the `beforeMigrations:` → `prepare:` rename as a migration of its own.

@@ -1,4 +1,0 @@
-units:
-  apps/docker-runner: Fixed
-body: A workspace request that meets the session's containers being replaced is answered
-  with the retryable 409 session_busy instead of a 500.

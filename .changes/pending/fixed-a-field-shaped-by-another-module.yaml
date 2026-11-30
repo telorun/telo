@@ -1,9 +1,0 @@
-units:
-  apps/studio: Fixed
-body: "A field shaped by another module's schema is drawn and edited like one written
-  inline: a route's matcher shows its method, path and request schemas, `catches` is a
-  list and a mount's `authentication` an object. Forms follow a `$ref` to a named shape
-  (and a pointer into one) and both forms of `x-telo-schema-from`, each in the module
-  that declares it, and a workspace loads what its dependencies import so the shapes are
-  there. A shape that cannot be loaded is named at the field instead of \"No schema
-  fields.\" or a text box."

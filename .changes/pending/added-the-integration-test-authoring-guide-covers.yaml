@@ -1,5 +1,0 @@
-units:
-  apps/hub: Added
-body: "The integration-test authoring guide covers testing against a chosen time:
-  `TELO_HOST_CLOCK_START` in `Test.Suite.env` shifts the kernel clock and every
-  application the test starts reads it."

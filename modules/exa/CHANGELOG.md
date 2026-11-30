@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 - 2026-11-29
+### Added
+* The start of a recency window is computed from `clock.now`, so it reads the same instant as the rest of the expansion and follows a shifted clock under `TELO_HOST_CLOCK_START`.
+
 ## 0.8.3 - 2026-11-11
 ### Fixed
 * The search engine's template body uses the built-in Telo.Sequence instead of the deprecated Run.Sequence, so using it no longer reports DEPRECATED_KIND.

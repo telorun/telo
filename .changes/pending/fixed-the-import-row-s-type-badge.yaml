@@ -1,6 +1,0 @@
-units:
-  apps/studio: Fixed
-body: The import row's type badge is hidden while its actions show, the Add import
-  search box has a real label, a chosen result exposes its selection, and a module the
-  manifest cache does not hold (404) is asked for once per workspace session, until
-  Retry.

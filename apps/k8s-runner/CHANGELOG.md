@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.31.0 - 2026-11-29
+### Added
+* The image build carries the CEL function catalog's data, which the built-in vocabulary is now rendered from.
+### Fixed
+* A workspace request that meets the session's pod being replaced is answered with the retryable 409 session_busy instead of a 500.
+### Security
+* The image installs the Debian security updates published since its base image was built, among them the linux-pam fix for CVE-2025-6020.
+
 ## 0.30.0 - 2026-11-27
 ### Fixed
 * The chart installs and upgrades under Flux again with shares.enabled: the relay pod template no longer repeats the app.kubernetes.io/name label, which Flux's post-render refused as a duplicate mapping key, failing the whole upgrade.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.142.0 - 2026-11-29
+### Added
+* A check diagnostic's `fix.tag` may be `path`.
+* `ctx.now()` answers the current instant on the kernel's clock as a CEL timestamp, and `timestampMillis` converts one to epoch milliseconds. `CancellationSource.cancelAt(at)` now takes a timestamp, read on the clock of the kernel that minted the source, where it took epoch milliseconds; `cancelAfter(ms)` is unchanged. The Rust SDK's `ResourceContext::now()` answers the same instant as a `Timestamp`. The controller protocol's `Session.Open` carries a required `clockOffsetMs`, the session's clock minus the host's real time, within generation `telo-10`.
+* ctx.resolveBuiltinBrowserEntry(specifier) hands a controller a browser entry the running telo release itself ships, in the shape of resolveBrowserEntry: the built file, its siblings, a content digest, the entry's abi and exports. An unknown specifier is refused naming the ones the release ships. The Node kernel serves it from the file its distribution carries, or builds it from the sources into <cache root>/browser-src/ in a checkout; the Rust kernel serves no browser code.
+* `ResourceContext.resolveTimeZone(candidates)` and the `TimeZoneCandidate` type (`{ timeZone, source, suppliedBy: "application" | "client" }`): the kernel's one step resolving the zone a viewer is in, answering the first candidate that names an IANA time zone, else the Application's `timeZone:`, else `UTC`. The controller protocol gains `TimeZone.Resolve`, additive within generation 10, and the built-in vocabulary gains the `time-zone` format and the Application's `timeZone` key.
+* The built-in shared fragment `telo://manifest#/$defs/Clock` (`{ now }`, `now` a `Telo.Timestamp`), the type of the `clock` CEL root.
+
 ## 0.141.0 - 2026-11-27
 ### Added
 * A JSON Schema pattern is RE2: `schemaPattern` is the one seam every validator reads a schema's `pattern`, `patternProperties` keys and `format: regex` through — an unanchored RE2 search, the `u` flag accepted, any other flag refused, a refusal worded `invalid RE2 pattern "<pattern>": <kind>` carrying where the schema holds it — and `SCHEMA_REGEX_FORMAT` is `format: regex` as its verdict. Breaking: a pattern RE2 cannot read (lookaround, a backreference, an ECMAScript-only escape) is refused, and `.`, `\s`, `\S` and `\p{…}` match as RE2 matches them. `opaqueSchemaView` presents bytes, an instant, a duration and a host's typed value to a schema as an object with no members, equal to an equal value.

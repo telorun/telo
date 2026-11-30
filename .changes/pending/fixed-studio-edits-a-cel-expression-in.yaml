@@ -1,5 +1,0 @@
-units:
-  apps/studio: Fixed
-body: Studio edits a CEL expression in every scalar field with the completing CEL
-  editor, and the evaluation chip reads in words (at start, per call, in the browser)
-  with the technical term in its tooltip.

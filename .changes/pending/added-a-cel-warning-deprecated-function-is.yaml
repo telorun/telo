@@ -1,5 +1,0 @@
-units:
-  templating: Added
-body: 'A CEL warning (`DEPRECATED_FUNCTION`) is reported beside the checked type, with
-  `severity: "warning"` on the engine diagnostic, and a hole that only warns still gets
-  its own per-hole verdict.'

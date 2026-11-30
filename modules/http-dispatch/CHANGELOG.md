@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.0 - 2026-11-29
+### Added
+* Added `timeZone` on the request scope (`forRequest(request).timeZone`) beside `lang`, and the exported `HttpDispatch.RequestHead` shape of what a transport knows of a request before its body.
+### Fixed
+* A route's response mapping is one expansion pass: its headers, cookies and body read the same clock.now.
+
 ## 0.21.0 - 2026-11-27
 ### Added
 * The request matcher's `schema.params`, `query`, `body`, `headers` and `cookies`, and a return or catch entry's `content.<type>.schema`, are typed as JSON Schema (`telo://manifest#/$defs/JsonSchema7`) instead of any object. Breaking: a value there that is not JSON Schema, or a pattern RE2 cannot read, is refused by `telo check` and at load as `DEPENDENT_SCHEMA_MISMATCH`; a boolean schema is admitted. This version requires the telo release that compiles those schemas, since an older one would check no route's method, status or schemas.

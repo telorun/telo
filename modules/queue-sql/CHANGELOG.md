@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-11-29
+### Added
+* The queue documentation writes the group key as !path "message.<member>"; the controller reads the same { root, path } binding as before.
+
 ## 0.3.2 - 2026-11-09
 ### Fixed
 * The telo requirement that static checking cannot see is now a `restrictions:` entry carrying its reason, and `requires.telo` holds the measured floor.

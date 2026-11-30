@@ -1,6 +1,0 @@
-units:
-  apps/studio: Fixed
-body: "A resource's form keeps its work in progress to that resource: an unfinished map
-  row no longer follows the selection to another entry or resource, leaving one resource
-  no longer writes another's entries, a reorder or relocation is not undone by the next
-  field edit, and the whole-resource form follows undo, agent writes and Source edits."

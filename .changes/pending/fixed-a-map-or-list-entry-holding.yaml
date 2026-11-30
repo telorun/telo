@@ -1,5 +1,0 @@
-units:
-  apps/studio: Fixed
-body: A map or list entry holding an object or a list its field does not describe is
-  drawn read-only in words ("object with 2 keys" and its JSON) instead of an editable
-  text box reading [object Object].

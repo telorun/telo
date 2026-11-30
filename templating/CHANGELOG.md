@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.142.0 - 2026-11-29
+### Added
+* A CEL warning (`DEPRECATED_FUNCTION`) is reported beside the checked type, with `severity: "warning"` on the engine diagnostic, and a hole that only warns still gets its own per-hole verdict.
+* A compiled value hands every evaluation the instant bound on its activation under `EVALUATION_NOW_KEY` (`CompiledValue::call`'s third argument in Rust), and a dispatched module function receives the calling evaluation's instant beside its arguments, so a CEL body evaluates under its caller's time.
+* Telo dialect supplies the catalog placeholder `_now` as `clock.now`, so the deprecated clock functions warn with a replacement reading `clock.now`.
+* The CEL conformance vectors pin the catalog's zone vocabulary: a zone argument is an IANA Area/Location name or UTC in exact case, so CET, a fixed offset and another letter case are refused.
+* The `!path` tag, a plain member chain in CEL member syntax naming a place (`!path row.id`), registered in both the Node and Rust tag tables, with `pathChainOfSource` reading its grammar. The Rust kernel refuses it as it refuses `!cel`.
+
 ## 0.141.0 - 2026-11-27
 ### Added
 * A module call's arguments in a CEL site's call list now carry each argument's checked type itself as `type` (`ty` in `telo-templating`) and its printed text as `typeName` (`type_name`), cut as every printed type is: a consumer that read `type` as text reads `typeName` instead. A map-literal argument's entries carry the kind of literal each holds as `literalKind` (`literal_kind`), where they carried `type` (`type_name`). An analysis now carries the checked type itself beside its text, as `checkedType` (`checked_type`), and the types its plain chains read as `readCheckedTypes` (`read_checked_types`). An `!interpolate` hole converts to text exactly when `string(<hole>)` resolves in the site's environment, so a host type that registers `string(Self)` with a type argument, and a union every member of which converts, are now accepted.

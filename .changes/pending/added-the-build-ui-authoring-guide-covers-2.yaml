@@ -1,5 +1,0 @@
-units:
-  apps/hub: Added
-body: "The build-ui authoring guide covers the viewer's time zone: a time node is drawn
-  in the zone the server resolved for the request (request.timeZone) unless the node's
-  own timeZone fixes one."

@@ -1,5 +1,0 @@
-units:
-  apps/studio: Fixed
-body: Studio's JSON Schema editor offers a Format choice for string properties, from the
-  formats the runtime validates, keeps a format it does not list, and no longer drops
-  keys it does not draw when a property's type changes.

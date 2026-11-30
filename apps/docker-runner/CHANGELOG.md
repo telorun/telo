@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.0 - 2026-11-29
+### Added
+* The image build carries the CEL function catalog's data, which the built-in vocabulary is now rendered from.
+### Fixed
+* A workspace request that meets the session's containers being replaced is answered with the retryable 409 session_busy instead of a 500.
+### Security
+* The image installs the Debian security updates published since its base image was built, among them the linux-pam fix for CVE-2025-6020.
+
 ## 0.21.0 - 2026-11-27
 ### Security
 * An application's kernel debug stream, whose event payloads can include secrets, is no longer reachable from the session's network: telo run --inspect binds 127.0.0.1 inside the workload, and the runner reads the stream through the session supervisor's authenticated port forward, so a run no longer opens with the '[inspect] binding 0.0.0.0' warning while its debug events still arrive. A session's containers left by an earlier runner build speak the previous supervisor generation and are recreated when the runner adopts the session.

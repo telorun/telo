@@ -1,6 +1,0 @@
-units:
-  packages/runner-core: Fixed
-body: "The workspace routes answer the retryable 409 session_busy, never a 500, while
-  the session's workload is being removed or replaced: the cause is logged, what the
-  workspace itself answered keeps its own status, and a write that never reached the
-  workload costs no reload budget."

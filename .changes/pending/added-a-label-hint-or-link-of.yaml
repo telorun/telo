@@ -1,7 +1,0 @@
-units:
-  modules/ui-react: Added
-body: "A label, hint or link of an option source reading clock, a record's edit button
-  label, and the link a table row's or list record's content draws that marks it
-  selected are places of their own: the records an option source reads are kept and its
-  options derived where they are drawn, and each is drawn again exactly when its outcome
-  changes. A Telo.Uint64 value is an unsigned integer in a delegated expression."
