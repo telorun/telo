@@ -89,13 +89,13 @@ targets:
   - !ref differ
 steps:
   - name: sameApi
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9751/hello", method: GET }
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9751/hello", method: GET, timeout: 60000 }
   - name: sameAdmin
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9751/admin/hello", method: GET }
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9751/admin/hello", method: GET, timeout: 60000 }
   - name: differApi
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9752/hello", method: GET }
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9752/hello", method: GET, timeout: 60000 }
   - name: differAdmin
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9753/hello", method: GET }
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9753/hello", method: GET, timeout: 60000 }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

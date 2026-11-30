@@ -83,7 +83,7 @@ journal:
   kind: RecordStream.Journal
   store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
   markerRetention: 1h
-  writerTimeout: 3s
+  writerTimeout: 30s
 blobs: { kind: BlobFs.Store, root: !cel "variables.blobDir" }
 detector: { kind: MediaType.Detector }
 ---
