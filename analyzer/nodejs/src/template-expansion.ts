@@ -75,6 +75,8 @@ export interface ConsumerForward {
     readonly outcomes?: readonly {
       readonly holder: ResourceManifest;
       readonly value: unknown;
+      /** Where the value is in its holder. */
+      readonly keys: readonly (string | number)[];
       readonly written: readonly (string | number)[];
       readonly holding: Holding;
     }[];

@@ -1,0 +1,66 @@
+# A templated graph whose body keeps its own bookkeeping table, forwarded whole
+# from a field whose members are defaulted in the kind's schema: a consumer
+# writing the field in part still makes the table the store reads, and handing
+# it a schema that does not list that table makes a store nothing would create
+# the table for.
+kind: Telo.Library
+metadata: { name: WrappedWholeGraph }
+imports:
+  SQLite: ../../../../../sqlite
+  Sql: ../../../../../sql
+  GraphSql: ../../../..
+exports: { resources: [ledger] }
+---
+kind: Telo.Definition
+metadata: { name: Ledger }
+capability: Telo.Provider
+schema:
+  type: object
+  required: [connection, schema, book]
+  properties:
+    connection: { x-telo-ref: { kind: Sql.Connection, use: dependency } }
+    schema: { x-telo-ref: { kind: Sql.Schema, use: dependency } }
+    book:
+      type: object
+      properties:
+        table: { type: string, default: entries }
+        columns:
+          type: object
+          properties:
+            id:
+              type: object
+              properties:
+                type: { type: string, default: text }
+                primaryKey: { type: boolean, default: true }
+resources:
+  - kind: SQLite.Table
+    metadata: { name: book }
+    table: !cel "self.book.table"
+    columns: !cel "self.book.columns"
+  - { kind: GraphSql.Node, metadata: { name: entry }, table: !ref book, key: id }
+  - kind: GraphSql.Store
+    metadata: { name: store }
+    connection: !cel "self.connection"
+    schema: !cel "self.schema"
+    nodes: [!ref entry]
+provide: !ref store
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: documents }
+table: documents
+columns: { id: { type: text, primaryKey: true } }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref documents]
+---
+kind: Self.Ledger
+metadata: { name: ledger }
+connection: !ref db
+schema: !ref appSchema
+book: { columns: { id: {} } }

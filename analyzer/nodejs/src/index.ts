@@ -1317,6 +1317,8 @@ export {
   type TextLeafMapper,
 } from "./plain-literal-decoding.js";
 export { decodedSchemaDefault, valueTypeDefaultFiller } from "./value-type-defaults.js";
+export { schemaDefaults, type SchemaDefaults, type SchemaDefaultsOptions, type SchemaIfVerdict, type SchemaPart } from "./schema-defaults.js";
+export { schemaIfJudgement, shapeNodeValidator, type SchemaIfJudgementOptions } from "./schema-if-judgement.js";
 export {
   boundArgumentRefusal,
   memberSlotSchema,

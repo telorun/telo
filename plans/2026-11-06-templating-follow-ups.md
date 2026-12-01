@@ -177,8 +177,11 @@ None.
 - `RESOURCE_RULE_INVALID` — no longer reported for a rule that fails reading a field the
   entry receives from a schema `default:` (at any position resource validation fills one),
   nor for one reading a property its subject lacks although the subject's kind requires it.
-- `self` (inside a template body) — also holds the `default:` values declared beneath a
-  `$ref` or an `allOf` member of the kind's schema, as the resource's validation fills them.
+- `self` (inside a template body) — holds the `default:` values of the kind's schema at every
+  position the resource's validation fills one: beneath `properties`, `items` (a tuple
+  position's own default included), `additionalItems`, `additionalProperties`,
+  `patternProperties`, a `dependencies` schema whose key is present, and `then` / `else` as
+  the schema's `if` decides — through `$ref` and `allOf`, beneath a default just filled.
 - `SCHEMA_COMPILE_ERROR` — no longer reported for a kind whose `schema:` references its
   library's own named shape varying under the library's inputs.
 - `CEL_IN_NON_EVAL_FIELD` — no longer reported at a consumer's field whose eval mode such a
@@ -1332,47 +1335,90 @@ turns the differential red.
 ### 4c. A forward view and the kernel's `self` fill defaults by one rule
 
 - **Before:** where an instance leaves a field out, three readers decide which schema
-  `default:` fills it, and they disagree. Resource validation fills at `properties` and
-  object `items`, through `$ref` and `allOf`. A template body's `self` fills `properties`
-  and `items` and never crosses a `$ref` or an `allOf`. A consumer's forward view fills only
-  where a forwarded path's own segment is missing, through `properties` alone: a value the
-  consumer writes in part and the body forwards whole (`storage: !cel "self.storage"` over
-  `storage: { engine: wal }`) reaches the entry without the defaults beneath it, and so does
-  a forwarded list whose items declare defaults. A rule on the entry reading such a field
-  fails to evaluate (`no such key '…'`) and is reported as `RESOURCE_RULE_INVALID`, blaming
-  the rule, while the boot refuses the manifest under the rule's own code. A rule over a
-  subject that lacks a property its kind's schema requires fails the same way, beside the
-  `SCHEMA_VIOLATION` that already reports the subject. The direct shape — a scalar field
-  defaulted under `properties` — already agrees and is pinned by `wrappedTableNotInSchema` in
-  `modules/graph-sql/tests/static-refusals.yaml`.
-- **After:** one rule fills a template's `self`: the positions resource validation fills
-  (`properties` and object `items`, through `$ref` and `allOf`, never inside `anyOf` /
-  `oneOf` / `not` / `if`), beneath a value the instance writes as beneath one it leaves out,
-  each default decoded as its literal would be. One browser-safe reader in the analyzer
-  implements it, and the kernel's `self`, the instance-type default filler and every read of
-  `self` a forward view makes — a bare forward at its end as well as along it, a forward
-  through a `base:` child, a `!for-each` element's binding, a nested view's holder — read
-  through it. A read past a reference into another declaration reads that declaration as
-  written, in both halves, unchanged. A resource rule is not evaluated on a subject lacking a
-  property its kind's schema requires where one of the rule's read chains passes; the
-  subject's `SCHEMA_VIOLATION` is the finding.
+  `default:` fills it, and they disagree. Resource validation fills at every position its
+  filling configuration (`useDefaults`) reaches: `properties`, `items` in both forms,
+  `additionalItems`, `additionalProperties`, `patternProperties`, a `dependencies` schema
+  and `then` / `else`, through `$ref` and `allOf`. A template body's `self` fills
+  `properties` and object `items` and never crosses a `$ref` or an `allOf`. A consumer's
+  forward view fills only where a forwarded path's own segment is missing, through
+  `properties` alone: a value the consumer writes in part and the body forwards whole
+  (`storage: !cel "self.storage"` over `storage: { engine: wal }`) reaches the entry without
+  the defaults beneath it, and so does a forwarded list whose items declare defaults, and a
+  member `additionalProperties` describes (`self.tables.a.engine` over `tables: { a: {} }`).
+  A rule on the entry reading such a field fails to evaluate (`no such key '…'`) and is
+  reported as `RESOURCE_RULE_INVALID`, blaming the rule, while the boot refuses the manifest
+  under the rule's own code; an entry field read through `then` is absent at `telo check`
+  and at boot alike. A rule over a subject that lacks a property its kind's schema requires
+  fails the same way, beside the `SCHEMA_VIOLATION` that already reports the subject. The
+  direct shape — a scalar field defaulted under `properties` — already agrees and is pinned
+  by `wrappedTableNotInSchema` in `modules/graph-sql/tests/static-refusals.yaml`.
+- **After:** one rule fills a template's `self`, the validator's: a default fills a member
+  the value leaves out at (1) `properties`, (2) object `items`, beneath each item, (3) tuple
+  `items` — a position's own default where that index holds nothing, one past a hole leaving
+  the hole — and beneath each position, (4) `additionalItems`, (5) `additionalProperties` —
+  a member `properties` does not name and no pattern matches, (6) `patternProperties` —
+  every matching pattern in order, read through the schema pattern seam (RE2), (7) a
+  `dependencies` schema when its key is present, (8) `then` when `if` passes, `else` when it
+  fails, neither with no `if`; through `$ref` and `allOf`; never inside a composite rule
+  (`anyOf`, `oneOf`, `not`, `if` itself, `contains`, `propertyNames`) nor below one; beneath
+  a value the instance writes as beneath one a default filled; each default decoded as its
+  literal would be; parts visited in the validator's order (a node's `$ref`, its `allOf`
+  members, its `if` / `then` / `else`, then its own `properties` defaults,
+  `additionalProperties`, `dependencies`, `properties`, `patternProperties` — or tuple
+  defaults, `additionalItems`, `items`), so an `if` sees the value as filled when the
+  validator evaluates it. An `if` is judged by a validation that fills nothing, through a seam
+  the reader's caller supplies — in both halves the no-default node validator holding the
+  kind's named shapes: a value not known yet is a stand-in committing to nothing, so `if`
+  passing with no finding fills `then`, failing with a finding no stand-in excuses fills
+  `else`, and anything else is undecided. Undecided fills from neither branch — the kernel
+  reads `self` after creation's compile expansion, so only an expression it leaves compiled
+  can make `if` undecided there, and `telo check` answers the same for such an expression —
+  except at `telo check` for a value the run knows at creation (a path the consumer's kind
+  marks compile-eval, a choice, what a `base:` mapping builds): there each member either
+  branch would fill is held as a value the analysis cannot know, as an unreadable forward
+  is, and nothing is decided on it. A choice is filled once per option. One browser-safe
+  reader in the analyzer implements it, and the kernel's `self`, the instance-type default
+  filler (which, where a schema declares an instance-typed default at any of those positions,
+  fills every default decoded before AJV runs) and every read of `self` a forward view makes —
+  a bare forward at its end as well as along it, a forward through a `base:` child, a
+  `!for-each` element's binding (through a `base:` child where the mapping forwards the list
+  verbatim), a nested view's holder — read through it. A read past a reference into another
+  declaration reads that declaration as written, in both halves, unchanged. A resource rule
+  is not evaluated on a subject lacking a property its kind's schema requires where one of
+  the rule's read chains passes; the subject's `SCHEMA_VIOLATION` is the finding.
 - **Verify:**
-  - A vector set, kept as data: for each schema and value pair (`properties`, object
-    `items`, `$ref`, `allOf`, a default inside a union branch, a default beneath a filled
-    default), the reader's result equals the validator's `useDefaults` result.
-  - Analyzer fixtures over invented kinds, recorded first on the current tree, each with a
-    resource rule over the defaulted field: a whole forwarded object the consumer writes in
-    part, a forwarded list whose items declare defaults, a default beneath a `$ref` to the
-    library's named shape, one beneath an `allOf` member, one reached through a `base:` child
-    of the templated kind, one through a nested templated kind, and one through a
-    `!for-each` element. Each reports one `RESOURCE_RULE_VIOLATED` naming the body entry and
-    no `RESOURCE_RULE_INVALID`.
+  - A vector set, kept as data (`analyzer/schema-default-conformance/`): for each schema
+    and value pair — every one of the eight positions (`additionalProperties` beneath a
+    member, a named member, a pattern-matched member and a member a default named excluded;
+    one and two matching patterns; a tuple default at a missing index and past a hole, and
+    beneath a position; `additionalItems`; `dependencies` with the key present and absent
+    and in array form; `if` passing, failing, failing with `then` alone, `then` with no
+    `if`, a default inside `if`), the order (an `if` reading what an own `properties` default
+    fills and what an `allOf` default fills, `then` before the node's own default), the
+    composite rules (`contains`, `propertyNames`, `then` inside an `anyOf` branch), recursion
+    through `additionalProperties`, and an instance-typed default under
+    `additionalProperties` and under `then`, decoded — the reader's result equals the
+    validator's filling result; rows with `unknownAt` pin the undecided `if` against the
+    reader alone, and the Rust validator twin answers every other row identically.
+  - Analyzer fixtures over invented kinds, each with a resource rule over the defaulted
+    field: a whole forwarded object the consumer writes in part, a forwarded list whose items
+    declare defaults, a default beneath a `$ref` to the library's named shape, one beneath an
+    `allOf` member, one reached through a `base:` child of the templated kind, one through a
+    nested templated kind, one through a `!for-each` element, one beneath a member
+    `additionalProperties` describes, and a member a choice leaves out in one option. Each
+    reports one `RESOURCE_RULE_VIOLATED` naming the body entry and no
+    `RESOURCE_RULE_INVALID`, and no other error or warning. An `if` over a literal decides
+    as the run does; one over a consumer expression evaluated at creation decides nothing
+    and reports nothing; one over an expression the kernel leaves compiled fills neither
+    branch, reporting the entry's missing field as the kernel refuses it.
+  - `tests/template-self-defaults.yaml`: an instance writing `tables: { a: {} }` of a kind
+    defaulting `engine` beneath `additionalProperties` hands its body entry `wal`.
   - `modules/graph-sql/tests/static-refusals.yaml` gains a whole-object row and a `$ref`
     row beside `wrappedTableNotInSchema`. Each reports `RESOURCE_RULE_VIOLATED` with rule
-    `GRAPH_TABLE_NOT_IN_SCHEMA` and `runFails:` the kernel's refusal under that code, so
-    `telo check` and the kernel's `self` agree.
-  - A seeded fault restoring a properties-only reader in either half turns the
-    whole-object and `$ref` rows red.
+    `GRAPH_TABLE_NOT_IN_SCHEMA` and `runFails:` the kernel's refusal under that code; the
+    `$ref` row discriminates the kernel half (the old `self` read `properties` only, which
+    already reached the whole-object row's default).
+  - A seeded fault restoring a properties-only reader turns the new vector rows red.
   - A consumer omitting a required forwarded field with no default, and a top-level
     resource missing a required field its kind's rule reads, each report `SCHEMA_VIOLATION`
     and no `RESOURCE_RULE_INVALID`.

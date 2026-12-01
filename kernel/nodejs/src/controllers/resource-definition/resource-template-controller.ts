@@ -10,13 +10,15 @@ import {
   celEvalSites,
   declaredCelViewAt,
   declaredViewPaths,
-  decodedSchemaDefault,
   evalPathCovers,
   implicitEvalSites,
   mergeCelEvalSites,
   NO_CEL_EVAL_SITES,
   pathMatchesScope,
   resolvedReference,
+  schemaDefaults,
+  schemaIfJudgement,
+  shapeNodeValidator,
   SELF_PATH,
   holdsTemplateConstructs,
   isWithinSlot,
@@ -136,47 +138,6 @@ interface NestedKindReading {
 
 const UNKNOWN_NESTED_KIND: NestedKindReading = { sites: NO_CEL_EVAL_SITES, schema: undefined };
 
-/** True when `schema` declares a `default:` anywhere {@link withSchemaDefaults}
- *  would fill one. */
-function declaresDefaults(schema: unknown): boolean {
-  if (!schema || typeof schema !== "object") return false;
-  const s = schema as Record<string, any>;
-  if (s.items && declaresDefaults(s.items)) return true;
-  return Object.values((s.properties ?? {}) as Record<string, any>).some(
-    (prop) => !!prop && typeof prop === "object" && ("default" in prop || declaresDefaults(prop)),
-  );
-}
-
-/**
- * `value` with every `default:` its schema declares filled in where the value
- * leaves the property out — at every depth AJV's `useDefaults` reaches: nested
- * objects the value holds and array items, each decoded as its literal would be.
- * Copies what it changes, and never descends into a compiled expression or a live
- * instance.
- */
-function withSchemaDefaults(value: unknown, schema: unknown): unknown {
-  if (!schema || typeof schema !== "object") return value;
-  const s = schema as Record<string, any>;
-  if (Array.isArray(value)) {
-    return s.items && typeof s.items === "object" && !Array.isArray(s.items)
-      ? value.map((item) => withSchemaDefaults(item, s.items))
-      : value;
-  }
-  if (!value || typeof value !== "object" || isCompiledValue(value) || !s.properties) return value;
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return value;
-  const out: Record<string, unknown> = { ...(value as Record<string, unknown>) };
-  for (const [key, prop] of Object.entries(s.properties as Record<string, any>)) {
-    if (!prop || typeof prop !== "object") continue;
-    if (out[key] === undefined) {
-      if ("default" in prop) out[key] = decodedSchemaDefault(prop);
-      continue;
-    }
-    out[key] = withSchemaDefaults(out[key], prop);
-  }
-  return out;
-}
-
 /** What the kernel's resource context offers a template controller. */
 export interface TemplateHost {
   readonly shapeLookup: NamedShapeLookup;
@@ -264,26 +225,28 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
   // A resource is validated as a copy, so the schema's `default:` values never
   // reach the instance; a controller written in code fills its own, and a
   // template has none, so `self` fills them here, from the kind's effective
-  // schema — read once the kind has registered.
+  // schema — read once the kind has registered — by the one default rule.
   return {
     create: async (resource: any, ctx: ResourceContext): Promise<ResourceInstance> => {
       const authorSchema = refPositions.effectiveKindOf(definition as unknown as ResourceDefinition)?.schema;
-      const fillsDefaults = declaresDefaults(authorSchema);
       const definingContext = declaringContextOf(resource, ctx, definition);
       // A body entry's kind is read through the lookup `telo check` reads it
       // with, for the configuration of the module that declares the template.
       const view = definingContext.analysisView;
       const shapes = view?.shapeLookup ?? hostShapes;
       const selfScalars = declaredViewPaths(authorSchema, shapes);
+      // An `if` is judged by the node validator holding the named shapes this
+      // module's configuration reads, applying no default.
+      const defaults = authorSchema
+        ? schemaDefaults(authorSchema, { external: shapes, decide: schemaIfJudgement(shapeNodeValidator(shapes)) })
+        : undefined;
       // `self` is read lazily: Phase 5 injection mutates `resource`'s ref slots
       // (e.g. `connection: !ref Db` → the live instance) AFTER create() but before
       // init(), so capturing self here would freeze the pre-injection refs. Every
       // expansion reads the current resource state instead.
       const getSelf = (): Record<string, unknown> => {
         const self = { ...resource, name: resource.metadata.name };
-        return fillsDefaults
-          ? (withSchemaDefaults(self, authorSchema) as Record<string, unknown>)
-          : self;
+        return defaults?.fillsAny ? (defaults.fill(self) as Record<string, unknown>) : self;
       };
       // What CEL reads of `self`: each declared scalar in its declared
       // representation. A bare `self.<path>` forward reads `getSelf()` instead,

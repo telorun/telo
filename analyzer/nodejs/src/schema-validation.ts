@@ -52,6 +52,7 @@ import { registeredDocument, SchemaNodeValidator } from "./schema-node-validator
 import type { StandIns } from "./stand-in-findings.js";
 import { registerTeloKeywords } from "./value-type-keyword.js";
 import { valueTypeDefaultFiller } from "./value-type-defaults.js";
+import { schemaIfJudgement } from "./schema-if-judgement.js";
 
 const Ajv = (AjvModule as any).default ?? AjvModule;
 
@@ -459,6 +460,17 @@ const recursesInPlace = (schema: Record<string, any>): boolean =>
 const defaultFillingValidators = new WeakMap<Record<string, any>, ReturnType<typeof ajv.compile>>();
 const defaultFillers = new WeakMap<Record<string, any>, ((value: unknown) => void) | null>();
 
+/** How an `if` decides a value a default-filling validation fills: on a
+ *  verbose instance applying no default, its references read off the filling one. */
+let defaultIfJudgement: ReturnType<typeof schemaIfJudgement> | undefined;
+const ifJudgement = () =>
+  (defaultIfJudgement ??= schemaIfJudgement(
+    new SchemaNodeValidator(createAjv("analysis-verbose"), {
+      resolveReference: (id) => registeredDocument(defaultFillingAjv, id),
+      run: (check, value) => check(opaqueSchemaView(value)),
+    }),
+  ));
+
 /** Validates `data` the way the kernel binds a contract: declared defaults are
  *  filled into a copy first — one at an instance-typed slot decoded as its literal
  *  is, then presented opaque — so a value a default completes is not reported. A
@@ -480,7 +492,7 @@ export function validateAgainstSchemaWithDefaults(
   }
   const compiled = validate;
   let filler = defaultFillers.get(schema);
-  if (filler === undefined) defaultFillers.set(schema, (filler = valueTypeDefaultFiller(schema) ?? null));
+  if (filler === undefined) defaultFillers.set(schema, (filler = valueTypeDefaultFiller(schema, undefined, ifJudgement()) ?? null));
   const fill = filler;
   return withinValueDepth(data, () => {
     const copy = structuredClone(data);

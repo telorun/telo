@@ -1,0 +1,14 @@
+# A consumer leaving out a required member its body forwards with no default,
+# and a resource leaving out a required member its kind's rule reads: each is
+# its schema finding, never a defect of the rule.
+kind: Telo.Application
+metadata: { name: SelfDefaultsMissing }
+imports: { Kinds: ../lib }
+---
+kind: Kinds.Whole
+metadata: { name: unsized }
+storage: { engine: memory }
+---
+kind: Kinds.Journal
+metadata: { name: bare }
+storage: { engine: memory }

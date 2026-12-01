@@ -7,7 +7,7 @@ import { valueTypeDefaultFiller } from "../src/value-type-defaults.js";
 const duration = { "x-telo-type": "Telo.Duration", default: "5s" };
 
 describe("valueTypeDefaultFiller", () => {
-  it("fills through $ref, allOf, items and a default object, never inside a union, and leaves other defaults alone", () => {
+  it("fills through $ref, allOf, items and a default object, never inside a union, and every other default beside them as the validator would", () => {
     const schema = {
       type: "object",
       $defs: { Wait: { type: "object", properties: { wait: duration } } },
@@ -30,6 +30,6 @@ describe("valueTypeDefaultFiller", () => {
     expect(value.list[1].wait).toBe("kept");
     expect(isCelDuration(value.created.wait)).toBe(true);
     expect(value.union).toEqual({});
-    expect("port" in value || "label" in value).toBe(false);
+    expect([value.port, value.label]).toEqual([8080, "x"]);
   });
 });
