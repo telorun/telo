@@ -118,6 +118,16 @@ export class SchemaNodeValidator {
     };
   }
 
+  /**
+   * Every finding `node` raises against `value` on its own, as for a node inside
+   * a judged schema: `document` is the one `node` lies in, held as a whole
+   * schema of its own unless a held document already places `node`.
+   */
+  findingsWithin(document: object, node: object, value: unknown): ReturnType<SchemaNodeFindings> {
+    if (!this.placeOf(node)) this.hold(document);
+    return this.validate(node, value, false);
+  }
+
   /** What an absolute `$ref` names in a document this validator holds. */
   absoluteReference(ref: string): object | undefined {
     return this.referenceTarget(ref, "")?.node;

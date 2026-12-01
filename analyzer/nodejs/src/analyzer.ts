@@ -235,7 +235,7 @@ import {
   resolveSchemaTypeRefs,
   withCanonicalRefSentinels,
 } from "./resolve-schema-type-refs.js";
-import { configuredNamedShapes, libraryNamedShapes, shapeSchemaWithCanonicalKinds } from "./configured-named-shapes.js";
+import { configuredNamedShapes, libraryNamedShapes, namedShapesAmong, shapeSchemaWithCanonicalKinds, viewShapeLookup } from "./configured-named-shapes.js";
 import { foldedNamedShapes } from "./named-shape-extends.js";
 import { syntheticOrigins } from "./rewrite-synthetic-origins.js";
 import {
@@ -6071,7 +6071,7 @@ export class StaticAnalyzer {
     // it, each built once.
     const conditioned = options?.skipValidation
       ? undefined
-      : this.configurationUnion(manifests, choices, read.refused, scopeRegistry, space, templates);
+      : this.configurationUnion(manifests, choices, read.refused, scopeRegistry, space, templates, options?.moduleDocuments);
     const union = conditioned?.union;
     const viewEvaluated = conditioned?.views;
     if (union) {
@@ -7292,7 +7292,7 @@ export class StaticAnalyzer {
     templates?.lift(space);
     // The oracle's enumeration: what `within` keeps, listed for the differential.
     const restricted = restrictConfigurations(choices.dimensions, enumerateConfigurations(choices.dimensions), options?.within ?? {}, space);
-    const { union } = this.configurationUnion(manifests, choices, refused, scopeRegistry, space, templates);
+    const { union } = this.configurationUnion(manifests, choices, refused, scopeRegistry, space, templates, options?.moduleDocuments);
     return {
       dimensions: choices.dimensions,
       templates,
@@ -7323,6 +7323,7 @@ export class StaticAnalyzer {
             return decided && [{ value: decided.value, condition: TRUE }];
           },
           this.runNestedConsumers(one, scopeRegistry),
+          options?.moduleDocuments,
         );
         return one.views.map((view) => ({ view, projected: one.project(view.manifest, {}) }));
       },
@@ -7341,6 +7342,7 @@ export class StaticAnalyzer {
     registry: AnalysisRegistry,
     space: ConditionSpace,
     templates: TemplateDefinitions | undefined,
+    libraries: AnalysisOptions["moduleDocuments"],
   ): { union: ConditionedExpansion; views: ViewEvaluation } {
     const union = expandUnion(
       manifests,
@@ -7356,6 +7358,7 @@ export class StaticAnalyzer {
       registry,
       (holder, source) => choices.valueOutcomes(holder, source, space),
       this.liftedNestedConsumers(union, registry),
+      libraries,
     );
     return { union, views };
   }
@@ -7472,6 +7475,8 @@ export class StaticAnalyzer {
     ) => readonly { readonly value: unknown; readonly condition: Condition }[] | undefined,
     /** The consumers written beneath its declarations, each held in it. */
     nested: readonly ConditionedDeclaration[],
+    /** The imported libraries' documents, whose named shapes a view reads. */
+    libraries: AnalysisOptions["moduleDocuments"],
   ): ViewEvaluation {
     const ctx = registry._context();
     const defs = ctx.definitions!;
@@ -7481,6 +7486,11 @@ export class StaticAnalyzer {
     const manifests = union.declarations.map((d) => d.manifest);
     const rootModules = new Set(
       manifests.filter((m) => isModuleKind(m.kind)).map((m) => m.metadata?.name as string),
+    );
+    const shapes = viewShapeLookup(
+      { defs, aliases, aliasesByModule, rootModules },
+      () => namedShapesAmong(union.declarations.map((d) => everyOptionOf(d.manifest) as ResourceManifest), defs, aliases, aliasesByModule),
+      { moduleDocuments: libraries },
     );
     const names = new ConditionedNameIndex(union);
     const declared = new Map(union.declarations.map((d) => [d.manifest as object, d] as const));
@@ -7525,6 +7535,7 @@ export class StaticAnalyzer {
       // Lifted, a reference is read through the conditioned name index alone.
       names: namesResolution([]),
       registry: defs,
+      shapes,
       aliases,
       aliasesByModule,
       rootModules,
@@ -7582,6 +7593,7 @@ export class StaticAnalyzer {
         read: namedShapeReading(listRequests(manifests)),
       },
       registry: defs,
+      shapes,
       aliases,
       scopes: { aliasesByModule, rootModules },
       bodyOf: (consumer) => consumerBody(consumers.expansions.get(consumer)),
@@ -7981,12 +7993,18 @@ export class StaticAnalyzer {
     ];
     const before = layered(regionMembers.length === 0 ? own : [...own, ...regionMembers].sort(analysisOrder));
     const over = views === "group" ? [...groupManifests] : [];
+    const viewShapes = viewShapeLookup(
+      { defs, aliases, aliasesByModule, rootModules: new Set(rootModules) },
+      () => namedShapesAmong(over, defs, aliases, aliasesByModule),
+      options,
+    );
     const consumers =
       setup.templated && over.length > 0
         ? readTemplateConsumers({
             manifests: over as unknown as ResourceManifest[],
             names: doorResolution(before, scope),
             registry: defs,
+            shapes: viewShapes,
             aliases,
             aliasesByModule,
             rootModules,
@@ -8005,6 +8023,7 @@ export class StaticAnalyzer {
             { aliasesByModule, rootModules },
             (consumer) => consumerBody(consumers?.expansions.get(consumer)),
             consumers?.bindingOf,
+            viewShapes,
           );
     const allManifests = [...own];
     const moduleDocuments = whole ? own.filter((m) => isModuleKind(m.kind)) : setup.moduleBases(witness);
@@ -9943,11 +9962,17 @@ export class StaticAnalyzer {
 
     // Every consumer of a template body holding an expansion construct, with
     // that body as the consumer expands it in this configuration.
+    const viewShapes = viewShapeLookup(
+      { defs, aliases, aliasesByModule, rootModules },
+      () => namedShapesAmong(allManifests, defs, aliases, aliasesByModule),
+      options,
+    );
     const consumers = written.some(holdsTemplateConstructs)
       ? readTemplateConsumers({
           manifests: allManifests as unknown as ResourceManifest[],
           names: namesResolution(allManifests as unknown as ResourceManifest[]),
           registry: defs,
+          shapes: viewShapes,
           aliases,
           aliasesByModule,
           rootModules,
@@ -9982,6 +10007,7 @@ export class StaticAnalyzer {
           manifests: instanceManifests,
           names: namesResolution(instanceManifests),
           registry: defs,
+          shapes: viewShapes,
           aliases,
           aliasesByModule,
           rootModules,
@@ -10012,6 +10038,7 @@ export class StaticAnalyzer {
           { aliasesByModule, rootModules },
           (consumer) => consumerBody(consumers?.expansions.get(consumer)),
           consumers?.bindingOf,
+          viewShapes,
         );
     if (forwardViews) allManifests.push(...forwardViews.analyzed);
     // A forward view, and what was extracted from one, exists for this analysis

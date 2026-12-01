@@ -44,6 +44,9 @@ import type { ScopeSite } from "./scope-address.js";
 import { declaringScopeOf } from "./scope-members.js";
 import { isConsumerForward, parseKeys, type ConsumerForward } from "./template-expansion.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
+import { schemaDefaults, type SchemaDefaults } from "./schema-defaults.js";
+import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
+import type { NamedShapeLookup } from "./schema-reference.js";
 import { isResolvedReference, resolvedReference } from "./resolved-reference.js";
 import { SELF_PATH } from "./template-self-forward.js";
 import type { AnalysisDiagnostic } from "./types.js";
@@ -374,6 +377,8 @@ export function buildTemplateForwardViews(
   bodyOf?: (consumer: ResourceManifest) => ConsumerBody | undefined,
   /** What a holder gives its runner's body: its views' binding. */
   bindingOf?: (holder: ResourceManifest, runner: ResourceDefinition) => ViewBinding,
+  /** The named shapes a schema `$ref` names; the registry's when absent. */
+  shapes?: NamedShapeLookup,
 ): TemplateForwardViews {
   const union = expandUnion([], ONE_CONFIGURATION, new Map());
   const taken = new Set<string>();
@@ -387,6 +392,7 @@ export function buildTemplateForwardViews(
     scopes,
     ...(bodyOf ? { bodyOf } : {}),
     ...(bindingOf ? { bindingOf } : {}),
+    ...(shapes ? { shapes } : {}),
     taken,
   });
   const views = new TemplateForwardViews();
@@ -758,6 +764,8 @@ export interface ForwardViewInput {
   readonly consumers: readonly ConditionedDeclaration[];
   readonly crossing: ForwardCrossing;
   readonly registry: DefinitionRegistry;
+  /** The named shapes a schema `$ref` names; the registry's when absent. */
+  readonly shapes?: NamedShapeLookup;
   readonly aliases: AliasResolver;
   readonly scopes: { aliasesByModule: Map<string, AliasResolver>; rootModules: ReadonlySet<string> };
   /** The body a consumer's kind runs, as that consumer expands it — a body
@@ -1028,7 +1036,7 @@ function forwardedEntries(
     const crossed: ForwardCrossed[] = [];
     for (const forward of templateForwardsOf(entry.manifest)) {
       const source = forward.consumer
-        ? fromConsumer(holder, forward.consumer, union.space)
+        ? fromConsumer(holder, forward.consumer, input, base)
         : base == null
           ? fromSelf(holder, forward.self, input)
           : throughBase(base, forward.self, holder, input);
@@ -1321,7 +1329,12 @@ function forwardNode(reached: readonly Reached[], space: ConditionSpace): Altern
  * the view resolves every name it holds there. What is reported about such a
  * value is reported at the reference the consumer wrote.
  */
-function fromSelf(holder: Holder, self: readonly string[], input: ForwardViewInput): Sourced | typeof ABSENT | undefined {
+function fromSelf(
+  holder: Holder,
+  self: readonly string[],
+  input: ForwardViewInput,
+  mapped: SelfMapping = UNMAPPED,
+): Sourced | typeof ABSENT | undefined {
   const { union, crossing } = input;
   const { space } = union;
   const reached: Reached[] = [];
@@ -1330,7 +1343,15 @@ function fromSelf(holder: Holder, self: readonly string[], input: ForwardViewInp
   let unknown = false;
   let crossedAt: Segment[] | undefined;
   const crossed = new Map<ResourceManifest, Map<string, ForwardCrossed>>();
-  const selfDefault = selfDefaults(holder, input);
+  const defaults = selfDefaults(holder, input, mapped !== UNMAPPED);
+  const runnerKeys = (keys: readonly string[]): string[] =>
+    keys.length <= mapped.from ? [...mapped.at] : [...mapped.at, ...keys.slice(mapped.from)];
+  // What `self` holds above a place: the mapping builds what lies above
+  // `mapped.at`, so that is not known here.
+  const runnerPath = (values: readonly unknown[]): unknown[] => [
+    ...mapped.at.map(() => undefined),
+    ...values.slice(mapped.from),
+  ];
   const optionsOf = (
     node: Alternatives,
     written: readonly Segment[] | undefined,
@@ -1346,35 +1367,55 @@ function fromSelf(holder: Holder, self: readonly string[], input: ForwardViewInp
   };
   /** Nothing at `within`, `i` the path's next segment: `self` holds the
    *  schema's default where the instance leaves a field out, else the entry
-   *  receives nothing there. */
-  const unset = (declaration: ResourceManifest, within: Segment[], i: number, holding: Holding): void => {
-    const filled = declaration === holder.manifest ? valueAlong(selfDefault(within), self.slice(i)) : undefined;
+   *  receives nothing there. A declaration read past a reference is read as
+   *  written. */
+  const unset = (declaration: ResourceManifest, within: Segment[], values: readonly unknown[], holding: Holding): void => {
+    let filled: unknown;
+    if (declaration === holder.manifest) {
+      const missing = runnerKeys(within as string[]);
+      filled = defaults.missingAt(missing, runnerKeys([...self]).slice(missing.length), runnerPath(values));
+      if (holdsHeld(filled)) {
+        unknown = true;
+        return;
+      }
+    }
     reached.push(
       filled !== undefined
         ? { node: structuredClone(filled), written: undefined, exact: false, holding }
         : { absent: true, node: undefined, written: undefined, exact: false, holding },
     );
   };
-  /** `node`, at segment `i` of the path, read on. */
+  /** `node`, at segment `i` of the path, read on; `values` what the
+   *  declaration holds at each prefix of `within`. */
   const walk = (
     node: unknown,
     declaration: ResourceManifest,
     within: Segment[],
+    values: readonly unknown[],
     i: number,
     written: readonly Segment[] | undefined,
     exact: boolean,
     holding: Holding,
   ): void => {
     if (isAlternatives(node)) {
-      optionsOf(node, written, exact, holding, (value, w, e, h) => walk(value, declaration, within, i, w, e, h));
+      optionsOf(node, written, exact, holding, (value, w, e, h) => walk(value, declaration, within, values, i, w, e, h));
       return;
     }
     if (node === undefined) {
-      unset(declaration, within, i, holding);
+      unset(declaration, within, values, holding);
       return;
     }
     if (i === self.length) {
-      reached.push({ node, written, exact, holding });
+      const filled =
+        declaration === holder.manifest && self.length > 0
+          ? defaults.fill(node, runnerKeys([...self]), runnerPath(values))
+          : node;
+      // A default a branch nobody can decide here would fill: not known.
+      if (holdsHeld(filled)) {
+        unknown = true;
+        return;
+      }
+      reached.push({ node: filled, written, exact, holding });
       return;
     }
     if (!isPlainObject(node)) {
@@ -1384,8 +1425,9 @@ function fromSelf(holder: Holder, self: readonly string[], input: ForwardViewInp
     const segment = self[i]!;
     const next = (node as Record<string, unknown>)[segment];
     const nextWritten = written && !exact ? [...written, segment] : written;
-    if (i === self.length - 1) walk(next, declaration, [...within, segment], i + 1, nextWritten, exact, holding);
-    else at(next, declaration, [...within, segment], i + 1, nextWritten, exact, holding);
+    const nextValues = [...values, node];
+    if (i === self.length - 1) walk(next, declaration, [...within, segment], nextValues, i + 1, nextWritten, exact, holding);
+    else at(next, declaration, [...within, segment], nextValues, i + 1, nextWritten, exact, holding);
   };
   /** The value at `within` of `declaration` before the path ends: at one of
    *  its reference sites, the path continues in what the site names. */
@@ -1393,22 +1435,23 @@ function fromSelf(holder: Holder, self: readonly string[], input: ForwardViewInp
     node: unknown,
     declaration: ResourceManifest,
     within: Segment[],
+    values: readonly unknown[],
     i: number,
     written: readonly Segment[] | undefined,
     exact: boolean,
     holding: Holding,
   ): void => {
     if (isAlternatives(node)) {
-      optionsOf(node, written, exact, holding, (value, w, e, h) => at(value, declaration, within, i, w, e, h));
+      optionsOf(node, written, exact, holding, (value, w, e, h) => at(value, declaration, within, values, i, w, e, h));
       return;
     }
     if (node === undefined) {
-      unset(declaration, within, i, holding);
+      unset(declaration, within, values, holding);
       return;
     }
     const targets = crossing.isSite(declaration, within, holding) ? crossing.targets(node, declaration, holding) : undefined;
     if (!targets) {
-      walk(node, declaration, within, i, written, exact, holding);
+      walk(node, declaration, within, values, i, written, exact, holding);
       return;
     }
     crossedAt ??= self.slice(0, i);
@@ -1423,10 +1466,10 @@ function fromSelf(holder: Holder, self: readonly string[], input: ForwardViewInp
         unknown = true;
         continue;
       }
-      walk(crossing.read(named), named, [], i, written, true, h);
+      walk(crossing.read(named), named, [], [], i, written, true, h);
     }
   };
-  walk(holder.manifest, holder.manifest, [], 0, rootWritten(holder, union), false, EVERYWHERE);
+  walk(holder.manifest, holder.manifest, [], [], 0, rootWritten(holder, union), false, EVERYWHERE);
   const node = forwardNode(reached, space);
   if (!node) return unknown ? undefined : ABSENT;
   return {
@@ -1436,35 +1479,107 @@ function fromSelf(holder: Holder, self: readonly string[], input: ForwardViewInp
   };
 }
 
-/**
- * The `default:` the schema of the body `holder` runs declares at a path of
- * `self`, read as the kernel fills `self` before expanding a body: through
- * `properties`, of the inheritance-resolved schema of the definition holding
- * the body.
- */
-function selfDefaults(holder: Holder, input: ForwardViewInput): (keys: readonly Segment[]) => unknown {
-  const resolveDef = moduleScopedDefResolver<ResourceDefinition>(input.registry, input.aliases, input.scopes);
-  const runner = templateRunnerOf(holder.definition, resolveDef);
-  const schema = input.registry.effectiveSchemaOf(runner);
-  return (keys) => {
-    let node: unknown = schema;
-    for (const key of keys) {
-      const properties = (node as { properties?: unknown } | undefined)?.properties;
-      node = properties && typeof properties === "object" ? (properties as Record<string, unknown>)[String(key)] : undefined;
-      if (!node || typeof node !== "object") return undefined;
-    }
-    return keys.length > 0 && "default" in (node as object) ? (node as { default: unknown }).default : undefined;
-  };
+/** Where a path of the declaration a holder's `self` is built from stands in
+ *  that `self`: its first `from` segments at `at` — a `base:` mapping's forward. */
+interface SelfMapping {
+  readonly at: readonly string[];
+  readonly from: number;
 }
 
-/** `value` read down `keys` through plain objects. */
-function valueAlong(value: unknown, keys: readonly string[]): unknown {
-  let node = value;
+const UNMAPPED: SelfMapping = { at: [], from: 0 };
+
+/** A member a branch nobody can decide in the view would fill: a value the
+ *  analysis cannot know, as a compile-eval expression the consumer wrote is. */
+const HELD = Object.freeze({ heldByAnUndecidedBranch: true });
+
+/** True when `value` holds {@link HELD} at any depth. */
+function holdsHeld(value: unknown): boolean {
+  if (value === HELD) return true;
+  if (isAlternatives(value)) return value.options.some((option) => option.present && holdsHeld(option.value));
+  if (!value || typeof value !== "object" || isOpaque(value)) return false;
+  return Object.values(value).some(holdsHeld);
+}
+
+/** Each view input's readers, by the definition holding the body and whether
+ *  `self` is that holder's own configuration or a `base:` mapping over it. */
+const selfDefaultReaders = new WeakMap<ForwardViewInput, Map<ResourceDefinition, { own?: SchemaDefaults; mapped?: SchemaDefaults }>>();
+
+/**
+ * What fills `self` with the `default:` values the schema of the body `holder`
+ * runs declares, as the kernel fills it before expanding a body: the one default
+ * rule over the inheritance-resolved schema of the definition holding the body.
+ * A default is read as written, as every literal of the view is. An `if` is
+ * judged by the analyzer's node validator over the view's named shapes; where a
+ * value it rests on is known once the resource is created — a value the
+ * consumer's kind evaluates at creation, a choice, or anything a `base:`
+ * mapping (`mapped`) builds — each member a branch would fill is {@link HELD}.
+ */
+function selfDefaults(holder: Holder, input: ForwardViewInput, mapped = false): SchemaDefaults {
+  let byDefinition = selfDefaultReaders.get(input);
+  if (!byDefinition) selfDefaultReaders.set(input, (byDefinition = new Map()));
+  let readers = byDefinition.get(holder.definition);
+  if (!readers) byDefinition.set(holder.definition, (readers = {}));
+  const known = mapped ? readers.mapped : readers.own;
+  if (known) return known;
+  const resolveDef = moduleScopedDefResolver<ResourceDefinition>(input.registry, input.aliases, input.scopes);
+  const runner = templateRunnerOf(holder.definition, resolveDef);
+  const schema = (input.registry.effectiveSchemaOf(runner) ?? {}) as Record<string, any>;
+  const external = input.shapes ?? input.registry.shapeLookup;
+  let sites: CelEvalSites | undefined;
+  const evaluatedAtCreation = (keys: readonly (string | number)[]): boolean =>
+    celEvalModeAt((sites ??= kindCelEvalSites(holder.definition, input.registry, input.registry.shapeLookup)), formatPath(keys)) === "compile";
+  const reader = schemaDefaults(schema, {
+    external,
+    read: (part) => structuredClone(part.schema.default),
+    leaf: (value) => isOpaque(value) || isConsumerForward(value),
+    decide: schemaIfJudgement(shapeNodeValidator(external), {
+      unknown: (value) => isAlternatives(value) || value === HELD || isConsumerForward(value),
+      knownAtCreation: (keys, value) => mapped || isAlternatives(value) || value === HELD || evaluatedAtCreation(keys),
+    }),
+    held: HELD,
+    other: (value, fill, missing) => {
+      if (!isAlternatives(value)) return value;
+      let changed = false;
+      const options = value.options.map((option): AlternativeOption => {
+        const held = option.present ? fill(option.value) : missing();
+        if (held === undefined || (option.present && held === option.value)) return option;
+        changed = true;
+        return { ...option, present: true, value: held };
+      });
+      return changed ? new Alternatives(options) : value;
+    },
+    copied: (copy, original) => input.union.holdCopy(copy, original),
+  });
+  if (mapped) readers.mapped = reader;
+  else readers.own = reader;
+  return reader;
+}
+
+/** What `holder` holds at each prefix of `keys`, outermost first: what the
+ *  one default rule decides an `if` above the place by. */
+function valuesAlong(holder: unknown, keys: readonly (string | number)[]): unknown[] {
+  const values: unknown[] = [];
+  let node = holder;
   for (const key of keys) {
-    if (!isPlainObject(node)) return undefined;
-    node = (node as Record<string, unknown>)[key];
+    values.push(node);
+    node = isPlainObject(node) || Array.isArray(node) ? (node as Record<string | number, unknown>)[key] : undefined;
   }
-  return node;
+  return values;
+}
+
+/** Where a holder path a `base:` mapping forwards verbatim stands in the
+ *  runner's `self`: the longest forward whose path leads to it. */
+function runnerKeysThroughBase(base: unknown, keys: readonly (string | number)[]): (string | number)[] | undefined {
+  let best: { at: Segment[]; from: number } | undefined;
+  readBaseMapping(base, {
+    forward: (path, at) => {
+      const leads = path.length <= keys.length && path.every((segment, i) => String(segment) === String(keys[i]));
+      if (leads && (!best || path.length > best.from)) best = { at, from: path.length };
+      return undefined;
+    },
+    opaque: () => undefined,
+  });
+  return best ? [...best.at, ...keys.slice(best.from)] : undefined;
 }
 
 /** What a loop binding forwarded: the value the consumer wrote at the element,
@@ -1473,12 +1588,28 @@ function valueAlong(value: unknown, keys: readonly string[]): unknown {
 function fromConsumer(
   holder: Holder,
   forward: ConsumerForward["__templateForward"],
-  space: ConditionSpace,
+  input: ForwardViewInput,
+  /** The `base:` mapping between the holder's values and its `self`, if any. */
+  base: unknown,
 ): Sourced | undefined {
+  const { space } = input.union;
+  // The element as the kernel's loop reads it: of `self`, its defaults filled —
+  // through a `base:` mapping, where the mapping forwards it verbatim.
+  const filled = (node: unknown, keys: readonly (string | number)[]): unknown => {
+    if (keys.length === 0) return node;
+    let out: unknown;
+    if (base == null) out = selfDefaults(holder, input).fill(node, keys, valuesAlong(holder.manifest, keys));
+    else {
+      const runnerKeys = runnerKeysThroughBase(base, keys);
+      out = runnerKeys ? selfDefaults(holder, input, true).fill(node, runnerKeys) : node;
+    }
+    // A member a branch nobody can decide here would fill stays out.
+    return holdsHeld(out) ? node : out;
+  };
   if (forward.outcomes) {
     const reached: Reached[] = forward.outcomes
       .filter((o) => o.holder === holder.manifest)
-      .map((o) => ({ node: o.value, written: o.written, exact: false, holding: o.holding }));
+      .map((o) => ({ node: filled(o.value, o.keys), written: o.written, exact: false, holding: o.holding }));
     const node = forwardNode(reached, space);
     return node && { node, links: [{ at: [], from: [...forward.keys] }] };
   }
@@ -1491,7 +1622,7 @@ function fromConsumer(
   if (node === undefined) return undefined;
   const written = holder.isView ? undefined : forward.keys;
   // A list index stays a number, so the consumer's path reads `jobs[0]`.
-  const built = forwardNode([{ node, written, exact: false, holding: EVERYWHERE }], space);
+  const built = forwardNode([{ node: filled(node, forward.keys), written, exact: false, holding: EVERYWHERE }], space);
   return built && { node: built, links: [{ at: [], from: [...forward.keys] }] };
 }
 
@@ -1511,13 +1642,13 @@ function throughBase(
   let node: unknown = base;
   for (let i = 0; i < self.length; i++) {
     const forwarded = selfForwardPath(node);
-    if (forwarded) return fromSelf(holder, [...forwarded, ...self.slice(i)], input);
+    if (forwarded) return fromSelf(holder, [...forwarded, ...self.slice(i)], input, { at: self.slice(0, i), from: forwarded.length });
     if (!isPlainObject(node)) return undefined;
     node = (node as Record<string, unknown>)[self[i]!];
     if (node === undefined) return undefined;
   }
   const forwarded = selfForwardPath(node);
-  if (forwarded) return fromSelf(holder, forwarded, input);
+  if (forwarded) return fromSelf(holder, forwarded, input, { at: self, from: forwarded.length });
   const links: { at: Segment[]; from: Segment[] }[] = [];
   const value = readBaseMapping(node, {
     forward: (path, at) => {
@@ -1532,7 +1663,10 @@ function throughBase(
     hold: (container) => union.hold(container),
   });
   if (links.length === 0) return undefined;
-  return { node: heldNode(value, EVERYWHERE, [], false), links };
+  // What the mapping builds is the body's `self`, its defaults filled.
+  const filled = self.length > 0 ? selfDefaults(holder, input, true).fill(value, self) : value;
+  if (holdsHeld(filled)) return undefined;
+  return { node: heldNode(filled, EVERYWHERE, [], false), links };
 }
 
 /** How {@link readBaseMapping} reads each kind of node a mapping writes. */

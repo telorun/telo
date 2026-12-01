@@ -54,6 +54,9 @@ import type { DefinitionRegistry } from "./definition-registry.js";
 import type { ExpansionSite } from "./expansion-sites.js";
 import { definitionInScope } from "./module-alias-scope.js";
 import { isResolvedReference } from "./resolved-reference.js";
+import { schemaDefaults, type SchemaDefaults } from "./schema-defaults.js";
+import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
+import type { NamedShapeLookup } from "./schema-reference.js";
 import { gatherPropertySchemas, resolveLocalRef } from "./schema-walk.js";
 import { templateTargetProblems } from "./template-targets.js";
 import {
@@ -87,6 +90,8 @@ export interface Location {
 export interface LiftedForward {
   readonly holder: ResourceManifest;
   readonly value: unknown;
+  /** Where the value is in its holder. */
+  readonly keys: readonly (string | number)[];
   readonly written: readonly (string | number)[];
   readonly holding: Holding;
 }
@@ -105,6 +110,8 @@ export interface ConsumerExpansion {
 
 export interface ConsumerExpansionEnvironment {
   readonly registry: DefinitionRegistry;
+  /** The named shapes a schema `$ref` names; the registry's when absent. */
+  readonly shapes?: NamedShapeLookup;
   readonly aliases: AliasResolver;
   readonly aliasesByModule: Map<string, AliasResolver>;
   /** SEAM. The declaration `value` names, when it is a reference: undefined when
@@ -228,8 +235,34 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
   ) => {
     const runnerDoc = runner as unknown as ResourceManifest;
     const consumerModule = moduleOf(consumer);
-    /** The schema default of a field `holder`'s kind declares at `keys`. */
+    /** What the consumer's `self` holds at `keys`, the last of which its value
+     *  leaves out: the one default rule over its kind's schema. */
+    let ownDefaults: SchemaDefaults | undefined;
+    const selfDefaultAt = (keys: readonly (string | number)[]): unknown => {
+      if (!ownDefaults) {
+        const kind = definitionInScope<ResourceDefinition>(registry, consumer.kind, consumer.metadata, aliases, aliasesByModule);
+        const schema = (kind ? registry.effectiveSchemaOf(kind) : undefined) as Record<string, any> | undefined;
+        const external = env.shapes ?? registry.shapeLookup;
+        ownDefaults = schemaDefaults(schema ?? {}, {
+          external,
+          read: (part) => structuredClone(part.schema.default),
+          decide: schemaIfJudgement(shapeNodeValidator(external), { unknown: isAlternatives }),
+        });
+      }
+      // What the consumer holds above the member, which an `if` there reads.
+      const path: unknown[] = [];
+      let node: unknown = consumer;
+      for (const key of keys.slice(0, -1)) {
+        path.push(node);
+        node = node !== null && typeof node === "object" ? (node as Record<string | number, unknown>)[key] : undefined;
+      }
+      path.push(node);
+      return ownDefaults.missingAt(keys, [], path);
+    };
+    /** The schema default of a field `holder`'s kind declares at `keys`. A
+     *  declaration read past a reference is read as it always was. */
     const defaultAt = (holder: ResourceManifest, keys: readonly (string | number)[]): unknown => {
+      if (holder === consumer) return selfDefaultAt(keys);
       const kind = definitionInScope<ResourceDefinition>(registry, holder.kind, holder.metadata, aliases, aliasesByModule);
       const schema = kind ? (registry.effectiveSchemaOf(kind) as Record<string, any> | undefined) : undefined;
       let node: Record<string, any> | undefined = schema;
@@ -735,6 +768,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
                   ? [{
                       holder: o.resolved.at.holder,
                       value: o.resolved.value,
+                      keys: o.resolved.at.keys,
                       written: o.resolved.at.written ?? o.resolved.at.keys,
                       holding: o.holding,
                     }]

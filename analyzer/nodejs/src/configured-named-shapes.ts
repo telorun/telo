@@ -1,5 +1,6 @@
 import { inheritedCapability } from "./extends-resolution.js";
 import type { ResourceManifest } from "@telorun/sdk";
+import { parseCanonicalTypeSchemaId } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { declaringModuleScope, definitionInScope } from "./module-alias-scope.js";
@@ -7,6 +8,7 @@ import { foldedNamedShapes, type NamedShapeDeclaration } from "./named-shape-ext
 import type { ModuleDocuments } from "./module-documents.js";
 import { canonicalShapeSchema, withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
 import { withCanonicalAnnotationKinds } from "./resolve-schema-ref-kinds.js";
+import type { NamedShapeLookup } from "./schema-reference.js";
 
 /** What reading the named shapes of one configuration needs of its scope. */
 export interface ConfiguredShapeScope {
@@ -126,4 +128,44 @@ export function libraryNamedShapes(
     }
   }
   return out;
+}
+
+/** The named shapes `manifests` declare, each kind read in its own module. */
+export function namedShapesAmong(
+  manifests: readonly ResourceManifest[],
+  defs: DefinitionRegistry,
+  aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver>,
+): ResourceManifest[] {
+  return manifests.filter(
+    (m) =>
+      typeof m.kind === "string" &&
+      inheritedCapability(definitionInScope(defs, m.kind, m.metadata, aliases, aliasesByModule), (k) => defs.resolve(k)) === "Telo.Type",
+  );
+}
+
+/**
+ * The named shapes a forward view reads `self`'s defaults through: the
+ * registry's, else one `declarations` (named shapes) or an imported library
+ * declares — views are built before a library's shapes, and on the union before
+ * any shape, are registered.
+ */
+export function viewShapeLookup(
+  scope: ConfiguredShapeScope,
+  declarations: () => readonly ResourceManifest[],
+  options: { moduleDocuments?: readonly ModuleDocuments[] } | undefined,
+): NamedShapeLookup {
+  let declared: ((module: string, name: string) => Record<string, any> | undefined) | undefined;
+  return (id) => {
+    const registered = scope.defs.shapeLookup(id);
+    if (registered) return registered;
+    const named = parseCanonicalTypeSchemaId(id);
+    if (!named) return undefined;
+    declared ??= configuredNamedShapes(
+      declarations(),
+      scope,
+      libraryNamedShapes(options, scope.defs, scope.aliases, scope.aliasesByModule, scope.rootModules),
+    );
+    return declared(named.moduleName, named.typeName);
+  };
 }

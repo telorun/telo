@@ -425,6 +425,8 @@ export interface ConditionedExpansion {
    *  written nowhere (a forward view's own skeleton), whose positions move
    *  nowhere. */
   hold(container: object, written?: Keys): void;
+  /** Registers a copy of a container as the container it copies is held. */
+  holdCopy(copy: object, original: object): void;
   /** Where a declaration of the union is written in its holder, and the
    *  identity it is reported under when a tag declares it whole. */
   placeOf(declaration: ResourceManifest): { readonly at: Keys; readonly resource?: { readonly kind: string; readonly name: string } };
@@ -902,15 +904,19 @@ export function expandUnion(
       paths.filter((path) => String(path[0]) === String(key)).map((path) => path.slice(1));
     const copy = (Array.isArray(value) ? [] : {}) as Record<string | number, unknown>;
     for (const [key, field] of Object.entries(value)) copy[Array.isArray(value) ? Number(key) : key] = carve(field, beneath(key), standIn);
-    const written = built.get(value);
-    if (written) built.set(copy, written);
-    else if (unwritten.has(value)) unwritten.add(copy);
+    holdCopy(copy, value);
     return copy;
   };
 
   const hold = (container: object, written?: Keys): void => {
     if (written) built.set(container, written);
     else unwritten.add(container);
+  };
+
+  const holdCopy = (copy: object, original: object): void => {
+    const written = built.get(original);
+    if (written) built.set(copy, written);
+    else if (unwritten.has(original)) unwritten.add(copy);
   };
 
   const placeOf = (declaration: ResourceManifest) => {
@@ -932,6 +938,7 @@ export function expandUnion(
       bodies.set(reading.definition, reading);
     },
     hold,
+    holdCopy,
     placeOf,
     elements,
     at,

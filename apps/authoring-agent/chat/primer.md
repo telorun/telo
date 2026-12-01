@@ -144,7 +144,13 @@ lists them as `targets: [!ref a, !ref b]`; writing `targets:` beside `run:` is
 `TEMPLATE_TARGETS_WITH_RUN`, and `targets:` on a kind whose capability is not
 `Telo.Service` or `Telo.Runnable` is `TEMPLATE_TARGETS_CAPABILITY`. Inside
 such a body `self` (the instance's configuration) may be mixed with a
-call-time name in one expression (`!cel "self.table + ':' + inputs.id"`). Inside the body
+call-time name in one expression (`!cel "self.table + ':' + inputs.id"`); a field the
+instance leaves out reads as its schema `default:` wherever validation fills one
+(`properties`, `items`, `additionalItems`, `additionalProperties`, `patternProperties`,
+a `dependencies` schema, `then` / `else` as `if` decides; through `$ref` and `allOf`,
+never inside `anyOf` / `oneOf` / `not` / `contains` / `propertyNames`), beneath a value
+the instance writes in part too, so a body forwarding
+`!cel "self.storage"` hands the entry the defaults beneath it. Inside the body
 CEL `resources` also holds the body's own entries over the module's (a sibling's
 `resources.tally.status.runs`, a `!for-each` family as a map by element key:
 `resources.crons[each.key].status.lastRun`), a body name shadowing a module resource of

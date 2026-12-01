@@ -1,0 +1,62 @@
+kind: Telo.Application
+metadata: { name: SelfDefaultsApp }
+imports: { Kinds: ../lib }
+variables:
+  flag1: { env: FLAG1, type: boolean, default: false }
+  mode: { env: MODE, type: string, default: disk }
+---
+kind: Kinds.Whole
+metadata: { name: whole }
+storage: { size: 3 }
+---
+kind: Kinds.Listed
+metadata: { name: listed }
+members: [{ size: 3 }]
+---
+kind: Kinds.ViaRef
+metadata: { name: viaRef }
+storage: { size: 3 }
+---
+kind: Kinds.ViaAllOf
+metadata: { name: viaAllOf }
+storage: { size: 3 }
+---
+kind: Kinds.Facade
+metadata: { name: facade }
+disk: { size: 3 }
+---
+kind: Kinds.Outer
+metadata: { name: outer }
+storage: { size: 3 }
+---
+kind: Kinds.Looped
+metadata: { name: looped }
+stores: [{ size: 3 }]
+---
+kind: Kinds.Whole
+metadata: { name: chosen }
+storage: { size: 3, engine: !if { if: !cel "variables.flag1", then: memory } }
+---
+kind: Kinds.Tables
+metadata: { name: tables }
+tables: { a: {} }
+---
+kind: Kinds.Moded
+metadata: { name: onDisk }
+mode: disk
+storage: { size: 3 }
+---
+kind: Kinds.Moded
+metadata: { name: inMemory }
+mode: ram
+storage: { size: 3 }
+---
+kind: Kinds.Moded
+metadata: { name: modeAtCreation }
+mode: !cel "variables.mode"
+storage: { size: 3 }
+---
+kind: Kinds.LateModed
+metadata: { name: modePerCall }
+mode: !cel "variables.mode"
+storage: { size: 3 }

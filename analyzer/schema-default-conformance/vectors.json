@@ -1,0 +1,299 @@
+{
+  "rows": [
+    {
+      "id": "boolean/schema-true",
+      "schema": true,
+      "value": { "engine": "memory" },
+      "filled": { "engine": "memory" }
+    },
+    {
+      "id": "properties/missing",
+      "schema": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" }, "size": { "type": "integer" } } },
+      "value": { "size": 3 },
+      "filled": { "size": 3, "engine": "wal" }
+    },
+    {
+      "id": "properties/written",
+      "schema": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } },
+      "value": { "engine": "memory" },
+      "filled": { "engine": "memory" }
+    },
+    {
+      "id": "properties/beneath-written",
+      "schema": { "type": "object", "properties": { "storage": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" }, "size": { "type": "integer" } } } } },
+      "value": { "storage": { "size": 3 } },
+      "filled": { "storage": { "size": 3, "engine": "wal" } }
+    },
+    {
+      "id": "properties/holder-absent",
+      "schema": { "type": "object", "properties": { "storage": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } } },
+      "value": {},
+      "filled": {}
+    },
+    {
+      "id": "items/object",
+      "schema": { "type": "object", "properties": { "members": { "type": "array", "items": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" }, "size": { "type": "integer" } } } } } },
+      "value": { "members": [{ "size": 3 }, { "engine": "memory" }] },
+      "filled": { "members": [{ "size": 3, "engine": "wal" }, { "engine": "memory" }] }
+    },
+    {
+      "id": "ref/local",
+      "schema": { "type": "object", "$defs": { "Storage": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } }, "properties": { "storage": { "$ref": "#/$defs/Storage" } } },
+      "value": { "storage": { "size": 3 } },
+      "filled": { "storage": { "size": 3, "engine": "wal" } }
+    },
+    {
+      "id": "ref/named-shape",
+      "documents": [{ "id": "telo:Acme/Storage", "schema": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } }],
+      "schema": { "type": "object", "properties": { "storage": { "$ref": "telo:Acme/Storage" } } },
+      "value": { "storage": { "size": 3 } },
+      "filled": { "storage": { "size": 3, "engine": "wal" } }
+    },
+    {
+      "id": "ref/before-own",
+      "schema": { "type": "object", "$defs": { "Base": { "type": "object", "properties": { "engine": { "default": "from-ref" } } } }, "$ref": "#/$defs/Base", "properties": { "engine": { "default": "own" } } },
+      "value": {},
+      "filled": { "engine": "from-ref" }
+    },
+    {
+      "id": "allOf/member",
+      "schema": { "type": "object", "properties": { "storage": { "allOf": [{ "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } }, { "type": "object", "properties": { "size": { "type": "integer" } } }] } } },
+      "value": { "storage": { "size": 3 } },
+      "filled": { "storage": { "size": 3, "engine": "wal" } }
+    },
+    {
+      "id": "allOf/before-own",
+      "schema": { "type": "object", "properties": { "engine": { "default": "own" } }, "allOf": [{ "properties": { "engine": { "default": "from-allOf" } } }] },
+      "value": {},
+      "filled": { "engine": "from-allOf" }
+    },
+    {
+      "id": "union/anyOf",
+      "schema": { "type": "object", "properties": { "storage": { "anyOf": [{ "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } }] } } },
+      "value": { "storage": { "size": 3 } },
+      "filled": { "storage": { "size": 3 } }
+    },
+    {
+      "id": "union/oneOf",
+      "schema": { "type": "object", "properties": { "storage": { "oneOf": [{ "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } }] } } },
+      "value": { "storage": { "size": 3 } },
+      "filled": { "storage": { "size": 3 } }
+    },
+    {
+      "id": "union/not",
+      "schema": { "type": "object", "not": { "type": "object", "required": ["never"], "properties": { "engine": { "default": "wal" } } } },
+      "value": {},
+      "filled": {}
+    },
+    {
+      "id": "beneath-filled/object",
+      "schema": { "type": "object", "properties": { "storage": { "type": "object", "default": {}, "properties": { "engine": { "type": "string", "default": "wal" } } } } },
+      "value": {},
+      "filled": { "storage": { "engine": "wal" } }
+    },
+    {
+      "id": "beneath-filled/list",
+      "schema": { "type": "object", "properties": { "members": { "type": "array", "default": [{ "size": 1 }], "items": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } } } },
+      "value": {},
+      "filled": { "members": [{ "size": 1, "engine": "wal" }] }
+    },
+    {
+      "id": "beneath-filled/through-ref",
+      "schema": { "type": "object", "$defs": { "Storage": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } }, "properties": { "storage": { "$ref": "#/$defs/Storage", "default": { "size": 1 } } } },
+      "value": {},
+      "filled": { "storage": { "size": 1, "engine": "wal" } }
+    },
+    {
+      "id": "additionalProperties/beneath",
+      "schema": { "type": "object", "additionalProperties": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } },
+      "value": { "a": {}, "b": { "engine": "memory" } },
+      "filled": { "a": { "engine": "wal" }, "b": { "engine": "memory" } }
+    },
+    {
+      "id": "additionalProperties/named-excluded",
+      "schema": { "type": "object", "properties": { "named": { "type": "object" } }, "additionalProperties": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } },
+      "value": { "named": {} },
+      "filled": { "named": {} }
+    },
+    {
+      "id": "additionalProperties/pattern-excluded",
+      "schema": { "type": "object", "patternProperties": { "^p": { "type": "object" } }, "additionalProperties": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } },
+      "value": { "pa": {}, "b": {} },
+      "filled": { "pa": {}, "b": { "engine": "wal" } }
+    },
+    {
+      "id": "additionalProperties/default-named-excluded",
+      "schema": { "type": "object", "properties": { "x": { "type": "object", "default": {} } }, "additionalProperties": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } },
+      "value": {},
+      "filled": { "x": {} }
+    },
+    {
+      "id": "patternProperties/one",
+      "schema": { "type": "object", "patternProperties": { "^s": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } } },
+      "value": { "store": {}, "other": {} },
+      "filled": { "store": { "engine": "wal" }, "other": {} }
+    },
+    {
+      "id": "patternProperties/two-patterns",
+      "schema": { "type": "object", "patternProperties": { "^a": { "type": "object", "properties": { "e": { "default": "first" } } }, "b$": { "type": "object", "properties": { "e": { "default": "second" }, "f": { "default": "f2" } } } } },
+      "value": { "ab": {} },
+      "filled": { "ab": { "e": "first", "f": "f2" } }
+    },
+    {
+      "id": "items-tuple/missing-index",
+      "schema": { "type": "array", "items": [{ "type": "integer" }, { "type": "integer", "default": 5 }, { "type": "integer", "default": 6 }] },
+      "value": [1],
+      "filled": [1, 5, 6]
+    },
+    {
+      "id": "items-tuple/past-a-hole",
+      "schema": { "type": "array", "items": [{ "type": "integer", "default": 1 }, {}, { "type": "integer", "default": 3 }] },
+      "value": [],
+      "filled": [1, null, 3],
+      "holes": ["/1"]
+    },
+    {
+      "id": "items-tuple/beneath",
+      "schema": { "type": "array", "items": [{ "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } }, { "type": "integer" }] },
+      "value": [{}, 2],
+      "filled": [{ "engine": "wal" }, 2]
+    },
+    {
+      "id": "additionalItems/beneath",
+      "schema": { "type": "array", "items": [{ "type": "integer" }], "additionalItems": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } },
+      "value": [1, {}, { "engine": "memory" }],
+      "filled": [1, { "engine": "wal" }, { "engine": "memory" }]
+    },
+    {
+      "id": "dependencies/schema-key-present",
+      "schema": { "type": "object", "dependencies": { "a": { "properties": { "b": { "default": 2 } } } } },
+      "value": { "a": 1 },
+      "filled": { "a": 1, "b": 2 }
+    },
+    {
+      "id": "dependencies/schema-key-absent",
+      "schema": { "type": "object", "dependencies": { "a": { "properties": { "b": { "default": 2 } } } } },
+      "value": {},
+      "filled": {}
+    },
+    {
+      "id": "dependencies/key-a-default-fills",
+      "schema": { "type": "object", "properties": { "a": { "default": 1 } }, "dependencies": { "a": { "properties": { "b": { "default": 2 } } } } },
+      "value": {},
+      "filled": { "a": 1, "b": 2 }
+    },
+    {
+      "id": "dependencies/array-form",
+      "schema": { "type": "object", "properties": { "b": { "type": "integer" } }, "dependencies": { "a": ["b"] } },
+      "value": { "a": 1, "b": 1 },
+      "filled": { "a": 1, "b": 1 }
+    },
+    {
+      "id": "if/passes",
+      "schema": { "type": "object", "if": { "properties": { "mode": { "const": "disk" } }, "required": ["mode"] }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": { "mode": "disk" },
+      "filled": { "mode": "disk", "engine": "wal" }
+    },
+    {
+      "id": "if/fails",
+      "schema": { "type": "object", "if": { "properties": { "mode": { "const": "disk" } }, "required": ["mode"] }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": { "mode": "ram" },
+      "filled": { "mode": "ram", "engine": "memory" }
+    },
+    {
+      "id": "if/then-only-fails",
+      "schema": { "type": "object", "if": { "properties": { "mode": { "const": "disk" } }, "required": ["mode"] }, "then": { "properties": { "engine": { "default": "wal" } } } },
+      "value": {},
+      "filled": {}
+    },
+    {
+      "id": "if/then-without-if",
+      "schema": { "type": "object", "then": { "properties": { "engine": { "default": "wal" } } } },
+      "value": {},
+      "filled": {}
+    },
+    {
+      "id": "if/default-inside-if",
+      "schema": { "type": "object", "if": { "properties": { "engine": { "default": "wal" } } }, "then": { "properties": { "size": { "default": 1 } } } },
+      "value": {},
+      "filled": { "size": 1 }
+    },
+    {
+      "id": "order/if-before-own-default",
+      "schema": { "type": "object", "properties": { "mode": { "default": "disk" } }, "if": { "properties": { "mode": { "const": "disk" } }, "required": ["mode"] }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": {},
+      "filled": { "mode": "disk", "engine": "memory" }
+    },
+    {
+      "id": "order/if-after-allOf-default",
+      "schema": { "type": "object", "allOf": [{ "properties": { "mode": { "default": "disk" } } }], "if": { "properties": { "mode": { "const": "disk" } }, "required": ["mode"] }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": {},
+      "filled": { "mode": "disk", "engine": "wal" }
+    },
+    {
+      "id": "order/then-before-own",
+      "schema": { "type": "object", "properties": { "engine": { "default": "own" } }, "if": {}, "then": { "properties": { "engine": { "default": "then" } } } },
+      "value": {},
+      "filled": { "engine": "then" }
+    },
+    {
+      "id": "never/contains",
+      "schema": { "type": "array", "contains": { "type": "object", "properties": { "engine": { "type": "string", "default": "wal" } } } },
+      "value": [{}],
+      "filled": [{}]
+    },
+    {
+      "id": "never/propertyNames",
+      "schema": { "type": "object", "propertyNames": { "default": "x" }, "properties": { "a": { "type": "object", "propertyNames": { "default": "y" } } } },
+      "value": { "a": {} },
+      "filled": { "a": {} }
+    },
+    {
+      "id": "never/then-in-anyOf",
+      "schema": { "type": "object", "anyOf": [{ "if": {}, "then": { "properties": { "engine": { "default": "wal" } } } }] },
+      "value": {},
+      "filled": {}
+    },
+    {
+      "id": "recursion/additionalProperties",
+      "schema": { "type": "object", "$defs": { "Tree": { "type": "object", "properties": { "engine": { "default": "wal" } }, "additionalProperties": { "$ref": "#/$defs/Tree" } } }, "$ref": "#/$defs/Tree" },
+      "value": { "a": { "b": {} } },
+      "filled": { "engine": "wal", "a": { "engine": "wal", "b": { "engine": "wal" } } }
+    },
+    {
+      "id": "decoded/additionalProperties",
+      "schema": { "type": "object", "additionalProperties": { "type": "object", "properties": { "ttl": { "x-telo-type": "Telo.Duration", "default": "5s" } } } },
+      "value": { "a": {} },
+      "filled": { "a": { "ttl": "5s" } },
+      "decodedAt": ["/a/ttl"]
+    },
+    {
+      "id": "decoded/then",
+      "schema": { "type": "object", "if": { "properties": { "mode": { "const": "disk" } }, "required": ["mode"] }, "then": { "properties": { "ttl": { "x-telo-type": "Telo.Duration", "default": "5s" } } } },
+      "value": { "mode": "disk" },
+      "filled": { "mode": "disk", "ttl": "5s" },
+      "decodedAt": ["/ttl"]
+    },
+    {
+      "id": "unknown/if-undecided",
+      "schema": { "type": "object", "if": { "properties": { "mode": { "const": "disk" } }, "required": ["mode"] }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": { "mode": "disk" },
+      "unknownAt": ["/mode"],
+      "filled": { "mode": "disk" }
+    },
+    {
+      "id": "unknown/if-decided-anyway",
+      "schema": { "type": "object", "if": { "required": ["mode"] }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": { "mode": "disk" },
+      "unknownAt": ["/mode"],
+      "filled": { "mode": "disk", "engine": "wal" }
+    },
+    {
+      "id": "unknown/if-fails-beside",
+      "schema": { "type": "object", "if": { "properties": { "mode": { "const": "disk" }, "size": { "type": "integer" } } }, "then": { "properties": { "engine": { "default": "wal" } } }, "else": { "properties": { "engine": { "default": "memory" } } } },
+      "value": { "mode": "disk", "size": "big" },
+      "unknownAt": ["/mode"],
+      "filled": { "mode": "disk", "size": "big", "engine": "memory" }
+    }
+  ]
+}

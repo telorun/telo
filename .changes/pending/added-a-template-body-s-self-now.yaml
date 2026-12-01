@@ -1,0 +1,13 @@
+units:
+  kernel: Added
+body: "A template body's `self` now holds the `default:` values of the kind's schema at
+  every position resource validation fills one: beneath `properties` and both forms of
+  `items` (a tuple position's own default included), `additionalItems`,
+  `additionalProperties`, `patternProperties`, a `dependencies` schema whose key is
+  present, and `then` or `else` as the schema's `if` decides on the instance — through
+  `$ref` and `allOf`, never inside `anyOf`, `oneOf`, `not`, `contains` or
+  `propertyNames` — and beneath a default it has just filled. An `if` reading a value
+  the body still holds as an expression fills neither branch. A `Telo.Duration` or
+  `Telo.Url` default at any of those positions is filled decoded before a resource is
+  validated, rather than refused as text. A body that read such a field as absent now
+  reads its default."

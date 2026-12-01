@@ -14,6 +14,7 @@
  * Browser-safe.
  */
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
+import type { NamedShapeLookup } from "./schema-reference.js";
 import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js";
 import { listRequests } from "./declaration-requests.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
@@ -63,6 +64,8 @@ export interface TemplateConsumerInputs {
   /** What a reference a consumer's value holds resolves to. */
   readonly names: NameResolution;
   readonly registry: DefinitionRegistry;
+  /** The named shapes a schema `$ref` names; the registry's when absent. */
+  readonly shapes?: NamedShapeLookup;
   readonly aliases: AliasResolver;
   readonly aliasesByModule: Map<string, AliasResolver>;
   readonly rootModules: ReadonlySet<string>;
@@ -91,6 +94,7 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
 
   const expander = createConsumerExpander({
     registry,
+    ...(inputs.shapes ? { shapes: inputs.shapes } : {}),
     aliases,
     aliasesByModule,
     declarationAt: (value, at, consumer) => {

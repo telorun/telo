@@ -1,0 +1,233 @@
+# Templated kinds whose bodies hand an entry a value the consumer writes in
+# part, its missing members declared as schema defaults at every position
+# resource validation fills one. `Journal` and `Pool` judge the engine each
+# entry ends up with; `Echo` hands one back and `Strict` takes memory alone.
+kind: Telo.Library
+metadata: { name: SelfDefaults, version: 1.0.0 }
+exports: { kinds: [Whole, Listed, ViaRef, ViaAllOf, Facade, Outer, Looped, Tables, Moded, LateModed, Journal] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Storage }
+schema:
+  type: object
+  properties: { engine: { type: string, default: wal }, size: { type: integer } }
+---
+kind: Telo.Definition
+metadata: { name: Journal }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./journal.mjs#Journal]
+schema:
+  type: object
+  additionalProperties: false
+  required: [storage]
+  properties:
+    storage:
+      type: object
+      required: [size]
+      properties: { engine: { type: string }, size: { type: integer } }
+  x-telo-resource-rules:
+    - condition: !cel "self.storage.engine == 'memory'"
+      code: SELF_DEFAULTS_ENGINE_NOT_MEMORY
+      message: stores on an engine other than memory.
+    - condition: !cel "self.storage.size > 0"
+      code: SELF_DEFAULTS_SIZE_NOT_POSITIVE
+      message: stores nothing.
+---
+kind: Telo.Definition
+metadata: { name: Pool }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./journal.mjs#Pool]
+schema:
+  type: object
+  additionalProperties: false
+  required: [members]
+  properties:
+    members:
+      type: array
+      items: { type: object, properties: { engine: { type: string }, size: { type: integer } } }
+  x-telo-resource-rules:
+    - condition: !cel "self.members.all(m, m.engine == 'memory')"
+      code: SELF_DEFAULTS_MEMBER_NOT_MEMORY
+      message: pools a member on an engine other than memory.
+---
+kind: Telo.Definition
+metadata: { name: Whole }
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  required: [storage]
+  properties:
+    storage:
+      type: object
+      properties: { engine: { type: string, default: wal }, size: { type: integer } }
+resources:
+  - { kind: Self.Journal, metadata: { name: journal }, storage: !cel "self.storage" }
+provide: !ref journal
+---
+kind: Telo.Definition
+metadata: { name: Listed }
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  required: [members]
+  properties:
+    members:
+      type: array
+      items:
+        type: object
+        properties: { engine: { type: string, default: wal }, size: { type: integer } }
+resources:
+  - { kind: Self.Pool, metadata: { name: pool }, members: !cel "self.members" }
+provide: !ref pool
+---
+kind: Telo.Definition
+metadata: { name: ViaRef }
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  required: [storage]
+  properties: { storage: { $ref: "telo://Self/Storage" } }
+resources:
+  - { kind: Self.Journal, metadata: { name: journal }, storage: !cel "self.storage" }
+provide: !ref journal
+---
+kind: Telo.Definition
+metadata: { name: ViaAllOf }
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  required: [storage]
+  properties:
+    storage:
+      allOf:
+        - { type: object, properties: { engine: { type: string, default: wal } } }
+        - { type: object, properties: { size: { type: integer } } }
+resources:
+  - kind: Self.Journal
+    metadata: { name: journal }
+    storage: { engine: !cel "self.storage.engine", size: !cel "self.storage.size" }
+provide: !ref journal
+---
+kind: Telo.Definition
+metadata: { name: Facade }
+extends: Self.Whole
+schema:
+  type: object
+  additionalProperties: false
+  required: [disk]
+  properties: { disk: { type: object, properties: { size: { type: integer } } } }
+base:
+  storage: !cel "self.disk"
+---
+kind: Telo.Definition
+metadata: { name: Outer }
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  required: [storage]
+  properties: { storage: { type: object, properties: { size: { type: integer } } } }
+resources:
+  - { kind: Self.Whole, metadata: { name: whole }, storage: !cel "self.storage" }
+provide: !ref whole
+---
+kind: Telo.Definition
+metadata: { name: Looped }
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  required: [stores]
+  properties:
+    stores:
+      type: array
+      items:
+        type: object
+        properties: { engine: { type: string, default: wal }, size: { type: integer } }
+resources:
+  - !for-each
+    metadata: { name: journals }
+    in: !cel "self.stores"
+    emit: { kind: Self.Journal, storage: !cel "each.value" }
+  - { kind: Self.Pool, metadata: { name: pool }, members: [] }
+provide: !ref pool
+---
+kind: Telo.Definition
+metadata: { name: Echo }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./journal.mjs#Echo]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { engine: { type: string } }
+  x-telo-resource-rules:
+    - condition: !cel "self.engine == 'memory'"
+      code: SELF_DEFAULTS_ECHO_NOT_MEMORY
+      message: echoes an engine other than memory.
+---
+kind: Telo.Definition
+metadata: { name: Strict }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./journal.mjs#Strict]
+schema:
+  type: object
+  additionalProperties: false
+  required: [engine]
+  properties: { engine: { type: string, enum: [memory] } }
+---
+# A default beneath a member `additionalProperties` describes.
+kind: Telo.Definition
+metadata: { name: Tables }
+capability: Telo.Invocable
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    tables:
+      type: object
+      additionalProperties: { type: object, properties: { engine: { type: string, default: wal } } }
+resources:
+  - { kind: Self.Echo, metadata: { name: echo }, engine: !cel "self.tables.a.engine" }
+invoke: !ref echo
+---
+# The engine a `then` / `else` fills, decided by an `if` over the mode — every
+# field evaluated at creation, as a provider's are.
+kind: Telo.Definition
+metadata: { name: Moded }
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  required: [storage]
+  properties:
+    mode: { type: string }
+    storage: { type: object, properties: { size: { type: integer } } }
+  if: { properties: { mode: { const: disk } }, required: [mode] }
+  then: { properties: { storage: { properties: { engine: { type: string, default: wal } } } } }
+  else: { properties: { storage: { properties: { engine: { type: string, default: memory } } } } }
+resources:
+  - { kind: Self.Strict, metadata: { name: strict }, engine: !cel "self.storage.engine" }
+provide: !ref strict
+---
+# As `Moded`, its mode evaluated per call: the kernel leaves an expression
+# there compiled, so neither branch fills.
+kind: Telo.Definition
+metadata: { name: LateModed }
+capability: Telo.Invocable
+schema:
+  type: object
+  additionalProperties: false
+  required: [storage]
+  properties:
+    mode: { type: string, x-telo-eval: runtime }
+    storage: { type: object, properties: { size: { type: integer } } }
+  if: { properties: { mode: { const: disk } }, required: [mode] }
+  then: { properties: { storage: { properties: { engine: { type: string, default: wal } } } } }
+  else: { properties: { storage: { properties: { engine: { type: string, default: memory } } } } }
+resources:
+  - { kind: Self.Strict, metadata: { name: strict }, engine: !cel "self.storage.engine" }
+invoke: !ref strict

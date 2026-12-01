@@ -21,6 +21,7 @@ import {
   type SchemaNodeFindings,
   type TeloFormatEntry,
   valueTypeDefaultFiller,
+  schemaIfJudgement,
   withReachedFragmentDefs,
 } from "@telorun/analyzer";
 import {
@@ -498,12 +499,14 @@ export class SchemaValidator {
     // the root, so a range check can tell a rendered wide integer from a written one.
     // A default at a slot whose value type is held as an instance is filled first,
     // decoded as its literal would be: AJV would write the raw text the assertion refuses.
-    const fillDefaults = valueTypeDefaultFiller(
-      sanitized as Record<string, any>,
-      (id) =>
-        (this.rawSchemas.get(id) ?? (id === ManifestRootSchema.$id ? ManifestRootSchema : undefined)) as
-          | Record<string, any>
-          | undefined,
+    const external = (id: string) =>
+      (this.rawSchemas.get(id) ?? (id === ManifestRootSchema.$id ? ManifestRootSchema : undefined)) as
+        | Record<string, any>
+        | undefined;
+    // An `if` is judged on the failure path's instance, which applies no default.
+    let decide: ReturnType<typeof schemaIfJudgement> | undefined;
+    const fillDefaults = valueTypeDefaultFiller(sanitized as Record<string, any>, external, (part, value, keys) =>
+      (decide ??= schemaIfJudgement(this.failureNodes()))(part, value, keys),
     );
     // A value nested past the shared limit is refused unvalidated, whatever this
     // engine's stack could follow (`ValueDepthExceededError`).
