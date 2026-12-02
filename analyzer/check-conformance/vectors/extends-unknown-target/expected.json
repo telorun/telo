@@ -1,0 +1,101 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "EXTENDS_UNKNOWN_TARGET",
+      "source": "telo-analyzer",
+      "message": "Telo.Abstract/AbstractAbsent: 'extends' target 'Telo.Nothing' (resolved: 'Telo.Nothing') is not a registered definition.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "AbstractAbsent"
+        },
+        "filePath": "telo.yaml",
+        "path": "extends"
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 9
+        },
+        "end": {
+          "line": 21,
+          "character": 21
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "EXTENDS_UNKNOWN_TARGET",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Absent: 'extends' target 'Self.Absent2' (resolved: 'ExtendsTargetApp.Absent2') is not a registered definition.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Absent"
+        },
+        "filePath": "telo.yaml",
+        "path": "extends"
+      },
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 9
+        },
+        "end": {
+          "line": 7,
+          "character": 21
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "EXTENDS_UNKNOWN_TARGET",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Undeclared: 'extends' target 'Lib.Nowhere' is not an exported kind of alias 'Lib'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Undeclared"
+        },
+        "filePath": "telo.yaml",
+        "path": "extends"
+      },
+      "range": {
+        "start": {
+          "line": 17,
+          "character": 9
+        },
+        "end": {
+          "line": 17,
+          "character": 20
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "EXTENDS_UNKNOWN_TARGET",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Withheld: 'extends' target 'Lib.Hidden' is not an exported kind of alias 'Lib'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Withheld"
+        },
+        "filePath": "telo.yaml",
+        "path": "extends"
+      },
+      "range": {
+        "start": {
+          "line": 12,
+          "character": 9
+        },
+        "end": {
+          "line": 12,
+          "character": 19
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Absent: 'extends' target 'Self.Absent2' (resolved: 'ExtendsTargetApp.Absent2') is not a registered definition.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Withheld: 'extends' target 'Lib.Hidden' is not an exported kind of alias 'Lib'.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Undeclared: 'extends' target 'Lib.Nowhere' is not an exported kind of alias 'Lib'.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Abstract/AbstractAbsent: 'extends' target 'Telo.Nothing' (resolved: 'Telo.Nothing') is not a registered definition."
+}

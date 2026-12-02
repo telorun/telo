@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata: { name: ClosedParentApp }
+---
+kind: Telo.Definition
+metadata: { name: Parent }
+capability: Telo.Invocable
+controllers: ["pkg:cargo/acme-parent?local_path=./rust#parent"]
+schema:
+  type: object
+  properties: { url: { type: string } }
+  additionalProperties: false
+---
+kind: Telo.Definition
+metadata: { name: Child }
+extends: Self.Parent
+schema:
+  type: object
+  properties: { url: { type: string }, retries: { type: integer }, timeout: { type: integer } }
+---
+kind: Telo.Definition
+metadata: { name: Grandchild }
+extends: Self.Child
+schema: { properties: { label: { type: string } } }

@@ -1,0 +1,77 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "EXTENDS_CLOSED_PARENT_ADDS_FIELD",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Grandchild: declares 'label', but 'ClosedParentApp.Parent' closes its schema (additionalProperties: false) and a child without 'base:' forwards its whole config as that kind's config — so 'label' is rejected when the resource is created. Add a 'base:' mapping, which makes this kind's fields construction inputs and builds the parent's config explicitly.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Grandchild"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.label"
+      },
+      "range": {
+        "start": {
+          "line": 22,
+          "character": 31
+        },
+        "end": {
+          "line": 22,
+          "character": 47
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "EXTENDS_CLOSED_PARENT_ADDS_FIELD",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Child: declares 'retries', but 'ClosedParentApp.Parent' closes its schema (additionalProperties: false) and a child without 'base:' forwards its whole config as that kind's config — so 'retries' is rejected when the resource is created. Add a 'base:' mapping, which makes this kind's fields construction inputs and builds the parent's config explicitly.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Child"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.retries"
+      },
+      "range": {
+        "start": {
+          "line": 17,
+          "character": 48
+        },
+        "end": {
+          "line": 17,
+          "character": 65
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "EXTENDS_CLOSED_PARENT_ADDS_FIELD",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Child: declares 'timeout', but 'ClosedParentApp.Parent' closes its schema (additionalProperties: false) and a child without 'base:' forwards its whole config as that kind's config — so 'timeout' is rejected when the resource is created. Add a 'base:' mapping, which makes this kind's fields construction inputs and builds the parent's config explicitly.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Child"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.timeout"
+      },
+      "range": {
+        "start": {
+          "line": 17,
+          "character": 76
+        },
+        "end": {
+          "line": 17,
+          "character": 93
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_CLOSED_PARENT_ADDS_FIELD] Telo.Definition/Child: declares 'retries', but 'ClosedParentApp.Parent' closes its schema (additionalProperties: false) and a child without 'base:' forwards its whole config as that kind's config — so 'retries' is rejected when the resource is created. Add a 'base:' mapping, which makes this kind's fields construction inputs and builds the parent's config explicitly.\n  [EXTENDS_CLOSED_PARENT_ADDS_FIELD] Telo.Definition/Child: declares 'timeout', but 'ClosedParentApp.Parent' closes its schema (additionalProperties: false) and a child without 'base:' forwards its whole config as that kind's config — so 'timeout' is rejected when the resource is created. Add a 'base:' mapping, which makes this kind's fields construction inputs and builds the parent's config explicitly.\n  [EXTENDS_CLOSED_PARENT_ADDS_FIELD] Telo.Definition/Grandchild: declares 'label', but 'ClosedParentApp.Parent' closes its schema (additionalProperties: false) and a child without 'base:' forwards its whole config as that kind's config — so 'label' is rejected when the resource is created. Add a 'base:' mapping, which makes this kind's fields construction inputs and builds the parent's config explicitly."
+}

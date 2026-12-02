@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata: { name: ExtendsCapabilityApp }
+---
+kind: Telo.Abstract
+metadata: { name: Base }
+capability: Telo.Invocable
+---
+kind: Telo.Abstract
+metadata: { name: Middle }
+extends: Self.Base
+---
+kind: Telo.Definition
+metadata: { name: Runner }
+capability: Telo.Runnable
+extends: Self.Middle
+controllers: ["pkg:cargo/acme-runner?local_path=./rust#runner"]
+---
+kind: Telo.Definition
+metadata: { name: Restated }
+capability: Telo.Invocable
+extends: Self.Middle
+controllers: ["pkg:cargo/acme-restated?local_path=./rust#restated"]

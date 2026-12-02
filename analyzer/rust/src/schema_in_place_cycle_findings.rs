@@ -16,7 +16,17 @@ use crate::validated_schemas::{definition_schema_documents, local_in_place_cycle
 /// The kind documents whose schemas are judged.
 const KIND_DOCUMENTS: &[&str] = &["Telo.Definition", "Telo.Abstract"];
 
-pub fn schema_in_place_cycle_diagnostics(graph: &LoadedGraph) -> Vec<AnalysisDiagnostic> {
+/// `moduleInputCycleDiagnostics`: the cycles of the module documents' inputs.
+pub fn module_input_cycle_diagnostics(graph: &LoadedGraph) -> Vec<AnalysisDiagnostic> {
+    cycle_diagnostics(graph, false)
+}
+
+/// `schemaInPlaceCycleFindings`: the cycles of the kind documents' schemas, the kind stage.
+pub fn schema_in_place_cycle_findings(graph: &LoadedGraph) -> Vec<AnalysisDiagnostic> {
+    cycle_diagnostics(graph, true)
+}
+
+fn cycle_diagnostics(graph: &LoadedGraph, kind_documents: bool) -> Vec<AnalysisDiagnostic> {
     let reach = import_reach(graph);
     let mut out = Vec::new();
     for (source, module) in &graph.modules {
@@ -29,7 +39,10 @@ pub fn schema_in_place_cycle_diagnostics(graph: &LoadedGraph) -> Vec<AnalysisDia
         for file in module.files() {
             for document in file.documents() {
                 let Some(kind) = kind_of(document) else { continue };
-                let documents = if KIND_DOCUMENTS.contains(&kind) {
+                if KIND_DOCUMENTS.contains(&kind) != kind_documents {
+                    continue;
+                }
+                let documents = if kind_documents {
                     definition_schema_documents(document)
                 } else {
                     module_input_schema_documents(document)

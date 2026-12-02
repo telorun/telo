@@ -1,9 +1,19 @@
 //! Per-module scope: the kinds a module declares, the imports it reached them
 //! through, and the resources it owns.
 //! Mirrors `../../nodejs/src/module-context.ts`.
+//!
+//! A kind is resolved in the module context of the document writing it, through
+//! that module's own aliases ([`ModuleContext::resolve_kind`]), never through one
+//! registry keyed by canonical `<module>.<Kind>`: two libraries sharing a
+//! `metadata.name` each keep their own kinds, and one library imported at two
+//! isolated sites resolves to equal definitions at both. Node's process-wide
+//! canonical registry is not a parity target.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+
+use serde_json::Value;
+use telo_analyzer::undeclared_kind::{removed_kind_reason, undeclared_kind_message};
 
 use crate::controller_registry::Definition;
 use crate::error::KernelError;
@@ -16,6 +26,9 @@ pub struct ModuleContext {
     pub name: String,
     /// Canonical path of the manifest file.
     pub source: String,
+    /// The module's `Telo.Application` / `Telo.Library` document as written, which a library's
+    /// `migrations:` are read from.
+    pub document: Value,
     /// Import alias → the module it resolved to.
     pub imports: HashMap<String, Rc<ModuleContext>>,
     /// Kind suffix → definition, for kinds this module declares.
@@ -65,12 +78,10 @@ impl ModuleContext {
 
         // Existence before the gate: a kind the import's module does not declare
         // is undefined, and the gate speaks only of a kind it declares and
-        // withholds. Worded as the Node kernel words it.
+        // withholds. Worded by the analyzer, as the Node kernel words it.
         let Some(definition) = import.definitions.get(suffix) else {
-            return Err(KernelError::undefined_kind(format!(
-                "No Telo.Definition found for kind '{kind}': module '{}' declares no kind '{suffix}'.",
-                import.name
-            )));
+            let reason = removed_kind_reason(Some(&import.document), suffix);
+            return Err(KernelError::undefined_kind(undeclared_kind_message(kind, &import.name, suffix, reason.as_deref())));
         };
 
         if let Some(exported) = &import.exported_kinds {

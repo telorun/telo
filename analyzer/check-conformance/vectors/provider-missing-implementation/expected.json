@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "PROVIDER_MISSING_IMPLEMENTATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Settings: 'capability: Telo.Provider' requires either 'controllers:' (TS-backed) or 'provide:' (template-backed) to declare an implementation.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Settings"
+        },
+        "filePath": "telo.yaml",
+        "path": "capability"
+      },
+      "range": {
+        "start": {
+          "line": 5,
+          "character": 12
+        },
+        "end": {
+          "line": 5,
+          "character": 25
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "PROVIDER_MISSING_IMPLEMENTATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Unimplemented: 'capability: Telo.Provider' requires either 'controllers:' (TS-backed) or 'provide:' (template-backed) to declare an implementation.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Unimplemented"
+        },
+        "filePath": "telo.yaml",
+        "path": "capability"
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 0
+        },
+        "end": {
+          "line": 21,
+          "character": 9007199254740991
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [PROVIDER_MISSING_IMPLEMENTATION] Telo.Definition/Settings: 'capability: Telo.Provider' requires either 'controllers:' (TS-backed) or 'provide:' (template-backed) to declare an implementation.\n  [PROVIDER_MISSING_IMPLEMENTATION] Telo.Definition/Unimplemented: 'capability: Telo.Provider' requires either 'controllers:' (TS-backed) or 'provide:' (template-backed) to declare an implementation."
+}

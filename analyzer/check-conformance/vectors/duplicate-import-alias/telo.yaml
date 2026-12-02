@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: DuplicateAliasApp }
+imports: { Lib: ./lib }
+---
+kind: Telo.Import
+metadata: { name: Lib }
+source: ./other
+---
+kind: Telo.Import
+metadata: { name: Other }
+source: ./other
+---
+kind: Telo.Import
+metadata: { name: Other }
+source: ./lib

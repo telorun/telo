@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: OwnAliasApp }
+imports: { Open: ./lib, In: ./inner }
+---
+kind: InnerLib.Widget
+metadata: { name: canonical }

@@ -1,0 +1,13 @@
+kind: Telo.Library
+metadata: { name: Shared, version: 1.0.0 }
+exports: { kinds: [Client], resources: [client] }
+---
+kind: Telo.Definition
+metadata: { name: Client }
+capability: Telo.Invocable
+controllers: [pkg:cargo/telorun-console?local_path=../../../../../../modules/console/rust#writeline_controller]
+schema: { type: object }
+inputType: { type: object, properties: { output: { type: integer } }, required: [output] }
+---
+kind: Self.Client
+metadata: { name: client }

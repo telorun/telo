@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: BaseBodyApp }
+---
+kind: Telo.Definition
+metadata: { name: Parent }
+capability: Telo.Invocable
+controllers: ["pkg:cargo/acme-parent?local_path=./rust#parent"]
+---
+kind: Telo.Definition
+metadata: { name: Facade }
+extends: Self.Parent
+base: {}
+controllers: ["pkg:cargo/acme-facade?local_path=./rust#facade"]

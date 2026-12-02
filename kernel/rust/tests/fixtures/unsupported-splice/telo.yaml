@@ -1,11 +1,10 @@
 kind: Telo.Application
-metadata:
-  name: UnsupportedSplice
-  version: 1.0.0
+metadata: { name: UnsupportedSplice, version: 1.0.0 }
 ---
-kind: Some.Kind
-metadata:
-  name: spliced
-columns:
-  id: integer
-  ...: [ ]
+kind: Telo.Definition
+metadata: { name: Kind }
+capability: Telo.Invocable
+---
+kind: Self.Kind
+metadata: { name: spliced }
+columns: { id: integer, ...: [] }

@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: UndeclaredKindApp }
+imports: { Lib: ./lib }
+---
+kind: Lib.Gone
+metadata: { name: gone }

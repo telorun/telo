@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata:
+  name: SameLibraryTwice
+  version: 1.0.0
+  description: One library imported at two isolated sites, each import's `Client` the same definition.
+imports: { A: ./lib, B: ./lib }
+targets:
+  - invoke: !ref A.client
+    inputs: { output: 7 }
+  - invoke: !ref B.client
+    inputs: { output: 8 }

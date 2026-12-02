@@ -1,14 +1,55 @@
 //! The walk over a value's text leaves, each paired with the schema node it sits
-//! at. Mirrors `mapTextLeaves` in `../../nodejs/src/plain-literal-decoding.ts`,
-//! read-only: this crate decodes no plain encodings yet, so its one use is a
-//! question about each leaf (is this host path absolute? does it name what its
-//! slot says?), and the walk stops where Node's does — at a reference slot and
-//! at a tagged sentinel — choosing the same union branch.
+//! at, and a value readied for validation. Mirrors `mapTextLeaves` and
+//! `substituteDecodedCelFields` in `../../nodejs/src/plain-literal-decoding.ts`.
+//! The walk is read-only — its one use is a question about each leaf (is this host
+//! path absolute? does it name what its slot says?) — and stops where Node's does,
+//! at a reference slot and at a tagged sentinel, choosing the same union branch.
+//!
+//! [`substitute_decoded_cel_fields`] stands every tag in for `null`, classed
+//! computed whatever its engine produces: Node's typed placeholders, which keep a
+//! produced stand-in's type finding and resolve a `!ref`, are not ported, so a
+//! finding only such a placeholder keeps goes unreported here rather than reported
+//! wrongly.
 
 use serde_json::Value;
-use telo_templating::is_tagged_sentinel;
+use telo_templating::{is_tagged_sentinel, tagged_sentinel_parts};
+use telorun_cel_value::CelValue;
 
 use crate::schema_compat::{collect_properties, resolve_ref_in, select_union_branch, ExternalSchemaResolver};
+use crate::stand_in_findings::{read_stand_in, StandIn, StandInClass, StandInReading, StandIns};
+use crate::value_type_defaults::decode_plain_literal_with;
+
+/// `substituteDecodedCelFields`: `value` with each tag stood in for and every literal at an
+/// instance slot decoded, read against `schema` (`external` resolving a reference out of
+/// it), and the stand-ins by JSON Pointer.
+pub fn substitute_decoded_cel_fields(value: &Value, schema: &Value, external: &ExternalSchemaResolver<'_>) -> (CelValue, StandIns) {
+    let mut stand_ins = StandIns::new();
+    let substituted = substituted(value, "", &mut stand_ins);
+    (decode_plain_literal_with(&substituted, schema, external), stand_ins)
+}
+
+fn substituted(value: &Value, pointer: &str, stand_ins: &mut StandIns) -> Value {
+    if tagged_sentinel_parts(value).is_some() {
+        let identity = match read_stand_in(value) {
+            Ok(Some(StandInReading::Value(resolved))) => return resolved,
+            Ok(Some(StandInReading::StandIn { stand_in, .. })) => stand_in.identity,
+            // A `!ref`, or a tag whose engine refuses its text, which is reported where it
+            // is compiled.
+            Ok(None) | Err(_) => None,
+        };
+        stand_ins.insert(pointer.to_string(), StandIn { class: StandInClass::Computed, identity });
+        return Value::Null;
+    }
+    match value {
+        Value::Array(items) => Value::Array(items.iter().enumerate().map(|(i, item)| substituted(item, &format!("{pointer}/{i}"), stand_ins)).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(key, item)| (key.clone(), substituted(item, &format!("{pointer}/{}", key.replace('~', "~0").replace('/', "~1")), stand_ins)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
 
 const NOTHING: Value = Value::Null;
 

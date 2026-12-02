@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: ModuleSchemaApp }
+lifecycle: forever
+imports: { Lib: { source: ./lib, version: 2 } }
+targetz: []
+---
+kind: Telo.Import
+metadata: { name: Other }
+source: ./lib
+weird: 1

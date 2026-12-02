@@ -1,0 +1,77 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "EXTENDS_MALFORMED",
+      "source": "telo-analyzer",
+      "message": "Telo.Abstract/AbstractNoAlias: 'extends: Missing.Contract' — alias 'Missing' is not a Telo.Import in this file's scope. Declare the import or correct the alias.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "AbstractNoAlias"
+        },
+        "filePath": "telo.yaml",
+        "path": "extends"
+      },
+      "range": {
+        "start": {
+          "line": 15,
+          "character": 9
+        },
+        "end": {
+          "line": 15,
+          "character": 25
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "EXTENDS_MALFORMED",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Lowercase: 'extends: lower.Thing' must be in alias form \"<Alias>.<Name>\" (e.g. \"Acme.Model\"), resolved via this file's Telo.Import declarations.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Lowercase"
+        },
+        "filePath": "telo.yaml",
+        "path": "extends"
+      },
+      "range": {
+        "start": {
+          "line": 6,
+          "character": 9
+        },
+        "end": {
+          "line": 6,
+          "character": 20
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "EXTENDS_MALFORMED",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/NoAlias: 'extends: Nope.Thing' — alias 'Nope' is not a Telo.Import in this file's scope. Declare the import or correct the alias.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "NoAlias"
+        },
+        "filePath": "telo.yaml",
+        "path": "extends"
+      },
+      "range": {
+        "start": {
+          "line": 11,
+          "character": 9
+        },
+        "end": {
+          "line": 11,
+          "character": 19
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_MALFORMED] Telo.Definition/Lowercase: 'extends: lower.Thing' must be in alias form \"<Alias>.<Name>\" (e.g. \"Acme.Model\"), resolved via this file's Telo.Import declarations.\n  [EXTENDS_MALFORMED] Telo.Definition/NoAlias: 'extends: Nope.Thing' — alias 'Nope' is not a Telo.Import in this file's scope. Declare the import or correct the alias.\n  [EXTENDS_MALFORMED] Telo.Abstract/AbstractNoAlias: 'extends: Missing.Contract' — alias 'Missing' is not a Telo.Import in this file's scope. Declare the import or correct the alias."
+}

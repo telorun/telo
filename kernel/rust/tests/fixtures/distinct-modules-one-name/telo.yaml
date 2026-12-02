@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata:
+  name: DistinctModulesOneName
+  version: 1.0.0
+  description: Two libraries sharing one `metadata.name`, each `Client` dispatching its own controller under its own contract.
+imports: { A: ./a, B: ./b }
+targets:
+  - invoke: !ref A.client
+    inputs: { output: 7 }
+  - invoke: !ref B.client
+    inputs: { output: b }

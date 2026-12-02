@@ -140,3 +140,13 @@ pub fn validate_input_defaults(documents: &[SourcedDocument], root_modules: &Has
     }
     out
 }
+
+/// `isNullPortDefaultFinding`: whether a schema finding at `path` is a port's `default: null`,
+/// which `DEFAULT_INVALID` reports once.
+pub fn is_null_port_default_finding(manifest: &Value, path: &str) -> bool {
+    if manifest.get("kind").and_then(Value::as_str) != Some(APPLICATION) {
+        return false;
+    }
+    let Some(port) = path.strip_prefix("ports.").and_then(|rest| rest.strip_suffix(".default")) else { return false };
+    !port.is_empty() && !port.contains('.') && manifest.get("ports").and_then(|ports| ports.get(port)).and_then(|entry| entry.get("default")).is_some_and(Value::is_null)
+}

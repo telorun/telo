@@ -17,7 +17,7 @@
 
 use telo_templating::{is_include_engine, walk_cel_expressions, MODULE_PATH_ENGINE};
 
-use crate::flatten_for_analyzer::stamped_need_parameters_paths;
+use crate::import_stamps::stamped_need_parameters_paths;
 use crate::import_input_values::import_input_value_paths;
 use crate::inline_imports::{carried_import_paths, IMPORT};
 use crate::need_type::{is_at_or_beneath_path, need_parameters_paths};

@@ -1,10 +1,21 @@
 //! A module document's `needs:` block, read for the one position of a document that holds a
-//! value the kernel resolves. A PARTIAL twin of `../../nodejs/src/need-type.ts`: only the
-//! `parameters:` half of `readNeeds`, `needParametersPaths` and `isAtOrBeneathPath`, which the
-//! include-placement pass and the module-file walk read. Owed to `3e-20 need types`, with the
-//! need table and the rest of that file.
+//! value the kernel resolves, and the `Telo.NeedType` document's kind. A PARTIAL twin of
+//! `../../nodejs/src/need-type.ts`: only the `parameters:` half of `readNeeds`,
+//! `needParametersPaths` and `isAtOrBeneathPath`, which the include-placement pass and the
+//! module-file walk read, and the document's kind with the kernel entry serving the kind it
+//! declares, which the kind-declaration reader reads. The need type's shape, the definition
+//! synthesized from it (`needTypeDefinition`) and the need table are owed to `3e-20 need types`.
 
 use serde_json::Value;
+
+pub const NEED_TYPE_KIND: &str = "Telo.NeedType";
+
+/// The kernel controller entry every need-type kind names.
+pub const NEED_TYPE_CONTROLLER_ENTRY: &str = "Telo.NeedType";
+
+pub fn is_need_type_doc(doc: &Value) -> bool {
+    doc.get("kind").and_then(Value::as_str) == Some(NEED_TYPE_KIND)
+}
 
 /// Each need's name and its `parameters:` value, in written order, for every need `readNeeds`
 /// reads — an object naming a non-empty kind — that writes `parameters:`.

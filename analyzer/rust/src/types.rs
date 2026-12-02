@@ -121,6 +121,9 @@ pub struct DiagnosticData {
     /// Dotted path of the offending value within its resource.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// The kind an `UNDEFINED_KIND` finding offers in the author's spelling, beside its fix.
+    #[serde(rename = "suggestedKind", skip_serializing_if = "Option::is_none")]
+    pub suggested_kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fix: Option<DiagnosticFix>,
     /// The line of the declaration a file-level diagnostic belongs to (an import's).

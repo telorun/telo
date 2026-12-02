@@ -1,28 +1,19 @@
 import { isCompiledValue, parseCanonicalTypeSchemaId, parseTeloTypeRef, type ResourceManifest } from "@telorun/sdk";
-import { moduleInputBlock } from "./text-parameter.js";
 import { inheritSchemaPlace, recordDocumentPlaces } from "./schema-provenance.js";
 import { carryAuthoredSchemaRef } from "./authored-schema-refs.js";
 import { isCelEnvironmentDoc } from "./cel-environment-document.js";
 import { isKindDocument } from "./kind-declaration.js";
 import type { ImportEdge, LoadedGraph, LoadedModule, ScopedImportEdge } from "./loaded-types.js";
-import type { LoadedFile } from "./loaded-types.js";
 import { isModuleKind } from "./module-kinds.js";
 import { hostPathInputs as hostPathInputsOf, type HostPathInput } from "./host-path-slot.js";
-import {
-  injectedDeclarations,
-  readLibraryLifecycle,
-  readResourceInputs,
-  type ResourceInput,
-} from "./resource-input.js";
-import { injectedNeedDeclarations, readNeeds, type NeedDeclaration } from "./need-type.js";
-import type { ModuleDocuments } from "./module-documents.js";
+import { readLibraryLifecycle, readResourceInputs, type ResourceInput } from "./resource-input.js";
+import { readNeeds, type NeedDeclaration } from "./need-type.js";
+import { collectModuleDocuments, collectModuleManifests } from "./module-documents.js";
 import { forwardedShapeFieldsOf, refSentinelsIn } from "./contract-shapes.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { moduleCallSites } from "./cel-access-chains.js";
 import { moduleCallNamesOfFile, SELF_ALIAS } from "./module-call-names.js";
 import { expansionTagOf, isExpansionSentinel, isTaggedSentinel } from "@telorun/templating";
-import { isRefusedImport } from "./loader-expansion-refusals.js";
-import { scopedMemberPath } from "./scoped-imports.js";
 import {
   scopedImportAnchorOf,
   scopedImportMembers,
@@ -30,24 +21,43 @@ import {
   type ScopedImportAnchor,
   type ScopedImportMember,
 } from "./scoped-import-identity.js";
+import {
+  parseExportEntry,
+  resolveExportedEnvironments,
+  resolveExportedKinds,
+  stampExportedEnvironments,
+  stampExportedKinds,
+  stampReExportedKinds,
+} from "./export-entries.js";
+import { forwardReExportManifests, reExportSpecsFromExports, type ReExportSpec } from "./re-export-forwarding.js";
+import { readModuleGlobals, type ModuleGlobals } from "./module-globals.js";
+import {
+  stampDeclaredResources,
+  stampRequiredNeeds,
+  stampRequiredResources,
+  stampResolvedSource,
+  stampSharedLifecycle,
+} from "./import-stamps.js";
+import { stampScopedImportIdentity } from "./scoped-import-stamps.js";
 
-/** One parsed `exports.resources` / `exports.kinds` entry. `name` is the exported
- *  instance name or kind suffix (the part after the dot, or the whole entry); `alias`
- *  (when set) is this library's own import the entry RE-EXPORTS from. */
-export interface ParsedExportEntry {
-  name: string;
-  alias?: string;
-}
-
-/** Parse a single dotted export entry: `Alias.Name` → `{name: "Name", alias: "Alias"}`,
- *  bare `Name` → `{name: "Name"}`. The single grammar for `exports.resources` and
- *  `exports.kinds`, shared by the kernel's import controller and the analyzer/editor so
- *  the dotted-name split can't drift. A leading dot (`.Name`) has no alias by design —
- *  the empty prefix isn't a valid alias. */
-export function parseExportEntry(entry: string): ParsedExportEntry {
-  const dot = entry.indexOf(".");
-  return dot > 0 ? { name: entry.slice(dot + 1), alias: entry.slice(0, dot) } : { name: entry };
-}
+// Re-exported so importers keep this path.
+export { parseExportEntry, resolveExportedEnvironments, resolveExportedKinds, stampExportedEnvironments, stampExportedKinds, stampReExportedKinds };
+export type { ParsedExportEntry } from "./export-entries.js";
+export { forwardReExportManifests, reExportSpecsFromExports };
+export type { ReExportSpec };
+export { readModuleGlobals };
+export type { ModuleGlobals };
+export {
+  stampDeclaredResources,
+  stampRequiredNeeds,
+  stampRequiredResources,
+  stampResolvedSource,
+  stampSharedLifecycle,
+  stampedNeedParametersPaths,
+  type RequiredNeed,
+} from "./import-stamps.js";
+export { stampScopedImportIdentity, stampScopedImportsIn } from "./scoped-import-stamps.js";
+export { collectModuleDocuments };
 
 /** The documents a library's consumer needs whatever it uses: the kinds it
  *  declares and its imports. */
@@ -316,50 +326,6 @@ function ownShapeIdsIn(value: unknown, ownNames: ReadonlySet<string>): string[] 
   return out;
 }
 
-/** The declaring module's config contract, carried on a forwarded manifest so
- *  the consumer's analysis can type its CEL globals in the right scope. Only the
- *  namespaces whose typing is scope-dependent: `resources` is deliberately
- *  absent, see {@link readModuleGlobals}. */
-export interface ModuleGlobals {
-  variables?: Record<string, unknown>;
-  secrets?: Record<string, unknown>;
-  ports?: Record<string, unknown>;
-  /** The declaring module's own `metadata` — what `module.<field>` reads. Its
-   *  values, not a schema, because the fields are literals in the manifest and
-   *  the module a resource belongs to is fixed at analysis time. */
-  module?: Record<string, unknown>;
-}
-
-/** Read the schema-map blocks off a module doc, or `undefined` when it declares
- *  none (the globals then stay permissive, exactly as an absent doc does).
- *
- *  `resources` is NOT carried. The flat list holds only this module's EXPORTED
- *  instances, so a name list built from it would omit every internal one — and a
- *  `with:`-scoped resource is declared inline rather than as a doc, so it would
- *  be missing too. Both would read as "no such resource" in a consumer's pass:
- *  a false positive worse than the unchecked read it replaced. The consumer
- *  leaves a forwarded manifest's `resources` node open and the library's own
- *  analysis, which sees every name, does that check. */
-export function readModuleGlobals(libDoc: ResourceManifest | undefined): ModuleGlobals | undefined {
-  const doc = libDoc as Record<string, any> | undefined;
-  if (!doc) return undefined;
-  const globals: ModuleGlobals = {};
-  for (const key of ["variables", "secrets", "ports"] as const) {
-    // A library's text parameter reads as the record its importer hands over.
-    const block = key === "ports" ? doc[key] : moduleInputBlock(doc, key);
-    if (block && typeof block === "object" && !Array.isArray(block)) globals[key] = block as Record<string, unknown>;
-  }
-  // `module` is the declaring module's own identity, so it travels with a
-  // forwarded manifest for the same reason the config blocks do: a library's
-  // `module.version` is the LIBRARY's, and typing it from the consumer's entry
-  // doc would report the app's version to the library that asked.
-  const metadata = doc.metadata;
-  if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
-    globals.module = metadata as Record<string, unknown>;
-  }
-  return Object.keys(globals).length > 0 ? globals : undefined;
-}
-
 function withModuleGlobals(
   m: ResourceManifest,
   moduleGlobals: ModuleGlobals | undefined,
@@ -542,73 +508,6 @@ function holdersOf(edge: WalkedEdge): string[] {
   return "holders" in edge ? edge.holders.map((h) => h.name) : [];
 }
 
-/**
- * Stamp each scoped `Telo.Import` member, in place, with the identity a
- * top-level import is stamped with — `resolvedModuleName`, `resolvedNamespace`,
- * `resolvedSource`, `sharedLibrary` — plus `scopeHolders`, the holder names from
- * its module's top level down. Its alias is a scope's instance name, never a
- * module alias, so nothing registers it as one.
- */
-export function stampScopedImportIdentity(graph: LoadedGraph): void {
-  for (const [file, edges] of graph.scopedImportEdges ?? []) {
-    for (const edge of edges) stampScopedMember(edge.member, edge, file, graph);
-  }
-}
-
-/**
- * {@link stampScopedImportIdentity} over another reading of the graph's files —
- * `manifests`, top-level documents carrying `metadata.source` (a compiled load
- * of the same files, which the kernel runs) — each member found by its place.
- */
-export function stampScopedImportsIn(graph: LoadedGraph, manifests: readonly ResourceManifest[]): void {
-  if (!graph.scopedImportEdges?.size) return;
-  for (const m of manifests) {
-    const file = (m.metadata as { source?: string } | undefined)?.source;
-    const edges = file ? graph.scopedImportEdges.get(file) : undefined;
-    if (!edges) continue;
-    for (const edge of edges) {
-      if (edge.holders[0]!.name !== m.metadata?.name) continue;
-      let node: unknown = m;
-      for (const key of edge.place) node = (node as Record<string | number, unknown> | undefined)?.[key];
-      const member = node as Record<string, unknown> | undefined;
-      if (member?.kind === "Telo.Import" && (member === edge.member || sameName(member, edge))) {
-        stampScopedMember(member, edge, file!, graph);
-      }
-    }
-  }
-}
-
-/** Whether `member`, found at `edge`'s place, is the member it records: named
- *  as it is, or — a branch a choice declares — named by the tag. */
-function sameName(member: Record<string, unknown>, edge: ScopedImportEdge): boolean {
-  const name = (member.metadata as { name?: unknown } | undefined)?.name;
-  return name === undefined ? (edge.member.metadata as { name?: unknown } | undefined)?.name === undefined : name === edge.alias;
-}
-
-function stampScopedMember(
-  member: Record<string, unknown>,
-  edge: ScopedImportEdge,
-  file: string,
-  graph: LoadedGraph,
-): void {
-  const target = graph.modules.get(edge.targetSource);
-  const libDoc = target?.owner.manifests.find((m) => m && isModuleKind(m.kind));
-  const meta = { ...((member.metadata as Record<string, unknown> | undefined) ?? {}) };
-  meta.resolvedModuleName = edge.targetModuleName;
-  meta.resolvedNamespace = edge.targetNamespace;
-  meta.resolvedSource = edge.targetSource;
-  meta.scopeHolders = edge.holders.map((h) => h.name);
-  meta.scopePath = scopedMemberPath(edge.place);
-  meta.scopeField = edge.holders[edge.holders.length - 1]!.field;
-  meta.scopeAnchor = {
-    filePath: file,
-    resource: { kind: edge.holderKind, name: edge.holders[0]!.name },
-    path: meta.scopePath,
-  };
-  if (readLibraryLifecycle(libDoc) === "shared") meta.sharedLibrary = true;
-  member.metadata = meta;
-}
-
 export { scopeHoldersOf, scopedImportAnchorOf, scopedImportMembers, type ScopedImportAnchor, type ScopedImportMember };
 
 /**
@@ -680,311 +579,6 @@ function importPathsOf(graph: LoadedGraph): Map<string, string[][]> {
   };
   walk(graph.rootSource, [], new Set([graph.rootSource]));
   return out;
-}
-
-/** A re-export declared in a library's `exports.resources` as a dotted `Alias.Name`:
- *  module `module` re-exports the instance `name` reached through its own import
- *  aliased `alias`. */
-export interface ReExportSpec {
-  module: string;
-  alias: string;
-  name: string;
-}
-
-/** Extract re-export specs from a library doc's `exports.resources` — the dotted `Alias.Name`
- *  entries (bare-name locals are forwarded by the BFS instead). Shared by the CLI graph path
- *  and the editor's workspace projection so the two cannot drift. */
-export function reExportSpecsFromExports(
-  moduleName: string,
-  exportsResources: readonly unknown[] | undefined,
-): ReExportSpec[] {
-  const specs: ReExportSpec[] = [];
-  for (const entry of exportsResources ?? []) {
-    if (typeof entry !== "string") continue;
-    const { name, alias } = parseExportEntry(entry);
-    if (!alias || alias === "Self") continue;
-    specs.push({ module: moduleName, alias, name });
-  }
-  return specs;
-}
-
-/** Forward re-exported instances (`exports.resources: [!ref Alias.name]`) transitively so a
- *  consumer's `!ref Consumer.name` resolves in `resolveRefSentinels` (keyed by the RE-EXPORTING
- *  module). The owning instance is already forwarded under its own module; here we emit an
- *  additional copy stamped under each re-exporting module (a declaration behind `!if`/`!switch`
- *  is forwarded as its choice, see `reExportedChoice`). A fixpoint loop forwards chains of arbitrary depth (`app → api → domain → …`): each pass can
- *  resolve a re-export whose source was emitted in a prior pass. Graph-agnostic: `aliasToModule`
- *  maps `(module, alias)` to the imported module's name. Mutates `result` in place. */
-export function forwardReExportManifests(
-  result: ResourceManifest[],
-  specs: readonly ReExportSpec[],
-  aliasToModule: (module: string, alias: string) => string | undefined,
-): void {
-  // Index forwarded instances by `module\0name` (only re-export TARGETS are
-  // forwarded) — one per module instance, where flatten forwarded one per import.
-  const forwarded = new Map<string, ResourceManifest[]>();
-  const add = (key: string, m: ResourceManifest) => forwarded.set(key, [...(forwarded.get(key) ?? []), m]);
-  for (const m of result) {
-    const meta = m.metadata as { module?: string; name?: string; forwardedExport?: boolean };
-    if (meta?.forwardedExport && meta.module && meta.name) add(`${meta.module}\0${meta.name}`, m);
-  }
-
-  // Canonicalize an authored/forwarded kind to a scope-independent `<module>.<Kind>` using the
-  // owning module's own import aliases. Idempotent: an already-canonical kind whose prefix isn't
-  // an alias of `ownerModule` is returned unchanged, so re-exports of re-exports stay stable.
-  const canonicalKind = (kind: string, ownerModule: string): string => {
-    if (kind.startsWith("Self.")) return `${ownerModule}.${kind.slice("Self.".length)}`;
-    const dot = kind.indexOf(".");
-    if (dot <= 0) return kind;
-    const target = aliasToModule(ownerModule, kind.slice(0, dot));
-    return target ? `${target}.${kind.slice(dot + 1)}` : kind;
-  };
-
-  // Fixpoint — bounded by the number of specs (each can be satisfied at most once).
-  for (let pass = 0; pass <= specs.length; pass++) {
-    let added = false;
-    for (const spec of specs) {
-      const key = `${spec.module}\0${spec.name}`;
-      if (forwarded.has(key)) continue;
-      const sourceModule = aliasToModule(spec.module, spec.alias);
-      if (!sourceModule) continue;
-      const sources = forwarded.get(`${sourceModule}\0${spec.name}`);
-      if (!sources) continue; // source not forwarded yet — a later pass may satisfy it
-      // A copy per instance of the re-exporting module: the source instance it
-      // reaches through `spec.alias` is the one whose import path ends there.
-      for (const src of sources) {
-        const sourceMeta = src.metadata as {
-          importPath?: readonly string[];
-          reExport?: { importPath?: readonly string[] };
-        };
-        // A re-exported choice keeps its own stamps for deciding; the path its
-        // instance is reached by is the re-export's.
-        const sourcePath = sourceMeta.reExport ? sourceMeta.reExport.importPath : sourceMeta.importPath;
-        if (sourcePath && sourcePath[sourcePath.length - 1] !== spec.alias) continue;
-        if (isExpansionSentinel(src)) {
-          const manifest = reExportedChoice(src, spec, sourceModule, sourcePath, canonicalKind);
-          result.push(manifest);
-          add(key, manifest);
-          added = true;
-          continue;
-        }
-        const kind = canonicalKind(src.kind as string, sourceModule);
-        const manifest: ResourceManifest = {
-          ...src,
-          kind,
-          metadata: {
-            ...src.metadata,
-            name: spec.name,
-            module: spec.module,
-            forwardedExport: true,
-            // The module that DECLARED it, whose scope its own references are
-            // written in — a projection hop through the copy resolves there.
-            declaringModule:
-              (src.metadata as { declaringModule?: string }).declaringModule ?? sourceModule,
-            ...(sourcePath ? { importPath: sourcePath.slice(0, -1) } : {}),
-          } as ResourceManifest["metadata"],
-        };
-        result.push(manifest);
-        add(key, manifest);
-        added = true;
-      }
-    }
-    if (!added) break;
-  }
-}
-
-/**
- * A re-export of a declaration written behind `!if` / `!switch`. The copy stays
- * the source's own document — its module and import path decide the choice,
- * since its condition reads the declaring library's inputs through the import
- * that library was reached by — with each branch's kind made canonical, so the
- * chosen declaration needs no alias of the library. `metadata.reExport` carries
- * the stamps the expansion puts on the declaration it yields (`expandChoices`).
- */
-function reExportedChoice(
-  src: ResourceManifest,
-  spec: ReExportSpec,
-  sourceModule: string,
-  sourcePath: readonly string[] | undefined,
-  canonicalKind: (kind: string, ownerModule: string) => string,
-): ResourceManifest {
-  const meta = src.metadata as {
-    declaringModule?: string;
-    reExport?: { declaringModule: string; importPath?: readonly string[] };
-  };
-  const previous = meta.reExport;
-  const canonicalBranches = (value: unknown): unknown => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
-    const record = value as Record<string, unknown>;
-    if (isExpansionSentinel(value)) {
-      const out: Record<string, unknown> = { ...record };
-      for (const key of ["then", "else", "default"]) if (key in out) out[key] = canonicalBranches(out[key]);
-      const cases = out.cases;
-      if (cases && typeof cases === "object" && !Array.isArray(cases)) {
-        out.cases = Object.fromEntries(Object.entries(cases).map(([k, v]) => [k, canonicalBranches(v)]));
-      }
-      return out;
-    }
-    return typeof record.kind === "string" ? { ...record, kind: canonicalKind(record.kind, sourceModule) } : value;
-  };
-  const body = previous ? src : (canonicalBranches(src) as ResourceManifest);
-  return {
-    ...body,
-    metadata: {
-      ...src.metadata,
-      reExport: {
-        name: spec.name,
-        module: spec.module,
-        declaringModule: previous?.declaringModule ?? meta.declaringModule ?? sourceModule,
-        ...(sourcePath ? { importPath: sourcePath.slice(0, -1) } : {}),
-      },
-    } as ResourceManifest["metadata"],
-  };
-}
-
-/** Resolve every library's `exports.kinds` to a per-module map `suffix → canonical
- *  <owningModule>.<Kind>`, following re-exports (`Alias.Kind`) transitively via a fixpoint.
- *  `modules` lists each library's name + its raw `exports.kinds`; `aliasToModule(module, alias)`
- *  maps one of that module's import aliases to the imported module's name. Graph-agnostic —
- *  shared by the CLI graph path and the editor's workspace projection. */
-export function resolveExportedKinds(
-  modules: ReadonlyArray<{ module: string; exportsKinds: readonly string[] | undefined }>,
-  aliasToModule: (module: string, alias: string) => string | undefined,
-): Map<string, Map<string, string>> {
-  const out = new Map<string, Map<string, string>>();
-  // Modules declaring NO `exports.kinds` export every kind they define (the legacy permissive
-  // default), so they have no table to look a re-exported suffix up in. `[]` is a real gate
-  // that exports nothing — the two must stay distinguishable here.
-  const ungated = new Set(
-    modules.filter((m) => m.exportsKinds === undefined).map((m) => m.module),
-  );
-  const tableFor = (m: string): Map<string, string> => {
-    let t = out.get(m);
-    if (!t) out.set(m, (t = new Map()));
-    return t;
-  };
-  for (let pass = 0; pass <= modules.length; pass++) {
-    let changed = false;
-    for (const { module, exportsKinds } of modules) {
-      const table = tableFor(module);
-      for (const entry of exportsKinds ?? []) {
-        const { name: suffix, alias } = parseExportEntry(entry);
-        if (table.has(suffix)) continue;
-        if (!alias) {
-          table.set(suffix, `${module}.${suffix}`);
-          changed = true;
-          continue;
-        }
-        const source = aliasToModule(module, alias);
-        // Re-exporting FROM an ungated module resolves straight to it: the kernel derives
-        // the gate from the raw entry list and allows this, so dropping it here would make
-        // the analyzer reject a manifest the runtime accepts — the exact shape the migration
-        // path relies on (a gated wrapper over an already-published, ungated module).
-        const canonical = source
-          ? (out.get(source)?.get(suffix) ??
-            (ungated.has(source) ? `${source}.${suffix}` : undefined))
-          : undefined;
-        if (canonical) {
-          table.set(suffix, canonical);
-          changed = true;
-        }
-      }
-    }
-    if (!changed) break;
-  }
-  return out;
-}
-
-/** Stamp `metadata.reExportedKinds` (suffix → canonical kind) onto every `Telo.Import` whose
- *  target re-exports kinds, so the analyzer can register the re-export mappings. Only entries
- *  that point at a module OTHER than the import's own target are stamped (genuine re-exports;
- *  a locally-defined kind resolves through the normal alias path). Stamped on `metadata` (which
- *  permits additional properties, like `resolvedModuleName`) since the `Telo.Import` schema
- *  forbids extra top-level fields. Shared by both paths. */
-export function stampReExportedKinds(
-  imports: ReadonlyArray<{ manifest: ResourceManifest; targetModule: string }>,
-  exportedKinds: Map<string, Map<string, string>>,
-): void {
-  for (const { manifest, targetModule } of imports) {
-    const table = exportedKinds.get(targetModule);
-    if (!table) continue;
-    const reExported: Record<string, string> = {};
-    for (const [suffix, canonical] of table) {
-      if (canonical !== `${targetModule}.${suffix}`) reExported[suffix] = canonical;
-    }
-    if (Object.keys(reExported).length === 0) continue;
-    (manifest.metadata as Record<string, unknown>).reExportedKinds = reExported;
-  }
-}
-
-/** Stamp `metadata.exportedKinds` (the target's `exports.kinds` gate as bare suffixes) onto
- *  every `Telo.Import` whose target declares one, so the analyzer enforces the same gate the
- *  kernel does. Stamped on `metadata` for the same reason as `reExportedKinds` — the
- *  `Telo.Import` schema forbids extra top-level fields.
- *
- *  The gate comes from the DECLARED entries, parsed exactly as the kernel parses them
- *  (`parseExportEntry` — `Alias.Kind` yields `Kind`), never from the resolved re-export
- *  table. That table drops a re-export whose source module declares no `exports.kinds`, so
- *  deriving the gate from it would reject `exports.kinds: [Cee.Thing]` — a gate the kernel
- *  honours — as "not exported".
- *
- *  A target that declares no `exports.kinds` is absent from `gatedModules` and goes unstamped,
- *  which the analyzer reads as unrestricted. That is the legacy permissive default, kept so
- *  already-published module versions stay importable; making kinds private by default means
- *  stamping every loaded target instead, which breaks those versions (see import-controller). */
-export function stampExportedKinds(
-  imports: ReadonlyArray<{ manifest: ResourceManifest; targetModule: string }>,
-  declaredKinds: ReadonlyMap<string, readonly string[]>,
-): void {
-  for (const { manifest, targetModule } of imports) {
-    const declared = declaredKinds.get(targetModule);
-    if (!declared) continue;
-    (manifest.metadata as Record<string, unknown>).exportedKinds = [...declared];
-  }
-}
-
-/** Every library's exported evaluation environments, `suffix → canonical
- *  <owningModule>.<Name>`: an `exports.resources` entry naming an environment the
- *  library declares, or — `Alias.Name`, followed transitively — one its import
- *  exports. `aliasToModule` maps one of a module's import aliases to the module
- *  it imports. */
-export function resolveExportedEnvironments(
-  modules: ReadonlyArray<{ module: string; exported: readonly unknown[]; declared: ReadonlySet<string> }>,
-  aliasToModule: (module: string, alias: string) => string | undefined,
-): Map<string, Map<string, string>> {
-  const out = new Map<string, Map<string, string>>(modules.map(({ module }) => [module, new Map()]));
-  for (let pass = 0; pass <= modules.length; pass++) {
-    let changed = false;
-    for (const { module, exported, declared } of modules) {
-      const table = out.get(module)!;
-      for (const entry of exported) {
-        if (typeof entry !== "string") continue;
-        const { name, alias } = parseExportEntry(entry);
-        if (table.has(name)) continue;
-        const source = alias ? aliasToModule(module, alias) : undefined;
-        const canonical = alias ? source && out.get(source)?.get(name) : declared.has(name) ? `${module}.${name}` : undefined;
-        if (!canonical) continue;
-        table.set(name, canonical);
-        changed = true;
-      }
-    }
-    if (!changed) break;
-  }
-  return out;
-}
-
-/** Stamp `metadata.exportedEnvironments` (name → canonical environment) onto every
- *  `Telo.Import` whose target exports evaluation environments, on `metadata` for the
- *  reason `exportedKinds` is. */
-export function stampExportedEnvironments(
-  imports: ReadonlyArray<{ manifest: ResourceManifest; targetModule: string }>,
-  environments: ReadonlyMap<string, ReadonlyMap<string, string>>,
-): void {
-  for (const { manifest, targetModule } of imports) {
-    const table = environments.get(targetModule);
-    if (!table || table.size === 0) continue;
-    (manifest.metadata as Record<string, unknown>).exportedEnvironments = Object.fromEntries(table);
-  }
 }
 
 /** CLI/kernel adapter: collect re-export specs + alias map from a LoadedGraph. */
@@ -1089,212 +683,6 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
   }
 }
 
-/** Stamp `metadata.declaredResources` — every resource name the target library
- *  declares, exported or not — onto every `Telo.Import`. The flattened set keeps
- *  only a library's exports, so without it a consumer's CEL call to a private
- *  function reads the same as a call to nothing; the kernel tells the two apart
- *  (`ERR_FUNCTION_NOT_EXPORTED`), and so must `telo check`. On `metadata` for
- *  the reason `exportedKinds` is. */
-export function stampDeclaredResources(
-  imports: ReadonlyArray<{ manifest: ResourceManifest; targetModule: string }>,
-  declared: ReadonlyMap<string, readonly string[]>,
-): void {
-  for (const { manifest, targetModule } of imports) {
-    const names = declared.get(targetModule);
-    if (!names) continue;
-    (manifest.metadata as Record<string, unknown>).declaredResources = [...names];
-  }
-}
-
-/** Stamp `metadata.resolvedSource` — the canonical resolved URL of an import's
- *  target — onto every `Telo.Import`. It is the identity the kernel keys a
- *  singleton's registry on, so a check that has to decide whether two imports
- *  reach the SAME library has to key on it too: `resolvedModuleName` is the
- *  module's own name, which two versions of it share. */
-export function stampResolvedSource(
-  imports: ReadonlyArray<{ manifest: ResourceManifest; targetSource: string }>,
-): void {
-  for (const { manifest, targetSource } of imports) {
-    (manifest.metadata as Record<string, unknown>).resolvedSource = targetSource;
-  }
-}
-
-/** Stamp `metadata.sharedLibrary` onto every `Telo.Import` whose target declares
- *  `lifecycle: shared`, so the consumer's pass can reject the per-import
- *  overrides a singleton has no room for. Stamped on `metadata` for the same
- *  reason `exportedKinds` is — the `Telo.Import` schema forbids extra top-level
- *  fields. */
-export function stampSharedLifecycle(
-  imports: ReadonlyArray<{ manifest: ResourceManifest; targetModule: string }>,
-  shared: ReadonlySet<string>,
-): void {
-  for (const { manifest, targetModule } of imports) {
-    if (!shared.has(targetModule)) continue;
-    (manifest.metadata as Record<string, unknown>).sharedLibrary = true;
-  }
-}
-
-/** Stamp `metadata.requiredResources` — the target library's declared
- *  `resources:` block, with each kind constraint CANONICALIZED in the library's
- *  own alias scope — onto every `Telo.Import` whose target declares one.
- *
- *  Canonicalized here because this is the only point where the target's own
- *  import edges are in hand: the consumer's pass sees the flattened list, from
- *  which the library doc and its alias scope are both gone, so an entry written
- *  `Acme.Connection` would otherwise be read against whatever the CONSUMER
- *  happens to alias `Sql` to. Stamped on `metadata` for the same reason
- *  `exportedKinds` is — the `Telo.Import` schema forbids extra top-level
- *  fields. An entry whose alias resolves to nothing is stamped with its kind
- *  unchanged; `validate-resource-inputs.ts` reports that against the library
- *  that wrote it. The entries declared `optional: true` are stamped beside it
- *  as `metadata.optionalResources`, by name. */
-export function stampRequiredResources(
-  imports: ReadonlyArray<{ manifest: ResourceManifest; targetModule: string }>,
-  declared: ReadonlyMap<string, readonly ResourceInput[]>,
-  aliasToModule: (module: string, alias: string) => string | undefined,
-): void {
-  for (const { manifest, targetModule } of imports) {
-    const inputs = declared.get(targetModule);
-    if (!inputs?.length) continue;
-    // A plain name → canonical-kind MAP, deliberately not a list of
-    // `{name, kind}` objects: that shape is character-identical to a resolved
-    // `!ref`, and every reference walk in the analyzer recognises a reference by
-    // exactly those two keys — so the stamp would be read as a malformed
-    // reference sitting in `metadata`.
-    const table: Record<string, string> = {};
-    for (const input of inputs) {
-      table[input.name] = canonicalizeInputKind(input.kind, targetModule, aliasToModule);
-    }
-    (manifest.metadata as Record<string, unknown>).requiredResources = table;
-    const optional = inputs.filter((input) => input.optional).map((input) => input.name);
-    if (optional.length > 0) (manifest.metadata as Record<string, unknown>).optionalResources = optional;
-  }
-}
-
-/** One need of an import's target, as stamped by {@link stampRequiredNeeds}:
- *  its kind as the target WROTE it — resolved by the reader in the target's own
- *  alias scope, which the analysis holds, so a kind the target reaches through a
- *  re-export resolves to its true owner. */
-export interface RequiredNeed {
-  kind: string;
-  optional: boolean;
-  parameters?: unknown;
-  version?: unknown;
-  features?: unknown;
-}
-
-/** Stamp `metadata.requiredNeeds` — the target library's declared `needs:` —
- *  onto every `Telo.Import` whose target declares any: the consumer's pass sees
- *  the flattened list, from which the library doc is gone. Keyed by need name;
- *  an entry carries no `name` field, so it can never read as a resolved
- *  reference. */
-export function stampRequiredNeeds(
-  imports: ReadonlyArray<{ manifest: ResourceManifest; targetModule: string }>,
-  declared: ReadonlyMap<string, readonly NeedDeclaration[]>,
-): void {
-  for (const { manifest, targetModule } of imports) {
-    const needs = declared.get(targetModule);
-    if (!needs?.length) continue;
-    const table: Record<string, RequiredNeed> = {};
-    for (const need of needs) {
-      table[need.name] = {
-        kind: need.kind,
-        optional: need.optional,
-        ...(need.parameters !== undefined ? { parameters: need.parameters } : {}),
-        ...(need.version !== undefined ? { version: need.version } : {}),
-        ...(need.features !== undefined ? { features: need.features } : {}),
-      };
-    }
-    (manifest.metadata as Record<string, unknown>).requiredNeeds = table;
-  }
-}
-
-/** The dotted path of every `parameters:` the `metadata.requiredNeeds` stamp
- *  on an import carries — the target's own, copied, never authored here. */
-export function stampedNeedParametersPaths(manifest: ResourceManifest): string[] {
-  const stamp = (manifest.metadata as { requiredNeeds?: unknown } | undefined)?.requiredNeeds;
-  if (!stamp || typeof stamp !== "object") return [];
-  return Object.entries(stamp as Record<string, RequiredNeed>)
-    .filter(([, need]) => need?.parameters !== undefined)
-    .map(([name]) => `metadata.requiredNeeds.${name}.parameters`);
-}
-
-/** `Alias.Kind` → `<owning module>.Kind` in the DECLARING library's scope.
- *  `Self.` names the library itself and `Telo.` the kernel built-ins, both of
- *  which cross no import edge. An unresolvable prefix is returned unchanged. */
-function canonicalizeInputKind(
-  kind: string,
-  ownModule: string,
-  aliasToModule: (module: string, alias: string) => string | undefined,
-): string {
-  const dot = kind.indexOf(".");
-  if (dot <= 0) return kind;
-  const alias = kind.slice(0, dot);
-  const suffix = kind.slice(dot + 1);
-  if (alias === "Self") return `${ownModule}.${suffix}`;
-  if (alias === "Telo") return kind;
-  const module = aliasToModule(ownModule, alias);
-  return module ? `${module}.${suffix}` : kind;
-}
-
-/** Collect every imported library's FULL document set for the zone stage's
- *  per-library export derivation (`AnalysisOptions.moduleDocuments`) — the
- *  flat list above deliberately drops library internals, and the zone
- *  projection needs the internal dispatch chain to derive an export's open
- *  requirements. EVERY imported library is included, whatever it exports: each
- *  consumer selects what it reads (the zone stage, the libraries exporting
- *  instances; the need graph, every library's declarations and imports). */
-export function collectModuleDocuments(graph: LoadedGraph): ModuleDocuments[] {
-  stampScopedImportIdentity(graph);
-  const reached = reachedModuleSources(graph);
-  const out: ModuleDocuments[] = [];
-  for (const [source, mod] of graph.modules) {
-    if (source === graph.rootSource) continue;
-    const libDoc = mod.owner.manifests.find((m) => m && isModuleKind(m.kind)) as
-      | (ResourceManifest & { exports?: { resources?: unknown[] } })
-      | undefined;
-    const moduleName = libDoc?.metadata?.name as string | undefined;
-    if (!libDoc || !moduleName) continue;
-    const exportedNames: string[] = [];
-    for (const entry of libDoc.exports?.resources ?? []) {
-      if (typeof entry !== "string") continue;
-      exportedNames.push(parseExportEntry(entry).name);
-    }
-    out.push({
-      module: moduleName,
-      sourceId: mod.owner.source,
-      manifests: collectModuleManifests(mod),
-      exportedNames,
-      reached: reached.has(mod.owner.source),
-    });
-  }
-  return out;
-}
-
-/** The owner source of every module the entry reaches through import edges —
- *  edges reconciliation repointed at their winner, so a replaced version is not
- *  among them. */
-function reachedModuleSources(graph: LoadedGraph): Set<string> {
-  const reached = new Set<string>();
-  const visit = (mod: LoadedModule): void => {
-    if (reached.has(mod.owner.source)) return;
-    reached.add(mod.owner.source);
-    for (const file of [mod.owner, ...mod.partials]) {
-      const edges = [
-        ...(graph.importEdges.get(file.source)?.values() ?? []),
-        ...(graph.scopedImportEdges?.get(file.source) ?? []),
-      ];
-      for (const edge of edges) {
-        const target = graph.modules.get(edge.targetSource);
-        if (target) visit(target);
-      }
-    }
-  };
-  visit(graph.entry);
-  reached.delete(graph.entry.owner.source);
-  return reached;
-}
-
 /** Project a LoadedModule (owner + partials) to a flat ResourceManifest[]
  *  with `metadata.module` stamped on non-module docs. The kernel's runtime
  *  entry load uses this to convert a `Loader.loadModule` result into the
@@ -1305,64 +693,3 @@ export function flattenLoadedModule(mod: LoadedModule): ResourceManifest[] {
   return collectModuleManifests(mod);
 }
 
-function collectModuleManifests(mod: LoadedModule): ResourceManifest[] {
-  const owner = stampFile(mod.owner, ownerModuleName(mod.owner));
-  const partials: ResourceManifest[] = [];
-  for (const p of mod.partials) {
-    partials.push(...stampFile(p, ownerModuleName(mod.owner)));
-  }
-  const all = [...owner, ...partials];
-  // A library's `resources:` block declares the instances it requires from
-  // whoever imports it. Standing a kind-only declaration behind each entry is
-  // what makes `!ref connection` resolve and `resources.connection.<field>` type
-  // in the library's OWN pass — the only pass that sees its internals, since a
-  // consumer's flattened analysis drops the library doc. `selectModuleManifests-
-  // ForAnalysis` drops them again for a non-root module (they are not exported),
-  // and the kernel's import controller filters them out in favour of the
-  // borrowed instance itself.
-  const moduleDoc = all.find((m) => isModuleKind(m.kind));
-  if (moduleDoc) {
-    const ownModule = moduleDoc.metadata?.name as string | undefined;
-    all.push(...injectedDeclarations(moduleDoc, ownModule));
-    // A `needs:` entry is the same kind of stand-in: a declaration in the
-    // module's scope, bound at load to whatever fulfils it.
-    all.push(...injectedNeedDeclarations(moduleDoc, ownModule));
-  }
-  return all;
-}
-
-function ownerModuleName(file: LoadedFile): string | undefined {
-  for (const m of file.manifests) {
-    if (m && isModuleKind(m.kind)) {
-      const name = m.metadata?.name;
-      if (typeof name === "string") return name;
-    }
-  }
-  return undefined;
-}
-
-function stampFile(
-  file: LoadedFile,
-  ownerModule: string | undefined,
-): ResourceManifest[] {
-  const out: ResourceManifest[] = [];
-  for (let i = 0; i < file.manifests.length; i++) {
-    const m = file.manifests[i];
-    if (m === null || m === undefined) continue;
-    // Refused by the loader at its alias, kind, source or integrity.
-    if (isRefusedImport(m as unknown as Record<string, unknown>)) continue;
-    const { sourceLine } = file.positions[i];
-
-    const metadata: Record<string, unknown> = {
-      ...m.metadata,
-      source: file.source,
-      sourceLine,
-    };
-    if (ownerModule && !isModuleKind(m.kind) && !metadata.module) {
-      metadata.module = ownerModule;
-    }
-
-    out.push({ ...m, metadata: metadata as ResourceManifest["metadata"] });
-  }
-  return out;
-}

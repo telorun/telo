@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "ABSTRACT_KIND_INSTANTIATED",
+      "source": "telo-analyzer",
+      "message": "Kind 'Lib.Cache' (resolved to 'StoreLib.Cache') is abstract and cannot be instantiated directly; no concrete implementations are registered — import a module that provides one.",
+      "data": {
+        "resource": {
+          "kind": "Lib.Cache",
+          "name": "cache"
+        },
+        "filePath": "telo.yaml",
+        "path": "kind"
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 6
+        },
+        "end": {
+          "line": 16,
+          "character": 15
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "ABSTRACT_KIND_INSTANTIATED",
+      "source": "telo-analyzer",
+      "message": "Kind 'Self.Store' (resolved to 'AbstractApp.Store') is abstract and cannot be instantiated directly; instantiate a concrete implementation: AbstractApp.Memory, Self.Memory.",
+      "data": {
+        "resource": {
+          "kind": "Self.Store",
+          "name": "store"
+        },
+        "filePath": "telo.yaml",
+        "path": "kind"
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 6
+        },
+        "end": {
+          "line": 13,
+          "character": 16
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [ABSTRACT_KIND_INSTANTIATED] Kind 'Self.Store' (resolved to 'AbstractApp.Store') is abstract and cannot be instantiated directly; instantiate a concrete implementation: AbstractApp.Memory, Self.Memory.\n  [ABSTRACT_KIND_INSTANTIATED] Kind 'Lib.Cache' (resolved to 'StoreLib.Cache') is abstract and cannot be instantiated directly; no concrete implementations are registered — import a module that provides one."
+}

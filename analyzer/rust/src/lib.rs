@@ -12,8 +12,11 @@
 //! the refusals the Rust kernel makes — a YAML parse failure, the loader's expansion and
 //! file refusals, an import's failure, a version conflict, a reserved kind prefix, a module's
 //! declared runtime requirements against the surface this build implements (`telo_version`,
-//! read from the built-in vocabulary archive it embeds) with the gate's cover, the capability
-//! roster, the reference forms, a plain string left holding `${{`, and the module documents' own
+//! read from the built-in vocabulary archive it embeds) with the gate's cover, an import alias
+//! repeated in one module scope, the capability roster, the reference forms, a plain string left
+//! holding `${{`, a kind document's `extends:` and a provider's implementation (`document_findings`,
+//! the kind stages), what the built-in schema of a module document, a `Telo.Import` or a kind
+//! document refuses in it, and the module documents' own
 //! blocks (a library's `env:` / `arg:` keys and exported names, the `native:` and `sources:` blocks
 //! and the module files they and the manifest claim, the placement of file embeds), and whether
 //! each module file claim of the entry and its path imports names something, asked of the
@@ -25,8 +28,11 @@
 //! (`load_refusal`), group for group, raising each static code under the rule's one mapping
 //! (`load_refusal_code`). A library's `migrations:` block is read and its `match` twinned, but the
 //! consumer stage applying it is not: where one may apply, the hosts refuse the import
-//! reaching the library instead (`library_migrations`). Node's other passes have no
-//! counterpart yet, and this crate is where they belong when they arrive.
+//! reaching the library instead (`library_migrations`). The analysis reads one registration of
+//! the graph's declaration plane (`graph_registration`): the kind registry with the built-in
+//! definitions (`definition_registry`), every module scope's alias table (`alias_resolver`,
+//! `module_alias_scope`) and the plane's flatten stamps (`flatten_for_analyzer`). Node's other
+//! passes have no counterpart yet, and this crate is where they belong when they arrive.
 //!
 //! The artifact model — selectors, the layer index, the OCI ref grammar and
 //! inline integrity — lives here for the same reason it lives in the Node
@@ -38,6 +44,7 @@ pub mod ajv_formats;
 pub mod ajv_keywords;
 pub mod ajv_runtime;
 pub mod ajv_uri_resolver;
+pub mod alias_resolver;
 pub mod analyzer;
 pub mod artifact_layer_index;
 pub mod artifact_selector;
@@ -45,22 +52,42 @@ pub mod builtin_vocabulary;
 pub mod builtin_vocabulary_slices;
 pub mod builtins;
 pub mod capability_roster;
+pub mod cel_environment_document;
+pub mod choice_expansion;
 pub mod cpe_format;
 pub mod css_selector_format;
+pub mod declared_definition;
+pub mod definition_ancestry;
+pub mod definition_kind_map;
+pub mod definition_registration;
+pub mod definition_registry;
+pub mod definition_schema_store;
+pub mod deprecation;
 pub mod dependency_configurations;
 pub mod dependency_verdicts;
 pub mod diagnostic_identity;
 pub mod diagnostic_location;
+pub mod document_findings;
 pub mod entry_diagnostics;
+pub mod entry_ownership;
+pub mod export_entries;
+pub mod extends_resolution;
 pub mod finding_order;
 pub mod finishing_pipeline;
 pub mod flatten_for_analyzer;
+pub mod forwarded_declaration;
 pub mod graph_analysis;
 pub mod graph_diagnostics;
+pub mod graph_registration;
 pub mod host_path_slot;
 pub mod import_input_values;
 pub mod import_resolution_diagnostics;
+pub mod import_stamps;
 pub mod inline_imports;
+pub mod instantiable_kind;
+pub mod keyed_translations;
+pub mod kind_declaration;
+pub mod kind_suggest;
 pub mod language_tag_format;
 pub mod levenshtein;
 pub mod library_migrations;
@@ -79,6 +106,7 @@ pub mod migrations;
 pub mod module_alias_scope;
 pub mod module_browser;
 pub mod module_declaration_refusals;
+pub mod module_documents;
 pub mod module_file_claims;
 pub mod module_file_existence;
 pub mod module_library;
@@ -90,6 +118,7 @@ pub mod native_entries;
 pub mod nearest_name;
 pub mod need_type;
 pub mod package_url_format;
+pub mod own_value_positions;
 pub mod parse_loaded_file;
 pub mod path_template_format;
 pub mod path_template_reading;
@@ -109,6 +138,7 @@ pub mod reserved_kind_prefix;
 pub mod residual_schema;
 pub mod resolve_ref_sentinels;
 pub mod resolved_reference;
+pub mod resource_input;
 pub mod restrictions;
 pub mod runtime_range;
 pub mod schema_at_pointer;
@@ -124,21 +154,24 @@ pub mod schema_region;
 pub mod schema_tag_text;
 pub mod schema_validation;
 pub mod source_entries;
-pub mod stand_in_findings;
 pub mod sources;
+pub mod stand_in_findings;
 pub mod system_kinds;
 pub mod telo_format;
 pub mod telo_version;
 pub mod time_zone_format;
 pub mod types;
+pub mod undeclared_kind;
 pub mod union_outcome;
 pub mod union_tags;
 pub mod untagged_interpolation;
+pub mod validate_extends;
 pub mod validate_identifier_names;
 pub mod validate_include_placement;
 pub mod validate_input_defaults;
 pub mod validate_library_blocks;
 pub mod validate_native_entries;
+pub mod validate_provider_coherence;
 pub mod validate_reference_forms;
 pub mod validate_requires;
 pub mod validate_source_entries;

@@ -103,6 +103,7 @@ pub fn load_module(
         }
     }
     let module_doc = &documents[0];
+    let written_module_doc = module_doc.clone();
     let module_kind = kind_of(module_doc).unwrap_or("").to_owned();
     // A reserved name is refused before anything is created: the entry's by the
     // load's analysis, a library's by the graph walk at the import reaching it.
@@ -139,7 +140,6 @@ pub fn load_module(
         let label = format!("{DEFINITION}/{}", name_of(document).unwrap_or("<unnamed>"));
         compile_sentinels(Owner { label: &label, source: &loaded.source }, document, "", &[])?;
         let definition = register_definition(&module_name, &loaded.source, &policy, document, lang.as_deref())?;
-        env.registry.register(Rc::clone(&definition))?;
         definitions.insert(definition.name.clone(), definition);
     }
 
@@ -148,6 +148,7 @@ pub fn load_module(
     let context = Rc::new(ModuleContext {
         name: module_name,
         source: loaded.source.clone(),
+        document: written_module_doc,
         imports,
         definitions,
         exported_kinds,

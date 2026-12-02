@@ -647,6 +647,7 @@ mod tests {
             resource: _,
             file_path: _,
             path: _,
+            suggested_kind: _,
             fix: _,
             source_line: _,
             source_failure: _,

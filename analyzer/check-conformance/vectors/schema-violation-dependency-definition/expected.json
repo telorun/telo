@@ -1,0 +1,71 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Thing: / must NOT have additional properties ('controllrs' is not allowed)",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Thing"
+        },
+        "filePath": "lib/telo.yaml",
+        "path": "",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition/Thing: ",
+            "after": " must NOT have additional properties ('controllrs' is not allowed)",
+            "place": "",
+            "from": 0,
+            "path": ""
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 0
+        },
+        "end": {
+          "line": 3,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Abstract/Listener: /status/properties/port/minimum must be number",
+      "data": {
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "Listener"
+        },
+        "filePath": "lib/telo.yaml",
+        "path": "status.properties.port.minimum",
+        "quotedPlace": [
+          {
+            "before": "Telo.Abstract/Listener: ",
+            "after": " must be number",
+            "place": "status.properties.port.minimum",
+            "from": 0,
+            "path": "status.properties.port.minimum"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 11,
+          "character": 70
+        },
+        "end": {
+          "line": 11,
+          "character": 73
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Telo.Definition/Thing: / must NOT have additional properties ('controllrs' is not allowed)\n  [SCHEMA_VIOLATION] Telo.Abstract/Listener: /status/properties/port/minimum must be number"
+}

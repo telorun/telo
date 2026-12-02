@@ -21,6 +21,7 @@ use serde_json::Value;
 use telo_templating::is_tagged_sentinel;
 
 use crate::loaded_types::LoadedGraph;
+use crate::definition_registration::DefinitionRegistration;
 use crate::module_alias_scope::definition_in_scope;
 use crate::quoted_place::with_quoted_path;
 use crate::reference_field_map::{value_branches_accept, ValueBranchOutcome};
@@ -416,15 +417,19 @@ pub fn target_reference_forms(
 /// module, and `SCHEMA_NESTING_EXCEEDED` for every slot whose value branch could not finish
 /// validating its value — a dependency's are not the consumer's to fix, and the kernel
 /// refuses only an author-written `__ref` key and such a slot there, when an import loads the
-/// library. A resource whose kind does not resolve is not judged.
-pub fn validate_reference_forms(graph: &LoadedGraph) -> Vec<AnalysisDiagnostic> {
-    let source = graph.root_source.as_str();
+/// library. A resource is judged against the definition its kind names in the entry module's
+/// scope (`definition_in_scope`), by that definition's own schema; one whose kind resolves to
+/// nothing, or to a definition with no schema here, is not judged.
+pub fn validate_reference_forms(graph: &LoadedGraph, registration: &DefinitionRegistration) -> Vec<AnalysisDiagnostic> {
     let file = &graph.entry().owner;
+    let module = file.module_document().and_then(name_of);
+    let DefinitionRegistration { registry, aliases, aliases_by_module, .. } = registration;
+    let definition = |kind: &str| definition_in_scope(registry, kind, module, aliases, aliases_by_module);
     let declares_name = |kind: &str| {
         // A kind specializing another may declare `name` through its chain: undecided.
-        definition_in_scope(graph, source, kind)
-            .filter(|definition| definition.get("extends").is_none())
-            .map(|definition| declares_name_field(definition.get("schema").unwrap_or(&Value::Null)))
+        definition(kind)
+            .filter(|definition| !definition.declares_extends())
+            .map(|definition| declares_name_field(definition.schema().unwrap_or(&Value::Null)))
     };
     let mut diagnostics = Vec::new();
     for document in file.documents() {
@@ -435,8 +440,7 @@ pub fn validate_reference_forms(graph: &LoadedGraph) -> Vec<AnalysisDiagnostic> 
         let found = if is_module_document(kind) {
             ReferenceFormFindings { forms: target_reference_forms(document, &declares_name), unfinished: Vec::new() }
         } else {
-            let Some(schema) = definition_in_scope(graph, source, kind).and_then(|definition| definition.get("schema"))
-            else {
+            let Some(schema) = definition(kind).and_then(|definition| definition.schema()) else {
                 continue;
             };
             find_invalid_reference_forms(document, schema, &declares_name)

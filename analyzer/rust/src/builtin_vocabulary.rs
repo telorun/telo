@@ -2,14 +2,19 @@
 //! read and never declared, run or imported. Mirrors the part of
 //! `../../nodejs/src/builtin-vocabulary.ts` a kernel refuses with — the kind, and
 //! the two sentences that say what such a document is — and the release an
-//! archive is the vocabulary of, which a CLI prints as its identity. The archive this build
-//! embeds is [`index`]'s.
+//! archive is the vocabulary of, which a CLI prints as its identity, and the rendered schema
+//! of each built-in kind (its `$roster` markers expanded), which a document of that kind is
+//! held to. The archive this build embeds is [`index`]'s.
 
 pub mod index;
 
 pub use index::BUILTIN_VOCABULARY_ARCHIVE;
 
-use telo_templating::{compose_first_yaml_document, YamlDocument, YamlNodeKind};
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use serde_json::Value;
+use telo_templating::{compose_first_yaml_document, compose_yaml, document_to_json, YamlDocument, YamlNodeKind};
 
 use crate::parse_loaded_file::{parse_error_kind, parse_error_message};
 
@@ -53,6 +58,29 @@ pub fn builtin_vocabulary_version(archive: &str) -> Result<String, String> {
                 .to_string(),
         ),
     }
+}
+
+/// The rendered `schema:` of the built-in kind `Telo.<name>` in the archive this build embeds,
+/// as the archive writes it — what Node's built-in registry holds, with the capability roster
+/// written in.
+pub fn builtin_kind_schema(kind: &str) -> Option<&'static Value> {
+    static SCHEMAS: OnceLock<HashMap<String, Value>> = OnceLock::new();
+    SCHEMAS
+        .get_or_init(|| {
+            let stream = compose_yaml(BUILTIN_VOCABULARY_ARCHIVE);
+            assert!(stream.errors.is_empty(), "the embedded built-in vocabulary archive parses");
+            stream
+                .documents
+                .iter()
+                .skip(1)
+                .filter_map(|doc| document_to_json(doc).expect("the embedded archive holds plain documents"))
+                .filter_map(|doc| {
+                    let name = doc.pointer("/metadata/name")?.as_str()?.to_string();
+                    Some((format!("Telo.{name}"), doc.get("schema")?.clone()))
+                })
+                .collect()
+        })
+        .get(kind)
 }
 
 /// The text of the string scalar a path of mapping keys reaches, read off the composed

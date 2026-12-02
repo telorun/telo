@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: MissingApp }
+---
+kind: Telo.Definition
+metadata: { name: Thing }
+capability: Telo.Invocable
+schema: { type: object }
+---
+metadata: { name: kindless }
+---
+kind: Self.Thing
+metadata: {}
