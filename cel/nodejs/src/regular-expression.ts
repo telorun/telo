@@ -32,7 +32,7 @@ export const RE2_FLAG_LETTERS: Readonly<Record<string, number>> = {
 /**
  * RE2's parse-error kinds, in RE2's own words — the closed vocabulary an invalid-pattern
  * refusal ends with, so every engine words one identically. The last two are RE2's parser
- * limits: a nesting height above 1000, and a parsed size above 3,355,443.
+ * limits: a nesting height above 1000, and a parsed size above 1,398,101.
  */
 export const RE2_PATTERN_ERROR_KINDS: readonly string[] = [
   "missing closing )",
