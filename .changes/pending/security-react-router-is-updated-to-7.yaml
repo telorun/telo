@@ -1,0 +1,4 @@
+units:
+  apps/hub-web: Security
+body: react-router is updated to 7.18.5, which fixes an unauthenticated denial of
+  service (CVE-2026-139995).
