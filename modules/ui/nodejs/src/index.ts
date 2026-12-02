@@ -86,6 +86,77 @@ export { iconFormat, servedIconFormat, type IconFormat } from "./icon-format.js"
 // of a `Ui.SpecNode` found by following its schema and translated; a keyed text
 // is looked up in its set.
 export { SpecTranslator, type SpecSchemas } from "./spec-translation.js";
+// The date-range arithmetic a renderer holds its own to (`conformance/date-ranges.json`), and
+// the presets and range entry as a renderer receives them.
+export {
+  dayIn,
+  dayStartInstant,
+  instantAtWall,
+  isDay,
+  nextDay,
+  periodEnd,
+  periodStart,
+  presetOpenEnded,
+  presetRange,
+  presetUnavailable,
+  rangeEmpty,
+  rangeLongerThan,
+  readHeldRange,
+  readKeptRange,
+  resolveBound,
+  stepRange,
+  weekNumber,
+  wholeWeekNumber,
+  writeHeldRange,
+  type Bound,
+  type DateRangePreset,
+  type Day,
+  type DayRange,
+  type HeldRange,
+  type Period,
+  type PeriodBound,
+  type PresetUnavailable,
+  type RangeLength,
+  type RequiredEnds,
+  type WeekStart,
+  wallReading,
+} from "./date-ranges.js";
+export {
+  dateRangeEntryProblems,
+  dateRangeEntrySpec,
+  isDateRangePresets,
+  rangeSurface,
+  type DateRangeEntryConfig,
+  type DateRangeEntryProblem,
+  type DateRangeEntrySpec,
+  type DateRangePresetSpec,
+  type DateRangePresetsSpec,
+  type PresetBoundSpec,
+} from "./date-range-presets.js";
+// What a filter kind of any module answers, and the parameters a bar's held
+// values send — relative values and ranges resolved in the delivered zone
+// (`conformance/listing-reads.json`, `bars`).
+export { isFilter, type DateRangeFilterSpec, type FilterAnswer, type FilterInstance, type FilterSend, type KindFilterSpec } from "./filter-kind.js";
+export {
+  barFilterKey,
+  barParams,
+  heldDays,
+  rangeParams,
+  type BarField,
+  type BarHolding,
+  type DateRangeBarField,
+  type ReadMoment,
+  type ValueBarField,
+} from "./filter-params.js";
+export {
+  readRelative,
+  relativeFormat,
+  resolveRelative,
+  spellRelative,
+  type RelativeFormat,
+  type RelativeUnit,
+  type RelativeValue,
+} from "./relative-values.js";
 export { type KeyedText } from "./spec-texts.js";
 // The closed design token names, for whatever reads a token set by name: a
 // renderer spelling them in CSS, a check that a theme gives each a value.
@@ -121,6 +192,8 @@ export * as ComponentController from "./component-controller.js";
 export * as ComponentExportController from "./component-export-controller.js";
 export * as DesignTokensController from "./design-tokens-controller.js";
 export * as CollectionOptionsController from "./option-source.js";
+export { DateRangePresetsController } from "./date-range-presets.js";
+export { DateRangeFilterController } from "./filter-kind.js";
 export {
   ChoiceFieldController,
   DateRangeFieldController,

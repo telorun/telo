@@ -1,8 +1,9 @@
 import { useClockPlace } from "./clock-site.js";
-import { pageNow } from "./ambient-roots.js";
+import { readMoment } from "./ambient-roots.js";
 import { useContext, useEffect, useRef, useState } from "react";
 import type { Option } from "../contract/ui-react-controls.js";
-import { fetchFacet, resolveParams, type FacetValue, type Param } from "./collection.js";
+import { resolveParams } from "./bar-params.js";
+import { fetchFacet, type FacetValue, type Param } from "./collection.js";
 import type { FilterField } from "./filter-state.js";
 import { useHost, useHostStore } from "./host.js";
 import { facetRequest } from "./listing-reads.js";
@@ -68,7 +69,7 @@ export function useFacetPages(basePath: string | ErrorSpec, property: string, fi
   const read = (cursor: string | undefined, append: boolean) => {
     if (path === undefined) return;
     const at = ++latest.current;
-    const sent = append ? state.sent : resolveParams(filters, pageNow());
+    const sent = append ? state.sent : resolveParams(filters, readMoment());
     setState((held) => ({ ...held, query, loading: true }));
     fetchFacet(host, prefix, facetRequest(path, limit, property, sent, cursor)).then(
       (page) => {

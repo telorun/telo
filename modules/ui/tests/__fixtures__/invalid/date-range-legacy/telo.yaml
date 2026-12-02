@@ -1,0 +1,25 @@
+# A date range field written as before the presets were shared, and presets
+# written with keys an item does not have: each refused at its own line.
+kind: Telo.Library
+metadata:
+  name: UiInvalidDateRangeLegacy
+  version: 1.0.0
+  description: >-
+    Test fixture holding a date range field with an inline presets list, a
+    starting preset and a week start, and presets whose items carry a count
+    and a last flag.
+imports: { Ui: ../../../../ }
+---
+kind: Ui.DateRangeField
+metadata: { name: legacyField }
+property: period
+presets:
+  - { label: This month, unit: month, offset: 0 }
+initialPreset: This month
+weekStart: sunday
+---
+kind: Ui.DateRangePresets
+metadata: { name: countedPresets }
+items:
+  - { name: lastDays, label: Last 7 days, from: { period: day, count: 7 }, to: { period: day } }
+  - { name: lastWeek, label: Last week, from: { period: week }, to: { period: week }, last: true }

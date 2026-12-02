@@ -53,7 +53,7 @@ tokens only.
 ## The controls
 
 `Radix.controls` implements fifteen controls of
-[`ui_react_controls-5`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/) in one browser
+[`ui_react_controls-6`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/) in one browser
 entry, `@telorun/ui-react-radix`, which leaves only `react`,
 `react/jsx-runtime` and `react-dom` to the page:
 
@@ -68,7 +68,7 @@ entry, `@telorun/ui-react-radix`, which leaves only `react`,
 | `Popover` | Radix's popover, placed against the renderer's anchor |
 | `Confirmation` | Radix's alert dialog |
 | `Menu` | Radix's dropdown menu, opened from the renderer's button; a disabled entry stays focusable (`aria-disabled`, never Radix's `disabled`) and the hint of the highlighted entry is a `tooltip` drawn through a popover placed beside it |
-| `Tooltip` | Radix's tooltip |
+| `Tooltip` | Radix's tooltip; the element it describes keeps its own `data-state` (a preset's `on` / `off`) |
 | `Toaster` | the set's own region at the end of `<body>`, drawn on the DOM beside the primitives' stack — not Radix's toast, whose every toast is a layer of that stack (see [the toaster](#the-toaster)) |
 | `Navigation` | in a row or a rail, Radix's navigation menu, each open group's panel at the end of `<body>` placed by the primitives' popper, a nested group a submenu of its own; in a column, each group's entries in place beneath its button, with no portal or popper |
 | `Tabs` | Radix's tabs, chosen by Enter, Space or a press |

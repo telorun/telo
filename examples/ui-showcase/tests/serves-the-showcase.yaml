@@ -991,11 +991,11 @@ steps:
     inputs:
       actual:
         bars: !cel >-
-          steps.nodes.result.filters.filter(c, c.type == 'filters').map(b, [
+          steps.nodes.result.filters.filter(c, c.type == 'filters' && c.fields.all(f, f.type == 'value')).map(b, [
             b.apply, b.placement, b.state,
             b.fields.map(f, has(f.default) ? [f.property, f.operator, f.control, f.pinned, f.default] : [f.property, f.operator, f.control, f.pinned]),
             b.presets.map(p, [p.label.message[0], p.values])])
-        content: !cel "steps.nodes.result.filters.filter(c, c.type == 'filters').map(b, [b.content.type, b.content.basePath, b.content.pageSize])"
+        content: !cel "steps.nodes.result.filters.filter(c, c.type == 'filters' && c.fields.all(f, f.type == 'value')).map(b, [b.content.type, b.content.basePath, b.content.pageSize])"
         label: !cel "steps.nodes.result.filters[6].fields[1].label"
         polish: !cel "[steps.polishFilters.result.body.children[0].children[0].text.message[0], steps.polishFilters.result.body.children[0].children[6].presets[0].label.message[0], steps.polishFilters.result.body.children[0].children[6].fields[1].label.message[0]]"
       expected:
@@ -1020,22 +1020,6 @@ steps:
               - [ label, in, auto, false ]
               - [ blocked, eq, auto, false ]
             - []
-          # Every control.
-          - - commit
-            - { type: above, show: all, controls: direct, summary: chips, compact: { type: collapsible, show: all, controls: direct, summary: chips, open: false } }
-            - { key: board, address: true, store: { type: memory }, fields: [ title, status, label, assigneeEmail, priority, blocked, dueOn, projectCode ] }
-            - - [ title, contains, auto, true ]
-              - [ status, in, options, false, [ todo, doing, review ] ]
-              - [ label, eq, select, false ]
-              - [ assigneeEmail, in, tags, false ]
-              - [ priority, gte, slider, false ]
-              - [ blocked, eq, toggle, false ]
-              - [ dueOn, gte, auto, false ]
-              - [ dueOn, lte, auto, false ]
-              - [ projectCode, eq, none, false ]
-            - - [ Urgent, [ { property: priority, operator: gte, value: [ 4 ] }, { property: status, operator: in, value: [ todo, doing ] } ] ]
-              - [ Atlas only, [ { property: projectCode, operator: eq, value: [ TEL-42 ] } ] ]
-              - [ Stuck, [ { property: blocked, operator: eq, value: [ true ] } ] ]
           # Beside, as chips, while typing.
           - - typing
             - type: aside
@@ -1133,9 +1117,40 @@ steps:
           - *taskList
           - *taskList
           - *taskList
-          - *taskList
         label: { lang: und, message: [ Status ] }
         polish: [ "Każdy filtr, który przyjmuje kolekcja", Pilne, Status ]
+
+  # The bar holding every control, a date range among them: what the page document carries for it — the shortcuts
+  # of the catalogue the range names, the range's own default and cap, and the presets and state of the bar.
+  - name: verifyRangeFilter
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        range: !cel >-
+          steps.nodes.result.filters.filter(c, c.type == 'filters' && c.fields.exists(f, f.type == 'dateRange')).map(b,
+            [b.apply, b.placement, b.state,
+             b.fields.map(f, f.type == 'dateRange'
+               ? [f.type, f.property, f.format, f.pinned, f.presets.items.map(x, x.name), f.presets.default, f.presets.initialPins, f.presets.weekStart,
+                  f.presets.state, f.default, f.maximumLength, f.weekNumbers, f.surface.type]
+               : (has(f.default) ? [f.property, f.operator, f.control, f.pinned, f.default] : [f.property, f.operator, f.control, f.pinned])),
+             b.presets.map(p, [p.label.message[0], p.values])])
+      expected:
+        range:
+          - - commit
+            - { type: above, show: all, controls: direct, summary: chips, compact: { type: collapsible, show: all, controls: direct, summary: chips, open: false } }
+            - { key: board, address: true, store: { type: memory }, fields: [ title, status, label, assigneeEmail, priority, blocked, dueOn, projectCode ] }
+            - - [ title, contains, auto, true ]
+              - [ status, in, options, false, [ todo, doing, review ] ]
+              - [ label, eq, select, false ]
+              - [ assigneeEmail, in, tags, false ]
+              - [ priority, gte, slider, false ]
+              - [ blocked, eq, toggle, false ]
+              - [ dateRange, dueOn, date, false, [ today, yesterday, tomorrow, thisWeek, lastWeek, nextWeek, thisMonth, lastMonth, nextMonth, nextQuarter ], null,
+                  [ today, thisWeek, thisMonth, lastMonth ], monday, { key: showcaseDates, store: { type: local } }, thisMonth, { unit: year, count: 1 }, true, popover ]
+              - [ projectCode, eq, none, false ]
+            - - [ Urgent, [ { property: priority, operator: gte, value: [ 4 ] }, { property: status, operator: in, value: [ todo, doing ] } ] ]
+              - [ Atlas only, [ { property: projectCode, operator: eq, value: [ TEL-42 ] } ] ]
+              - [ Stuck, [ { property: blocked, operator: eq, value: [ true ] } ] ]
 
   # Forms: one deriving its controls with a write-only one never kept, one choosing each control, and a
   # booking form over option sources with a date range, groups and a conditional field.
@@ -1176,13 +1191,13 @@ steps:
           helpers: !cel "[steps.nodes.result.forms[16].fields[5].options.pageSize, steps.nodes.result.forms[16].fields[5].options.filters]"
           dateRange: !cel >-
             cel.bind(f, steps.nodes.result.forms[16].fields[6],
-              [f.presets.map(x, [x.label.message[0], x.unit, x.offset]), f.weekStart, f.initialPreset, f.warnLongerThan, f.label.message[0], f.description.message[0]])
+              [f.presets.items.map(x, [x.name, x.label.message[0], x.from, x.to]), f.presets.weekStart, f.presets.default, f.default, f.warnLongerThan, f.label.message[0], f.description.message[0]])
           state: !cel "steps.nodes.result.forms[16].state"
         bookings: !cel "[steps.nodes.result.forms[20].query.url, steps.nodes.result.forms[20].content[0].columns.map(c, c.header.message[0])]"
         polish: !cel >-
           cel.bind(f, steps.polishForms.result.body.children[0].children, [
             f[0].text.message[0], f[3].fields[0].label.message[0], f[3].fields[1].labels[1].label.message[0],
-            f[16].groups[1].label.message[0], f[16].fields[6].presets[3].label.message[0], f[20].content[0].columns[3].header.message[0]])
+            f[16].groups[1].label.message[0], f[16].fields[6].presets.items[3].label.message[0], f[20].content[0].columns[3].header.message[0]])
       expected:
         kinds: [ text, text, text, form, component, text, text, form, component, text, text, query, component, text, text, text, form, component, text, text, query, component ]
         derived:
@@ -1256,14 +1271,15 @@ steps:
           team: true
           helpers: [ 3, { active: { value: true } } ]
           dateRange:
-            - - [ Tomorrow, day, 1 ]
-              - [ Next week, week, 1 ]
-              - [ This month, month, 0 ]
-              - [ Next month, month, 1 ]
-              - [ Next quarter, quarter, 1 ]
-              - [ Next year, year, 1 ]
+            - - [ tomorrow, Tomorrow, { period: day, offset: 1 }, { period: day, offset: 1 } ]
+              - [ nextWeek, Next week, { period: week, offset: 1 }, { period: week, offset: 1 } ]
+              - [ thisMonth, This month, { period: month, offset: 0 }, { period: month, offset: 0 } ]
+              - [ nextMonth, Next month, { period: month, offset: 1 }, { period: month, offset: 1 } ]
+              - [ nextQuarter, Next quarter, { period: quarter, offset: 1 }, { period: quarter, offset: 1 } ]
+              - [ nextYear, Next year, { period: year, offset: 1 }, { period: year, offset: 1 } ]
             - sunday
-            - 3
+            - nextMonth
+            - null
             - { unit: month, count: 3 }
             - Period
             - The studio books a year at most.

@@ -54,12 +54,7 @@ theme: !ref UiReact.defaultTheme
 pages: [!ref openWork]
 layout:
   kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Tasks
-        navigation: { items: [{ type: page, page: !ref openWork }] }
+  header: [{ type: pane, ref: { kind: Ui.Navbar, title: Tasks, navigation: { items: [{ type: page, page: !ref openWork }] } } }]
 ---
 kind: Http.Server
 metadata: { name: server }
@@ -91,20 +86,17 @@ List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
   `Ui.TabBarNavigation`). `Ui.NavigationColumn { navigation, state? }` in an
   aside is a column, a rail when folded. A composite's regions withhold `request`:
   read it in a page's children or a layout region.
-- A path segment may be a variable: `/reviews/{id}` matches one percent-decoded
-  segment, a literal one winning. Nodes and queries the page
-  places read it as `params.id`; `telo check` refuses a
-  variable the page lacks. A navigation `page` entry cannot name such a page:
-  reach it with a `to` (*Where a press goes*).
+- A path segment may be a variable: `/reviews/{id}` (a literal wins); the
+  page's nodes read `params.id`, and `telo check` refuses one the page lacks. A
+  navigation `page` entry cannot name such a page: reach it with a `to`.
 - `navigation: { items }` (required, never derived) names pages by `!ref`:
   `{ type: page, page, text? }`, `{ type: link, text, to }`,
   `{ type: group, text, items }`, each with `when?` and `icon?` (`UiLucide.Icon`
   or `Ui.FileIcon`).
 - Optional: `translations: { catalogs }` of `Telo.TextTranslations` serve texts
-  in the negotiated `request.lang` (`Http.Server.preferredLanguages`; the
-  zone: `request.timeZone`); the
-  renderer's own texts are English, so list `ui`'s `Ui.polishTranslations`, …
-  to translate them and a `Ui.Translations` (`messages:
+  in the negotiated `request.lang` (`Http.Server.preferredLanguages`; zone
+  `request.timeZone`); list `ui`'s `Ui.polishTranslations`, … to translate the
+  renderer's English texts and a `Ui.Translations` (`messages:
   { save: Submit }`) to reword. Also `tokens`, `stylesheets` (`!module-path
   ./ui.css`), `compactBelow`, `pageWidth` (`contained` or `full`; a page's
   `width` wins).
@@ -140,8 +132,7 @@ Every node also takes `style` (not `tabs`; one or a list of `title`,
 conditions*) and `fill: true` (reach the page's bottom; the innermost
 filling node scrolls; not on menu items).
 
-**Markdown.** A `markdown` node draws CommonMark with GFM; raw HTML is never
-inserted. `annotations: { rows, line, count?, action }` puts `action`, a bound
+**Markdown.** A `markdown` node draws CommonMark with GFM, never raw HTML. `annotations: { rows, line, count?, action }` puts `action`, a bound
 action over each `row` of `rows`, on its 1-based source `line`, `count` a badge.
 
 **Texts.** Every label, heading and node text is in the module's `lang:`. A
@@ -157,8 +148,8 @@ An `href` or request target is a string, or
 `{ path, pathParams, queryParams }`: `path` a template whose `{name}`
 placeholders are whole segments (`/tasks/{id}`), filled from `pathParams`
 (percent-encoded); `queryParams` the query (null and empty left out). An `href`'s
-`path` may be a `!ref` to a `Ui.Page`. An unbound placeholder or unused
-`pathParams` entry is refused by `telo check`; a null parameter leaves the address unresolved.
+`path` may be a `!ref` to a `Ui.Page`. `telo check` refuses an unbound
+placeholder or unused `pathParams` entry.
 
 **Where a press goes.** `to` holds a destination: `{ kind: Ui.Navigate, href }`
 moves to an address; `{ kind: Ui.OpenPage, page: !ref <page>, pathParams?,
@@ -204,19 +195,8 @@ What a list accepts is declared, never inferred. A `DataModel.Collection`
 `eq`, `contains`, `gt`, `gte`, `lt`, `lte`, `in`, `absent` (null or missing;
 only on an optional property). A facet is a property whose present values, with
 counts, the endpoint answers. `search: { properties }` (string properties, at
-least one) lets `search=<text>` match any, ignoring case. A relation says a property holds another collection's key (`authorId: { collection: !ref authors }`); the target
+least one) lets `search=<text>` match any, ignoring case. A relation says a property holds another collection's key (`relations: { authorId: { collection: !ref authors } }`); the target
 must accept `in` on its key.
-
-```yaml
-kind: DataModel.Collection
-metadata: { name: posts }
-model: !ref Post
-query:
-  filters: [{ property: title, operator: contains }, { property: authorId, operator: eq }, { property: status, operator: in }]
-  sort: [{ property: title }]
-  facets: [{ property: authorId }]
-relations: { authorId: { collection: !ref authors } }
-```
 
 A `Ui.CollectionSource` is a collection as the browser reaches it
 (`collection`, `basePath`); a `Ui.CollectionPresentation`
@@ -309,6 +289,24 @@ content: { type: composite, ref: !ref taskList }
 - `Ui.SearchBoxPlacement` (`placeholder?`) is one box, filters as chips; it
   takes no `show`, `controls`, `summary` or `compact`.
 
+**Date ranges.** `Ui.DateRangePresets` is a catalogue a bar and a form share:
+`items: [{ name, label, from?, to? }]`, `default?`, `initialPins?`, `weekStart?`,
+`state?`. A bound is a day or `{ period: day | week | month | quarter | halfYear | year, offset? }`:
+`from` starts at the first day of its period, `to` ends at the last of its own;
+an omitted bound is open (`{ name: allTime, label: All time }`). A control holds
+an item by `name`, so "This week" follows the clock.
+
+```yaml
+fields:
+  - { kind: Ui.DateRangeFilter, property: startedAt, presets: !ref periods, default: thisMonth, maximumLength: { unit: year, count: 1 }, weekNumbers: true }
+```
+
+`Ui.DateRangeFilter` sends `gte`/`lte` over a `date` and `gte`/`lt` over a
+`date-time` (each day's first instant, delivered zone): the collection
+declares both pairs, and no plain `gte` / `lte` of that property joins it. A bar
+preset sets it with `{ property, value: thisMonth }`. A form's `Ui.DateRangeField`
+takes `presets`, `default`, `maximumLength`, `weekNumbers`.
+
 ## Forms and where they open — `Ui.Form` and surfaces
 
 A `Ui.Form` names a `model` (write shape) and `record: { presentation, key? }`,
@@ -317,7 +315,7 @@ record's key; `fields` left out is one field per enterable property (a
 scalar, or a list of scalars). An entry is a property name (control derived
 from the model) or a **field kind**: `Ui.InputField` (`control: select | options |
 toggle | slider | tags`), `Ui.ChoiceField` / `Ui.PickerField` over an option
-source, `Ui.DateRangeField` (`presets`, `initialPreset`). `telo check` refuses a control the property cannot take.
+source, `Ui.DateRangeField` (see Date ranges). `telo check` refuses a control the property cannot take.
 
 ```yaml
 fields: [title, { kind: Ui.PickerField, property: ownerId, options: !ref people, group: who }, { kind: Ui.DateRangeField, property: period }]
@@ -333,9 +331,9 @@ filters: { team: !cel "values.team" }
 search: { property: name, operator: contains }
 ```
 
-`value` is a property the collection filters with `in`; `filters` may read `values`. A relation property is entered with a picker unless you write
-the field. `groups` keep fields together; `state: { key, address? }` keeps
-values in the address or a store.
+`value` is a property the collection filters with `in`; `filters` may read
+`values`. A relation property gets a picker unless you write the field.
+`groups` keep fields together; `state: { key, address? }` keeps values.
 
 A record's screens are **pages**. The edit page reads the record in a `query`
 node and holds the form; the listing's `create` / `edit` open the pages:
@@ -387,7 +385,6 @@ metadata: { name: generate }
 inputModel: !ref ReportRequest
 outputModel: !ref ReportAnswer
 url: /api/reports
-invalidates: [/api/reports]
 ```
 
 The route answers the **mutation contract**: a 2xx with a JSON object valid
@@ -403,7 +400,7 @@ takes the JSON Schema inline (a `!ref` there fails at boot): keep it equal to
 - After a 2xx the url, `invalidates` targets and a listing's `basePath` are
   announced; every reader of exactly that path (`Ui.Query`, `Ui.Listing`,
   `Ui.Chat`) reads again. A segment may be `*` (one) or `**` (any).
-- `concurrency: serial` runs every call of it in turn.
+- `concurrency: serial` runs its calls in turn.
 
 A **call** runs one where it is placed: `Ui.MutationCall` is `{ mutation,
 inputs, label, confirm?, prompt?, enabled?, onSuccess?, onFailure?, result?, failure? }` —
@@ -431,7 +428,7 @@ rowActions:
   out it shows code and message.
 - `onSuccess` is a list of effects (`Ui.Navigate`, `Ui.OpenPage`, `Ui.Toast`,
   `Ui.Close`) over `result` and `input`, run in order by the page; `onFailure`
-  is the same list over `error` and `input` when the write does not succeed.
+  is the same list over `error` and `input` on failure.
 
 ### Forms that write, and reads that follow them
 
@@ -449,7 +446,7 @@ needs no button.
 
 ## Toasts
 
-A toast reports an event ("Apollo archived"); a state stays drawn where it holds, so keep the call's `failure:` tree.
+A toast reports an event ("Apollo archived"); a state stays drawn where it holds.
 
 ```yaml
 onSuccess:
@@ -472,7 +469,6 @@ by a `query` node. A sign-in gate is an inline query plus conditions:
     query:
       signin: { type: string, enum: [denied, expired] }
     url: { path: /api/auth, queryParams: { reason: !cel "query.signin" } }
-    reloadOn: [focus, unauthorized]
   content:
     - { type: value, value: !cel "data.email", visible: !cel "data.authorized" }
     - { type: text, text: Sign in., visible: !cel "!data.authorized" }
@@ -494,9 +490,8 @@ by a `query` node. A sign-in gate is an inline query plus conditions:
   any other failure draws a quiet "Unavailable".
 - Roots: `data` (a query node's `content`), `error` (its `failure`), `query`,
   `params`, `values` (a form's or action's fields), `row` (a `list` column),
-  plus `clock` and `locale`. The current time is `clock.now`, today is
-  `dateIn(clock.now, locale.timeZone)`, the language `locale.lang`; never `now()`.
-  A column whose value is not a plain chain needs a `header`.
+  plus `clock` and `locale`: now is `clock.now`, today `dateIn(clock.now,
+  locale.timeZone)`, never `now()`. A column whose value is not a plain chain needs a `header`.
 - A field's `visible` reads `values`: a hidden field is not sent, but a required
   property still blocks submitting. An action's `enabled` is the rule or list above.
 - Identity is the server's: decide delivery with `request.principal` in `when`,
@@ -511,8 +506,8 @@ it plus `placeholder`, `starters`, `show`, `composer`, `buttons` and `header` (n
 `conversation` and `chat`'s commands `exportTranscript`, `copyTranscript`,
 `stop`, `newConversation`; default a `bar` holding export, `[]` none).
 
-- `conversation: { parameter: conversation }` follows that query parameter;
-  omitted, the choice is in memory. `invalidates: [/api/chat/conversations]` re-reads that
+- `conversation: { parameter: conversation }` follows that query parameter
+  (omitted: in memory); `invalidates: [/api/chat/conversations]` re-reads that
   path when a send is admitted and a turn ends.
 - Mount `{ kind: Chat.Api, conversation: !ref … }` at the same `basePath`; import `ai-chat` as `Chat`.
 - The list is a `Ui.SplitView`: `aside.actions` a button `link` (New
@@ -526,9 +521,9 @@ it plus `placeholder`, `starters`, `show`, `composer`, `buttons` and `header` (n
 ### Ui.SplitView
 
 A composite placing `aside` by `content`; `aside` is the `Ui.Aside` a layout's
-is: `side`, `size`, `label` (required), `collapse` (with a kept `state`),
-`compact` (default a `Ui.Drawer`), `frame`, `toggle`, `actions?`, `content`.
-Trees hold no root: put `value` / `list` in a composite that declares one.
+is: `side`, `size`, `label` (required), `collapse` (with `state`), `compact`
+(default a `Ui.Drawer`), `frame`, `toggle`, `actions?`, `content`. Trees hold
+no root: put `value` / `list` in a composite that declares one.
 
 ## An admin screen over one table — `crud` and `crud-ui`
 
@@ -573,14 +568,12 @@ collection: !ref tasks
 Place it as a page child: `type: composite`, `ref: { kind: CrudUi.Admin,
 source: !ref tasksSource }`.
 
-A board's `move` names an action over a route of your own. Import `ui` too to
-name a layout or surface.
+A board's `move` names a mutation over a route of your own. Import `ui` too to name a layout or surface.
 
-**When to hand-build instead.** `CrudUi.Admin` has no key for chosen columns,
-a row style, a page size, fewer filters, a filter's `pinned` / `control` /
-`default` / `values`, presets or row actions. Replace it with a
-`Ui.CollectionPresentation`, the create and edit pages, a `Ui.Listing` over the
-`list` shape and a `Ui.Filters` holding it.
+**Hand-build instead** for chosen columns, a row style, a page size, fewer
+filters, a filter's `pinned` / `control` / `default` / `values`, presets or row
+actions: a `Ui.CollectionPresentation`, the create and edit pages, a `Ui.Listing`
+over the `list` shape and a `Ui.Filters` holding it.
 
 ## Themes, styling and custom components
 
@@ -591,10 +584,9 @@ a row style, a page size, fewer filters, a filter's `pinned` / `control` /
   `font.*`, `width.page`, …), each a CSS value string, or a list of `{ tokens, when? }`.
 - **Control sets.** A theme's `controls` lists `UiReact.Controls` sets, each
   declared by the library shipping its browser entry; no two implement one
-  control. The fifteen inline controls may be replaced in any subset, the ten
-  layer controls (selects, menus, dialogs, drawers, popovers, …) only as one unit. `ui-react-radix` exports `theme`.
-- **Stylesheets.** Everything drawn carries `data-telo-part`; your unlayered
-  `stylesheets` win.
+  control. The sixteen inline controls may be replaced in any subset, the eleven
+  layer controls (selects, menus, dialogs, …) only as one unit. `ui-react-radix` exports `theme`.
+- **Stylesheets.** Everything drawn carries `data-telo-part`; your unlayered `stylesheets` win.
 - **Custom components.** A library ships a browser entry (`abi: ui_react-1`: a
   named export that is a React function component) and publishes it as an
   instance of `Ui.ComponentExport` (`entry`, `export`, `props` as a shape). An
@@ -611,26 +603,22 @@ a row style, a page size, fewer filters, a filter's `pinned` / `control` /
 
 ## Manifests wire no events
 
-There is no `onClick`: a write is a `Ui.Mutation`. Requests carry the page's
-same-origin credentials; guard the routes.
+There is no `onClick`: a write is a `Ui.Mutation`; guard the routes.
 
 ## A desktop app
 
-Keep the application deployable and wrap it: a second `Telo.Application` runs it with `App.Instance`, declares a `Telo.DesktopHost` need and opens a `Desktop.Window` per screen at its `path`; a tray app adds `Desktop.TrayIcon`. `get_kinds` gives the fields.
+Keep the application deployable and wrap it: a second `Telo.Application` runs it with `App.Instance`, declares a `Telo.DesktopHost` need and opens a `Desktop.Window` per screen (`Desktop.TrayIcon` for a tray).
 
 ## Testing a screen
 
-Start the app with `App.Instance` (module `app`) in a `Telo.Sequence`'s `with:`
-and request its documents:
+Start the app with `App.Instance` in a `Telo.Sequence`'s `with:` and request its documents:
 
 - `<mount>/_telo/ui/app` is the application document (`layout` ids);
   `<mount>/_telo/ui/layout?id=<id>` a layout's `header`, `aside`, `footer`;
-  `<mount>/_telo/ui/page?path=<page path>` one page's document, its
-  `children` the resolved nodes — `listing`, `form`, `action`, `filters`,
-  `component`, or `error` with a `code` where a node could not be produced.
-- Assert node types, a listing's layout and `rowActions`, an action's
-  `request`/`fields`; call the routes with what the page would send, a refused
-  400 too. Give each test its own port.
+  `<mount>/_telo/ui/page?path=<page path>` one page's document, its `children`
+  the resolved nodes (`listing`, `form`, `filters`, …, or `error` with a `code`).
+- Assert node types, a listing's layout and `rowActions`; call the routes with
+  what the page would send, a refused 400 too. Give each test its own port.
 
 ## Before you finish
 

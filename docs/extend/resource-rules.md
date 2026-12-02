@@ -153,6 +153,12 @@ above. `telo check`
 follows a pointer past a slot into every kind the slot may hold, and refuses one
 that names nothing in any of them (`RESOURCE_RULE_INVALID`).
 
+**A pointer follows a `$ref` as if the shape were written in its place** — a
+named shape (`$ref: telo://Self/Relations`), a JSON Pointer into one, or a local
+`$defs` member, in this kind's schema or in a kind a hop crosses into. A rule
+reading through such a field binds the same declarations, and gives the same
+verdict, as with the shape written inline.
+
 A pointer may repeat a group as `in:` does — `/navigation/items(/*/items)*/*/page` reads the page every entry names, however deep its group. The group is taken as many times as the resource's own data holds another level; it repeats over the resource's own fields only, so a group stepping over a reference slot is refused (`RESOURCE_RULE_INVALID`).
 
 **A pointer that resolves to nothing contributes nothing.** An optional field a

@@ -6,6 +6,7 @@ import { openKey, openValue, withFiltersOf, withOpen } from "./open-address.js";
 import { pageKey, withOnlyPage, withPage } from "./page-key.js";
 import { QueryReads } from "./query-reads.js";
 import type { WireText } from "./texts.js";
+import { PreferenceBoard } from "./preference-board.js";
 import { ToastBoard, type ToastTone, type ToastWire } from "./toasts.js";
 
 export type { Host, HostLocation };
@@ -40,6 +41,8 @@ interface Channels {
   writes: Map<string, Set<(record: Record<string, unknown>) => void>>;
   validators: Validators;
   toasts: ToastBoard;
+  /** Each set of date range presets' pins and default, by where they are kept. */
+  preferences: PreferenceBoard;
   /** What looks at the application's state before each request it sends. */
   beforeRequest: Set<() => void>;
 }
@@ -103,7 +106,7 @@ export class HostStore {
     readonly prefix: string,
     memory?: { at: HostLocation; shares: HostStore },
   ) {
-    this.channels = memory?.shares.channels ?? { changes: new Map(), kept: new Set(), rereads: new Map(), writes: new Map(), validators: new Validators(), toasts: new ToastBoard(), beforeRequest: new Set() };
+    this.channels = memory?.shares.channels ?? { changes: new Map(), kept: new Set(), rereads: new Map(), writes: new Map(), validators: new Validators(), toasts: new ToastBoard(), preferences: new PreferenceBoard(), beforeRequest: new Set() };
     this.queries = memory?.shares.queries ?? new QueryReads(this.fetch, this.onChanged);
     if (memory) {
       this.host = this.hostAt(memory.at);
@@ -119,6 +122,11 @@ export class HostStore {
   /** The application's toasts, which a page opened over it posts into too. */
   get toasts(): ToastBoard {
     return this.channels.toasts;
+  }
+
+  /** Each set of date range presets' pins and default, which a page opened over the application shares. */
+  get preferences(): PreferenceBoard {
+    return this.channels.preferences;
   }
 
   /** A component's toast: its words as written, its link resolved as `navigate` resolves it. */

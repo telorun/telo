@@ -1,4 +1,4 @@
-# The controls contract — `ui_react_controls-5`
+# The controls contract — `ui_react_controls-6`
 
 What a theme's controls are written against. The renderer draws every
 interactive leaf of a page — every text box, choice, list, overlay, menu,
@@ -23,14 +23,15 @@ control's **sub-parts** are the only other parts it may draw.
 
 | Control | Group | Root part | Sub-parts |
 | --- | --- | --- | --- |
-| `TextInput` | Entry | `input`, `filter-input`, `picker-search` | — |
+| `TextInput` | Entry | `input`, `filter-input`, `picker-search`, `range-search` | — |
 | `NumberInput` | Entry | `input`, `filter-input` | — |
 | `TextArea` | Entry | `textarea` | — |
 | `DateInput` | Entry | `input`, `filter-input` | — |
 | `DateTimeInput` | Entry | `input` | — |
 | `TimeInput` | Entry | `input` | — |
 | `TagsInput` | Entry | `tags`, `filter-tags` | `tag`, `filter-tag`, `tag-remove`, `filter-tag-remove`, `input`, `filter-input`, `icon` |
-| `DateRangeInput` | Entry | `date-range` | `date-range-presets`, `date-range-preset`, `date-range-from`, `date-range-to`, `label` |
+| `DateRangeInput` | Entry | `date-range` | `date-range-from`, `date-range-to`, `label` |
+| `RangeCalendar` | Entry | `range-calendar` | `range-calendar-header`, `range-calendar-previous`, `range-calendar-next`, `range-calendar-month-select`, `range-calendar-year-select`, `range-calendar-months`, `range-calendar-month-option`, `range-calendar-month`, `range-calendar-title`, `range-calendar-grid`, `range-calendar-weekday`, `range-calendar-week`, `range-calendar-day`, `icon` |
 | `Checkbox` | Choice | `checkbox` | `icon` |
 | `Switch` | Choice | `switch`, `filter-toggle` | — |
 | `Slider` | Choice | `slider`, `filter-slider` | `slider-value`, `filter-slider-value` |
@@ -95,8 +96,8 @@ what it is placed against.
 
 Values cross in the renderer's wire forms: text as a string, a number as its
 typed text, a day as `YYYY-MM-DD`, a day and a time as `YYYY-MM-DDTHH:mm`, a
-time as `HH:mm`, a date range as `{ from, to }` of two days, and an option by
-the string key the renderer issued for it.
+time as `HH:mm`, a date range as `{ from, to }` of two days, a month as
+`YYYY-MM`, and an option by the string key the renderer issued for it.
 
 ## Intents
 
@@ -118,6 +119,10 @@ decides what changes.
   until the renderer drops it from `items`.
 - `onPauseChange(paused)` — `true` while the pointer is over the toaster or
   the focus is inside it, `false` once neither holds.
+- `onMonthChange(month)` — a calendar would show another month first.
+- `onPick(day)` and `onPickWeek(start)` — a calendar's day, or a week's number,
+  was pressed. What a press means — the start of a range, its end — is the
+  renderer's.
 
 | Control | Intents, and the prop each sets |
 | --- | --- |
@@ -129,6 +134,7 @@ decides what changes.
 | `TimeInput` | `onChange` → `value` |
 | `TagsInput` | `onChange` → `values` |
 | `DateRangeInput` | `onChange` → `value` |
+| `RangeCalendar` | `onMonthChange` → `month`, `onPick`, `onPickWeek` |
 | `Checkbox` | `onChange` → `checked` |
 | `Switch` | `onChange` → `checked` |
 | `Slider` | `onChange` → `value`, `onCommit` |
@@ -154,7 +160,7 @@ the queries and listings that follow it, a picker's search — the renderer appl
 one rule, stated here once. A value **settles** when:
 
 - it is a **choice** (a pick from `Select`, `OptionGroup`, `Checkbox`, `Switch`,
-  a date from a picker) or a **commit** (`onCommit`: Enter, leaving a text box,
+  a date from a picker, a date range's preset, completed calendar range or step) or a **commit** (`onCommit`: Enter, leaving a text box,
   letting go of a slider): at once;
 - it is **typed text**: after the typing pause — 300 milliseconds — with no other
   change. Each typed change starts the pause again, and a settle ends whatever
@@ -315,6 +321,48 @@ entries are drawn in.
   current choice of a set, such as the language in use. The More group
   carries `data-current="true"` while an entry it holds is current.
 
+## Range calendar
+
+`RangeCalendar` draws one or two months — `months`, from `month` on — in the
+WAI-ARIA grid pattern, and is what a date range's panel picks days on. The root
+(`range-calendar`, a `group` named by `label`) holds a `range-calendar-header`
+with the buttons stepping the month shown back and forward
+(`range-calendar-previous` and `range-calendar-next`, named by `previousLabel`
+and `nextLabel`, each drawing an `icon` and reporting `onMonthChange` with the month beside it) and
+the month and year pickers, named by `monthLabel` and `yearLabel`: the month's
+button (`range-calendar-month-select`), which lists the twelve months
+in place while it is `aria-expanded` (`range-calendar-months`, a `group` of
+`range-calendar-month-option` buttons, the shown month `aria-pressed`), and the
+year typed as a number (`range-calendar-year-select`), reported once it has
+four digits. Neither is a layer: the control draws nothing at the end of
+`<body>`. Then a `range-calendar-month` per month: its `range-calendar-title` and a
+`range-calendar-grid` (`role="grid"`, named by the title) of
+`range-calendar-weekday` column headers, starting on `weekStart`, and rows of
+`range-calendar-day` cells (`role="gridcell"`). A row's days outside its month
+are empty cells, with no part. Month and weekday names are drawn in `lang`.
+
+- **The range.** A day inside `value` carries `data-state="on"` and
+  `aria-selected="true"`, any other `off` and `false`; an end left `""` is
+  open, so every day on its side is inside, and with both `""` no day is. The
+  first day carries `data-edge="start"`, the last `end`, a day both `both`.
+  `today` carries `data-today="true"` and `aria-current="date"`.
+- **The focus.** One cell takes the Tab key: the first day of `value` while it
+  is shown, else `today`, else the first day shown. The arrow keys move it a day
+  or a week, Home and End to the row's first and last day, Page Up and Page Down
+  a month, with Shift a year; moving past the months shown reports
+  `onMonthChange` with the month to show first, and the focus follows into it.
+- **Picking.** Enter, Space or a press on a day reports `onPick(day)`.
+- **Week numbers.** Given `weeks`, a row starting on a listed week's `start`
+  begins with a `range-calendar-week` cell (`role="gridcell"`) holding its
+  `label`; Enter, Space or a press reports `onPickWeek(start)`. Left Arrow on a
+  row's first day reaches it, Right Arrow leaves it for the row's first day of
+  the month, Up and Down move between the weeks. Without `weeks` no such cell
+  is drawn.
+
+The renderer draws the rest of the panel — presets, pins, the typed dates as
+`DateRangeInput`, inside the `Popover` or `Drawer` its surface names — so a set
+may replace `RangeCalendar` alone, like any control drawing no layer.
+
 ## Tabs
 
 `Tabs` draws content under tabs in the WAI-ARIA tabs pattern with manual
@@ -412,7 +460,7 @@ come from the same implementation as the stack it stays out of.
   implementation. A primitive library keeps one stack of the layers it draws,
   and two stacks cannot be made to cooperate — one cancels the Escape or traps
   the focus another needs — so the contract guarantees instead that a page
-  holds one stack. The other fifteen controls draw no layer and may be
+  holds one stack. The other sixteen controls draw no layer and may be
   replaced in any subset.
 - **Composition within the stack.** How one implementation's layers compose
   — a list opened in a dialog, a drawer or a popover, the confirmation over a
@@ -472,7 +520,9 @@ no terms of the contract.
 | `TimeInput` | `data-invalid` | `true` | its root |
 | `TagsInput` | `data-invalid` | `true` | its root |
 | `DateRangeInput` | `data-invalid` | `true` | its root |
-| `DateRangeInput` | `data-state` | `on`, `off` | `date-range-preset` |
+| `RangeCalendar` | `data-state` | `on`, `off` | `range-calendar-day` |
+| `RangeCalendar` | `data-edge` | `start`, `end`, `both` | `range-calendar-day` |
+| `RangeCalendar` | `data-today` | `true` | `range-calendar-day` |
 | `Checkbox` | `data-state` | `checked`, `unchecked` | its root |
 | `Checkbox` | `data-invalid` | `true` | its root |
 | `Switch` | `data-state` | `checked`, `unchecked` | its root |
@@ -545,7 +595,7 @@ export interface Semantics {
 }
 
 export interface TextInputProps extends Semantics {
-  part: "input" | "filter-input" | "picker-search";
+  part: "input" | "filter-input" | "picker-search" | "range-search";
   name?: string;
   type: "text" | "search";
   value: string;
@@ -632,12 +682,50 @@ export interface DateRangeInputProps {
   /** What labels the first date and the second. */
   fromLabel: string;
   toLabel: string;
-  /** Each preset with the range it sets, computed by the renderer. */
-  presets: { label: string; from: string; to: string }[];
   lang: string;
-  weekStart: "monday" | "sunday";
   value: DateRange;
   onChange(value: DateRange): void;
+}
+
+/** A week a calendar draws its number beside, and picks whole. */
+export interface CalendarWeek {
+  /** Its first day, `YYYY-MM-DD`: the row starting on it carries its number. */
+  start: string;
+  /** Its number as finished text. */
+  label: string;
+}
+
+export interface RangeCalendarProps {
+  /** Set on the root. */
+  id: string;
+  /** The calendar's accessible name. */
+  label: string;
+  /** The language the page is in: month and weekday names are drawn in it. */
+  lang: string;
+  /** The weekday each row starts on. */
+  weekStart: "monday" | "saturday" | "sunday";
+  /** The first month shown, `YYYY-MM`. */
+  month: string;
+  /** How many months are shown side by side, from `month` on. */
+  months: 1 | 2;
+  /** Today, `YYYY-MM-DD`: marked, and where the focus starts while no chosen day is shown. */
+  today: string;
+  /** The range drawn as chosen: either end `""` where it is open, both for none. */
+  value: DateRange;
+  /** The weeks shown with their numbers, each picking its week; left out, none is drawn. */
+  weeks?: CalendarWeek[];
+  /** The accessible names of the month picker and the year picker. */
+  monthLabel: string;
+  yearLabel: string;
+  /** The accessible names of the buttons stepping the month shown back and forward. */
+  previousLabel: string;
+  nextLabel: string;
+  /** Another month is to be shown first: picked, or reached by the keyboard. */
+  onMonthChange(month: string): void;
+  /** A day is pressed. */
+  onPick(day: string): void;
+  /** A week's number is pressed: the week is picked whole. */
+  onPickWeek(start: string): void;
 }
 
 export interface CheckboxProps extends Semantics {
@@ -947,7 +1035,7 @@ export interface IconProps {
   name: IconName;
 }
 
-/** The control set of `ui_react_controls-5`: a module implementing any of them
+/** The control set of `ui_react_controls-6`: a module implementing any of them
  *  exports each under its name. */
 export interface Controls {
   TextInput: ComponentType<TextInputProps>;
@@ -958,6 +1046,7 @@ export interface Controls {
   TimeInput: ComponentType<TimeInputProps>;
   TagsInput: ComponentType<TagsInputProps>;
   DateRangeInput: ComponentType<DateRangeInputProps>;
+  RangeCalendar: ComponentType<RangeCalendarProps>;
   Checkbox: ComponentType<CheckboxProps>;
   Switch: ComponentType<SwitchProps>;
   Slider: ComponentType<SliderProps>;
@@ -1077,7 +1166,7 @@ implementation and its version are part of the contract's oracle.
 ## How the generation grows
 
 A generation may change until the first release publishing it, candidates
-included; from then on, for the life of `ui_react_controls-5`:
+included; from then on, for the life of `ui_react_controls-6`:
 
 - the control set only grows;
 - a prop is added only where an implementation ignoring it still meets the
@@ -1085,8 +1174,8 @@ included; from then on, for the life of `ui_react_controls-5`:
 - the supplied specifiers only grow.
 
 Anything else — a new value form, a state, a required part, an intent — is
-`ui_react_controls-6`. A renderer may host several generations at once; this
-one hosts `ui_react_controls-5` alone.
+`ui_react_controls-7`. A renderer may host several generations at once; this
+one hosts `ui_react_controls-6` alone.
 
 `ui_react_controls-2` differs from `ui_react_controls-1` in:
 
@@ -1135,3 +1224,20 @@ one hosts `ui_react_controls-5` alone.
   gave it, with the new `tooltip` sub-part and its `data-state`;
 - `Tooltip`'s `aria-describedby` while open;
 - one interpreter term, the `describedBy` of an expectation.
+
+`ui_react_controls-6` differs from `ui_react_controls-5` in:
+
+- one control, `RangeCalendar` — not a layer control, so the eleven replaced
+  as one unit are unchanged;
+- `DateRangeInput`, which is the two typed days alone: its `presets` and
+  `weekStart` props, its `date-range-presets` and `date-range-preset` parts and
+  their `data-state` are gone, the presets being drawn by the renderer;
+- `TextInput`'s root part `range-search`, the search over a date range's presets;
+- the parts `range-calendar`, `range-calendar-header`,
+  `range-calendar-previous`, `range-calendar-next`, `range-calendar-month-select`, `range-calendar-year-select`,
+  `range-calendar-months`, `range-calendar-month-option`,
+  `range-calendar-month`, `range-calendar-title`, `range-calendar-grid`,
+  `range-calendar-weekday`, `range-calendar-week` and `range-calendar-day`, and
+  the states `data-edge` and `data-today`;
+- three intents, `onMonthChange`, `onPick` and `onPickWeek`, and a month's
+  value form `YYYY-MM`.

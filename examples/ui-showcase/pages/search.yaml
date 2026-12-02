@@ -33,8 +33,7 @@ children:
         - { property: title, operator: contains }
         - { property: authorId, operator: eq, values: present }
         - { property: status, operator: in }
-        - { property: publishedOn, operator: gte }
-        - { property: publishedOn, operator: lte }
+        - { kind: Ui.DateRangeFilter, property: publishedOn, presets: !ref dateShortcuts }
       presets:
         - { label: Everything, values: [] }
         - { label: Drafts about releases, search: release, values: [{ property: status, operator: in, value: [draft] }] }
@@ -59,8 +58,7 @@ children:
         - { property: title, operator: contains }
         - { property: authorId, operator: eq, values: present }
         - { property: status, operator: in }
-        - { property: publishedOn, operator: gte }
-        - { property: publishedOn, operator: lte }
+        - { kind: Ui.DateRangeFilter, property: publishedOn, presets: !ref dateShortcuts }
       content: { type: composite, ref: !ref searchPostTable }
   - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: search.yaml, anchor: searchBeside } } }
 ---

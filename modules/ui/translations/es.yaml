@@ -77,6 +77,23 @@ messages:
   rangeLongerThanYears:
     plural: count
     cases: { one: "Más de {$count} año", other: "Más de {$count} años" }
+  allPresets: Todos los predefinidos
+  findPreset: Buscar un predefinido
+  pinPreset: "Fijar {$label}"
+  unpinPreset: "Desfijar {$label}"
+  defaultPreset: Predeterminado
+  makeDefaultPreset: Establecer como predeterminado
+  resetDefaultPreset: Restablecer predeterminado
+  presetTooLong: Más largo que el periodo más largo permitido
+  presetOpenEnded: Necesita un inicio y un fin
+  presetEmpty: No contiene ningún día
+  previousRange: Periodo anterior
+  nextRange: Periodo siguiente
+  previousMonth: Mes anterior
+  nextMonth: Mes siguiente
+  openCalendar: Abrir calendario
+  weekNumber: "S{$week}"
+  rangeAnyTime: Cualquier fecha
   notFound: No encontrado
   noPageAt: Esta aplicación no tiene ninguna página en {$path}.
   unsavedQuestion: ¿Descartar los cambios sin guardar?

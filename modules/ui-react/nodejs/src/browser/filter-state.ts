@@ -1,9 +1,14 @@
-import { filterParam, type Operator, type Param } from "./collection.js";
+import { barFilterKey, heldParams } from "./bar-params.js";
+import type { Operator, Param } from "./collection.js";
+import { readHeld, type RangeEntrySpec } from "./date-range-entry.js";
+import { isDay, type HeldRange } from "./date-ranges.js";
 import { FILTER_KEYS } from "./open-address.js";
 import type { OptionSourceSpec } from "./option-source.js";
-import { isRelativeValue, readRelative, relativeFormat, spellRelative, type RelativeValue } from "./relative-time.js";
+import { isRelativeValue, readRelative, relativeFormat, spellRelative, type RelativeValue } from "./relative-values.js";
 import type { ValueLabel, WireText } from "./texts.js";
 import { plainTypes, type JsonSchema } from "./validation.js";
+
+export { barFilterKey };
 
 type Scalar = string | number | boolean;
 
@@ -15,7 +20,9 @@ const heldValue = (value: Declared): string => (isRelativeValue(value) ? spellRe
 
 export type Control = "auto" | "select" | "options" | "toggle" | "slider" | "tags" | "none";
 
+/** A filter listed plainly, as a property and an operator. */
 export interface FilterField {
+  type: "value";
   property: string;
   operator: Operator;
   label: WireText;
@@ -32,11 +39,27 @@ export interface FilterField {
   default?: Declared[];
 }
 
+/** A range of days over a `date` or `date-time` property, kept under `<property>.range`. */
+export interface RangeFilterField extends RangeEntrySpec {
+  type: "dateRange";
+  property: string;
+  label: WireText;
+  schema: JsonSchema;
+  format: "date" | "date-time";
+  pinned: boolean;
+}
+
+/** One filter of a bar: listed plainly, or a range of days. */
+export type BarField = FilterField | RangeFilterField;
+
+export const isRange = (field: BarField): field is RangeFilterField => field.type === "dateRange";
+
 export interface FilterPreset {
   label: WireText;
   /** The search the preset sets, where it sets one. */
   search?: string;
-  values: { property: string; operator: Operator; value: Declared[] }[];
+  /** A value with no `operator` sets the range over its property, to a preset's name. */
+  values: { property: string; operator?: Operator; value: Declared[] }[];
 }
 
 /** The reserved query name the bar's search is held and sent under. */
@@ -45,6 +68,7 @@ const SEARCH = "search";
 /** The bar's search as a filter of its own: a string held under `search`, sent as `search=<text>`. */
 export function searchFilter(search: { pinned: boolean; default: string | null }, set: string): FilterField {
   return {
+    type: "value",
     property: SEARCH,
     operator: "eq",
     label: { set, key: "searchFilter" },
@@ -57,22 +81,33 @@ export function searchFilter(search: { pinned: boolean; default: string | null }
 }
 
 /** Whether a filter is the bar's search; no property of a collection can be, since `search` is reserved. */
-export const isSearch = (field: FilterField): boolean => field.property === SEARCH && field.operator === "eq";
+export const isSearch = (field: BarField): boolean => field.type !== "dateRange" && field.property === SEARCH && field.operator === "eq";
+
+/** Whether a filter is drawn: one with no control is set by a preset or a default alone. */
+export const isDrawn = (field: BarField): boolean => field.type === "dateRange" || field.control !== "none";
 
 /**
  * What a bar's filters hold, by filter. A filter that is not in it holds its
  * nothing and was never touched; one in it with no values is on show holding
- * nothing, or had a default the user cleared.
+ * nothing, or had a default the user cleared — a range so emptied is cleared.
  */
 export type Values = Record<string, string[]>;
 
-/** A filter's name in a bar's state: its property, with its operator unless it is `eq`. */
-export const filterKey = (filter: { property: string; operator: Operator }): string =>
-  filter.operator === "eq" ? filter.property : `${filter.property}.${filter.operator}`;
+/** What a range filter holds: a preset's name or two days — typed in the wrong
+ *  order included, which is shown as entered and never applied — or nothing. */
+export const heldRange = (field: RangeFilterField, values: readonly string[]): HeldRange | null => {
+  if (values.length !== 1) return null;
+  const read = readHeld(field, values[0]);
+  if ("held" in read) return read.held;
+  const [from, to, ...rest] = values[0].split("/");
+  return rest.length === 0 && isDay(from) && isDay(to) && from > to ? { from, to } : null;
+};
 
 /** Whether a filter can hold a value, by its property's type and listed values. */
-function holds(field: FilterField, value: string): boolean {
+function holds(field: BarField, value: string): boolean {
   if (value === "") return false;
+  // A range holds a preset's name or a valid interval.
+  if (field.type === "dateRange") return "held" in readHeld(field, value);
   // Whether a property is absent is asked for, or nothing is.
   if (field.operator === "absent") return value === "true";
   // A switch is on or holds nothing.
@@ -91,18 +126,19 @@ function holds(field: FilterField, value: string): boolean {
 
 /**
  * Values read from outside the page, held to what the bar declares: an entry
- * for a filter it does not show, or holding a value the filter cannot, is
+ * for a filter it does not show, or holding a value the filter cannot — a
+ * range naming a preset it lacks or no valid interval among them — is
  * dropped. `dropped` says whether anything was.
  */
-export function admitted(fields: FilterField[], read: unknown): { values: Values; dropped: boolean } {
+export function admitted(fields: BarField[], read: unknown): { values: Values; dropped: boolean } {
   const values: Values = {};
   let dropped = false;
   for (const [key, held] of Object.entries((read ?? {}) as Record<string, unknown>)) {
-    const field = fields.find((candidate) => filterKey(candidate) === key);
+    const field = fields.find((candidate) => barFilterKey(candidate) === key);
     const fits =
       field !== undefined &&
       Array.isArray(held) &&
-      (held.length <= 1 || field.operator === "in") &&
+      (held.length <= 1 || (field.type !== "dateRange" && field.operator === "in")) &&
       held.every((value) => typeof value === "string" && holds(field, value));
     if (fits) values[key] = held as string[];
     else dropped = true;
@@ -110,27 +146,22 @@ export function admitted(fields: FilterField[], read: unknown): { values: Values
   return { values, dropped };
 }
 
-/** What every filter holds before the user changes anything. */
-export function declaredDefaults(fields: FilterField[]): Values {
+/** What every filter holds before the user changes anything: a field's declared
+ *  `default`, and the preset a range starts at as `startOf` says. */
+export function declaredDefaults(fields: BarField[], startOf: (field: RangeFilterField) => string | null): Values {
   const values: Values = {};
-  for (const field of fields) if (field.default) values[filterKey(field)] = field.default.map(heldValue);
+  for (const field of fields) {
+    if (field.type === "dateRange") {
+      const start = startOf(field);
+      if (start !== null) values[barFilterKey(field)] = [start];
+    } else if (field.default) values[barFilterKey(field)] = field.default.map(heldValue);
+  }
   return values;
 }
 
-/** The parameters a bar's values send; a value relative to now carries its
- *  format, resolved by the read that sends it. */
-export function paramsOf(fields: FilterField[], values: Values): Param[] {
-  return fields.flatMap((field) =>
-    (values[filterKey(field)] ?? [])
-      .map((value) => value.trim())
-      .filter((value) => value !== "")
-      .map((value): Param => {
-        const param = filterParam(field.property, field.operator, value);
-        const format = readRelative(value) === undefined ? undefined : relativeFormat(field.schema, field.operator);
-        return format === undefined ? param : [param[0], param[1], format];
-      }),
-  );
-}
+/** The parameters a bar's values send; a value relative to now and a range are
+ *  resolved by the read that sends them. */
+export const paramsOf = (fields: BarField[], values: Values): Param[] => heldParams(fields, values);
 
 export const sameValues = (one: Values, other: Values): boolean => {
   const text = (values: Values) => JSON.stringify(Object.keys(values).sort().map((key) => [key, values[key]]));
@@ -138,12 +169,16 @@ export const sameValues = (one: Values, other: Values): boolean => {
 };
 
 /** How many of the filters the bar draws hold a value. */
-export const activeCount = (fields: FilterField[], values: Values): number =>
-  fields.filter((field) => field.control !== "none" && (values[filterKey(field)] ?? []).length > 0).length;
+export const activeCount = (fields: BarField[], values: Values): number =>
+  fields.filter((field) => isDrawn(field) && (values[barFilterKey(field)] ?? []).length > 0).length;
+
+/** A preset value's filter key: a range's, where it names no operator. */
+const presetValueKey = (entry: FilterPreset["values"][number]): string =>
+  entry.operator === undefined ? barFilterKey({ type: "dateRange", property: entry.property }) : barFilterKey({ type: "value", property: entry.property, operator: entry.operator });
 
 /** The filters the presets name between them; the search is named by any preset that sets one. */
 const presetKeys = (presets: FilterPreset[]): string[] => [
-  ...new Set([...presets.flatMap((preset) => preset.values.map(filterKey)), ...(presets.some((preset) => preset.search !== undefined) ? [SEARCH] : [])]),
+  ...new Set([...presets.flatMap((preset) => preset.values.map(presetValueKey)), ...(presets.some((preset) => preset.search !== undefined) ? [SEARCH] : [])]),
 ];
 
 /** A bar's values with a preset chosen: the filters the presets name between
@@ -152,7 +187,7 @@ export function withPreset(presets: FilterPreset[], chosen: FilterPreset, values
   const next = { ...values };
   for (const key of presetKeys(presets)) next[key] = [];
   if (chosen.search) next[SEARCH] = [chosen.search];
-  for (const entry of chosen.values) next[filterKey(entry)] = entry.value.map(heldValue);
+  for (const entry of chosen.values) next[presetValueKey(entry)] = entry.value.map(heldValue);
   return next;
 }
 
@@ -165,28 +200,30 @@ export function activePreset(presets: FilterPreset[], values: Values): number {
 
 /* ----------------------------------------------------------------- address */
 
-const addressKey = (stateKey: string, field: FilterField) => `${FILTER_KEYS}${stateKey}.${filterKey(field)}`;
+const addressKey = (stateKey: string, field: BarField) => `${FILTER_KEYS}${stateKey}.${barFilterKey(field)}`;
 
-/** A bar's values as the address carries them; nothing when it carries none of
- *  the bar's keys. A key is matched whole against a declared filter. */
-export function readAddress(search: string, stateKey: string, fields: FilterField[]): Values | undefined {
+/** A bar's values as the address carries them, held to what the bar declares —
+ *  `dropped` says whether a value was not; nothing when it carries none of the
+ *  bar's keys. A key is matched whole against a declared filter, and one
+ *  present and empty holds nothing: a range so written is cleared. */
+export function readAddress(search: string, stateKey: string, fields: BarField[]): { values: Values; dropped: boolean } | undefined {
   const query = new URLSearchParams(search);
   const read: Values = {};
   for (const field of fields) {
     const key = addressKey(stateKey, field);
-    if (query.has(key)) read[filterKey(field)] = query.getAll(key).filter((value) => value !== "");
+    if (query.has(key)) read[barFilterKey(field)] = query.getAll(key).filter((value) => value !== "");
   }
-  return Object.keys(read).length === 0 ? undefined : admitted(fields, read).values;
+  return Object.keys(read).length === 0 ? undefined : admitted(fields, read);
 }
 
 /** The query string with the bar's values written into it: a key per value,
  *  and one empty key for a filter holding none. */
-export function writeAddress(search: string, stateKey: string, fields: FilterField[], values: Values): string {
+export function writeAddress(search: string, stateKey: string, fields: BarField[], values: Values): string {
   const query = new URLSearchParams(search);
   for (const field of fields) {
     const key = addressKey(stateKey, field);
     query.delete(key);
-    const held = values[filterKey(field)];
+    const held = values[barFilterKey(field)];
     if (!held) continue;
     if (held.length === 0) query.append(key, "");
     for (const value of held) query.append(key, value);
@@ -235,7 +272,7 @@ export function browserStorage(type: "local" | "session"): Storage | undefined {
 
 /** What a store holds for a bar, held to what the bar declares. `stale` says
  *  the entry held something it should not, and is to be rewritten. */
-export function readStore(storage: Storage, key: string, fields: FilterField[]): { stored?: Stored; stale: boolean } {
+export function readStore(storage: Storage, key: string, fields: BarField[]): { stored?: Stored; stale: boolean } {
   const text = storage.getItem(key);
   if (text === null) return { stale: false };
   let entry: { v?: unknown; values?: unknown; open?: unknown };

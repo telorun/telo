@@ -77,6 +77,23 @@ messages:
   rangeLongerThanYears:
     plural: count
     cases: { one: "Länger als {$count} Jahr", other: "Länger als {$count} Jahre" }
+  allPresets: Alle Voreinstellungen
+  findPreset: Voreinstellung suchen
+  pinPreset: "{$label} anheften"
+  unpinPreset: "{$label} lösen"
+  defaultPreset: Standard
+  makeDefaultPreset: Als Standard festlegen
+  resetDefaultPreset: Standard zurücksetzen
+  presetTooLong: Länger als der längste erlaubte Zeitraum
+  presetOpenEnded: Braucht einen Anfang und ein Ende
+  presetEmpty: Enthält keinen Tag
+  previousRange: Vorheriger Zeitraum
+  nextRange: Nächster Zeitraum
+  previousMonth: Vorheriger Monat
+  nextMonth: Nächster Monat
+  openCalendar: Kalender öffnen
+  weekNumber: "KW {$week}"
+  rangeAnyTime: Beliebiger Zeitraum
   notFound: Nicht gefunden
   noPageAt: Diese Anwendung hat keine Seite unter {$path}.
   unsavedQuestion: Ungespeicherte Änderungen verwerfen?

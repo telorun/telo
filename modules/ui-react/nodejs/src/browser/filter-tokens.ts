@@ -1,10 +1,13 @@
+import { barFilterKey } from "./bar-params.js";
 import type { Operator } from "./collection.js";
-import { filterKey, type Values } from "./filter-state.js";
+import { presetOpenEnded, rangeLongerThan, readHeldRange, type Bound, type RangeLength } from "./date-ranges.js";
+import type { Values } from "./filter-state.js";
 import { separated } from "./separated.js";
 import { plainTypes, type JsonSchema } from "./validation.js";
 
-/** A filter as a typed token reads it: what the node says of it, and nothing of any request. */
-export interface TokenField {
+/** A plain filter as a typed token reads it: what the node says of it, and nothing of any request. */
+export interface ValueTokenField {
+  type?: "value";
   property: string;
   operator: Operator;
   schema: JsonSchema;
@@ -13,6 +16,19 @@ export interface TokenField {
   /** Its values are records of another collection, chosen and never typed. */
   relation: boolean;
 }
+
+/** A range of days as a typed token reads it: its presets, each label in the viewer's language. */
+export interface RangeTokenField {
+  type: "dateRange";
+  property: string;
+  schema: JsonSchema;
+  presets: { name: string; label: string; from?: Bound | null; to?: Bound | null }[];
+  maximumLength?: RangeLength;
+  labels: { value: unknown; label: string }[];
+  relation: boolean;
+}
+
+export type TokenField = ValueTokenField | RangeTokenField;
 
 /** Why a token is not a value: the bar has no filter on the property, no filter
  *  of it takes the operator, or the value is not one the filter holds. */
@@ -41,11 +57,20 @@ const PICKS: Record<string, Operator[]> = {
   "<=": ["lte"],
 };
 
-/** The index of the filter on `name` that `spelling` picks, ignoring the property's case. */
+/** The index of the filter on `name` that `spelling` picks, ignoring the property's case: `:` picks a range first. */
 function pick(fields: TokenField[], name: string, spelling: string): { named: boolean; field?: number } {
-  const same = fields.flatMap((field, index) => (field.operator !== "absent" && field.property.toLowerCase() === name.toLowerCase() ? [index] : []));
+  const same = fields.flatMap((field, index) =>
+    (field.type === "dateRange" || field.operator !== "absent") && field.property.toLowerCase() === name.toLowerCase() ? [index] : [],
+  );
+  if (spelling === ":") {
+    const range = same.find((index) => fields[index].type === "dateRange");
+    if (range !== undefined) return { named: true, field: range };
+  }
   for (const operator of PICKS[spelling]) {
-    const found = same.find((index) => fields[index].operator === operator);
+    const found = same.find((index) => {
+      const field = fields[index];
+      return field.type !== "dateRange" && field.operator === operator;
+    });
     if (found !== undefined) return { named: true, field: found };
   }
   return { named: same.length > 0 };
@@ -54,7 +79,8 @@ function pick(fields: TokenField[], name: string, spelling: string): { named: bo
 /** The spelling that picks `fields[index]` among the filters on its property. */
 export function spellingOf(fields: TokenField[], index: number): string {
   const field = fields[index];
-  const same = fields.filter((other) => other.property === field.property).map((other) => other.operator);
+  if (field.type === "dateRange") return ":";
+  const same = fields.flatMap((other) => (other.property === field.property && other.type !== "dateRange" ? [other.operator] : []));
   switch (field.operator) {
     case "gt":
       return ">";
@@ -75,7 +101,7 @@ export function spellingOf(fields: TokenField[], index: number): string {
 
 /** Whether the field's text is entered as listed values — an enumeration or yes and no. */
 export function listedValues(field: TokenField): { value: string; label: string }[] | undefined {
-  if (field.operator !== "eq" && field.operator !== "in") return undefined;
+  if (field.type === "dateRange" || (field.operator !== "eq" && field.operator !== "in")) return undefined;
   const listed: unknown[] | undefined = Array.isArray(field.schema.enum) ? field.schema.enum : plainTypes(field.schema).includes("boolean") ? [true, false] : undefined;
   if (!listed) return undefined;
   return listed.map((value) => {
@@ -86,8 +112,22 @@ export function listedValues(field: TokenField): { value: string; label: string 
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** A range typed as a preset's name or label, held as the name, or as an
+ *  interval, held as written; an interval longer than the filter allows, or a
+ *  preset with an open end beside its limit, is invalid. */
+function readRange(field: RangeTokenField, raw: string): { value: string } | { reason: "value-not-listed" | "value-invalid" } {
+  const lower = raw.toLowerCase();
+  const preset = field.presets.find((each) => each.name.toLowerCase() === lower || each.label.toLowerCase() === lower);
+  if (preset) return field.maximumLength && presetOpenEnded(preset) ? { reason: "value-invalid" } : { value: preset.name };
+  if (!raw.includes("/")) return { reason: "value-not-listed" };
+  const read = readHeldRange(raw, []);
+  if (!("held" in read) || typeof read.held === "string") return { reason: "value-invalid" };
+  return field.maximumLength && rangeLongerThan(read.held, field.maximumLength) ? { reason: "value-invalid" } : { value: raw };
+}
+
 /** One typed value as its filter holds it, or why it cannot. */
 export function readValue(field: TokenField, raw: string): { value: string } | { reason: "value-not-listed" | "value-invalid" } {
+  if (field.type === "dateRange") return readRange(field, raw);
   const listed = listedValues(field);
   if (listed) {
     const lower = raw.toLowerCase();
@@ -129,8 +169,8 @@ export function readToken(text: string, fields: TokenField[]): TokenReading {
   if (picked.field === undefined) return { kind: "invalid", reason: "operator-unsupported" };
   const index = picked.field;
   const field = fields[index];
-  if (field.relation && (field.operator === "eq" || field.operator === "in")) return { kind: "query", field: index, query: rest };
-  const raws = field.operator === "in" ? separated(rest) : rest === "" ? [] : [rest];
+  if (field.type !== "dateRange" && field.relation && (field.operator === "eq" || field.operator === "in")) return { kind: "query", field: index, query: rest };
+  const raws = field.type !== "dateRange" && field.operator === "in" ? separated(rest) : rest === "" ? [] : [rest];
   if (raws.length === 0) return { kind: "open", field: index };
   const values: string[] = [];
   for (const raw of raws) {
@@ -142,7 +182,7 @@ export function readToken(text: string, fields: TokenField[]): TokenReading {
 }
 
 /** A bar's values with a token committed: its filter holds the token's values and nothing it held before. */
-export const commitToken = (held: Values, field: Pick<TokenField, "property" | "operator">, values: string[]): Values => ({
+export const commitToken = (held: Values, field: { type?: string; property: string; operator?: Operator }, values: string[]): Values => ({
   ...held,
-  [filterKey(field)]: values,
+  [barFilterKey(field)]: values,
 });

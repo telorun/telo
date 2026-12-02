@@ -4,6 +4,7 @@ import type { Provided, SpecNode } from "./composite.js";
 import { presentationAt } from "./collection-presentation.js";
 import type { AcceptedQuery, Operator } from "./collection-source.js";
 import { optionValueMismatch } from "./field-answer.js";
+import { isFilter, type FilterAnswer, type KindFilterSpec } from "./filter-kind.js";
 import { abovePlacement, isFilterPlacement } from "./filter-placement.js";
 import { fragmentSchema, labelOf, type JsonSchema } from "./model-schema.js";
 import { isOptionSource, type OptionSourceSpec } from "./option-source.js";
@@ -11,14 +12,11 @@ import { resolveNode, type AuthoredNode } from "./node-resolution.js";
 import { controlFits, type Control } from "./control-fit.js";
 import { stateSpec, type StateConfig } from "./state-record.js";
 import { filledProvided } from "./fill-marking.js";
+import { referenceOf } from "./address-spec.js";
+import type { RelativeValue } from "./relative-values.js";
 
 type Scalar = string | number | boolean;
 
-/** Now moved by `offset` units in the viewer's time zone, resolved in the browser. */
-export interface RelativeValue {
-  unit: "minute" | "hour" | "day" | "week" | "month" | "year";
-  offset: number;
-}
 
 /** One value a filter holds. */
 export type FilterValue = Scalar | RelativeValue;
@@ -34,10 +32,18 @@ interface FieldConfig {
   default?: unknown;
 }
 
+/** A `fields` entry: a property and operator, or a filter kind's instance. */
+type ListedEntry = FieldConfig | unknown;
+
+/** Whether a `fields` entry is a property and operator rather than a filter kind. */
+const isPlainEntry = (entry: ListedEntry): entry is FieldConfig =>
+  typeof (entry as FieldConfig | null)?.operator === "string";
+
 interface PresetConfig {
   label: TextRecord;
   search?: string;
-  values: { property: string; operator: Operator; value: unknown }[];
+  /** With `operator`, a plain filter's value; without, a filter kind's. */
+  values: { property: string; operator?: Operator | null; value: unknown }[];
 }
 
 /** The bar's policy as written. A member holding nothing is one left out. */
@@ -56,13 +62,15 @@ interface SearchConfig {
 type FiltersResource = RuntimeResource & {
   presentation: unknown;
   search?: SearchConfig;
-  fields?: FieldConfig[];
+  fields?: ListedEntry[];
   presets?: PresetConfig[];
   policy?: PolicyConfig;
   content: AuthoredNode;
 };
 
+/** A plain filter as a renderer receives it: the `value` entry of a bar. */
 export interface FilterField {
+  type: "value";
   property: string;
   operator: Operator;
   label: TextRecord;
@@ -75,10 +83,13 @@ export interface FilterField {
   default?: FilterValue[];
 }
 
+/** One entry of a bar's `fields` as a renderer receives it. */
+export type BarFilterSpec = FilterField | KindFilterSpec;
+
 export interface FilterPreset {
   label: TextRecord;
   search?: string;
-  values: { property: string; operator: Operator; value: FilterValue[] }[];
+  values: ({ property: string; operator: Operator; value: FilterValue[] } | { property: string; value: FilterValue[] })[];
 }
 
 /** A declared value as plain data: an integer an expression computed arrives wide. */
@@ -137,13 +148,51 @@ const switchedOff = (control: Control, operator: Operator, held: FilterValue[]):
   (control === "toggle" || operator === "absent") && held.includes(false);
 
 /** Where a field's choices come from, when they are records: its own option
- *  source by field index, else the property's relation. */
+ *  source by field index, else the property's relation; and what each filter
+ *  kind answered, by field index. */
 export interface FieldChoices {
   overrides: ReadonlyMap<number, OptionSourceSpec>;
   relations: Readonly<Record<string, OptionSourceSpec>>;
+  answers?: ReadonlyMap<number, FilterAnswer>;
 }
 
 const NO_CHOICES: FieldChoices = { overrides: new Map(), relations: {} };
+
+const COMPARISONS: readonly Operator[] = ["gt", "gte", "lt", "lte"];
+
+/** What a listed filter claims: its property and operator, or a filter kind's property. */
+type Claim = { property: string; operator?: Operator };
+
+/** Whether two claims collide: one pair twice, two filter kinds over one
+ *  property, or a filter kind beside a comparison on its property. */
+const collides = (one: Claim, other: Claim): "pair" | "kind" | undefined => {
+  if (one.property !== other.property) return undefined;
+  if (one.operator !== undefined && other.operator !== undefined) return one.operator === other.operator ? "pair" : undefined;
+  const plain = one.operator ?? other.operator;
+  return plain === undefined || COMPARISONS.includes(plain) ? "kind" : undefined;
+};
+
+/** The entry a filter kind answered, held to the collection: its own problems
+ *  first, then every pair it sends. */
+function kindSpec(answer: FilterAnswer | undefined, query: AcceptedQuery, at: string): KindFilterSpec {
+  if (!answer) throw new Error(`${at} is a filter kind no answer was asked of`);
+  const problem = answer.problems[0];
+  if (problem) throw new RuntimeError(`ERR_${problem.code}`, `${at} ${problem.message}`);
+  const refused = answer.sends.find((sent) => !query.filters.some((filter) => filter.property === sent.property && filter.operator === sent.operator));
+  if (refused) {
+    throw new RuntimeError(
+      "ERR_UI_FILTER_NOT_ACCEPTED",
+      `${at} sends a property and operator the collection does not accept ('${refused.operator}' on '${refused.property}'). Declare the pair under the collection's 'query.filters', or remove this field.`,
+    );
+  }
+  if (!answer.spec) {
+    throw new RuntimeError(
+      "ERR_OUTPUT_INVALID",
+      `${at} answered no filter for '${answer.property}' and named no problem. A filter answers an entry whenever it can filter its property.`,
+    );
+  }
+  return answer.spec;
+}
 
 /** The filters a bar shows: the ones listed, or every one the collection
  *  accepts, in the order it declares them. The collection's own guards hold
@@ -152,14 +201,15 @@ const NO_CHOICES: FieldChoices = { overrides: new Map(), relations: {} };
 export function filterFields(
   schema: JsonSchema,
   query: AcceptedQuery,
-  listed: FieldConfig[] | undefined | null,
+  listed: ListedEntry[] | undefined | null,
   owner: string,
   choices: FieldChoices = NO_CHOICES,
-): FilterField[] {
+): BarFilterSpec[] {
   const properties = (schema.properties ?? {}) as Record<string, JsonSchema>;
   const field = ({ property, operator, pinned, control, values }: FieldConfig, index: number | undefined, held?: FilterValue[]): FilterField => {
     const options = (index === undefined ? undefined : choices.overrides.get(index)) ?? choices.relations[property];
     return {
+      type: "value",
       property,
       operator,
       label: labelOf(property, properties[property]),
@@ -173,38 +223,53 @@ export function filterFields(
     };
   };
   if (!listed) return query.filters.map((filter) => field(filter, undefined));
-  return listed.map((config, index) => {
-    const { property, operator } = config;
-    if (listed.findIndex((other) => other.property === property && other.operator === operator) !== index) {
+  const claims: Claim[] = [];
+  return listed.map((entry, index) => {
+    const at = `${owner}: 'fields[${index}]'`;
+    const claim: Claim = isPlainEntry(entry)
+      ? { property: entry.property, operator: entry.operator }
+      : { property: choices.answers?.get(index)?.property ?? "" };
+    const collision = claims.map((other) => collides(claim, other)).find((found) => found !== undefined);
+    if (collision === "pair") {
       throw new RuntimeError(
         "ERR_UI_FILTER_DUPLICATE",
-        `${owner}: 'fields[${index}]' lists a property and operator another field already has ('${operator}' on '${property}'). A filter is one property with one operator: remove one of the two.`,
+        `${at} lists a property and operator another field already has ('${claim.operator}' on '${claim.property}'). A filter is one property with one operator: remove one of the two.`,
       );
     }
+    if (collision === "kind") {
+      throw new RuntimeError(
+        "ERR_UI_FILTER_DUPLICATE",
+        `${at} filters a property with a filter kind beside another filter kind or a 'gt', 'gte', 'lt' or 'lte' filter on it ('${claim.property}'). A filter kind owns its property's comparisons: remove one of the two.`,
+      );
+    }
+    claims.push(claim);
+    if (!isPlainEntry(entry)) return kindSpec(choices.answers?.get(index), query, at);
+    const config = entry;
+    const { property, operator } = config;
     if (!query.filters.some((filter) => filter.property === property && filter.operator === operator)) {
       throw new RuntimeError(
         "ERR_UI_FILTER_NOT_ACCEPTED",
-        `${owner}: 'fields[${index}]' filters by a property and operator the collection does not accept ('${operator}' on '${property}'). Declare the pair under the collection's 'query.filters', or remove this field.`,
+        `${at} filters by a property and operator the collection does not accept ('${operator}' on '${property}'). Declare the pair under the collection's 'query.filters', or remove this field.`,
       );
     }
     if (config.values === "present" && !query.facets.some((facet) => facet.property === property)) {
       throw new RuntimeError(
         "ERR_UI_FILTER_VALUES_NOT_FACETED",
-        `${owner}: 'fields[${index}]' offers only the values present for a property the collection does not facet ('${property}'). Add the property to the collection's 'query.facets', or offer 'all' values.`,
+        `${at} offers only the values present for a property the collection does not facet ('${property}'). Add the property to the collection's 'query.facets', or offer 'all' values.`,
       );
     }
     const override = choices.overrides.get(index);
     if (override && properties[property] && optionValueMismatch(properties[property], override)) {
       throw new RuntimeError(
         "ERR_UI_FILTER_OPTION_VALUE_MISMATCH",
-        `${owner}: 'fields[${index}]' offers options whose value is of another type than the property holds ('${property}'). Make the source's 'value' read a property of the property's type, or filter another property.`,
+        `${at} offers options whose value is of another type than the property holds ('${property}'). Make the source's 'value' read a property of the property's type, or filter another property.`,
       );
     }
     const control = config.control ?? "auto";
     if (control !== "auto" && control !== "none" && !controlFits(control, properties[property], operator)) {
       throw new RuntimeError(
         "ERR_UI_FILTER_CONTROL_UNSUPPORTED",
-        `${owner}: 'fields[${index}]' asks for a control its filter cannot be entered with ('${control}' for '${operator}' on '${property}'): 'select' and 'options' need an 'enum' or a boolean, 'toggle' a boolean with 'eq' or any property under 'absent', 'slider' a number or integer declaring 'minimum' and 'maximum' with 'eq' or a comparison, and 'tags' the 'in' operator.`,
+        `${at} asks for a control its filter cannot be entered with ('${control}' for '${operator}' on '${property}'): 'select' and 'options' need an 'enum' or a boolean, 'toggle' a boolean with 'eq' or any property under 'absent', 'slider' a number or integer declaring 'minimum' and 'maximum' with 'eq' or a comparison, and 'tags' the 'in' operator.`,
       );
     }
     if (config.default == null) return field(config, index);
@@ -218,7 +283,7 @@ export function filterFields(
     if (!held || switchedOff(control, operator, held)) {
       throw new RuntimeError(
         "ERR_UI_FILTER_DEFAULT_INVALID",
-        `${owner}: 'fields[${index}]' declares a default its filter cannot hold ('${operator}' on '${property}'): a value that is not of the property's type or not one of its 'enum', a list without the 'in' operator, a single value with it, anything but 'true' under 'absent', or 'false' for a filter entered with a 'toggle', which holds true or nothing.`,
+        `${at} declares a default its filter cannot hold ('${operator}' on '${property}'): a value that is not of the property's type or not one of its 'enum', a list without the 'in' operator, a single value with it, anything but 'true' under 'absent', or 'false' for a filter entered with a 'toggle', which holds true or nothing.`,
       );
     }
     return field(config, index, held);
@@ -227,12 +292,12 @@ export function filterFields(
 
 /** Whether the bar has a search: it wrote one, or it left `fields` and
  *  `search` out over a collection declaring one. */
-export const barSearches = (search: SearchConfig | undefined | null, listed: FieldConfig[] | undefined | null, query: AcceptedQuery): boolean =>
+export const barSearches = (search: SearchConfig | undefined | null, listed: ListedEntry[] | undefined | null, query: AcceptedQuery): boolean =>
   search != null || (!listed && query.search !== undefined);
 
 /** The presets as a renderer receives them, each value a list. */
 export function filterPresets(
-  fields: FilterField[],
+  fields: BarFilterSpec[],
   declared: PresetConfig[] | undefined,
   owner: string,
   searches = false,
@@ -251,7 +316,8 @@ export function filterPresets(
       );
     }
     const values = preset.values.map(({ property, operator, value }, at) => {
-      const shown = fields.find((field) => field.property === property && field.operator === operator);
+      if (operator == null) return { property, value: [kindValue(fields, property, value, `${owner}: 'presets[${index}].values[${at}]'`)] };
+      const shown = fields.find((field): field is FilterField => field.type === "value" && field.property === property && field.operator === operator);
       if (!shown) {
         throw new RuntimeError(
           "ERR_UI_FILTER_PRESET_UNKNOWN_FILTER",
@@ -277,6 +343,28 @@ export function filterPresets(
   });
 }
 
+/** The value a preset sets on the filter kind over `property`. The kind judged
+ *  it when it was handed the bar's preset values. */
+function kindValue(fields: BarFilterSpec[], property: string, value: unknown, at: string): FilterValue {
+  if (!fields.some((field) => field.type !== "value" && field.property === property)) {
+    throw new RuntimeError(
+      "ERR_UI_FILTER_PRESET_UNKNOWN_FILTER",
+      `${at} sets a property no filter kind of the bar filters ('${property}'). Leave 'operator' out only for a filter kind's property, or name a pair listed under 'fields'.`,
+    );
+  }
+  return plain(value) as Scalar;
+}
+
+/** Every value the bar's presets set on a filter kind's property, in preset
+ *  order: the entries without `operator` naming it. `property` is asked only
+ *  when some entry has no `operator`. */
+export function kindPresetValues(presets: PresetConfig[] | undefined | null, property: () => string | undefined): Scalar[] {
+  const entries = (presets ?? []).flatMap((preset) => preset.values.filter((entry) => entry.operator == null));
+  if (entries.length === 0) return [];
+  const name = property();
+  return entries.filter((entry) => entry.property === name).map((entry) => plain(entry.value) as Scalar);
+}
+
 class Filters implements ResourceInstance {
   constructor(
     private readonly resource: FiltersResource,
@@ -288,12 +376,19 @@ class Filters implements ResourceInstance {
     const { basePath, collection, relations } = await presentationAt(this.resource.presentation, this.ctx, owner);
     const schema = collection.model;
     const overrides = new Map<number, OptionSourceSpec>();
-    for (const [index, config] of (this.resource.fields ?? []).entries()) {
-      if (config.options == null) continue;
-      const source = this.ctx.resolveRef(config.options, isOptionSource, () => `'fields[${index}].options' of ${owner}`, "Ui.OptionSource");
+    const answers = new Map<number, FilterAnswer>();
+    for (const [index, entry] of (this.resource.fields ?? []).entries()) {
+      if (!isPlainEntry(entry)) {
+        const filter = this.ctx.resolveRef(entry, isFilter, () => `'fields[${index}]' of ${owner}`, "Ui.Filter");
+        const presetValues = kindPresetValues(this.resource.presets, () => this.declaredProperty(index, owner));
+        answers.set(index, await filter.invoke({ model: schema, presetValues }));
+        continue;
+      }
+      if (entry.options == null) continue;
+      const source = this.ctx.resolveRef(entry.options, isOptionSource, () => `'fields[${index}].options' of ${owner}`, "Ui.OptionSource");
       overrides.set(index, await source.provide());
     }
-    const fields = filterFields(schema, collection.query, this.resource.fields, owner, { overrides, relations });
+    const fields = filterFields(schema, collection.query, this.resource.fields, owner, { overrides, relations, answers });
     if (this.resource.search != null && collection.query.search === undefined) {
       throw new RuntimeError(
         "ERR_UI_FILTER_SEARCH_UNDECLARED",
@@ -326,6 +421,27 @@ class Filters implements ResourceInstance {
       presets,
     };
     return filledProvided({ node, assets: content.assets });
+  }
+
+  /** The property the filter kind at `fields[index]` is declared over, read off
+   *  its declaration, as the presets naming it are judged statically. */
+  private declaredProperty(index: number, owner: string): string | undefined {
+    const at = `${owner}: 'fields[${index}]'`;
+    const lookup = this.ctx.resolveDeclaredManifest?.bind(this.ctx);
+    if (!lookup) {
+      throw new RuntimeError(
+        "ERR_CONTROLLER_HOST_INCOMPATIBLE",
+        `${at}: this host cannot read declarations, which handing a filter kind the values the bar's presets set on it needs.`,
+      );
+    }
+    const bar = lookup(this.resource.metadata.name);
+    const reference = referenceOf((bar as { fields?: unknown[] } | undefined)?.fields?.[index]);
+    const filter = bar && reference ? lookup(reference.name, reference.alias, bar) : undefined;
+    if (!filter) {
+      throw new RuntimeError("ERR_REF_UNRESOLVED", `${at} names no filter declaration the bar can read its 'property' from.`);
+    }
+    const property = (filter as { property?: unknown }).property;
+    return typeof property === "string" ? property : undefined;
   }
 }
 

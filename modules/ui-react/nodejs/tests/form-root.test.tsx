@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type Rendered } from "./harness.js";
-import { address, defaultFailure, formNode, listingNode, memoryState, todos } from "./spec-nodes.js";
+import { address, defaultFailure, formNode, listingNode, memoryState, rangeField, rangePresets, todos } from "./spec-nodes.js";
 import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
@@ -35,7 +35,7 @@ const previewForm = (overrides: Record<string, unknown> = {}) =>
     schema: previewSchema,
     record: null,
     fields: [
-      { type: "dateRange", property: "period", label: "Period", presets: [{ label: "This month", unit: "month", offset: 0 }], initialPreset: 0 },
+      rangeField("period", { presets: rangePresets({ default: "thisMonth" }) }),
       { type: "input", property: "columns", label: "Columns", control: "options" },
       { type: "input", property: "showChart", label: "Chart", control: "toggle" },
       { type: "input", property: "limit", label: "Limit", control: "auto" },

@@ -67,6 +67,23 @@ messages:
   rangeLongerThanMonths: "{$count} か月を超えています"
   rangeLongerThanQuarters: "{$count} 四半期を超えています"
   rangeLongerThanYears: "{$count} 年を超えています"
+  allPresets: すべてのプリセット
+  findPreset: プリセットを検索
+  pinPreset: "{$label} をピン留め"
+  unpinPreset: "{$label} のピン留めを解除"
+  defaultPreset: 既定
+  makeDefaultPreset: 既定にする
+  resetDefaultPreset: 既定をリセット
+  presetTooLong: 許可されている最長の期間を超えています
+  presetOpenEnded: 開始と終了の両方が必要です
+  presetEmpty: 日を含みません
+  previousRange: 前の期間
+  nextRange: 次の期間
+  previousMonth: 前の月
+  nextMonth: 次の月
+  openCalendar: カレンダーを開く
+  weekNumber: "第{$week}週"
+  rangeAnyTime: 期間指定なし
   notFound: 見つかりません
   noPageAt: このアプリケーションには {$path} のページがありません。
   unsavedQuestion: 未保存の変更を破棄しますか？

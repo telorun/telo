@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { filterKey, type Values } from "../src/browser/filter-state.js";
+import { barFilterKey } from "../src/browser/bar-params.js";
+import type { Values } from "../src/browser/filter-state.js";
 import { commitToken, readToken, type TokenField, type TokenReading } from "../src/browser/filter-tokens.js";
 
 interface Row {
@@ -18,7 +19,7 @@ const barOf = (fields: Partial<TokenField>[]): TokenField[] => fields.map((field
 /** A reading as the rows state it: the filter by its key. */
 const stated = (reading: TokenReading, fields: TokenField[]) => {
   const { field, ...rest } = reading as TokenReading & { field?: number };
-  return field === undefined ? rest : { ...rest, field: filterKey(fields[field]) };
+  return field === undefined ? rest : { ...rest, field: barFilterKey(fields[field]) };
 };
 
 describe("the typed-token conformance rows", () => {

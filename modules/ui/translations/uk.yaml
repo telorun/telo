@@ -97,6 +97,23 @@ messages:
       few: Довше ніж {$count} роки
       many: Довше ніж {$count} років
       other: Довше ніж {$count} року
+  allPresets: Усі готові набори
+  findPreset: Знайти готовий набір
+  pinPreset: "Закріпити «{$label}»"
+  unpinPreset: "Відкріпити «{$label}»"
+  defaultPreset: Типовий
+  makeDefaultPreset: Зробити типовим
+  resetDefaultPreset: Скинути типовий
+  presetTooLong: Довший за найдовший дозволений період
+  presetOpenEnded: Потрібні і початок, і кінець
+  presetEmpty: Не містить жодного дня
+  previousRange: Попередній період
+  nextRange: Наступний період
+  previousMonth: Попередній місяць
+  nextMonth: Наступний місяць
+  openCalendar: Відкрити календар
+  weekNumber: "Тиж. {$week}"
+  rangeAnyTime: Будь-коли
   notFound: Не знайдено
   noPageAt: У цьому застосунку немає сторінки за адресою {$path}.
   unsavedQuestion: Відкинути незбережені зміни?

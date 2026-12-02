@@ -79,7 +79,7 @@
 body { margin: 0; background: var(--telo-color-background); color: var(--telo-color-text); font-family: var(--telo-font-body); font-size: var(--telo-font-size-md); line-height: var(--telo-line-height-body); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 [data-telo-part="icon"] { width: 1rem; height: 1rem; }
 /* Parts drawn on a tinted fill read their secondary text in the stronger muted colour. */
-:is([data-telo-part="aside"], [data-telo-part="markdown-code-block"], [data-telo-part="chat-tool"], [data-telo-part="chat-approval"], [data-telo-part="chat-sources"], [data-telo-part="filters-presets"], [data-telo-part="filter-options"], [data-telo-part="options"], [data-telo-part="date-range-presets"]) { --telo-color-muted: var(--ui-react-derived-muted-on-fill); }
+:is([data-telo-part="aside"], [data-telo-part="markdown-code-block"], [data-telo-part="chat-tool"], [data-telo-part="chat-approval"], [data-telo-part="chat-sources"], [data-telo-part="filters-presets"], [data-telo-part="filter-options"], [data-telo-part="options"], [data-telo-part="range-pinned"]) { --telo-color-muted: var(--ui-react-derived-muted-on-fill); }
 /* Scroll areas inside the page take a thin bar in the text's colour, faint, so they read as part of their surface. */
 :is([data-telo-part="chat-transcript"], [data-telo-part="chat-tool-data"], [data-telo-part="markdown-code-pre"], [data-telo-part="markdown-table-frame"], [data-telo-part="table-frame"], [data-telo-part="surface-body"], [data-fill="true"]) { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--telo-color-text) 22%, transparent) transparent; }
 /* An icon resource's glyph takes its colour from the text around it. */
@@ -236,18 +236,18 @@ button[data-telo-part="row-action"] { height: 1.75rem; padding: 0 0.5rem; }
 [data-telo-part="filter"] { gap: 0.375rem; }
 [data-telo-part="label"] { font-size: var(--telo-font-size-md); font-weight: 500; line-height: 1; user-select: none; }
 [data-telo-part="filter-label"] { font-size: var(--telo-font-size-sm); font-weight: 500; line-height: 1; color: var(--telo-color-muted); user-select: none; }
-[data-telo-part="input"], [data-telo-part="textarea"], [data-telo-part="filter-input"], [data-telo-part="picker-search"], [data-telo-part="date-range-from"], [data-telo-part="date-range-to"] { height: 2rem; padding: 0.25rem 0.625rem; border: 1px solid var(--telo-color-border); border-radius: var(--telo-radius-md); background: var(--ui-react-derived-control); color: inherit; font: inherit; outline: none; transition: border-color 150ms, box-shadow 150ms, background-color 150ms; }
+[data-telo-part="input"], [data-telo-part="textarea"], [data-telo-part="filter-input"], [data-telo-part="picker-search"], [data-telo-part="range-search"], [data-telo-part="date-range-from"], [data-telo-part="date-range-to"] { height: 2rem; padding: 0.25rem 0.625rem; border: 1px solid var(--telo-color-border); border-radius: var(--telo-radius-md); background: var(--ui-react-derived-control); color: inherit; font: inherit; outline: none; transition: border-color 150ms, box-shadow 150ms, background-color 150ms; }
 [data-telo-part="textarea"] { height: auto; min-height: 4.5rem; padding: 0.375rem 0.625rem; resize: vertical; }
-[data-telo-part="input"]::placeholder, [data-telo-part="textarea"]::placeholder, [data-telo-part="filter-input"]::placeholder, [data-telo-part="picker-search"]::placeholder { color: var(--telo-color-muted); }
-button[data-telo-part="select"], button[data-telo-part="filter-select"], [data-telo-part="picker-trigger"] { padding: 0 0.5rem 0 0.625rem; border-color: var(--telo-color-border); background: var(--ui-react-derived-control); font-weight: 400; line-height: var(--telo-line-height-body); }
-button[data-telo-part="select"]:hover, button[data-telo-part="filter-select"]:hover, [data-telo-part="picker-trigger"]:hover { background: var(--ui-react-derived-control-hover); }
+[data-telo-part="input"]::placeholder, [data-telo-part="textarea"]::placeholder, [data-telo-part="filter-input"]::placeholder, [data-telo-part="picker-search"]::placeholder, [data-telo-part="range-search"]::placeholder { color: var(--telo-color-muted); }
+button[data-telo-part="select"], button[data-telo-part="filter-select"], [data-telo-part="picker-trigger"], [data-telo-part="range-trigger"] { padding: 0 0.5rem 0 0.625rem; border-color: var(--telo-color-border); background: var(--ui-react-derived-control); font-weight: 400; line-height: var(--telo-line-height-body); }
+button[data-telo-part="select"]:hover, button[data-telo-part="filter-select"]:hover, [data-telo-part="picker-trigger"]:hover, [data-telo-part="range-trigger"]:hover { background: var(--ui-react-derived-control-hover); }
 [data-telo-part="select"][data-placeholder], [data-telo-part="filter-select"][data-placeholder] { color: var(--telo-color-muted); }
 [data-telo-part="select"] > [data-telo-part="icon"], [data-telo-part="filter-select"] > [data-telo-part="icon"] { color: var(--telo-color-muted); }
-[data-telo-part="input"]:focus-visible, [data-telo-part="textarea"]:focus-visible, [data-telo-part="filter-input"]:focus-visible, [data-telo-part="picker-search"]:focus-visible, [data-telo-part="date-range-from"]:focus-visible, [data-telo-part="date-range-to"]:focus-visible { border-color: var(--ui-react-derived-ring); box-shadow: var(--ui-react-derived-focus); }
+[data-telo-part="input"]:focus-visible, [data-telo-part="textarea"]:focus-visible, [data-telo-part="filter-input"]:focus-visible, [data-telo-part="picker-search"]:focus-visible, [data-telo-part="range-search"]:focus-visible, [data-telo-part="date-range-from"]:focus-visible, [data-telo-part="date-range-to"]:focus-visible { border-color: var(--ui-react-derived-ring); box-shadow: var(--ui-react-derived-focus); }
 button[data-telo-part="checkbox"] { width: 1rem; height: 1rem; padding: 0; border-color: var(--telo-color-border); border-radius: 4px; background: var(--ui-react-derived-control); color: var(--telo-color-accent-text); }
 button[data-telo-part="checkbox"][data-state="checked"] { border-color: var(--telo-color-accent); background: var(--telo-color-accent); }
 [data-telo-part="checkbox"] > [data-telo-part="icon"] { width: 0.875rem; height: 0.875rem; }
-[data-telo-part][data-invalid="true"]:not([data-telo-part="field"], [data-telo-part="picker"], [data-telo-part="date-range"]), [data-telo-part="picker"][data-invalid="true"] > [data-telo-part="picker-trigger"], [data-telo-part="date-range"][data-invalid="true"] > :is([data-telo-part="date-range-from"], [data-telo-part="date-range-to"]) { border-color: var(--telo-color-danger); box-shadow: 0 0 0 3px var(--ui-react-derived-danger-ring); }
+[data-telo-part][data-invalid="true"]:not([data-telo-part="field"], [data-telo-part="picker"], [data-telo-part="date-range"], [data-telo-part="range-control"]), [data-telo-part="picker"][data-invalid="true"] > [data-telo-part="picker-trigger"], [data-telo-part="range-control"][data-invalid="true"] > :is([data-telo-part="range-trigger"], [data-telo-part="filter-chip"]), [data-telo-part="date-range"][data-invalid="true"] > :is([data-telo-part="date-range-from"], [data-telo-part="date-range-to"]) { border-color: var(--telo-color-danger); box-shadow: 0 0 0 3px var(--ui-react-derived-danger-ring); }
 [data-telo-part="field-error"], [data-telo-part="form-error"] { color: var(--telo-color-danger); font-size: 0.8rem; font-weight: 500; }
 [data-telo-part="form-actions"] { gap: var(--telo-space-sm); }
 [data-telo-part="field-description"] { color: var(--telo-color-muted); font-size: 0.8rem; }
@@ -274,8 +274,63 @@ a[data-telo-part="picker-chosen"]:hover { text-decoration-color: currentColor; }
 [data-telo-part="picker-empty"] { margin: 0; padding: var(--telo-space-md) 0; color: var(--telo-color-muted); text-align: center; }
 
 /* Date range */
+[data-telo-part="range-control"] { gap: 0; }
+[data-telo-part="range-control"]:has(> [data-telo-part="range-trigger"]) { padding: 0 0.125rem; border: 1px solid var(--telo-color-border); border-radius: var(--telo-radius-md); background: var(--ui-react-derived-control); }
+[data-telo-part="range-control"] > [data-telo-part="range-trigger"] { border-color: transparent; background: transparent; box-shadow: none; }
+[data-telo-part="range-control"] > [data-telo-part="range-trigger"]:hover { background: var(--ui-react-derived-fill); }
+[data-telo-part="range-control"][data-invalid="true"]:has(> [data-telo-part="range-trigger"]) { border-color: var(--telo-color-danger); box-shadow: 0 0 0 3px var(--ui-react-derived-danger-ring); }
+[data-telo-part="range-control"][data-invalid="true"] > [data-telo-part="range-trigger"] { border-color: transparent; box-shadow: none; }
+:is([data-telo-part="range-previous"], [data-telo-part="range-next"], [data-telo-part="range-pin"]) { width: 2rem; height: 2rem; padding: 0; border-color: transparent; background: transparent; color: var(--telo-color-muted); }
+:is([data-telo-part="range-previous"], [data-telo-part="range-next"], [data-telo-part="range-pin"]):hover { background: var(--ui-react-derived-fill); color: var(--telo-color-text); }
+:is([data-telo-part="range-previous"], [data-telo-part="range-next"])[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+[data-telo-part="range-pin"][aria-pressed="true"] { color: var(--telo-color-accent); }
+[data-telo-part="range-panel"] { gap: var(--telo-space-sm) var(--telo-space-lg); }
+[data-telo-part="range-pinned"] { gap: 0.125rem; min-width: 9rem; padding-inline-end: var(--telo-space-lg); border-inline-end: 1px solid var(--telo-color-border); align-self: stretch; }
+[data-compact="true"] [data-telo-part="range-pinned"] { padding-inline-end: 0; border-inline-end: 0; align-self: auto; }
+@media (width < 36rem) { [data-telo-part="range-pinned"] { padding-inline-end: 0; border-inline-end: 0; align-self: auto; } }
+button[data-telo-part="range-preset"] { justify-content: flex-start; height: 2rem; padding: 0 var(--telo-space-md); border-color: transparent; border-radius: var(--telo-radius-md); background: transparent; color: var(--telo-color-text); font-weight: 400; text-align: start; white-space: nowrap; }
+[data-telo-part="range-preset"]:hover { background: var(--ui-react-derived-fill); }
+[data-telo-part="range-preset"][data-state="on"] { background: color-mix(in srgb, var(--telo-color-accent) 16%, var(--telo-color-surface)); color: var(--telo-color-accent); font-weight: 500; }
+[data-telo-part="range-preset"][aria-disabled="true"] { opacity: 0.5; cursor: default; }
+[data-telo-part="range-all-toggle"] { align-self: flex-start; border-color: transparent; background: transparent; color: var(--telo-color-accent); }
+[data-telo-part="range-all"] { gap: var(--telo-space-sm); }
+[data-telo-part="range-search"] { width: 100%; }
+[data-telo-part="range-all"] { min-width: 15rem; }
+[data-telo-part="range-entries"] { max-height: 14rem; overflow-y: auto; }
+[data-telo-part="range-entry"] { gap: var(--telo-space-xs); padding: 0.125rem 0; }
+[data-telo-part="range-default"] { padding: 0.0625rem var(--telo-space-sm); border-radius: 999px; background: var(--ui-react-derived-fill); color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); font-weight: 500; white-space: nowrap; }
+[data-telo-part="range-pinned"] > [data-telo-part="range-entry"] { padding: 0; }
+:is([data-telo-part="range-make-default"], [data-telo-part="range-reset-default"]) { height: 1.75rem; border-color: transparent; background: transparent; color: var(--telo-color-accent); font-size: var(--telo-font-size-sm); font-weight: 400; }
+[data-telo-part="range-reset-default"] { align-self: flex-start; }
 [data-telo-part="date-range"] { gap: var(--telo-space-sm) var(--telo-space-md); }
 [data-telo-part="date-range"] > [data-telo-part="label"] { color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); }
+[data-telo-part="range-calendar"] { gap: var(--telo-space-sm); }
+[data-telo-part="range-calendar-header"] { gap: var(--telo-space-sm); padding-bottom: var(--telo-space-xs); }
+:is([data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"]) { width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--telo-color-border); border-radius: var(--telo-radius-md); background: var(--ui-react-derived-control); color: var(--telo-color-text); }
+:is([data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"]):hover { background: var(--ui-react-derived-fill); }
+:is([data-telo-part="range-calendar-month-select"], [data-telo-part="range-calendar-year-select"]) { height: 2rem; padding: 0 var(--telo-space-xs); border: 0; border-radius: var(--telo-radius-sm); background: transparent; color: inherit; font: inherit; font-size: var(--telo-font-size-lg); font-weight: 600; }
+:is([data-telo-part="range-calendar-month-select"], [data-telo-part="range-calendar-year-select"]):hover { background: var(--ui-react-derived-fill); }
+:is([data-telo-part="range-calendar-month-select"], [data-telo-part="range-calendar-year-select"], [data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"]):focus-visible { outline: none; box-shadow: var(--ui-react-derived-focus); }
+[data-telo-part="range-calendar-year-select"] { width: 4.5rem; -moz-appearance: textfield; appearance: textfield; }
+[data-telo-part="range-calendar-year-select"]::-webkit-inner-spin-button, [data-telo-part="range-calendar-year-select"]::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
+[data-telo-part="range-calendar-months"] { gap: 0.125rem; }
+[data-telo-part="range-calendar-month-option"] { height: 1.75rem; border-color: transparent; background: transparent; font-weight: 400; }
+[data-telo-part="range-calendar-month-option"]:hover { background: var(--ui-react-derived-fill); }
+[data-telo-part="range-calendar-month-option"][aria-pressed="true"] { background: var(--ui-react-derived-fill); font-weight: 500; }
+[data-telo-part="range-calendar-month"] { gap: var(--telo-space-xs); }
+[data-telo-part="range-calendar-title"] { font-weight: 600; text-align: center; }
+[data-telo-part="range-calendar-grid"] { font-variant-numeric: tabular-nums; }
+[data-telo-part="range-calendar-weekday"] { padding: var(--telo-space-xs) 0; color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); font-weight: 500; }
+:is([data-telo-part="range-calendar-day"], [data-telo-part="range-calendar-week"]) { height: 2.25rem; border-bottom: 1px solid color-mix(in srgb, var(--telo-color-border) 60%, transparent); font-variant-numeric: tabular-nums; outline: none; }
+[data-telo-part="range-calendar-week"] { border-inline-end: 1px solid var(--telo-color-border); color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); }
+:is([data-telo-part="range-calendar-day"], [data-telo-part="range-calendar-week"]):hover { background-color: var(--ui-react-derived-fill); }
+:is([data-telo-part="range-calendar-day"], [data-telo-part="range-calendar-week"]):focus-visible { box-shadow: inset var(--ui-react-derived-focus); }
+[data-telo-part="range-calendar-day"][data-state="on"] { border-bottom-color: transparent; background-color: color-mix(in srgb, var(--telo-color-accent) 16%, var(--telo-color-surface)); }
+[data-telo-part="range-calendar-day"][data-edge] { background-color: var(--telo-color-accent); color: var(--telo-color-accent-text); font-weight: 500; }
+[data-telo-part="range-calendar-day"][data-edge="start"] { border-start-start-radius: var(--telo-radius-md); border-end-start-radius: var(--telo-radius-md); }
+[data-telo-part="range-calendar-day"][data-edge="end"] { border-start-end-radius: var(--telo-radius-md); border-end-end-radius: var(--telo-radius-md); }
+[data-telo-part="range-calendar-day"][data-edge="both"] { border-radius: var(--telo-radius-md); }
+[data-telo-part="range-calendar-day"][data-today="true"] { background-image: radial-gradient(circle 1.05rem at 50% 50%, var(--telo-color-surface) 0.93rem, var(--telo-color-border) 0.97rem, var(--telo-color-border) 1.02rem, transparent 1.05rem); color: var(--telo-color-text); font-weight: 700; }
 
 /* Filters */
 [data-telo-part="filters"] { gap: var(--telo-space-md) var(--telo-space-sm); }
@@ -303,10 +358,10 @@ button[data-telo-part="filter-chip"] { display: block; max-width: 100%; min-widt
 [data-telo-part="filters-count"] { justify-content: center; min-width: 1.25rem; height: 1.25rem; box-sizing: border-box; padding: 0 0.375rem; border-radius: 999px; background: var(--telo-color-accent); color: var(--telo-color-accent-text); font-size: var(--telo-font-size-sm); font-variant-numeric: tabular-nums; }
 [data-telo-part="filters-apply"] { background: var(--telo-color-accent); color: var(--telo-color-accent-text); }
 [data-telo-part="filters-apply"]:hover { background: color-mix(in oklab, var(--telo-color-accent) 80%, transparent); }
-[data-telo-part="filters-presets"], [data-telo-part="filter-options"], [data-telo-part="options"], [data-telo-part="date-range-presets"] { gap: 0.125rem; padding: 0.125rem; border-radius: var(--telo-radius-md); background: var(--ui-react-derived-fill); }
-button[data-telo-part="filters-preset"], button[data-telo-part="filter-option"], button[data-telo-part="option"], button[data-telo-part="date-range-preset"] { height: 1.75rem; border-radius: var(--telo-radius-sm); color: var(--telo-color-muted); font-weight: 400; }
-[data-telo-part="filters-preset"]:hover, [data-telo-part="filter-option"]:hover, [data-telo-part="option"]:hover, [data-telo-part="date-range-preset"]:hover { color: var(--telo-color-text); }
-[data-telo-part="filters-preset"][data-state="on"], [data-telo-part="filter-option"][data-state="on"], [data-telo-part="option"][data-state="on"], [data-telo-part="date-range-preset"][data-state="on"] { background: var(--telo-color-surface); color: var(--telo-color-text); font-weight: 500; box-shadow: var(--telo-shadow-sm), 0 0 0 1px var(--ui-react-derived-hairline); }
+[data-telo-part="filters-presets"], [data-telo-part="filter-options"], [data-telo-part="options"] { gap: 0.125rem; padding: 0.125rem; border-radius: var(--telo-radius-md); background: var(--ui-react-derived-fill); }
+button[data-telo-part="filters-preset"], button[data-telo-part="filter-option"], button[data-telo-part="option"] { height: 1.75rem; border-radius: var(--telo-radius-sm); color: var(--telo-color-muted); font-weight: 400; }
+[data-telo-part="filters-preset"]:hover, [data-telo-part="filter-option"]:hover, [data-telo-part="option"]:hover { color: var(--telo-color-text); }
+[data-telo-part="filters-preset"][data-state="on"], [data-telo-part="filter-option"][data-state="on"], [data-telo-part="option"][data-state="on"] { background: var(--telo-color-surface); color: var(--telo-color-text); font-weight: 500; box-shadow: var(--telo-shadow-sm), 0 0 0 1px var(--ui-react-derived-hairline); }
 [data-telo-part="filters-summary"], [data-telo-part="filter-tags"], [data-telo-part="tags"] { gap: var(--telo-space-xs); }
 [data-telo-part="summary-chip"], [data-telo-part="search-token"], [data-telo-part="filter-tag"], [data-telo-part="tag"] { gap: 0.125rem; height: 1.5rem; box-sizing: border-box; padding: 0 0.125rem 0 var(--telo-space-sm); border-radius: 999px; background: var(--ui-react-derived-fill); font-size: var(--telo-font-size-sm); font-weight: 500; }
 button[data-telo-part="summary-chip-remove"], button[data-telo-part="search-token-remove"], button[data-telo-part="filter-tag-remove"], button[data-telo-part="tag-remove"] { width: 1.25rem; height: 1.25rem; padding: 0; border-radius: 999px; color: var(--telo-color-muted); }

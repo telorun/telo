@@ -50,7 +50,7 @@ is a `SCHEMA_VIOLATION`.
 ## Folding
 
 A collapsible bar and an overlay bar fold their controls away behind a button
-showing how many filters hold a value. A field marked `pinned` stays outside
+showing how many filters hold a value. A field or a [filter kind](filter-kinds.md) marked `pinned` stays outside
 the fold, beside that button, and so do the bar's Apply and Reset. A folding
 placement with no unpinned, drawn filter has nothing to fold and draws no
 toggle.
@@ -108,7 +108,9 @@ worded by `filterChip`; removing a chip clears that filter. A filter with
 
 - *Empty input:* the presets, then the bar's fields by title (a property
   filtered more than one way, like a range, once per filter, with its caption).
-  Picking a field starts a token for it.
+  Picking a field starts a token for it; picking a
+  [date range](filter-kinds.md#uidaterangefilter) offers its presets and an
+  entry opening its calendar.
 - *Typed text with no field prefix:* the search first (when the bar has one),
   then one entry per field the text can be a value for, in the bar's order —
   `contains`, and `eq` / `in` on a string with no `enum` and no relation —
@@ -127,14 +129,19 @@ an empty box removes the last chip, whatever its kind.
 
 **Typed tokens** are `<property><operator><value>`, read from the typed text
 and the fields the bar's node carries alone, never from a request. `:` picks
-the field's `contains`, else `in`, else `eq`; `=` picks `in`, else `eq`; `>`,
+the property's date range, else its `contains`, else `in`, else `eq`; `=` picks `in`, else `eq`; `>`,
 `>=`, `<` and `<=` pick `gt`, `gte`, `lt` and `lte`. The property is matched
 ignoring case. Under `in`, commas separate values; under every other operator
 the whole text is one value. An enum value matches by its value or its label. A
 relation value is never typed: the text after a relation field's prefix is the
 query for its record suggestions, and a value is committed only by picking a
 record. An enum or boolean value is matched ignoring case, and a filter under
-`absent` is never named by a token. An invalid token stays as text and sends
+`absent` is never named by a token. A date range takes a preset's name or label,
+ignoring case, or an interval — `2026-11-30/2026-12-06`, `..` for an open end;
+a name its presets lack is `value-not-listed`, and an interval holding a day
+that does not exist, ending before it starts or longer than `maximumLength` —
+a preset with an open end beside it included — is `value-invalid`. A range
+takes no comparison token: it owns its property's. An invalid token stays as text and sends
 nothing; while nothing is offered for it the box is marked invalid and carries
 its reason (`unknown-property`, `operator-unsupported`, `value-not-listed` or
 `value-invalid`). Committing a valid one replaces the value its filter held,

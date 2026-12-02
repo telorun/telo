@@ -2,14 +2,16 @@
 
 Data files a renderer's tests read, so every renderer answers what `ui`
 answers. Each is one JSON object, `{ description, rows }`, every row carrying a
-`name` and the case's inputs and expected outcome. All fifteen ship with the
-module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `rows`.
+`name` and the case's inputs and expected outcome. All sixteen ship with the
+module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `rows`;
+`date-ranges.json` has `presets` beside its `rows`, and `listing-reads.json`
+`bars`.
 
 | File | Pins |
 | --- | --- |
 | `match.json` | what a `Ui.Match` condition holds for a value |
 | `control-fits.json` | which control fits which property, the rule `Ui.controlFits` states |
-| `listing-reads.json` | the exact requests a listing's read plan sends |
+| `listing-reads.json` | the exact requests a listing's read plan sends, and the parameters a filter bar's held values send |
 | `addresses.json` | the text an address or request target resolves to, or the parameter it is unresolved for |
 | `current-location.json` | whether a link to an address is marked as the current location |
 | `invalidations.json` | which readers an invalidation entry, with its `*` / `**` segments, reads again |
@@ -22,6 +24,7 @@ module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `
 | `integer-binding.json` | how a root's JSON numbers are put in the representation its schema declares before an expression reads them |
 | `enablement.json` | which rule's message an enablement shows, an erroring or null rule counting as failing, and the wire form of one rule or a list |
 | `clock.json` | the cadence of the `clock` root: ticks, batching, redraw only on a changed result, deferral under hidden content, and the server-offset estimate |
+| `date-ranges.json` | a date range preset resolved against the server's clock in the delivered zone, what makes a preset unavailable, week numbers, stepping, the first instant of a day, and how a held range is written and read back |
 
 ## `listing-reads.json`
 
@@ -55,6 +58,48 @@ first page alone.
 `ui` produces the rows' requests through the functions `@telorun/ui` exports
 (`pageRequest`, `reloadRequests`, `valuesRequest`); its own unit test holds them
 to every row.
+
+### `bars`
+
+One row is a filter bar's held values and the parameters they send when a
+listing reads the first page of a sequence — what a row's `listing.bar` is. Its
+members:
+
+| Member | |
+| --- | --- |
+| `name` | what the row shows |
+| `now` | the page's server clock when the first page is read (RFC 3339) |
+| `timeZone` | the zone delivered with the page |
+| `device` | what the viewer's device reports, its own `now` and `timeZone`; nothing may read it, and `ui`'s runner sets the process's clock and zone to it |
+| `fields` | the bar's filters, as much of each wire entry as the parameters read: `{ type: value, property, operator, schema }` or `{ type: dateRange, property, format, presets, maximumLength? }`, `presets` `{ items, weekStart }` or `null` |
+| `holding` | the bar's values by filter key — the property, with `.<operator>` unless it is `eq`, or `.range` for a date range — each a list of texts as the address spells them |
+| `params` | the `[name, value]` pairs sent, in the bar's order |
+
+The rules the rows pin:
+
+- A plain filter sends `<property>` under `eq`, else `<property>.<operator>`,
+  one pair per value, as held.
+- A value spelled `now<sign><count><unit>` on a `date` or `date-time` filter
+  with `eq`, `gt`, `gte`, `lt` or `lte` is resolved in the delivered zone:
+  `minute` and `hour` move the instant; `day` and `week` the zone's calendar day,
+  keeping its clock time; `month` and `year` the calendar month, the day held to
+  the shorter month's last. A clock reading a daylight-saving change skips is
+  the instant the clock before the change would show it, and one it repeats the
+  earlier. A `date-time` filter is sent the instant in UTC with milliseconds
+  (`2026-03-28T13:00:00.000Z`), a `date` one that moment's day in the zone. On
+  any other filter the spelling is sent as written.
+- A date range holds a preset's name or `<from>/<to>`, `..` for an open end, read
+  as `date-ranges.json` reads a written range; a name resolves against `now` in
+  the zone. Over `date` it sends `<property>.gte` the first day and
+  `<property>.lte` the last; over `date-time`, `<property>.gte` the first
+  instant of the first day and `<property>.lt` the first instant of the day
+  after the last, in the zone, in UTC without milliseconds. An open end sends
+  nothing for its side. A range that is dropped, cleared, holds no day or is
+  longer than `maximumLength` sends nothing.
+
+Every later page of the sequence sends the same values; a reload or a change of
+the bar's values starts a new one. `ui`'s own unit test holds `barParams` to
+every row.
 
 ## `addresses.json`
 
@@ -135,6 +180,18 @@ text is never a value. The reasons: `unknown-property` (the bar has no filter
 on it), `operator-unsupported` (none of its filters takes the operator),
 `value-not-listed` (an enumeration or boolean value that is not listed) and
 `value-invalid` (not a number, or not a date). Only renderers read this file.
+
+A row's `fields` may hold a date range, `{ property, type: dateRange, schema,
+presets, maximumLength? }`, each preset `{ name, label, from, to }` with a bound
+as `date-ranges.json` writes it; its key is `<property>.range`. `:` picks a
+property's date range before any other of its filters. Its value is a preset's
+name or label, matched ignoring case and held as the name, or an interval
+`<from>/<to>` with `..` for an open end, held as written; a name its presets lack
+is `value-not-listed`, and an interval holding a day that does not exist,
+ending before it starts or longer than `maximumLength` — a preset with an open
+end beside it included — is `value-invalid`. A range owns its property's
+comparisons, so `>`, `>=`, `<` and `<=` on it are `operator-unsupported`. With
+nothing after `:` the reading is `open`.
 
 ## `template-bindings.json`
 
@@ -371,3 +428,58 @@ offset is applied only beyond the kept sample's uncertainty.
 
 `ui`'s own unit tests hold every row to a reference reading over `@telorun/cel`;
 `ui-react` holds its evaluator and scheduler to the same rows.
+
+## `date-ranges.json`
+
+`{ description, presets, rows }`. `presets` are the items the rows name, each
+`{ name, from?, to? }` as `Ui.DateRangePresets` declares it: a bound is a day
+or `{ period, offset? }`, an absent one open. A row's `kind` says what it pins;
+`now` is the page's server clock (RFC 3339) and `timeZone` the zone delivered
+with the page, from which today is the day `now` falls on there. A row's
+`device` is what the viewer's device reports — its own clock and zone — and
+nothing may read it: an answer depending on it fails the row.
+
+| `kind` | Members | Pins |
+| --- | --- | --- |
+| `resolve` | `now`, `timeZone`, `weekStart`, `preset`, `range` | the `{ from, to }` days a preset holds, `null` for an open end |
+| `unavailable` | `now`, `timeZone`, `weekStart`, `preset`, `maximumLength?`, `requires?`, `unavailable` | why a preset cannot be chosen: `empty`, `openEnded`, `tooLong`, or `null` |
+| `weekNumber` | `day`, `weekStart`, `week` | the number of the week holding a day |
+| `weekLabel` | `range`, `weekStart`, `week` | the number a range of one whole week is labelled with, or `null` |
+| `step` | `now`, `timeZone`, `weekStart`, `held`, `direction`, `maximumLength?`, `result` | the range a step moves to, or `null` where stepping is disabled |
+| `dayStart` | `day`, `timeZone`, `instant` | the first instant of a day in a zone, RFC 3339 in UTC |
+| `write` | `held`, `text` | how a held range is written in an address or a store |
+| `read` | `text`, `names`, `read` | what written text reads as: `{ held }`, `{ cleared: true }` or `{ dropped: true }` |
+| `kept` | `kept`, `names`, `read` | what a form's kept value reads as: `{ held }` or `{ dropped: true }` |
+
+The rules the rows pin:
+
+- A bound names the period holding today moved by `offset` periods; a range runs
+  from the first day of the `from` period through the last day of the `to`
+  period. A `week` starts on `weekStart`; a quarter and a half-year start in
+  January.
+- A preset is `empty` where it starts after it ends, `openEnded` where an end the
+  property `requires` is open, and `tooLong` where it is longer than
+  `maximumLength` — every open range is. A range is longer than `{ unit, count }`
+  when it reaches the day `count` units after its start, a month's day past a
+  shorter month's end taking that month's last day.
+- Weeks starting on Monday are numbered by ISO 8601. Weeks starting on Saturday
+  or Sunday count the week holding 1 January as 1, a week running into the next
+  year included.
+- A `held` range is a preset's name or `{ from, to }`. A preset whose two bounds
+  share a `period` steps by the periods it spans; any other range by the largest
+  of `year`, `halfYear`, `quarter`, `month`, `week` whose whole run its days are,
+  else by its length in days. A step is disabled on an open range, a range
+  holding no day, a name no preset carries, and where the result is longer than
+  `maximumLength`.
+- The first instant of a day is the earliest instant whose day in the zone is
+  that day or later, so a day whose midnight a daylight-saving change skips
+  starts when its clock does.
+- A held range is written as the name, or `<from>/<to>` with `..` for an open
+  end. Read back, empty text is cleared; a name no preset carries, a day that
+  does not exist, a reversed interval and one open at both ends are dropped. A
+  form keeps the name or `{ from, to }` and reads it back by the same rules.
+
+`ui`'s own unit test holds every row to the functions `@telorun/ui` exports
+(`presetRange`, `presetUnavailable`, `weekNumber`, `wholeWeekNumber`,
+`stepRange`, `dayStartInstant`, `writeHeldRange`, `readHeldRange`,
+`readKeptRange`, over `dayIn`); a renderer holds its own to the same rows.

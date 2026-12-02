@@ -12,7 +12,7 @@ metadata:
     each break one rule of field kinds, groups, kept state or option sources.
 imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
 exports:
-  resources: [fieldUnknown, fieldDuplicate, requiredNotEntered, groupUnknown, groupDuplicate, groupSplit, stateFieldUnknown, filtersStateFieldUnknown, inputControl, submitInputControl, choiceControl, choiceMismatch, pickerMismatch, rangeProperty, rangeDefault, rangePresetUnknown, rangeLabelDuplicate, searchNotAccepted, valueNotFilterable, optionFilterNotAccepted]
+  resources: [fieldUnknown, fieldDuplicate, requiredNotEntered, groupUnknown, groupDuplicate, groupSplit, stateFieldUnknown, filtersStateFieldUnknown, inputControl, submitInputControl, choiceControl, choiceMismatch, pickerMismatch, searchNotAccepted, valueNotFilterable, optionFilterNotAccepted]
 ---
 kind: Telo.JsonSchema
 metadata: { name: Task }
@@ -23,9 +23,6 @@ schema:
     isDone: { type: boolean }
     count: { type: integer }
     owner: { type: string }
-    period:
-      type: object
-      properties: { from: { type: string, format: date }, to: { type: string, format: date } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Person }
@@ -173,56 +170,6 @@ model: !ref Task
 record: { presentation: !ref tasks }
 fields:
   - { kind: Ui.PickerField, property: count, options: !ref personOptions }
----
-kind: Ui.Form
-metadata: { name: rangeProperty }
-model: !ref Task
-record: { presentation: !ref tasks }
-fields:
-  - { kind: Ui.DateRangeField, property: text, presets: [] }
----
-kind: Ui.Form
-metadata: { name: rangeDefault }
-model:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      period:
-        type: object
-        default: { from: "2026-01-01", to: "2026-01-31" }
-        properties: { from: { type: string, format: date }, to: { type: string, format: date } }
-record: { presentation: !ref tasks }
-fields:
-  - kind: Ui.DateRangeField
-    property: period
-    presets: [{ label: Today, unit: day, offset: 0 }]
-    initialPreset: Today
----
-kind: Ui.DateRangeField
-metadata: { name: startsNowhere }
-property: period
-presets: [{ label: Today, unit: day, offset: 0 }]
-initialPreset: Yesterday
----
-kind: Ui.Form
-metadata: { name: rangePresetUnknown }
-model: !ref Task
-record: { presentation: !ref tasks }
-fields: [!ref startsNowhere]
----
-kind: Ui.DateRangeField
-metadata: { name: twoMonths }
-property: period
-presets:
-  - { label: Month, unit: month, offset: 0 }
-  - { label: Month, unit: month, offset: -1 }
----
-kind: Ui.Form
-metadata: { name: rangeLabelDuplicate }
-model: !ref Task
-record: { presentation: !ref tasks }
-fields: [!ref twoMonths]
 ---
 kind: Ui.CollectionOptions
 metadata: { name: searchNotAccepted }

@@ -356,6 +356,11 @@ texts:
   - { text: Tomorrow, translation: "明日" }
   - { text: Next week, translation: "来週" }
   - { text: This month, translation: "今月" }
+  - { text: Today, translation: "今日" }
+  - { text: Yesterday, translation: "昨日" }
+  - { text: This week, translation: "今週" }
+  - { text: Last week, translation: "先週" }
+  - { text: Last month, translation: "先月" }
   - { text: Next month, translation: "来月" }
   - { text: Next quarter, translation: "次の四半期" }
   - { text: Next year, translation: "来年" }

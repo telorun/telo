@@ -9,9 +9,10 @@ export function Tooltip({ open, label, onOpenChange, children }: TooltipProps) {
   const { content, ref } = useMarkedContent();
   const closing = useCloseReason(onOpenChange, content);
   const id = useId();
-  // The primitive names its own hidden copy of the label; the button is described by the part.
+  // The primitive names its own hidden copy of the label; the button is described by the part,
+  // and keeps a state of its own (a preset is on or off) where it has one.
   const trigger = cloneElement(children, {
-    "data-state": undefined,
+    "data-state": (children.props as { "data-state"?: string })["data-state"],
     "aria-describedby": open ? id : (children.props as { "aria-describedby"?: string })["aria-describedby"],
   } as Record<string, unknown>);
   return (

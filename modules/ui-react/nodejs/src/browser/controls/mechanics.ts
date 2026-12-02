@@ -39,17 +39,30 @@ const centred = (surface: string) =>
   `[data-surface="${surface}"] { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 50; width: min(28rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); }`;
 
 export const CONTROL_MECHANICS: Readonly<Partial<Record<ControlName, string>>> = {
-  TextInput: layer(entry(["input", "filter-input", "picker-search"]).concat('[data-telo-part="picker-search"] { width: 100%; }')),
+  TextInput: layer(entry(["input", "filter-input", "picker-search", "range-search"]).concat('[data-telo-part="picker-search"], [data-telo-part="range-search"] { width: 100%; }')),
   NumberInput: layer(entry(["input", "filter-input"])),
   TextArea: layer(['[data-telo-part="textarea"] { box-sizing: border-box; min-width: 0; width: 100%; }']),
   DateInput: layer(entry(["input", "filter-input"])),
   DateTimeInput: layer(entry(["input"])),
   TimeInput: layer(entry(["input"])),
   DateRangeInput: layer([
-    "/* The presets on a line of their own, then each date under its label's column. */",
+    "/* Each date under its label's column. */",
     '[data-telo-part="date-range"] { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; min-width: 0; }',
-    '[data-telo-part="date-range-presets"] { grid-column: 1 / -1; justify-self: start; display: inline-flex; flex-wrap: wrap; align-items: center; }',
     ':is([data-telo-part="date-range-from"], [data-telo-part="date-range-to"]) { box-sizing: border-box; min-width: 0; width: 100%; }',
+  ]),
+  RangeCalendar: layer([
+    "/* A header of month arrows and pickers, then the months side by side, each a grid of seven weekdays and a week's number before them. */",
+    '[data-telo-part="range-calendar"] { display: flex; flex-wrap: wrap; align-content: flex-start; min-width: 0; }',
+    '[data-telo-part="range-calendar-header"] { display: flex; flex-basis: 100%; align-items: center; }',
+    ':is([data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"]) { display: inline-flex; flex: none; align-items: center; justify-content: center; }',
+    ':is([data-telo-part="range-calendar-month-select"], [data-telo-part="range-calendar-next"]) { margin-inline-start: auto; }',
+    '[data-telo-part="range-calendar-months"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex-basis: 100%; }',
+    '[data-telo-part="range-calendar-month"] { display: flex; flex: 1 1 19rem; flex-direction: column; min-width: 0; }',
+    '[data-telo-part="range-calendar-grid"] { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; }',
+    ':is([data-telo-part="range-calendar-weekday"], [data-telo-part="range-calendar-day"], [data-telo-part="range-calendar-week"]) { text-align: center; }',
+    ':is([data-telo-part="range-calendar-day"], [data-telo-part="range-calendar-week"]) { cursor: pointer; user-select: none; }',
+    "/* One month's heading is the header's pickers: its title stays for assistive technology alone. */",
+    '[data-telo-part="range-calendar"]:not(:has([data-telo-part="range-calendar-month"] ~ [data-telo-part="range-calendar-month"])) [data-telo-part="range-calendar-title"] { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }',
   ]),
   TagsInput: layer([
     ':is([data-telo-part="tags"], [data-telo-part="filter-tags"]) { display: flex; flex-wrap: wrap; align-items: center; box-sizing: border-box; }',
@@ -122,6 +135,8 @@ export const CONTROL_MECHANICS: Readonly<Partial<Record<ControlName, string>>> =
   ]),
   Popover: layer([
     '[data-surface="popover"] { z-index: 50; width: min(22rem, calc(100vw - 1rem)); max-height: var(--ui-react-control-available-height, calc(100vh - 1rem)); transform-origin: var(--ui-react-control-origin); }',
+    "/* A popover holding a date range is wide enough for the range's two columns. */",
+    '[data-surface="popover"]:has([data-telo-part="range-panel"]) { width: min(33rem, calc(100vw - 1rem)); }',
   ]),
   Confirmation: layer([overlay, centred("confirmation")]),
   Menu: layer([

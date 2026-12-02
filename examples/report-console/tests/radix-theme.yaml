@@ -82,7 +82,7 @@ steps:
         setModule: { name: true, status: 200 }
         mechanics:
           [
-            DateInput, DateRangeInput, DateTimeInput, NumberInput, OptionGroup, Slider, Switch, TagsInput, TextArea,
+            DateInput, DateRangeInput, DateTimeInput, NumberInput, OptionGroup, RangeCalendar, Slider, Switch, TagsInput, TextArea,
             TextInput, TimeInput,
           ]
         stylesheets: [ renderer.css, ui-react-radix.css, theme-tokens.css, radix-theme.css, tokens.css, console.css ]

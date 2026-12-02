@@ -1,0 +1,12 @@
+units:
+  modules/ui: Added
+body: "A date range is chosen from a shared list: `Ui.DateRangePresets` names the
+  periods (`this week`, `last quarter`, a fixed pilot, all time), a bar takes a
+  `Ui.DateRangeFilter` (through the new `Ui.Filter` abstract, so another module can add
+  a filter kind), and `Ui.DateRangeField` names the same list at `presets`, with
+  `default`, `maximumLength`, `weekNumbers` and `surface`. A control holds a preset by
+  name and resolves it against the page server clock in the delivered time zone.
+  Breaking: a range field written with an inline `presets` list, `initialPreset` or
+  `weekStart` is refused, `UI_DATE_RANGE_PRESET_LABEL_DUPLICATE` is replaced by
+  `UI_DATE_RANGE_PRESET_NAME_DUPLICATE`, the filters node `fields` are tagged `value` or
+  `dateRange`, and the controls contract is `ui_react_controls-6`."

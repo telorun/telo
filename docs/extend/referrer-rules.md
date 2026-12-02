@@ -255,8 +255,11 @@ absent. `resolve:` requires `referrer:`, and each pointer must name a field that
 kind (or one of its implementations) declares — `REFERRER_RULE_INVALID` at the
 kind that wrote the rule otherwise.
 
-A pointer may continue past a reference slot into what it names, and range
-with `*`, exactly as a resource rule's `resolve:` does.
+A pointer may continue past a reference slot into what it names, range with
+`*`, and follow a `$ref` to a named shape or a local `$defs` member as if the
+shape were written inline, exactly as a resource rule's `resolve:` does —
+`resolveSelf:` included — so a field declared through a shape gives the verdict
+the same field written inline gives.
 
 ### `resolveSelf:` — what my own references name
 

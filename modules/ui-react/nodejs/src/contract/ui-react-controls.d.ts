@@ -24,7 +24,7 @@ export interface Semantics {
 }
 
 export interface TextInputProps extends Semantics {
-  part: "input" | "filter-input" | "picker-search";
+  part: "input" | "filter-input" | "picker-search" | "range-search";
   name?: string;
   type: "text" | "search";
   value: string;
@@ -111,12 +111,50 @@ export interface DateRangeInputProps {
   /** What labels the first date and the second. */
   fromLabel: string;
   toLabel: string;
-  /** Each preset with the range it sets, computed by the renderer. */
-  presets: { label: string; from: string; to: string }[];
   lang: string;
-  weekStart: "monday" | "sunday";
   value: DateRange;
   onChange(value: DateRange): void;
+}
+
+/** A week a calendar draws its number beside, and picks whole. */
+export interface CalendarWeek {
+  /** Its first day, `YYYY-MM-DD`: the row starting on it carries its number. */
+  start: string;
+  /** Its number as finished text. */
+  label: string;
+}
+
+export interface RangeCalendarProps {
+  /** Set on the root. */
+  id: string;
+  /** The calendar's accessible name. */
+  label: string;
+  /** The language the page is in: month and weekday names are drawn in it. */
+  lang: string;
+  /** The weekday each row starts on. */
+  weekStart: "monday" | "saturday" | "sunday";
+  /** The first month shown, `YYYY-MM`. */
+  month: string;
+  /** How many months are shown side by side, from `month` on. */
+  months: 1 | 2;
+  /** Today, `YYYY-MM-DD`: marked, and where the focus starts while no chosen day is shown. */
+  today: string;
+  /** The range drawn as chosen: either end `""` where it is open, both for none. */
+  value: DateRange;
+  /** The weeks shown with their numbers, each picking its week; left out, none is drawn. */
+  weeks?: CalendarWeek[];
+  /** The accessible names of the month picker and the year picker. */
+  monthLabel: string;
+  yearLabel: string;
+  /** The accessible names of the buttons stepping the month shown back and forward. */
+  previousLabel: string;
+  nextLabel: string;
+  /** Another month is to be shown first: picked, or reached by the keyboard. */
+  onMonthChange(month: string): void;
+  /** A day is pressed. */
+  onPick(day: string): void;
+  /** A week's number is pressed: the week is picked whole. */
+  onPickWeek(start: string): void;
 }
 
 export interface CheckboxProps extends Semantics {
@@ -426,7 +464,7 @@ export interface IconProps {
   name: IconName;
 }
 
-/** The control set of `ui_react_controls-5`: a module implementing any of them
+/** The control set of `ui_react_controls-6`: a module implementing any of them
  *  exports each under its name. */
 export interface Controls {
   TextInput: ComponentType<TextInputProps>;
@@ -437,6 +475,7 @@ export interface Controls {
   TimeInput: ComponentType<TimeInputProps>;
   TagsInput: ComponentType<TagsInputProps>;
   DateRangeInput: ComponentType<DateRangeInputProps>;
+  RangeCalendar: ComponentType<RangeCalendarProps>;
   Checkbox: ComponentType<CheckboxProps>;
   Switch: ComponentType<SwitchProps>;
   Slider: ComponentType<SliderProps>;

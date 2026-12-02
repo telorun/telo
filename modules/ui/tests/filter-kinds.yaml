@@ -1,0 +1,171 @@
+kind: Telo.Application
+metadata:
+  name: UiFilterKindsTest
+  version: 1.0.0
+  description: |
+    A filter bar holds filter kinds beside plain filters: a date range over a
+    date-time property and over a date one, and a filter kind of another
+    module, each delivered as the tagged entry it answered, its pairs judged
+    against the collection; a preset sets a range, and the other module's
+    filter, by the name of a preset the filter offers.
+imports:
+  Probe: ./__fixtures__/probe
+  Ui: ../
+  DataModel: ../../data-model
+  Assert: ../../assert
+  Weeks: ./__fixtures__/external-filter
+targets: [!ref main]
+---
+kind: Ui.DateRangePresets
+metadata: { name: periods }
+weekStart: sunday
+default: thisMonth
+initialPins: [thisWeek, thisMonth]
+state: { key: periods, store: { kind: Ui.LocalStore } }
+items:
+  - { name: thisWeek, label: This week, from: { period: week }, to: { period: week } }
+  - { name: thisMonth, label: This month, from: { period: month }, to: { period: month } }
+  - { name: lastMonth, label: Last month, from: { period: month, offset: -1 }, to: { period: month, offset: -1 } }
+  - { name: allTime, label: All time }
+---
+kind: Ui.DateRangeFilter
+metadata: { name: started }
+property: startedAt
+pinned: true
+presets: !ref periods
+maximumLength: { unit: year, count: 1 }
+warnLongerThan: { unit: quarter, count: 1 }
+weekNumbers: true
+---
+kind: Ui.Page
+metadata: { name: time }
+path: /
+children:
+  - type: composite
+    ref:
+      kind: Ui.Filters
+      presentation:
+        kind: Ui.CollectionPresentation
+        source:
+          kind: Ui.CollectionSource
+          basePath: /api/time-entries
+          collection:
+            kind: DataModel.Collection
+            model:
+              kind: Telo.JsonSchema
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string }
+                  startedAt: { type: string, format: date-time, title: Started }
+                  tag: { type: string, enum: [billable, internal] }
+            query:
+              filters:
+                - { property: startedAt, operator: gte }
+                - { property: startedAt, operator: lt }
+                - { property: startedAt, operator: absent }
+                - { property: tag, operator: in }
+              sort: []
+      fields:
+        - !ref started
+        - { property: startedAt, operator: absent }
+        - { property: tag, operator: in }
+      presets:
+        - label: Billing review
+          values:
+            - { property: startedAt, value: lastMonth }
+            - { property: tag, operator: in, value: [billable] }
+      policy: { placement: { kind: Ui.CollapsiblePlacement } }
+      content: { type: text, text: Time }
+  - type: composite
+    ref:
+      kind: Ui.Filters
+      presentation:
+        kind: Ui.CollectionPresentation
+        source:
+          kind: Ui.CollectionSource
+          basePath: /api/tasks
+          collection:
+            kind: DataModel.Collection
+            model:
+              kind: Telo.JsonSchema
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string }
+                  dueOn: { type: string, format: date, title: Due }
+                  doneOn: { type: string, format: date, title: Done }
+            query:
+              filters:
+                - { property: dueOn, operator: gte }
+                - { property: dueOn, operator: lte }
+                - { property: doneOn, operator: gte }
+                - { property: doneOn, operator: lte }
+              sort: []
+      fields:
+        - { kind: Ui.DateRangeFilter, property: dueOn }
+        - { kind: Weeks.WeekFilter, property: doneOn }
+      presets:
+        - { label: Done last week, values: [{ property: doneOn, value: lastWeek }] }
+      content: { type: text, text: Tasks }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: page
+    invoke: { kind: Probe.Invoke, target: !ref time }
+    inputs: { request: { headers: {} } }
+  - name: barsAre
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        cel.bind(time, steps.page.result.children[0], cel.bind(range, time.fields[0], cel.bind(tasks, steps.page.result.children[1], {
+          'types': time.fields.map(f, f.type),
+          'range': {
+            'property': range.property,
+            'format': range.format,
+            'schema': range.schema,
+            'pinned': range.pinned,
+            'default': range.default,
+            'maximumLength': range.maximumLength,
+            'warnLongerThan': range.warnLongerThan,
+            'weekNumbers': range.weekNumbers,
+            'surface': [range.surface.type, range.surface.compact.type, range.surface.compact.side],
+            'items': range.presets.items.map(i, [i.name, i.from, i.to]),
+            'catalogue': [range.presets.default, range.presets.initialPins, range.presets.weekStart, range.presets.state]
+          },
+          'plain': [time.fields[1].operator, time.fields[2].operator],
+          'presets': time.presets[0].values,
+          'state': time.state.fields,
+          'date': [tasks.fields[0].type, tasks.fields[0].format, tasks.fields[0].pinned, tasks.fields[0].presets, tasks.fields[0].default, tasks.fields[0].weekNumbers],
+          'foreign': [tasks.fields[1].type, tasks.fields[1].property, tasks.fields[1].format, tasks.fields[1].maximumLength, tasks.fields[1].presets.items.map(i, i.name)],
+          'foreignPresets': tasks.presets[0].values
+        })))
+      expected:
+        types: [dateRange, value, value]
+        range:
+          property: startedAt
+          format: date-time
+          schema: { type: string, format: date-time, title: Started }
+          pinned: true
+          default: null
+          maximumLength: { unit: year, count: 1 }
+          warnLongerThan: { unit: quarter, count: 1 }
+          weekNumbers: true
+          surface: [popover, drawer, bottom]
+          items:
+            - [thisWeek, { period: week, offset: 0 }, { period: week, offset: 0 }]
+            - [thisMonth, { period: month, offset: 0 }, { period: month, offset: 0 }]
+            - [lastMonth, { period: month, offset: -1 }, { period: month, offset: -1 }]
+            - [allTime, null, null]
+          catalogue: [thisMonth, [thisWeek, thisMonth], sunday, { key: periods, store: { type: local } }]
+        plain: [absent, in]
+        presets:
+          - { property: startedAt, value: [lastMonth] }
+          - { property: tag, operator: in, value: [billable] }
+        state: [startedAt, tag]
+        date: [dateRange, date, false, null, null, false]
+        foreign: [dateRange, doneOn, date, { unit: week, count: 1 }, [thisWeek, lastWeek]]
+        foreignPresets: [{ property: doneOn, value: [lastWeek] }]

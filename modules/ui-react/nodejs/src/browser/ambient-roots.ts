@@ -55,3 +55,7 @@ export const clockSeconds = (): number => pinned ?? liveSeconds();
 
 /** The page's now as a date, in the whole seconds `clock.now` holds: what a relative time or filter value is counted from. */
 export const pageNow = (): Date => new Date(clockSeconds() * 1000);
+
+/** The page's now and the delivered zone: what a filter's value relative to now
+ *  and a range of days are resolved against, never the device's own. */
+export const readMoment = (): { now: string; timeZone: string } => ({ now: pageNow().toISOString(), timeZone: locale.timeZone });

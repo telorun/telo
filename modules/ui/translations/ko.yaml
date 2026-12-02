@@ -67,6 +67,23 @@ messages:
   rangeLongerThanMonths: "{$count}개월보다 깁니다"
   rangeLongerThanQuarters: "{$count}분기보다 깁니다"
   rangeLongerThanYears: "{$count}년보다 깁니다"
+  allPresets: 모든 프리셋
+  findPreset: 프리셋 찾기
+  pinPreset: "{$label} 고정"
+  unpinPreset: "{$label} 고정 해제"
+  defaultPreset: 기본값
+  makeDefaultPreset: 기본값으로 지정
+  resetDefaultPreset: 기본값 재설정
+  presetTooLong: 허용된 최장 기간보다 깁니다
+  presetOpenEnded: 시작과 끝이 모두 필요합니다
+  presetEmpty: 포함된 날이 없습니다
+  previousRange: 이전 기간
+  nextRange: 다음 기간
+  previousMonth: 이전 달
+  nextMonth: 다음 달
+  openCalendar: 달력 열기
+  weekNumber: "{$week}주차"
+  rangeAnyTime: 모든 기간
   notFound: 찾을 수 없음
   noPageAt: 이 애플리케이션에는 {$path} 페이지가 없습니다.
   unsavedQuestion: 저장하지 않은 변경 사항을 버릴까요?

@@ -1,0 +1,365 @@
+import { useContext, useEffect, useRef, useState } from "react";
+import type { CalendarWeek, DateRange } from "../contract/ui-react-controls.js";
+import { readMoment } from "./ambient-roots.js";
+import { useClockPlace } from "./clock-site.js";
+import {
+  daysOf,
+  offersDefault,
+  presetMatching,
+  presetNamed,
+  unavailable as presetUnavailableOf,
+  weekStartOf,
+  type PresetSpec,
+  type RangeEntrySpec,
+  type RangeJudge,
+} from "./date-range-entry.js";
+import {
+  addDays,
+  dayIn,
+  isDay,
+  monthStart,
+  periodStart,
+  stepRange,
+  weekNumber,
+  wholeWeekNumber,
+  type Day,
+  type DayRange,
+  type HeldRange,
+  type PresetUnavailable,
+  type RequiredEnds,
+} from "./date-ranges.js";
+import { useControl, useControls } from "./effective-controls.js";
+import { usePresetPreferences } from "./range-preferences.js";
+import { Reasoned, unavailable } from "./reasoned.js";
+import { RendererContext } from "./renderer-context.js";
+import { Surface } from "./surface.js";
+import { useSay, useText, type Say } from "./texts.js";
+
+/** The text naming why a preset cannot be chosen. */
+export const PRESET_REASONS: Record<PresetUnavailable, string> = { tooLong: "presetTooLong", openEnded: "presetOpenEnded", empty: "presetEmpty" };
+
+/** Today under the page's server clock, in the delivered zone — never the device's. */
+export const pageToday = (): Day => {
+  const at = readMoment();
+  return dayIn(at.now, at.timeZone);
+};
+
+const dayFormat = (lang: string) => new Intl.DateTimeFormat([lang, "en"], { dateStyle: "medium", timeZone: "UTC" });
+
+/** What a range control shows for what it holds: a preset's label — also for two
+ *  days a preset spans today — the two days otherwise, or any time; a range of
+ *  one whole week followed by its number where the control draws week numbers. */
+export function rangeText(entry: RangeEntrySpec, held: HeldRange | null, days: DayRange | null | undefined, today: Day, lang: string, say: Say, text: (label: PresetSpec["label"]) => string): string {
+  if (held === null) return say("rangeAnyTime");
+  let shown: string;
+  const matching = typeof held === "string" ? presetNamed(entry, held) : presetMatching(entry, held, today);
+  if (typeof held === "string" || matching) {
+    shown = matching ? text(matching.label) : String(held);
+  } else {
+    const format = dayFormat(lang);
+    const end = (day: Day | null) => (day === null ? "…" : format.format(new Date(`${day}T00:00:00Z`)));
+    shown = `${end(held.from)} – ${end(held.to)}`;
+  }
+  const week = entry.weekNumbers && days ? wholeWeekNumber(days, weekStartOf(entry)) : null;
+  return week === null ? shown : `${shown} · ${say("weekNumber", { week })}`;
+}
+
+/** The weeks the months shown hold, each with its number as finished text. */
+function weeksShown(month: Day, months: number, entry: RangeEntrySpec, say: Say): CalendarWeek[] {
+  const weekStart = weekStartOf(entry);
+  const weeks: CalendarWeek[] = [];
+  const last = addDays(monthStart(month, months), -1);
+  for (let start = periodStart(month, "week", weekStart); start <= last; start = addDays(start, 7)) {
+    weeks.push({ start, label: say("weekNumber", { week: weekNumber(start, weekStart) }) });
+  }
+  return weeks;
+}
+
+/** A name a person reads for a field of a date: the language's own word for a month or a year. */
+function fieldName(lang: string, field: "month" | "year"): string {
+  try {
+    return new Intl.DisplayNames([lang, "en"], { type: "dateTimeField" }).of(field) ?? field;
+  } catch {
+    return field;
+  }
+}
+
+interface PanelProps {
+  id: string;
+  label: string;
+  entry: RangeEntrySpec;
+  /** Whose pins and default these are, where the presets keep none of their own. */
+  owner: string;
+  held: HeldRange | null;
+  days: DayRange | null;
+  judge: RangeJudge;
+  /** A preset, a completed calendar range, a week: chosen, and the panel closes. */
+  onChoose: (held: HeldRange) => void;
+  /** Typed dates: committed, and the panel stays. */
+  onType: (held: HeldRange | null) => void;
+}
+
+const typedOf = (days: DayRange | null): DateRange => ({ from: days?.from ?? "", to: days?.to ?? "" });
+
+/**
+ * What a range control opens: the pinned presets, every preset with a search,
+ * a pin each and the default, the two dates typed, and a calendar. A preset
+ * that cannot be chosen today stays listed and focusable, with its reason.
+ */
+export function RangePanel({ id, label, entry, owner, held, days, judge, onChoose, onType }: PanelProps) {
+  const say = useSay();
+  const text = useText();
+  const { lang } = useContext(RendererContext);
+  const control = useControls();
+  const Icon = useControl("Icon");
+  const preferences = usePresetPreferences(entry.presets, owner);
+  const items = entry.presets?.items ?? [];
+  const [all, setAll] = useState(false);
+  const toggle = useRef<HTMLButtonElement | null>(null);
+  const [search, setSearch] = useState("");
+  const [typed, setTyped] = useState<DateRange>(typedOf(days));
+  useEffect(() => setTyped(typedOf(days)), [days?.from, days?.to]);
+  const [month, setMonth] = useState<Day>(monthStart(days?.from ?? days?.to ?? judge.today));
+  const [pending, setPending] = useState<Day | null>(null);
+  const months = 1;
+  const startsAt = entry.default ?? preferences.viewerDefault ?? entry.presets?.default ?? null;
+
+  const preset = (item: PresetSpec, place: string) => {
+    const reason = presetUnavailableOf(entry, item, judge);
+    const on = held === item.name || (typeof held === "object" && held !== null && presetMatching(entry, held, judge.today)?.name === item.name);
+    return (
+      <Reasoned reason={reason === null ? null : say(PRESET_REASONS[reason])}>
+        <button
+          data-telo-part="range-preset"
+          id={`${id}-${place}-${item.name}`}
+          type="button"
+          data-state={on ? "on" : "off"}
+          aria-pressed={on}
+          {...unavailable(reason)}
+          onClick={() => reason === null && onChoose(item.name)}
+        >
+          {text(item.label)}
+        </button>
+      </Reasoned>
+    );
+  };
+
+  const TextInput = all ? control("TextInput") : undefined;
+  const Popover = control("Popover");
+  const DateRangeInput = control("DateRangeInput");
+  const RangeCalendar = control("RangeCalendar");
+  const found = items.filter((item) => search.trim() === "" || text(item.label).toLowerCase().includes(search.trim().toLowerCase()));
+  const shown = pending !== null ? { from: pending, to: pending } : typedOf(days);
+  return (
+    <div data-telo-part="range-panel">
+      {items.length > 0 && (
+        <div data-telo-part="range-pinned" role="group" aria-label={label}>
+          {items
+            .filter((item) => preferences.pinned.includes(item.name))
+            .map((item) => (
+              <div data-telo-part="range-entry" key={item.name}>
+                {preset(item, "pinned")}
+                {startsAt === item.name && <span data-telo-part="range-default">{say("defaultPreset")}</span>}
+              </div>
+            ))}
+        </div>
+      )}
+      {items.length > 0 && (
+        <button
+          data-telo-part="range-all-toggle"
+          id={`${id}-all-toggle`}
+          ref={toggle}
+          type="button"
+          aria-expanded={all}
+          aria-haspopup="dialog"
+          onClick={() => setAll(!all)}
+        >
+          {say("allPresets")}
+          <Icon name="expand" />
+        </button>
+      )}
+      {all && (
+        <Popover
+          open
+          anchor={toggle.current}
+          side="end"
+          align="end"
+          labelledBy={`${id}-all-toggle`}
+          attributes={{ "data-surface": "popover", "data-side": "end", "data-align": "end" }}
+          onOpenChange={(open) => !open && setAll(false)}
+        >
+          <div data-telo-part="range-all" id={`${id}-all`}>
+            {TextInput && (
+              <TextInput id={`${id}-search`} label={say("findPreset")} invalid={false} required={false} disabled={false} part="range-search" type="search" value={search} onChange={setSearch} />
+            )}
+            <ul data-telo-part="range-entries">
+              {found.map((item) => {
+                const pinned = preferences.pinned.includes(item.name);
+                const name = text(item.label);
+                return (
+                  <li key={item.name} data-telo-part="range-entry">
+                    {preset(item, "all")}
+                    {startsAt === item.name ? (
+                      <span data-telo-part="range-default">{say("defaultPreset")}</span>
+                    ) : (
+                      offersDefault(entry) && (
+                        <button data-telo-part="range-make-default" type="button" aria-describedby={`${id}-all-${item.name}`} onClick={() => preferences.makeDefault(item.name)}>
+                          {say("makeDefaultPreset")}
+                        </button>
+                      )
+                    )}
+                    <button
+                      data-telo-part="range-pin"
+                      type="button"
+                      aria-pressed={pinned}
+                      aria-label={say(pinned ? "unpinPreset" : "pinPreset", { label: name })}
+                      onClick={() => preferences.pin(item.name, !pinned)}
+                    >
+                      <Icon name={pinned ? "done" : "add"} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {offersDefault(entry) && preferences.viewerDefault !== null && (
+              <button data-telo-part="range-reset-default" type="button" onClick={() => preferences.makeDefault(null)}>
+                {say("resetDefaultPreset")}
+              </button>
+            )}
+          </div>
+        </Popover>
+      )}
+      <RangeCalendar
+        id={`${id}-calendar`}
+        label={label}
+        lang={lang}
+        weekStart={weekStartOf(entry)}
+        month={month.slice(0, 7)}
+        months={months}
+        today={judge.today}
+        value={shown}
+        {...(entry.weekNumbers ? { weeks: weeksShown(month, months, entry, say) } : {})}
+        monthLabel={fieldName(lang, "month")}
+        yearLabel={fieldName(lang, "year")}
+        previousLabel={say("previousMonth")}
+        nextLabel={say("nextMonth")}
+        onMonthChange={(next) => setMonth(`${next}-01`)}
+        onPick={(day) => {
+          if (pending === null) return setPending(day);
+          setPending(null);
+          onChoose(pending <= day ? { from: pending, to: day } : { from: day, to: pending });
+        }}
+        onPickWeek={(start) => onChoose({ from: start, to: addDays(start, 6) })}
+      />
+      <DateRangeInput
+        id={`${id}-dates`}
+        label={label}
+        invalid={typed.from !== "" && typed.to !== "" && typed.from > typed.to}
+        required={false}
+        disabled={false}
+        fromLabel={say("rangeFrom")}
+        toLabel={say("rangeTo")}
+        lang={lang}
+        value={typed}
+        onChange={(next) => {
+          setTyped(next);
+          if (next.from === "" && next.to === "") return onType(null);
+          if ((next.from === "" || isDay(next.from)) && (next.to === "" || isDay(next.to))) onType({ from: next.from || null, to: next.to || null });
+        }}
+      />
+    </div>
+  );
+}
+
+interface RangeControlProps {
+  /** Set on the trigger, which a label names. */
+  id: string;
+  /** The field's or the filter's name. */
+  label: string;
+  entry: RangeEntrySpec;
+  owner: string;
+  held: HeldRange | null;
+  /** The days held as the control shows them. */
+  days: DayRange | null;
+  /** Which members the property requires, for a form's field. */
+  requires?: RequiredEnds;
+  invalid: boolean;
+  describedBy?: string;
+  /** Drawn as a bar's chip: the trigger is the chip, saying this. */
+  chip?: { text: string; active?: string };
+  /** A preset, a completed calendar range or a step is a choice; typed dates a commit. */
+  onChange: (held: HeldRange | null, how: "choice" | "commit") => void;
+}
+
+/** The arrows stepping a range and the trigger opening its panel. */
+export function DateRangeControl({ id, label, entry, owner, held, days, requires, invalid, describedBy, chip, onChange }: RangeControlProps) {
+  useClockPlace([entry.presets]);
+  const say = useSay();
+  const text = useText();
+  const Icon = useControl("Icon");
+  const { lang, compact } = useContext(RendererContext);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const today = pageToday();
+  const judge: RangeJudge = { today, maximumLength: entry.maximumLength, requires };
+  const step = (direction: "previous" | "next") =>
+    held === null ? null : stepRange(held, direction, { presets: entry.presets?.items ?? [], today, weekStart: weekStartOf(entry), maximumLength: entry.maximumLength });
+  const arrow = (direction: "previous" | "next") => {
+    const moved = step(direction);
+    return (
+      <button
+        data-telo-part={direction === "previous" ? "range-previous" : "range-next"}
+        type="button"
+        aria-label={say(direction === "previous" ? "previousRange" : "nextRange")}
+        aria-disabled={moved === null ? true : undefined}
+        onClick={() => moved && onChange(moved, "choice")}
+      >
+        <Icon name={direction} />
+      </button>
+    );
+  };
+  const surface = compact && entry.surface.compact ? entry.surface.compact : entry.surface;
+  return (
+    <div data-telo-part="range-control" data-invalid={invalid ? "true" : undefined}>
+      {arrow("previous")}
+      <button
+        data-telo-part={chip ? "filter-chip" : "range-trigger"}
+        id={id}
+        type="button"
+        ref={trigger}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={describedBy}
+        data-state={chip ? (open ? "open" : "closed") : undefined}
+        data-active={chip?.active}
+        title={chip?.text}
+        onClick={() => setOpen(!open)}
+      >
+        {chip?.text ?? rangeText(entry, held, days, today, lang, say, text)}
+      </button>
+      {arrow("next")}
+      {open && (
+        <Surface spec={surface} title={label} anchor={trigger} onClose={() => setOpen(false)}>
+          <RangePanel
+            id={id}
+            label={label}
+            entry={entry}
+            owner={owner}
+            held={held}
+            days={days}
+            judge={judge}
+            onChoose={(next) => {
+              onChange(next, "choice");
+              setOpen(false);
+            }}
+            onType={(next) => onChange(next, "commit")}
+          />
+        </Surface>
+      )}
+    </div>
+  );
+}
+
+/** The days a held range is today, for a control showing it. */
+export const shownDays = (entry: RangeEntrySpec, held: HeldRange | null, today: Day): DayRange | null => (held === null ? null : (daysOf(entry, held, today) ?? null));

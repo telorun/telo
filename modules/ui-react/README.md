@@ -79,7 +79,7 @@ by a React renderer this module ships prebuilt.
   unsaved input is lost.
 - **Fields that keep up with the viewer.** Every [field kind](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/)
   is drawn — named controls, choices and pickers over options read, searched
-  and labelled from an API, date ranges with presets in the viewer's time zone,
+  and labelled from an API, date ranges with shared presets, pins and a calendar,
   labelled groups — checked against the model as values are entered, and kept
   in the address or a store between visits.
 - **Listings that keep their place.** A [`Ui.Listing`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/)

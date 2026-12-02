@@ -1,0 +1,53 @@
+# A filter kind declared outside `ui`, judging its own fit and the values a bar's
+# presets set on it with rules of its own, and answering one of the entries `ui`
+# draws — placed in a bar with no change to `ui`.
+kind: Telo.Library
+metadata:
+  name: Weeks
+  version: 1.0.0
+  description: >-
+    Test fixture: a filter narrowing a list to one whole week of a date
+    property, picked from a calendar with week numbers.
+imports: { Ui: ../../.. }
+exports: { kinds: [WeekFilter] }
+---
+kind: Telo.Definition
+metadata:
+  name: WeekFilter
+  description: A filter bar control narrowing a list to one whole week of a date property.
+capability: Telo.Invocable
+extends: Ui.Filter
+controllers: [pkg:telo/local/js?path=./weeks.mjs#WeekFilter]
+schema:
+  type: object
+  additionalProperties: false
+  properties: {}
+  x-telo-referrer-rules:
+    - referrer: Ui.Filters
+      resolve: [/presentation/source/collection, /presentation/source/collection/model]
+      condition: !cel >-
+        cel.bind(m, has(referrer.presentation.source.collection.model.schema) ? referrer.presentation.source.collection.model.schema : referrer.presentation.source.collection.model,
+          !has(m.properties)
+          || (self.property in m.properties && type(m.properties[self.property]) == map
+              && 'format' in m.properties[self.property] && m.properties[self.property].format == 'date'))
+      code: WEEKS_PROPERTY_NOT_DATE
+      message: filters a property that is not a `date`.
+    # The pairs `invoke` answers in `sends`, which the bar refuses at start when the collection lacks one.
+    - referrer: Ui.Filters
+      resolve: [/presentation/source/collection]
+      condition: !cel >-
+        cel.bind(q, referrer.presentation.source.collection,
+          !has(q.query) || !has(q.query.filters)
+          || ['gte', 'lte'].all(op, q.query.filters.exists(f, f.property == self.property && f.operator == op)))
+      code: UI_FILTER_NOT_ACCEPTED
+      message: >-
+        filters by a week the collection does not accept: a week sends `gte`
+        and `lte`. Declare both pairs under the collection's `query.filters`,
+        or remove this field.
+    # The values `invoke` is handed as `presetValues`, each a week it offers.
+    - referrer: Ui.Filters
+      condition: !cel >-
+        !has(referrer.presets) || referrer.presets.all(p, p.values.all(e, 'operator' in e || e.property != self.property
+          || (type(e.value) == string && e.value in ['thisWeek', 'lastWeek'])))
+      code: UI_FILTER_PRESET_VALUE_INVALID
+      message: is set by a preset of the bar to a week it does not offer.

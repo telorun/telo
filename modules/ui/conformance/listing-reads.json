@@ -1,5 +1,5 @@
 {
-  "description": "The exact requests a listing's read plan sends: for one read of the plan's product, its first page, the next page, the reload of the pages loaded, or a grouping's values. Produced by `ui`'s own plan requests and held by every renderer's.",
+  "description": "The exact requests a listing's read plan sends: for one read of the plan's product, its first page, the next page, the reload of the pages loaded, or a grouping's values; and, under `bars`, the parameters a filter bar's held values send, resolved against the page's server clock in the delivered time zone. Produced by `ui`'s own plan requests and bar parameters and held by every renderer's.",
   "rows": [
     {
       "name": "a board column reads its group's records under every filter and the viewer's sort",
@@ -581,6 +581,761 @@
             ]
           ]
         }
+      ]
+    }
+  ],
+  "bars": [
+    {
+      "name": "a preset over a date-time property sends the half-open instants of its days in the delivered zone",
+      "now": "2026-12-02T10:00:00Z",
+      "timeZone": "Europe/Warsaw",
+      "device": {
+        "now": "2026-12-09T10:00:00Z",
+        "timeZone": "America/Los_Angeles"
+      },
+      "fields": [
+        {
+          "type": "dateRange",
+          "property": "startedAt",
+          "format": "date-time",
+          "presets": {
+            "items": [
+              {
+                "name": "today",
+                "from": {
+                  "period": "day",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "day",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "thisWeek",
+                "from": {
+                  "period": "week",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "week",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "sinceLaunch",
+                "from": "2026-02-02",
+                "to": null
+              }
+            ],
+            "weekStart": "monday"
+          }
+        }
+      ],
+      "holding": {
+        "startedAt.range": [
+          "thisWeek"
+        ]
+      },
+      "params": [
+        [
+          "startedAt.gte",
+          "2026-11-29T23:00:00Z"
+        ],
+        [
+          "startedAt.lt",
+          "2026-12-06T23:00:00Z"
+        ]
+      ]
+    },
+    {
+      "name": "a preset over a date property sends its first and last day",
+      "now": "2026-12-02T10:00:00Z",
+      "timeZone": "Europe/Warsaw",
+      "device": {
+        "now": "2026-12-09T10:00:00Z",
+        "timeZone": "America/Los_Angeles"
+      },
+      "fields": [
+        {
+          "type": "dateRange",
+          "property": "dueOn",
+          "format": "date",
+          "presets": {
+            "items": [
+              {
+                "name": "today",
+                "from": {
+                  "period": "day",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "day",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "thisWeek",
+                "from": {
+                  "period": "week",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "week",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "sinceLaunch",
+                "from": "2026-02-02",
+                "to": null
+              }
+            ],
+            "weekStart": "monday"
+          }
+        }
+      ],
+      "holding": {
+        "dueOn.range": [
+          "thisWeek"
+        ]
+      },
+      "params": [
+        [
+          "dueOn.gte",
+          "2026-11-30"
+        ],
+        [
+          "dueOn.lte",
+          "2026-12-06"
+        ]
+      ]
+    },
+    {
+      "name": "today is the day the server's clock reads in the delivered zone, not the device's",
+      "now": "2026-12-01T23:30:00Z",
+      "timeZone": "Pacific/Auckland",
+      "device": {
+        "now": "2026-12-01T23:30:00Z",
+        "timeZone": "UTC"
+      },
+      "fields": [
+        {
+          "type": "dateRange",
+          "property": "startedAt",
+          "format": "date-time",
+          "presets": {
+            "items": [
+              {
+                "name": "today",
+                "from": {
+                  "period": "day",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "day",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "thisWeek",
+                "from": {
+                  "period": "week",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "week",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "sinceLaunch",
+                "from": "2026-02-02",
+                "to": null
+              }
+            ],
+            "weekStart": "monday"
+          }
+        }
+      ],
+      "holding": {
+        "startedAt.range": [
+          "today"
+        ]
+      },
+      "params": [
+        [
+          "startedAt.gte",
+          "2026-12-01T11:00:00Z"
+        ],
+        [
+          "startedAt.lt",
+          "2026-12-02T11:00:00Z"
+        ]
+      ]
+    },
+    {
+      "name": "dates across a daylight-saving change stay half-open: the last day ends at the next day's first instant",
+      "now": "2026-04-02T10:00:00Z",
+      "timeZone": "Europe/Warsaw",
+      "device": {
+        "now": "2026-04-02T10:00:00Z",
+        "timeZone": "UTC"
+      },
+      "fields": [
+        {
+          "type": "dateRange",
+          "property": "startedAt",
+          "format": "date-time",
+          "presets": {
+            "items": [
+              {
+                "name": "today",
+                "from": {
+                  "period": "day",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "day",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "thisWeek",
+                "from": {
+                  "period": "week",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "week",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "sinceLaunch",
+                "from": "2026-02-02",
+                "to": null
+              }
+            ],
+            "weekStart": "monday"
+          }
+        }
+      ],
+      "holding": {
+        "startedAt.range": [
+          "2026-03-28/2026-03-29"
+        ]
+      },
+      "params": [
+        [
+          "startedAt.gte",
+          "2026-03-27T23:00:00Z"
+        ],
+        [
+          "startedAt.lt",
+          "2026-03-29T22:00:00Z"
+        ]
+      ]
+    },
+    {
+      "name": "an open end sends nothing for its side",
+      "now": "2026-12-02T10:00:00Z",
+      "timeZone": "UTC",
+      "fields": [
+        {
+          "type": "dateRange",
+          "property": "startedAt",
+          "format": "date-time",
+          "presets": {
+            "items": [
+              {
+                "name": "today",
+                "from": {
+                  "period": "day",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "day",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "thisWeek",
+                "from": {
+                  "period": "week",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "week",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "sinceLaunch",
+                "from": "2026-02-02",
+                "to": null
+              }
+            ],
+            "weekStart": "monday"
+          }
+        },
+        {
+          "type": "dateRange",
+          "property": "dueOn",
+          "format": "date",
+          "presets": {
+            "items": [
+              {
+                "name": "today",
+                "from": {
+                  "period": "day",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "day",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "thisWeek",
+                "from": {
+                  "period": "week",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "week",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "sinceLaunch",
+                "from": "2026-02-02",
+                "to": null
+              }
+            ],
+            "weekStart": "monday"
+          }
+        }
+      ],
+      "holding": {
+        "startedAt.range": [
+          "sinceLaunch"
+        ],
+        "dueOn.range": [
+          "../2026-06-30"
+        ]
+      },
+      "params": [
+        [
+          "startedAt.gte",
+          "2026-02-02T00:00:00Z"
+        ],
+        [
+          "dueOn.lte",
+          "2026-06-30"
+        ]
+      ]
+    },
+    {
+      "name": "a range longer than the filter allows is never applied",
+      "now": "2026-12-02T10:00:00Z",
+      "timeZone": "UTC",
+      "fields": [
+        {
+          "type": "dateRange",
+          "property": "dueOn",
+          "format": "date",
+          "presets": {
+            "items": [
+              {
+                "name": "today",
+                "from": {
+                  "period": "day",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "day",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "thisWeek",
+                "from": {
+                  "period": "week",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "week",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "sinceLaunch",
+                "from": "2026-02-02",
+                "to": null
+              }
+            ],
+            "weekStart": "monday"
+          },
+          "maximumLength": {
+            "unit": "month",
+            "count": 1
+          }
+        },
+        {
+          "type": "value",
+          "property": "title",
+          "operator": "contains",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "holding": {
+        "dueOn.range": [
+          "2026-01-01/2026-03-31"
+        ],
+        "title.contains": [
+          "plan"
+        ]
+      },
+      "params": [
+        [
+          "title.contains",
+          "plan"
+        ]
+      ]
+    },
+    {
+      "name": "a name the presets lack, a malformed interval and present-and-empty send nothing",
+      "now": "2026-12-02T10:00:00Z",
+      "timeZone": "UTC",
+      "fields": [
+        {
+          "type": "dateRange",
+          "property": "startedAt",
+          "format": "date-time",
+          "presets": {
+            "items": [
+              {
+                "name": "today",
+                "from": {
+                  "period": "day",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "day",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "thisWeek",
+                "from": {
+                  "period": "week",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "week",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "sinceLaunch",
+                "from": "2026-02-02",
+                "to": null
+              }
+            ],
+            "weekStart": "monday"
+          }
+        },
+        {
+          "type": "dateRange",
+          "property": "dueOn",
+          "format": "date",
+          "presets": {
+            "items": [
+              {
+                "name": "today",
+                "from": {
+                  "period": "day",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "day",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "thisWeek",
+                "from": {
+                  "period": "week",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "week",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "sinceLaunch",
+                "from": "2026-02-02",
+                "to": null
+              }
+            ],
+            "weekStart": "monday"
+          }
+        },
+        {
+          "type": "dateRange",
+          "property": "closedOn",
+          "format": "date",
+          "presets": {
+            "items": [
+              {
+                "name": "today",
+                "from": {
+                  "period": "day",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "day",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "thisWeek",
+                "from": {
+                  "period": "week",
+                  "offset": 0
+                },
+                "to": {
+                  "period": "week",
+                  "offset": 0
+                }
+              },
+              {
+                "name": "sinceLaunch",
+                "from": "2026-02-02",
+                "to": null
+              }
+            ],
+            "weekStart": "monday"
+          }
+        }
+      ],
+      "holding": {
+        "startedAt.range": [
+          "lastDecade"
+        ],
+        "dueOn.range": [
+          "2026-02-30/2026-03-01"
+        ],
+        "closedOn.range": [
+          ""
+        ]
+      },
+      "params": []
+    },
+    {
+      "name": "a range over a filter with no presets holds dates alone",
+      "now": "2026-12-02T10:00:00Z",
+      "timeZone": "UTC",
+      "fields": [
+        {
+          "type": "dateRange",
+          "property": "dueOn",
+          "format": "date",
+          "presets": null
+        }
+      ],
+      "holding": {
+        "dueOn.range": [
+          "2026-11-01/2026-11-30"
+        ]
+      },
+      "params": [
+        [
+          "dueOn.gte",
+          "2026-11-01"
+        ],
+        [
+          "dueOn.lte",
+          "2026-11-30"
+        ]
+      ]
+    },
+    {
+      "name": "a relative day moves the delivered zone's calendar day, keeping its clock time across a daylight-saving change",
+      "now": "2026-03-29T12:00:00Z",
+      "timeZone": "Europe/Warsaw",
+      "device": {
+        "now": "2026-03-29T12:00:00Z",
+        "timeZone": "UTC"
+      },
+      "fields": [
+        {
+          "type": "value",
+          "property": "updatedAt",
+          "operator": "gte",
+          "schema": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      ],
+      "holding": {
+        "updatedAt.gte": [
+          "now-1day"
+        ]
+      },
+      "params": [
+        [
+          "updatedAt.gte",
+          "2026-03-28T13:00:00.000Z"
+        ]
+      ]
+    },
+    {
+      "name": "a relative time the clock skips lands as far past the change as it was meant to be",
+      "now": "2026-03-30T00:30:00Z",
+      "timeZone": "Europe/Warsaw",
+      "fields": [
+        {
+          "type": "value",
+          "property": "updatedAt",
+          "operator": "gte",
+          "schema": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      ],
+      "holding": {
+        "updatedAt.gte": [
+          "now-1day"
+        ]
+      },
+      "params": [
+        [
+          "updatedAt.gte",
+          "2026-03-29T01:30:00.000Z"
+        ]
+      ]
+    },
+    {
+      "name": "a relative date is the delivered zone's day, not the device's",
+      "now": "2026-12-01T23:30:00Z",
+      "timeZone": "Pacific/Auckland",
+      "device": {
+        "now": "2026-12-01T23:30:00Z",
+        "timeZone": "UTC"
+      },
+      "fields": [
+        {
+          "type": "value",
+          "property": "dueOn",
+          "operator": "gte",
+          "schema": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        {
+          "type": "value",
+          "property": "dueOn",
+          "operator": "lte",
+          "schema": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      ],
+      "holding": {
+        "dueOn.gte": [
+          "now-1week"
+        ],
+        "dueOn.lte": [
+          "now+0day"
+        ]
+      },
+      "params": [
+        [
+          "dueOn.gte",
+          "2026-11-25"
+        ],
+        [
+          "dueOn.lte",
+          "2026-12-02"
+        ]
+      ]
+    },
+    {
+      "name": "minutes and hours move the instant; months hold the day to the shorter month's last",
+      "now": "2026-03-31T10:00:00Z",
+      "timeZone": "UTC",
+      "fields": [
+        {
+          "type": "value",
+          "property": "updatedAt",
+          "operator": "gte",
+          "schema": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        {
+          "type": "value",
+          "property": "updatedAt",
+          "operator": "lte",
+          "schema": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      ],
+      "holding": {
+        "updatedAt.gte": [
+          "now-1month"
+        ],
+        "updatedAt.lte": [
+          "now-2hour"
+        ]
+      },
+      "params": [
+        [
+          "updatedAt.gte",
+          "2026-02-28T10:00:00.000Z"
+        ],
+        [
+          "updatedAt.lte",
+          "2026-03-31T08:00:00.000Z"
+        ]
+      ]
+    },
+    {
+      "name": "a relative spelling on a filter that is no date comparison is sent as written",
+      "now": "2026-12-02T10:00:00Z",
+      "timeZone": "UTC",
+      "fields": [
+        {
+          "type": "value",
+          "property": "title",
+          "operator": "eq",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "holding": {
+        "title": [
+          "now-1day"
+        ]
+      },
+      "params": [
+        [
+          "title",
+          "now-1day"
+        ]
       ]
     }
   ]

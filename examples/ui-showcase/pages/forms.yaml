@@ -160,14 +160,16 @@ content:
             property: period
             group: dates
             presets:
-              - { label: Tomorrow, unit: day, offset: 1 }
-              - { label: Next week, unit: week, offset: 1 }
-              - { label: This month, unit: month, offset: 0 }
-              - { label: Next month, unit: month, offset: 1 }
-              - { label: Next quarter, unit: quarter, offset: 1 }
-              - { label: Next year, unit: year, offset: 1 }
-            weekStart: sunday
-            initialPreset: Next month
+              kind: Ui.DateRangePresets
+              weekStart: sunday
+              default: nextMonth
+              items:
+                - { name: tomorrow, label: Tomorrow, from: { period: day, offset: 1 }, to: { period: day, offset: 1 } }
+                - { name: nextWeek, label: Next week, from: { period: week, offset: 1 }, to: { period: week, offset: 1 } }
+                - { name: thisMonth, label: This month, from: { period: month }, to: { period: month } }
+                - { name: nextMonth, label: Next month, from: { period: month, offset: 1 }, to: { period: month, offset: 1 } }
+                - { name: nextQuarter, label: Next quarter, from: { period: quarter, offset: 1 }, to: { period: quarter, offset: 1 } }
+                - { name: nextYear, label: Next year, from: { period: year, offset: 1 }, to: { period: year, offset: 1 } }
             warnLongerThan: { unit: month, count: 3 }
           - { kind: Ui.InputField, property: onSite, group: dates }
           - kind: Ui.InputField

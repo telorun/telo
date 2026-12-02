@@ -178,12 +178,7 @@
       "disabled": false,
       "fromLabel": "From",
       "toLabel": "To",
-      "presets": [
-        { "label": "Today", "from": "2026-01-05", "to": "2026-01-05" },
-        { "label": "This week", "from": "2026-01-05", "to": "2026-01-11" }
-      ],
       "lang": "en",
-      "weekStart": "monday",
       "value": { "from": "", "to": "" }
     },
     "vectors": [
@@ -202,26 +197,817 @@
         ]
       },
       {
-        "name": "sets the range a preset names, and shows on the preset the range equals",
+        "name": "reports each day typed with the other as it holds",
+        "props": { "value": { "from": "", "to": "2026-01-31" } },
         "steps": [
-          { "click": { "part": "date-range-preset", "text": "This week" } },
+          { "fill": { "part": "date-range-from" }, "value": "2026-01-01" },
+          { "expect": { "intents": [["onChange", { "from": "2026-01-01", "to": "2026-01-31" }]] } }
+        ]
+      }
+    ]
+  },
+  "RangeCalendar": {
+    "props": {
+      "id": "calendar",
+      "label": "Period",
+      "lang": "en",
+      "weekStart": "monday",
+      "month": "2026-11",
+      "months": 1,
+      "today": "2026-11-18",
+      "value": {
+        "from": "2026-11-09",
+        "to": "2026-11-15"
+      },
+      "monthLabel": "Month",
+      "yearLabel": "Year",
+      "previousLabel": "Previous month",
+      "nextLabel": "Next month"
+    },
+    "vectors": [
+      {
+        "name": "is a grid of the month's days from the week's first day, the range drawn across it and today marked",
+        "steps": [
           {
             "expect": {
-              "intents": [["onChange", { "from": "2026-01-05", "to": "2026-01-11" }]],
               "attributes": [
-                { "of": { "part": "date-range-preset", "index": 0 }, "name": "data-state", "value": "off" },
-                { "of": { "part": "date-range-preset", "index": 1 }, "name": "data-state", "value": "on" }
+                {
+                  "of": {
+                    "part": "range-calendar"
+                  },
+                  "name": "role",
+                  "value": "group"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar"
+                  },
+                  "name": "aria-label",
+                  "value": "Period"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-grid"
+                  },
+                  "name": "role",
+                  "value": "grid"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-month-select"
+                  },
+                  "name": "aria-label",
+                  "value": "Month"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-year-select"
+                  },
+                  "name": "aria-label",
+                  "value": "Year"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "9"
+                  },
+                  "name": "data-state",
+                  "value": "on"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "9"
+                  },
+                  "name": "data-edge",
+                  "value": "start"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "9"
+                  },
+                  "name": "aria-selected",
+                  "value": "true"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "12"
+                  },
+                  "name": "data-state",
+                  "value": "on"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "12"
+                  },
+                  "name": "data-edge",
+                  "value": null
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "15"
+                  },
+                  "name": "data-edge",
+                  "value": "end"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "16"
+                  },
+                  "name": "data-state",
+                  "value": "off"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "16"
+                  },
+                  "name": "aria-selected",
+                  "value": "false"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "18"
+                  },
+                  "name": "data-today",
+                  "value": "true"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "18"
+                  },
+                  "name": "aria-current",
+                  "value": "date"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "17"
+                  },
+                  "name": "data-today",
+                  "value": null
+                }
+              ],
+              "text": [
+                {
+                  "of": {
+                    "part": "range-calendar-title"
+                  },
+                  "value": "November 2026"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-weekday",
+                    "index": 0
+                  },
+                  "value": "Mon"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "index": 0
+                  },
+                  "value": "1"
+                }
+              ],
+              "absent": [
+                {
+                  "part": "range-calendar-week"
+                }
               ]
             }
           }
         ]
       },
       {
-        "name": "reports each day typed with the other as it holds",
-        "props": { "value": { "from": "", "to": "2026-01-31" } },
+        "name": "starts its rows on the week's first day it is given",
+        "props": {
+          "weekStart": "sunday"
+        },
         "steps": [
-          { "fill": { "part": "date-range-from" }, "value": "2026-01-01" },
-          { "expect": { "intents": [["onChange", { "from": "2026-01-01", "to": "2026-01-31" }]] } }
+          {
+            "expect": {
+              "text": [
+                {
+                  "of": {
+                    "part": "range-calendar-weekday",
+                    "index": 0
+                  },
+                  "value": "Sun"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "draws an open end as reaching every day on its side, and nothing with both ends open",
+        "props": {
+          "value": {
+            "from": "2026-11-20",
+            "to": ""
+          }
+        },
+        "steps": [
+          {
+            "expect": {
+              "attributes": [
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "19"
+                  },
+                  "name": "data-state",
+                  "value": "off"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "20"
+                  },
+                  "name": "data-edge",
+                  "value": "start"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "30"
+                  },
+                  "name": "data-state",
+                  "value": "on"
+                }
+              ]
+            }
+          },
+          {
+            "props": {
+              "value": {
+                "from": "",
+                "to": ""
+              }
+            }
+          },
+          {
+            "expect": {
+              "attributes": [
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "20"
+                  },
+                  "name": "data-state",
+                  "value": "off"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "20"
+                  },
+                  "name": "data-edge",
+                  "value": null
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "draws both ends of a one-day range on its day",
+        "props": {
+          "value": {
+            "from": "2026-11-18",
+            "to": "2026-11-18"
+          }
+        },
+        "steps": [
+          {
+            "expect": {
+              "attributes": [
+                {
+                  "of": {
+                    "part": "range-calendar-day",
+                    "text": "18"
+                  },
+                  "name": "data-edge",
+                  "value": "both"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "reports a day pressed",
+        "steps": [
+          {
+            "click": {
+              "part": "range-calendar-day",
+              "text": "3"
+            }
+          },
+          {
+            "expect": {
+              "intents": [
+                [
+                  "onPick",
+                  "2026-11-03"
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "takes the Tab key on the range's first day, moves the focus by the arrow keys, Home and End, and picks with Enter and Space",
+        "steps": [
+          {
+            "focus": {
+              "part": "range-calendar-month-select"
+            }
+          },
+          {
+            "key": "Tab"
+          },
+          {
+            "key": "Tab"
+          },
+          {
+            "key": "Tab"
+          },
+          {
+            "expect": {
+              "focus": {
+                "part": "range-calendar-day",
+                "text": "9"
+              }
+            }
+          },
+          {
+            "key": "ArrowRight"
+          },
+          {
+            "expect": {
+              "focus": {
+                "part": "range-calendar-day",
+                "text": "10"
+              }
+            }
+          },
+          {
+            "key": "ArrowDown"
+          },
+          {
+            "expect": {
+              "focus": {
+                "part": "range-calendar-day",
+                "text": "17"
+              }
+            }
+          },
+          {
+            "key": "End"
+          },
+          {
+            "expect": {
+              "focus": {
+                "part": "range-calendar-day",
+                "text": "22"
+              }
+            }
+          },
+          {
+            "key": "Home"
+          },
+          {
+            "expect": {
+              "focus": {
+                "part": "range-calendar-day",
+                "text": "16"
+              }
+            }
+          },
+          {
+            "key": "ArrowUp"
+          },
+          {
+            "key": "ArrowLeft"
+          },
+          {
+            "expect": {
+              "focus": {
+                "part": "range-calendar-day",
+                "text": "8"
+              }
+            }
+          },
+          {
+            "key": "Enter"
+          },
+          {
+            "key": " "
+          },
+          {
+            "expect": {
+              "intents": [
+                [
+                  "onPick",
+                  "2026-11-08"
+                ],
+                [
+                  "onPick",
+                  "2026-11-08"
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "steps the month shown back and forward with its two arrows",
+        "steps": [
+          {
+            "expect": {
+              "attributes": [
+                {
+                  "of": {
+                    "part": "range-calendar-previous"
+                  },
+                  "name": "aria-label",
+                  "value": "Previous month"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-next"
+                  },
+                  "name": "aria-label",
+                  "value": "Next month"
+                }
+              ]
+            }
+          },
+          {
+            "click": {
+              "part": "range-calendar-next"
+            }
+          },
+          {
+            "expect": {
+              "intents": [
+                [
+                  "onMonthChange",
+                  "2026-12"
+                ]
+              ]
+            }
+          },
+          {
+            "click": {
+              "part": "range-calendar-previous"
+            }
+          },
+          {
+            "expect": {
+              "intents": [
+                [
+                  "onMonthChange",
+                  "2026-11"
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "asks for the next month when the focus moves past the last day shown, and follows it there",
+        "props": {
+          "value": {
+            "from": "2026-11-30",
+            "to": "2026-11-30"
+          }
+        },
+        "steps": [
+          {
+            "focus": {
+              "part": "range-calendar-day",
+              "text": "30"
+            }
+          },
+          {
+            "key": "ArrowRight"
+          },
+          {
+            "expect": {
+              "intents": [
+                [
+                  "onMonthChange",
+                  "2026-12"
+                ]
+              ],
+              "focus": {
+                "part": "range-calendar-day",
+                "text": "1"
+              }
+            }
+          },
+          {
+            "expect": {
+              "text": [
+                {
+                  "of": {
+                    "part": "range-calendar-title"
+                  },
+                  "value": "December 2026"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "moves a month with Page Down and a year with Shift and Page Up",
+        "steps": [
+          {
+            "focus": {
+              "part": "range-calendar-day",
+              "text": "9"
+            }
+          },
+          {
+            "key": "PageDown"
+          },
+          {
+            "expect": {
+              "intents": [
+                [
+                  "onMonthChange",
+                  "2026-12"
+                ]
+              ],
+              "focus": {
+                "part": "range-calendar-day",
+                "text": "9"
+              }
+            }
+          },
+          {
+            "key": "PageUp",
+            "shift": true
+          },
+          {
+            "expect": {
+              "intents": [
+                [
+                  "onMonthChange",
+                  "2025-12"
+                ]
+              ],
+              "focus": {
+                "part": "range-calendar-day",
+                "text": "9"
+              }
+            }
+          },
+          {
+            "expect": {
+              "text": [
+                {
+                  "of": {
+                    "part": "range-calendar-title"
+                  },
+                  "value": "December 2025"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "lists the months in place to pick one, and reports the month and the year picked",
+        "steps": [
+          {
+            "expect": {
+              "attributes": [
+                {
+                  "of": {
+                    "part": "range-calendar-month-select"
+                  },
+                  "name": "aria-expanded",
+                  "value": "false"
+                }
+              ],
+              "absent": [
+                {
+                  "part": "range-calendar-months"
+                }
+              ]
+            }
+          },
+          {
+            "click": {
+              "part": "range-calendar-month-select"
+            }
+          },
+          {
+            "expect": {
+              "attributes": [
+                {
+                  "of": {
+                    "part": "range-calendar-month-option",
+                    "text": "November"
+                  },
+                  "name": "aria-pressed",
+                  "value": "true"
+                }
+              ]
+            }
+          },
+          {
+            "click": {
+              "part": "range-calendar-month-option",
+              "text": "February"
+            }
+          },
+          {
+            "expect": {
+              "intents": [
+                [
+                  "onMonthChange",
+                  "2026-02"
+                ]
+              ],
+              "absent": [
+                {
+                  "part": "range-calendar-months"
+                }
+              ]
+            }
+          },
+          {
+            "fill": {
+              "part": "range-calendar-year-select"
+            },
+            "value": "2027"
+          },
+          {
+            "expect": {
+              "intents": [
+                [
+                  "onMonthChange",
+                  "2027-02"
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "shows two months side by side from the first",
+        "props": {
+          "months": 2
+        },
+        "steps": [
+          {
+            "expect": {
+              "text": [
+                {
+                  "of": {
+                    "part": "range-calendar-title",
+                    "index": 0
+                  },
+                  "value": "November 2026"
+                },
+                {
+                  "of": {
+                    "part": "range-calendar-title",
+                    "index": 1
+                  },
+                  "value": "December 2026"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "draws the weeks' numbers it is given, each picking its week, reached from a row's first day",
+        "props": {
+          "weeks": [
+            {
+              "start": "2026-10-26",
+              "label": "W44"
+            },
+            {
+              "start": "2026-11-02",
+              "label": "W45"
+            },
+            {
+              "start": "2026-11-09",
+              "label": "W46"
+            },
+            {
+              "start": "2026-11-16",
+              "label": "W47"
+            },
+            {
+              "start": "2026-11-23",
+              "label": "W48"
+            },
+            {
+              "start": "2026-11-30",
+              "label": "W49"
+            }
+          ]
+        },
+        "steps": [
+          {
+            "expect": {
+              "attributes": [
+                {
+                  "of": {
+                    "part": "range-calendar-week",
+                    "text": "W46"
+                  },
+                  "name": "role",
+                  "value": "gridcell"
+                }
+              ]
+            }
+          },
+          {
+            "click": {
+              "part": "range-calendar-week",
+              "text": "W47"
+            }
+          },
+          {
+            "expect": {
+              "intents": [
+                [
+                  "onPickWeek",
+                  "2026-11-16"
+                ]
+              ]
+            }
+          },
+          {
+            "focus": {
+              "part": "range-calendar-day",
+              "text": "9"
+            }
+          },
+          {
+            "key": "ArrowLeft"
+          },
+          {
+            "expect": {
+              "focus": {
+                "part": "range-calendar-week",
+                "text": "W46"
+              }
+            }
+          },
+          {
+            "key": "ArrowDown"
+          },
+          {
+            "expect": {
+              "focus": {
+                "part": "range-calendar-week",
+                "text": "W47"
+              }
+            }
+          },
+          {
+            "key": "Enter"
+          },
+          {
+            "expect": {
+              "intents": [
+                [
+                  "onPickWeek",
+                  "2026-11-16"
+                ]
+              ]
+            }
+          },
+          {
+            "key": "ArrowRight"
+          },
+          {
+            "expect": {
+              "focus": {
+                "part": "range-calendar-day",
+                "text": "16"
+              }
+            }
+          }
         ]
       }
     ]

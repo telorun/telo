@@ -233,7 +233,7 @@ steps:
           apply: commit
           state: { address: false, store: { type: memory }, fields: [text, isDone, priority, effort, status, archived, rank] }
           presets: []
-          firstField: { property: text, operator: contains, label: { text: Task, context: null, lang: und, computed: false }, schema: { type: string, title: Task }, pinned: false, control: auto, values: all, labels: [] }
+          firstField: { type: value, property: text, operator: contains, label: { text: Task, context: null, lang: und, computed: false }, schema: { type: string, title: Task }, pinned: false, control: auto, values: all, labels: [] }
         declaredAboveIsTheSame: true
         written:
           placement: overlay

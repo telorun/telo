@@ -1,5 +1,4 @@
-import type { ResourceContext, TextRecord } from "@telorun/sdk";
-import { quotedText, sameWritten } from "./spec-texts.js";
+import type { ResourceContext } from "@telorun/sdk";
 import { controlFits, type Control } from "./control-fit.js";
 import {
   baseSpec,
@@ -15,8 +14,7 @@ import {
 import type { JsonSchema } from "./model-schema.js";
 import { isOptionSource, type OptionSourceSpec } from "./option-source.js";
 import { dialogSpec, isSurface } from "./surface-spec.js";
-
-type Unit = "day" | "week" | "month" | "quarter" | "year";
+import { dateRangeEntryProblems, dateRangeEntrySpec, type DateRangeEntryConfig } from "./date-range-presets.js";
 
 const options = (value: unknown, resource: FieldResource, ctx: ResourceContext): Promise<OptionSourceSpec> =>
   ctx
@@ -54,12 +52,7 @@ export const PickerFieldController = fieldController<FieldResource & { options: 
   },
 );
 
-type DateRangeResource = FieldResource & {
-  presets: { label: TextRecord; unit: Unit; offset: number | bigint }[];
-  weekStart?: "monday" | "sunday" | null;
-  initialPreset?: string | null;
-  warnLongerThan?: { unit: Unit; count: number | bigint } | null;
-};
+type DateRangeResource = FieldResource & DateRangeEntryConfig;
 
 /** Whether a property is one object of exactly `from` and `to`, each a date. */
 function isDateRange(property: JsonSchema): boolean {
@@ -74,7 +67,7 @@ function isDateRange(property: JsonSchema): boolean {
   );
 }
 
-export const DateRangeFieldController = fieldController<DateRangeResource>(async (resource, property) => {
+export const DateRangeFieldController = fieldController<DateRangeResource>(async (resource, property, ctx) => {
   const name = resource.property;
   const problems: FieldProblem[] = [];
   if (!isDateRange(property)) {
@@ -83,36 +76,13 @@ export const DateRangeFieldController = fieldController<DateRangeResource>(async
       message: `enters a property that is not a date range ('${name}'): an object of exactly 'from' and 'to', each 'type: string' with 'format: date'.`,
     });
   }
-  const initial = resource.initialPreset ?? undefined;
-  if (initial !== undefined && property.default !== undefined) {
+  const entry = await dateRangeEntrySpec(resource, ctx, `Ui.DateRangeField '${resource.metadata.name}'`);
+  if (entry.default !== null && property.default !== undefined) {
     problems.push({
       code: "UI_DATE_RANGE_DEFAULT_CONFLICT",
-      message: `starts at a preset while the model gives the property a 'default' too ('${name}'). Remove 'initialPreset', or the property's 'default'.`,
+      message: `starts at a preset while the model gives the property a 'default' too ('${name}'). Remove the field's 'default', or the property's.`,
     });
   }
-  const initialIndex = initial === undefined ? -1 : resource.presets.findIndex((preset) => preset.label.text === initial);
-  if (initial !== undefined && initialIndex < 0) {
-    problems.push({
-      code: "UI_DATE_RANGE_PRESET_UNKNOWN",
-      message: `starts at a preset it does not declare ('${initial}'). Name the label of one of its 'presets', or remove 'initialPreset'.`,
-    });
-  }
-  const duplicate = resource.presets.find((preset, index) => resource.presets.findIndex((other) => sameWritten(other.label, preset.label)) !== index);
-  if (duplicate) {
-    problems.push({
-      code: "UI_DATE_RANGE_PRESET_LABEL_DUPLICATE",
-      message: `has two presets labelled ${quotedText(duplicate.label)}. A preset is chosen by its label: give each its own.`,
-    });
-  }
-  const warn = resource.warnLongerThan ?? undefined;
-  return {
-    problems,
-    spec: {
-      ...baseSpec("dateRange", resource, property),
-      presets: resource.presets.map(({ label, unit, offset }) => ({ label, unit, offset: Number(offset) })),
-      weekStart: resource.weekStart ?? "monday",
-      initialPreset: initialIndex < 0 ? null : initialIndex,
-      ...(warn ? { warnLongerThan: { unit: warn.unit, count: Number(warn.count) } } : {}),
-    },
-  };
+  problems.push(...dateRangeEntryProblems(entry));
+  return { problems, spec: { ...baseSpec("dateRange", resource, property), ...entry } };
 });

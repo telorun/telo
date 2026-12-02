@@ -87,8 +87,12 @@ model: !ref PreviewRequest
 fields:
   - kind: Ui.DateRangeField
     property: period
-    presets: [{ label: This month, unit: month, offset: 0 }, { label: Previous month, unit: month, offset: -1 }]
-    initialPreset: This month
+    presets:
+      kind: Ui.DateRangePresets
+      items:
+        - { name: thisMonth, label: This month, from: { period: month }, to: { period: month } }
+        - { name: previousMonth, label: Previous month, from: { period: month, offset: -1 }, to: { period: month, offset: -1 } }
+    default: thisMonth
   - { kind: Ui.InputField, property: columns, control: options }
   - { kind: Ui.InputField, property: showChart, control: toggle }
   - { kind: Ui.InputField, property: team, control: options }

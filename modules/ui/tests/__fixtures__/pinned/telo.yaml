@@ -9,7 +9,7 @@ metadata: { name: Todo }
 schema:
   type: object
   required: [id]
-  properties: { id: { type: integer }, text: { type: string } }
+  properties: { id: { type: integer }, text: { type: string }, doneAt: { type: string, format: date-time } }
 ---
 kind: Ui.CollectionPresentation
 metadata: { name: todos }
@@ -23,6 +23,8 @@ source:
       search: { properties: [text] }
       filters:
         - { property: text, operator: contains }
+        - { property: doneAt, operator: gte }
+        - { property: doneAt, operator: lt }
       sort: []
 ---
 kind: Ui.Filters
@@ -129,4 +131,30 @@ search: {}
 fields:
   - { property: text, operator: contains }
 policy: { placement: { kind: Ui.SearchBoxPlacement } }
+content: { type: text, text: Todos }
+---
+kind: Ui.DateRangeFilter
+metadata: { name: done }
+property: doneAt
+pinned: true
+---
+kind: Ui.Filters
+metadata: { name: rangeOmitted }
+presentation: !ref todos
+fields: [!ref done]
+content: { type: text, text: Todos }
+---
+kind: Ui.Filters
+metadata: { name: rangeAbove }
+presentation: !ref todos
+fields: [!ref done]
+policy: { placement: { kind: Ui.AbovePlacement } }
+content: { type: text, text: Todos }
+---
+kind: Ui.Filters
+metadata: { name: rangeCollapsible }
+presentation: !ref todos
+fields:
+  - { kind: Ui.DateRangeFilter, property: doneAt, pinned: true }
+policy: { placement: { kind: Ui.CollapsiblePlacement } }
 content: { type: text, text: Todos }

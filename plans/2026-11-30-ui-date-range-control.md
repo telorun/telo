@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: []
 packages: [analyzer/nodejs, modules/ui, modules/ui-react, modules/ui-react-radix, modules/ui-react-conformance, modules/crud-ui, examples/report-console, examples/ui-showcase, apps/hub, apps/authoring-agent, docs]
@@ -51,7 +51,9 @@ None.
 - `Ui.DateRangeField.presets` — a `Ui.DateRangePresets` reference, optional; was a required inline list.
 - `UI_FILTER_NOT_ACCEPTED` — also a filter kind sending a pair the collection does not declare.
 - `UI_FILTER_DUPLICATE` — also two kinds over one property, or a kind beside a plain `gt` / `gte` / `lt` / `lte` on it.
-- `UI_FILTER_PRESET_UNKNOWN_FILTER`, `UI_FILTER_PRESET_VALUE_INVALID` — also for an entry naming a filter kind, and an item name its catalogue lacks.
+- `UI_FILTER_PRESET_UNKNOWN_FILTER` — also for an entry without `operator` naming a property no filter kind filters.
+- `UI_FILTER_PRESET_VALUE_INVALID` — the bar's for a plain property-and-operator entry, reported at the preset; the filter kind's for an entry setting its own property, reported at the bar's entry (`Ui.DateRangeFilter`: anything but an item name of its `presets`).
+- `Ui.Filter` input — gains `presetValues`, every value the bar's presets set on the filter's property, in preset order.
 - `UI_FILTER_PINNED_UNUSED` and the placements' own pinned rules — also read a filter kind's `pinned`.
 - `UI_DATE_RANGE_PROPERTY_INVALID` — also a range filter over a property that is neither `date` nor `date-time`.
 - `UI_DATE_RANGE_PRESET_UNKNOWN` — also the catalogue's `default` and `initialPins`, and a filter's `default`.
@@ -62,7 +64,6 @@ None.
 - `DateRangeInput` — the two typed dates; loses `presets` and `weekStart`.
 - Search box tokens — `<property>:<item name, label or interval>` for a range filter.
 - A bar's relative values — counted in the delivered time zone.
-- `x-telo-resource-rules` / `x-telo-referrer-rules` — a `resolve:` or `resolveSelf:` pointer follows a `$ref` to a named shape, as if the shape were written inline.
 
 **Removed**
 
@@ -287,9 +288,9 @@ The bar starts at "This month", or at the viewer's own default, and "All time" i
 
 ## Bookkeeping
 
-- **Analyzer:** the `resolve:` change is also part of `2026-11-28-ui-collection-endpoints.md`; the plan implemented second drops it. That plan also turns `presentation` into `source` here.
+- **Analyzer:** the other plan, `2026-11-28-ui-collection-endpoints.md`, turns `presentation` into `source` here.
 - **Documentation:** a `date-range-presets.md` and a `filter-kinds.md`; `field-kinds.md`, `filters.md`, `filter-placement.md`, `state-store.md`, `conditions.md` and the `ui` README; `ui-react`'s `urls.md`, `controls-abi.md` and `styling.md`; the resource-rule and referrer-rule guides.
-- **Guides:** the hub `build-ui` guide (19 bytes below its 32768-byte bound, so text is cut to make room), the authoring primer, `modules/CLAUDE.md`, `analyzer/nodejs/CLAUDE.md`, the root `CLAUDE.md` where it names the rules' `resolve:`.
+- **Guides:** the hub `build-ui` guide (19 bytes below its 32768-byte bound, so text is cut to make room), the authoring primer, `modules/CLAUDE.md`, `analyzer/nodejs/CLAUDE.md`.
 - **Ledger:** extend "Forms with lookups, date ranges and remembered values", and add an entry for a date range filter.
 - **Texts:** the new keyed texts in all fourteen languages; the translations fixture stays complete.
 - **Manifests:** `report-console`, the showcase's forms page and every fixture move to the catalogue; the showcase gains a bar with a range filter and a page-document test.

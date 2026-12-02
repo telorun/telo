@@ -1,7 +1,8 @@
-import { pageNow } from "./ambient-roots.js";
+import { readMoment } from "./ambient-roots.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resolveBasePath } from "./base-path.js";
-import { fetchFacet, fetchRequest, resolveParams, type CollectionPage, type CollectionRequest, type Param } from "./collection.js";
+import { resolveParams } from "./bar-params.js";
+import { fetchFacet, fetchRequest, type CollectionPage, type CollectionRequest, type Param } from "./collection.js";
 import type { Host } from "./host.js";
 import { pageRequest, positionKey, RELOAD_PAGE_LIMIT, valuesRequest, type ListingReads, type ReadPlan, type ReadPosition, type RelatedSource } from "./listing-reads.js";
 import { useSay } from "./texts.js";
@@ -140,7 +141,7 @@ export function useListingReads({ host, prefix, listing, plan, mode, positions, 
   };
   const request = (position: ReadPosition, bar: Param[], cursor?: string): CollectionRequest => pageRequest({ ...listing!, bar }, plan, position, cursor);
   /** The bars' filters as a first page sends them: each value relative to now resolved now. */
-  const resolvedBar = () => resolveParams(listing!.bar, pageNow());
+  const resolvedBar = () => resolveParams(listing!.bar, readMoment());
   const failed = (key: string, at: number, reloading = false) => (error: unknown) =>
     write(key, at, (state) => ({ ...state, loading: false, failure: errorSpec(error, "ERR_UI_REQUEST_FAILED"), kept: reloading && state.pages.length > 0 }));
   const settled = { loading: false, failure: undefined, kept: false };
@@ -396,7 +397,7 @@ export function useGroupValues(
       return;
     }
     const at = ++generation.current;
-    const bar = append ? held : resolveParams(listing.bar, pageNow());
+    const bar = append ? held : resolveParams(listing.bar, readMoment());
     const asked = valuesRequest({ ...listing, bar }, plan, related, cursor);
     if (!asked) return;
     setState((held) => ({ ...held, query, loading: true }));

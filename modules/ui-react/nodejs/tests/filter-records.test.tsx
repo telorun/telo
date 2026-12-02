@@ -115,8 +115,7 @@ describe("a filter on whether a property is absent", () => {
   it("has a caption text for every operator a filter takes", () => {
     const documents = parseAllDocuments(readFileSync(join(process.cwd(), "../../ui/telo.yaml"), "utf8"), { logLevel: "silent" }).map((doc) => doc.toJS());
     const spec = documents.find((doc) => doc?.kind === "Telo.JsonSchema" && doc.metadata?.name === "SpecNode").schema;
-    const filters = spec.oneOf.find((branch: { properties?: { type?: { const?: string } } }) => branch.properties?.type?.const === "filters");
-    const operators: string[] = filters.properties.fields.items.properties.operator.enum;
+    const operators: string[] = spec.$defs.ValueFilter.properties.operator.enum;
     expect(Object.keys(CAPTIONS).sort()).toEqual([...operators].sort());
     expect(operators.filter((operator) => !uiKeys.includes(CAPTIONS[operator as keyof typeof CAPTIONS]))).toEqual([]);
   });

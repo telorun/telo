@@ -1,28 +1,25 @@
 import { evaluate, type Binding } from "./delegated.js";
 import type { Roots } from "./scope.js";
 import type { Host } from "./host.js";
-import { readRelative, resolveRelative, type RelativeFormat } from "./relative-time.js";
+import type { DateRangeBarField } from "./bar-params.js";
+import type { RelativeFormat } from "./relative-values.js";
 import { underMount } from "./renderer-context.js";
 import { networkError, responseError, type ErrorSpec } from "./ui-error.js";
 
 export type Operator = "eq" | "contains" | "gt" | "gte" | "lt" | "lte" | "in" | "absent";
 
-/** One query parameter of a collection request. A filter holding a value
- *  relative to now carries the format it resolves to, and is resolved before
- *  it is sent ({@link resolveParams}). */
-export type Param = [name: string, value: string, relative?: RelativeFormat];
+/** What a bar's held value waits for before it is sent: a value relative to now
+ *  in the format it resolves to, or a range of days to its parameters. */
+export type Deferred = { relative: RelativeFormat } | { range: DateRangeBarField };
 
-/** The parameters as sent at `now`: each relative value resolved, every other as it is. */
-export function resolveParams(params: readonly Param[], now: Date): Param[] {
-  return params.map(([name, value, relative]) => {
-    const moved = relative === undefined ? undefined : readRelative(value);
-    return moved === undefined || relative === undefined ? [name, value] : [name, resolveRelative(moved, relative, now)];
-  });
-}
+/** One query parameter of a collection request. A bar's value relative to now
+ *  or range of days carries what it resolves by, and is resolved when the first
+ *  page of a sequence is read (`resolveParams`). */
+export type Param = [name: string, value: string, deferred?: Deferred];
 
-/** Every parameter's value, or a refusal for one still relative: a read resolves its filters before it sends them. */
-function sentValue([name, value, relative]: Param): string {
-  if (relative !== undefined) throw new Error(`The filter '${name}' holds a value relative to now ('${value}') that was never resolved before it was sent.`);
+/** Every parameter's value, or a refusal for one still waiting: a read resolves its filters before it sends them. */
+function sentValue([name, value, deferred]: Param): string {
+  if (deferred !== undefined) throw new Error(`The filter '${name}' holds a value ('${value}') that was never resolved before it was sent.`);
   return value;
 }
 

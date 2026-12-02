@@ -1,5 +1,5 @@
 import { useClockPlace } from "./clock-site.js";
-import { pageNow } from "./ambient-roots.js";
+import { readMoment } from "./ambient-roots.js";
 import { useContext, useEffect, useState } from "react";
 import type { Option, Semantics } from "../contract/ui-react-controls.js";
 import { MultiSelectList, SelectList } from "./choice-lists.js";
@@ -9,7 +9,7 @@ import type { FilterField } from "./filter-state.js";
 import { ErrorNode } from "./nodes.js";
 import type { RelatedLabels } from "./related-labels.js";
 import { useShowValue, type ShowValue } from "./record-fields.js";
-import { readRelative, relativeFormat, resolveRelative } from "./relative-time.js";
+import { readRelative, relativeFormat, resolveRelative } from "./relative-values.js";
 import { RendererContext } from "./renderer-context.js";
 import { separated } from "./separated.js";
 import { useSay, useText } from "./texts.js";
@@ -202,7 +202,7 @@ function Typed({ field, id, name, values, onChange, onCommit }: FilterControlPro
   const format = relativeFormat(field.schema, field.operator);
   const shown = values.map((value) => {
     const relative = format === undefined ? undefined : readRelative(value);
-    return relative === undefined || format === undefined ? value : resolveRelative(relative, format, pageNow());
+    return relative === undefined || format === undefined ? value : resolveRelative(relative, format, readMoment().now, readMoment().timeZone);
   });
   const [text, setText] = useState(shown.join(", "));
   // Follow a value set from elsewhere — a reset, a preset — and leave what is

@@ -97,6 +97,23 @@ messages:
       few: Дольше {$count} лет
       many: Дольше {$count} лет
       other: Дольше {$count} года
+  allPresets: Все пресеты
+  findPreset: Найти пресет
+  pinPreset: "Закрепить «{$label}»"
+  unpinPreset: "Открепить «{$label}»"
+  defaultPreset: По умолчанию
+  makeDefaultPreset: Сделать по умолчанию
+  resetDefaultPreset: Сбросить значение по умолчанию
+  presetTooLong: Длиннее самого длинного допустимого периода
+  presetOpenEnded: Нужны и начало, и конец
+  presetEmpty: Не содержит ни одного дня
+  previousRange: Предыдущий период
+  nextRange: Следующий период
+  previousMonth: Предыдущий месяц
+  nextMonth: Следующий месяц
+  openCalendar: Открыть календарь
+  weekNumber: "Нед. {$week}"
+  rangeAnyTime: За всё время
   notFound: Не найдено
   noPageAt: В этом приложении нет страницы по адресу {$path}.
   unsavedQuestion: Отбросить несохранённые изменения?

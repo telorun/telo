@@ -218,6 +218,29 @@
   [data-telo-part="picker"],
   [data-telo-part="picker-value"] { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
   [data-telo-part="picker-chosen"] { display: inline-flex; align-items: center; white-space: nowrap; }
+  /* A date range: its arrows beside its trigger. Its panel puts the presets
+     in a column beside the calendar, the typed dates under it and the full
+     list of presets in a floating card from its button; narrow, everything stacks. The calendar
+     is the control's own, in its mechanics. */
+  [data-telo-part="range-control"] { display: inline-flex; align-items: center; min-width: 0; }
+  [data-telo-part="range-trigger"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-telo-part="range-panel"] { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; min-width: min(31rem, calc(100vw - 3rem)); }
+  [data-telo-part="range-pinned"] { display: flex; flex-direction: column; grid-column: 1; grid-row: 1; }
+  [data-telo-part="range-all-toggle"] { grid-column: 1; grid-row: 2; }
+  [data-telo-part="range-panel"] > :not([data-telo-part="range-pinned"], [data-telo-part="range-all-toggle"]) { grid-column: 2; }
+  [data-compact] [data-telo-part="range-panel"] { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  [data-compact] [data-telo-part="range-panel"] > * { grid-column: auto; grid-row: auto; }
+  [data-compact] [data-telo-part="range-pinned"] { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  @media (width < 36rem) {
+    [data-telo-part="range-panel"] { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+    [data-telo-part="range-panel"] > :not([data-telo-part="range-pinned"], [data-telo-part="range-all-toggle"]) { grid-column: auto; grid-row: auto; }
+    [data-telo-part="range-pinned"] { flex-direction: row; flex-wrap: wrap; align-items: center; grid-column: auto; grid-row: auto; }
+    [data-telo-part="range-all-toggle"] { grid-column: auto; grid-row: auto; }
+  }
+  [data-telo-part="range-all"] { display: flex; flex-direction: column; min-width: 0; }
+  [data-telo-part="range-entries"] { margin: 0; padding: 0; list-style: none; }
+  [data-telo-part="range-entry"] { display: flex; align-items: center; }
+  [data-telo-part="range-entry"] > [data-telo-part="range-preset"] { flex: 1 1 auto; min-width: 0; text-align: start; }
   [data-telo-part="filter-group"],
   [data-telo-part="filter-bound"] { display: flex; align-items: center; }
 

@@ -357,6 +357,11 @@ texts:
   - { text: Tomorrow, translation: "내일" }
   - { text: Next week, translation: "다음 주" }
   - { text: This month, translation: "이번 달" }
+  - { text: Today, translation: "오늘" }
+  - { text: Yesterday, translation: "어제" }
+  - { text: This week, translation: "이번 주" }
+  - { text: Last week, translation: "지난주" }
+  - { text: Last month, translation: "지난달" }
   - { text: Next month, translation: "다음 달" }
   - { text: Next quarter, translation: "다음 분기" }
   - { text: Next year, translation: "내년" }

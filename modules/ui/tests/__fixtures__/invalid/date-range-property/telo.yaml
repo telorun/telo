@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: UiInvalidDateRangePropertyApp, version: 1.0.0 }
+imports: { Lib: ../date-ranges, Probe: ../../probe }
+targets:
+  - invoke: !ref read
+---
+kind: Probe.Read
+metadata: { name: read }
+source: !ref Lib.rangeProperty

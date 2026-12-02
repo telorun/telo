@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { presetRange } from "../src/browser/date-range.js";
 import { controlFor } from "../src/browser/record-fields.js";
 import { render, type Rendered } from "./harness.js";
-import { editFormNode, formNode, memoryState, recordPages, recordQuery, todos, todoSchema } from "./spec-nodes.js";
+import { editFormNode, formNode, memoryState, rangeField, recordPages, recordQuery, todos, todoSchema } from "./spec-nodes.js";
 import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
@@ -118,8 +117,7 @@ describe("a form", () => {
     expect(rendered.requests.filter((request) => request.startsWith("POST"))).toEqual(["POST /admin/api/todos"]);
   });
 
-  it("starts again from the model's defaults and a date range's initial preset after a save", async () => {
-    const thisMonth = { label: "This month", unit: "month" as const, offset: 0 };
+  it("starts again from the model's defaults and a date range's default preset after a save", async () => {
     const schema = {
       ...todoSchema,
       properties: {
@@ -129,25 +127,21 @@ describe("a form", () => {
         period: { type: "object", title: "Period", properties: { from: { type: "string", format: "date" }, to: { type: "string", format: "date" } } },
       },
     };
-    const range = { type: "dateRange", property: "period", label: "Period", presets: [thisMonth], initialPreset: 0, weekStart: "monday" };
+    const range = rangeField("period", { default: "thisMonth" });
     const form = formNode("/api/todos", { schema, fields: [...(formNode().fields as unknown[]).slice(0, 4), range], state: memoryState(["text", "isDone", "priority", "status", "period"]), afterSubmit: "again" });
     rendered = await render({ path: "/", required: ["text"], collections: { "/api/todos": todos }, pages: { "/": { title: "New", children: [form] } } });
-    const started = () => [
-      (rendered!.parts("input")[1] as HTMLInputElement).value,
-      rendered!.part("select").textContent,
-      (rendered!.part("date-range-from") as HTMLInputElement).value,
-      (rendered!.part("date-range-to") as HTMLInputElement).value,
-    ];
-    const { from, to } = presetRange({ unit: "month", offset: 0 } as Parameters<typeof presetRange>[0], "monday", new Date());
-    expect(started()).toEqual(["3", "blocked", from, to]);
+    const started = () => [(rendered!.parts("input")[1] as HTMLInputElement).value, rendered!.part("select").textContent, rendered!.part("range-trigger").textContent];
+    expect(started()).toEqual(["3", "blocked", "This month"]);
     await rendered.enter(rendered.part("input"), "Plan the launch");
     await rendered.enter(rendered.parts("input")[1], "5");
     await rendered.choose(rendered.part("select"), "open");
-    await rendered.enter(rendered.part("date-range-from"), "2020-01-01");
+    await rendered.click(rendered.part("range-trigger"));
+    await rendered.click(rendered.parts("range-preset").find((preset) => preset.textContent === "Today")!);
+    expect(rendered.part("range-trigger").textContent).toBe("Today");
     await rendered.click(rendered.part("submit"));
     expect(rendered.requests.filter((request) => request.startsWith("POST"))).toEqual(["POST /api/todos"]);
     expect((rendered.part("input") as HTMLInputElement).value).toBe("");
-    expect(started()).toEqual(["3", "blocked", from, to]);
+    expect(started()).toEqual(["3", "blocked", "This month"]);
   });
 
   it("puts the API's refusals on the fields they name, and the rest on the form", async () => {
@@ -276,5 +270,28 @@ describe("a form", () => {
     await rendered.click(rendered.part("submit"));
     // Nothing changed, so the patch names nothing.
     expect(rendered.sent.map((each) => each.body)).toEqual([{}]);
+  });
+
+  it("opens an edit whose stored range is reversed as invalid and refuses to save it, never clearing it", async () => {
+    const schema = {
+      type: "object",
+      properties: { id: { type: "integer" }, period: { type: "object", title: "Period", properties: { from: { type: "string", format: "date" }, to: { type: "string", format: "date" } } } },
+    };
+    const row = { id: 7, period: { from: "2026-12-10", to: "2026-12-01" } };
+    const form = listForm({
+      schema,
+      fields: [rangeField("period")],
+      state: memoryState(["period"]),
+      record: { basePath: "/api/lists", key: boundTo("params", "id"), answer: schema },
+      initialValues: boundTo("data"),
+    });
+    rendered = await render({
+      path: "/lists/7",
+      collections: { "/api/lists": [row] },
+      pages: { "/lists/{id}": { title: "List", children: [recordQuery([form], "/api/lists", schema)] } },
+    });
+    await rendered.click(rendered.part("submit"));
+    expect(rendered.sent).toEqual([]);
+    expect([rendered.part("range-control").getAttribute("data-invalid"), rendered.part("field-error").textContent]).toEqual(["true", "Must not start after it ends"]);
   });
 });
