@@ -1,4 +1,80 @@
 # Suppressions for Trivy. One entry names ONE advisory id: `id`, `statement` (why, and what ends it)
 # and `expired_at` (at most 90 days ahead). No package-wide ignores. `pnpm run check:suppressions`
 # enforces it.
-vulnerabilities: []
+vulnerabilities:
+  - id: CVE-2026-140230
+    statement: &npm-bundled-tar "Reachable, scoped to the tar npm bundles: the telo CLI images (telorun/node and the images built on it) keep npm because the kernel installs pkg:npm controllers and telo publish / telo release run npm and npx, so this tar extracts registry package tarballs, from packages whose code the image then runs anyway. The fix is tar 8, a breaking rewrite no npm release bundles (npm 11.x and 12.x declare tar ^7.5.22); the service images carry no npm. Ends when an npm release bundles tar >= 8.0.2 and the images move to it."
+    paths: &npm-bundled-tar-path [usr/local/lib/node_modules/npm/node_modules/tar/package.json]
+    expired_at: 2027-03-02
+  - id: CVE-2026-140231
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140234
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140235
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140236
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140238
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140239
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140240
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140241
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140242
+    statement: "Reachable, scoped to the tar npm bundles: the telo CLI images (telorun/node and the images built on it) keep npm because the kernel installs pkg:npm controllers and telo publish / telo release run npm and npx, so this tar extracts registry package tarballs, from packages whose code the image then runs anyway. The fix is tar 7.5.24, which no npm release bundles yet (npm 11.21.3 and 12.2.3 bundle 7.5.22); the service images carry no npm. Ends when an npm release bundles tar >= 7.5.24 and the images move to it."
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140244
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140245
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140246
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140247
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140248
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140249
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140250
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140251
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02
+  - id: CVE-2026-140252
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-02

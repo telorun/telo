@@ -53,8 +53,10 @@ FROM node:24-slim AS production
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
-# The base image's npm bundles dependencies fixed only in a later npm 11 release.
-RUN npm install -g npm@^11.21.3 && npm cache clean --force
+# The service runs `node` alone, so the base image's package managers only carry advisories.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && for tool in npm npx corepack yarn yarnpkg; do if command -v "$tool"; then exit 1; fi; done
 
 WORKDIR /app
 COPY --from=build /out ./
