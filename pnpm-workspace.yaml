@@ -40,6 +40,8 @@ onlyBuiltDependencies:
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
   - "@telorun/*"
+  # Renovate security update: react-router@7.18.5
+  - react-router@7.18.5
 
 # One esbuild for the whole repo. The kernel builds a local module's controller
 # from source and each module's `build` script builds the bundle that ships; those
