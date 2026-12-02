@@ -42,6 +42,8 @@ minimumReleaseAgeExclude:
   - "@telorun/*"
   # Renovate security update: pdfjs-dist@6.2.108
   - pdfjs-dist@6.2.108
+  # Renovate security update: re2js@2.8.7
+  - re2js@2.8.7
 
 # One esbuild for the whole repo. The kernel builds a local module's controller
 # from source and each module's `build` script builds the bundle that ships; those
