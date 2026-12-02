@@ -17,7 +17,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "re2js": "2.8.3"
+    "re2js": "2.8.7"
   },
   "devDependencies": {
     "@telorun/sdk": "workspace:*",
