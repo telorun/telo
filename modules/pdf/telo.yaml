@@ -63,7 +63,7 @@ sources:
       ./native/windows-arm64/icudtl.dat:
         { upstream: canvas-win32-arm64-msvc, member: package/icudtl.dat, sha256: 9f48c7f9c7c94d516a14870707e910ab94d75ae640ff6842c4af53276cd26ebe, executable: false }
   pdfjs:
-    version: 6.0.227
+    version: 6.2.108
     purl: pkg:npm/pdfjs-dist
     url: https://registry.npmjs.org/{upstream}/-/{upstream}-{version}.tgz
     archive: tar.gz
@@ -460,16 +460,16 @@ sources:
       ./assets/pdfjs/wasm/openjpeg_nowasm_fallback.js:
         { upstream: pdfjs-dist, member: package/wasm/openjpeg_nowasm_fallback.js, sha256: 0f998419819da4491d8302222aa9e2ff2494685641aa2a6c21c3760c29f3e319, executable: false }
       ./assets/pdfjs/wasm/qcms_bg.wasm:
-        { upstream: pdfjs-dist, member: package/wasm/qcms_bg.wasm, sha256: bfdaeb649178748e54bcdaa819bcd5c5c5a4278c8eaaf5feb5a26071e1c25bfc, executable: false }
+        { upstream: pdfjs-dist, member: package/wasm/qcms_bg.wasm, sha256: 663d86126d5f5fcb1c61490f94353e2a8375660b8c5498ab3ebab5a34b08800e, executable: false }
       ./assets/pdfjs/wasm/quickjs-eval.js:
-        { upstream: pdfjs-dist, member: package/wasm/quickjs-eval.js, sha256: 767927762bd1ed2a833d16d1fcccbec4a4c7155ebd7de776df14b979c311423b, executable: false }
+        { upstream: pdfjs-dist, member: package/wasm/quickjs-eval.js, sha256: fe7930418e869791ce892567dbd0bc4698152b7e550b5cefa553992c56ddc325, executable: false }
       ./assets/pdfjs/wasm/quickjs-eval.wasm:
-        { upstream: pdfjs-dist, member: package/wasm/quickjs-eval.wasm, sha256: 7a40e1732934f0f78de3166e1d7a0d2b85f172862f7ace69a02d250426cb14bb, executable: false }
+        { upstream: pdfjs-dist, member: package/wasm/quickjs-eval.wasm, sha256: 7bcacc9f22cacf7e9b23866d2a6d1639693d40c7f144e41b7c69ed37ba9cbe8f, executable: false }
       # pdf.js runs its parser in a worker, and in Node it loads one by importing
       # `pdf.worker.mjs` beside its own build. The controller points
       # `GlobalWorkerOptions.workerSrc` here instead.
       ./assets/pdfjs/pdf.worker.mjs:
-        { upstream: pdfjs-dist, member: package/legacy/build/pdf.worker.mjs, sha256: a910ead8daabb2727a625b8569dbb622fac66b53ba40b4d88a2981fe3326a758, executable: false }
+        { upstream: pdfjs-dist, member: package/legacy/build/pdf.worker.mjs, sha256: b4e582882f5e811f4d1b7b511f68d9a0c3209141e6f68856f01408c5cc155131, executable: false }
       ./notices/pdfjs-dist.LICENSE:
         { upstream: pdfjs-dist, member: package/LICENSE, sha256: 0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594, executable: false }
 ---
