@@ -122,13 +122,22 @@ function dbAddress() {
  * exported resources). Counting kinds at any version, or waiting on
  * `last_tracked_at` (stamped when a ref's pass ends, success or failure, by a
  * different step than the one writing kinds), both passed over a partial index.
- * Plus at least one embedding, for the semantic assertion. A recorded
+ * Plus at least one embedding, for the semantic assertion, and no ingest in
+ * flight anywhere (the hub's own `/register/status` reading of "in flight"):
+ * the suites also read older versions, which are ingested one at a time after
+ * the latest ones, so a gate on latest versions alone raced them. A recorded
  * `last_error` on a seeded ref is a hard failure, not a ref that finished. The
  * seeded refs come from the hub's own environment, so editing SEED_REFS never
  * leaves this gate behind. A ref the hub tracks without seeding it — the
  * built-in vocabulary's, unpublished until the first release carrying it — is
  * not this gate's.
+ *
+ * How long the queue takes depends on the runner, so the gate fails when the
+ * hub stops making progress, not after a fixed time.
  */
+const SEED_STALL_MS = 3 * 60_000;
+const SEED_LIMIT_MS = 30 * 60_000;
+
 async function waitForSeedPass() {
   const seeded = JSON.parse(read("docker", compose("exec", "-T", "hub", "printenv", "SEED_REFS")));
   const expected = seeded.length;
@@ -137,7 +146,10 @@ async function waitForSeedPass() {
   const seededRefs = `ARRAY[${seeded.map((ref) => `'${ref.replaceAll("'", "''")}'`).join(",")}]`;
   const seededFailures = `FROM modules WHERE last_error IS NOT NULL AND ref = ANY(${seededRefs})`;
 
-  for (let attempt = 0; attempt < 60; attempt++) {
+  const started = Date.now();
+  let progress = "";
+  let progressAt = started;
+  for (;;) {
     if (interrupted) throw new E2EFailure("interrupted");
     const failed = Number(psql(`SELECT count(*) ${seededFailures}`));
     if (failed > 0) {
@@ -160,10 +172,22 @@ async function waitForSeedPass() {
       ),
     );
     const vectors = Number(psql("SELECT count(*) FROM resource_vectors"));
-    console.log(
-      `modules: ${indexed}/${total} queryable of ${expected} seeded; kinds at latest: ${kinds}; resource_vectors: ${vectors}`,
+    const inFlight = Number(
+      psql("SELECT count(*) FROM version_ingest WHERE claimed_at IS NOT NULL AND completed_at IS NULL"),
     );
-    if (total >= expected && indexed >= expected && vectors > 0) return;
+    const settled = Number(psql("SELECT count(*) FROM version_ingest WHERE completed_at IS NOT NULL"));
+    console.log(
+      `modules: ${indexed}/${total} queryable of ${expected} seeded; kinds at latest: ${kinds}; ` +
+        `resource_vectors: ${vectors}; versions settled: ${settled}, in flight: ${inFlight}`,
+    );
+    if (total >= expected && indexed >= expected && vectors > 0 && inFlight === 0) return;
+    const now = Date.now();
+    const observed = [total, indexed, vectors, settled, inFlight].join(",");
+    if (observed !== progress) {
+      progress = observed;
+      progressAt = now;
+    }
+    if (now - progressAt >= SEED_STALL_MS || now - started >= SEED_LIMIT_MS) break;
     await sleep(5000);
   }
 
@@ -177,7 +201,11 @@ async function waitForSeedPass() {
         ORDER BY m.ref`,
     ),
   );
-  throw new E2EFailure("the hub never indexed a LATEST-version kind or exported resource for every seeded ref");
+  throw new E2EFailure(
+    Date.now() - progressAt >= SEED_STALL_MS
+      ? `the hub made no ingest progress for ${SEED_STALL_MS / 60_000} minutes before every seeded ref was queryable and no ingest was in flight`
+      : `the hub had not settled every seeded ref within ${SEED_LIMIT_MS / 60_000} minutes`,
+  );
 }
 
 /** hub-web must serve the whole run from one process: nothing it answers may
