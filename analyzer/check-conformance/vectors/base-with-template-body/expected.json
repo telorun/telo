@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "BASE_WITH_TEMPLATE_BODY",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Facade: 'base:' maps this kind's config onto the inherited controller of 'Self.Parent', so the definition may not also declare 'controllers:'. With 'controllers:' the kind is a template and 'base:' is never evaluated. Either drop 'base:' and dispatch to a 'resources:' entry with '!ref', or drop 'controllers:' and build the parent's config in 'base:' alone.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Facade"
+        },
+        "filePath": "telo.yaml",
+        "path": "controllers"
+      },
+      "range": {
+        "start": {
+          "line": 12,
+          "character": 13
+        },
+        "end": {
+          "line": 12,
+          "character": 63
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [BASE_WITH_TEMPLATE_BODY] Telo.Definition/Facade: 'base:' maps this kind's config onto the inherited controller of 'Self.Parent', so the definition may not also declare 'controllers:'. With 'controllers:' the kind is a template and 'base:' is never evaluated. Either drop 'base:' and dispatch to a 'resources:' entry with '!ref', or drop 'controllers:' and build the parent's config in 'base:' alone."
+}

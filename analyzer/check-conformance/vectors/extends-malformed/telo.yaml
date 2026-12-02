@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata: { name: ExtendsMalformedApp }
+---
+kind: Telo.Definition
+metadata: { name: Lowercase }
+capability: Telo.Invocable
+extends: lower.Thing
+---
+kind: Telo.Definition
+metadata: { name: NoAlias }
+capability: Telo.Invocable
+extends: Nope.Thing
+---
+kind: Telo.Abstract
+metadata: { name: AbstractNoAlias }
+extends: Missing.Contract

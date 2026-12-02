@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "UNDEFINED_KIND",
+      "source": "telo-analyzer",
+      "message": "No Telo.Definition found for kind 'Lib.Gone': module 'GatedLib' declares no kind 'Gone'.",
+      "data": {
+        "resource": {
+          "kind": "Lib.Gone",
+          "name": "gone"
+        },
+        "filePath": "telo.yaml",
+        "path": "kind"
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 6
+        },
+        "end": {
+          "line": 4,
+          "character": 14
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNDEFINED_KIND] No Telo.Definition found for kind 'Lib.Gone': module 'GatedLib' declares no kind 'Gone'."
+}

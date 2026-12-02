@@ -1,0 +1,170 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Library/SchemaLib: /lifecycle must be string",
+      "data": {
+        "resource": {
+          "kind": "Telo.Library",
+          "name": "SchemaLib"
+        },
+        "filePath": "lib/telo.yaml",
+        "path": "lifecycle",
+        "quotedPlace": [
+          {
+            "before": "Telo.Library/SchemaLib: ",
+            "after": " must be string",
+            "place": "lifecycle",
+            "from": 0,
+            "path": "lifecycle"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 11
+        },
+        "end": {
+          "line": 2,
+          "character": 12
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/ModuleSchemaApp: / must NOT have additional properties ('targetz' is not allowed)",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "ModuleSchemaApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/ModuleSchemaApp: ",
+            "after": " must NOT have additional properties ('targetz' is not allowed)",
+            "place": "",
+            "from": 0,
+            "path": ""
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 0,
+          "character": 0
+        },
+        "end": {
+          "line": 0,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Import/Other: / must NOT have additional properties ('weird' is not allowed)",
+      "data": {
+        "resource": {
+          "kind": "Telo.Import",
+          "name": "Other"
+        },
+        "filePath": "telo.yaml",
+        "path": "",
+        "quotedPlace": [
+          {
+            "before": "Telo.Import/Other: ",
+            "after": " must NOT have additional properties ('weird' is not allowed)",
+            "place": "",
+            "from": 0,
+            "path": ""
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 6,
+          "character": 0
+        },
+        "end": {
+          "line": 6,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/ModuleSchemaApp: /imports/Lib matches no alternative — expected a string",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "ModuleSchemaApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "imports.Lib",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/ModuleSchemaApp: ",
+            "after": " matches no alternative — expected a string",
+            "place": "imports.Lib",
+            "from": 0,
+            "path": "imports.Lib"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 16
+        },
+        "end": {
+          "line": 3,
+          "character": 45
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/ModuleSchemaApp: /lifecycle must be equal to one of the allowed values (shared | isolated)",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "ModuleSchemaApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "lifecycle",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/ModuleSchemaApp: ",
+            "after": " must be equal to one of the allowed values (shared | isolated)",
+            "place": "lifecycle",
+            "from": 0,
+            "path": "lifecycle"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 11
+        },
+        "end": {
+          "line": 2,
+          "character": 18
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Telo.Application/ModuleSchemaApp: / must NOT have additional properties ('targetz' is not allowed)\n  [SCHEMA_VIOLATION] Telo.Application/ModuleSchemaApp: /lifecycle must be equal to one of the allowed values (shared | isolated)\n  [SCHEMA_VIOLATION] Telo.Application/ModuleSchemaApp: /imports/Lib matches no alternative — expected a string\n  [SCHEMA_VIOLATION] Telo.Import/Other: / must NOT have additional properties ('weird' is not allowed)"
+}

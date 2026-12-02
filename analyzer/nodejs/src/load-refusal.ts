@@ -112,7 +112,7 @@ export async function loadRefusal(
   const analysed = errors.filter(isNeedTableDiagnostic);
   if (analysed.length > 0) {
     return needRefusal(
-      analysed.map(needTableRefusal),
+      analysed.map((diagnostic) => ({ diagnostic, code: runtimeCodeOf(String(diagnostic.code)) })),
       errors.filter((d) => !isNeedTableDiagnostic(d)),
     );
   }
@@ -162,28 +162,20 @@ export function migrationFailureRefusal(
   return { code, message: carried.map(codedLine).join("\n"), carried };
 }
 
+/** A need refusal: one the environment read makes, or an analysis need-table
+ *  finding carried as its own diagnostic under its runtime code. */
+export type NeedFinding = NeedRefusal | { diagnostic: AnalysisDiagnostic; code: string };
+
 /** Need refusals raised together with `others`, each line naming its own code —
  *  the refusal's code is only the first's. */
-export function needRefusal(refusals: readonly NeedRefusal[], others: readonly AnalysisDiagnostic[]): LoadRefusal {
+export function needRefusal(refusals: readonly NeedFinding[], others: readonly AnalysisDiagnostic[]): LoadRefusal {
   const [first] = refusals;
   if (!first) throw new Error("needRefusal called with no refusal");
   const carried: CarriedFinding[] = [
-    ...refusals.map((need) => ({ need })),
+    ...refusals.map((r): CarriedFinding => ("diagnostic" in r ? r : { need: r })),
     ...others.map((diagnostic) => ({ diagnostic })),
   ];
-  return { code: first.runtimeCode, message: carried.map(codedLine).join("\n"), carried };
-}
-
-/** A need-table finding of the analysis, raised as its twin. */
-function needTableRefusal(d: AnalysisDiagnostic): NeedRefusal {
-  const data = d.data as { filePath?: string; path?: string; resource?: { kind: string; name: string } } | undefined;
-  return {
-    runtimeCode: runtimeCodeOf(String(d.code)),
-    message: d.message,
-    path: data?.path ?? "",
-    ...(data?.filePath !== undefined ? { filePath: data.filePath } : {}),
-    ...(data?.resource ? { resource: data.resource } : {}),
-  };
+  return { code: "diagnostic" in first ? first.code : first.runtimeCode, message: carried.map(codedLine).join("\n"), carried };
 }
 
 /** `found`, raised under the runtime twin of `code` with each finding naming its

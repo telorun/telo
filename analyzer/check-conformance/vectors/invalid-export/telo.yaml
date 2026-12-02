@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: InvalidExportApp }
+imports: { Lib: ./lib }
+---
+# The library's own verdict is check-only, so a misspelled capability refuses the load
+# in both kernels on that alone.
+kind: Telo.Definition
+metadata: { name: Unrun }
+capability: Telo.Invokable

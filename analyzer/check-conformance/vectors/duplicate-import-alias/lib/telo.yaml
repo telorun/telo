@@ -1,0 +1,7 @@
+kind: Telo.Library
+metadata: { name: AliasLib }
+imports: { Dep: ../other }
+---
+kind: Telo.Import
+metadata: { name: Dep }
+source: ../other

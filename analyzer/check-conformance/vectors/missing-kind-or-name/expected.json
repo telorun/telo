@@ -1,0 +1,45 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "MISSING_KIND_OR_NAME",
+      "source": "telo-analyzer",
+      "message": "Resource is missing required 'kind' or 'metadata.name' field.",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "kind"
+      },
+      "range": {
+        "start": {
+          "line": 0,
+          "character": 6
+        },
+        "end": {
+          "line": 0,
+          "character": 22
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "MISSING_KIND_OR_NAME",
+      "source": "telo-analyzer",
+      "message": "Resource is missing required 'kind' or 'metadata.name' field.",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 1,
+          "character": 18
+        },
+        "end": {
+          "line": 1,
+          "character": 28
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [MISSING_KIND_OR_NAME] Resource is missing required 'kind' or 'metadata.name' field.\n  [MISSING_KIND_OR_NAME] Resource is missing required 'kind' or 'metadata.name' field."
+}

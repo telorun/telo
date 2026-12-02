@@ -1,36 +1,123 @@
 //! The flattening of a loaded graph into the analyzer's one set of documents. A PARTIAL twin of
-//! `../../nodejs/src/flatten-for-analyzer.ts`: only `stampedNeedParametersPaths`, which the
-//! include-placement pass reads. Owed to `3b-6 registry and definitions`, with the flatten itself.
-//!
-//! The Rust loader writes no `metadata.requiredNeeds` stamp yet, so this finds none and can only
-//! under-report: the stamp's copies of a need's parameters are the need table's to judge, and
-//! the placement pass leaves them to it.
+//! `../../nodejs/src/flatten-for-analyzer.ts`: its declaration plane (`declarationPlaneOf`) and
+//! the walk over a module's import edges (`edgesFrom`). The plane is what registration reads —
+//! the entry's module documents, every `Telo.Import` stamped with its target's identity and
+//! export gates, and every kind document — the entry's and those each library forwards, each
+//! library as the entry's import edges first reach it. The flatten of the instances
+//! (`flattenForAnalyzer`, `selectModuleManifestsForAnalysis`: exported instances, the internal
+//! resources they call, the shapes a contract names, per-import-path copies) is owed to
+//! `3b-7`, and a scope member's `Telo.Import` has no twin, since this loader walks none.
+
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use serde_json::Value;
 
-/// The dotted path of every `parameters:` the `metadata.requiredNeeds` stamp on an import
-/// carries — the target's own, copied, never authored here.
-pub fn stamped_need_parameters_paths(manifest: &Value) -> Vec<String> {
-    let Some(stamp) = manifest.get("metadata").and_then(|metadata| metadata.get("requiredNeeds")).and_then(Value::as_object)
-    else {
-        return Vec::new();
-    };
-    stamp
-        .iter()
-        .filter(|(_, need)| need.get("parameters").is_some())
-        .map(|(name, _)| format!("metadata.requiredNeeds.{name}.parameters"))
-        .collect()
+use crate::export_entries::{
+    parse_export_entry, resolve_exported_kinds, stamp_exported_kinds, stamp_re_exported_kinds, KindModule,
+};
+use crate::import_stamps::ImportStamps;
+use crate::inline_imports::IMPORT;
+use crate::kind_declaration::is_kind_document;
+use crate::loaded_types::{ImportEdge, LoadedGraph};
+use crate::module_documents::{collect_module_manifests, StampedDocument};
+use crate::system_kinds::{is_module_document, LIBRARY};
+use crate::types::{kind_of, name_of};
+
+/// The documents registration reads, in the order flatten places them.
+pub struct DeclarationPlane<'g> {
+    pub manifests: Vec<StampedDocument<'g>>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
+/// The documents a library's consumer needs whatever it uses: the kinds it declares and its
+/// imports.
+fn declares_kind_or_import(manifest: &Value) -> bool {
+    kind_of(manifest) == Some(IMPORT) || is_kind_document(manifest)
+}
 
-    #[test]
-    fn names_each_stamped_needs_parameters() {
-        let import = json!({ "metadata": { "requiredNeeds": { "dir": { "parameters": {} }, "plain": {} } } });
-        assert_eq!(stamped_need_parameters_paths(&import), ["metadata.requiredNeeds.dir.parameters"]);
-        assert!(stamped_need_parameters_paths(&json!({ "metadata": {} })).is_empty());
+/// Whether registration reads `manifest`: a module document, an import or a kind document.
+fn is_declaration_plane_document(manifest: &Value) -> bool {
+    kind_of(manifest).is_some_and(is_module_document) || declares_kind_or_import(manifest)
+}
+
+/// Every import edge of the module at `source`, with its alias.
+pub fn edges_from<'g>(graph: &'g LoadedGraph, source: &str) -> Vec<(&'g str, &'g ImportEdge)> {
+    graph.import_edges.get(source).into_iter().flatten().map(|(alias, edge)| (alias.as_str(), edge)).collect()
+}
+
+/// The declaration plane of `graph`: the entry module's own documents, then each library's kind
+/// documents and imports as the entry's import edges first reach it, every import stamped.
+pub fn declaration_plane_of(graph: &LoadedGraph) -> DeclarationPlane<'_> {
+    let mut manifests: Vec<StampedDocument<'_>> = collect_module_manifests(graph.entry())
+        .into_iter()
+        .filter(|document| is_declaration_plane_document(document.manifest))
+        .collect();
+    let mut seen: HashSet<&str> = HashSet::from([graph.root_source.as_str()]);
+    let mut queue: VecDeque<&str> = VecDeque::from([graph.root_source.as_str()]);
+    while let Some(from) = queue.pop_front() {
+        for (_, edge) in edges_from(graph, from) {
+            if !seen.insert(edge.target_source.as_str()) {
+                continue;
+            }
+            queue.push_back(&edge.target_source);
+            let Some(target) = graph.modules.get(&edge.target_source) else { continue };
+            manifests.extend(
+                collect_module_manifests(target).into_iter().filter(|document| declares_kind_or_import(document.manifest)),
+            );
+        }
     }
+    stamp_imports(graph, &mut manifests);
+    DeclarationPlane { manifests }
+}
+
+/// The library document of the module at `source`.
+fn library_document<'g>(graph: &'g LoadedGraph, source: &str) -> Option<&'g Value> {
+    graph.modules.get(source)?.owner.documents().find(|document| kind_of(document) == Some(LIBRARY))
+}
+
+/// Each plane import's resolved identity and its target's export gates, read off the graph's
+/// edges and every library's `exports.kinds`.
+fn stamp_imports<'g>(graph: &'g LoadedGraph, manifests: &mut [StampedDocument<'g>]) {
+    let mut owner_source_of: HashMap<&str, &str> = HashMap::new();
+    let mut kind_modules: Vec<KindModule> = Vec::new();
+    let mut declared_kinds: HashMap<String, Vec<String>> = HashMap::new();
+    for (source, module) in &graph.modules {
+        if *source == graph.root_source {
+            continue;
+        }
+        let Some(library) = module.owner.documents().find(|document| kind_of(document).is_some_and(is_module_document))
+        else {
+            continue;
+        };
+        let Some(name) = name_of(library).filter(|name| !name.is_empty()) else { continue };
+        owner_source_of.insert(name, &module.owner.source);
+        let kinds = library.get("exports").and_then(|exports| exports.get("kinds"));
+        let entries = kinds.map(|kinds| kinds.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>());
+        if let Some(entries) = &entries {
+            declared_kinds.insert(name.to_string(), entries.iter().map(|entry| parse_export_entry(entry).name.to_string()).collect());
+        }
+        kind_modules.push(KindModule { module: name, exports_kinds: entries });
+    }
+    let alias_to_module = |module: &str, alias: &str| {
+        let owner = owner_source_of.get(module)?;
+        graph.import_edges.get(*owner)?.get(alias).map(|edge| edge.target_module_name.clone())
+    };
+    let exported_kinds = resolve_exported_kinds(&kind_modules, &alias_to_module);
+
+    let mut imports: Vec<(&mut ImportStamps, &str)> = Vec::new();
+    for document in manifests.iter_mut() {
+        if document.kind() != Some(IMPORT) {
+            continue;
+        }
+        let Some(alias) = document.name() else { continue };
+        let Some(edge) = graph.import_edges.get(document.source).and_then(|edges| edges.get(alias)) else { continue };
+        document.import.resolved_module_name = Some(edge.target_module_name.clone());
+        document.import.resolved_namespace = library_document(graph, &edge.target_source)
+            .and_then(|library| library.get("metadata"))
+            .and_then(|metadata| metadata.get("namespace"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        imports.push((&mut document.import, edge.target_module_name.as_str()));
+    }
+    stamp_re_exported_kinds(&mut imports, &exported_kinds);
+    stamp_exported_kinds(&mut imports, &declared_kinds);
 }

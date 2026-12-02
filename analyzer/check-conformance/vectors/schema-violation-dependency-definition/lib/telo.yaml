@@ -1,0 +1,12 @@
+kind: Telo.Library
+metadata: { name: DefinitionLib }
+---
+kind: Telo.Definition
+metadata: { name: Thing }
+capability: Telo.Invocable
+controllrs: []
+---
+kind: Telo.Abstract
+metadata: { name: Listener }
+capability: Telo.Service
+status: { type: object, properties: { port: { type: integer, minimum: low } } }

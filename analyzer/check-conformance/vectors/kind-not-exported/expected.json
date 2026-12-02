@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "KIND_NOT_EXPORTED",
+      "source": "telo-analyzer",
+      "message": "Kind 'Lib.Hidden' is not exported by module 'GatedLib'. Add 'Hidden' to that module's exports.kinds to make it importable. Exported kinds: Thing.",
+      "data": {
+        "resource": {
+          "kind": "Lib.Hidden",
+          "name": "hidden"
+        },
+        "filePath": "telo.yaml",
+        "path": "kind"
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 6
+        },
+        "end": {
+          "line": 4,
+          "character": 16
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [KIND_NOT_EXPORTED] Kind 'Lib.Hidden' is not exported by module 'GatedLib'. Add 'Hidden' to that module's exports.kinds to make it importable. Exported kinds: Thing."
+}

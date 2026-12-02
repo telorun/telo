@@ -1,0 +1,684 @@
+/**
+ * Schema store: the AJV instances, named shapes and their layer, registration of
+ * kind and type schemas, validation and compile.
+ * `DefinitionRegistry` delegates to it.
+ */
+import type { NamedShapeLookup } from "./eval-paths.js";
+import { InPlaceCycleGuard } from "./schema-in-place-cycle.js";
+import { schemaWithTagsAsText } from "./schema-tag-text.js";
+import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
+import { type KindResolver } from "./module-alias-scope.js";
+import { schemaAtPointer } from "./schema-at-pointer.js";
+import { createAjv, finishedValidation, returnBlankAjv, takeBlankAjv, withinValueDepth, type SchemaValidationOutcome } from "./schema-validation.js";
+import { SchemaNodeValidator } from "./schema-node-validator.js";
+import { judgeSchemaFindings, type UnionPlan } from "./schema-findings-judge.js";
+import type { StandIns } from "./stand-in-findings.js";
+import { explainFormatErrors, formatSingleError, schemaIssues, withEnumValues, type AjvErrorLike } from "./schema-error-report.js";
+import { withReachedFragmentDefs } from "./pointer-base-fragments.js";
+import { carveReadingSchema, carveSummaryAt, currentCarveContext, isRecordingCarveFocus, observeCarveJudgement, registerSchemaCarveKeyword, withCarveOffset } from "./schema-carve.js";
+import type { OwnValuePositions } from "./value-depth.js";
+import type { DefinitionAncestry } from "./definition-ancestry.js";
+import type { DefinitionKindMap } from "./definition-kind-map.js";
+/** What `ajv.compile` hands back: a predicate carrying its own `errors`. */
+type CompiledValidator = ((data: unknown) => boolean) & { errors?: any[] | null };
+
+/** The schema a failed compile could not resolve a reference to — AJV's
+ *  missing-reference error names it. */
+function missingSchemaOf(err: unknown): string | undefined {
+  const missing = (err as { missingSchema?: unknown } | null)?.missingSchema;
+  return typeof missing === "string" && missing.length > 0 ? missing : undefined;
+}
+
+/** The canonical id of the named shape a non-local `$ref` names: the id itself
+ *  once canonical, and the authored `telo://<authority>/<Type>` resolved in the
+ *  module that wrote it. Undefined for anything else. */
+export function shapeId(
+  ref: string,
+  module: string | undefined,
+  scope: KindResolver | undefined,
+): string | undefined {
+  if (parseCanonicalTypeSchemaId(ref)) return ref;
+  const authored = parseTeloTypeRef(ref);
+  if (!authored) return undefined;
+  const owner = authored.authority === "Self" ? module : scope?.moduleForAlias?.(authored.authority);
+  return owner === undefined ? undefined : canonicalTypeSchemaId(owner, authored.typeName);
+}
+
+/** An AJV instance with what was compiled on it. */
+interface SchemaStore {
+  readonly ajv: ReturnType<typeof createAjv>;
+  readonly compiled: WeakMap<Record<string, any>, CompiledValidator>;
+  nodes?: { ajv: ReturnType<typeof createAjv>; validator: SchemaNodeValidator };
+  /** Which schemas reach an in-place cycle, read through this store. */
+  cycles?: InPlaceCycleGuard;
+}
+
+/**
+ * The named shapes one analysis run reads and nothing else reads — every shape
+ * the shared registry may not hold, which is one some configuration varies.
+ * Dropped when the run ends, with everything compiled while it was open.
+ */
+interface ShapeLayer {
+  /** Whether a shape belongs to the shared registry. */
+  readonly shared: (id: string) => boolean;
+  /** Every shape the run announced or registered, by id. */
+  readonly shapes: Map<string, Record<string, any>>;
+  /** Every shape the run registered, by id. */
+  readonly registered: Map<string, Record<string, any>>;
+  /** Its own instance, the shared registrations and its own — made with the
+   *  first shape it registers, or when it opens for an analysis that withholds
+   *  shapes. */
+  store?: SchemaStore;
+}
+
+export class DefinitionSchemaStore {
+  /** Per-instance AJV for cross-module $ref resolution. Isolated so each registry
+   *  (and thus each AnalysisContext) has its own schema store — no stale schemas
+   *  across analyze() calls and no unbounded growth across the process lifetime. */
+  private sharedStore: SchemaStore = { ajv: createAjv(), compiled: new WeakMap() };
+  /** The run's named-shape layer, while one is open. */
+  private layer: ShapeLayer | undefined;
+  /** How the unions of a value judged in parts are decided, while a judgement
+   *  of one is open. */
+  private unionPlan: UnionPlan | undefined;
+  /** The named shapes some configuration varies: never shared, so read outside
+   *  a run they are refused rather than answered from some configuration. */
+  private readonly withheld = new Set<string>();
+  private readonly registeredSchemaIds = new Set<string>();
+  /** Every schema `ajv` holds by id, as registered — what {@link nodeValidator}'s
+   *  instance is given, so a reference resolves there as it does here. */
+  private readonly registeredSchemas: Array<{ schema: object; id: string }> = [];
+
+  /** The store answering now: an open layer's once it has one. */
+  private get store(): SchemaStore {
+    return this.layer?.store ?? this.sharedStore;
+  }
+
+  private get ajv(): ReturnType<typeof createAjv> {
+    return this.store.ajv;
+  }
+  /** Each named `Telo.Type`'s schema as its resource holds it, by canonical id —
+   *  the document the reference reach walks where a kind's schema `$ref`s it. */
+  private readonly namedShapes = new Map<string, Record<string, any>>();
+
+  /** `onShapesChanged` runs when a registration or announcement changes what a
+   *  reference reach is built from. */
+  constructor(
+    private readonly kinds: DefinitionKindMap,
+    private readonly ancestry: DefinitionAncestry,
+    private readonly onShapesChanged: () => void,
+  ) {}
+
+  /** Whether a named type or a kind schema is registered under `id`. */
+  isRegisteredSchemaId(id: string): boolean {
+    return this.registeredSchemaIds.has(id);
+  }
+
+  /** Whether the shared AJV instance holds a schema under `id`. */
+  isSharedSchemaHeld(id: string): boolean {
+    return !!this.sharedStore.ajv.getSchema(id);
+  }
+
+  /** Returns the kind ids of `keys` to their claims, rebuilding the stores when a
+   *  registered one was replaced. */
+  releaseKindSchemas(keys: readonly string[]): void {
+    let replaced = false;
+    for (const affected of keys) {
+      const id = this.kinds.kindIdByKey.get(affected);
+      if (id !== undefined && this.dematerializeKindSchema(id, affected)) replaced = true;
+    }
+    if (replaced) this.rebuildStores();
+  }
+
+  /** Registers a named `Telo.Type` resource's schema under its canonical
+   *  module-scoped URI `$id` (`telo://<module>/<name>`), so a sibling schema's
+   *  `$ref: "telo://Self/<name>"` (rewritten to the canonical form by
+   *  `resolveSchemaTypeRefs`) resolves during AJV compilation. Mirrors the
+   *  kernel type controller's `registerSchema(canonicalTypeSchemaId(...))`.
+   *
+   *  Returns `false` when a kind schema in the same module already owns the id —
+   *  a name collision between a kind and a named type. Definitions register
+   *  first, so the type is the one that would be dropped, and every
+   *  `$ref: "telo://<module>/<Name>"` would then silently validate against the
+   *  kind's schema instead. The caller reports it; nothing is overwritten. */
+  registerNamedTypeSchema(id: string, schema: Record<string, any>): boolean {
+    if (this.kinds.definitionSchemaIds.has(id)) return false;
+    const layer = this.layer;
+    if (layer && !layer.shared(id)) {
+      if (layer.registered.has(id)) return true;
+      const store = this.layerStore(layer);
+      const registered = schemaWithTagsAsText(this.withFragments(schema)) as object;
+      try {
+        store.ajv.addSchema(registered, id, undefined, true);
+      } catch {
+        // Unregistered, as `tryAddSchema` leaves a schema AJV refuses.
+        return true;
+      }
+      store.nodes?.ajv.addSchema(registered, id, undefined, false);
+      layer.registered.set(id, schema);
+      layer.shapes.set(id, schema);
+      this.onShapesChanged();
+      return true;
+    }
+    if (this.registeredSchemaIds.has(id) || this.sharedStore.ajv.getSchema(id)) return true;
+    if (!this.tryAddSchema(schema, id)) return true;
+    this.registeredSchemaIds.add(id);
+    // The registered document supersedes the one announced before the passes
+    // that resolve what it holds.
+    this.namedShapes.set(id, schema);
+    this.onShapesChanged();
+    return true;
+  }
+
+  /** The named shape a non-local `$ref` written in `module` names — announced
+   *  or registered — with the module declaring it; `scope` resolves the
+   *  authored `telo://<Alias>/<Type>` spelling. */
+  namedShapeAt(
+    ref: string,
+    module: string | undefined,
+    scope: KindResolver | undefined,
+  ): { schema: Record<string, any>; module: string } | undefined {
+    const id = shapeId(ref, module, scope);
+    if (id === undefined) return undefined;
+    const schema = this.namedShapeFor(id) ?? this.schemaForId(id);
+    return schema ? { schema, module: parseCanonicalTypeSchemaId(id)!.moduleName } : undefined;
+  }
+
+  /** Whether a kind's schema claims `id`, so a named type of that id is a collision. */
+  claimsSchemaId(id: string): boolean {
+    return this.kinds.definitionSchemaIds.has(id);
+  }
+
+  /**
+   * Announces a named `Telo.Type`'s schema to the reference reach, ahead of its
+   * registration: a kind whose schema `$ref`s the shape reaches the slots it
+   * declares, and the passes that resolve and extract what a resource holds at
+   * those slots run before a shape can be registered — registration takes the
+   * schema with its own references already resolved, which those same passes
+   * produce. A shape already registered, and a kind's own id, are left alone.
+   */
+  announceNamedShape(id: string, schema: Record<string, any>): void {
+    if (this.kinds.definitionSchemaIds.has(id) || this.registeredSchemaIds.has(id)) return;
+    const layer = this.layer;
+    if (layer && !layer.shared(id)) {
+      if (layer.registered.has(id)) return;
+      layer.shapes.set(id, schema);
+    } else {
+      this.namedShapes.set(id, schema);
+    }
+    this.onShapesChanged();
+  }
+
+  /** `schema` carrying the hoisted fragments of every named shape it reaches,
+   *  announced or registered, which a pointer `$ref` based in it needs. */
+  private withFragments(schema: Record<string, any>): Record<string, any> {
+    return withReachedFragmentDefs(schema, (id) => this.namedShapeFor(id));
+  }
+
+  /** The announced or registered shape at `id`: the open layer's first. */
+  namedShapeFor(id: string): Record<string, any> | undefined {
+    return this.layer?.shapes.get(id) ?? this.namedShapes.get(id);
+  }
+
+  /**
+   * Opens the named-shape layer of one analysis run: every shape `shared`
+   * refuses is announced and registered into it rather than the shared
+   * registry, read by this run alone, and dropped by {@link closeShapeLayer}
+   * with everything compiled while it was open. A shape a configuration varies
+   * thus never answers another run, nor a reader outside every run.
+   */
+  openShapeLayer(shared: (id: string) => boolean): void {
+    if (this.layer) throw new Error("internal: a named-shape layer is already open.");
+    this.layer = { shared, shapes: new Map(), registered: new Map() };
+    // Compiled only on the layer's own instance from the start, so nothing the
+    // run compiles stays in the shared one.
+    if (this.withheld.size > 0) this.layerStore(this.layer);
+    this.onShapesChanged();
+  }
+
+  /** Closes the open layer, dropping it, and returns what it registered. */
+  closeShapeLayer(): ReadonlyMap<string, Record<string, any>> {
+    const layer = this.layer;
+    if (!layer) throw new Error("internal: no named-shape layer is open.");
+    this.layer = undefined;
+    this.releaseLayerStore(layer);
+    this.onShapesChanged();
+    return layer.registered;
+  }
+
+  /** Hands a layer's instances back blank: nothing compiled for one run
+   *  answers another. */
+  private releaseLayerStore(layer: ShapeLayer): void {
+    if (!layer.store) return;
+    returnBlankAjv(layer.store.ajv);
+    if (layer.store.nodes) returnBlankAjv(layer.store.nodes.ajv);
+    layer.store = undefined;
+  }
+
+  /** Marks `ids` as shapes some configuration varies, until
+   *  {@link releaseWithheldShapes}: outside a run, reading one is an internal
+   *  error rather than an answer. */
+  withholdShapes(ids: Iterable<string>): void {
+    for (const id of ids) this.withheld.add(id);
+  }
+
+  releaseWithheldShapes(): void {
+    this.withheld.clear();
+  }
+
+  /** The ids of the named shapes the shared registry holds. */
+  sharedNamedShapeIds(): ReadonlySet<string> {
+    return new Set([...this.registeredSchemaIds].filter((id) => !this.kinds.definitionSchemaIds.has(id)));
+  }
+
+  /** The open layer's instance: every shared registration, then its own. */
+  private layerStore(layer: ShapeLayer): SchemaStore {
+    if (!layer.store) {
+      // A key's door judges on the layer, so the carves it issues answer there.
+      const ajv = takeBlankAjv("layer", carvingAjv);
+      for (const { schema, id } of this.registeredSchemas) ajv.addSchema(schema, id, undefined, false);
+      layer.store = { ajv, compiled: new WeakMap() };
+    }
+    return layer.store;
+  }
+
+  /** A read outside every run of a shape some configuration varies. */
+  private refuseWithheld(id: string | undefined): void {
+    if (id === undefined || this.layer || !this.withheld.has(id)) return;
+    throw new Error(
+      `internal: the named shape '${id}' varies between configurations and was read outside every configuration's run — only a key's environment answers it.`,
+    );
+  }
+
+  /**
+   * Register a schema, surviving one AJV refuses.
+   *
+   * `addSchema` META-VALIDATES and THROWS, and a throw here escapes the whole
+   * analyze pass: one author schema with `minimum: "3"` in it aborted the run
+   * with AJV's own unanchored text and took every other diagnostic in the file
+   * down with it — including the anchored one that says exactly which keyword is
+   * wrong. Registration is a lookup table for `$ref` resolution, so failing to
+   * fill one entry costs a reference that could not have resolved anyway.
+   *
+   * Nothing is swallowed: an unregisterable schema is invalid, and the two
+   * checks that report it both run afterwards and both anchor on the offending
+   * line — `SCHEMA_VIOLATION` from the `KindSchema` / `JsonSchema7` fragment the
+   * slot points at, and `SCHEMA_COMPILE_ERROR` from {@link schemaCompileError},
+   * which wraps `compile` for this same reason.
+   */
+  private tryAddSchema(schema: Record<string, any>, id: string, trusted = false): boolean {
+    const registered = schemaWithTagsAsText(this.withFragments(schema)) as object;
+    try {
+      // `trusted` skips meta-validation; only for the built-ins, whose validity
+      // their own test asserts.
+      this.sharedStore.ajv.addSchema(registered, id, undefined, !trusted);
+    } catch {
+      return false;
+    }
+    this.registeredSchemas.push({ schema: registered, id });
+    this.sharedStore.nodes?.ajv.addSchema(registered, id, undefined, false);
+    const layered = this.layer?.store;
+    layered?.ajv.addSchema(registered, id, undefined, false);
+    layered?.nodes?.ajv.addSchema(registered, id, undefined, false);
+    return true;
+  }
+
+  /**
+   * Validates one node of a schema inside its own document, for the judge. On an
+   * instance of its own: locating a finding's node needs verbose errors, and
+   * verbose errors would change what every other failure reads as. Created by
+   * the first failure that has a union to decide.
+   */
+  private nodeValidator(): SchemaNodeValidator {
+    const store = this.store;
+    if (!store.nodes) {
+      const ajv =
+        store === this.sharedStore ? createAjv("analysis-verbose") : takeBlankAjv("layer-verbose", verboseCarvingAjv);
+      for (const { schema, id } of this.registeredSchemas) ajv.addSchema(schema, id, undefined, false);
+      if (store !== this.sharedStore) {
+        for (const [id, schema] of this.layer!.registered) {
+          ajv.addSchema(schemaWithTagsAsText(this.withFragments(schema)) as object, id, undefined, false);
+        }
+      }
+      const validator = new SchemaNodeValidator(ajv, {
+        canonical: (schema) => schemaWithTagsAsText(schema) as object,
+        // `tryAddSchema` mirrors only what registered; a schema `this.ajv`
+        // resolves otherwise (one held though its registration was refused, an
+        // `$id` a compiled schema carried) is read off it.
+        resolveReference: (id) => this.schemaForId(id),
+      });
+      store.nodes = { ajv, validator };
+    }
+    return store.nodes.validator;
+  }
+
+  /** Runs `body` with `plan` deciding the unions of every value it validates
+   *  (`schema-findings-judge.ts`). */
+  withUnionPlan<T>(plan: UnionPlan, body: () => T): T {
+    const outer = this.unionPlan;
+    this.unionPlan = plan;
+    try {
+      return body();
+    } finally {
+      this.unionPlan = outer;
+    }
+  }
+
+  /** `errors` judged: each union decided, and what the stand-ins in `data`
+   *  excuse dropped — or that judging them could not finish. */
+  private judged(
+    errors: AjvErrorLike[] | null | undefined,
+    data: unknown,
+    schema: Record<string, any>,
+    standIns: StandIns | undefined,
+  ): SchemaValidationOutcome<AjvErrorLike> {
+    const plan = this.unionPlan;
+    const carves = currentCarveContext();
+    // A carve's stand-in is read, for a union's candidates and tags, as its
+    // summary's decision part where it applies.
+    const reference = (node: object, ref: string, at?: string) => {
+      const target = this.nodeValidator().reference(node, ref);
+      const found = carves && at !== undefined ? carveSummaryAt((target as { schemaCarve?: unknown } | undefined)?.schemaCarve, at) : undefined;
+      return found ? carveReadingSchema(found.summary) : target;
+    };
+    return judgeSchemaFindings(errors, {
+      value: data,
+      schema,
+      ...(standIns ? { standIns } : {}),
+      validate: (node, value, at) => withCarveOffset(at, () => this.nodeValidator().findingsFor(schema)(node, value)),
+      reference,
+      ...(plan ? { plan, unionsAt: (place: string) => this.nodeValidator().unionsAt(schema, data, place) } : {}),
+      ...(carves
+        ? {
+            carve: (carve: string, place: string) => carves.table.get(carve)?.get(place),
+            observe: (judged) =>
+              observeCarveJudgement(carves, judged, errors ?? [], data, schema, reference, (ref, at) => {
+                const target = this.nodeValidator().absoluteReference(ref);
+                const found = carveSummaryAt((target as { schemaCarve?: unknown } | undefined)?.schemaCarve, at);
+                return found ? carveReadingSchema(found.summary) : target;
+              }, (finding) => schemaIssues([finding as AjvErrorLike], data)[0]?.message ?? finding.message ?? ""),
+          }
+        : {}),
+    });
+  }
+
+  /** Whether `data` is to be judged whatever the validator says of it: a union
+   *  of it is decided by the open plan. */
+  private judgedWhole(data: unknown): boolean {
+    return this.unionPlan?.placesIn(data) !== undefined;
+  }
+
+  /** True when a schema is registered under `id` (a canonical `telo://` type id
+   *  or a definition `$id`). Used to flag schema `$ref`s that resolve to nothing. */
+  hasSchemaId(id: string): boolean {
+    this.refuseWithheld(id);
+    this.materializeKindSchema(id);
+    return (
+      this.registeredSchemaIds.has(id) || !!this.layer?.registered.has(id) || this.ajv.getSchema(id) !== undefined
+    );
+  }
+
+  /** The schema registered under `id`, for a structural comparison that must see
+   *  THROUGH a named shape. Declaring a shape once and referencing it is the
+   *  sanctioned way to reuse one, so a comparator that cannot follow the
+   *  reference judges two opaque nodes and learns nothing.
+   *
+   *  A registered id is READ, never compiled: this is a structural lookup, and
+   *  compiling a shape the registry holds but cannot compile throws out of
+   *  whichever walk asked. That shape's compile failure is reported where the
+   *  shape is validated, not here. */
+  /** {@link schemaForId} as the named-shape lookup every eval-site walk takes. */
+  readonly shapeLookup: NamedShapeLookup = (id) => this.schemaForId(id);
+
+  schemaForId(id: string): Record<string, any> | undefined {
+    this.refuseWithheld(id);
+    this.materializeKindSchema(id);
+    let entry = this.ajv.schemas[id] ?? this.ajv.refs[id];
+    while (typeof entry === "string") entry = this.ajv.schemas[entry] ?? this.ajv.refs[entry];
+    const schema = entry ? entry.schema : this.ajv.getSchema(id)?.schema;
+    return schema && typeof schema === "object" ? (schema as Record<string, any>) : undefined;
+  }
+
+  /**
+   * Validates a resource's configuration against its kind's schema, with the
+   * offending field's path — what a `SCHEMA_VIOLATION` diagnostic is built from.
+   *
+   * On THIS registry's AJV, which is the point: it holds every registered
+   * definition schema and every named `Telo.Type`, so a kind whose schema
+   * references a shape declared elsewhere is checked rather than skipped. The
+   * module-level instance this used to run on had none of them registered, so
+   * such a schema failed to compile and the failure was swallowed — a resource
+   * could be arbitrarily wrong and `telo check` reported nothing, while the
+   * kernel (whose validator does resolve the reference) rejected it at boot.
+   * Two AJVs answering one question is what made that possible; there is now
+   * one, and it is the same one `schemaCompileError` reports through.
+   */
+  validateWithRefs(data: unknown, schema: Record<string, any>, standIns?: StandIns): SchemaValidationOutcome<string> {
+    const judged = this.judgedValidation(data, schema, standIns);
+    if (!judged.finished) return judged;
+    return finishedValidation((withEnumValues(explainFormatErrors(judged.issues, data), data) ?? []).map(formatSingleError));
+  }
+
+  /** {@link validateWithRefs} for the node at `keys` of `document`, read where it
+   *  sits there (`schemaAtPointer`), so its `#…` references name `document`'s
+   *  nodes — never the node taken out of it. */
+  validateAtPointer(
+    data: unknown,
+    document: Record<string, any>,
+    keys: readonly string[],
+    standIns?: StandIns,
+  ): SchemaValidationOutcome<string> {
+    return this.validateWithRefs(data, schemaAtPointer(document, keys), standIns);
+  }
+
+  /** {@link validateWithRefs}, with the path each issue is anchored at. */
+  validateResourceConfig(
+    data: unknown,
+    schema: Record<string, any>,
+    standIns?: StandIns,
+    /** The values `data` holds that are validated on their own, each a leaf of
+     *  its depth (`own-value-positions.ts`). */
+    ownValues?: OwnValuePositions,
+  ): SchemaValidationOutcome {
+    // A carve focus being recorded reads the judgement of a valid value too.
+    const judged = this.judgedValidation(data, schema, standIns, true, ownValues);
+    return judged.finished ? finishedValidation(schemaIssues(judged.issues, data)) : judged;
+  }
+
+  /** `data` validated against `schema` and every finding judged — none for a
+   *  schema that does not compile — or that the validation could not finish.
+   *  With `carveFocus`, a valid value is judged while a carve focus records. */
+  private judgedValidation(
+    data: unknown,
+    schema: Record<string, any>,
+    standIns: StandIns | undefined,
+    carveFocus = false,
+    ownValues?: OwnValuePositions,
+  ): SchemaValidationOutcome<AjvErrorLike> {
+    const validate = this.compiledFor(schema);
+    if (!validate) return finishedValidation([]);
+    return withinValueDepth(data, () => {
+      const valid = validate(data);
+      if (valid && !this.judgedWhole(data) && !(carveFocus && isRecordingCarveFocus())) return finishedValidation([]);
+      return this.judged(valid ? [] : validate.errors, data, schema, standIns);
+    }, ownValues);
+  }
+
+  /** Memoized per schema OBJECT — the analyzer validates every resource of a
+   *  kind against the same one, and this runs at keystroke time in an editor.
+   *  A schema AJV refuses compiles to `undefined`; that is reported once,
+   *  anchored on the owning definition, by `schemaCompileError`. So does one
+   *  reaching an in-place cycle, reported at its declaration. */
+  private compiledFor(schema: Record<string, any>): CompiledValidator | undefined {
+    const store = this.store;
+    const cached = store.compiled.get(schema);
+    if (cached) return cached;
+    try {
+      const validate = this.compileResolvingKinds(() =>
+        this.store.ajv.compile(schemaWithTagsAsText(this.withFragments(schema)) as object),
+      );
+      // A schema recursing in place never finishes validating; its declaration
+      // is refused (`SCHEMA_IN_PLACE_CYCLE`), and nothing is validated against it.
+      store.cycles ??= new InPlaceCycleGuard((id) => this.schemaForId(id));
+      if (store.cycles.holds(schema)) return undefined;
+      this.store.compiled.set(schema, validate);
+      return validate;
+    } catch (err) {
+      this.refuseWithheld(missingSchemaOf(err));
+      return undefined;
+    }
+  }
+
+  /** Returns the AJV compile error for `schema`, or `undefined` when it compiles.
+   *  Compiles on this registry's instance, which has every loaded module schema
+   *  plus the manifest root registered, so local `#/$defs`, `telo://manifest`,
+   *  and cross-module `$ref`s all resolve. Used to fail loud on a definition
+   *  schema that AJV cannot compile — otherwise `validateAgainstSchema` /
+   *  `validateWithRefs` would swallow the failure and silently skip every
+   *  resource of that kind. */
+  schemaCompileError(schema: Record<string, any>): string | undefined {
+    try {
+      this.compileResolvingKinds(() => this.ajv.compile(schemaWithTagsAsText(this.withFragments(schema)) as object));
+      return undefined;
+    } catch (err) {
+      this.refuseWithheld(missingSchemaOf(err));
+      return err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  /**
+   * A compiler over this registry's registrations with each id of `standIns`
+   * held by its stand-in document instead — what a schema compiles to with
+   * every named shape it references read as a document that always compiles.
+   * It answers the compile error of a schema, `undefined` when it compiles;
+   * given `as`, the schema is compiled under that id in place of its stand-in,
+   * so its own errors name it as a registered shape's do. The compiler answers
+   * while `body` runs, on a blank instance handed back when it returns.
+   */
+  withStandInCompiler<T>(
+    standIns: ReadonlyMap<string, Record<string, any>>,
+    body: (compile: (schema: Record<string, any>, as?: string) => string | undefined) => T,
+  ): T {
+    const ajv = takeBlankAjv("stand-in", () => createAjv("analysis"));
+    let open = true;
+    try {
+      return body(this.standInCompile(ajv, standIns, () => open));
+    } finally {
+      open = false;
+      returnBlankAjv(ajv);
+    }
+  }
+
+  private standInCompile(
+    ajv: ReturnType<typeof createAjv>,
+    standIns: ReadonlyMap<string, Record<string, any>>,
+    isOpen: () => boolean,
+  ): (schema: Record<string, any>, as?: string) => string | undefined {
+    const held = new Set<string>();
+    const hold = (schema: object, id: string): void => {
+      if (held.has(id)) return;
+      held.add(id);
+      ajv.addSchema(schema, id, undefined, false);
+    };
+    for (const [id, document] of standIns) hold(document, id);
+    for (const { schema, id } of this.registeredSchemas) if (!standIns.has(id)) hold(schema, id);
+    const standInLookup: NamedShapeLookup = (id) => standIns.get(id);
+    return (schema, as) => {
+      if (!isOpen()) throw new Error("internal: a stand-in compile was asked for after its instance was handed back.");
+      const root = schemaWithTagsAsText(withReachedFragmentDefs(schema, standInLookup)) as Record<string, any>;
+      const compiled = as === undefined ? root : { ...root, $id: as };
+      if (as !== undefined && held.has(as)) ajv.removeSchema(as);
+      try {
+        for (;;) {
+          try {
+            ajv.compile(compiled);
+            return undefined;
+          } catch (err) {
+            const missing = missingSchemaOf(err);
+            // A kind's id is registered on its first lookup: then held here too.
+            if (missing === undefined || held.has(missing) || !this.materializeKindSchema(missing)) throw err;
+            const entry = this.registeredSchemas.find((each) => each.id === missing);
+            if (!entry) throw err;
+            hold(entry.schema, missing);
+          }
+        }
+      } catch (err) {
+        return err instanceof Error ? err.message : String(err);
+      } finally {
+        if (as !== undefined) {
+          ajv.removeSchema(as);
+          const standIn = standIns.get(as);
+          if (standIn) ajv.addSchema(standIn, as, undefined, false);
+        }
+      }
+    };
+  }
+
+  /** Registers a claimed kind id's effective schema, once it is looked up. A
+   *  schema AJV refuses is left unregistered rather than aborting the pass — see
+   *  {@link tryAddSchema}; the id stays claimed either way. */
+  private materializeKindSchema(id: string): boolean {
+    const key = this.kinds.pendingKindIds.get(id);
+    if (key === undefined) return false;
+    this.kinds.pendingKindIds.delete(id);
+    const schema = this.ancestry.effectiveKind(key)?.schema;
+    const added = !!schema && this.tryAddSchema(schema, id, this.kinds.trustedKinds.has(key));
+    this.kinds.materializedKindIds.set(id, added);
+    if (added) this.registeredSchemaIds.add(id);
+    return true;
+  }
+
+  /** Returns a registered kind id to its claim, with whether AJV held it. */
+  private dematerializeKindSchema(id: string, key: string): boolean {
+    const added = this.kinds.materializedKindIds.get(id);
+    if (added === undefined) return false;
+    this.kinds.materializedKindIds.delete(id);
+    this.kinds.pendingKindIds.set(id, key);
+    if (!added) return false;
+    this.registeredSchemaIds.delete(id);
+    const at = this.registeredSchemas.findIndex((entry) => entry.id === id);
+    if (at !== -1) this.registeredSchemas.splice(at, 1);
+    return true;
+  }
+
+  /** Fresh AJV instances holding every registration but no compiled validator:
+   *  a compiled one embeds the schemas it referenced when it was compiled. */
+  private rebuildStores(): void {
+    const ajv = createAjv();
+    for (const { schema, id } of this.registeredSchemas) ajv.addSchema(schema, id, undefined, false);
+    this.sharedStore = { ajv, compiled: new WeakMap() };
+    const layer = this.layer;
+    if (layer?.store) {
+      this.releaseLayerStore(layer);
+      const store = this.layerStore(layer);
+      for (const [id, schema] of layer.registered) {
+        store.ajv.addSchema(schemaWithTagsAsText(this.withFragments(schema)) as object, id, undefined, false);
+      }
+    }
+  }
+
+  /** `compile` over the current store, registering each claimed kind id it
+   *  misses and compiling again. */
+  private compileResolvingKinds<T>(compile: () => T): T {
+    for (;;) {
+      try {
+        return compile();
+      } catch (err) {
+        if (!this.materializeKindSchema(missingSchemaOf(err) ?? "")) throw err;
+      }
+    }
+  }
+}
+
+/** An instance a key's door judges on, which answers the carves it issues. */
+function carvingAjv(): ReturnType<typeof createAjv> {
+  const ajv = createAjv();
+  registerSchemaCarveKeyword(ajv);
+  return ajv;
+}
+
+function verboseCarvingAjv(): ReturnType<typeof createAjv> {
+  const ajv = createAjv("analysis-verbose");
+  registerSchemaCarveKeyword(ajv);
+  return ajv;
+}

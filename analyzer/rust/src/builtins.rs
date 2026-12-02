@@ -2,15 +2,23 @@
 //! entries of `sdk/builtins/`, the files the Node analyzer derives its registry
 //! from. Mirrors `../../nodejs/src/builtins.ts`.
 //!
-//! This analyzer has no schema validator, so it reads each entry's identity
-//! (`kind`, `metadata.name`) and the capability roster's fields and nothing
-//! else; the roster itself is `capability_roster.rs`. The `$roster` markers a
-//! `Telo.Definition` entry carries are the Node renderer's to derive and are
-//! never read here.
+//! Each entry is read whole: its identity and the capability roster's fields
+//! (the roster itself is `capability_roster.rs`), and the definition it
+//! registers ([`builtin_definitions`]) — the entry in its authored form, named
+//! by the module `Telo`, marked kernel-implemented where its capability is a
+//! declarable role. Node also expands a definition's fragment references
+//! (`expandManifestFragments`) and synthesizes a need type's schema; neither
+//! derivation is ported, so a built-in schema here holds its
+//! `telo://manifest#/$defs/<Name>` references as written and a need type's kind
+//! carries no schema. The `$roster` markers a `Telo.Definition` entry carries
+//! are the Node renderer's to derive and are never read here.
 
 use std::sync::OnceLock;
 
 use serde_json::Value;
+
+use crate::capability_roster::declarable_capabilities;
+use crate::kind_declaration::{kind_declaration_of, Definition};
 
 /// The entries, embedded. Listed explicitly because Rust has no glob include —
 /// the Node half derives its barrel from the same directory listing, and the
@@ -66,6 +74,8 @@ pub struct BuiltinEntry {
     pub declarable: Option<bool>,
     pub throws_allowed: Option<bool>,
     pub description: String,
+    /// The entry as written.
+    pub data: Value,
 }
 
 /// Every built-in document, parsed once. A malformed entry is a build defect in
@@ -90,11 +100,41 @@ pub fn builtin_entries() -> &'static [BuiltinEntry] {
                     declarable: data.get("declarable").and_then(Value::as_bool),
                     throws_allowed: data.get("throwsAllowed").and_then(Value::as_bool),
                     description: text_at("/metadata/description").unwrap_or_default(),
+                    data,
                 }
             })
             .collect()
     })
 }
+
+/// The built-in definitions, in entry-file order: every entry declaring a kind,
+/// registered under the module `Telo`. A `Telo.Definition` whose capability is a
+/// declarable role is implemented by the kernel; a `Telo.Template` document is read
+/// by the loader and never instantiated, so it is not marked.
+pub fn builtin_definitions() -> &'static [Definition<'static>] {
+    static DEFINITIONS: OnceLock<Vec<Definition<'static>>> = OnceLock::new();
+    DEFINITIONS.get_or_init(|| {
+        let declarable = declarable_capabilities();
+        builtin_entries()
+            .iter()
+            .filter_map(|entry| {
+                if entry.data.get("controllers").is_some() {
+                    panic!(
+                        "sdk/builtins/{}: a built-in carries no 'controllers:' — the kernel implements every one.",
+                        entry.file
+                    );
+                }
+                let definition = kind_declaration_of(&entry.data)?.declared_in(Some(BUILTIN_MODULE), None);
+                let kernel_implemented = entry.kind == "Telo.Definition"
+                    && entry.capability.as_ref().is_some_and(|capability| declarable.contains(capability));
+                Some(definition.kernel_implemented(kernel_implemented))
+            })
+            .collect()
+    })
+}
+
+/// The module every built-in belongs to.
+pub const BUILTIN_MODULE: &str = "Telo";
 
 /// Capabilities the Rust kernel can host today — what THIS host implements,
 /// which no entry states. A definition declaring any other role loads fine and

@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: NotExportedApp }
+imports: { Lib: ./lib }
+---
+kind: Lib.Hidden
+metadata: { name: hidden }

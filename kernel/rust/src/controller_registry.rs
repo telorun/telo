@@ -1,6 +1,12 @@
 //! Registered kinds and their controllers.
 //! Mirrors `../../nodejs/src/controller-registry.ts`.
 //!
+//! Each module context holds the definitions it declares, resolved through its own aliases
+//! (`module_context.rs`); which kind a declaration names is the load's analysis's to judge
+//! first, through the analyzer's registry, so this kernel refuses nothing about a second
+//! definition of one canonical kind — as Node's registry, whose second registration replaces
+//! the first.
+//!
 //! A kind's controller is resolved on the kind's **first instantiation**, not at
 //! registration. That is what lets this kernel load an unmodified standard-library
 //! manifest whose other kinds ship only a JavaScript controller: those
@@ -8,7 +14,7 @@
 //! resource of one is declared.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use serde_json::Value;
@@ -124,41 +130,6 @@ impl Definition {
             })?;
         *self.controller.borrow_mut() = Some(Rc::clone(&loaded));
         Ok(loaded)
-    }
-}
-
-/// Cross-module uniqueness guard over canonical kinds, shared by every module
-/// context in one run.
-///
-/// Resolution itself goes through `ModuleContext`, which is where a kind's
-/// alias has meaning; what this adds is the one check no single module can make
-/// — that two modules have not claimed the same `<module>.<Kind>`.
-///
-/// Keyed by `(kind, policy fingerprint)`, not by kind alone — the same shape the
-/// Node registry uses. Two imports of one library may select different
-/// controllers for the same kinds, and a kind-only key would read the second
-/// registration as a duplicate declaration, reporting a manifest error for
-/// something the manifest never did.
-#[derive(Default)]
-pub struct ControllerRegistry {
-    definitions: RefCell<HashMap<(String, String), Rc<Definition>>>,
-}
-
-impl ControllerRegistry {
-    pub fn register(&self, definition: Rc<Definition>) -> Result<(), KernelError> {
-        let key = (definition.kind.clone(), definition.policy_fingerprint());
-        let mut definitions = self.definitions.borrow_mut();
-        if let Some(existing) = definitions.get(&key) {
-            // Same kind, same policy, different declaring file: two modules
-            // claiming one canonical kind. Naming both sources is the only way
-            // to act on it, since the kind string alone appears in both.
-            return Err(KernelError::manifest_validation_failed(format!(
-                "kind '{}' is declared by two modules: '{}' and '{}'",
-                definition.kind, existing.source, definition.source
-            )));
-        }
-        definitions.insert(key, definition);
-        Ok(())
     }
 }
 

@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata: { name: ProviderApp }
+---
+kind: Telo.Definition
+metadata: { name: Settings }
+capability: Telo.Provider
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Backed }
+capability: Telo.Provider
+controllers: ["pkg:cargo/acme-settings?local_path=./rust#settings"]
+---
+kind: Telo.Definition
+metadata: { name: Inheriting }
+extends: Self.Backed
+---
+kind: Telo.Abstract
+metadata: { name: Source }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Unimplemented }
+extends: Self.Source

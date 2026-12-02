@@ -1,0 +1,33 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "UNDEFINED_KIND",
+      "source": "telo-analyzer",
+      "message": "Kind 'InnerLib.Widget': no module imported with alias 'InnerLib' in this module. This module imports it as 'In' — write 'In.Widget'. Known aliases: Telo, Self, OwnAliasApp, Open, In.",
+      "data": {
+        "resource": {
+          "kind": "InnerLib.Widget",
+          "name": "canonical"
+        },
+        "filePath": "telo.yaml",
+        "path": "kind",
+        "suggestedKind": "In.Widget",
+        "fix": {
+          "replacement": "In.Widget"
+        }
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 6
+        },
+        "end": {
+          "line": 4,
+          "character": 21
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNDEFINED_KIND] Kind 'InnerLib.Widget': no module imported with alias 'InnerLib' in this module. This module imports it as 'In' — write 'In.Widget'. Known aliases: Telo, Self, OwnAliasApp, Open, In."
+}

@@ -1,0 +1,7 @@
+kind: Telo.Library
+metadata: { name: InnerLib }
+---
+kind: Telo.Definition
+metadata: { name: Widget }
+capability: Telo.Invocable
+schema: { type: object }

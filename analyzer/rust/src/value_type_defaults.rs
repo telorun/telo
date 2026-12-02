@@ -340,6 +340,11 @@ pub fn decode_plain_literal(value: &Value, schema: &Value) -> CelValue {
     decode_plain_literals(value, &[Part { schema: schema.clone(), root: schema.clone() }], None)
 }
 
+/// [`decode_plain_literal`], a reference out of `schema` read through `external`.
+pub fn decode_plain_literal_with(value: &Value, schema: &Value, external: &ExternalSchemaResolver<'_>) -> CelValue {
+    decode_plain_literals(value, &[Part { schema: schema.clone(), root: schema.clone() }], Some(external))
+}
+
 /// `decodePlainLiterals`: a written literal with every leaf at an instance slot decoded.
 fn decode_plain_literals(node: &Value, raw: &[Part], external: Option<&ExternalSchemaResolver<'_>>) -> CelValue {
     let parts: Vec<Part> = raw.iter().flat_map(|part| expand_for(node, part, external)).collect();

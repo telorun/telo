@@ -1,0 +1,13 @@
+kind: Telo.Library
+metadata: { name: GatedLib }
+exports: { kinds: [Thing] }
+---
+kind: Telo.Definition
+metadata: { name: Thing }
+capability: Telo.Invocable
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Hidden }
+capability: Telo.Invocable
+schema: { type: object }

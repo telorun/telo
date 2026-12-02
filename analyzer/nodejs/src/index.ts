@@ -29,6 +29,7 @@ export {
   type CarriedFinding,
   type LoadRefusal,
   type LoadRefusalHost,
+  type NeedFinding,
   type NeedRefusal,
 } from "./load-refusal.js";
 export { runtimeCodeOf } from "./load-refusal-code.js";

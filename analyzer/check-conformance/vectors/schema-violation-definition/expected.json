@@ -1,0 +1,104 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Misspelled: / must NOT have additional properties ('controllrs' is not allowed)",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Misspelled"
+        },
+        "filePath": "telo.yaml",
+        "path": "",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition/Misspelled: ",
+            "after": " must NOT have additional properties ('controllrs' is not allowed)",
+            "place": "",
+            "from": 0,
+            "path": ""
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 0
+        },
+        "end": {
+          "line": 3,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Typed: /controllers must be array",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Typed"
+        },
+        "filePath": "telo.yaml",
+        "path": "controllers",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition/Typed: ",
+            "after": " must be array",
+            "place": "controllers",
+            "from": 0,
+            "path": "controllers"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 11,
+          "character": 13
+        },
+        "end": {
+          "line": 11,
+          "character": 59
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Typed: /topology must be string",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Typed"
+        },
+        "filePath": "telo.yaml",
+        "path": "topology",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition/Typed: ",
+            "after": " must be string",
+            "place": "topology",
+            "from": 0,
+            "path": "topology"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 12,
+          "character": 10
+        },
+        "end": {
+          "line": 12,
+          "character": 11
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Telo.Definition/Misspelled: / must NOT have additional properties ('controllrs' is not allowed)\n  [SCHEMA_VIOLATION] Telo.Definition/Typed: /controllers must be array\n  [SCHEMA_VIOLATION] Telo.Definition/Typed: /topology must be string"
+}

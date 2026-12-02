@@ -25,7 +25,6 @@ use crate::bundle::module_artifact::{
 };
 use crate::bundle::module_manifest::read_owner_manifest;
 use crate::controller_loader::ControllerLoader;
-use crate::controller_registry::ControllerRegistry;
 use crate::controllers::module::import_controller::refuse_unreadable_import;
 use crate::controllers::module::module_controller::{load_module, LoadedModule, ModuleRole};
 use crate::error::KernelError;
@@ -148,7 +147,6 @@ pub struct LoadEnv {
     /// The entry and every library its imports reach, read once, before anything
     /// is created: every module the load creates is read from here.
     pub graph: LoadedGraph,
-    pub registry: ControllerRegistry,
     pub controllers: ControllerLoader,
     /// Loaded modules by (the graph's canonical source, policy). A library imported
     /// twice under the same policy must be one module: two copies would give
@@ -225,7 +223,6 @@ fn load_env(entry: &str) -> Result<LoadEnv, KernelError> {
     Ok(LoadEnv {
         loader,
         graph,
-        registry: ControllerRegistry::default(),
         controllers: ControllerLoader::new(artifacts),
         modules: RefCell::new(HashMap::new()),
     })

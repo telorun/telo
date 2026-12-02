@@ -1,4 +1,4 @@
-import { needRefusal, type AnalysisDiagnostic, type NeedRefusal } from "@telorun/analyzer";
+import { needRefusal, type AnalysisDiagnostic, type NeedFinding, type NeedRefusal } from "@telorun/analyzer";
 import { RuntimeError, type RuntimeErrorCode } from "@telorun/sdk";
 import { carriedToRuntime } from "./static-analysis-diagnostics.js";
 import { UnresolvedInputsError, type UnresolvedApplicationInput } from "./unresolved-inputs.js";
@@ -9,7 +9,7 @@ export type { NeedRefusal };
  *  analyzer's rule (`needRefusal`). Carrying `unresolved` makes it a
  *  missing-values refusal a host could have asked about. */
 export function needRefusalError(
-  refusals: readonly NeedRefusal[],
+  refusals: readonly NeedFinding[],
   others: readonly AnalysisDiagnostic[] = [],
   unresolved?: readonly UnresolvedApplicationInput[],
 ): RuntimeError {

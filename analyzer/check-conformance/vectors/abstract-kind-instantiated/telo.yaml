@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: AbstractApp }
+imports: { Lib: ./lib }
+---
+kind: Telo.Abstract
+metadata: { name: Store }
+capability: Telo.Invocable
+---
+kind: Telo.Definition
+metadata: { name: Memory }
+extends: Self.Store
+controllers: [pkg:cargo/memory-store?local_path=./rust]
+---
+kind: Self.Store
+metadata: { name: store }
+---
+kind: Lib.Cache
+metadata: { name: cache }

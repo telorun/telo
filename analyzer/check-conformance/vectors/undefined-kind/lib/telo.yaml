@@ -1,0 +1,8 @@
+kind: Telo.Library
+metadata: { name: OpenLib }
+imports: { Inner: ../inner }
+---
+kind: Telo.Definition
+metadata: { name: Gadget }
+capability: Telo.Invocable
+schema: { type: object }

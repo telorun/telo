@@ -1,4 +1,11 @@
 import type { ResourceManifest } from "@telorun/sdk";
+import { parseExportEntry } from "./export-entries.js";
+import { isRefusedImport } from "./loader-expansion-refusals.js";
+import type { LoadedFile, LoadedGraph, LoadedModule } from "./loaded-types.js";
+import { isModuleKind } from "./module-kinds.js";
+import { injectedNeedDeclarations } from "./need-type.js";
+import { injectedDeclarations } from "./resource-input.js";
+import { stampScopedImportIdentity } from "./scoped-import-stamps.js";
 
 /**
  * One imported library's FULL document set — what the flattened analysis view
@@ -14,7 +21,7 @@ import type { ResourceManifest } from "@telorun/sdk";
  * loading side (`collectModuleDocuments`), named in `AnalysisOptions`, and
  * consumed by the projection; putting it in any of the three would make the
  * other two import that one, and `types.ts` ↔ the projection is a genuine
- * cycle. A leaf module with no imports of its own breaks it without an inline
+ * cycle. A module that imports neither of them breaks it without an inline
  * `import(...)` type expression standing in for the dependency nobody wanted.
  */
 export interface ModuleDocuments {
@@ -31,4 +38,126 @@ export interface ModuleDocuments {
   /** Whether the entry's import edges reach this library, version reconciliation
    *  applied. Absent when the producer did not read the graph's edges. */
   reached?: boolean;
+}
+
+// `flatten-for-analyzer.ts` re-exports `collectModuleDocuments`. `collectModuleManifests` is shared with the flatten, so it lives here.
+
+/** Collect every imported library's FULL document set for the zone stage's
+ *  per-library export derivation (`AnalysisOptions.moduleDocuments`) — the
+ *  flattened list deliberately drops library internals, and the zone
+ *  projection needs the internal dispatch chain to derive an export's open
+ *  requirements. EVERY imported library is included, whatever it exports: each
+ *  consumer selects what it reads (the zone stage, the libraries exporting
+ *  instances; the need graph, every library's declarations and imports). */
+export function collectModuleDocuments(graph: LoadedGraph): ModuleDocuments[] {
+  stampScopedImportIdentity(graph);
+  const reached = reachedModuleSources(graph);
+  const out: ModuleDocuments[] = [];
+  for (const [source, mod] of graph.modules) {
+    if (source === graph.rootSource) continue;
+    const libDoc = mod.owner.manifests.find((m) => m && isModuleKind(m.kind)) as
+      | (ResourceManifest & { exports?: { resources?: unknown[] } })
+      | undefined;
+    const moduleName = libDoc?.metadata?.name as string | undefined;
+    if (!libDoc || !moduleName) continue;
+    const exportedNames: string[] = [];
+    for (const entry of libDoc.exports?.resources ?? []) {
+      if (typeof entry !== "string") continue;
+      exportedNames.push(parseExportEntry(entry).name);
+    }
+    out.push({
+      module: moduleName,
+      sourceId: mod.owner.source,
+      manifests: collectModuleManifests(mod),
+      exportedNames,
+      reached: reached.has(mod.owner.source),
+    });
+  }
+  return out;
+}
+
+/** The owner source of every module the entry reaches through import edges —
+ *  edges reconciliation repointed at their winner, so a replaced version is not
+ *  among them. */
+function reachedModuleSources(graph: LoadedGraph): Set<string> {
+  const reached = new Set<string>();
+  const visit = (mod: LoadedModule): void => {
+    if (reached.has(mod.owner.source)) return;
+    reached.add(mod.owner.source);
+    for (const file of [mod.owner, ...mod.partials]) {
+      const edges = [
+        ...(graph.importEdges.get(file.source)?.values() ?? []),
+        ...(graph.scopedImportEdges?.get(file.source) ?? []),
+      ];
+      for (const edge of edges) {
+        const target = graph.modules.get(edge.targetSource);
+        if (target) visit(target);
+      }
+    }
+  };
+  visit(graph.entry);
+  reached.delete(graph.entry.owner.source);
+  return reached;
+}
+
+export function collectModuleManifests(mod: LoadedModule): ResourceManifest[] {
+  const owner = stampFile(mod.owner, ownerModuleName(mod.owner));
+  const partials: ResourceManifest[] = [];
+  for (const p of mod.partials) {
+    partials.push(...stampFile(p, ownerModuleName(mod.owner)));
+  }
+  const all = [...owner, ...partials];
+  // A library's `resources:` block declares the instances it requires from
+  // whoever imports it. Standing a kind-only declaration behind each entry is
+  // what makes `!ref connection` resolve and `resources.connection.<field>` type
+  // in the library's OWN pass — the only pass that sees its internals, since a
+  // consumer's flattened analysis drops the library doc. `selectModuleManifests-
+  // ForAnalysis` drops them again for a non-root module (they are not exported),
+  // and the kernel's import controller filters them out in favour of the
+  // borrowed instance itself.
+  const moduleDoc = all.find((m) => isModuleKind(m.kind));
+  if (moduleDoc) {
+    const ownModule = moduleDoc.metadata?.name as string | undefined;
+    all.push(...injectedDeclarations(moduleDoc, ownModule));
+    // A `needs:` entry is the same kind of stand-in: a declaration in the
+    // module's scope, bound at load to whatever fulfils it.
+    all.push(...injectedNeedDeclarations(moduleDoc, ownModule));
+  }
+  return all;
+}
+
+function ownerModuleName(file: LoadedFile): string | undefined {
+  for (const m of file.manifests) {
+    if (m && isModuleKind(m.kind)) {
+      const name = m.metadata?.name;
+      if (typeof name === "string") return name;
+    }
+  }
+  return undefined;
+}
+
+function stampFile(
+  file: LoadedFile,
+  ownerModule: string | undefined,
+): ResourceManifest[] {
+  const out: ResourceManifest[] = [];
+  for (let i = 0; i < file.manifests.length; i++) {
+    const m = file.manifests[i];
+    if (m === null || m === undefined) continue;
+    // Refused by the loader at its alias, kind, source or integrity.
+    if (isRefusedImport(m as unknown as Record<string, unknown>)) continue;
+    const { sourceLine } = file.positions[i];
+
+    const metadata: Record<string, unknown> = {
+      ...m.metadata,
+      source: file.source,
+      sourceLine,
+    };
+    if (ownerModule && !isModuleKind(m.kind) && !metadata.module) {
+      metadata.module = ownerModule;
+    }
+
+    out.push({ ...m, metadata: metadata as ResourceManifest["metadata"] });
+  }
+  return out;
 }

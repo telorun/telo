@@ -139,7 +139,7 @@ fn a_construct_this_reader_cannot_hold_is_held_back_and_reported_on_stderr_while
 }
 
 /// A library renaming `beforeMigrations:` to `prepare:` on its `Schema` kind.
-const MIGRATING_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: Store }\nexports: { kinds: [Schema] }\nmigrations:\n  STORE_BEFORE_RENAMED:\n    reason: Renamed.\n    rules:\n      - { rewrite: Self.Schema, match: { type: object, required: [beforeMigrations] }, move: { /beforeMigrations: /prepare } }\n---\nkind: Telo.Definition\nmetadata: { name: Schema }\ncapability: Telo.Provider\nschema: { type: object, properties: { prepare: { type: array } } }\n";
+const MIGRATING_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: Store }\nexports: { kinds: [Schema] }\nmigrations:\n  STORE_BEFORE_RENAMED:\n    reason: Renamed.\n    rules:\n      - { rewrite: Self.Schema, match: { type: object, required: [beforeMigrations] }, move: { /beforeMigrations: /prepare } }\n---\nkind: Telo.Definition\nmetadata: { name: Schema }\ncapability: Telo.Provider\ncontrollers: [pkg:cargo/acme-store?local_path=./rust#schema]\nschema: { type: object, properties: { prepare: { type: array } }, additionalProperties: false }\n";
 
 fn consumer(schema_field: &str) -> String {
     format!("kind: Telo.Application\nmetadata: {{ name: Shop }}\nimports: {{ Db: ./store }}\n---\nkind: Db.Schema\nmetadata: {{ name: schema }}\n{schema_field}: []\n")

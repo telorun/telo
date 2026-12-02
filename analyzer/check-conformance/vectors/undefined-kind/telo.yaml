@@ -1,0 +1,29 @@
+kind: Telo.Application
+metadata: { name: UndefinedKindApp }
+imports: { Open: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Thing }
+capability: Telo.Invocable
+schema: { type: object }
+---
+kind: Nope.Thing
+metadata: { name: unknownAlias }
+---
+kind: Self.Missing
+metadata: { name: selfMissing }
+---
+kind: Self.Thng
+metadata: { name: misspelled }
+---
+kind: Open.Missing
+metadata: { name: libraryMissing }
+---
+kind: Thing
+metadata: { name: unqualified }
+---
+kind: InnerLib.Widget
+metadata: { name: unimported }
+---
+kind: Telo.Builtins
+metadata: { name: vocabulary }

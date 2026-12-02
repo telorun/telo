@@ -1,11 +1,14 @@
 //! A diagnostic whose message quotes a place of its own declaration, the quote recorded in
 //! `data.quotedPlace`. Mirrors the part of `../../nodejs/src/quoted-place.ts` a message
 //! quoting one dotted path at or above its own `data.path` needs (`withQuotedPath` over
-//! one string); the relocation half has no twin, since this analyzer moves no finding.
+//! one string), and a schema issue's message quoting its pointer (`quotingIssue`, for an
+//! issue whose text writes no backticked place); the relocation half has no twin, since
+//! this analyzer moves no finding.
 //! Node's `parseKeys` / `pathText` live in `template-expansion.ts`, which has no Rust twin.
 
 use serde::{Deserialize, Serialize};
 
+use crate::schema_error_report::SchemaIssue;
 use crate::types::AnalysisDiagnostic;
 
 /// How a message quotes one place of its declaration.
@@ -94,6 +97,25 @@ fn path_text(keys: &[Key]) -> String {
         }
     }
     out
+}
+
+/// The pointer a message quotes for `keys`: `/` for the root.
+fn quoted_pointer(keys: &[Key]) -> String {
+    format!("/{}", keys.iter().map(key_text).collect::<Vec<_>>().join("/"))
+}
+
+/// `quotingIssue`: a message quoting a schema issue's place, prefixed by `label` and followed
+/// by `suffix`, for a diagnostic at `path` whose first `from` keys lie above the value the
+/// issue was found in — the message, and the quotes it is rendered from. An issue whose text
+/// quotes no place is its message as it is.
+pub fn quoting_issue(label: &str, issue: &SchemaIssue, path: &str, suffix: &str, from: usize) -> (String, Option<Vec<QuotedPlace>>) {
+    let Some(prose) = &issue.prose else { return (format!("{label}{}{suffix}", issue.message), None) };
+    let keys = parse_keys(path);
+    let place = path_text(&keys[..keys.len().saturating_sub(issue.quote_trail.unwrap_or(0))]);
+    let quote = QuotedPlace { before: label.to_string(), after: format!(" {prose}{suffix}"), place, from, path: path.to_string(), form: None };
+    let shown = parse_keys(&quote.place);
+    let message = format!("{}{}{}", quote.before, quoted_pointer(&shown[from.min(shown.len())..]), quote.after);
+    (message, Some(vec![quote]))
 }
 
 /// `d` with the quote its message makes of `quoted`, a dotted path written in single

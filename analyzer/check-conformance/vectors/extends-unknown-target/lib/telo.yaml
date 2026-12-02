@@ -1,0 +1,11 @@
+kind: Telo.Library
+metadata: { name: TargetLib }
+exports: { kinds: [Shown] }
+---
+kind: Telo.Abstract
+metadata: { name: Shown }
+capability: Telo.Invocable
+---
+kind: Telo.Abstract
+metadata: { name: Hidden }
+capability: Telo.Invocable

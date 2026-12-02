@@ -1,0 +1,77 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "DUPLICATE_IMPORT_ALIAS",
+      "source": "telo-analyzer",
+      "message": "Duplicate import alias 'Dep'. An alias may be declared once per module — across both inline 'imports:' entries and 'Telo.Import' documents. Rename or remove the duplicate.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Import",
+          "name": "Dep"
+        },
+        "filePath": "lib/telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 5,
+          "character": 18
+        },
+        "end": {
+          "line": 5,
+          "character": 21
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "DUPLICATE_IMPORT_ALIAS",
+      "source": "telo-analyzer",
+      "message": "Duplicate import alias 'Lib'. An alias may be declared once per module — across both inline 'imports:' entries and 'Telo.Import' documents. Rename or remove the duplicate.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Import",
+          "name": "Lib"
+        },
+        "filePath": "telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 5,
+          "character": 18
+        },
+        "end": {
+          "line": 5,
+          "character": 21
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "DUPLICATE_IMPORT_ALIAS",
+      "source": "telo-analyzer",
+      "message": "Duplicate import alias 'Other'. An alias may be declared once per module — across both inline 'imports:' entries and 'Telo.Import' documents. Rename or remove the duplicate.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Import",
+          "name": "Other"
+        },
+        "filePath": "telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 18
+        },
+        "end": {
+          "line": 9,
+          "character": 23
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [DUPLICATE_IMPORT_ALIAS] Duplicate import alias 'Lib'. An alias may be declared once per module — across both inline 'imports:' entries and 'Telo.Import' documents. Rename or remove the duplicate.\n  [DUPLICATE_IMPORT_ALIAS] Duplicate import alias 'Other'. An alias may be declared once per module — across both inline 'imports:' entries and 'Telo.Import' documents. Rename or remove the duplicate.\n  [DUPLICATE_IMPORT_ALIAS] Duplicate import alias 'Dep'. An alias may be declared once per module — across both inline 'imports:' entries and 'Telo.Import' documents. Rename or remove the duplicate."
+}

@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata: { name: ExtendsTargetApp }
+imports: { Lib: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Absent }
+capability: Telo.Invocable
+extends: Self.Absent2
+---
+kind: Telo.Definition
+metadata: { name: Withheld }
+capability: Telo.Invocable
+extends: Lib.Hidden
+---
+kind: Telo.Definition
+metadata: { name: Undeclared }
+capability: Telo.Invocable
+extends: Lib.Nowhere
+---
+kind: Telo.Abstract
+metadata: { name: AbstractAbsent }
+extends: Telo.Nothing
