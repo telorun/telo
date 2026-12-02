@@ -364,6 +364,11 @@ texts:
   - { text: Tomorrow, translation: Mañana }
   - { text: Next week, translation: La semana que viene }
   - { text: This month, translation: Este mes }
+  - { text: Today, translation: "Hoy" }
+  - { text: Yesterday, translation: "Ayer" }
+  - { text: This week, translation: "Esta semana" }
+  - { text: Last week, translation: "La semana pasada" }
+  - { text: Last month, translation: "El mes pasado" }
   - { text: Next month, translation: El mes que viene }
   - { text: Next quarter, translation: El trimestre que viene }
   - { text: Next year, translation: El año que viene }

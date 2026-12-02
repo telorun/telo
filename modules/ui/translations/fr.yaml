@@ -92,6 +92,23 @@ messages:
       one: Plus de {$count} an
       many: Plus de {$count} d'années
       other: Plus de {$count} ans
+  allPresets: Tous les préréglages
+  findPreset: Rechercher un préréglage
+  pinPreset: "Épingler {$label}"
+  unpinPreset: "Désépingler {$label}"
+  defaultPreset: Par défaut
+  makeDefaultPreset: Définir par défaut
+  resetDefaultPreset: Rétablir la valeur par défaut
+  presetTooLong: Plus long que la période maximale autorisée
+  presetOpenEnded: Nécessite un début et une fin
+  presetEmpty: Ne contient aucun jour
+  previousRange: Période précédente
+  nextRange: Période suivante
+  previousMonth: Mois précédent
+  nextMonth: Mois suivant
+  openCalendar: Ouvrir le calendrier
+  weekNumber: "S{$week}"
+  rangeAnyTime: "N’importe quand"
   notFound: Introuvable
   noPageAt: Cette application n'a pas de page à l'adresse {$path}.
   unsavedQuestion: Abandonner les modifications non enregistrées ?

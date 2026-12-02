@@ -72,6 +72,11 @@ changes, so that expression redraws at midnight. `clock.today` and
 (`authorization:`, or `when` over `request.principal`), and who is signed in is a
 query over a route that answers per person (`data.signedIn`).
 
+The same two decide every date range: a
+[preset](date-range-presets.md#a-presets-bounds) resolves, steps and is judged
+available against `clock.now` read in `locale.timeZone`, never the device's own
+clock or zone.
+
 ## Enablement
 
 `Ui.Enablement` is `enabled` on a [call](mutation.md#calls), a `Ui.Move` and a

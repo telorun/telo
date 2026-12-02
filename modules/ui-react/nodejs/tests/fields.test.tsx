@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type Rendered } from "./harness.js";
-import { dialogSurface, formNode, memoryState, recordEditPage } from "./spec-nodes.js";
+import { dialogSurface, formNode, memoryState, rangeField, recordEditPage } from "./spec-nodes.js";
 import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
@@ -220,7 +220,7 @@ describe("live validation", () => {
   });
 
   it("lands an issue about a member of a property on the field entering it", async () => {
-    const range = { type: "dateRange", property: "period", label: "Period", presets: [], weekStart: "monday" };
+    const range = rangeField("period", { presets: null });
     rendered = await show([form([range])], {
       "/api/tasks": () =>
         new Response(JSON.stringify({ type: "about:blank", title: "Bad Request", status: 400, detail: "The request is not valid.", code: "ERR_INPUT_INVALID", data: { issues: [{ pointer: "/body/period/from", keyword: "format", params: { format: "date" } }] } }), {
@@ -228,12 +228,16 @@ describe("live validation", () => {
           headers: { "content-type": "application/json" },
         }),
     });
+    await rendered.click(rendered.part("range-trigger"));
     await rendered.enter(rendered.part("date-range-from"), "2026-01-02");
     await rendered.enter(rendered.part("date-range-to"), "2026-01-01");
+    await rendered.escape();
     await rendered.click(rendered.part("submit"));
     expect(rendered.part("field-error").textContent).toBe("Must not start after it ends");
     expect(rendered.requests.some((request) => request.startsWith("POST"))).toBe(false);
+    await rendered.click(rendered.part("range-trigger"));
     await rendered.enter(rendered.part("date-range-to"), "2026-01-31");
+    await rendered.escape();
     await rendered.click(rendered.part("submit"));
     expect(rendered.part("field-error").textContent).toBe("Is not a valid date");
     expect(rendered.parts("form-error")).toEqual([]);

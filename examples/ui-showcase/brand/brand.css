@@ -144,7 +144,9 @@ h3[data-telo-part="text"] { font-size: var(--telo-font-size-lg); font-style: ita
 [data-telo-part="calendar-period"], [data-telo-part="timeline-prev"], [data-telo-part="timeline-next"], [data-telo-part="timeline-scale"],
 [data-telo-part="tree-toggle"], [data-telo-part="submit"], [data-telo-part="cancel"],
 [data-telo-part="tag-remove"], [data-telo-part="options-more"], [data-telo-part="picker-trigger"],
-[data-telo-part="date-range-preset"], [data-telo-part="filters-toggle"], [data-telo-part="filters-add"],
+[data-telo-part="range-trigger"], [data-telo-part="range-previous"], [data-telo-part="range-next"], [data-telo-part="range-pin"],
+[data-telo-part="range-preset"], [data-telo-part="range-all-toggle"], [data-telo-part="range-make-default"], [data-telo-part="range-reset-default"],
+[data-telo-part="range-calendar-month-option"], [data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"], [data-telo-part="filters-toggle"], [data-telo-part="filters-add"],
 [data-telo-part="filters-apply"], [data-telo-part="filters-reset"], [data-telo-part="filters-preset"],
 [data-telo-part="summary-chip-remove"], [data-telo-part="filter-remove"], [data-telo-part="filter-chip"],
 [data-telo-part="filter-tag-remove"], [data-telo-part="surface-close"], [data-telo-part="table-sort"] {
@@ -328,9 +330,62 @@ h3[data-telo-part="text"] { font-size: var(--telo-font-size-lg); font-style: ita
 [data-telo-part="picker-option"] { padding: var(--telo-space-xs) var(--telo-space-sm); border-radius: var(--telo-radius-sm); }
 [data-telo-part="picker-option"]:hover { background: var(--telo-color-background); }
 [data-telo-part="picker-empty"] { color: var(--telo-color-muted); }
-[data-telo-part="date-range-presets"] { gap: var(--telo-space-xs); }
-[data-telo-part="date-range-preset"][data-state="on"] { border-color: var(--telo-color-accent); color: var(--telo-color-accent); }
 [data-telo-part="date-range-from"], [data-telo-part="date-range-to"] { gap: var(--telo-space-xs); }
+[data-telo-part="range-control"], [data-telo-part="range-all"], [data-telo-part="range-entry"] { gap: var(--telo-space-xs); }
+[data-telo-part="range-panel"] { gap: var(--telo-space-sm) var(--telo-space-lg); }
+[data-telo-part="range-pinned"] { gap: var(--telo-space-xs); min-width: 9rem; padding-inline-end: var(--telo-space-lg); border-inline-end: 3px double var(--telo-color-border); align-self: stretch; }
+[data-compact="true"] [data-telo-part="range-pinned"] { padding-inline-end: 0; border-inline-end: 0; align-self: auto; }
+@media (width < 36rem) { [data-telo-part="range-pinned"] { padding-inline-end: 0; border-inline-end: 0; align-self: auto; } }
+[data-telo-part="range-pinned"] > [data-telo-part="range-preset"] { justify-content: flex-start; border-color: transparent; background: transparent; text-align: start; white-space: nowrap; }
+[data-telo-part="range-preset"]:hover { background: var(--telo-color-background); }
+[data-telo-part="range-preset"][data-state="on"] { border-color: var(--telo-color-accent); background: color-mix(in srgb, var(--telo-color-accent) 12%, var(--telo-color-surface)); color: var(--telo-color-accent); }
+[data-telo-part="range-pin"][aria-pressed="true"] { border-color: var(--telo-color-accent); color: var(--telo-color-accent); }
+:is([data-telo-part="range-previous"], [data-telo-part="range-next"], [data-telo-part="range-preset"])[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+[data-telo-part="range-all-toggle"], [data-telo-part="range-make-default"], [data-telo-part="range-reset-default"] { border-color: transparent; background: transparent; color: var(--telo-color-accent); font-size: var(--telo-font-size-sm); }
+[data-telo-part="range-search"] {
+  width: 100%;
+  padding: var(--telo-space-xs) var(--telo-space-sm);
+  border: 1px solid var(--telo-color-border);
+  border-radius: var(--telo-radius-sm);
+  font: inherit;
+}
+[data-telo-part="range-all"] { min-width: 15rem; }
+[data-telo-part="range-entries"] { max-height: 14rem; overflow-y: auto; }
+[data-telo-part="range-default"] { padding: 0 var(--telo-space-sm); border: 1px solid var(--telo-color-border); border-radius: var(--telo-radius-sm); color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); white-space: nowrap; }
+[data-telo-part="range-pinned"] > [data-telo-part="range-entry"] { padding: 0; }
+[data-telo-part="range-calendar"] { gap: var(--telo-space-sm); }
+[data-telo-part="range-calendar-header"] { gap: var(--telo-space-sm); padding-bottom: var(--telo-space-xs); }
+:is([data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"]) { width: 2rem; height: 2rem; padding: 0; }
+:is([data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"]):hover { background: var(--telo-color-background); }
+:is([data-telo-part="range-calendar-month-select"], [data-telo-part="range-calendar-year-select"]) {
+  height: 2rem;
+  padding: 0 var(--telo-space-xs);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-family: var(--telo-font-heading), system-ui, sans-serif;
+  font-size: var(--telo-font-size-lg);
+  font-style: italic;
+}
+:is([data-telo-part="range-calendar-month-select"], [data-telo-part="range-calendar-year-select"]):hover { background: var(--telo-color-background); }
+[data-telo-part="range-calendar-year-select"] { width: 4.5rem; -moz-appearance: textfield; appearance: textfield; }
+[data-telo-part="range-calendar-year-select"]::-webkit-inner-spin-button, [data-telo-part="range-calendar-year-select"]::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
+[data-telo-part="range-calendar-months"] { gap: var(--telo-space-xs); }
+[data-telo-part="range-calendar-month-option"][aria-pressed="true"] { border-color: var(--telo-color-accent); color: var(--telo-color-accent); }
+[data-telo-part="range-calendar-month"] { gap: var(--telo-space-xs); }
+[data-telo-part="range-calendar-title"] { font-family: var(--telo-font-heading), system-ui, sans-serif; font-style: italic; text-align: center; }
+[data-telo-part="range-calendar-grid"] { font-variant-numeric: tabular-nums; }
+[data-telo-part="range-calendar-weekday"] { padding: var(--telo-space-xs) 0; color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); }
+:is([data-telo-part="range-calendar-day"], [data-telo-part="range-calendar-week"]) { height: 2.25rem; border-bottom: 1px solid var(--telo-color-border); font-variant-numeric: tabular-nums; }
+[data-telo-part="range-calendar-week"] { border-inline-end: 1px solid var(--telo-color-border); color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); }
+:is([data-telo-part="range-calendar-day"], [data-telo-part="range-calendar-week"]):hover { background-color: var(--telo-color-background); }
+[data-telo-part="range-calendar-day"][data-state="on"] { border-bottom-color: transparent; background-color: color-mix(in srgb, var(--telo-color-accent) 14%, var(--telo-color-surface)); color: var(--telo-color-accent); }
+[data-telo-part="range-calendar-day"][data-edge] { background-color: var(--telo-color-accent); color: var(--telo-color-accent-text); }
+[data-telo-part="range-calendar-day"][data-edge="start"] { border-start-start-radius: var(--telo-radius-sm); border-end-start-radius: var(--telo-radius-sm); }
+[data-telo-part="range-calendar-day"][data-edge="end"] { border-start-end-radius: var(--telo-radius-sm); border-end-end-radius: var(--telo-radius-sm); }
+[data-telo-part="range-calendar-day"][data-edge="both"] { border-radius: var(--telo-radius-sm); }
+[data-telo-part="range-calendar-day"][data-today="true"] { background-image: radial-gradient(circle 1.05rem at 50% 50%, var(--telo-color-surface) 0.93rem, var(--telo-color-border) 0.97rem, var(--telo-color-border) 1.02rem, transparent 1.05rem); color: var(--telo-color-text); font-weight: 700; }
 
 /* ---- Mutations ---- */
 [data-telo-part="mutation-result"] {

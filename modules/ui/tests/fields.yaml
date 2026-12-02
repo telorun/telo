@@ -109,10 +109,20 @@ fields:
     property: period
     group: when
     presets:
-      - { label: This month, unit: month, offset: 0 }
-      - { label: Last month, unit: month, offset: -1 }
-    initialPreset: This month
+      kind: Ui.DateRangePresets
+      weekStart: sunday
+      initialPins: [lastMonth]
+      state: { key: periods, store: { kind: Ui.LocalStore } }
+      items:
+        - { name: thisMonth, label: This month, from: { period: month }, to: { period: month } }
+        - { name: lastMonth, label: Last month, from: { period: month, offset: -1 }, to: { period: month, offset: -1 } }
+        - { name: pilot, label: Pilot, from: "2026-02-02", to: "2026-04-30" }
+        - { name: allTime, label: All time }
+    default: thisMonth
+    maximumLength: { unit: year, count: 1 }
     warnLongerThan: { unit: quarter, count: 1 }
+    weekNumbers: true
+    surface: { kind: Ui.Dialog, size: small }
   - { kind: Ui.InputField, property: secret, control: auto }
   - { kind: Stars.Rating, property: stars }
 state: { key: task, address: true }
@@ -176,11 +186,20 @@ steps:
             label: { text: period, context: null, lang: und, computed: false }
             group: when
             presets:
-              - { label: { text: This month, context: null, lang: und, computed: false }, unit: month, offset: 0 }
-              - { label: { text: Last month, context: null, lang: und, computed: false }, unit: month, offset: -1 }
-            weekStart: monday
-            initialPreset: 0
+              items:
+                - { name: thisMonth, label: { text: This month, context: null, lang: und, computed: false }, from: { period: month, offset: 0 }, to: { period: month, offset: 0 } }
+                - { name: lastMonth, label: { text: Last month, context: null, lang: und, computed: false }, from: { period: month, offset: -1 }, to: { period: month, offset: -1 } }
+                - { name: pilot, label: { text: Pilot, context: null, lang: und, computed: false }, from: "2026-02-02", to: "2026-04-30" }
+                - { name: allTime, label: { text: All time, context: null, lang: und, computed: false }, from: null, to: null }
+              default: null
+              initialPins: [lastMonth]
+              weekStart: sunday
+              state: { key: periods, store: { type: local } }
+            default: thisMonth
+            maximumLength: { unit: year, count: 1 }
             warnLongerThan: { unit: quarter, count: 1 }
+            weekNumbers: true
+            surface: { type: dialog, size: small, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             description: null
             labels: []
           - { type: input, property: secret, label: { text: secret, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }

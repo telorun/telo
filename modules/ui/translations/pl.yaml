@@ -97,6 +97,23 @@ messages:
       few: Dłużej niż {$count} lata
       many: Dłużej niż {$count} lat
       other: Dłużej niż {$count} roku
+  allPresets: Wszystkie gotowe zakresy
+  findPreset: Znajdź gotowy zakres
+  pinPreset: "Przypnij {$label}"
+  unpinPreset: "Odepnij {$label}"
+  defaultPreset: Domyślny
+  makeDefaultPreset: Ustaw jako domyślny
+  resetDefaultPreset: Przywróć domyślny
+  presetTooLong: Dłuższy niż najdłuższy dozwolony zakres
+  presetOpenEnded: Wymaga początku i końca
+  presetEmpty: Nie obejmuje żadnego dnia
+  previousRange: Poprzedni okres
+  nextRange: Następny okres
+  previousMonth: Poprzedni miesiąc
+  nextMonth: Następny miesiąc
+  openCalendar: Otwórz kalendarz
+  weekNumber: "Tydz. {$week}"
+  rangeAnyTime: Dowolny czas
   notFound: Nie znaleziono
   noPageAt: Ta aplikacja nie ma strony pod adresem {$path}.
   unsavedQuestion: Odrzucić niezapisane zmiany?

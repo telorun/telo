@@ -44,6 +44,16 @@ names one at `state.store` to keep its open groups, and a
 [`Ui.Aside`](split-view.md#collapsing) — a split view's or a layout's — at
 `collapse.state` to keep whether it is folded away.
 
+## Date range presets
+
+[`Ui.DateRangePresets`](date-range-presets.md) keeps each viewer's pinned
+presets and default under its own `state: { key, store }` — a separate record,
+because pins are a viewer's preference and never part of a shared link. The
+entry holds only what differs from the manifest (`{ "v": 1, "pinned": {
+"yesterday": true }, "default": "thisQuarter" }`), under
+`telo.ui:<mount>:r:<key>` in the store, and presets naming one `key` share it. A
+bar's or a form's chosen range itself is kept in that bar's or form's own state.
+
 ## One key, one state
 
 Two bars declaring the same `key` share that state: what one writes, the other
@@ -57,7 +67,9 @@ mounted under different paths of one origin never read each other's.
 1. The address, when the bar keeps state there and the address carries any of
    the bar's values.
 2. Otherwise the store, when it holds an entry.
-3. Otherwise each field's declared `default`.
+3. Otherwise each field's declared `default`. A [date range
+   filter](filter-kinds.md#uidaterangefilter) with none starts at the viewer's
+   own default, else its presets' `default`.
 
 With both written, every change goes to both.
 
@@ -70,7 +82,8 @@ A stored entry or an address can be older than the manifest. Each value read
 back is held to what the bar declares now: a value for a property and operator
 the bar no longer shows, one the property's type or `enum` refuses, or `false`
 for a filter entered with a `toggle`, is dropped and what was kept is
-rewritten without it. An address key that is no
+rewritten without it. A date range holding a name its presets lack, or no
+valid interval, is dropped the same way. An address key that is no
 declared filter's is left alone.
 
 A browser that refuses storage — a private window, a blocked site, a full

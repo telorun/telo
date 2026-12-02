@@ -1,7 +1,7 @@
 {
-  "generation": "ui_react_controls-5",
+  "generation": "ui_react_controls-6",
   "supplied": ["react", "react/jsx-runtime", "react-dom"],
-  "stateAttributes": ["data-state", "data-invalid", "data-placeholder", "data-highlighted", "data-current", "data-layout", "data-fill", "data-tone"],
+  "stateAttributes": ["data-state", "data-invalid", "data-placeholder", "data-highlighted", "data-current", "data-layout", "data-fill", "data-tone", "data-edge", "data-today"],
   "icons": [
     "add",
     "alert",
@@ -36,9 +36,9 @@
   "controls": {
     "TextInput": {
       "group": "entry",
-      "description": "One line of text: a field's text, a filter typed into, a picker's search.",
+      "description": "One line of text: a field's text, a filter typed into, a picker's search, the search over a date range's presets.",
       "props": ["id", "label", "describedBy", "invalid", "required", "disabled", "part", "name", "type", "value", "onChange", "onCommit"],
-      "roots": ["input", "filter-input", "picker-search"],
+      "roots": ["input", "filter-input", "picker-search", "range-search"],
       "rootProp": "part",
       "subParts": [],
       "intents": { "onChange": "value", "onCommit": null },
@@ -125,15 +125,32 @@
     },
     "DateRangeInput": {
       "group": "entry",
-      "description": "Two days and the presets that set them: a date range field.",
-      "props": ["id", "label", "describedBy", "invalid", "required", "disabled", "fromLabel", "toLabel", "presets", "lang", "weekStart", "value", "onChange"],
+      "description": "The two days of a range, typed: a date range's panel.",
+      "props": ["id", "label", "describedBy", "invalid", "required", "disabled", "fromLabel", "toLabel", "lang", "value", "onChange"],
       "roots": ["date-range"],
       "rootProp": null,
-      "subParts": ["date-range-presets", "date-range-preset", "date-range-from", "date-range-to", "label"],
+      "subParts": ["date-range-from", "date-range-to", "label"],
       "intents": { "onChange": "value" },
+      "states": [{ "attribute": "data-invalid", "values": ["true"], "on": ["$root"] }],
+      "semantics": false,
+      "portal": []
+    },
+    "RangeCalendar": {
+      "group": "entry",
+      "description": "One or two months of days a range is picked on, with month and year pickers and, where asked, week numbers picking a whole week: a date range's panel.",
+      "props": ["id", "label", "lang", "weekStart", "month", "months", "today", "value", "weeks", "monthLabel", "yearLabel", "previousLabel", "nextLabel", "onMonthChange", "onPick", "onPickWeek"],
+      "roots": ["range-calendar"],
+      "rootProp": null,
+      "subParts": [
+        "range-calendar-header", "range-calendar-previous", "range-calendar-next", "range-calendar-month-select", "range-calendar-year-select", "range-calendar-months", "range-calendar-month-option",
+        "range-calendar-month", "range-calendar-title",
+        "range-calendar-grid", "range-calendar-weekday", "range-calendar-week", "range-calendar-day", "icon"
+      ],
+      "intents": { "onMonthChange": "month", "onPick": null, "onPickWeek": null },
       "states": [
-        { "attribute": "data-invalid", "values": ["true"], "on": ["$root"] },
-        { "attribute": "data-state", "values": ["on", "off"], "on": ["date-range-preset"] }
+        { "attribute": "data-state", "values": ["on", "off"], "on": ["range-calendar-day"] },
+        { "attribute": "data-edge", "values": ["start", "end", "both"], "on": ["range-calendar-day"] },
+        { "attribute": "data-today", "values": ["true"], "on": ["range-calendar-day"] }
       ],
       "semantics": false,
       "portal": []

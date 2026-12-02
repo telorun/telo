@@ -71,7 +71,15 @@
       "picker", "picker-value", "picker-chosen", "picker-trigger", "picker-search", "picker-list", "picker-option",
       "picker-empty"
     ],
-    "date-range": ["date-range", "date-range-presets", "date-range-preset", "date-range-from", "date-range-to"],
+    "date-range": [
+      "date-range", "date-range-from", "date-range-to", "range-control", "range-previous", "range-trigger", "range-next", "range-panel",
+      "range-pinned", "range-preset", "range-all-toggle", "range-all", "range-search", "range-entries", "range-entry", "range-pin",
+      "range-default", "range-make-default", "range-reset-default", "range-calendar", "range-calendar-header",
+      "range-calendar-previous", "range-calendar-next",
+      "range-calendar-month-select", "range-calendar-year-select", "range-calendar-months", "range-calendar-month-option",
+      "range-calendar-month", "range-calendar-title",
+      "range-calendar-grid", "range-calendar-weekday", "range-calendar-week", "range-calendar-day"
+    ],
     "mutation": ["mutation-result", "mutation-failure", "saving", "retry"],
     "filters": [
       "filters", "filters-bar", "filters-content", "filters-toggle", "filters-count", "filters-add",
@@ -97,7 +105,7 @@
       "values": ["running", "done", "failed", "pending", "approved", "rejected", "uploading"],
       "on": ["chat-tool", "chat-approval", "chat-attachment-item"]
     },
-    "data-invalid": { "values": ["true"], "on": ["field", "picker"] },
+    "data-invalid": { "values": ["true"], "on": ["field", "picker", "range-control"] },
     "data-dirty": { "values": ["true"], "on": ["form"] },
     "data-compact": { "values": ["true"], "on": ["app"] },
     "data-surface": { "values": ["dialog", "drawer", "popover", "inline", "panel", "page", "confirmation"], "on": ["surface"] },
@@ -136,6 +144,7 @@
   },
   "partStates": [
     { "values": ["open", "closed"], "on": ["filters-bar", "filter-chip", "chat-reasoning"] },
+    { "values": ["on", "off"], "on": ["range-preset"] },
     { "values": ["open", "collapsed", "compact"], "on": ["split"] },
     { "values": ["open", "rail", "compact"], "on": ["aside"] }
   ],

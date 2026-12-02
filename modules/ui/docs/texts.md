@@ -169,6 +169,23 @@ receive the messages of every served language.
 | `rangeLongerThanMonths` | `one`: Longer than {$count} month; `other`: Longer than {$count} months — plural over `count` |
 | `rangeLongerThanQuarters` | `one`: Longer than {$count} quarter; `other`: Longer than {$count} quarters — plural over `count` |
 | `rangeLongerThanYears` | `one`: Longer than {$count} year; `other`: Longer than {$count} years — plural over `count` |
+| `allPresets` | All presets |
+| `findPreset` | Find a preset |
+| `pinPreset` | Pin {$label} |
+| `unpinPreset` | Unpin {$label} |
+| `defaultPreset` | Default |
+| `makeDefaultPreset` | Make default |
+| `resetDefaultPreset` | Reset default |
+| `presetTooLong` | Longer than the longest range allowed |
+| `presetOpenEnded` | Needs both a start and an end |
+| `presetEmpty` | Holds no day |
+| `previousRange` | Previous period |
+| `nextRange` | Next period |
+| `previousMonth` | Previous month |
+| `nextMonth` | Next month |
+| `openCalendar` | Open calendar |
+| `weekNumber` | W{$week} |
+| `rangeAnyTime` | Any time |
 | `notFound` | Not found |
 | `noPageAt` | This application has no page at {$path}. |
 | `unsavedQuestion` | Discard unsaved changes? |
@@ -312,7 +329,7 @@ of language `und`: they are matched against a catalog by their words.
   the value sent back is unchanged.
 - Every field carries `description`: the property's description as a record,
   drawn as a hint, or `null`.
-- A date range's `initialPreset` is the index of its preset, or `null`.
+- A date range's presets carry each item's `label` as a record.
 
 `SpecTranslator`, exported by [`@telorun/ui`](composite.md#for-a-renderers-controller-telorunui),
 walks a provided node by `Ui.SpecNode` — never by a value's shape — and hands a

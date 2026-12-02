@@ -1,0 +1,191 @@
+# Filter bars holding filter kinds that break one rule each. `telo check`
+# reports every one here; a consumer's own check sees none of them, so there
+# each is refused when the bar is first read.
+kind: Telo.Library
+metadata:
+  name: UiInvalidFilterKinds
+  version: 1.0.0
+  description: >-
+    Test fixture exporting filter bars whose date range filters, or a filter
+    kind of another module, each break one rule of the bar or of the filter,
+    a value a bar preset sets on the filter included.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model, Weeks: ../../external-filter }
+exports:
+  resources: [rangeNotAccepted, rangeBesideComparison, rangeTwice, rangeProperty, rangePresetUnknown, rangeDefaultUnavailable, presetUnknownKind, presetValueInvalid, presetValueNoPresets, presetValueNotText, foreignBesideComparison, foreignPresetValue, foreignNotAccepted]
+---
+kind: Telo.JsonSchema
+metadata: { name: Entry }
+schema:
+  type: object
+  required: [id]
+  properties:
+    id: { type: string }
+    startedAt: { type: string, format: date-time }
+    doneOn: { type: string, format: date }
+    note: { type: string }
+    tag: { type: string, enum: [billable, internal] }
+---
+kind: Ui.CollectionPresentation
+metadata: { name: entries }
+source:
+  kind: Ui.CollectionSource
+  basePath: /api/entries
+  collection:
+    kind: DataModel.Collection
+    model: !ref Entry
+    query:
+      filters:
+        - { property: startedAt, operator: gte }
+        - { property: startedAt, operator: lt }
+        - { property: doneOn, operator: gte }
+        - { property: doneOn, operator: lte }
+        - { property: note, operator: gte }
+        - { property: note, operator: lte }
+        - { property: tag, operator: in }
+      sort: []
+---
+# A date-time range sends `lt`, which this collection does not accept.
+kind: Ui.CollectionPresentation
+metadata: { name: lacking }
+source:
+  kind: Ui.CollectionSource
+  basePath: /api/entries
+  collection:
+    kind: DataModel.Collection
+    model: !ref Entry
+    query:
+      filters:
+        - { property: startedAt, operator: gte }
+        - { property: startedAt, operator: lte }
+      sort: []
+---
+kind: Ui.DateRangePresets
+metadata: { name: periods }
+items:
+  - { name: thisWeek, label: This week, from: { period: week }, to: { period: week } }
+  - { name: sinceLaunch, label: Since launch, from: "2026-02-02" }
+---
+kind: Ui.Filters
+metadata: { name: rangeNotAccepted }
+presentation: !ref lacking
+fields:
+  - { kind: Ui.DateRangeFilter, property: startedAt }
+content: { type: text, text: Entries }
+---
+kind: Ui.Filters
+metadata: { name: rangeBesideComparison }
+presentation: !ref entries
+fields:
+  - { kind: Ui.DateRangeFilter, property: startedAt }
+  - { property: startedAt, operator: gte }
+content: { type: text, text: Entries }
+---
+kind: Ui.Filters
+metadata: { name: rangeTwice }
+presentation: !ref entries
+fields:
+  - { kind: Ui.DateRangeFilter, property: startedAt }
+  - { kind: Ui.DateRangeFilter, property: startedAt, weekNumbers: true }
+content: { type: text, text: Entries }
+---
+kind: Ui.Filters
+metadata: { name: rangeProperty }
+presentation: !ref entries
+fields:
+  - { kind: Ui.DateRangeFilter, property: note }
+content: { type: text, text: Entries }
+---
+kind: Ui.DateRangeFilter
+metadata: { name: startsNowhere }
+property: startedAt
+presets: !ref periods
+default: yesterday
+---
+kind: Ui.Filters
+metadata: { name: rangePresetUnknown }
+presentation: !ref entries
+fields: [!ref startsNowhere]
+content: { type: text, text: Entries }
+---
+kind: Ui.DateRangeFilter
+metadata: { name: startsOpen }
+property: startedAt
+presets: !ref periods
+default: sinceLaunch
+maximumLength: { unit: year, count: 1 }
+---
+kind: Ui.Filters
+metadata: { name: rangeDefaultUnavailable }
+presentation: !ref entries
+fields: [!ref startsOpen]
+content: { type: text, text: Entries }
+---
+kind: Ui.Filters
+metadata: { name: presetUnknownKind }
+presentation: !ref entries
+fields:
+  - { kind: Ui.DateRangeFilter, property: startedAt, presets: !ref periods }
+  - { property: tag, operator: in }
+presets:
+  - label: Billable this week
+    values: [{ property: tag, value: thisWeek }]
+content: { type: text, text: Entries }
+---
+kind: Ui.Filters
+metadata: { name: presetValueInvalid }
+presentation: !ref entries
+fields:
+  - { kind: Ui.DateRangeFilter, property: startedAt, presets: !ref periods }
+presets:
+  - label: Last week
+    values: [{ property: startedAt, value: lastWek }]
+content: { type: text, text: Entries }
+---
+# A range with no presets is set by no preset.
+kind: Ui.Filters
+metadata: { name: presetValueNoPresets }
+presentation: !ref entries
+fields:
+  - { kind: Ui.DateRangeFilter, property: startedAt }
+presets:
+  - label: This week
+    values: [{ property: startedAt, value: thisWeek }]
+content: { type: text, text: Entries }
+---
+# A range is set by a preset's name, never a number.
+kind: Ui.Filters
+metadata: { name: presetValueNotText }
+presentation: !ref entries
+fields:
+  - { kind: Ui.DateRangeFilter, property: startedAt, presets: !ref periods }
+presets:
+  - label: Week seven
+    values: [{ property: startedAt, value: 7 }]
+content: { type: text, text: Entries }
+---
+kind: Ui.Filters
+metadata: { name: foreignBesideComparison }
+presentation: !ref entries
+fields:
+  - { kind: Weeks.WeekFilter, property: doneOn }
+  - { property: doneOn, operator: lte }
+content: { type: text, text: Entries }
+---
+# A week filter offers this week and last week only.
+kind: Ui.Filters
+metadata: { name: foreignPresetValue }
+presentation: !ref entries
+fields:
+  - { kind: Weeks.WeekFilter, property: doneOn }
+presets:
+  - label: Next year
+    values: [{ property: doneOn, value: nextYear }]
+content: { type: text, text: Entries }
+---
+# A week sends `gte` and `lte` on `doneOn`, which this collection does not accept.
+kind: Ui.Filters
+metadata: { name: foreignNotAccepted }
+presentation: !ref lacking
+fields:
+  - { kind: Weeks.WeekFilter, property: doneOn }
+content: { type: text, text: Entries }

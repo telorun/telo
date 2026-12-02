@@ -191,6 +191,7 @@ export const listingNode = ({ columns = todoColumns, layout, ...overrides }: Rec
 
 /** One filter of a bar, over the test model: neither pinned nor given a control unless told. */
 export const filterField = (property: keyof typeof todoSchema.properties, operator: string, more: Record<string, unknown> = {}) => ({
+  type: "value",
   property,
   operator,
   label: (todoSchema.properties[property] as { title?: string }).title ?? property,
@@ -199,6 +200,57 @@ export const filterField = (property: keyof typeof todoSchema.properties, operat
   control: "auto",
   values: "all",
   ...more,
+});
+
+/** A set of date range presets as `ui` delivers it: every default filled, kept in memory unless told. */
+export const rangePresets = (overrides: Record<string, unknown> = {}) => ({
+  items: [
+    { name: "today", label: "Today", from: { period: "day", offset: 0 }, to: { period: "day", offset: 0 } },
+    { name: "thisWeek", label: "This week", from: { period: "week", offset: 0 }, to: { period: "week", offset: 0 } },
+    { name: "thisMonth", label: "This month", from: { period: "month", offset: 0 }, to: { period: "month", offset: 0 } },
+    { name: "lastMonth", label: "Last month", from: { period: "month", offset: -1 }, to: { period: "month", offset: -1 } },
+    { name: "allTime", label: "All time", from: null, to: null },
+  ],
+  default: null,
+  initialPins: ["today", "thisWeek", "thisMonth"],
+  weekStart: "monday",
+  state: null,
+  ...overrides,
+});
+
+/** Where a range opens when its entry names no surface, as `ui` fills it. */
+export const rangeSurface = {
+  type: "popover",
+  side: "bottom",
+  align: "start",
+  dismiss: { escape: true, outside: true },
+  compact: { type: "drawer", side: "bottom", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } },
+};
+
+/** What a range filter and a range field share, as `ui` fills them. */
+const rangeEntry = { presets: rangePresets(), default: null, weekNumbers: false, surface: rangeSurface };
+
+/** A date range field over `property`, an object of `from` and `to`. */
+export const rangeField = (property: string, overrides: Record<string, unknown> = {}) => ({
+  type: "dateRange",
+  property,
+  label: "Period",
+  description: null,
+  labels: [],
+  ...rangeEntry,
+  ...overrides,
+});
+
+/** A date range filter of a bar: over the test model's `dueOn`, a `date`, unless told. */
+export const rangeFilter = (overrides: Record<string, unknown> = {}) => ({
+  type: "dateRange",
+  property: "dueOn",
+  label: "Due",
+  schema: todoSchema.properties.dueOn,
+  format: "date",
+  pinned: false,
+  ...rangeEntry,
+  ...overrides,
 });
 
 /** What a placement that draws controls carries beside its own members. */

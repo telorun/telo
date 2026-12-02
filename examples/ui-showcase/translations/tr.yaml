@@ -356,6 +356,11 @@ texts:
   - { text: Tomorrow, translation: Yarın }
   - { text: Next week, translation: Gelecek hafta }
   - { text: This month, translation: Bu ay }
+  - { text: Today, translation: "Bugün" }
+  - { text: Yesterday, translation: "Dün" }
+  - { text: This week, translation: "Bu hafta" }
+  - { text: Last week, translation: "Geçen hafta" }
+  - { text: Last month, translation: "Geçen ay" }
   - { text: Next month, translation: Gelecek ay }
   - { text: Next quarter, translation: Gelecek çeyrek }
   - { text: Next year, translation: Gelecek yıl }

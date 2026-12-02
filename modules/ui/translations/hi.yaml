@@ -77,6 +77,23 @@ messages:
   rangeLongerThanYears:
     plural: count
     cases: { one: "{$count} साल से अधिक", other: "{$count} साल से अधिक" }
+  allPresets: सभी प्रीसेट
+  findPreset: प्रीसेट खोजें
+  pinPreset: "{$label} पिन करें"
+  unpinPreset: "{$label} अनपिन करें"
+  defaultPreset: डिफ़ॉल्ट
+  makeDefaultPreset: डिफ़ॉल्ट बनाएँ
+  resetDefaultPreset: डिफ़ॉल्ट रीसेट करें
+  presetTooLong: अनुमत सबसे लंबी अवधि से लंबा
+  presetOpenEnded: शुरुआत और अंत दोनों चाहिए
+  presetEmpty: इसमें कोई दिन नहीं है
+  previousRange: पिछली अवधि
+  nextRange: अगली अवधि
+  previousMonth: पिछला महीना
+  nextMonth: अगला महीना
+  openCalendar: कैलेंडर खोलें
+  weekNumber: "सप्ताह {$week}"
+  rangeAnyTime: कभी भी
   notFound: नहीं मिला
   noPageAt: इस ऐप्लिकेशन में {$path} पर कोई पेज नहीं है।
   unsavedQuestion: बिना सहेजे बदलाव छोड़ दें?

@@ -67,6 +67,23 @@
         "rangeLongerThanMonths": {"message":{"plural":"count","cases":{"one":["Longer than ",{"placeholder":"count"}," month"],"other":["Longer than ",{"placeholder":"count"}," months"]}},"lang":"en"},
         "rangeLongerThanQuarters": {"message":{"plural":"count","cases":{"one":["Longer than ",{"placeholder":"count"}," quarter"],"other":["Longer than ",{"placeholder":"count"}," quarters"]}},"lang":"en"},
         "rangeLongerThanYears": {"message":{"plural":"count","cases":{"one":["Longer than ",{"placeholder":"count"}," year"],"other":["Longer than ",{"placeholder":"count"}," years"]}},"lang":"en"},
+        "allPresets": {"message":["All presets"],"lang":"en"},
+        "findPreset": {"message":["Find a preset"],"lang":"en"},
+        "pinPreset": {"message":["Pin ",{"placeholder":"label"}],"lang":"en"},
+        "unpinPreset": {"message":["Unpin ",{"placeholder":"label"}],"lang":"en"},
+        "defaultPreset": {"message":["Default"],"lang":"en"},
+        "makeDefaultPreset": {"message":["Make default"],"lang":"en"},
+        "resetDefaultPreset": {"message":["Reset default"],"lang":"en"},
+        "presetTooLong": {"message":["Longer than the longest range allowed"],"lang":"en"},
+        "presetOpenEnded": {"message":["Needs both a start and an end"],"lang":"en"},
+        "presetEmpty": {"message":["Holds no day"],"lang":"en"},
+        "previousRange": {"message":["Previous period"],"lang":"en"},
+        "nextRange": {"message":["Next period"],"lang":"en"},
+        "previousMonth": {"message":["Previous month"],"lang":"en"},
+        "nextMonth": {"message":["Next month"],"lang":"en"},
+        "openCalendar": {"message":["Open calendar"],"lang":"en"},
+        "weekNumber": {"message":["W",{"placeholder":"week"}],"lang":"en"},
+        "rangeAnyTime": {"message":["Any time"],"lang":"en"},
         "notFound": {"message":["Not found"],"lang":"en"},
         "noPageAt": {"message":["This application has no page at ",{"placeholder":"path"},"."],"lang":"en"},
         "unsavedQuestion": {"message":["Discard unsaved changes?"],"lang":"en"},
@@ -218,6 +235,7 @@
               "basePath": "/api/todos",
               "fields": [
                 {
+                  "type": "value",
                   "property": "text",
                   "operator": "contains",
                   "label": {"message":["Task"],"lang":"en"},
@@ -227,6 +245,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "isDone",
                   "operator": "eq",
                   "label": {"message":["Done"],"lang":"en"},
@@ -236,6 +255,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "status",
                   "operator": "in",
                   "label": {"message":["Status"],"lang":"en"},
@@ -245,6 +265,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "priority",
                   "operator": "gte",
                   "label": {"message":["Priority"],"lang":"en"},
@@ -254,6 +275,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "dueOn",
                   "operator": "gte",
                   "label": {"message":["Due"],"lang":"en"},
@@ -263,6 +285,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "dueOn",
                   "operator": "lte",
                   "label": {"message":["Due"],"lang":"en"},
@@ -356,6 +379,7 @@
               "basePath": "/api/todos",
               "fields": [
                 {
+                  "type": "value",
                   "property": "status",
                   "operator": "in",
                   "label": {"message":["Status"],"lang":"en"},
@@ -366,6 +390,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "isDone",
                   "operator": "eq",
                   "label": {"message":["Done"],"lang":"en"},
@@ -376,6 +401,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "priority",
                   "operator": "gte",
                   "label": {"message":["Priority"],"lang":"en"},
@@ -386,6 +412,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "text",
                   "operator": "in",
                   "label": {"message":["Task"],"lang":"en"},
@@ -396,6 +423,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "dueOn",
                   "operator": "gte",
                   "label": {"message":["Due"],"lang":"en"},
@@ -489,6 +517,7 @@
               "basePath": "/api/todos",
               "fields": [
                 {
+                  "type": "value",
                   "property": "isDone",
                   "operator": "eq",
                   "label": {"message":["Done"],"lang":"en"},
@@ -1498,9 +1527,12 @@
                   "type": "dateRange",
                   "property": "period",
                   "label": {"message":["Period"],"lang":"en"},
-                  "presets": [{"label":{"message":["Today"],"lang":"en"},"unit":"day","offset":0}],
-                  "weekStart": "monday",
-                  "warnLongerThan": {"unit":"day","count":1}
+                  "presets": {"items":[{"name":"today","label":{"message":["Today"],"lang":"en"},"from":{"period":"day","offset":0},"to":{"period":"day","offset":0}},{"name":"thisMonth","label":{"message":["This month"],"lang":"en"},"from":{"period":"month","offset":0},"to":{"period":"month","offset":0}},{"name":"lastMonth","label":{"message":["Last month"],"lang":"en"},"from":{"period":"month","offset":-1},"to":{"period":"month","offset":-1}},{"name":"allTime","label":{"message":["All time"],"lang":"en"},"from":null,"to":null}],"default":"thisMonth","initialPins":["today","thisMonth","allTime"],"weekStart":"monday","state":null},
+                  "default": null,
+                  "maximumLength": {"unit":"year","count":1},
+                  "warnLongerThan": {"unit":"day","count":1},
+                  "weekNumbers": true,
+                  "surface": {"type":"popover","side":"bottom","align":"start","dismiss":{"escape":true,"outside":true},"compact":{"type":"drawer","side":"bottom","size":"medium","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}
                 }
               ],
               "groups": [{"name":"how","label":{"message":["How"],"lang":"en"},"description":{"message":["How it is done."],"lang":"en"}}],
@@ -1563,9 +1595,22 @@
         "GET /api/nobody": {"status":200,"body":{"rows":[],"total":0,"next":null}}
       },
       "steps": [
+        {"expect":{"present":[{"part":"range-control"},{"part":"range-previous"},{"part":"range-next"},{"part":"range-trigger","text":"This month"}]}},
+        {"click":{"part":"range-trigger"}},
+        {"expect":{"present":[{"part":"range-panel"},{"part":"range-pinned"},{"part":"range-preset","text":"This month","attributes":{"data-state":"on"}},{"part":"range-preset","text":"All time","attributes":{"aria-disabled":"true"}},{"part":"range-calendar-week"}]}},
+        {"click":{"part":"range-all-toggle"}},
+        {"expect":{"present":[{"part":"range-all"},{"part":"range-entries"},{"part":"range-entry"},{"part":"range-pin"},{"part":"range-default"}]}},
+        {"click":{"part":"range-make-default","index":0}},
+        {"expect":{"present":[{"part":"range-reset-default"}]}},
+        {"fill":{"part":"range-search"},"value":"month"},
+        {"expect":{"absent":[{"part":"range-entry","text":"Today"}]}},
+        {"click":{"part":"range-calendar-month-select"}},
+        {"click":{"part":"range-calendar-month-option","text":"January"}},
+        {"expect":{"absent":[{"part":"range-calendar-months"}]}},
         {"fill":{"part":"date-range-from"},"value":"2026-01-01"},
         {"fill":{"part":"date-range-to"},"value":"2026-01-05"},
-        {"expect":{"present":[{"part":"field-warning"},{"part":"options-more"}]}},
+        {"key":"Escape"},
+        {"expect":{"focus":{"part":"range-trigger"},"present":[{"part":"field-warning"},{"part":"options-more"}]}},
         {"click":{"part":"picker-trigger"}},
         {"click":{"part":"picker-option"}},
         {"click":{"part":"picker-trigger"}},
@@ -1890,6 +1935,7 @@
               "basePath": "/api/todos",
               "fields": [
                 {
+                  "type": "value",
                   "property": "text",
                   "operator": "contains",
                   "label": {"message":["Task"],"lang":"en"},
@@ -1899,6 +1945,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "isDone",
                   "operator": "eq",
                   "label": {"message":["Done"],"lang":"en"},
@@ -1908,6 +1955,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "status",
                   "operator": "in",
                   "label": {"message":["Status"],"lang":"en"},
@@ -1917,6 +1965,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "priority",
                   "operator": "gte",
                   "label": {"message":["Priority"],"lang":"en"},
@@ -1926,6 +1975,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "dueOn",
                   "operator": "gte",
                   "label": {"message":["Due"],"lang":"en"},
@@ -1935,6 +1985,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "dueOn",
                   "operator": "lte",
                   "label": {"message":["Due"],"lang":"en"},
@@ -2103,6 +2154,7 @@
               "basePath": "/api/todos",
               "fields": [
                 {
+                  "type": "value",
                   "property": "status",
                   "operator": "in",
                   "label": {"message":["Status"],"lang":"en"},
@@ -2113,6 +2165,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "isDone",
                   "operator": "eq",
                   "label": {"message":["Done"],"lang":"en"},
@@ -2123,6 +2176,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "priority",
                   "operator": "gte",
                   "label": {"message":["Priority"],"lang":"en"},
@@ -2133,6 +2187,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "text",
                   "operator": "in",
                   "label": {"message":["Task"],"lang":"en"},
@@ -2143,6 +2198,7 @@
                   "values": "all"
                 },
                 {
+                  "type": "value",
                   "property": "dueOn",
                   "operator": "gte",
                   "label": {"message":["Due"],"lang":"en"},
@@ -2236,6 +2292,7 @@
               "basePath": "/api/todos",
               "fields": [
                 {
+                  "type": "value",
                   "property": "isDone",
                   "operator": "eq",
                   "label": {"message":["Done"],"lang":"en"},
@@ -2601,6 +2658,7 @@
               "basePath": "/api/todos",
               "fields": [
                 {
+                  "type": "value",
                   "property": "status",
                   "operator": "in",
                   "label": {"message":["Status"],"lang":"en"},
@@ -2739,6 +2797,7 @@
               "basePath": "/api/todos",
               "fields": [
                 {
+                  "type": "value",
                   "property": "status",
                   "operator": "in",
                   "label": {"message":["Status"],"lang":"en"},
@@ -4741,7 +4800,7 @@
             {"type":"tabs","tabs":[{"key":"summary","text":{"message":["Summary"],"lang":"en"},"children":[{"type":"text","text":{"message":["Summary text"],"lang":"en"},"fill":true}]}],"fill":true},
             {"type":"bar","start":[{"type":"text","text":{"message":["Start"],"lang":"en"},"fill":false}],"center":[],"end":[{"type":"badge","text":{"message":["End"],"lang":"en"},"fill":false}],"fill":true},
             {"type":"query","query":{"id":"account","schema":{"type":"object","required":["authorized"],"properties":{"authorized":{"type":"boolean"},"email":{"type":"string"},"files":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string","format":"uri-reference"}}}}}},"method":"GET","url":{"path":{"value":"/api/account"},"pathParams":{},"queryParams":{}},"input":null,"query":{},"reloadOn":[],"form":null},"content":[{"type":"stack","press":null,"fill":true,"children":[{"type":"value","value":{"expression":"data.email","chain":{"root":"data","path":["email"]}},"present":{"type":"string"},"fill":true},{"type":"list","rowActionsDisplay":"auto","heading":{"message":["Files"],"lang":"en"},"rows":{"expression":"data.files","chain":{"root":"data","path":["files"]}},"columns":[{"header":{"message":["Name"],"lang":"en"},"value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}}],"fill":true}]}],"loading":[{"type":"text","text":{"message":["Loading…"],"lang":"en"},"style":"muted"}],"failure":[{"type":"stack","press":null,"style":"danger","children":[{"type":"value","value":{"expression":"error.code","chain":{"root":"error","path":["code"]}},"present":{"type":"string"},"style":"strong"},{"type":"value","value":{"expression":"error.message","chain":{"root":"error","path":["message"]}},"present":{"type":"string"}}]}],"fill":true},
-            {"type":"filters","basePath":"/api/todos","fields":[{"property":"text","operator":"contains","label":{"message":["Task"],"lang":"en"},"schema":{"type":"string","title":"Task","minLength":2},"pinned":false,"control":"auto","values":"all"},{"property":"isDone","operator":"eq","label":{"message":["Done"],"lang":"en"},"schema":{"type":"boolean","title":"Done"},"pinned":false,"control":"auto","values":"all"},{"property":"status","operator":"in","label":{"message":["Status"],"lang":"en"},"schema":{"title":"Status","enum":["open","blocked","done"]},"pinned":false,"control":"auto","values":"all"},{"property":"priority","operator":"gte","label":{"message":["Priority"],"lang":"en"},"schema":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"pinned":false,"control":"auto","values":"all"},{"property":"dueOn","operator":"gte","label":{"message":["Due"],"lang":"en"},"schema":{"type":"string","title":"Due","format":"date"},"pinned":false,"control":"auto","values":"all"},{"property":"dueOn","operator":"lte","label":{"message":["Due"],"lang":"en"},"schema":{"type":"string","title":"Due","format":"date"},"pinned":false,"control":"auto","values":"all"}],"content":{"type":"text","text":{"message":["Filtered"],"lang":"en"},"fill":true},"show":"all","placement":{"type":"above"},"controls":"direct","apply":"commit","summary":"none","state":{"address":false,"store":{"type":"memory"},"fields":["id","text","isDone","priority","status","dueOn","notes"]},"presets":[],"fill":true},
+            {"type":"filters","basePath":"/api/todos","fields":[{"type":"value","property":"text","operator":"contains","label":{"message":["Task"],"lang":"en"},"schema":{"type":"string","title":"Task","minLength":2},"pinned":false,"control":"auto","values":"all"},{"type":"value","property":"isDone","operator":"eq","label":{"message":["Done"],"lang":"en"},"schema":{"type":"boolean","title":"Done"},"pinned":false,"control":"auto","values":"all"},{"type":"value","property":"status","operator":"in","label":{"message":["Status"],"lang":"en"},"schema":{"title":"Status","enum":["open","blocked","done"]},"pinned":false,"control":"auto","values":"all"},{"type":"value","property":"priority","operator":"gte","label":{"message":["Priority"],"lang":"en"},"schema":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"pinned":false,"control":"auto","values":"all"},{"type":"value","property":"dueOn","operator":"gte","label":{"message":["Due"],"lang":"en"},"schema":{"type":"string","title":"Due","format":"date"},"pinned":false,"control":"auto","values":"all"},{"type":"value","property":"dueOn","operator":"lte","label":{"message":["Due"],"lang":"en"},"schema":{"type":"string","title":"Due","format":"date"},"pinned":false,"control":"auto","values":"all"}],"content":{"type":"text","text":{"message":["Filtered"],"lang":"en"},"fill":true},"show":"all","placement":{"type":"above"},"controls":"direct","apply":"commit","summary":"none","state":{"address":false,"store":{"type":"memory"},"fields":["id","text","isDone","priority","status","dueOn","notes"]},"presets":[],"fill":true},
             {"type":"listing","press":{"to":{"type":"openPage","href":{"path":{"value":"/scene-edit-24-0"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"medium","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"label":{"set":"Ui.Translations","key":"edit"}},"schema":{"type":"object","required":["text"],"properties":{"id":{"type":"integer"},"text":{"type":"string","title":"Task","minLength":2},"isDone":{"type":"boolean","title":"Done"},"priority":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"status":{"title":"Status","enum":["open","blocked","done"]},"dueOn":{"type":"string","title":"Due","format":"date"},"notes":{"type":"string","title":"Notes","contentMediaType":"text/plain"}}},"basePath":"/api/empty","key":"id","query":{},"pageSize":2,"paging":"pages","sort":{"sortable":["text","priority","dueOn"],"initial":null},"show":{"count":true},"rowStyle":{"by":{"expression":"row.isDone","chain":{"root":"row","path":["isDone"]}},"cases":{"true":"muted"}},"create":{"to":{"type":"openPage","href":{"path":{"value":"/scene-create-24-0"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"medium","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"label":{"set":"Ui.Translations","key":"create"}},"edit":{"to":{"type":"openPage","href":{"path":{"value":"/scene-edit-24-0"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"medium","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"label":{"set":"Ui.Translations","key":"edit"}},"delete":{"onSuccess":[],"onFailure":[]},"rowActionsDisplay":"auto","rowActions":[],"relations":{},"empty":{"type":"text","text":{"set":"Ui.Translations","key":"noRows"}},"layout":{"type":"table","columns":[{"header":{"message":["Task"],"lang":"en"},"value":{"expression":"row.text","chain":{"root":"row","path":["text"]}},"sort":"text","present":{"type":"string"},"labels":[]},{"header":{"message":["Priority"],"lang":"en"},"value":{"expression":"row.priority","chain":{"root":"row","path":["priority"]}},"sort":"priority","present":{"type":"integer"},"style":{"by":{"expression":"row.priority","chain":{"root":"row","path":["priority"]}},"cases":{"1":"danger"},"default":"strong"},"labels":[]},{"header":{"message":["Due"],"lang":"en"},"value":{"expression":"row.dueOn","chain":{"root":"row","path":["dueOn"]}},"sort":"dueOn","present":{"type":"string","format":"date"},"labels":[]},{"header":{"message":["State"],"lang":"en"},"cell":{"type":"component","module":{"digest":"cc","name":"components.js"},"export":"StatusPill","abi":"ui_react-1","external":["react"],"stylesheets":[{"digest":"cc","name":"components.css"}],"props":{"done":{"expression":"row.isDone","chain":{"root":"row","path":["isDone"]}}}},"labels":[]}],"reads":{}},"fill":true,"form":null},
             {"type":"form","schema":{"type":"object","required":["text"],"properties":{"id":{"type":"integer"},"text":{"type":"string","title":"Task","minLength":2},"isDone":{"type":"boolean","title":"Done"},"priority":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"status":{"title":"Status","enum":["open","blocked","done"]},"dueOn":{"type":"string","title":"Due","format":"date"},"notes":{"type":"string","title":"Notes","contentMediaType":"text/plain"}}},"record":{"basePath":"/api/todos","key":null,"answer":{"type":"object","required":["text"],"properties":{"id":{"type":"integer"},"text":{"type":"string","title":"Task","minLength":2},"isDone":{"type":"boolean","title":"Done"},"priority":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"status":{"title":"Status","enum":["open","blocked","done"]},"dueOn":{"type":"string","title":"Due","format":"date"},"notes":{"type":"string","title":"Notes","contentMediaType":"text/plain"}}}},"initialValues":null,"unsaved":"confirm","afterSubmit":"close","fields":[{"type":"input","property":"text","label":{"message":["Task"],"lang":"en"},"control":"auto"},{"type":"input","property":"isDone","label":{"message":["Done"],"lang":"en"},"control":"auto"},{"type":"input","property":"priority","label":{"message":["Priority"],"lang":"en"},"control":"auto"},{"type":"input","property":"status","label":{"message":["Status"],"lang":"en"},"control":"auto"},{"type":"input","property":"dueOn","label":{"message":["Due"],"lang":"en"},"control":"auto"},{"type":"input","property":"notes","label":{"message":["Notes"],"lang":"en"},"control":"auto"}],"groups":[],"state":{"address":false,"store":{"type":"memory"},"fields":["text","isDone","priority","status","dueOn","notes"]},"fill":true,"id":"scene-form-43","onSubmit":null,"autosave":null,"onSuccess":[],"onFailure":[],"clearAnswerOn":[]},
             {
@@ -4855,7 +4914,7 @@
       "path": "/",
       "app": {"specVersion":1,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Data"],"lang":"en"},"layout":"main"}],"layout":"main","stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},
       "layouts": {"main":{"specVersion":1,"id":"main","width":"contained","header":[{"type":"navbar","title":{"message":["Scenes"],"lang":"en"},"start":[],"end":[],"navigation":{"items":[{"type":"page","key":"data","path":"/","text":{"message":["Data"],"lang":"en"}}]},"placement":{"type":"header","compact":{"type":"overlay","surface":{"type":"drawer","side":"start","size":"medium","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}},"fill":false}],"footer":[]}},
-      "pages": {"/":{"specVersion":1,"title":{"message":["Data"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"filters","basePath":"/api/todos","fields":[{"property":"text","operator":"contains","label":{"message":["Task"],"lang":"en"},"schema":{"type":"string","title":"Task","minLength":2},"pinned":false,"control":"auto","values":"all"},{"property":"status","operator":"in","label":{"message":["Status"],"lang":"en"},"schema":{"title":"Status","enum":["open","blocked","done"]},"pinned":false,"control":"auto","values":"all","default":["open"],"labels":[{"value":"open","label":{"message":["Open"],"lang":"en"}},{"value":"blocked","label":{"message":["Blocked"],"lang":"en"}},{"value":"done","label":{"message":["Done"],"lang":"en"}}]},{"property":"priority","operator":"gte","label":{"message":["Priority"],"lang":"en"},"schema":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"pinned":false,"control":"auto","values":"all"}],"content":{"type":"text","text":{"message":["Matching tasks"],"lang":"en"}},"placement":{"type":"searchBox","placeholder":{"message":["Search tasks, or filter by status"],"lang":"en"}},"apply":"commit","state":{"address":false,"store":{"type":"memory"},"fields":["search","text","status","priority"]},"presets":[{"label":{"message":["Open"],"lang":"en"},"values":[{"property":"status","operator":"in","value":["open"]}]}],"search":{"pinned":false,"default":"plan"}}]}},
+      "pages": {"/":{"specVersion":1,"title":{"message":["Data"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"filters","basePath":"/api/todos","fields":[{"type":"value","property":"text","operator":"contains","label":{"message":["Task"],"lang":"en"},"schema":{"type":"string","title":"Task","minLength":2},"pinned":false,"control":"auto","values":"all"},{"type":"value","property":"status","operator":"in","label":{"message":["Status"],"lang":"en"},"schema":{"title":"Status","enum":["open","blocked","done"]},"pinned":false,"control":"auto","values":"all","default":["open"],"labels":[{"value":"open","label":{"message":["Open"],"lang":"en"}},{"value":"blocked","label":{"message":["Blocked"],"lang":"en"}},{"value":"done","label":{"message":["Done"],"lang":"en"}}]},{"type":"value","property":"priority","operator":"gte","label":{"message":["Priority"],"lang":"en"},"schema":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"pinned":false,"control":"auto","values":"all"},{"type":"dateRange","property":"dueOn","label":{"message":["Due"],"lang":"en"},"schema":{"type":"string","title":"Due","format":"date"},"format":"date","pinned":false,"presets":{"items":[{"name":"today","label":{"message":["Today"],"lang":"en"},"from":{"period":"day","offset":0},"to":{"period":"day","offset":0}},{"name":"thisMonth","label":{"message":["This month"],"lang":"en"},"from":{"period":"month","offset":0},"to":{"period":"month","offset":0}},{"name":"lastMonth","label":{"message":["Last month"],"lang":"en"},"from":{"period":"month","offset":-1},"to":{"period":"month","offset":-1}},{"name":"allTime","label":{"message":["All time"],"lang":"en"},"from":null,"to":null}],"default":null,"initialPins":["today","thisMonth","allTime"],"weekStart":"monday","state":null},"default":null,"weekNumbers":false,"surface":{"type":"popover","side":"bottom","align":"start","dismiss":{"escape":true,"outside":true},"compact":{"type":"drawer","side":"bottom","size":"medium","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}}],"content":{"type":"text","text":{"message":["Matching tasks"],"lang":"en"}},"placement":{"type":"searchBox","placeholder":{"message":["Search tasks, or filter by status"],"lang":"en"}},"apply":"commit","state":{"address":false,"store":{"type":"memory"},"fields":["search","text","status","priority","dueOn"]},"presets":[{"label":{"message":["Open"],"lang":"en"},"values":[{"property":"status","operator":"in","value":["open"]}]}],"search":{"pinned":false,"default":"plan"}}]}},
       "responses": {},
       "steps": [
         {"expect":{"present":[{"part":"search-box"},{"part":"search-token","text":"Search: plan"},{"part":"search-token","text":"Status one of Open"},{"part":"search-token-remove"}],"absent":[{"part":"combobox-content"}]}},
@@ -4867,7 +4926,11 @@
         {"expect":{"present":[{"part":"combobox-item","text":"Blocked"}]}},
         {"key":"ArrowDown","on":{"part":"search-input"}},
         {"key":"Enter","on":{"part":"search-input"}},
-        {"expect":{"present":[{"part":"search-token","text":"Status one of Open, Blocked"}]}}
+        {"expect":{"present":[{"part":"search-token","text":"Status one of Open, Blocked"}]}},
+        {"fill":{"part":"search-input"},"value":"dueOn:month"},
+        {"expect":{"present":[{"part":"combobox-item","text":"This month"},{"part":"combobox-item","text":"Open calendar"}]}},
+        {"click":{"part":"combobox-item","text":"This month"}},
+        {"expect":{"present":[{"part":"search-token","text":"Due: This month"}]}}
       ]
     },
     {

@@ -364,6 +364,11 @@ texts:
   - { text: Tomorrow, translation: Morgen }
   - { text: Next week, translation: Volgende week }
   - { text: This month, translation: Deze maand }
+  - { text: Today, translation: "Vandaag" }
+  - { text: Yesterday, translation: "Gisteren" }
+  - { text: This week, translation: "Deze week" }
+  - { text: Last week, translation: "Vorige week" }
+  - { text: Last month, translation: "Vorige maand" }
   - { text: Next month, translation: Volgende maand }
   - { text: Next quarter, translation: Volgend kwartaal }
   - { text: Next year, translation: Volgend jaar }

@@ -1,5 +1,5 @@
 /**
- * The built-in controls: the reference implementation of `ui_react_controls-5`,
+ * The built-in controls: the reference implementation of `ui_react_controls-6`,
  * drawn wherever no theme replaces a control. This directory is the only part
  * of the renderer that reaches the interactive primitives, the icon set and the
  * browser's own entry elements.
@@ -13,6 +13,7 @@ import { Icon } from "./icon.js";
 import { Listbox } from "./listbox.js";
 import { Menu } from "./menu.js";
 import { Navigation } from "./navigation.js";
+import { RangeCalendar } from "./range-calendar.js";
 import { Confirmation, Dialog, Drawer, Popover } from "./overlays.js";
 import { MultiSelect, Select } from "./select.js";
 import { Tabs } from "./tabs.js";
@@ -29,6 +30,7 @@ export const BUILT_IN_CONTROLS: Controls = {
   TimeInput,
   TagsInput,
   DateRangeInput,
+  RangeCalendar,
   Checkbox,
   Switch,
   Slider,

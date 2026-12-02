@@ -686,7 +686,7 @@ near the viewport; a page out of view stands in at its height, with no part.
 | `field-group-label` | the section's heading |
 | `field-group-description` | the text under it; absent when the group declares none |
 | `field-description` | a field's hint: its model property's `description` |
-| `field-warning` | what a field warns of without blocking — a date range longer than its limit |
+| `field-warning` | what a field, or a date range filter of a bar, warns of without blocking — a date range longer than its limit |
 | `switch` | an on/off control, drawn before its label: an input field's `toggle` |
 | `slider` | a number entered by dragging between its `minimum` and `maximum` |
 | `slider-value` | the slider's position as text, after its track |
@@ -708,13 +708,46 @@ near the viewport; a page out of view stands in at its height, with no part.
 
 ### Date range
 
+A date range field and a date range filter are drawn alike: arrows stepping
+the range on each side of a trigger showing it, and a panel the trigger opens
+in the range's surface — a popover below it, a bottom drawer on a narrow
+viewport, unless the page names another.
+
 | Part | Is |
 | --- | --- |
-| `date-range` | a date range field's control: its presets, then the two dates |
-| `date-range-presets` | the presets, side by side; absent when there are none |
-| `date-range-preset` | one preset, `on` while the dates equal it |
+| `range-control` | the arrows and the trigger, side by side; `invalid` while the range holds no day or more than its limit allows |
+| `range-previous` | the arrow stepping back; `aria-disabled` where the range cannot step |
+| `range-trigger` | the button showing what the range holds — a preset's label, two days, or any time, `· W49` after one whole week — which opens the panel; under a bar's `controls: chips` the `filter-chip` stands in its place |
+| `range-next` | the arrow stepping forward; `aria-disabled` where the range cannot step |
+| `range-panel` | what the panel holds: the pinned presets, every preset, the two dates and the calendar |
+| `range-pinned` | the pinned presets, in a column beside the calendar and in a row where the panel stacks; absent when the range has no presets |
+| `range-preset` | one preset, in the pinned ones and in the list of every preset: `on` while it is held; one that cannot be chosen today is `aria-disabled`, its reason in a `tooltip` |
+| `range-all-toggle` | the button opening every preset in a card beside it, `aria-expanded` while it is open; absent when the range has no presets |
+| `range-all` | the card's content, in a popover layer: the search, the list and the default's reset |
+| `range-search` | the search over every preset's label |
+| `range-entries` | the list of every preset the search finds |
+| `range-entry` | one preset — of the pinned column, with its default mark, or of the list of every preset, with its pin and its default mark or the button making it the default |
+| `range-pin` | the button pinning or unpinning one preset, `aria-pressed` while it is pinned |
+| `range-default` | the mark beside the preset the range starts at |
+| `range-make-default` | the button making a preset the viewer's default; absent where the range writes its own `default` |
+| `range-reset-default` | the button going back to the presets' own default; present while the viewer chose one of their own |
+| `date-range` | the two dates typed, each under its `label` |
 | `date-range-from` | the date the range starts on |
 | `date-range-to` | the date it ends on |
+| `range-calendar` | the calendar: its month arrows and pickers, then the month |
+| `range-calendar-header` | the month arrows and the month and year pickers |
+| `range-calendar-previous` | the button showing the month before the one shown |
+| `range-calendar-next` | the button showing the month after the one shown |
+| `range-calendar-month-select` | the button showing the month, which lists the months to pick from |
+| `range-calendar-year-select` | the year, typed as a number |
+| `range-calendar-months` | the twelve months listed, in place under the pickers |
+| `range-calendar-month-option` | one month of that list, `aria-pressed` while it is shown |
+| `range-calendar-month` | one month shown: its title and grid |
+| `range-calendar-title` | the month's name and year |
+| `range-calendar-grid` | the month's days, a row per week |
+| `range-calendar-weekday` | one weekday's name over its column |
+| `range-calendar-week` | a week's number before its row, which picks the week; absent unless the range draws week numbers |
+| `range-calendar-day` | one day of the month: `on` inside the range, its first and last marked by `data-edge`, today by `data-today` |
 
 ### Mutation answers
 
@@ -935,7 +968,7 @@ listed.
 | Attribute | Values | On |
 | --- | --- | --- |
 | `data-state="…"` | `idle`, `loading`, `error`, `empty`, `submitting` | `page`, `query`, `listing`, `form`, `filters`, `component`, `row-action`, `button`, `markdown`, `chat` |
-| `data-invalid="…"` | `true`, while what it holds is refused; the control inside carries its own | `field`, `picker` |
+| `data-invalid="…"` | `true`, while what it holds is refused; the control inside carries its own | `field`, `picker`, `range-control` |
 | `data-dirty="…"` | `true`, while it holds input that is not saved | `form` |
 | `data-compact="…"` | `true`, while the viewport is below the application's `compactBelow` | `app` |
 | `data-surface="…"` | `dialog`, `drawer`, `popover`, `inline`, `panel`, `confirmation` | `surface` |
@@ -993,11 +1026,15 @@ to an `https:`, `http:` or `mailto:` address is never current, and a navigation
 | Values | On |
 | --- | --- |
 | `open`, `closed` | `filters-bar`, `filter-chip`, `chat-reasoning` |
+| `on`, `off` | `range-preset` |
 | `open`, `collapsed`, `compact` | `split` |
 | `open`, `rail`, `compact` | `aside` |
 
 `filters-bar` carries `open` / `closed` only in a collapsible bar, a
-`filter-chip` is `open` while its popover is; a `chat-reasoning` is `open` while its body is shown. The element a control opens
+`filter-chip` is `open` while its popover is — a date range's chip while its
+panel is; a `chat-reasoning` is `open` while its body is shown. A
+`range-preset` is `on` while its range holds it by name, never because the
+days match. The element a control opens
 from — `filters-add`, an icon button — carries no state of the control's: its
 list's is on `menu`, its tooltip's on `tooltip`.
 

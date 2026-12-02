@@ -364,6 +364,11 @@ texts:
   - { text: Tomorrow, translation: "कल" }
   - { text: Next week, translation: "अगला सप्ताह" }
   - { text: This month, translation: "यह महीना" }
+  - { text: Today, translation: "आज" }
+  - { text: Yesterday, translation: "बीता हुआ कल" }
+  - { text: This week, translation: "इस सप्ताह" }
+  - { text: Last week, translation: "पिछला सप्ताह" }
+  - { text: Last month, translation: "पिछला महीना" }
   - { text: Next month, translation: "अगला महीना" }
   - { text: Next quarter, translation: "अगली तिमाही" }
   - { text: Next year, translation: "अगला साल" }

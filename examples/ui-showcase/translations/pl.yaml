@@ -368,6 +368,11 @@ texts:
   - { text: Tomorrow, translation: Jutro }
   - { text: Next week, translation: Przyszły tydzień }
   - { text: This month, translation: Ten miesiąc }
+  - { text: Today, translation: "Dzisiaj" }
+  - { text: Yesterday, translation: "Wczoraj" }
+  - { text: This week, translation: "Ten tydzień" }
+  - { text: Last week, translation: "Poprzedni tydzień" }
+  - { text: Last month, translation: "Poprzedni miesiąc" }
   - { text: Next month, translation: Przyszły miesiąc }
   - { text: Next quarter, translation: Przyszły kwartał }
   - { text: Next year, translation: Przyszły rok }

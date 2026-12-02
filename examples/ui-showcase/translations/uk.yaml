@@ -368,6 +368,11 @@ texts:
   - { text: Tomorrow, translation: Завтра }
   - { text: Next week, translation: Наступний тиждень }
   - { text: This month, translation: Цей місяць }
+  - { text: Today, translation: "Сьогодні" }
+  - { text: Yesterday, translation: "Вчора" }
+  - { text: This week, translation: "Цей тиждень" }
+  - { text: Last week, translation: "Минулий тиждень" }
+  - { text: Last month, translation: "Минулий місяць" }
   - { text: Next month, translation: Наступний місяць }
   - { text: Next quarter, translation: Наступний квартал }
   - { text: Next year, translation: Наступний рік }

@@ -35,6 +35,7 @@ describe("a listed filter", () => {
   it("is not judged where the property declares several types", () => {
     expect(filterFields(schema, query, [{ property: "dueOn", operator: "gte" }], "f")).toEqual([
       {
+        type: "value",
         property: "dueOn",
         operator: "gte",
         label: schemaText("dueOn", null),

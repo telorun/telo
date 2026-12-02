@@ -1,0 +1,6 @@
+units:
+  modules/ui-react-conformance: Added
+body: "`CheckTheme` holds a theme to the date range parts and the `RangeCalendar`
+  control, and the control vectors and scenes are those of `ui_react_controls-6`.
+  Breaking: a stylesheet that leaves the new parts unstyled now reports
+  `part-unstyled`."

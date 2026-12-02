@@ -44,8 +44,7 @@ content:
           - { property: assigneeEmail, operator: in, control: tags }
           - { property: priority, operator: gte, control: slider }
           - { property: blocked, operator: eq, control: toggle }
-          - { property: dueOn, operator: gte }
-          - { property: dueOn, operator: lte }
+          - { kind: Ui.DateRangeFilter, property: dueOn, presets: !ref dateShortcuts, default: thisMonth, maximumLength: { unit: year, count: 1 }, weekNumbers: true }
           - { property: projectCode, operator: eq, control: none }
         presets:
           - label: Urgent
@@ -242,6 +241,26 @@ content:
               compact: { kind: Ui.Drawer, side: bottom }
         content: { type: composite, ref: !ref taskList }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: filters.yaml, anchor: filtersInPopover } } }
+---
+# The shortcuts every date range of the showcase offers: the four pinned ones
+# beside the calendar, the rest from "All presets", and each viewer's own pins
+# and default kept in this browser.
+kind: Ui.DateRangePresets
+metadata: { name: dateShortcuts }
+weekStart: monday
+initialPins: [today, thisWeek, thisMonth, lastMonth]
+state: { key: showcaseDates, store: { kind: Ui.LocalStore } }
+items:
+  - { name: today, label: Today, from: { period: day }, to: { period: day } }
+  - { name: yesterday, label: Yesterday, from: { period: day, offset: -1 }, to: { period: day, offset: -1 } }
+  - { name: tomorrow, label: Tomorrow, from: { period: day, offset: 1 }, to: { period: day, offset: 1 } }
+  - { name: thisWeek, label: This week, from: { period: week }, to: { period: week } }
+  - { name: lastWeek, label: Last week, from: { period: week, offset: -1 }, to: { period: week, offset: -1 } }
+  - { name: nextWeek, label: Next week, from: { period: week, offset: 1 }, to: { period: week, offset: 1 } }
+  - { name: thisMonth, label: This month, from: { period: month }, to: { period: month } }
+  - { name: lastMonth, label: Last month, from: { period: month, offset: -1 }, to: { period: month, offset: -1 } }
+  - { name: nextMonth, label: Next month, from: { period: month, offset: 1 }, to: { period: month, offset: 1 } }
+  - { name: nextQuarter, label: Next quarter, from: { period: quarter, offset: 1 }, to: { period: quarter, offset: 1 } }
 ---
 # The listing every bar on the page holds, drawn as a table: five tasks to a
 # page, sortable by the columns the collection sorts by.

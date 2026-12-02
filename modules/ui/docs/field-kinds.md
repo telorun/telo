@@ -15,12 +15,7 @@ fields:
   - title
   - { kind: Ui.ChoiceField, property: owner, options: !ref people, group: who }
   - { kind: Ui.PickerField, property: watchers, options: !ref people, group: who }
-  - kind: Ui.DateRangeField
-    property: period
-    presets:
-      - { label: This month, unit: month, offset: 0 }
-      - { label: Last month, unit: month, offset: -1 }
-    initialPreset: This month
+  - { kind: Ui.DateRangeField, property: period, presets: !ref reportingPeriods, default: thisMonth }
   - { kind: Ui.InputField, property: effort, control: slider }
 state: { key: task, store: { kind: Ui.LocalStore } }
 ```
@@ -28,8 +23,8 @@ state: { key: task, store: { kind: Ui.LocalStore } }
 A property name is exactly `{ kind: Ui.InputField, property: <name> }`, and the
 page document is the same for both spellings. The model still decides the
 label (`title`), the hint (`description`), validation and the initial value
-(`default`); the one exception is a date range's `initialPreset`, which a model
-cannot express.
+(`default`); the one exception is a date range's `default`, a preset by name,
+which a model cannot express.
 
 ## `Ui.Field`
 
@@ -100,16 +95,34 @@ are drawn as their labels, linked where the source gives a `to`.
 
 | Key | | |
 | --- | --- | --- |
-| `presets` | required | `[{ label, unit, offset }]`: the whole `unit` (`day`, `week`, `month`, `quarter`, `year`) holding today, moved by `offset` units |
-| `weekStart` | `monday` | `monday` or `sunday`, for a `week` preset |
-| `initialPreset` | none | the label of the preset the field starts at, as written |
-| `warnLongerThan` | none | `{ unit, count }`: a longer range is shown a warning |
+| `presets` | none | a [`Ui.DateRangePresets`](date-range-presets.md), `!ref` or inline: the named periods offered, pinned and defaulted; omitted, only dates are entered |
+| `default` | none | the name of the preset the field starts at; a field writing one offers no "Make default" |
+| `maximumLength` | none | `{ unit, count }`, `unit` one of `day`, `week`, `month`, `quarter`, `year`: the longest range that can be chosen |
+| `warnLongerThan` | none | `{ unit, count }`: a longer range is shown a warning, without blocking |
+| `weekNumbers` | `false` | whether the calendar draws week numbers, each picking its week, and a range of one whole week is labelled `· W49` |
+| `surface` | a popover below the field, a drawer from the bottom on a narrow viewport | a `Ui.Overlay` the presets and the calendar open in |
 
 The property is one object of exactly `from` and `to`, each `type: string,
-format: date`. Presets are computed in the viewer's time zone, at load and at
-click, and a preset is shown active whenever the dates equal it. A start after
-the end blocks the submission; a range longer than `warnLongerThan` shows a
-warning and does not block.
+format: date`. The field is a trigger showing the range, with arrows
+[stepping](date-range-presets.md#stepping) it, that opens the pinned presets,
+"All presets" with a search and a pin per entry, the two dates typed, and a
+calendar. Presets resolve against the page's server clock in the delivered
+time zone, when the form starts and when one is chosen — so midnight never moves
+what is shown or triggers an autosave. A preset is active exactly when it is
+held, and one longer than `maximumLength`, open where the property requires
+both dates, or holding no day is
+[unavailable](date-range-presets.md#when-a-preset-cannot-be-chosen). A start
+after the end blocks the submission.
+
+The field starts from the record it edits, then the address and the store, then
+the model's `default` or the field's `default`, then the viewer's own default,
+then the presets' `default`; an unknown or unavailable preset is skipped. A
+legacy field writing an inline `presets` list, `initialPreset` or `weekStart` is
+refused at its line.
+
+A filter bar narrows a list by a period with the
+[`Ui.DateRangeFilter`](filter-kinds.md#uidaterangefilter), which takes the same
+six keys; a range field is never placed in a bar.
 
 ## Option sources
 
@@ -177,7 +190,9 @@ of `address: true` and `store` written — the same record a
   property the model marks `writeOnly: true` is never kept. Only values are
   kept.
 - A form starts from the record it edits, else the address, else the store,
-  else the model's defaults and each date range's `initialPreset`.
+  else the model's defaults and each date range's default preset. A date range
+  is kept as the preset's name, resolved again on the next visit, or as
+  `{ from, to }`; one naming no preset or no valid interval is dropped.
 - Entries sharing a `key` and a place to keep it — the address, or one store —
   hold each kept property as one value: what one enters, every other mounted
   in the page follows (one editing a record excepted), and a store write
@@ -201,9 +216,9 @@ field's place in `fields`:
 | `UI_FIELD_CONTROL_UNSUPPORTED` | input and choice fields | the control does not fit the property |
 | `UI_FIELD_OPTION_VALUE_MISMATCH` | choice and picker fields | the source's `value` type is not the property's (or its items') |
 | `UI_DATE_RANGE_PROPERTY_INVALID` | date range | the property is not an object of exactly `from` / `to`, each `format: date` |
-| `UI_DATE_RANGE_DEFAULT_CONFLICT` | date range | `initialPreset` beside a model `default` on the property |
-| `UI_DATE_RANGE_PRESET_UNKNOWN` | date range | `initialPreset` names no declared preset |
-| `UI_DATE_RANGE_PRESET_LABEL_DUPLICATE` | date range | two presets share a label |
+| `UI_DATE_RANGE_DEFAULT_CONFLICT` | date range | the field's `default` beside a model `default` on the property |
+| `UI_DATE_RANGE_PRESET_UNKNOWN` | date range | `default` names no preset its `presets` hold, or it names no `presets` |
+| `UI_DATE_RANGE_DEFAULT_UNAVAILABLE` | date range | `default` names a preset with an open end beside `maximumLength` |
 | `UI_OPTION_SEARCH_NOT_ACCEPTED` | collection options | `search` is not a filter pair the source's collection declares |
 | `UI_OPTION_VALUE_NOT_FILTERABLE` | collection options | `value` is not `row.<property>` for a property the collection declares with `in` |
 | `UI_SOURCE_FILTER_NOT_ACCEPTED` | collection options | a `filters` key names a property the collection does not accept with `eq` |
@@ -227,11 +242,12 @@ enumeration):
 | `input` | `property`, `label`, `description`, `labels`, `control` |
 | `choice` | `property`, `label`, `description`, `labels`, `control`, `options` |
 | `picker` | `property`, `label`, `description`, `labels`, `options`, `surface` (an overlay spec) |
-| `dateRange` | `property`, `label`, `description`, `labels`, `presets`, `weekStart`, `initialPreset`, `warnLongerThan?` |
+| `dateRange` | `property`, `label`, `description`, `labels`, `presets`, `default`, `maximumLength?`, `warnLongerThan?`, `weekNumbers`, `surface` (an overlay spec) |
 
-A preset's `label` is a text record, and `initialPreset` is the index of the
-preset the field starts at, `null` when none is declared. See
-[Texts and translation](texts.md#what-a-renderer-receives).
+A date range's `presets` is the [presets as a renderer receives them](date-range-presets.md#what-a-renderer-receives),
+or `null` when it names none, and `default` the field's own, `null` when it
+writes none. The two dates a viewer types are the property's `from` and `to`.
+See [Texts and translation](texts.md#what-a-renderer-receives).
 
 An option source is `{ type: collection, schema, value, label, hint?, to?,
 basePath, filters, pageSize, search? }`, `value` a `{ root, path }` and the rest [delegated values](conditions.md#what-a-renderer-receives), `to` a [`Ui.DestinationSpec`](presses.md#what-a-renderer-receives) and `basePath` the source's literal path or its [template](collection-source.md#a-templated-base-path). The form node carries `groups` (empty when none) and `state` — `{ key?, address,

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { barParams, type BarField, type BarHolding } from "../src/browser/bar-params.js";
 import { readPositions } from "../src/browser/listing-engine.js";
 import { pageRequest, reloadRequests, valuesRequest, type ListingReads, type ReadPlan, type ReadPosition, type RelatedSource } from "../src/browser/listing-reads.js";
 
@@ -15,8 +16,19 @@ interface Row {
   requests: { path: string; params: [string, string][] }[];
 }
 
-/** `ui`'s conformance rows: the exact requests each read of a listing's plan sends. */
-const { rows } = JSON.parse(readFileSync(new URL("../../../ui/conformance/listing-reads.json", import.meta.url), "utf8")) as { rows: Row[] };
+interface BarRow {
+  name: string;
+  now: string;
+  timeZone: string;
+  /** What the viewer's device reports, which nothing may read. */
+  device?: { now: string; timeZone: string };
+  fields: BarField[];
+  holding: BarHolding;
+  params: [string, string][];
+}
+
+/** `ui`'s conformance rows: the exact requests each read of a listing's plan sends, and what a bar's held values send. */
+const { rows, bars } = JSON.parse(readFileSync(new URL("../../../ui/conformance/listing-reads.json", import.meta.url), "utf8")) as { rows: Row[]; bars: BarRow[] };
 
 /** What the renderer sends for a row's event. */
 function sent(row: Row) {
@@ -39,6 +51,24 @@ function sent(row: Row) {
 describe("a listing's read plan", () => {
   it.each(rows)("$name", (row) => {
     expect(sent(row)).toEqual(row.requests);
+  });
+});
+
+describe("the parameters a bar's held values send at a sequence's first page", () => {
+  it.each(bars)("$name", (row) => {
+    // The device's clock and zone are set, so an answer reading them fails the row.
+    const zone = process.env.TZ;
+    if (row.device) {
+      vi.useFakeTimers({ now: Date.parse(row.device.now), toFake: ["Date"] });
+      process.env.TZ = row.device.timeZone;
+    }
+    try {
+      expect(barParams(row.fields, row.holding, { now: row.now, timeZone: row.timeZone })).toEqual(row.params);
+    } finally {
+      vi.useRealTimers();
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 });
 

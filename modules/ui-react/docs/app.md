@@ -605,8 +605,8 @@ is drawn as an error node in place of its listing
 - A `date` or `date-time` filter holding a value relative to now — from a
   relative `default` or preset — holds it as `now<±n><unit>` (`now-1day`) in
   the bar, the address and the store, so its preset stays active. Its control
-  shows it as it resolves now, on [the page's clock](#time-on-a-page). A read resolves it in the viewer's time zone
-  when it asks for a first page — of a listing read, of a reload cycle (every
+  shows it as it resolves now, on [the page's clock](#time-on-a-page). A read resolves it in the zone the page is
+  delivered in, never the device's, when it asks for a first page — of a listing read, of a reload cycle (every
   loaded page of the cycle sends that one value), of a grouping's or a
   filter's present values — and every later page of that sequence sends the
   same value, since its cursor was issued for it. With more than 10 pages
@@ -744,10 +744,16 @@ delete. A [`button` node](#buttons) and a markdown node's
   chosen values as their labels, linked by the source's `to` under the
   address rule, and opens its surface to search — after the typing pause, or at
   once on Enter, an answer to an older search discarded — and to choose from a
-  list that reads one more page per scroll to its end. A date range draws its
-  presets, shown on while the dates equal one, and the two dates; a start
+  list that reads one more page per scroll to its end. A date range — a
+  field's or a bar's filter — draws arrows stepping it around a trigger
+  showing it, which opens a panel in its surface: the pinned presets, every
+  preset with a search, a pin and the default, the two dates typed and a
+  calendar. A preset is on while the range holds it by name; one that cannot
+  be chosen today is focusable, disabled, its reason in a tooltip. A start
   after the end blocks the submission and a range longer than
-  `warnLongerThan` is warned of.
+  `warnLongerThan` is warned of. Today is the page's server clock in the
+  delivered zone; a field resolves a preset when it starts and when one is
+  chosen, so midnight never moves what it holds.
 - **Option sources.** Every request sends the source's `pageSize` as `limit`.
   While a filter the source reads from `values` holds nothing, it reads and
   offers nothing; when one changes it reads from its first page again. A
@@ -936,8 +942,8 @@ is `dateIn(clock.now, locale.timeZone)`, the browser's twin of a route's
   A device clock an hour wrong therefore changes nothing a viewer sees, and an
   answer with no readable header leaves the clock alone.
   `modules/ui/conformance/clock.json` pins the cadence and the estimate.
-- **Relative values.** A relative `time` node and a date filter's relative value
-  (`now-1day`) count from the same clock.
+- **Relative values.** A relative `time` node, a date filter's relative value
+  (`now-1day`) and a date range's presets count from the same clock.
 
 ## Times
 
@@ -1002,7 +1008,7 @@ roots the list is drawn under.
   delete confirmation is.
 - **After a submit.** `close` closes the surface, `again` returns the form to
   the values it starts from — the record it edits, else the model's defaults
-  and each date range's initial preset, never the address or the store, which
+  and each date range's default preset, never the address or the store, which
   hold the record just saved — for another record, `keep` leaves it open with
   its values; the list reloads in
   each, and a create returns it to its first page.

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   pageRequest,
   reloadRequests,
@@ -10,6 +10,7 @@ import {
   type RelatedSource,
 } from "../src/listing-requests.js";
 import type { ReadPlan } from "../src/read-plan.js";
+import { barParams, type BarField, type BarHolding } from "../src/filter-params.js";
 
 interface Row {
   name: string;
@@ -23,7 +24,21 @@ interface Row {
   requests: CollectionRequest[];
 }
 
-const rows: Row[] = JSON.parse(readFileSync(new URL("../../conformance/listing-reads.json", import.meta.url), "utf8")).rows;
+interface BarRow {
+  name: string;
+  now: string;
+  timeZone: string;
+  /** What the viewer's device reports, which nothing may read. */
+  device?: { now: string; timeZone: string };
+  fields: BarField[];
+  holding: BarHolding;
+  params: [string, string][];
+}
+
+const { rows, bars } = JSON.parse(readFileSync(new URL("../../conformance/listing-reads.json", import.meta.url), "utf8")) as {
+  rows: Row[];
+  bars: BarRow[];
+};
 
 function requested(row: Row): CollectionRequest[] {
   switch (row.event) {
@@ -43,5 +58,23 @@ function requested(row: Row): CollectionRequest[] {
 describe("the requests a listing's read plan sends", () => {
   it.each(rows)("$name", (row) => {
     expect(requested(row)).toEqual(row.requests);
+  });
+});
+
+describe("the parameters a bar's held values send at a sequence's first page", () => {
+  it.each(bars)("$name", (row) => {
+    // The device's clock and zone are set, so an answer reading them fails the row.
+    const zone = process.env.TZ;
+    if (row.device) {
+      vi.useFakeTimers({ now: Date.parse(row.device.now), toFake: ["Date"] });
+      process.env.TZ = row.device.timeZone;
+    }
+    try {
+      expect(barParams(row.fields, row.holding, { now: row.now, timeZone: row.timeZone })).toEqual(row.params);
+    } finally {
+      vi.useRealTimers();
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 });

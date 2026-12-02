@@ -67,6 +67,23 @@ messages:
   rangeLongerThanMonths: "{$count} aydan uzun"
   rangeLongerThanQuarters: "{$count} çeyrekten uzun"
   rangeLongerThanYears: "{$count} yıldan uzun"
+  allPresets: Tüm hazır ayarlar
+  findPreset: Hazır ayar bul
+  pinPreset: "{$label} sabitle"
+  unpinPreset: "{$label} sabitlemeyi kaldır"
+  defaultPreset: Varsayılan
+  makeDefaultPreset: Varsayılan yap
+  resetDefaultPreset: Varsayılanı sıfırla
+  presetTooLong: İzin verilen en uzun dönemden uzun
+  presetOpenEnded: Başlangıç ve bitiş gerekir
+  presetEmpty: Hiç gün içermiyor
+  previousRange: Önceki dönem
+  nextRange: Sonraki dönem
+  previousMonth: Önceki ay
+  nextMonth: Sonraki ay
+  openCalendar: Takvimi aç
+  weekNumber: "{$week}. hafta"
+  rangeAnyTime: Herhangi bir zaman
   notFound: Bulunamadı
   noPageAt: Bu uygulamada {$path} adresinde bir sayfa yok.
   unsavedQuestion: Kaydedilmemiş değişiklikler atılsın mı?

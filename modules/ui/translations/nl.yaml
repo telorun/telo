@@ -77,6 +77,23 @@ messages:
   rangeLongerThanYears:
     plural: count
     cases: { one: "Langer dan {$count} jaar", other: "Langer dan {$count} jaar" }
+  allPresets: Alle voorinstellingen
+  findPreset: Voorinstelling zoeken
+  pinPreset: "{$label} vastzetten"
+  unpinPreset: "{$label} losmaken"
+  defaultPreset: Standaard
+  makeDefaultPreset: Als standaard instellen
+  resetDefaultPreset: Standaard herstellen
+  presetTooLong: Langer dan de langste toegestane periode
+  presetOpenEnded: Heeft een begin en een einde nodig
+  presetEmpty: Bevat geen dag
+  previousRange: Vorige periode
+  nextRange: Volgende periode
+  previousMonth: Vorige maand
+  nextMonth: Volgende maand
+  openCalendar: Kalender openen
+  weekNumber: "Wk {$week}"
+  rangeAnyTime: Altijd
   notFound: Niet gevonden
   noPageAt: Deze applicatie heeft geen pagina op {$path}.
   unsavedQuestion: Niet-opgeslagen wijzigingen verwerpen?

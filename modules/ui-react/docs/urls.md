@@ -137,6 +137,7 @@ With `address: true`, one query key per filter:
 | `eq` on `isDone` | `_telo.f.<key>.isDone` |
 | any other operator, e.g. `gte` on `dueOn` | `_telo.f.<key>.dueOn.gte` |
 | `in` on `status` | `_telo.f.<key>.status.in`, once per value |
+| a date range on `startedAt` | `_telo.f.<key>.startedAt.range` |
 | the bar's search | `_telo.f.<key>.search` |
 
 `/todos?_telo.f.todos.isDone=false&_telo.f.todos.status.in=open&_telo.f.todos.status.in=blocked`
@@ -155,7 +156,16 @@ With `address: true`, one query key per filter:
   `eq`, `gt`, `gte`, `lt` or `lte`, is written `now<sign><count><unit>`
   (`_telo.f.inbox.revisedAt.lte=now-1day`, `now+0hour`), the unit one of
   `minute`, `hour`, `day`, `week`, `month`, `year`, and read back as relative;
-  the store holds the same spelling.
+  the store holds the same spelling. It is resolved against the page's server
+  clock in the zone the page is delivered in, never the device's, when a listing
+  reads its first page.
+- A date range holds a preset's name (`_telo.f.time.startedAt.range=thisWeek`)
+  or two days (`2026-11-30/2026-12-06`, `..` for an open end:
+  `2026-01-01/..`); present and empty, it is cleared, and stays cleared until
+  Reset. A name is resolved to its days, in the zone the page is delivered in,
+  when a listing reads its first page, and every later page of that sequence
+  sends the same days — so `thisWeek` kept in a link is the current week when
+  the link is next opened. The store holds the same spelling.
 
 ### In browser storage
 
@@ -168,7 +178,8 @@ storage (`Ui.SessionStore`):
 | Value | `{ "v": 1, "values": { "isDone": ["false"], "status.in": ["open", "blocked"] }, "open": false }` |
 
 `values` is keyed as the address is, without the prefix — the property, with
-`.<operator>` unless it is `eq` — and each value is a list of strings. `open`
+`.<operator>` unless it is `eq`, or `.range` for a date range — and each value
+is a list of strings. `open`
 is the fold of a collapsible bar — as its placement declares it until the
 viewer folds or unfolds it, their choice from then on; it is stored only,
 never written to the address. An entry whose `v` is not `1` is discarded.
@@ -180,14 +191,40 @@ apart; two bars of one application declaring the same `key` share the entry.
 ### Which wins
 
 At the start: the address, when it carries any of the bar's keys; otherwise
-the stored entry; otherwise the declared defaults. With both declared, every
-change is written to both.
+the stored entry; otherwise the declared defaults — a date range's own
+`default`, else the viewer's default for its presets, else its presets'
+`default`, skipping a preset that is unknown or cannot be chosen today. With
+both declared, every change is written to both.
 
 Whatever is read is held to the fields and schemas the page document carries:
 an entry for a filter the bar does not declare, more than one value where the
-operator is not `in`, a value the property's type or `enum` refuses, or
-`false` for a filter entered with a toggle is dropped, and the store — and
-the address — rewritten without it.
+operator is not `in`, a value the property's type or `enum` refuses,
+`false` for a filter entered with a toggle, or a date range naming a preset its
+presets lack or no valid interval, is dropped, and the store — and the address —
+rewritten without it.
+
+## Date range presets
+
+The presets a date range offers keep each viewer's pins and default where their
+`state` says, apart from the bar's or the form's own state, and never in the
+address: a link shares a range, never one viewer's pins.
+
+| | |
+| --- | --- |
+| Key | `telo.ui:<mount path>:r:<key>` — the mount path as a filter bar's; presets naming one `key` share the entry |
+| Value | `{ "v": 1, "pinned": { "yesterday": true, "today": false }, "default": "thisQuarter" }` |
+
+The entry holds only what differs from the manifest: a preset pinned or
+unpinned against the presets' `initialPins`, and a default other than the
+presets' own. A preset pinned by a later manifest therefore reaches a viewer
+who changed only another pin, and an entry back at the manifest's choices is
+removed. Every control naming the presets follows a change at once, a filter
+bar's and a form's alike. A pin or a default naming no preset of a control's
+own is ignored by that control and stays in the entry, since another set of
+presets naming the key may offer it; a write changes only the pin it makes. An
+entry whose `v` is not `1` is discarded. Presets with
+no `state` keep a viewer's choices in memory, for each control alone, and a
+store the browser refuses is reported in the console and kept in memory.
 
 A browser that refuses storage — to be read, or only to be written, as under
 a full quota — is reported once per store in the console (`The browser

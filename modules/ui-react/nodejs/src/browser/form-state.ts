@@ -1,3 +1,4 @@
+import { readKeptRange } from "./date-ranges.js";
 import { browserStorage } from "./filter-state.js";
 import { validate, type JsonSchema } from "./validation.js";
 
@@ -19,20 +20,39 @@ const VERSION = 1;
 /** The storage key of a form's values, scoped by where the application is mounted. */
 export const valueStorageKey = (mount: string, key: string): string => `telo.ui:${mount === "" ? "/" : mount}:v:${key}`;
 
-/** Values read from outside the page, held to what the form keeps and to the
- *  interpreted profile of each property: anything else is dropped. */
-function admitted(schema: JsonSchema, state: KeptState, read: Record<string, unknown>): Record<string, unknown> {
-  const kept: Record<string, unknown> = {};
+/** The names of each date range's presets, by property: a range is kept as a
+ *  preset's name or `{ from, to }`, not as the property holds it. */
+export type KeptRanges = Readonly<Record<string, readonly string[]>>;
+
+/** Whether a value kept for a property can be read back: a date range's held
+ *  to its presets, any other to the property's interpreted profile. */
+export function keepable(schema: JsonSchema, ranges: KeptRanges, property: string, value: unknown): boolean {
+  if (Object.hasOwn(ranges, property)) return readKeptRange(value, ranges[property]) !== undefined;
+  const declared = (schema.properties as Record<string, JsonSchema> | undefined)?.[property] ?? {};
+  return validate(declared, value).length === 0;
+}
+
+/** What was kept for a form, held to what it keeps now; `dropped` says whether
+ *  anything was not, so what was kept is rewritten. */
+export interface KeptRead {
+  values: Record<string, unknown>;
+  dropped: boolean;
+}
+
+/** Values read from outside the page, held to what the form keeps: anything else is dropped. */
+function admitted(schema: JsonSchema, state: KeptState, ranges: KeptRanges, read: Record<string, unknown>): KeptRead {
+  const values: Record<string, unknown> = {};
+  let dropped = false;
   for (const property of state.fields) {
     if (!Object.hasOwn(read, property)) continue;
-    const declared = (schema.properties as Record<string, JsonSchema> | undefined)?.[property] ?? {};
-    if (validate(declared, read[property]).length === 0) kept[property] = read[property];
+    if (keepable(schema, ranges, property, read[property])) values[property] = read[property];
+    else dropped = true;
   }
-  return kept;
+  return { values, dropped };
 }
 
 /** The values the address carries for a form, or nothing when it carries none. */
-export function readValueAddress(search: string, schema: JsonSchema, state: KeptState): Record<string, unknown> | undefined {
+export function readValueAddress(search: string, schema: JsonSchema, state: KeptState, ranges: KeptRanges = {}): KeptRead | undefined {
   if (state.key === undefined || !state.address) return undefined;
   const query = new URLSearchParams(search);
   const read: Record<string, unknown> = {};
@@ -45,7 +65,7 @@ export function readValueAddress(search: string, schema: JsonSchema, state: Kept
       // Not a value this renderer wrote: it is left out.
     }
   }
-  return Object.keys(read).length === 0 ? undefined : admitted(schema, state, read);
+  return Object.keys(read).length === 0 ? undefined : admitted(schema, state, ranges, read);
 }
 
 /** The query string with a form's kept values written into it, each as its JSON. */
@@ -66,13 +86,13 @@ export function valueStorage(state: KeptState): Storage | undefined {
   return state.key === undefined || state.store.type === "memory" ? undefined : browserStorage(state.store.type);
 }
 
-export function readValueStore(storage: Storage, at: string, schema: JsonSchema, state: KeptState): Record<string, unknown> | undefined {
+export function readValueStore(storage: Storage, at: string, schema: JsonSchema, state: KeptState, ranges: KeptRanges = {}): KeptRead | undefined {
   const text = storage.getItem(at);
   if (text === null) return undefined;
   try {
     const entry = JSON.parse(text) as { v?: unknown; values?: unknown };
     if (entry?.v !== VERSION || entry.values === null || typeof entry.values !== "object") return undefined;
-    return admitted(schema, state, entry.values as Record<string, unknown>);
+    return admitted(schema, state, ranges, entry.values as Record<string, unknown>);
   } catch {
     return undefined;
   }

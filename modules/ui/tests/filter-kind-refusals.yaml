@@ -1,0 +1,160 @@
+kind: Telo.Application
+metadata:
+  name: UiFilterKindRefusalsTest
+  version: 1.0.0
+  description: |
+    What a filter bar refuses of a filter kind, and what a date range filter
+    refuses of itself — a range the collection does not accept, a range beside
+    a comparison or another filter kind on its property, a property that is no
+    date, a default the presets lack or that is never available, a preset
+    setting a property no filter kind filters, and a bar preset setting a range
+    to a name its presets lack, to anything on a range with no presets, or to a
+    number — statically and again when the bar is first read, a filter kind of
+    another module included: a preset setting a week it does not offer, and a
+    kind's sent pairs the collection lacks.
+imports: { Assert: ../../assert }
+targets:
+  - !ref filterKindRules
+  - !ref rangeNotAcceptedAtRuntime
+  - !ref rangeBesideComparisonAtRuntime
+  - !ref rangeTwiceAtRuntime
+  - !ref rangePropertyAtRuntime
+  - !ref rangePresetUnknownAtRuntime
+  - !ref rangeDefaultUnavailableAtRuntime
+  - !ref presetUnknownKindAtRuntime
+  - !ref presetValueKindAtRuntime
+  - !ref presetValueNoPresetsAtRuntime
+  - !ref presetValueNotTextAtRuntime
+  - !ref foreignBesideComparisonAtRuntime
+  - !ref foreignPresetValueAtRuntime
+  - !ref foreignNotAcceptedAtRuntime
+---
+# Every bar and filter, each refused where it is written.
+kind: Assert.Manifest
+metadata: { name: filterKindRules }
+source: ./__fixtures__/invalid/filter-kinds/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Filters/rangeNotAccepted at 'fields[0]': required by Ui.DateRangeFilter — filters by a range the collection does not accept"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Filters/rangeBesideComparison at 'fields[0]': lists a property and operator another field already has, or filters a property with a filter kind"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Filters/rangeBesideComparison at 'fields[1]': lists a property and operator another field already has, or filters a property with a filter kind"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Filters/rangeTwice at 'fields[0]': lists a property and operator another field already has, or filters a property with a filter kind"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Filters/rangeTwice at 'fields[1]': lists a property and operator another field already has, or filters a property with a filter kind"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Filters/rangeProperty at 'fields[0]': required by Ui.DateRangeFilter — filters a property that is neither a `date` nor a `date-time`"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.DateRangeFilter/startsNowhere: starts at a preset its `presets` do not hold"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.DateRangeFilter/startsOpen: starts at a preset with an open end beside `maximumLength`"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Filters/presetUnknownKind at 'presets[0]': sets a property and operator the bar does not show, or a property no filter kind of the bar filters"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Filters/presetValueInvalid at 'fields[0]': required by Ui.DateRangeFilter — is set by a preset of the bar to a value its presets lack"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Filters/presetValueNoPresets at 'fields[0]': required by Ui.DateRangeFilter — is set by a preset of the bar to a value its presets lack"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Filters/presetValueNotText at 'fields[0]': required by Ui.DateRangeFilter — is set by a preset of the bar to a value its presets lack"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Filters/foreignBesideComparison at 'fields[0]': lists a property and operator another field already has, or filters a property with a filter kind"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Filters/foreignBesideComparison at 'fields[1]': lists a property and operator another field already has, or filters a property with a filter kind"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Filters/foreignPresetValue at 'fields[0]': required by Weeks.WeekFilter — is set by a preset of the bar to a week it does not offer"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Filters/foreignNotAccepted at 'fields[0]': required by Weeks.WeekFilter — filters by a week the collection does not accept"
+---
+kind: Assert.Manifest
+metadata: { name: rangeNotAcceptedAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-range-not-accepted/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Filters/rangeNotAccepted at 'fields[0]': required by Ui.DateRangeFilter — filters by a range the collection does not accept" }]
+  runFails: "Ui.Filters 'rangeNotAccepted': 'fields[0]' sends a property and operator the collection does not accept ('lt' on 'startedAt')"
+---
+kind: Assert.Manifest
+metadata: { name: rangeBesideComparisonAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-range-beside-comparison/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ui.Filters/rangeBesideComparison at 'fields[1]': lists a property and operator another field already has" }]
+  runFails: "Ui.Filters 'rangeBesideComparison': 'fields[1]' filters a property with a filter kind beside another filter kind or a 'gt', 'gte', 'lt' or 'lte' filter on it ('startedAt')"
+---
+kind: Assert.Manifest
+metadata: { name: rangeTwiceAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-range-twice/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ui.Filters/rangeTwice at 'fields[1]': lists a property and operator another field already has" }]
+  runFails: "Ui.Filters 'rangeTwice': 'fields[1]' filters a property with a filter kind beside another filter kind or a 'gt', 'gte', 'lt' or 'lte' filter on it ('startedAt')"
+---
+kind: Assert.Manifest
+metadata: { name: rangePropertyAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-range-property/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Filters/rangeProperty at 'fields[0]': required by Ui.DateRangeFilter — filters a property that is neither a `date` nor a `date-time`" }]
+  runFails: "Ui.Filters 'rangeProperty': 'fields[0]' filters a property that is neither a 'date' nor a 'date-time' ('note')"
+---
+kind: Assert.Manifest
+metadata: { name: rangePresetUnknownAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-range-preset-unknown/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ui.DateRangeFilter/startsNowhere: starts at a preset its `presets` do not hold" }]
+  runFails: "Ui.Filters 'rangePresetUnknown': 'fields[0]' starts at a preset its 'presets' do not hold ('yesterday')"
+---
+kind: Assert.Manifest
+metadata: { name: rangeDefaultUnavailableAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-range-default-unavailable/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ui.DateRangeFilter/startsOpen: starts at a preset with an open end beside `maximumLength`" }]
+  runFails: "Ui.Filters 'rangeDefaultUnavailable': 'fields[0]' starts at a preset with an open end beside 'maximumLength', which is never available ('sinceLaunch')"
+---
+kind: Assert.Manifest
+metadata: { name: presetUnknownKindAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-preset-unknown-kind/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ui.Filters/presetUnknownKind at 'presets[0]': sets a property and operator the bar does not show" }]
+  runFails: "Ui.Filters 'presetUnknownKind': 'presets[0].values[0]' sets a property no filter kind of the bar filters ('tag')"
+---
+kind: Assert.Manifest
+metadata: { name: presetValueKindAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-preset-value-kind/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Filters/presetValueInvalid at 'fields[0]': required by Ui.DateRangeFilter — is set by a preset of the bar to a value its presets lack" }]
+  runFails: "Ui.Filters 'presetValueInvalid': 'fields[0]' is set by a preset of the bar to a value its presets lack ('lastWek')"
+---
+kind: Assert.Manifest
+metadata: { name: presetValueNoPresetsAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-preset-value-no-presets/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Filters/presetValueNoPresets at 'fields[0]': required by Ui.DateRangeFilter — is set by a preset of the bar to a value its presets lack" }]
+  runFails: "Ui.Filters 'presetValueNoPresets': 'fields[0]' is set by a preset of the bar to a value its presets lack ('thisWeek')"
+---
+kind: Assert.Manifest
+metadata: { name: presetValueNotTextAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-preset-value-not-text/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Filters/presetValueNotText at 'fields[0]': required by Ui.DateRangeFilter — is set by a preset of the bar to a value its presets lack" }]
+  runFails: "Ui.Filters 'presetValueNotText': 'fields[0]' is set by a preset of the bar to a value its presets lack ('7')"
+---
+kind: Assert.Manifest
+metadata: { name: foreignBesideComparisonAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-foreign-filter-beside-comparison/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ui.Filters/foreignBesideComparison at 'fields[1]': lists a property and operator another field already has" }]
+  runFails: "Ui.Filters 'foreignBesideComparison': 'fields[1]' filters a property with a filter kind beside another filter kind or a 'gt', 'gte', 'lt' or 'lte' filter on it ('doneOn')"
+---
+kind: Assert.Manifest
+metadata: { name: foreignPresetValueAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-foreign-preset-value/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Filters/foreignPresetValue at 'fields[0]': required by Weeks.WeekFilter — is set by a preset of the bar to a week it does not offer" }]
+  runFails: "Ui.Filters 'foreignPresetValue': 'fields[0]' is set by a preset of the bar to a week it does not offer ('nextYear')"
+---
+kind: Assert.Manifest
+metadata: { name: foreignNotAcceptedAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-foreign-not-accepted/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Filters/foreignNotAccepted at 'fields[0]': required by Weeks.WeekFilter — filters by a week the collection does not accept" }]
+  runFails: "Ui.Filters 'foreignNotAccepted': 'fields[0]' sends a property and operator the collection does not accept ('gte' on 'doneOn')"

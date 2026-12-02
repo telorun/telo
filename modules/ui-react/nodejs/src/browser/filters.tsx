@@ -7,12 +7,20 @@ import { fillAttribute, styleAttribute } from "./bindings.js";
 import type { Operator } from "./collection.js";
 import { typedValue } from "./filter-choices.js";
 import { FilterControl } from "./filter-control.js";
+import { readMoment } from "./ambient-roots.js";
+import { heldDays } from "./bar-params.js";
+import { readHeld, startingPreset } from "./date-range-entry.js";
+import { DateRangeControl, pageToday, rangeText, shownDays } from "./date-range-control.js";
+import { rangeEmpty, rangeLongerThan, writeHeldRange } from "./date-ranges.js";
+import { LONGER_THAN } from "./record-fields.js";
 import {
   activeCount,
   activePreset,
+  barFilterKey,
   browserStorage,
   declaredDefaults,
-  filterKey,
+  heldRange,
+  isDrawn,
   isSearch,
   paramsOf,
   readAddress,
@@ -23,10 +31,13 @@ import {
   withPreset,
   writeAddress,
   writeStore,
+  type BarField,
   type FilterField,
   type FilterPreset,
+  type RangeFilterField,
   type Values,
 } from "./filter-state.js";
+import { currentPreferences } from "./range-preferences.js";
 import { useHost, useHostStore } from "./host.js";
 import type { OptionSourceSpec } from "./option-source.js";
 import { useRelatedLabels, type RelatedLabels } from "./related-labels.js";
@@ -93,26 +104,39 @@ interface Group {
   members: number[];
 }
 
-/** The fields by property, each property where it first appears: a range is
- *  two filters on one property, and is shown as one. */
-function groupsOf(fields: FilterField[]): Group[] {
+/** The fields by property, each property where it first appears: two bounds on
+ *  one property are shown as one. A range of days is a group of its own. */
+function groupsOf(fields: BarField[]): Group[] {
   const byProperty = new Map<string, Group>();
   fields.forEach((field, index) => {
     // A filter with no control is set by a preset or a default, and drawn nowhere.
-    if (field.control === "none") return;
-    const group = byProperty.get(field.property);
+    if (!isDrawn(field)) return;
+    const key = field.type === "dateRange" ? barFilterKey(field) : field.property;
+    const group = byProperty.get(key);
     if (group) group.members.push(index);
-    else byProperty.set(field.property, { label: field.label, members: [index] });
+    else byProperty.set(key, { label: field.label, members: [index] });
   });
   return [...byProperty.values()];
 }
 
-/** What a filter holds, as a chip says it: each related record's label, each
- *  value's label, yes or no, or the value. */
-function shownValue(field: FilterField, values: string[], say: Say, text: (label: WireText) => string, labels: RelatedLabels): string {
+/** Whether a range is never applied: it holds no day, or more than the filter allows. */
+const rangeInvalid = (field: RangeFilterField, values: string[]): boolean => {
+  const held = heldRange(field, values);
+  if (held === null) return false;
+  if (typeof held !== "string" && rangeEmpty(held)) return true;
+  return heldDays(field, writeHeldRange(held), readMoment()) === undefined;
+};
+
+/** What a filter holds, as a chip says it: a range's preset or days, each
+ *  related record's label, each value's label, yes or no, or the value. */
+function shownValue(field: BarField, values: string[], say: Say, text: (label: WireText) => string, labels: RelatedLabels, lang: string): string {
+  if (field.type === "dateRange") {
+    const held = heldRange(field, values);
+    return rangeText(field, held, shownDays(field, held, pageToday()), pageToday(), lang, say, text);
+  }
   return values
     .map((value) => {
-      const related = field.options ? labels.label(filterKey(field), typedValue(field.schema, value)) : undefined;
+      const related = field.options ? labels.label(barFilterKey(field), typedValue(field.schema, value)) : undefined;
       if (related) return related.label;
       if (field.operator === "absent" || plainTypes(field.schema).includes("boolean")) return say(value === "true" ? "yes" : "no");
       const label = labelFor(field.labels, value);
@@ -193,7 +217,7 @@ export function Filters({ node }: { node: SpecNode }) {
   const say = useSay();
   const text = useText();
   const caption = (operator: Operator) => say(CAPTIONS[operator]);
-  const valuesOf = (field: FilterField, values: string[]) => shownValue(field, values, say, (label) => text(label), chosenLabels);
+  const valuesOf = (field: BarField, values: string[]) => shownValue(field, values, say, (label) => text(label), chosenLabels, environment.lang);
   const host = useHost();
   const store = useHostStore();
   const environment = useContext(RendererContext);
@@ -201,8 +225,8 @@ export function Filters({ node }: { node: SpecNode }) {
   const texts = useContext(TextsContext);
   const search = node.search as BarSearch | undefined;
   // The search is the bar's first filter, held under `search` and sent as `search=`.
-  const fields = useMemo(() => {
-    const listed = node.fields as FilterField[];
+  const fields = useMemo((): BarField[] => {
+    const listed = node.fields as BarField[];
     return search === undefined ? listed : [searchFilter(search, texts.own), ...listed];
   }, [node.fields, search?.pinned, search?.default, texts.own]);
   // Where the present values are read: the source's path as it resolves over the roots in scope.
@@ -210,7 +234,7 @@ export function Filters({ node }: { node: SpecNode }) {
   const basePath = base.ok ? base.address : addressFailure(base.error);
   const presets = node.presets as FilterPreset[];
   // The texts of its fields and presets are this bar's: it draws them (its listings and sources are read elsewhere).
-  const fieldTexts = useMemo(() => fields.map((field) => [field.label, field.labels]), [fields]);
+  const fieldTexts = useMemo(() => fields.map((field) => [field.label, field.type !== "dateRange" ? field.labels : field.presets?.items.map((item) => item.label)]), [fields]);
   useClockPlace([fieldTexts, presets]);
   const state = node.state as BarState;
   const declared = node.placement as Placement;
@@ -221,14 +245,27 @@ export function Filters({ node }: { node: SpecNode }) {
   // A placement that folds keeps the pinned filters and the bar's own buttons
   // outside the fold; over a bar with no filter it could fold, there is no fold.
   const folding = placement.type === "collapsible" || placement.type === "overlay";
-  const folds = folding && fields.some((field) => !field.pinned && field.control !== "none");
+  const folds = folding && fields.some((field) => !field.pinned && isDrawn(field));
   // What a collapsible bar starts as, at whichever width it is one.
   const declaredOpen = [declared, declared.compact].find((each) => each?.type === "collapsible")?.open ?? false;
-  const defaults = useMemo(() => declaredDefaults(fields), [fields]);
+  /** Whose pins and default a range's are, where its presets keep none of their own. */
+  const ownerOf = (field: BarField) => `${id}:${barFilterKey(field)}`;
+  /** What the bar holds with nothing kept: each field's default, and each range's
+   *  own default, else the viewer's, else its presets', as they stand now. */
+  const defaultsNow = (): Values =>
+    declaredDefaults(fields, (field) =>
+      startingPreset(field, currentPreferences(store, environment.prefix, field.presets, ownerOf(field)).default ?? null, {
+        today: pageToday(),
+        maximumLength: field.maximumLength,
+      }),
+    );
+  /** Whether emptying a filter keeps it, holding nothing: one with a default,
+   *  so the default stays cleared, and every range, which stays cleared until Reset. */
+  const keepsEmpty = (field: BarField) => field.type === "dateRange" || field.default !== undefined;
   // Only the filters of the properties the state keeps are read back and written.
   const keptFields = useMemo(() => fields.filter((field) => state.fields.includes(field.property)), [fields]);
   const keptValues = (values: Values): Values =>
-    Object.fromEntries(Object.entries(values).filter(([key]) => keptFields.some((field) => filterKey(field) === key)));
+    Object.fromEntries(Object.entries(values).filter(([key]) => keptFields.some((field) => barFilterKey(field) === key)));
 
   const kept = state.key === undefined || state.store.type === "memory" ? undefined : state.store.type;
   const storage = useMemo(() => (kept === undefined ? undefined : browserStorage(kept)), [kept]);
@@ -236,12 +273,18 @@ export function Filters({ node }: { node: SpecNode }) {
   // Where the bar starts: the address when it carries any of the bar's keys,
   // then the store, then the declared defaults.
   const started = useMemo(() => {
+    const defaults = defaultsNow();
     const addressed = state.key !== undefined && state.address ? readAddress(host.location.search, state.key, keptFields) : undefined;
     const read = storage && storedAt ? readStore(storage, storedAt, keptFields) : undefined;
     // A filter the state does not keep starts at its default whatever was kept.
-    const unkept = Object.fromEntries(Object.entries(defaults).filter(([key]) => !keptFields.some((field) => filterKey(field) === key)));
-    const kept = addressed ?? read?.stored?.values;
-    return { values: kept ? { ...unkept, ...kept } : defaults, open: read?.stored?.open, stale: read?.stale === true };
+    const unkept = Object.fromEntries(Object.entries(defaults).filter(([key]) => !keptFields.some((field) => barFilterKey(field) === key)));
+    const kept = addressed?.values ?? read?.stored?.values;
+    return {
+      values: kept ? { ...unkept, ...kept } : defaults,
+      open: read?.stored?.open,
+      // What was kept wrongly — a range the presets no longer name — is rewritten at once.
+      stale: read?.stale === true || addressed?.dropped === true,
+    };
   }, []);
 
   // What the controls show, and what the tables are asked for.
@@ -254,7 +297,7 @@ export function Filters({ node }: { node: SpecNode }) {
   // holding nothing is what records the cleared default, so it cannot also
   // say that the filter is on show.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(
-    () => new Set(fields.filter((field) => field.default && started.values[filterKey(field)]?.length === 0).map(filterKey)),
+    () => new Set(fields.filter((field) => keepsEmpty(field) && started.values[barFilterKey(field)]?.length === 0).map(barFilterKey)),
   );
   const toggle = useRef<HTMLButtonElement | null>(null);
   const latest = useRef(draft);
@@ -275,19 +318,19 @@ export function Filters({ node }: { node: SpecNode }) {
   const commit = () => {
     if (node.apply !== "button") apply();
   };
-  const set = (field: FilterField, values: string[], how: "choice" | "typed") => change({ ...draft, [filterKey(field)]: values }, how);
+  const set = (field: BarField, values: string[], how: "choice" | "typed") => change({ ...draft, [barFilterKey(field)]: values }, how);
   /** Empty some filters. One with a declared default is kept, holding nothing —
    *  that is what says the default was cleared; any other is forgotten. */
-  const clear = (cleared: FilterField[], how: "choice" | "command") => {
+  const clear = (cleared: BarField[], how: "choice" | "command") => {
     const next = { ...draft };
     for (const field of cleared) {
-      if (field.default) next[filterKey(field)] = [];
-      else delete next[filterKey(field)];
+      if (keepsEmpty(field)) next[barFilterKey(field)] = [];
+      else delete next[barFilterKey(field)];
     }
     change(next, how);
   };
-  const remove = (members: FilterField[]) => {
-    setRemoved(new Set([...removed, ...members.map(filterKey)]));
+  const remove = (members: BarField[]) => {
+    setRemoved(new Set([...removed, ...members.map(barFilterKey)]));
     clear(members, "choice");
   };
 
@@ -304,45 +347,98 @@ export function Filters({ node }: { node: SpecNode }) {
     refused.current = !writeStore(storage, kept, storedAt, { values: keptValues(applied), open: chosenOpen ?? declaredOpen });
   }, [applied, chosenOpen]);
   const params = useMemo(() => [...outer, ...paramsOf(fields, applied)], [outer, fields, applied]);
-  const held = (field: FilterField) => draft[filterKey(field)] ?? [];
+  const held = (field: BarField) => draft[barFilterKey(field)] ?? [];
   // The chosen records of the fields offering records, labelled for the chips and the controls.
+  const valueFields = fields.filter((field): field is FilterField => field.type !== "dateRange");
   const sources = useMemo(
-    () => Object.fromEntries(fields.flatMap((field) => (field.options ? [[filterKey(field), field.options] as [string, OptionSourceSpec]] : []))),
+    () => Object.fromEntries(valueFields.flatMap((field) => (field.options ? [[barFilterKey(field), field.options] as [string, OptionSourceSpec]] : []))),
     [fields],
   );
   const chosenLabels = useRelatedLabels(
     sources,
-    Object.fromEntries(fields.filter((field) => field.options).map((field) => [filterKey(field), held(field).map((value) => typedValue(field.schema, value))])),
+    Object.fromEntries(valueFields.filter((field) => field.options).map((field) => [barFilterKey(field), held(field).map((value) => typedValue(field.schema, value))])),
   );
   /** Where a present field's values are read: the bar's collection, under
    *  every filter applied around and in the bar but the field's own. */
-  const facetOf = (field: FilterField) => ({
+  const facetOf = (field: BarField) => ({
     basePath,
-    filters: [...outer, ...paramsOf(fields.filter((other) => filterKey(other) !== filterKey(field)), applied)],
+    filters: [...outer, ...paramsOf(fields.filter((other) => barFilterKey(other) !== barFilterKey(field)), applied)],
   });
-  const offShow = (field: FilterField) => removed.has(filterKey(field)) && held(field).length === 0;
+  const offShow = (field: BarField) => removed.has(barFilterKey(field)) && held(field).length === 0;
   const onShow = (group: Group) =>
-    !chosenOnly || group.members.some((index) => fields[index].pinned || (filterKey(fields[index]) in draft && !offShow(fields[index])));
+    !chosenOnly || group.members.some((index) => fields[index].pinned || (barFilterKey(fields[index]) in draft && !offShow(fields[index])));
   const pinned = (group: Group) => group.members.some((index) => fields[index].pinned);
   const groups = groupsOf(fields);
   const shown = groups.filter(onShow);
   const hidden = groups.filter((group) => !onShow(group));
   const count = activeCount(fields, draft);
 
+  /** A range of days: its arrows and trigger, the trigger being the chip where the bar draws chips. */
+  const range = (field: RangeFilterField, index: number, active: string | undefined) => {
+    const values = held(field);
+    const heldNow = heldRange(field, values);
+    const summary = heldNow === null ? text(field.label) : say("filterGroupSummary", { label: text(field.label), summary: valuesOf(field, values) });
+    return (
+      <DateRangeControl
+        id={`${id}-${index}`}
+        label={text(field.label)}
+        entry={field}
+        owner={ownerOf(field)}
+        held={heldNow}
+        days={shownDays(field, heldNow, pageToday())}
+        invalid={rangeInvalid(field, values)}
+        {...(placement.controls === "chips" ? { chip: { text: summary, active } } : {})}
+        onChange={(next) => set(field, next === null ? [] : [writeHeldRange(next)], "choice")}
+      />
+    );
+  };
   const filter = (group: Group) => {
     const members = group.members.map((index) => fields[index]);
     const active = members.some((field) => held(field).length > 0) ? "true" : undefined;
+    const only = members[0];
+    if (only.type === "dateRange") {
+      const control = range(only, group.members[0], active);
+      // A range longer than `warnLongerThan` is warned of, never refused.
+      const days = shownDays(only, heldRange(only, held(only)), pageToday());
+      const limit = only.warnLongerThan;
+      const warning = limit && days?.from && days.to && !rangeInvalid(only, held(only)) && rangeLongerThan(days, limit) && (
+        <span data-telo-part="field-warning">{say(LONGER_THAN[limit.unit], { count: limit.count })}</span>
+      );
+      if (placement.controls === "chips") {
+        return (
+          <Fragment key={group.members[0]}>
+            {control}
+            {warning}
+          </Fragment>
+        );
+      }
+      return (
+        <div key={group.members[0]} data-telo-part="filter" data-active={active}>
+          <label data-telo-part="filter-label" htmlFor={`${id}-${group.members[0]}`}>
+            {text(group.label)}
+          </label>
+          {control}
+          {warning}
+          {chosenOnly && !only.pinned && (
+            <button data-telo-part="filter-remove" type="button" aria-label={say("remove", { label: text(group.label) })} onClick={() => remove(members)}>
+              <Icon name="remove" />
+            </button>
+          )}
+        </div>
+      );
+    }
+    const values = members as FilterField[];
     const control = (field: FilterField, index: number, operator?: string) => (
       <FilterControl
         field={field}
         id={`${id}-${index}`}
         name={operator ? say("filterControl", { label: text(field.label), operator }) : undefined}
         values={held(field)}
-        onChange={(values, how) => set(field, values, how)}
+        onChange={(next, how) => set(field, next, how)}
         onCommit={commit}
         facet={facetOf(field)}
         labels={chosenLabels}
-        source={filterKey(field)}
+        source={barFilterKey(field)}
       />
     );
     const drawn = (
@@ -350,11 +446,11 @@ export function Filters({ node }: { node: SpecNode }) {
         <label data-telo-part="filter-label" htmlFor={`${id}-${group.members[0]}`}>
           {text(group.label)}
         </label>
-        {members.length === 1 ? (
-          control(members[0], group.members[0])
+        {values.length === 1 ? (
+          control(values[0], group.members[0])
         ) : (
           <div data-telo-part="filter-group">
-            {members.map((field, position) => {
+            {values.map((field, position) => {
               const operator = caption(field.operator);
               return (
                 <div key={field.operator} data-telo-part="filter-bound">
@@ -373,9 +469,9 @@ export function Filters({ node }: { node: SpecNode }) {
       </div>
     );
     if (placement.controls !== "chips") return <Fragment key={group.members[0]}>{drawn}</Fragment>;
-    const summary = members
+    const summary = values
       .filter((field) => held(field).length > 0)
-      .map((field) => (members.length > 1 ? `${caption(field.operator)} ` : "") + valuesOf(field, held(field)))
+      .map((field) => (values.length > 1 ? `${caption(field.operator)} ` : "") + valuesOf(field, held(field)))
       .join(", ");
     return (
       <FilterChip key={group.members[0]} active={active} label={summary === "" ? text(group.label) : say("filterGroupSummary", { label: text(group.label), summary })}>
@@ -396,7 +492,7 @@ export function Filters({ node }: { node: SpecNode }) {
             // On show, holding nothing.
             const group = hidden.find((each) => String(each.members[0]) === chosen);
             if (!group) return;
-            const keys = group.members.map((index) => filterKey(fields[index]));
+            const keys = group.members.map((index) => barFilterKey(fields[index]));
             setRemoved(new Set([...removed].filter((key) => !keys.includes(key))));
             const next = { ...draft };
             for (const key of keys) next[key] ??= [];
@@ -414,7 +510,7 @@ export function Filters({ node }: { node: SpecNode }) {
           {say("apply")}
         </button>
       )}
-      <button data-telo-part="filters-reset" type="button" onClick={() => change(defaults, "command")}>
+      <button data-telo-part="filters-reset" type="button" onClick={() => change(defaultsNow(), "command")}>
         {say("reset")}
         <Icon name="reset" />
       </button>
@@ -532,12 +628,14 @@ export function Filters({ node }: { node: SpecNode }) {
       {placement.summary === "chips" && (
         <div data-telo-part="filters-summary">
           {fields
-            .filter((field) => field.control !== "none" && held(field).length > 0)
+            .filter((field) => isDrawn(field) && held(field).length > 0)
             .map((field) => (
-              <span key={filterKey(field)} data-telo-part="summary-chip">
+              <span key={barFilterKey(field)} data-telo-part="summary-chip">
                 {isSearch(field)
                   ? say("searchChip", { text: held(field)[0] })
-                  : say("filterChip", { label: text(field.label), operator: caption(field.operator), value: valuesOf(field, held(field)) })}
+                  : field.type === "dateRange"
+                    ? say("filterGroupSummary", { label: text(field.label), summary: valuesOf(field, held(field)) })
+                    : say("filterChip", { label: text(field.label), operator: caption(field.operator), value: valuesOf(field, held(field)) })}
                 <button
                   data-telo-part="summary-chip-remove"
                   type="button"

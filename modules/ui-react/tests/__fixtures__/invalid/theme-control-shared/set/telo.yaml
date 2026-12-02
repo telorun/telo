@@ -14,7 +14,7 @@ exports:
     - specifier: "@fixture/shared-boxes"
       path: ./browser/checkbox.js
       source: ./checkbox.js
-      abi: ui_react_controls-5
+      abi: ui_react_controls-6
       external: [react, react/jsx-runtime, react-dom]
       exports: [Checkbox]
 ---

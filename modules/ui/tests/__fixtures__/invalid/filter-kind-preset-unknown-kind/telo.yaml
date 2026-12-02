@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: UiInvalidFilterKindPresetUnknownKindApp, version: 1.0.0 }
+imports: { Lib: ../filter-kinds, Probe: ../../probe }
+targets:
+  - invoke: !ref read
+---
+kind: Probe.Read
+metadata: { name: read }
+source: !ref Lib.presetUnknownKind

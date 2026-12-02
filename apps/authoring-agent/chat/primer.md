@@ -5194,7 +5194,27 @@ Where to start:
     layer control: a controls set implementing any layer control (`Select`,
     `MultiSelect`, `Combobox`, `Dialog`, `Drawer`, `Popover`, `Confirmation`,
     `Menu`, `Tooltip`, `Toaster`, `Navigation`) implements all eleven, built for
-    the `ui_react_controls-5` generation.
+    the `ui_react_controls-6` generation, which adds the `RangeCalendar` control
+    (one of the sixteen non-layer controls).
+  - A date range is chosen from a shared catalogue, `Ui.DateRangePresets`
+    (`items: [{ name, label, from?, to? }]`, `default?`, `initialPins?`,
+    `weekStart?` `monday` | `saturday` | `sunday`, `state?: { key, store }` for
+    the viewer's pins and default). A bound is a day or `{ period, offset? }`
+    (`period` one of `day`, `week`, `month`, `quarter`, `halfYear`, `year`); the
+    range runs from the first day of the `from` period through the last day of
+    the `to` period, an omitted bound is open (all time is an item with neither),
+    and a control holds the item's `name`, resolved against the server clock in
+    the delivered time zone. A `Ui.Filters` entry
+    `{ kind: Ui.DateRangeFilter, property, pinned?, presets?, default?,
+    maximumLength?, warnLongerThan?, weekNumbers?, surface? }` (any `Ui.Filter`
+    kind may stand there: an invocable taking `{ model, presetValues }` that
+    judges its own property and every value a bar preset sets on it) sends `gte` and `lte` over a `date`, `gte` and `lt`
+    over a `date-time`: the collection declares both pairs, and a plain
+    `gt` / `gte` / `lt` / `lte` on the same property beside it is refused. A bar
+    preset sets it with `{ property, value: <item name> }` (no `operator`). A
+    form's `Ui.DateRangeField` (property an object of `from` and `to`, `type:
+    string, format: date`) takes the same keys but `pinned`. The old inline `presets` list,
+    `initialPreset` and `weekStart` on a range field are refused.
   - A page `path` may hold variables: a segment `{id}` (`/reviews/{id}`)
     matches one percent-decoded segment, a literal segment winning over it, and
     the page's nodes, readers, views and sources read it as `params.id` (a

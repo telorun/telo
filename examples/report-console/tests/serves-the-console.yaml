@@ -189,8 +189,9 @@ steps:
         surfaces: !cel "steps.nodes.result.form.fields.filter(f, 'surface' in f).map(f, f.surface.type)"
         period: !cel >-
           steps.nodes.result.form.fields.filter(f, f.type == 'dateRange').map(f, {
-            'presets': f.presets.map(p, [p.label.message[0], p.unit, p.offset]),
-            'weekStart': f.weekStart, 'initialPreset': f.initialPreset, 'warnLongerThan': f.warnLongerThan})
+            'presets': f.presets.items.map(p, [p.name, p.label.message[0], p.from, p.to]),
+            'weekStart': f.presets.weekStart, 'default': f.default, 'presetsDefault': f.presets.default,
+            'initialPins': f.presets.initialPins, 'warnLongerThan': f.warnLongerThan})
         columns:
           order: !cel "steps.nodes.result.form.fields[4].labels.map(l, l.value)"
           default: !cel "steps.nodes.result.form.schema.properties.columns.default"
@@ -237,15 +238,17 @@ steps:
             hint: { expression: row.email, chain: { root: row, path: [email] } }
             to: null
             search: null
-        surfaces: [ popover, dialog ]
+        surfaces: [ popover, dialog, popover ]
         period:
           - presets:
-              - [ This month, month, 0 ]
-              - [ Last month, month, -1 ]
-              - [ Last week, week, -1 ]
-              - [ This quarter, quarter, 0 ]
+              - [ thisMonth, This month, { period: month, offset: 0 }, { period: month, offset: 0 } ]
+              - [ lastMonth, Last month, { period: month, offset: -1 }, { period: month, offset: -1 } ]
+              - [ lastWeek, Last week, { period: week, offset: -1 }, { period: week, offset: -1 } ]
+              - [ thisQuarter, This quarter, { period: quarter, offset: 0 }, { period: quarter, offset: 0 } ]
             weekStart: monday
-            initialPreset: 1
+            default: null
+            presetsDefault: lastMonth
+            initialPins: [ thisMonth, lastMonth, lastWeek, thisQuarter ]
             warnLongerThan: { unit: month, count: 1 }
         columns: { order: [date, person, task, hours, amount], default: [date, person, hours] }
         groups:

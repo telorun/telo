@@ -4,8 +4,10 @@ import type { Option, Semantics } from "../contract/ui-react-controls.js";
 import { holds, type Binding } from "./delegated.js";
 import { extendRoots, type Roots } from "./scope.js";
 import { MultiSelectList, SelectList } from "./choice-lists.js";
-import { presetRange, rangeLongerThan, rangeReversed, type Preset, type Range, type Unit } from "./date-range.js";
-import { useControl, useControls } from "./effective-controls.js";
+import { DateRangeControl, pageToday } from "./date-range-control.js";
+import { daysOf, presetNames, type PresetsSpec, type RangeEntrySpec } from "./date-range-entry.js";
+import { isDay, rangeLongerThan, readKeptRange, type DayRange, type HeldRange, type LengthUnit, type RangeLength, type RequiredEnds } from "./date-ranges.js";
+import { useControls } from "./effective-controls.js";
 import { optionKey, useChosenOptions, useOptionPages, type OptionSourceSpec } from "./option-source.js";
 import { Picker } from "./picker.js";
 import { issuePlace, issueText, problemOf } from "./problem-details.js";
@@ -16,7 +18,7 @@ import type { ChangeKind } from "./typing-pause.js";
 import { plainTypes, validate, type JsonSchema } from "./validation.js";
 
 /** The text warning of a range longer than its limit, by unit. */
-const LONGER_THAN: Record<Unit, string> = {
+export const LONGER_THAN: Record<LengthUnit, string> = {
   day: "rangeLongerThanDays",
   week: "rangeLongerThanWeeks",
   month: "rangeLongerThanMonths",
@@ -39,11 +41,65 @@ export interface Field {
   control?: "auto" | "select" | "options" | "toggle" | "slider" | "tags";
   options?: OptionSourceSpec;
   surface?: SurfaceSpec;
-  presets?: Preset[];
-  weekStart?: "monday" | "sunday";
-  /** The index of the preset the field starts at. */
-  initialPreset?: number | null;
-  warnLongerThan?: { unit: Unit; count: number };
+  /** A date range's presets, or null where it names none. */
+  presets?: PresetsSpec | null;
+  /** The preset a date range starts at, written by its author; null where none is. */
+  default?: string | null;
+  maximumLength?: RangeLength;
+  warnLongerThan?: RangeLength;
+  weekNumbers?: boolean;
+}
+
+/** A date range field's entry, every member filled. */
+export const rangeEntry = (field: Field): RangeEntrySpec => ({
+  presets: field.presets ?? null,
+  default: field.default ?? null,
+  ...(field.maximumLength ? { maximumLength: field.maximumLength } : {}),
+  ...(field.warnLongerThan ? { warnLongerThan: field.warnLongerThan } : {}),
+  weekNumbers: field.weekNumbers ?? false,
+  // The page document fills a range's surface.
+  surface: field.surface!,
+});
+
+/** What a date range field holds while values are entered: what it was chosen
+ *  as — a preset's name, or two days — and the days that comes to, resolved
+ *  when the form starts and when it is chosen, `""` for an open end. */
+export interface RangeValue {
+  held: HeldRange | null;
+  from: string;
+  to: string;
+}
+
+/** Which members of the range the property requires. */
+export const requiredEnds = (schema: JsonSchema): RequiredEnds => {
+  const required = Array.isArray(schema.required) ? schema.required : [];
+  return { from: required.includes("from"), to: required.includes("to") };
+};
+
+/** A date range as a form keeps it: the name, or `{ from, to }` with each day it holds. */
+function keptRange(value: RangeValue): unknown {
+  if (value.held === null) return undefined;
+  if (typeof value.held === "string") return value.held;
+  return { ...(value.held.from !== null ? { from: value.held.from } : {}), ...(value.held.to !== null ? { to: value.held.to } : {}) };
+}
+
+/** A stored range ending before it starts, held as it is so the field shows it
+ *  invalid and a save is refused, never silently cleared; a kept value read
+ *  back is held to `keepable` before it gets here. */
+function reversedRange(value: unknown): DayRange | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const { from, to, ...rest } = value as Record<string, unknown>;
+  if (Object.keys(rest).length > 0 || !isDay(from) || !isDay(to) || from <= to) return null;
+  return { from, to };
+}
+
+/** What a date range field shows for a value kept or edited: a preset's name
+ *  resolved today, or two days as they are. */
+function enteredRange(value: unknown, field: Field): RangeValue {
+  const entry = rangeEntry(field);
+  const held = readKeptRange(value, presetNames(entry)) ?? reversedRange(value);
+  const days: DayRange | undefined = held === null ? undefined : daysOf(entry, held, pageToday());
+  return { held, from: days?.from ?? "", to: days?.to ?? "" };
 }
 
 /** A labelled section of a form, drawn while `visible` holds. */
@@ -146,10 +202,7 @@ const chosenOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : 
 /** What a control shows for a stored value. */
 function entered(value: unknown, field: Field, schema: JsonSchema): unknown {
   if (field.type === "choice" || field.type === "picker") return chosenOf(value);
-  if (field.type === "dateRange") {
-    const range = (value ?? {}) as Partial<Range>;
-    return { from: typeof range.from === "string" ? range.from : "", to: typeof range.to === "string" ? range.to : "" };
-  }
+  if (field.type === "dateRange") return enteredRange(value, field);
   const widget = widgetOf(field, schema);
   if (widget === "options" || widget === "tags" || widget === "multiselect") {
     const items = itemsOf(schema);
@@ -185,7 +238,7 @@ function stored(value: unknown, field: Field, schema: JsonSchema): unknown {
     return chosen[0];
   }
   if (field.type === "dateRange") {
-    const range = value as Range;
+    const range = value as RangeValue;
     if (range.from === "" && range.to === "") return undefined;
     return { ...(range.from !== "" ? { from: range.from } : {}), ...(range.to !== "" ? { to: range.to } : {}) };
   }
@@ -214,6 +267,19 @@ const propertyOf = (schema: JsonSchema, field: Field): JsonSchema => schema.prop
 /** What each field's control holds over a record, or over none. */
 export function enteredValues(schema: JsonSchema, fields: Field[], record?: Record<string, unknown>): EnteredValues {
   return Object.fromEntries(fields.map((field) => [field.property, entered(record?.[field.property], field, propertyOf(schema, field))]));
+}
+
+/** The values a form keeps — in the address or a store — for what the fields
+ *  hold: as the record sends them, but a date range as it was chosen. */
+export function keptRecord(schema: JsonSchema, fields: Field[], values: EnteredValues): Record<string, unknown> {
+  const record = enteredRecord(schema, fields, values);
+  for (const field of fields) {
+    if (field.type !== "dateRange") continue;
+    const kept = keptRange(values[field.property] as RangeValue);
+    if (kept === undefined) delete record[field.property];
+    else record[field.property] = kept;
+  }
+  return record;
 }
 
 /** Whether two sets of entered values hold the same in every field. */
@@ -281,9 +347,8 @@ export function fieldFindings(
   const shown = new Set(fields.map((field) => field.property));
   const invalid: Record<string, string> = {};
   for (const field of fields) {
-    if (field.type === "dateRange" && values[field.property] && rangeReversed(values[field.property] as Range)) {
-      invalid[field.property] = say("rangeStartsAfterEnd");
-    }
+    const range = field.type === "dateRange" ? (values[field.property] as RangeValue | undefined) : undefined;
+    if (range && range.from !== "" && range.to !== "" && range.from > range.to) invalid[field.property] = say("rangeStartsAfterEnd");
   }
   for (const finding of validate(schema, record)) {
     if (shown.has(finding.path[0])) invalid[finding.path[0]] ??= say(finding.text.key, finding.text.values);
@@ -490,31 +555,29 @@ function Input({ semantics, field, schema, value, onChange, onType, onCommit }: 
   }
 }
 
-/** A date range field's control: its presets as the ranges they set today, in
- *  the viewer's time zone. */
-function DateRangeField({ semantics, field, value, onChange }: ControlProps) {
-  useClockPlace([field.label, field.presets]);
+/** A date range field's control: its arrows and the trigger opening its presets
+ *  and calendar. A choice resolves the days at once, which then stay as they
+ *  are until the next choice, so the clock never moves what is entered. */
+function DateRangeField({ semantics, field, schema, value, onChange }: ControlProps) {
+  useClockPlace([field.label]);
   const text = useText();
-  const say = useSay();
-  const { lang } = useContext(RendererContext);
-  const DateRangeInput = useControl("DateRangeInput");
-  const weekStart = field.weekStart ?? "monday";
-  const today = new Date();
+  const entry = rangeEntry(field);
+  const range = value as RangeValue;
   return (
-    <DateRangeInput
+    <DateRangeControl
       id={semantics.id}
       label={text(field.label)}
-      describedBy={semantics.describedBy}
+      entry={entry}
+      owner={semantics.id}
+      held={range.held}
+      days={range.from === "" && range.to === "" ? null : { from: range.from || null, to: range.to || null }}
+      requires={requiredEnds(schema)}
       invalid={semantics.invalid}
-      required={semantics.required}
-      disabled={semantics.disabled}
-      fromLabel={say("rangeFrom")}
-      toLabel={say("rangeTo")}
-      presets={(field.presets ?? []).map((preset) => ({ label: text(preset.label), ...presetRange(preset, weekStart, today) }))}
-      lang={lang}
-      weekStart={weekStart}
-      value={value as Range}
-      onChange={onChange}
+      describedBy={semantics.describedBy}
+      onChange={(held) => {
+        const days = held === null ? undefined : daysOf(entry, held, pageToday());
+        onChange({ held, from: days?.from ?? "", to: days?.to ?? "" } satisfies RangeValue);
+      }}
     />
   );
 }
@@ -532,8 +595,8 @@ function FieldControl({ id, schema, field, values, roots, errors, onChange, onCo
   const set = (next: unknown) => onChange(field.property, next, "choice");
   const type = (next: unknown) => onChange(field.property, next, "typed");
   const commit = () => onCommit?.();
-  const range = field.type === "dateRange" ? (value as Range) : undefined;
-  const longer = range && field.warnLongerThan && rangeLongerThan(range, field.warnLongerThan);
+  const range = field.type === "dateRange" ? (value as RangeValue) : undefined;
+  const longer = range && range.from !== "" && range.to !== "" && field.warnLongerThan && rangeLongerThan({ from: range.from, to: range.to }, field.warnLongerThan);
   const described = field.description != null;
   const semantics: Semantics = {
     id: controlId,

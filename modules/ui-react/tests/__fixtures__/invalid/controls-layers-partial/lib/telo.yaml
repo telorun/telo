@@ -14,7 +14,7 @@ exports:
     - specifier: "@fixture/ten-layers"
       path: ./browser/ten-layers.js
       source: ./ten-layers.js
-      abi: ui_react_controls-5
+      abi: ui_react_controls-6
       external: [react, react/jsx-runtime, react-dom]
       exports: [Select, MultiSelect, Combobox, Dialog, Drawer, Popover, Confirmation, Menu, Tooltip, Navigation]
 ---

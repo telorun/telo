@@ -77,6 +77,23 @@ messages:
   rangeLongerThanYears:
     plural: count
     cases: { one: "Più di {$count} anno", other: "Più di {$count} anni" }
+  allPresets: Tutte le preimpostazioni
+  findPreset: Cerca una preimpostazione
+  pinPreset: "Fissa {$label}"
+  unpinPreset: "Sblocca {$label}"
+  defaultPreset: Predefinita
+  makeDefaultPreset: Imposta come predefinita
+  resetDefaultPreset: Ripristina predefinita
+  presetTooLong: Più lungo del periodo massimo consentito
+  presetOpenEnded: Servono un inizio e una fine
+  presetEmpty: Non contiene alcun giorno
+  previousRange: Periodo precedente
+  nextRange: Periodo successivo
+  previousMonth: Mese precedente
+  nextMonth: Mese successivo
+  openCalendar: Apri calendario
+  weekNumber: "Sett. {$week}"
+  rangeAnyTime: Qualsiasi data
   notFound: Non trovato
   noPageAt: Questa applicazione non ha alcuna pagina in {$path}.
   unsavedQuestion: Scartare le modifiche non salvate?

@@ -13,7 +13,7 @@ exports:
     - specifier: "@fixture/switches"
       path: ./browser/switch.js
       source: ./switch.js
-      abi: ui_react_controls-5
+      abi: ui_react_controls-6
       external: [react, react/jsx-runtime, react-dom]
       exports: [Switch]
 ---

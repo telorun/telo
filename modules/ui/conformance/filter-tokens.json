@@ -132,6 +132,207 @@
       "fields": [{ "property": "size", "operator": "gte", "schema": { "type": "integer" } }],
       "typed": "size>=1.5",
       "result": { "kind": "invalid", "reason": "value-invalid", "field": "size.gte" }
+    },
+
+    {
+      "name": "':' on a range filter picks it, a preset named by its name",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": [
+            { "name": "thisWeek", "label": "This week", "from": { "period": "week", "offset": 0 }, "to": { "period": "week", "offset": 0 } },
+            { "name": "lastMonth", "label": "Last month", "from": { "period": "month", "offset": -1 }, "to": { "period": "month", "offset": -1 } },
+            { "name": "allTime", "label": "All time", "from": null, "to": null }
+          ]
+        },
+        { "property": "startedAt", "operator": "absent", "schema": { "type": "string", "format": "date-time", "title": "Started" } }
+      ],
+      "typed": "startedAt:thisWeek",
+      "result": { "kind": "token", "field": "startedAt.range", "values": ["thisWeek"] }
+    },
+    {
+      "name": "a range preset is matched by its label, ignoring case",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": [
+            { "name": "thisWeek", "label": "This week", "from": { "period": "week", "offset": 0 }, "to": { "period": "week", "offset": 0 } },
+            { "name": "lastMonth", "label": "Last month", "from": { "period": "month", "offset": -1 }, "to": { "period": "month", "offset": -1 } },
+            { "name": "allTime", "label": "All time", "from": null, "to": null }
+          ]
+        },
+        { "property": "startedAt", "operator": "absent", "schema": { "type": "string", "format": "date-time", "title": "Started" } }
+      ],
+      "typed": "startedat:this WEEK",
+      "result": { "kind": "token", "field": "startedAt.range", "values": ["thisWeek"] }
+    },
+    {
+      "name": "a range is typed as an interval of two days",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": [
+            { "name": "thisWeek", "label": "This week", "from": { "period": "week", "offset": 0 }, "to": { "period": "week", "offset": 0 } },
+            { "name": "lastMonth", "label": "Last month", "from": { "period": "month", "offset": -1 }, "to": { "period": "month", "offset": -1 } },
+            { "name": "allTime", "label": "All time", "from": null, "to": null }
+          ]
+        },
+        { "property": "startedAt", "operator": "absent", "schema": { "type": "string", "format": "date-time", "title": "Started" } }
+      ],
+      "typed": "startedAt:2026-11-30/2026-12-06",
+      "result": { "kind": "token", "field": "startedAt.range", "values": ["2026-11-30/2026-12-06"] }
+    },
+    {
+      "name": "an interval may leave one end open",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": [
+            { "name": "thisWeek", "label": "This week", "from": { "period": "week", "offset": 0 }, "to": { "period": "week", "offset": 0 } },
+            { "name": "lastMonth", "label": "Last month", "from": { "period": "month", "offset": -1 }, "to": { "period": "month", "offset": -1 } },
+            { "name": "allTime", "label": "All time", "from": null, "to": null }
+          ]
+        },
+        { "property": "startedAt", "operator": "absent", "schema": { "type": "string", "format": "date-time", "title": "Started" } }
+      ],
+      "typed": "startedAt:2026-11-30/..",
+      "result": { "kind": "token", "field": "startedAt.range", "values": ["2026-11-30/.."] }
+    },
+    {
+      "name": "a range filter with no value yet opens its presets and calendar",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": [
+            { "name": "thisWeek", "label": "This week", "from": { "period": "week", "offset": 0 }, "to": { "period": "week", "offset": 0 } },
+            { "name": "lastMonth", "label": "Last month", "from": { "period": "month", "offset": -1 }, "to": { "period": "month", "offset": -1 } },
+            { "name": "allTime", "label": "All time", "from": null, "to": null }
+          ]
+        },
+        { "property": "startedAt", "operator": "absent", "schema": { "type": "string", "format": "date-time", "title": "Started" } }
+      ],
+      "typed": "startedAt:",
+      "result": { "kind": "open", "field": "startedAt.range" }
+    },
+    {
+      "name": "a name the presets lack is not listed",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": [
+            { "name": "thisWeek", "label": "This week", "from": { "period": "week", "offset": 0 }, "to": { "period": "week", "offset": 0 } },
+            { "name": "lastMonth", "label": "Last month", "from": { "period": "month", "offset": -1 }, "to": { "period": "month", "offset": -1 } },
+            { "name": "allTime", "label": "All time", "from": null, "to": null }
+          ]
+        },
+        { "property": "startedAt", "operator": "absent", "schema": { "type": "string", "format": "date-time", "title": "Started" } }
+      ],
+      "typed": "startedAt:lastDecade",
+      "result": { "kind": "invalid", "reason": "value-not-listed", "field": "startedAt.range" }
+    },
+    {
+      "name": "an interval ending before it starts is invalid",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": [
+            { "name": "thisWeek", "label": "This week", "from": { "period": "week", "offset": 0 }, "to": { "period": "week", "offset": 0 } },
+            { "name": "lastMonth", "label": "Last month", "from": { "period": "month", "offset": -1 }, "to": { "period": "month", "offset": -1 } },
+            { "name": "allTime", "label": "All time", "from": null, "to": null }
+          ]
+        },
+        { "property": "startedAt", "operator": "absent", "schema": { "type": "string", "format": "date-time", "title": "Started" } }
+      ],
+      "typed": "startedAt:2026-12-06/2026-11-30",
+      "result": { "kind": "invalid", "reason": "value-invalid", "field": "startedAt.range" }
+    },
+    {
+      "name": "an interval holding a day that does not exist is invalid",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": [
+            { "name": "thisWeek", "label": "This week", "from": { "period": "week", "offset": 0 }, "to": { "period": "week", "offset": 0 } },
+            { "name": "lastMonth", "label": "Last month", "from": { "period": "month", "offset": -1 }, "to": { "period": "month", "offset": -1 } },
+            { "name": "allTime", "label": "All time", "from": null, "to": null }
+          ]
+        },
+        { "property": "startedAt", "operator": "absent", "schema": { "type": "string", "format": "date-time", "title": "Started" } }
+      ],
+      "typed": "startedAt:2026-02-30/2026-03-01",
+      "result": { "kind": "invalid", "reason": "value-invalid", "field": "startedAt.range" }
+    },
+    {
+      "name": "a range longer than its filter allows is invalid, a preset included",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": [
+            { "name": "thisWeek", "label": "This week", "from": { "period": "week", "offset": 0 }, "to": { "period": "week", "offset": 0 } },
+            { "name": "lastMonth", "label": "Last month", "from": { "period": "month", "offset": -1 }, "to": { "period": "month", "offset": -1 } },
+            { "name": "allTime", "label": "All time", "from": null, "to": null }
+          ],
+          "maximumLength": { "unit": "month", "count": 1 }
+        }
+      ],
+      "typed": "startedAt:allTime",
+      "result": { "kind": "invalid", "reason": "value-invalid", "field": "startedAt.range" }
+    },
+    {
+      "name": "a range filter takes no comparison: it owns its property's",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": [
+            { "name": "thisWeek", "label": "This week", "from": { "period": "week", "offset": 0 }, "to": { "period": "week", "offset": 0 } },
+            { "name": "lastMonth", "label": "Last month", "from": { "period": "month", "offset": -1 }, "to": { "period": "month", "offset": -1 } },
+            { "name": "allTime", "label": "All time", "from": null, "to": null }
+          ]
+        },
+        { "property": "startedAt", "operator": "absent", "schema": { "type": "string", "format": "date-time", "title": "Started" } }
+      ],
+      "typed": "startedAt>=2026-11-01",
+      "result": { "kind": "invalid", "reason": "operator-unsupported" }
+    },
+    {
+      "name": "a committed range replaces what the range held and leaves the property's other filter",
+      "fields": [
+        {
+          "property": "startedAt",
+          "type": "dateRange",
+          "schema": { "type": "string", "format": "date-time", "title": "Started" },
+          "presets": [
+            { "name": "thisWeek", "label": "This week", "from": { "period": "week", "offset": 0 }, "to": { "period": "week", "offset": 0 } },
+            { "name": "lastMonth", "label": "Last month", "from": { "period": "month", "offset": -1 }, "to": { "period": "month", "offset": -1 } },
+            { "name": "allTime", "label": "All time", "from": null, "to": null }
+          ]
+        },
+        { "property": "startedAt", "operator": "absent", "schema": { "type": "string", "format": "date-time", "title": "Started" } }
+      ],
+      "holding": { "startedAt.range": ["lastMonth"], "startedAt.absent": ["true"] },
+      "typed": "startedAt:This week",
+      "result": { "kind": "token", "field": "startedAt.range", "values": ["thisWeek"] },
+      "after": { "startedAt.range": ["thisWeek"], "startedAt.absent": ["true"] }
     }
   ]
 }

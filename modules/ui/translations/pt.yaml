@@ -77,6 +77,23 @@ messages:
   rangeLongerThanYears:
     plural: count
     cases: { one: "Mais de {$count} ano", other: "Mais de {$count} anos" }
+  allPresets: Todas as predefinições
+  findPreset: Procurar uma predefinição
+  pinPreset: "Fixar {$label}"
+  unpinPreset: "Desafixar {$label}"
+  defaultPreset: Padrão
+  makeDefaultPreset: Definir como padrão
+  resetDefaultPreset: Repor padrão
+  presetTooLong: Mais longo do que o período máximo permitido
+  presetOpenEnded: Precisa de um início e de um fim
+  presetEmpty: Não contém nenhum dia
+  previousRange: Período anterior
+  nextRange: Período seguinte
+  previousMonth: Mês anterior
+  nextMonth: Mês seguinte
+  openCalendar: Abrir calendário
+  weekNumber: "Sem. {$week}"
+  rangeAnyTime: Qualquer data
   notFound: Não encontrado
   noPageAt: Este aplicativo não tem página em {$path}.
   unsavedQuestion: Descartar alterações não salvas?

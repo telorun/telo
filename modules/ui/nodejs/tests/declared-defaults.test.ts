@@ -5,6 +5,8 @@ import { parseAllDocuments } from "yaml";
 import * as placements from "../src/filter-placement.js";
 import * as navigation from "../src/navigation.js";
 import { DateRangeFieldController, InputFieldController } from "../src/field-controllers.js";
+import { DateRangePresetsController } from "../src/date-range-presets.js";
+import { DateRangeFilterController } from "../src/filter-kind.js";
 import * as FiltersController from "../src/filters-controller.js";
 import * as CollectionOptionsController from "../src/option-source.js";
 import * as surfaces from "../src/surface-controllers.js";
@@ -97,7 +99,7 @@ describe("a default the manifest declares", () => {
       expect([type, placement]).toEqual(["above", { ...defaultsOf(declared("AbovePlacement")), ...displayDefaults }]);
       expect(node.state).toEqual({ address: false, store: { type: "memory" }, fields: ["text"] });
       const { pinned, control, values } = node.fields[0];
-      expect({ pinned, control, values }).toEqual(defaultsOf(declared("Filters").properties.fields.items));
+      expect({ pinned, control, values }).toEqual(defaultsOf(declared("Filters").properties.fields.items.anyOf[0]));
     }
     const store = { provide: async () => ({ type: "local" }) };
     const { node } = await bar({ state: { key: "todos", address: undefined, store } });
@@ -111,10 +113,44 @@ describe("a default the manifest declares", () => {
     expect({ control: input.control }).toEqual(defaultsOf(declared("InputField")));
     const range = await answer(
       DateRangeFieldController,
-      { property: "at", presets: [], weekStart: undefined },
+      { property: "at", presets: undefined, default: undefined, weekNumbers: undefined, surface: undefined },
       { type: "object", properties: { from: { type: "string", format: "date" }, to: { type: "string", format: "date" } } },
     );
-    expect({ weekStart: range.weekStart }).toEqual(defaultsOf(declared("DateRangeField")));
+    expect({ weekNumbers: range.weekNumbers }).toEqual(defaultsOf(declared("DateRangeEntry")));
+    expect([range.presets, range.default]).toEqual([null, null]);
+    expect(range.surface).toEqual({
+      ...(await provided(surfaces.PopoverController)),
+      compact: { ...(await provided(surfaces.DrawerController)), side: "bottom" },
+    });
+  });
+
+  it("is what a date range filter answers for a member left out", async () => {
+    const instance = await DateRangeFilterController.create(
+      resource({ property: "at", pinned: undefined, presets: undefined, default: undefined, weekNumbers: undefined, surface: undefined }),
+      ctx,
+    );
+    const { spec } = await (instance as unknown as { invoke(inputs: Schema): Promise<Schema> }).invoke({
+      model: { type: "object", properties: { at: { type: "string", format: "date-time" } } },
+      presetValues: [],
+    });
+    expect({ pinned: spec.pinned }).toEqual(defaultsOf(declared("Filter")));
+    expect({ weekNumbers: spec.weekNumbers }).toEqual(defaultsOf(declared("DateRangeEntry")));
+    expect([spec.presets, spec.default]).toEqual([null, null]);
+  });
+
+  it("is what date range presets provide for a member left out: every item pinned, in memory", async () => {
+    const label = { text: "Today", context: null, lang: "en", computed: false };
+    const spec = await provided(DateRangePresetsController, {
+      items: [{ name: "today", label, from: { period: "day", offset: undefined }, to: undefined }],
+      default: undefined,
+      initialPins: undefined,
+      weekStart: undefined,
+      state: undefined,
+    });
+    const schema = declared("DateRangePresets");
+    expect({ weekStart: spec.weekStart }).toEqual(defaultsOf(schema));
+    expect(spec.items).toEqual([{ name: "today", label, from: { period: "day", offset: schema.$defs.Bound.anyOf[1].properties.offset.default }, to: null }]);
+    expect([spec.default, spec.initialPins, spec.state]).toEqual([null, ["today"], null]);
   });
 
   it("is what an option source sends for a page size left out", async () => {

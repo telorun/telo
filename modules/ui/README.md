@@ -54,7 +54,16 @@ turns what it produces into a web application.
   reads with such a control on each item the server names in it, and a `time`
   node draws a date relative to now ("3 hours ago") or in the viewer's own
   zone. Filter defaults and presets may be relative to now (a day ago, this
-  week).
+  week), counted in the delivered zone on the page's server clock.
+- **Date ranges with shared presets.** A date range field in a form and a date
+  range filter in a filter bar offer named periods
+  — this week, last month, a half-year, a fixed pilot, all time — from one
+  `Ui.DateRangePresets` list every control shares, resolved against the page's
+  server clock in the delivered time zone, kept by name so "this week" is the
+  current week on the next visit, with arrows stepping to the next period, a
+  longest allowed range, week numbers, and pins and a default each viewer
+  chooses. Over a `date-time` property the filter asks for whole days from
+  midnight in the viewer's zone, half-open across a daylight-saving change.
 - **Chrome is a layout an application chooses.** A page draws its own nodes;
   the header, the fold-out sidebar and the footer around it are a page layout
   the application assigns, per page or bare, evaluated per request so a menu
@@ -76,7 +85,9 @@ turns what it produces into a web application.
   properties the collection declares, which filters are on show, where the
   controls sit, how each is entered, when a change applies, what it starts from
   and whether the choice survives a reload or travels in a link are keys of the
-  bar, checked like the rest.
+  bar, checked like the rest. A filter drawn its own way — a date range, or a
+  filter kind of another module — is a kind judged against the collection with
+  no change to `ui`.
 - **What could not be drawn is refused when the manifest is checked.** A form
   or a prompt listing a property no control can enter
   (`UI_FIELD_UNSUPPORTED`), a field kind whose control or options do not fit
@@ -151,6 +162,7 @@ turns what it produces into a web application.
 | [`Ui.Effect`](docs/presses.md#effects) | The contract of what happens once a write answers; `Ui.Destination`, `Ui.Toast` and `Ui.Close` are effects. |
 | [`Ui.Toast`, `Ui.Close`](docs/toasts.md) | A notification posted once a write answers — with a link and an Undo or Retry button, announced and translated — and the closing of the surface the write was pressed in. |
 | [`Ui.InputField`, `Ui.ChoiceField`, `Ui.PickerField`, `Ui.DateRangeField`](docs/field-kinds.md) | A form's or a prompt's fields: a named control, a choice or a picker over options read from an API, a date range with presets. |
+| [`Ui.DateRangePresets`](docs/date-range-presets.md) | A shared list of named periods a date range offers, with the pins, the default and the week start, and where each viewer's own pins are kept. |
 | [`Ui.Field`](docs/field-kinds.md#uifield) | The contract every field kind answers through, judging its own fit to the model it is placed in. |
 | [`Ui.CollectionOptions`](docs/field-kinds.md#option-sources) | A field's options, read, searched and labelled through the collection contract. |
 | [`Ui.OptionSource`](docs/field-kinds.md#option-sources) | The contract every source of options provides through. |
@@ -159,6 +171,7 @@ turns what it produces into a web application.
 | [`Ui.Dialog`, `Ui.Drawer`, `Ui.Popover`, `Ui.InlineSurface`, `Ui.Panel`](docs/surfaces.md) | Where an opened page appears: over the page, anchored to what was pressed, in line, or beside the nearest composite. |
 | [`Ui.Surface`, `Ui.Overlay`, `Ui.ViewportOverlay`](docs/surfaces.md#the-abstracts) | The contracts every surface, every floating one, and every one placed against the viewport — what a narrow viewport uses — provides through. |
 | [`Ui.Filters`](docs/filters.md) | A filter bar over the listings it contains. |
+| [`Ui.Filter`, `Ui.DateRangeFilter`](docs/filter-kinds.md) | A filter of a bar drawn its own way, and the one `ui` ships: a range of days with shared presets. |
 | [`Ui.AbovePlacement`, `Ui.AsidePlacement`, `Ui.CollapsiblePlacement`, `Ui.OverlayPlacement`, `Ui.SearchBoxPlacement`](docs/filter-placement.md) | Where a filter bar's controls sit: above its content, beside it, folded behind a toggle, in an overlay, or gathered into one search box. |
 | [`Ui.FilterPlacement`, `Ui.FoldingFilterPlacement`](docs/filter-placement.md) | The contracts every placement, and every one that folds — what a narrow viewport uses — provides through. |
 | [`Ui.LocalStore`, `Ui.SessionStore`](docs/state-store.md#stores) | Where a filter bar's or a form's values, a navigation column's open groups and an aside's fold are kept between visits. |

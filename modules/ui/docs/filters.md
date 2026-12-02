@@ -8,7 +8,7 @@ page when that changes.
 | --- | --- | --- |
 | `presentation` | required | the [`Ui.CollectionPresentation`](collection-presentation.md) filtered, `!ref` or inline: its collection declares what the list accepts and the shape of a record |
 | `search` | see [below](#search) | a text search over the properties the collection declares — `{ pinned?, default? }` |
-| `fields` | every filter the collection accepts | the filters, in order — [below](#fields) |
+| `fields` | every filter the collection accepts | the filters, in order: a property and operator, or a [filter kind](filter-kinds.md) — [below](#fields) |
 | `presets` | none | named sets of values — [below](#presets) |
 | `policy` | every default | how the bar behaves — [below](#policy) |
 | `content` | required | one [node](nodes.md), over the placing page's [`params`](page.md#params) |
@@ -91,6 +91,29 @@ fields:
 No operator is implied by a property's type: the collection declares it, or
 the field does.
 
+### Filter kinds
+
+An entry may instead be a [filter kind](filter-kinds.md), `!ref` or inline — a
+filter drawn its own way over one property, such as a
+[`Ui.DateRangeFilter`](filter-kinds.md#uidaterangefilter):
+
+```yaml
+fields:
+  - { kind: Ui.DateRangeFilter, property: startedAt, presets: !ref reportingPeriods, pinned: true }
+  - { property: startedAt, operator: absent }
+  - { property: tag, operator: in }
+```
+
+A filter kind owns its property's comparisons: beside it no other filter kind,
+and no `gt`, `gte`, `lt` or `lte` field, filters that property. Other operators
+on it — `absent` above — stay legal. Every pair a filter kind sends must be one
+the collection accepts. A bar with `fields` left out shows plain filters only.
+
+A date range is kept under `<property>.range`: in the address as
+`_telo.f.<key>.<property>.range`, spelled as the name of a preset (`thisWeek`)
+or as two days (`2026-11-30/2026-12-06`, `..` for an open end), and `state.fields`
+names it by its property.
+
 ### Controls
 
 | `control` | Draws | Needs |
@@ -166,6 +189,18 @@ presets name **between them** — here `isDone` and `status` — to what it says
 clearing those it does not name, and leaves every other filter as it was. So
 `Finished` clears `status`, and neither touches a typed `text`.
 
+A value setting a filter kind names its property and leaves `operator` out, and
+is in the kind's own terms, which the kind judges — for a date range the name
+of one of its presets' items, resolved when the list is read:
+
+```yaml
+presets:
+  - label: Billing review
+    values:
+      - { property: startedAt, value: lastMonth }
+      - { property: tag, operator: in, value: [billable] }
+```
+
 A preset may carry `search: <text>` beside its `values`; the bar then needs a
 search ([`UI_FILTER_SEARCH_UNDECLARED`](#refused) otherwise), and choosing the
 preset sets it. A preset with `values: []` and a `search` is a search alone.
@@ -180,11 +215,17 @@ is: one value, a list under `in`, or a value relative to now.
 
 A `default` and a preset's value on a `date` or `date-time` filter may be
 `{ unit, offset }`: now moved by `offset` units — `minute`, `hour`, `day`,
-`week`, `month` or `year`, a negative offset into the past — in the viewer's
-time zone. "Now" is the page's corrected server clock, the same one the `clock` root reads and
+`week`, `month` or `year`, a negative offset into the past — counted in the
+time zone the page is delivered in, never the device's. "Now" is the page's corrected server clock, the same one the `clock` root reads and
 that ticks once per second ([conditions](conditions.md#clock-and-locale)), so a relative value
-and an expression comparing against `clock.now` change on the same tick. It is the instant for a `date-time` filter and that moment's date for
-a `date` one, and is legal with `eq`, `gt`, `gte`, `lt` and `lte`, not `in`:
+and an expression comparing against `clock.now` change on the same tick, and a
+device whose clock or zone differs asks for the same records. Minutes and hours
+move the instant; days and weeks move the calendar day in that zone, keeping its
+clock time across a daylight-saving change; months and years move the calendar
+month, a day past the shorter month's end taking its last day. A clock time the
+change skips lands as far past the change as it was meant to be. It is the
+instant for a `date-time` filter and that moment's day in the zone for a `date`
+one, and is legal with `eq`, `gt`, `gte`, `lt` and `lte`, not `in`:
 
 ```yaml
 fields:
@@ -268,19 +309,21 @@ back.
 
 | Rule (`RESOURCE_RULE_VIOLATED`, in `data.rule`) | When |
 | --- | --- |
-| `UI_FILTER_NOT_ACCEPTED` | a field's `{ property, operator }` is not a pair the collection's `query.filters` declares |
+| `UI_FILTER_NOT_ACCEPTED` | a field's `{ property, operator }` is not a pair the collection's `query.filters` declares; or a filter kind sends one that is not (a rule of the kind's own) |
 | `UI_FILTER_VALUES_NOT_FACETED` | `values: present` on a property the collection does not list under `query.facets` |
 | `UI_FILTER_OPTION_VALUE_MISMATCH` | a field's `options` yields values of another type than its property holds |
-| `UI_FILTER_DUPLICATE` | two fields share a property and an operator |
+| `UI_FILTER_DUPLICATE` | two fields share a property and an operator; or two filter kinds filter one property; or a filter kind sits beside a `gt`, `gte`, `lt` or `lte` field on its property |
 | `UI_FILTER_DEFAULT_INVALID` | a `default` is not of the property's type or not one of its `enum`; or is a list without `in`; or one value with `in`; or anything but `true` under `absent`; or `false` for a filter entered with a `toggle`, which holds true or nothing; or is relative to now on a filter that is not a `date` or `date-time` one with `eq`, `gt`, `gte`, `lt` or `lte` |
 | `UI_FILTER_CONTROL_UNSUPPORTED` | a `control` its filter cannot be entered with — the *Needs* column [above](#controls) |
-| `UI_FILTER_PRESET_UNKNOWN_FILTER` | a preset value names a property and operator the bar does not show |
-| `UI_FILTER_PRESET_VALUE_INVALID` | a preset value fails what a `default` is held to, or is `false` for a filter entered with a `toggle`, which holds true or nothing |
+| `UI_FILTER_PRESET_UNKNOWN_FILTER` | a preset value names a property and operator the bar does not show; or, with no `operator`, a property no filter kind of the bar filters |
+| `UI_FILTER_PRESET_VALUE_INVALID` | a preset value with `operator` fails what a `default` is held to, or is `false` for a filter entered with a `toggle`, which holds true or nothing. A value setting a filter kind is the kind's to judge, [with the kind](filter-kinds.md#refused) |
 | `UI_FILTER_PRESET_LABEL_DUPLICATE` | two presets share a label |
 | `UI_FILTER_SEARCH_UNDECLARED` | the bar writes `search` and the collection declares no `query.search`; or a preset carries `search` and the bar has no search |
 
 Each is refused by `telo check` and, under the same name prefixed `ERR_`, by
-the filter bar itself when it is first read. That a filter names a property
+the filter bar itself when it is first read. What a filter kind refuses of
+itself is listed with [the kind](filter-kinds.md#refused); a rule of a kind's
+own is reported as `REFERRER_RULE_VIOLATED` at the bar's entry. That a filter names a property
 of the model with an operator its type carries is
 [the collection's own guarantee](https://hub.telo.run/module/oci/ghcr.io/telorun/data-model/). The
 default and preset rules judge a property where it declares one plain
@@ -295,7 +338,7 @@ that keeps nothing — neither `address: true` nor a `store` — are each a
 
 ### Warned
 
-`UI_FILTER_PINNED_UNUSED` — a field or the `search` is `pinned` on a bar that
+`UI_FILTER_PINNED_UNUSED` — a field, a filter kind or the `search` is `pinned` on a bar that
 never folds, so every filter is on show whatever is pinned. It is reported for
 an omitted placement (`RESOURCE_RULE_VIOLATED`), for a `Ui.AbovePlacement` with
 no `compact` while its `show` is `all`, and for a `Ui.SearchBoxPlacement`

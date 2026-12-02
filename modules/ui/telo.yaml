@@ -31,7 +31,7 @@ restrictions:
       the earlier spellings.
 lang: en
 # The conformance rows a renderer's tests read.
-files: [conformance/match.json, conformance/control-fits.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/form-writes.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json]
+files: [conformance/match.json, conformance/control-fits.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/form-writes.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json]
 # ui's own texts translated, one `Self.Translations` per language.
 include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
 imports: { Font: ../font, DataModel: ../data-model, Conversation: ../conversation }
@@ -63,8 +63,8 @@ migrations:
           /failure: /content/failure/0
         set: { kind: Self.View, content: { type: query, query: { kind: Self.Query } } }
 exports:
-  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionSource, ConversationSource, CollectionPresentation, Chat, SplitView, Listing, ListingLayout, TableLayout, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangeField, OptionSource, CollectionOptions]
-  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, OptionSourceSpec, Relations, ListingLayoutSpec, ListingLayoutAnswer, controlFits, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Aside, PageRoute]
+  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionSource, ConversationSource, CollectionPresentation, Chat, SplitView, Listing, ListingLayout, TableLayout, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relations, ListingLayoutSpec, ListingLayoutAnswer, controlFits, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Aside, PageRoute]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
   # addresses its own entries exactly as a placed component's are addressed.
@@ -450,6 +450,31 @@ schema:
     # Present exactly when the model declares the property and nothing is wrong.
     spec: { $ref: "telo:Ui/SpecNode#/$defs/Field" }
 ---
+# What a filter kind answers for the model of the bar placing it: the property
+# it filters, the pairs it sends, why it cannot filter there, and — when it can
+# — what a renderer draws for it, one of the tagged entries a kind answers.
+kind: Telo.JsonSchema
+metadata: { name: FilterAnswer }
+schema:
+  type: object
+  additionalProperties: false
+  required: [property, sends, problems]
+  properties:
+    property: { type: string }
+    # Every property and operator the filter sends; the collection must accept each.
+    sends:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [property, operator]
+        properties:
+          property: { type: string }
+          operator: { enum: [eq, contains, gt, gte, lt, lte, in, absent] }
+    problems: { $ref: "telo:Ui/FieldAnswer#/properties/problems" }
+    # Present exactly when nothing is wrong.
+    spec: { $ref: "telo:Ui/SpecNode#/$defs/KindFilter" }
+---
 # Where a field's options come from, as a renderer receives it. Tagged on
 # `type`, one branch per kind of source.
 kind: Telo.JsonSchema
@@ -482,8 +507,7 @@ schema:
             operator: { enum: [eq, contains, gt, gte, lt, lte, in] }
 ---
 # How screens show related records, keyed by property; which are related is the collection's own.
-# Written out in `CollectionPresentation.relations` too, since a rule's `resolve:` does not follow
-# `$ref`; a unit test holds the two equal.
+# Written out in `CollectionPresentation.relations` too; a unit test holds the two equal.
 kind: Telo.JsonSchema
 metadata: { name: Relations }
 schema:
@@ -1615,28 +1639,15 @@ schema:
         # present` field's facet request goes, and the path whose changes
         # reload its values.
         basePath: { $ref: "#/$defs/BasePath" }
+        # One entry per filter, tagged on `type`: `value` for a property and
+        # operator listed plainly, else the entry a filter kind answered.
         fields:
           type: array
           items:
             type: object
-            additionalProperties: false
-            required: [property, operator, label, labels, schema, pinned, control, values]
-            properties:
-              property: { type: string }
-              operator: { enum: [eq, contains, gt, gte, lt, lte, in, absent] }
-              label: { $ref: "#/$defs/Text" }
-              labels: { $ref: "#/$defs/Labels" }
-              schema: { type: object }
-              pinned: { type: boolean }
-              control: { enum: [auto, select, options, toggle, slider, tags, none] }
-              # Every value the choices offer, or only those `present` in the
-              # facet answer under the bar's other filters, each with its count.
-              values: { enum: [all, present] }
-              # Present where the choices are records: the property's relation,
-              # or the field's own option source.
-              options: { $ref: "telo:Ui/OptionSourceSpec" }
-              # What the filter holds until the user changes it: always a list.
-              default: { type: array, items: { $ref: "#/$defs/FilterValue" } }
+            oneOf:
+              - { $ref: "#/$defs/ValueFilter" }
+              - { $ref: "#/$defs/KindFilter" }
         content: { $ref: "#" }
         # Present when the bar has a search: whether it stays outside whatever
         # the bar folds into, and the text it holds until the viewer changes it.
@@ -1658,16 +1669,24 @@ schema:
               label: { $ref: "#/$defs/Text" }
               # The search the preset sets, when it sets one.
               search: { type: string }
+              # An entry with `operator` sets a `value` filter; one without it
+              # sets the filter kind over its property.
               values:
                 type: array
                 items:
                   type: object
-                  additionalProperties: false
-                  required: [property, operator, value]
-                  properties:
-                    property: { type: string }
-                    operator: { enum: [eq, contains, gt, gte, lt, lte, in, absent] }
-                    value: { type: array, items: { $ref: "#/$defs/FilterValue" } }
+                  oneOf:
+                    - additionalProperties: false
+                      required: [property, operator, value]
+                      properties:
+                        property: { type: string }
+                        operator: { enum: [eq, contains, gt, gte, lt, lte, in, absent] }
+                        value: { type: array, items: { $ref: "#/$defs/FilterValue" } }
+                    - additionalProperties: false
+                      required: [property, value]
+                      properties:
+                        property: { type: string }
+                        value: { type: array, items: { $ref: "#/$defs/FilterValue" } }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
@@ -2148,37 +2167,81 @@ schema:
         surface: { $ref: "telo:Ui/OverlaySpec" }
         group: { type: string }
         visible: { $ref: "#/$defs/Visible" }
-    # A `from` and a `to` date, with presets computed in the viewer's time zone.
+    # A `from` and a `to` date, with presets resolved in the delivered time zone.
+    # `default` is the field's own, null when it names none; `presets` is null
+    # when it offers none.
     DateRangeField:
       type: object
       additionalProperties: false
-      required: [type, property, label, description, labels, presets, weekStart, initialPreset]
+      required: [type, property, label, description, labels, presets, default, weekNumbers, surface]
       properties:
         type: { const: dateRange }
         property: { type: string }
         label: { $ref: "#/$defs/Text" }
         description: { $ref: "#/$defs/Description" }
         labels: { $ref: "#/$defs/Labels" }
-        presets:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [label, unit, offset]
-            properties:
-              label: { $ref: "#/$defs/Text" }
-              unit: { enum: [day, week, month, quarter, year] }
-              offset: { type: integer }
-        weekStart: { enum: [monday, sunday] }
-        # The index of the preset the field starts at, or null.
-        initialPreset: { type: [integer, "null"] }
-        warnLongerThan:
-          type: object
-          additionalProperties: false
-          required: [unit, count]
-          properties: { unit: { enum: [day, week, month, quarter, year] }, count: { type: integer } }
+        presets: { anyOf: [{ type: "null" }, { $ref: "telo:Ui/DateRangePresetsSpec" }] }
+        default: { type: [string, "null"] }
+        maximumLength: { $ref: "#/$defs/RangeLength" }
+        warnLongerThan: { $ref: "#/$defs/RangeLength" }
+        weekNumbers: { type: boolean }
+        surface: { $ref: "telo:Ui/OverlaySpec" }
         group: { type: string }
         visible: { $ref: "#/$defs/Visible" }
+    RangeLength:
+      type: object
+      additionalProperties: false
+      required: [unit, count]
+      properties: { unit: { enum: [day, week, month, quarter, year] }, count: { type: integer } }
+    # A filter of a bar over one property and operator, listed plainly.
+    ValueFilter:
+      type: object
+      additionalProperties: false
+      required: [type, property, operator, label, labels, schema, pinned, control, values]
+      properties:
+        type: { const: value }
+        property: { type: string }
+        operator: { enum: [eq, contains, gt, gte, lt, lte, in, absent] }
+        label: { $ref: "#/$defs/Text" }
+        labels: { $ref: "#/$defs/Labels" }
+        schema: { type: object }
+        pinned: { type: boolean }
+        control: { enum: [auto, select, options, toggle, slider, tags, none] }
+        # Every value the choices offer, or only those `present` in the
+        # facet answer under the bar's other filters, each with its count.
+        values: { enum: [all, present] }
+        # Present where the choices are records: the property's relation,
+        # or the field's own option source.
+        options: { $ref: "telo:Ui/OptionSourceSpec" }
+        # What the filter holds until the user changes it: always a list.
+        default: { type: array, items: { $ref: "#/$defs/FilterValue" } }
+    # A filter of a bar a filter kind answered, tagged on `type`: one branch per
+    # way a renderer draws one, whichever kind of whichever module answers it.
+    KindFilter:
+      type: object
+      oneOf:
+        - { $ref: "#/$defs/DateRangeFilter" }
+    # A range of days over a `date` or `date-time` property, held as a preset's
+    # name or as dates. `format` says what it sends: `gte` and `lte` days for
+    # `date`; for `date-time`, `gte` the first instant of the first day and `lt`
+    # the first instant of the day after the last, in the delivered time zone.
+    DateRangeFilter:
+      type: object
+      additionalProperties: false
+      required: [type, property, label, schema, format, pinned, presets, default, weekNumbers, surface]
+      properties:
+        type: { const: dateRange }
+        property: { type: string }
+        label: { $ref: "#/$defs/Text" }
+        schema: { type: object }
+        format: { enum: [date, date-time] }
+        pinned: { type: boolean }
+        presets: { anyOf: [{ type: "null" }, { $ref: "telo:Ui/DateRangePresetsSpec" }] }
+        default: { type: [string, "null"] }
+        maximumLength: { $ref: "#/$defs/RangeLength" }
+        warnLongerThan: { $ref: "#/$defs/RangeLength" }
+        weekNumbers: { type: boolean }
+        surface: { $ref: "telo:Ui/OverlaySpec" }
     # A labelled section of a form, drawn while `visible` holds.
     Group:
       type: object
@@ -2729,6 +2792,96 @@ schema:
   additionalProperties: false
   required: [type]
   properties: { type: { enum: [memory, local, session] } }
+---
+# The keys a date range field and a date range filter share: which presets
+# they offer, where they start, how long a range may be and how it is drawn.
+kind: Telo.JsonSchema
+metadata: { name: DateRangeEntry }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    presets:
+      title: Presets
+      description: The named periods offered. Omitted, only dates are entered.
+      x-telo-ref: { kind: Self.DateRangePresets, use: dependency }
+    default:
+      title: Default
+      description: >-
+        The name of the preset the control starts at, before the viewer's own
+        default and the presets' one. A control naming one offers no "Make
+        default".
+      type: string
+      pattern: "^[A-Za-z][A-Za-z0-9]*$"
+    maximumLength:
+      title: Maximum length
+      description: >-
+        The longest range that can be chosen. A longer preset, and every preset
+        with an open end, is unavailable, and a step past it is disabled.
+      $ref: "#/$defs/Length"
+    warnLongerThan:
+      title: Warn longer than
+      description: A length past which the range is shown a warning, without blocking.
+      $ref: "#/$defs/Length"
+    weekNumbers:
+      title: Week numbers
+      description: >-
+        Whether the calendar draws week numbers, each picking its week, and a
+        range of one whole week is labelled with its number.
+      type: boolean
+      default: false
+    surface:
+      title: Surface
+      description: >-
+        Where the presets and the calendar open. Omitted, a popover below the
+        control, a drawer from the bottom on a narrow viewport.
+      x-telo-ref: { kind: Self.Overlay, use: dependency }
+  $defs:
+    Length:
+      type: object
+      additionalProperties: false
+      required: [unit, count]
+      properties:
+        unit: { title: Unit, enum: [day, week, month, quarter, year] }
+        count: { title: Count, type: integer, minimum: 1 }
+---
+# A shared list of named periods as a renderer receives it. A bound is a day,
+# a period with its offset filled, or null for an open end.
+kind: Telo.JsonSchema
+metadata: { name: DateRangePresetsSpec }
+schema:
+  type: object
+  additionalProperties: false
+  required: [items, default, initialPins, weekStart, state]
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, label, from, to]
+        properties:
+          name: { type: string }
+          label: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
+          from: { $ref: "#/$defs/Bound" }
+          to: { $ref: "#/$defs/Bound" }
+    default: { type: [string, "null"] }
+    # Every item's name, in order, when the presets name none.
+    initialPins: { type: array, items: { type: string } }
+    weekStart: { enum: [monday, saturday, sunday] }
+    # Where each viewer's pins and default are kept; null keeps them in memory, per control.
+    state: { $ref: "telo:Ui/SpecNode#/$defs/KeptState" }
+  $defs:
+    Bound:
+      anyOf:
+        - { type: "null" }
+        - { type: string, format: date }
+        - type: object
+          additionalProperties: false
+          required: [period, offset]
+          properties:
+            period: { enum: [day, week, month, quarter, halfYear, year] }
+            offset: { type: integer }
 ---
 # A navigation tree. A page is named by reference, so its path changes in one place. It binds nothing:
 # whoever holds it declares what an entry's `when:` reads.
@@ -3287,6 +3440,7 @@ schema:
       x-telo-ref: { kind: Self.FoldingFilterPlacement, use: dependency }
   x-telo-referrer-rules:
     - referrer: Self.Filters
+      resolve: [/fields]
       severity: warning
       condition: !cel >-
         has(self.compact)
@@ -3403,6 +3557,7 @@ schema:
       x-telo-text-values: {}
   x-telo-referrer-rules:
     - referrer: Self.Filters
+      resolve: [/fields]
       severity: warning
       condition: !cel >-
         (!has(referrer.fields) || !referrer.fields.exists(f, 'pinned' in f && f.pinned))
@@ -6818,59 +6973,64 @@ schema:
     fields:
       title: Fields
       description: >-
-        The filters, in order. Omitted, one per filter the collection accepts,
-        in the order it declares them.
+        The filters, in order: a property and operator, or a filter kind such as
+        a date range. Omitted, one per filter the collection accepts, in the
+        order it declares them.
       type: array
       items:
-        type: object
-        additionalProperties: false
-        required: [property, operator]
-        properties:
-          property: { title: Property, type: string }
-          operator: { title: Operator, enum: [eq, contains, gt, gte, lt, lte, in, absent] }
-          pinned:
-            title: Pinned
-            description: >-
-              Kept outside whatever the bar folds into, always on show, and
-              never removable.
-            type: boolean
-            default: false
-          control:
-            title: Control
-            description: >-
-              How the value is entered: derived from the property (`auto`), a
-              `select` list, `options` side by side, a `toggle`, a `slider`,
-              typed `tags`, or `none` — drawn nowhere, set by a preset or a
-              default only. `absent` is entered with a toggle.
-            anyOf:
-              - { $ref: "telo://Self/Control" }
-              - { const: none }
-            default: auto
-          values:
-            title: Values
-            description: >-
-              Which choices are offered: `all` the property can hold, or only
-              those `present` in the records the bar's other filters leave,
-              each with its count. `present` needs the property listed under
-              the collection's `query.facets`.
-            enum: [all, present]
-            default: all
-          options:
-            title: Options
-            description: >-
-              Where the choices and their labels come from, in place of the
-              property's relation or its `enum`.
-            x-telo-ref: { kind: Self.OptionSource, use: dependency }
-          default:
-            title: Default
-            description: >-
-              What the filter holds until the viewer changes it: one value, a
-              list of them under `in`, or a time relative to now on a `date` or
-              `date-time` filter.
-            anyOf:
-              - { type: [string, number, boolean] }
-              - { type: array, items: { type: [string, number, boolean] } }
-              - { $ref: "#/$defs/RelativeValue" }
+        anyOf:
+          - title: Property and operator
+            description: A filter of one property with one operator.
+            type: object
+            additionalProperties: false
+            required: [property, operator]
+            properties:
+              property: { title: Property, type: string }
+              operator: { title: Operator, enum: [eq, contains, gt, gte, lt, lte, in, absent] }
+              pinned:
+                title: Pinned
+                description: >-
+                  Kept outside whatever the bar folds into, always on show, and
+                  never removable.
+                type: boolean
+                default: false
+              control:
+                title: Control
+                description: >-
+                  How the value is entered: derived from the property (`auto`), a
+                  `select` list, `options` side by side, a `toggle`, a `slider`,
+                  typed `tags`, or `none` — drawn nowhere, set by a preset or a
+                  default only. `absent` is entered with a toggle.
+                anyOf:
+                  - { $ref: "telo://Self/Control" }
+                  - { const: none }
+                default: auto
+              values:
+                title: Values
+                description: >-
+                  Which choices are offered: `all` the property can hold, or only
+                  those `present` in the records the bar's other filters leave,
+                  each with its count. `present` needs the property listed under
+                  the collection's `query.facets`.
+                enum: [all, present]
+                default: all
+              options:
+                title: Options
+                description: >-
+                  Where the choices and their labels come from, in place of the
+                  property's relation or its `enum`.
+                x-telo-ref: { kind: Self.OptionSource, use: dependency }
+              default:
+                title: Default
+                description: >-
+                  What the filter holds until the viewer changes it: one value, a
+                  list of them under `in`, or a time relative to now on a `date` or
+                  `date-time` filter.
+                anyOf:
+                  - { type: [string, number, boolean] }
+                  - { type: array, items: { type: [string, number, boolean] } }
+                  - { $ref: "#/$defs/RelativeValue" }
+          - { $ref: "#/$defs/FilterKind" }
     presets:
       title: Presets
       description: >-
@@ -6891,20 +7051,31 @@ schema:
             type: string
           values:
             title: Values
+            description: >-
+              What each filter is set to: a property and operator with the value,
+              or a filter kind's property with no operator and the value in the
+              kind's own terms — a preset's name for a date range.
             type: array
             items:
-              type: object
-              additionalProperties: false
-              required: [property, operator, value]
-              properties:
-                property: { title: Property, type: string }
-                operator: { title: Operator, enum: [eq, contains, gt, gte, lt, lte, in, absent] }
-                value:
-                  title: Value
-                  anyOf:
-                    - { type: [string, number, boolean] }
-                    - { type: array, items: { type: [string, number, boolean] } }
-                    - { $ref: "#/$defs/RelativeValue" }
+              anyOf:
+                - type: object
+                  additionalProperties: false
+                  required: [property, operator, value]
+                  properties:
+                    property: { title: Property, type: string }
+                    operator: { title: Operator, enum: [eq, contains, gt, gte, lt, lte, in, absent] }
+                    value:
+                      title: Value
+                      anyOf:
+                        - { type: [string, number, boolean] }
+                        - { type: array, items: { type: [string, number, boolean] } }
+                        - { $ref: "#/$defs/RelativeValue" }
+                - type: object
+                  additionalProperties: false
+                  required: [property, value]
+                  properties:
+                    property: { title: Property, type: string }
+                    value: { title: Value, type: [string, number, boolean] }
     policy:
       title: Policy
       description: >-
@@ -6921,6 +7092,10 @@ schema:
           request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
           params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
   $defs:
+    FilterKind:
+      title: Filter kind
+      description: A filter kind filtering one property, such as a date range.
+      x-telo-ref: { kind: Self.Filter, use: call }
     RelativeValue:
       title: Relative to now
       description: >-
@@ -6935,20 +7110,22 @@ schema:
         unit: { title: Unit, enum: [minute, hour, day, week, month, year] }
         offset: { title: Offset, description: Units to move by, negative into the past., type: integer }
   x-telo-resource-rules:
-    - resolve: [/presentation/source/collection]
+    # A filter kind answers for itself what it sends, with a rule of its own.
+    - resolve: [/presentation/source/collection, /fields]
       in: /fields
       condition: !cel >-
-        !has(self.presentation.source.collection.query) || !has(self.presentation.source.collection.query.filters)
+        !('operator' in this)
+        || !has(self.presentation.source.collection.query) || !has(self.presentation.source.collection.query.filters)
         || self.presentation.source.collection.query.filters.exists(f, f.property == this.property && f.operator == this.operator)
       code: UI_FILTER_NOT_ACCEPTED
       message: >-
         filters by a property and operator the collection does not accept.
         Declare the pair under the collection's `query.filters`, or remove this
         field.
-    - resolve: [/presentation/source/collection]
+    - resolve: [/presentation/source/collection, /fields]
       in: /fields
       condition: !cel >-
-        !('values' in this) || this.values != 'present'
+        !('operator' in this) || !('values' in this) || this.values != 'present'
         || (has(self.presentation.source.collection.query.facets) && self.presentation.source.collection.query.facets.exists(f, f.property == this.property))
       code: UI_FILTER_VALUES_NOT_FACETED
       message: >-
@@ -6957,10 +7134,10 @@ schema:
         `all` values.
     # Judged where the source yields one property of the record, as a field's
     # option value is.
-    - resolve: [/presentation/source/collection, /presentation/source/collection/model, /fields/*/options/model]
+    - resolve: [/presentation/source/collection, /presentation/source/collection/model, /fields, /fields/*/options/model]
       in: /fields
       condition: !cel >-
-        !('options' in this) ||
+        !('operator' in this) || !('options' in this) ||
         cel.bind(m, (has(self.presentation.source.collection.model.schema) ? self.presentation.source.collection.model.schema : self.presentation.source.collection.model),
         cel.bind(o, has(this.options.model.schema) ? this.options.model.schema : this.options.model,
           !has(m.properties) || !(this.property in m.properties)
@@ -6976,17 +7153,27 @@ schema:
         offers options whose value is of another type than the property holds.
         Make the source's `value` read a property of the property's type, or
         filter another property.
-    # State, defaults and presets are keyed by the pair, so it names one filter.
-    - in: /fields
-      condition: !cel "self.fields.exists_one(f, f.property == this.property && f.operator == this.operator)"
-      code: UI_FILTER_DUPLICATE
-      message: >-
-        lists a property and operator another field already has. A filter is
-        one property with one operator: remove one of the two.
-    - resolve: [/presentation/source/collection, /presentation/source/collection/model]
+    # State, defaults and presets are keyed by the pair, so it names one
+    # filter; a filter kind is keyed by its property and owns its comparisons.
+    - resolve: [/fields]
       in: /fields
       condition: !cel >-
-        !('default' in this)
+        !('property' in this) || cel.bind(same, self.fields.filter(f, 'property' in f && f.property == this.property),
+          'operator' in this
+          ? same.exists_one(f, 'operator' in f && f.operator == this.operator)
+            && (!(this.operator in ['gt', 'gte', 'lt', 'lte']) || !same.exists(f, !('operator' in f)))
+          : same.filter(f, !('operator' in f) || f.operator in ['gt', 'gte', 'lt', 'lte']).size() == 1)
+      code: UI_FILTER_DUPLICATE
+      message: >-
+        lists a property and operator another field already has, or filters a
+        property with a filter kind beside another filter kind or a `gt`,
+        `gte`, `lt` or `lte` filter on it. A filter is one property with one
+        operator, and a filter kind owns its property's comparisons: remove one
+        of the two.
+    - resolve: [/presentation/source/collection, /presentation/source/collection/model, /fields]
+      in: /fields
+      condition: !cel >-
+        !('operator' in this) || !('default' in this)
         || cel.bind(m, (has(self.presentation.source.collection.model.schema) ? self.presentation.source.collection.model.schema : self.presentation.source.collection.model),
           type(this.default) == map
           ? this.operator in ['eq', 'gt', 'gte', 'lt', 'lte']
@@ -7014,10 +7201,10 @@ schema:
         nothing, or a relative value on a filter that is not a `date` or
         `date-time` one with `eq`, `gt`, `gte`, `lt` or `lte`.
     # The one fit predicate every control rule reads, over the filter's operator.
-    - resolve: [/presentation/source/collection, /presentation/source/collection/model]
+    - resolve: [/presentation/source/collection, /presentation/source/collection/model, /fields]
       in: /fields
       condition: !cel >-
-        !('control' in this) || this.control in ['auto', 'none']
+        !('operator' in this) || !('control' in this) || this.control in ['auto', 'none']
         || cel.bind(m, (has(self.presentation.source.collection.model.schema) ? self.presentation.source.collection.model.schema : self.presentation.source.collection.model),
              !has(m.properties) || !(this.property in m.properties)
              || Self.controlFits(this.control, m.properties[this.property], this.operator))
@@ -7028,28 +7215,34 @@ schema:
         any property under `absent`, `slider` a number or integer declaring
         `minimum` and `maximum` with `eq` or a comparison, and `tags` the `in`
         operator.
-    - resolve: [/presentation/source/collection]
+    - resolve: [/presentation/source/collection, /fields]
       in: /presets
       condition: !cel >-
-        this.values.all(v, has(self.fields)
-          ? self.fields.exists(f, f.property == v.property && f.operator == v.operator)
+        this.values.all(v, !('operator' in v)
+          ? has(self.fields) && self.fields.exists(f, !('operator' in f) && f.property == v.property)
+          : has(self.fields)
+          ? self.fields.exists(f, 'operator' in f && f.property == v.property && f.operator == v.operator)
           : (!has(self.presentation.source.collection.query) || !has(self.presentation.source.collection.query.filters)
              || self.presentation.source.collection.query.filters.exists(f, f.property == v.property && f.operator == v.operator)))
       code: UI_FILTER_PRESET_UNKNOWN_FILTER
       message: >-
-        sets a property and operator the bar does not show. Name a pair listed
-        under `fields`, or one the collection accepts when `fields` is left out.
-    - resolve: [/presentation/source/collection, /presentation/source/collection/model]
+        sets a property and operator the bar does not show, or a property no
+        filter kind of the bar filters. Name a pair listed under `fields`, one
+        the collection accepts when `fields` is left out, or leave `operator`
+        out only for a filter kind's property.
+    # A value set on a filter kind is the kind's to judge.
+    - resolve: [/presentation/source/collection, /presentation/source/collection/model, /fields]
       in: /presets
       condition: !cel >-
         cel.bind(m, (has(self.presentation.source.collection.model.schema) ? self.presentation.source.collection.model.schema : self.presentation.source.collection.model),
-        this.values.all(e,
-          type(e.value) == map
+        this.values.all(e, !('operator' in e)
+          ? true
+          : type(e.value) == map
           ? e.operator in ['eq', 'gt', 'gte', 'lt', 'lte']
             && (!has(m.properties) || !(e.property in m.properties)
                 || ('format' in m.properties[e.property] && m.properties[e.property].format in ['date', 'date-time']))
           : (type(e.value) != bool || e.value != false || (e.operator != 'absent' && (!has(self.fields)
-           || !self.fields.exists(f, f.property == e.property && f.operator == e.operator && 'control' in f && f.control == 'toggle'))))
+           || !self.fields.exists(f, 'operator' in f && f.property == e.property && f.operator == e.operator && 'control' in f && f.control == 'toggle'))))
           && (e.operator == 'absent' ? type(e.value) == bool
           : (!has(m.properties) || !(e.property in m.properties)
           || ((type(e.value) == list) == (e.operator == 'in')
@@ -7091,7 +7284,7 @@ schema:
       message: >-
         has the label of another preset. A preset is chosen by its label: give
         each its own.
-    - resolve: [/presentation/source/collection]
+    - resolve: [/presentation/source/collection, /fields]
       condition: !cel >-
         !has(self.policy) || !has(self.policy.state) || !has(self.policy.state.fields)
         || self.policy.state.fields.all(k,
@@ -7108,7 +7301,8 @@ schema:
         shows. Name only properties its filters enter, `search` when the bar
         has one, or leave `state.fields` out to keep every one.
     # With a placement written, the placement's own rule answers this.
-    - severity: warning
+    - resolve: [/fields]
+      severity: warning
       condition: !cel >-
         (has(self.policy) && has(self.policy.placement))
         || ((!has(self.fields) || !self.fields.exists(f, 'pinned' in f && f.pinned))
@@ -7117,6 +7311,55 @@ schema:
       message: >-
         pins a field or the search, but nothing folds: every filter is on show
         whatever is pinned. Use a placement that folds, or remove `pinned`.
+---
+# One filter of a bar. Its kind judges whether it can filter its property in the
+# model of the bar placing it and the values the bar's presets set on it, and
+# says which pairs it sends: a rule on the referrer for `telo check`, the same
+# answer from `invoke` at creation.
+kind: Telo.Abstract
+metadata:
+  name: Filter
+  description: >-
+    One filter of a record list's filter bar over one property, drawn its own
+    way — a date range with presets, for one. Answers, for the data model the
+    bar filters, whether it can filter that property and hold the values the
+    bar's presets set on it, which conditions it sends to the list endpoint and
+    what a renderer draws, so a filter from any module is checked against the
+    collection it filters.
+capability: Telo.Invocable
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [model, presetValues]
+    properties:
+      model:
+        title: Model
+        description: The schema of the records the bar filters.
+        type: object
+      presetValues:
+        title: Preset values
+        description: >-
+          Every value the bar's presets set on this filter's property, in preset
+          order, which the filter judges as it judges its property; empty when
+          none.
+        type: array
+        items: { type: [string, number, boolean] }
+outputType: !ref FilterAnswer
+schema:
+  type: object
+  required: [property]
+  properties:
+    property:
+      title: Property
+      description: The model property the filter filters.
+      type: string
+    pinned:
+      title: Pinned
+      description: Kept outside whatever the bar folds into, always on show, and never removable.
+      type: boolean
+      default: false
 ---
 # One entry of a form or an action. Its kind judges whether it can enter its
 # property in the model of whoever places it: a rule on the referrer for
@@ -7389,68 +7632,152 @@ schema:
 ---
 kind: Telo.Definition
 metadata:
+  name: DateRangePresets
+  description: >-
+    A shareable list of named date ranges — today, this week, last month, this
+    quarter, a half-year, a fixed period, all time — offered by date range
+    fields and filters alike, with the presets pinned to begin with, a default,
+    the day a week starts on, and where each viewer's own pins and default are
+    kept so a pin made in one control shows in every other.
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DateRangePresetsController]
+outputType: !ref DateRangePresetsSpec
+schema:
+  type: object
+  additionalProperties: false
+  required: [items]
+  properties:
+    items:
+      title: Items
+      description: >-
+        The presets, in the order drawn. Each runs from the first day of its
+        `from` through the last day of its `to`; an omitted bound is open.
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, label]
+        properties:
+          name:
+            title: Name
+            description: What a control holds and a default names, letters and digits.
+            type: string
+            pattern: "^[A-Za-z][A-Za-z0-9]*$"
+          label: { title: Label, description: How the preset is shown., $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
+          from: { title: From, description: The first day, or the period whose first day it is., $ref: "#/$defs/Bound" }
+          to: { title: To, description: The last day, or the period whose last day it is., $ref: "#/$defs/Bound" }
+    default:
+      title: Default
+      description: The name of the preset a control starts at when nothing else chooses one.
+      type: string
+      pattern: "^[A-Za-z][A-Za-z0-9]*$"
+    initialPins:
+      title: Initial pins
+      description: >-
+        The names of the presets pinned until a viewer changes them, drawn in
+        `items` order. Omitted, every preset is pinned.
+      type: array
+      uniqueItems: true
+      items: { type: string, pattern: "^[A-Za-z][A-Za-z0-9]*$" }
+    weekStart:
+      title: Week start
+      description: The day a week begins on, for a `week` bound, stepping and week numbers.
+      enum: [monday, saturday, sunday]
+      default: monday
+    state:
+      title: State
+      description: >-
+        Where each viewer's pins and default are kept; presets naming one `key`
+        share them. Omitted, in memory, per control.
+      type: object
+      additionalProperties: false
+      required: [key, store]
+      properties:
+        key:
+          title: Key
+          description: The name they are kept under, letters and digits.
+          type: string
+          pattern: "^[A-Za-z][A-Za-z0-9]*$"
+        store:
+          title: Store
+          description: Where they are stored between visits.
+          x-telo-ref: { kind: Self.StateStore, use: dependency }
+  $defs:
+    # A literal day, or the period holding today moved by `offset` periods.
+    Bound:
+      anyOf:
+        - { type: string, format: date }
+        - type: object
+          additionalProperties: false
+          required: [period]
+          properties:
+            period: { title: Period, enum: [day, week, month, quarter, halfYear, year] }
+            offset: { title: Offset, description: Periods before today's (negative) or after it., type: integer, default: 0 }
+  x-telo-resource-rules:
+    - in: /items
+      condition: !cel "self.items.exists_one(x, x.name == this.name)"
+      code: UI_DATE_RANGE_PRESET_NAME_DUPLICATE
+      message: >-
+        has the name of another preset. A control holds a preset by its name:
+        give each its own.
+    - in: /items
+      condition: !cel >-
+        !has(this.from) || !has(this.to)
+        || (type(this.from) == string && type(this.to) == string
+            ? this.from <= this.to
+            : !(type(this.from) == map && type(this.to) == map && this.from.period == this.to.period)
+              || ('offset' in this.from ? this.from.offset : 0) <= ('offset' in this.to ? this.to.offset : 0))
+      code: UI_DATE_RANGE_PRESET_REVERSED
+      message: >-
+        ends before it starts: its `from` is a later day, or a later period of
+        the same kind, than its `to`. Swap the two.
+    - condition: !cel >-
+        (!has(self.default) || self.items.exists(x, x.name == self.default))
+        && (!has(self.initialPins) || self.initialPins.all(p, self.items.exists(x, x.name == p)))
+      code: UI_DATE_RANGE_PRESET_UNKNOWN
+      message: >-
+        starts at, or pins, a preset it does not hold. Name only its `items` in
+        `default` and `initialPins`.
+---
+kind: Telo.Definition
+metadata:
   name: DateRangeField
   description: >-
-    A form field entering a period from one date to another, with named
-    presets — today, this week, last month, this quarter — computed in the
-    viewer's time zone, an optional starting preset, and a warning for a range
-    longer than a limit. A start after the end blocks submission.
+    A form field entering a period from one date to another: typed dates or a
+    calendar, shared presets such as this week or last month resolved in the
+    viewer's time zone and kept by name so they stay current, arrows stepping
+    to the next period, an optional longest range, and a warning past a length.
+    A start after the end blocks submission.
 capability: Telo.Invocable
 extends: Self.Field
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DateRangeFieldController]
 schema:
   type: object
   additionalProperties: false
-  required: [presets]
   properties:
-    presets:
-      title: Presets
-      description: >-
-        Ranges a press sets: the whole `unit` holding today, moved by `offset`
-        units — `{ unit: month, offset: -1 }` is last month.
-      type: array
-      items:
-        type: object
-        additionalProperties: false
-        required: [label, unit, offset]
-        properties:
-          label: { title: Label, $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
-          unit: { title: Unit, enum: [day, week, month, quarter, year] }
-          offset: { title: Offset, type: integer }
-    weekStart:
-      title: Week start
-      description: The day a week begins on, for a `week` preset.
-      enum: [monday, sunday]
-      default: monday
-    initialPreset:
-      title: Initial preset
-      description: >-
-        The label of the preset the field starts at — its text as written —
-        when the record, the address and the store hold nothing for it.
-      type: string
-    warnLongerThan:
-      title: Warn longer than
-      description: A length past which the range is shown a warning, without blocking.
-      type: object
-      additionalProperties: false
-      required: [unit, count]
-      properties:
-        unit: { title: Unit, enum: [day, week, month, quarter, year] }
-        count: { title: Count, type: integer, minimum: 1 }
+    presets: { $ref: "telo://Self/DateRangeEntry#/properties/presets" }
+    default: { $ref: "telo://Self/DateRangeEntry#/properties/default" }
+    maximumLength: { $ref: "telo://Self/DateRangeEntry#/properties/maximumLength" }
+    warnLongerThan: { $ref: "telo://Self/DateRangeEntry#/properties/warnLongerThan" }
+    weekNumbers: { $ref: "telo://Self/DateRangeEntry#/properties/weekNumbers" }
+    surface: { $ref: "telo://Self/DateRangeEntry#/properties/surface" }
   x-telo-resource-rules:
-    - condition: !cel >-
-        !has(self.initialPreset) || self.presets.exists(x,
-          type(x.label) == string ? x.label == self.initialPreset : 'text' in x.label && x.label.text == self.initialPreset)
+    - resolve: [/presets]
+      condition: !cel >-
+        !has(self.default) || (has(self.presets) && self.presets.items.exists(x, x.name == self.default))
       code: UI_DATE_RANGE_PRESET_UNKNOWN
       message: >-
-        starts at a preset it does not declare. Name the label of one of its
-        `presets`, or remove `initialPreset`.
-    - in: /presets
-      condition: !cel "self.presets.exists_one(x, x.label == this.label)"
-      code: UI_DATE_RANGE_PRESET_LABEL_DUPLICATE
+        starts at a preset its `presets` do not hold. Name one of their
+        `items`, or remove `default`.
+    - resolve: [/presets]
+      condition: !cel >-
+        !has(self.default) || !has(self.maximumLength) || !has(self.presets)
+        || self.presets.items.all(x, x.name != self.default || (has(x.from) && has(x.to)))
+      code: UI_DATE_RANGE_DEFAULT_UNAVAILABLE
       message: >-
-        has the label of another preset. A preset is chosen by its label: give
-        each its own.
+        starts at a preset with an open end beside `maximumLength`, which is
+        never available. Name a preset with both ends, or remove `default`.
   x-telo-referrer-rules:
     - referrer: Self.Form
       resolve: [/model]
@@ -7484,22 +7811,104 @@ schema:
       resolve: [/model]
       condition: !cel >-
         cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
-          !has(self.initialPreset) || !has(m.properties) || !(self.property in m.properties)
+          !has(self.default) || !has(m.properties) || !(self.property in m.properties)
           || !('default' in m.properties[self.property]))
       code: UI_DATE_RANGE_DEFAULT_CONFLICT
       message: >-
         starts at a preset while the model gives the property a `default` too.
-        Remove `initialPreset`, or the property's `default`.
+        Remove the field's `default`, or the property's.
     - referrer: Self.Prompt
       resolve: [/model]
       condition: !cel >-
         cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
-          !has(self.initialPreset) || !has(m.properties) || !(self.property in m.properties)
+          !has(self.default) || !has(m.properties) || !(self.property in m.properties)
           || !('default' in m.properties[self.property]))
       code: UI_DATE_RANGE_DEFAULT_CONFLICT
       message: >-
         starts at a preset while the model gives the property a `default` too.
-        Remove `initialPreset`, or the property's `default`.
+        Remove the field's `default`, or the property's.
+---
+kind: Telo.Definition
+metadata:
+  name: DateRangeFilter
+  description: >-
+    A filter bar control narrowing a record list to a period: shared presets
+    such as this week or last month kept by name so they stay current, a
+    calendar and typed dates, arrows stepping to the next period, an optional
+    longest range and a warning past a length. Days are counted in the viewer's
+    time zone, so a date-time filter asks for whole days from midnight.
+capability: Telo.Invocable
+extends: Self.Filter
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DateRangeFilterController]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    presets: { $ref: "telo://Self/DateRangeEntry#/properties/presets" }
+    default: { $ref: "telo://Self/DateRangeEntry#/properties/default" }
+    maximumLength: { $ref: "telo://Self/DateRangeEntry#/properties/maximumLength" }
+    warnLongerThan: { $ref: "telo://Self/DateRangeEntry#/properties/warnLongerThan" }
+    weekNumbers: { $ref: "telo://Self/DateRangeEntry#/properties/weekNumbers" }
+    surface: { $ref: "telo://Self/DateRangeEntry#/properties/surface" }
+  x-telo-resource-rules:
+    - resolve: [/presets]
+      condition: !cel >-
+        !has(self.default) || (has(self.presets) && self.presets.items.exists(x, x.name == self.default))
+      code: UI_DATE_RANGE_PRESET_UNKNOWN
+      message: >-
+        starts at a preset its `presets` do not hold. Name one of their
+        `items`, or remove `default`.
+    - resolve: [/presets]
+      condition: !cel >-
+        !has(self.default) || !has(self.maximumLength) || !has(self.presets)
+        || self.presets.items.all(x, x.name != self.default || (has(x.from) && has(x.to)))
+      code: UI_DATE_RANGE_DEFAULT_UNAVAILABLE
+      message: >-
+        starts at a preset with an open end beside `maximumLength`, which is
+        never available. Name a preset with both ends, or remove `default`.
+  x-telo-referrer-rules:
+    - referrer: Self.Filters
+      resolve: [/presentation/source/collection, /presentation/source/collection/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.presentation.source.collection.model.schema) ? referrer.presentation.source.collection.model.schema : referrer.presentation.source.collection.model),
+          !has(m.properties)
+          || (self.property in m.properties && type(m.properties[self.property]) == map
+              && 'format' in m.properties[self.property] && m.properties[self.property].format in ['date', 'date-time']))
+      code: UI_DATE_RANGE_PROPERTY_INVALID
+      message: >-
+        filters a property that is neither a `date` nor a `date-time`: a range
+        of days filters a property declaring one of those formats.
+    # Both ends' pairs, whichever ends a range holds: `lte` a day for a date,
+    # `lt` the first instant of the next day for a date-time.
+    - referrer: Self.Filters
+      resolve: [/presentation/source/collection, /presentation/source/collection/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.presentation.source.collection.model.schema) ? referrer.presentation.source.collection.model.schema : referrer.presentation.source.collection.model),
+        cel.bind(q, referrer.presentation.source.collection,
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || !('format' in m.properties[self.property]) || !(m.properties[self.property].format in ['date', 'date-time'])
+          || !has(q.query) || !has(q.query.filters)
+          || cel.bind(end, m.properties[self.property].format == 'date' ? 'lte' : 'lt',
+               q.query.filters.exists(f, f.property == self.property && f.operator == 'gte')
+               && q.query.filters.exists(f, f.property == self.property && f.operator == end))))
+      code: UI_FILTER_NOT_ACCEPTED
+      message: >-
+        filters by a range the collection does not accept: a range sends `gte`
+        and `lte` over a `date` property, and `gte` and `lt` over a `date-time`
+        one. Declare both pairs under the collection's `query.filters`, or
+        remove this field.
+    # The values `invoke` is handed as `presetValues`.
+    - referrer: Self.Filters
+      resolveSelf: [/presets]
+      condition: !cel >-
+        !has(referrer.presets) || referrer.presets.all(p, p.values.all(e, 'operator' in e || e.property != self.property
+          || (has(self.presets) && type(e.value) == string && self.presets.items.exists(x, x.name == e.value))))
+      code: UI_FILTER_PRESET_VALUE_INVALID
+      message: >-
+        is set by a preset of the bar to a value its presets lack: a range is
+        set to the name of one of its presets' items, and one with no presets is
+        set by no preset. Name an item of its `presets`, or remove the preset's
+        value.
 ---
 # Where a field's options come from. Each option is a record of `model`, read
 # as its `value`, its `label`, and an optional `hint` and `to`.
@@ -7921,6 +8330,32 @@ keys:
       cases: { one: "Longer than {$count} year", other: "Longer than {$count} years" }
     values: { count: { type: integer } }
     description: Under a date range longer than its limit.
+  allPresets: { message: All presets, description: "Opens every preset of a date range, each with a pin." }
+  findPreset: { message: Find a preset, description: "The placeholder of the search over a date range's presets." }
+  pinPreset:
+    message: "Pin {$label}"
+    values: { label: { type: string } }
+    description: Pins a date range preset, so it is listed beside the range.
+  unpinPreset:
+    message: "Unpin {$label}"
+    values: { label: { type: string } }
+    description: Unpins a date range preset.
+  defaultPreset: { message: Default, description: Beside the date range preset a control starts at. }
+  makeDefaultPreset: { message: Make default, description: "Makes a date range preset the one the viewer's controls start at." }
+  resetDefaultPreset: { message: Reset default, description: "Makes the presets' own default the one the viewer's controls start at again." }
+  presetTooLong: { message: Longer than the longest range allowed, description: Why a date range preset cannot be chosen. }
+  presetOpenEnded: { message: Needs both a start and an end, description: Why a date range preset with an open end cannot be chosen. }
+  presetEmpty: { message: Holds no day, description: Why a date range preset ending before it starts cannot be chosen. }
+  previousRange: { message: Previous period, description: Moves a date range back by its length. }
+  nextRange: { message: Next period, description: Moves a date range forward by its length. }
+  previousMonth: { message: Previous month, description: Shows the month before the one a range calendar draws. }
+  nextMonth: { message: Next month, description: Shows the month after the one a range calendar draws. }
+  openCalendar: { message: Open calendar, description: "Opens a date range's presets and calendar." }
+  weekNumber:
+    message: "W{$week}"
+    values: { week: { type: integer } }
+    description: "A week's number: beside each week of a calendar, and after a range of one whole week."
+  rangeAnyTime: { message: Any time, description: What a date range control holding no range shows. }
   notFound:
     message: Not found
     description: The title of the page drawn for an address the application has no page at.
