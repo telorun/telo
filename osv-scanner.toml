@@ -70,11 +70,6 @@ effectiveUntil = 2027-02-17
 reason = "Fix only in a major: the workspace's test runner is vitest 2.x (vite 5, tinypool 1) in devDependencies; the fixed lines are vitest >=3.2.6, vite >=6.4.4 and tinypool >=2. Dev-only: nothing shipped depends on it, and CI never starts the vitest UI or a vite dev server for these. Ends when the workspace moves to vitest 3 or later."
 
 [[IgnoredVulns]]
-id = "GHSA-gg6h-894w-4m9c"
-effectiveUntil = 2027-02-17
-reason = "Vulnerable code not reached: the quadratic matching is in re2js's opt-in LOOKBEHINDS mode, which Telo never enables (a lookbehind pattern is refused by Telo's RE2 profile at parse time). The 2.8.7 fix is a patch but re2js is pinned exactly in cel and templating because the cross-engine conformance vectors pin its answers and the Rust twin tracks 2.8.3. Ends when the pin is moved deliberately with the vectors re-run."
-
-[[IgnoredVulns]]
 id = "GHSA-5c6j-r48x-rmvq"
 effectiveUntil = 2027-02-17
 reason = "Fix only in a major: serialize-javascript 6.0.2 is pinned by Docusaurus's webpack plugins (copy-webpack-plugin, css-minimizer-webpack-plugin) in the documentation site's build; the fix is in 7.x. Build-time only, over trusted configuration, and nothing it serializes ships. Ends when Docusaurus moves to serialize-javascript 7."

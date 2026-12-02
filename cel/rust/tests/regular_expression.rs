@@ -4,7 +4,8 @@
 //! The `cel_matches` rows below pin Node's whole message for a refused `matches`; the
 //! `evaluate.test.ts` case about RE2 is twinned by `evaluate.rs` alone.
 //! Every expected text is Node's, executed (`@telorun/cel 0.120.1 at b4a2b6e9`, its
-//! `re2Pattern` and `celMatches` over re2js 2.8.3), except the two rows of *Where it
+//! `re2Pattern` and `celMatches` over re2js 2.8.3; the size limit's rows over re2js 2.8.7, whose
+//! limit is 1,398,101), except the two rows of *Where it
 //! differs from Node*, each of which names Node's answer.
 
 use telorun_cel::{
@@ -111,12 +112,12 @@ fn holds_the_height_limit_at_1000() {
 }
 
 #[test]
-fn holds_the_size_limit_at_3355443() {
-    let at = "a{1000}".repeat(3355);
-    let program = re2_pattern(&at, Re2Flags::NONE).expect("a size of 3,355,000 is accepted");
-    assert_eq!(program.instruction_count(), 3_355_002);
+fn holds_the_size_limit_at_1398101() {
+    let at = "a{1000}".repeat(1398);
+    let program = re2_pattern(&at, Re2Flags::NONE).expect("a size of 1,398,000 is accepted");
+    assert_eq!(program.instruction_count(), 1_398_002);
     assert_eq!(cel_matches("b", &at, Some(RANGE)), CelValue::Bool(false));
-    let past = "a{1000}".repeat(3356);
+    let past = "a{1000}".repeat(1399);
     assert_eq!(refusal(&past), (ExpressionTooLarge, "error parsing regexp: expression too large".to_owned()));
     assert_eq!(
         cel_matches("b", &past, Some(RANGE)),

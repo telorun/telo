@@ -1,5 +1,5 @@
 //! RE2's pattern language, read into RE2's syntax tree. No Node twin: Node reads a
-//! pattern with re2js 2.8.3's `Parser`, a file of a dependency.
+//! pattern with re2js 2.8.7's `Parser`, a file of a dependency.
 //!
 //! This is that parser, twinned step for step, because what it accepts, the kind it
 //! refuses with and the fragment it quotes are the answer `matches` gives. Every syntax
@@ -49,7 +49,7 @@ pub(crate) const PERL: u32 = CLASS_NL | ONE_LINE | PERL_X | UNICODE_GROUPS;
 
 pub(crate) const MAX_RUNE: u32 = 0x10FFFF;
 const MAX_HEIGHT: i64 = 1000;
-const MAX_SIZE: i64 = 3_355_443;
+const MAX_SIZE: i64 = 1_398_101;
 const MAX_RUNES: u64 = 33_554_432;
 
 // ------------------------------------------------------------------- Unicode
