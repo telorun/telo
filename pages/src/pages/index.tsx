@@ -100,15 +100,6 @@ export default function Home() {
       </header>
 
       <main className="container margin-vert--xl">
-        <div className="alert alert--warning margin-bottom--xl" role="note">
-          <strong>Where Telo is today.</strong> The runtime, the module system, the standard
-          library and the checker work. Telo is pre-1.0 on purpose: between versions your
-          application files may need updating, and tooling rewrites old spellings for you. It is
-          not yet recommended for production use. 1.0 is planned for when a second, Rust-based
-          runtime can run everything the current Node.js one can. Telo is free to use, including
-          commercially; see <Link to="/learn/licensing">Licensing</Link>.
-        </div>
-
         <p className="text--center" style={{ fontSize: "1.25rem", maxWidth: 720, margin: "0 auto" }}>
           Admin screens over your data, requests that wait for an approval, jobs that run every
           night, orders that must not be charged twice, assistants that work on your records.
@@ -203,6 +194,15 @@ export default function Home() {
           {" · "}
           <Link to="/learn/vs-low-code">Compared to low-code platforms →</Link>
         </p>
+
+        <div className="alert alert--warning margin-top--xl" role="note" data-nosnippet>
+          <strong>Where Telo is today.</strong> The runtime, the module system, the standard
+          library and the checker work. Telo is pre-1.0 on purpose: between versions your
+          application files may need updating, and tooling rewrites old spellings for you. It is
+          not yet recommended for production use. 1.0 is planned for when a second, Rust-based
+          runtime can run everything the current Node.js one can. Telo is free to use, including
+          commercially; see <Link to="/learn/licensing">Licensing</Link>.
+        </div>
 
         <h2 className="text--center margin-top--xl margin-bottom--lg">How it works</h2>
         <div className="row margin-bottom--xl">

@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Run only when the user types /implement. Never invoke it yourself, whatever the task. Implements one task whose design is settled — named in the arguments, pointed at by the user, or just agreed in this conversation — with as many builders as it needs, one audit, one fix round, then /pr.
+description: Run only when the user types /implement, or when the rust-parity skill hands over a slice file. Never invoke it yourself otherwise, whatever the task. Implements one task whose design is settled — named in the arguments, pointed at by the user, or just agreed in this conversation — with as many builders as it needs, one audit, one fix round, then /pr.
 argument-hint: a task, a path to one (a backlog entry, a plan section, an issue), or nothing for the design just agreed in this conversation
 ---
 
@@ -78,3 +78,23 @@ before step 1.
 
 Final message: `/pr`'s result, then findings left unfixed and why, builders' *Choices*, and
 pre-existing defects found.
+
+## Handed a slice by `rust-parity`
+
+The argument is a slice file: its intent, decisions, acceptance, paths and gate are the settled
+task. Nobody is there to ask, and these replace the steps they name:
+
+- **Step 1.** Never stop to ask; an open question goes to `decider`. Each part's quick checks are
+  the gate commands that apply to it. Write the parts — brief, tier, status (`pending`, `done`,
+  `unbuilt`) — into the slice file before the first builder starts, and each part's status and
+  touched files as they change: the one exception to "write no report files". A slice file that
+  already lists parts is a resume: start at the first part neither `done` nor `unbuilt` (the audit
+  or fix round when every part is done), on the tree as it stands.
+- **Step 2.** A builder that stops on a question or blocker gets `decider`'s answer in a fresh
+  builder of its tier. The same part stopping a second time, or a stop no decision answers (a
+  refused call, a tool or environment failure), leaves it `unbuilt` with the reason in the slice
+  file; no later part starts.
+- **Steps 3–4** as written; the audit's verdict and the fix round's outcome go in the slice file.
+- **Step 5.** Re-run every part's quick checks, then return: never invoke `pr`, commit nothing.
+  The final message is the verdict, green or red with the red output, each part's status, and the
+  rest step 5's final message lists.
