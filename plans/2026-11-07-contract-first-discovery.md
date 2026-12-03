@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 priority: medium
 depends-on: []
 packages: [apps/hub, apps/authoring-agent, docs]
@@ -25,15 +25,18 @@ None.
 
 **Added**
 - `list_libraries` entry member `abstracts` — each abstract the library declares, with the names of the modules that implement it.
-- `search_resources` abstract-hit member `matchedImplementations` — the kinds folded into the hit, `{ name, ref, runtimes?, deprecated? }`.
-- `find_implementations` row members `runtimes` (omitted when portable) and `deprecated` (`{ reason, replacedBy? }`, present only on a deprecated kind).
+- `search_resources` abstract-hit member `matchedImplementations` — the kinds folded into the hit, `{ name, ref, runtimes?, deprecated? }`, `deprecated` as `deprecated: { reason, replacedBy? }`, `replacedBy` as `{ kind?, ref }`, present on a kind that is deprecated or whose module is.
+- `find_implementations` row members `runtimes` (omitted when portable) and `deprecated: { reason, replacedBy? }`, `replacedBy` as `{ kind?, ref }`, present on a kind that is deprecated or whose module is.
 - `find_implementations` mounted on the authoring agent.
 
 **Changed**
 - `find_implementations` and `GET /implementations` rows — transitive, any module (the contract's own included), never an abstract; a concrete contract answers too.
+- `GET /search/modules` hit member `implementations` — the distinct modules of the implementations of any of the hit module's kinds, the module itself excluded; no longer direct-only, and never an abstract's module.
 - `search_resources` — a kind folds into its abstract's hit, only when the abstract passes the filters too; `limit` counts hits after folding.
+- `search_resources` kind hit member `deprecated` — the same rule (`deprecated: { reason, replacedBy? }`, present on a kind that is deprecated or whose module is), and `replacedBy.kind` becomes optional on every MCP projection: `{ kind?, ref }`, `kind` absent when only a module is named.
 - `list_libraries` — `kinds` no longer holds abstracts or folded kinds; a library left with nothing has no entry.
 - The `LIBRARY INDEX:` of the authoring agent is the new `list_libraries` answer.
+- `runtime` on `GET /search/resources`, `GET /search/modules` and `search_resources` — the built-in vocabulary's kinds and module pass every kernel.
 
 **Removed**
 - An abstract as a `find_implementations` / `GET /implementations` row (`ApiKeySql.Store` under `ApiKey.Store`).
@@ -42,7 +45,7 @@ None.
 ## Solution
 
 The hub derives two relations from the stored `extends` edges, at each module's latest version, when a query runs. So neither goes stale when a parent module is ingested after its backend.
-- An **implementation of** X is an exported kind that is not an abstract and whose `extends` chain reaches X, in any module, transitively. It is what an `x-telo-ref` slot of X accepts. `ApiKeyPostgres.Store` implements both `ApiKeySql.Store` and `ApiKey.Store`, and `openai`'s `Client` implements the concrete `Http.Client`. Deprecated kinds stay in it, marked. This is the hub's one definition of the word: the `find_implementations` tool, the `GET /implementations` route and the index's `abstracts` lists all read it, so hub-web's "Implemented by" lists what a slot accepts.
+- An **implementation of** X is an exported kind that is not an abstract and whose `extends` chain reaches X, in any module, transitively. It is what an `x-telo-ref` slot of X accepts. `ApiKeyPostgres.Store` implements both `ApiKeySql.Store` and `ApiKey.Store`, and `openai`'s `Client` implements the concrete `Http.Client`. A kind that is deprecated, or whose module is, stays in it, marked. This is the hub's one definition of the word: the `find_implementations` tool, the `GET /implementations` route, the `implementations` member of a `GET /search/modules` hit and the index's `abstracts` lists all read it, so both of hub-web's "Implemented by" lists — the module page's and the search result card's — list what a slot accepts.
 - A kind **folds** into abstract X when X is the nearest `Telo.Abstract` along its chain, X is declared in another module, and X is in the same answer. The built-in vocabulary counts as another module, so `otlp`'s sinks fold into `Telo.LogSink` / `Telo.TraceSink`. An abstract never folds. A kind whose chain leaves the tracked catalogue before reaching an abstract does not fold. Only the MCP tools fold; the HTTP `/search/*` routes keep their fixed shape for typed frontends.
 - Only `extends` edges count. A kind's `capability:` is not an edge, so the capability abstracts (`Telo.Service`, `Telo.Provider`, …) gain no implementations from it.
 
@@ -50,8 +53,9 @@ The hub derives two relations from the stored `extends` edges, at each module's 
 
 Ranks every entry exactly as today, then folds each matched kind into its abstract's hit, as sibling instances already fold.
 - Every filter (`category`, `publisher`, `entry`, `runtime`) is judged on each row alone, as today. A kind folds only when its abstract passes the filters too; the query match is carried to the abstract, the filters are not. Otherwise the kind stays an ordinary hit carrying its `extends`. An abstract has no controllers, so it passes `runtime`.
+- The `runtime` filter keeps a row when `runtime` is empty, the row is portable, its version's recorded root kind is `Builtins`, or its `runtimes` contains the kernel. The built-in vocabulary stores no runtime facts and so passes every `runtime` filter on every surface, keyed on the root kind and never on empty `runtimes`. The predicate is one SQL function every search site calls.
 - The abstract's hit takes the best rank among itself and the kinds folded into it. It appears when it matched itself or when a kind folded into it.
-- An abstract hit carries `matchedImplementations`, omitted when empty: the kinds folded into the hit, ranked, each as `{ name, ref, runtimes?, deprecated? }` — `runtimes` omitted as on a portable hit, `deprecated` present only on a deprecated kind. It lists what matched the query; the full set is `find_implementations`.
+- An abstract hit carries `matchedImplementations`, omitted when empty: the kinds folded into the hit, ranked, each as `{ name, ref, runtimes?, deprecated? }` — `runtimes` omitted as on a portable hit, `deprecated` present on a kind that is deprecated or whose module is. It lists what matched the query; the full set is `find_implementations`.
 - `limit` counts hits after folding.
 - Instance hits and application hits are never folded.
 - A same-module implementation stays an ordinary hit, since its import is the abstract's own.
@@ -174,7 +178,7 @@ Under a filter its contract fails, a backend stays a hit of its own, exactly as 
 
 Each library entry gains `abstracts: { <Kind>: [<module name>…] }`.
 - **Keys.** One key per abstract the library exports, every one, whether or not anything implements it. An abstract appears as a key and never in `kinds`, and never folds.
-- **Lists.** An abstract's list is the sorted, distinct names of the modules of its implementations that the request lists as libraries (publisher filter, latest version, not a deprecated module, not an application) — the rows `find_implementations` returns for it, cut to those modules. A deprecated kind's module is named, as its row is listed. The abstract's own module is named when it holds an implementation. An empty list says no module the request lists implements the abstract. A refining abstract (`ApiKeySql.Store` under `ApiKey.Store`) keeps its own key, and the outer abstract's list still names the backend below it.
+- **Lists.** An abstract's list is the sorted, distinct names of the modules of its implementations that the request lists as libraries (publisher filter, latest version, not a deprecated module, not an application) — the rows `find_implementations` returns for it, cut to those modules. A deprecated kind's module is named, as its row is listed. The abstract's own module is named when it holds an implementation. An empty list says no module the request lists implements the abstract. An abstract extending another abstract (`ApiKeySql.Store` under `ApiKey.Store`) keeps its own key, and the outer abstract's list still names the backend below it.
 - **Kinds.** A non-abstract exported kind is in its library's `kinds` unless it folds; a folded kind is represented only by its module's name in the lists. A kind whose nearest abstract is not in the answer (another publisher's) stays in `kinds`.
 - Every exported kind of a listed library is placed exactly once: in `kinds`, as an `abstracts` key, or folded. A module name in the lists is the relation, not a placement, so one module may be named under several abstracts. A library left with no kinds, no abstracts and no instances has no entry.
 
@@ -243,8 +247,8 @@ After — `kv-store-redis`, `kv-store-sql` and `otlp` have no entry; their names
 
 ### `find_implementations`
 
-- Lists every implementation of the contract as defined above: transitive, in any module, the contract's own module included, never an abstract. A row in the contract's own module is the one whose `ref` is the asked `ref`. A concrete contract (`Http.Client`) answers the same way. The `GET /implementations` route answers the same set of rows in its fixed shape, which gains no member: `runtimes` and `deprecated` are the tool's.
-- Each row carries `runtimes`, omitted when portable or built-in, as on a search hit, and `deprecated: { reason, replacedBy? }` on a deprecated kind (`replacedBy` as `{ kind, ref }`), as on a search hit. A caller reads `runtimes` to pick a kernel; the tool takes only `ref` and `kind`.
+- Lists every implementation of the contract as defined above: transitive, in any module, the contract's own module included, never an abstract. A row in the contract's own module is the one whose `ref` is the asked `ref`. A concrete contract (`Http.Client`) answers the same way. The answer's `extends` names the asked kind, which each row reaches through any chain of `extends`, not necessarily directly. The `GET /implementations` route answers the same set of rows in its fixed shape, which gains no member: `runtimes` and `deprecated` are the tool's.
+- Each row carries `runtimes`, omitted when portable or built-in, as on a search hit, and `deprecated: { reason, replacedBy? }` on a kind that is deprecated or whose module is (`replacedBy` as `{ kind?, ref }`), as on a search hit. A caller reads `runtimes` to pick a kernel; the tool takes only `ref` and `kind`.
 
 Several contracts are several calls in one turn, as the primer already directs for `get_kinds` and `find_kinds`.
 
@@ -254,7 +258,7 @@ A two-level contract. Request:
 { "ref": "oci://ghcr.io/telorun/api-key", "kind": "Store" }
 ```
 
-Before — the refining abstract, which nothing can declare:
+Before — the abstract extending it, which nothing can declare:
 
 ```json
 {"extends": {"ref": "oci://ghcr.io/telorun/api-key", "kind": "Store"}, "implementations": [
@@ -355,6 +359,10 @@ After — built-in rows have no `runtimes`, as a portable hit has none:
    "categories": [{"slug": "observability", "label": "Observability"}], "runtimes": ["nodejs"]}]}
 ```
 
+### `GET /search/modules`
+
+A hit's `implementations` (`{ ref, name }` per module, the shape it has today) is the distinct modules of the rows `find_implementations` returns for any kind of the hit's module, the module itself excluded, since the card it feeds is that module's own. So under `api-key` it names `ApiKeyPostgres` and no longer `ApiKeySql`, and under the built-in vocabulary it names `OTLP` but not `Telo`. Folding stays MCP-only; this route keeps its shape.
+
 ### Authoring agent
 
 - The `LIBRARY INDEX:` is `list_libraries` as above, so it holds contracts, plain modules and features, with each implementing module named under its abstract.
@@ -371,9 +379,9 @@ After — built-in rows have no `runtimes`, as a portable hit has none:
 - **Derived from `extends`, not declared.** A declared "backend" marker would be new manifest surface needing `requires:` floors in every module, and an author can mislabel a module. The `extends` edges already prove the relation.
 - **Per kind, not per library.** "Every kind extends a foreign abstract" missed `openai` / `anthropic` (their `Client` extends the concrete `Http.Client`) and every `*-postgres` module exporting a `Table`. The per-kind rule trims those libraries' lines without hiding them.
 - **Fold into the nearest abstract, look up transitively.** Folding further up would hide the intermediate contract; a lookup stopping at the nearest abstract dead-ends on `ApiKey.Store`, and one skipping the contract's own module loses `ConsoleSink` / `FileSink`, what most applications plug into `Telo.LogSink`.
-- **One implementation relation for every surface.** The tool, the route and the index lists answer one question, so a list that reads as "no backends" never sits beside a lookup that returns one, and hub-web's "Implemented by" never shows an abstract nobody can declare.
+- **One implementation relation for every surface.** The tool, the route, the module search's `implementations` and the index lists answer one question, so a list that reads as "no backends" never sits beside a lookup that returns one, and hub-web's "Implemented by" never shows an abstract nobody can declare.
 - **Every abstract is a key, empty or not.** An abstract nothing implements is a contract an author may need to implement; hiding it, or returning it to `kinds`, would defeat the index saying which kinds are abstract.
-- **Deprecated kinds stay listed, marked.** The relation is what a slot accepts, which a deprecated kind still is; dropping it would promote it to an unfolded search hit, and leaving the marker to its description lets the agent pick it.
+- **A kind is marked deprecated when it or its module is, and stays listed.** The kind's own `metadata.deprecated` wins whole (its `reason` and `replacedBy: { kind, ref }`). Without one, a kind of a module whose latest version is deprecated takes `deprecated: { reason: <module reason>, replacedBy?: { ref: <module replacement> } }`, the ref stripped of version and pin and resolved against the deprecated module's ref as an import is. `replacedBy` is `{ kind?, ref }` on every MCP projection, omitted when neither names a replacement, and one reader serves `find_implementations`, `matchedImplementations` and the grouped kind hits. A module is deprecated with a module ref when its successor lives in another module, as Go module deprecation and Maven relocation do; dropping or hiding such a kind would break "what a slot accepts", and leaving the marker off lets the agent pick it. `list_libraries` still leaves deprecated modules out.
 - **Filters judged per row.** Bringing in a contract the filter excludes would answer outside what the caller asked for, and disagree with the index for the same relation.
 - **Read-time derivation, not an ingest column.** A column written at ingest would be wrong whenever the parent module is ingested later or changes which kinds are abstract.
 - **No count on abstract hits, no `runtime` on `find_implementations`.** The agent calls `find_implementations` for every abstract it chooses, so a count changes no action and would have to agree with it forever; each row's `runtimes` already says what a caller filters on.
@@ -385,11 +393,15 @@ After — built-in rows have no `runtimes`, as a portable hit has none:
 ## Verify
 
 - A hub integration test over fixture modules:
-  - Set-up: an abstract; a foreign implementation; a same-module implementation; a chain through `Self.`; a kind extending a concrete foreign kind with and without an abstract further up; a kind extending an untracked kind; a kind extending `Telo.LogSink`; a kind with only a `capability:`; an abstract refining a foreign abstract, with a concrete kind below it in a third module; an implementation of another publisher's abstract; a backend inside a category whose abstract is outside it; a parent ingested after its implementation; a deprecated kind with a `replacedBy`.
+  - Set-up: an abstract; a foreign implementation; a same-module implementation; a chain through `Self.`; a kind extending a concrete foreign kind with and without an abstract further up; a kind extending an untracked kind; a kind extending `Telo.LogSink`; a kind with only a `capability:`; an abstract extending a foreign abstract, with a concrete kind below it in a third module; an implementation of another publisher's abstract; a backend inside a category whose abstract is outside it; a parent ingested after its implementation; a deprecated kind with a `replacedBy`; a deprecated module with a `replacedBy` naming another tracked module and holding a non-deprecated implementation; a kind deprecated itself inside a deprecated module; a deprecated module with no `replacedBy`.
   - `search_resources`: the fold, the rank, an abstract brought in by a backend-only match, `limit` after folding, `runtime` ("redis" on `rust` answers no `KeyValueStore` hit), a backend whose abstract fails `category` or `publisher` answered unfolded with its `extends`, a matched abstract whose every implementation is filtered out answered without `matchedImplementations`, a deprecated implementation carrying `deprecated` in `matchedImplementations`, instances unfolded, a same-module implementation unfolded, and no hit carrying a count of implementations.
+  - Effective deprecation: a kind of a deprecated module with a `replacedBy` carries `deprecated: { reason: <module reason>, replacedBy: { ref } }` (no version or pin) in its `find_implementations` row, its `matchedImplementations` entry and its unfolded `search_resources` hit; a kind deprecated itself keeps its own block, `kind` included; a deprecated module without `replacedBy` yields `deprecated: { reason }`; `list_libraries` names neither the deprecated module nor, under the abstract, its implementations.
   - `list_libraries`: a backend-only library has no entry and its name is under its abstract; `otlp` under the built-in `LogSink`; under a publisher filter, an implementation of another publisher's abstract keeps its kind in `kinds`; every exported kind of the listed libraries is placed exactly once; for every abstract key, the list equals the distinct modules, among those the request lists, of the rows `find_implementations` returns for it, a deprecated kind's module included; `ApiKey.Store` names `ApiKeyPostgres`; the capability abstracts list `[]`.
   - `find_implementations`: `ApiKey.Store` and `ApiKeySql.Store` both answer `ApiKeyPostgres.Store`; `Ai.Model` answers `Buffered` (same module), `ChatModel`, `Model` and `ResponsesModel`, with `deprecated` on `Model` only; `Telo.LogSink` answers `ConsoleSink`, `FileSink` and `OTLP.Sink`; `Http.Client` answers `openai`'s `Client`; `runtimes` omitted when portable or built-in.
   - The e2e `GET /implementations` case answers `ApiKeyPostgres.Store` for `ApiKey.Store` and the same set of rows as `find_implementations`.
+  - `GET /search/modules`: the `api-key` hit's `implementations` names `ApiKeyPostgres` and not `ApiKeySql`; the built-in vocabulary's names `OTLP` and not `Telo`; for every hit, the list equals the distinct modules, the hit's own excluded, of the `find_implementations` rows for its kinds.
+- `tests/integration/builtin-vocabulary.yaml`: the vocabulary's sink kinds and module answer `search_resources`, `searchMany` and `searchModules` under `runtime: nodejs` and `runtime: rust` exactly as unfiltered, marked `builtin: true` with no `runtimes`; a non-portable kind with no recorded runtimes is still dropped under both kernels.
+- `tests/integration/contract-first-discovery.yaml`: under `nodejs` with fold, a `nodejs` backend folds into `Telo.LogSink`, which carries it in `matchedImplementations` with `runtimes: [nodejs]`; under `rust` the backend is absent and the abstract has no `matchedImplementations`.
 - An `e2e/mcp-tools` case for the new members, and for `find_implementations` taking only `ref` and `kind`.
 - `chat/tests/find-kinds.yaml`: the hub stub serves `find_implementations`, folded hits and the folded index. A "use Redis" case: the author calls `get_kinds` for the contract and `find_implementations` on `kv-store`'s `Store` in one turn, then `get_kinds` for the backend, with no `find_kinds` call. A stub offering a deprecated and a current backend never has the deprecated one chosen.
 - `chat/tests/asks-before-building.yaml` (live) still passes.
@@ -397,11 +409,11 @@ After — built-in rows have no `runtimes`, as a portable hit has none:
 
 ## Docs and release
 
-- The hub guide: the two relations, the fold, per-row filters, the index's `abstracts`, read-time derivation, the fold being MCP-only, the route reading the same implementation relation.
-- The tool descriptions: `search_resources` (`matchedImplementations`, per-row filters), `list_libraries` (`abstracts`: its keys, lists and that a refining abstract keeps its own entry) and `find_implementations` (transitive, any module, a concrete contract, `runtimes`, `deprecated`).
+- The hub guide: the two relations, the fold, per-row filters, the index's `abstracts`, read-time derivation, the fold being MCP-only, `GET /implementations` and the module search's `implementations` reading the same implementation relation.
+- The tool descriptions: `search_resources` (`matchedImplementations`, per-row filters), `list_libraries` (`abstracts`: its keys, lists and that an abstract extending another abstract keeps its own entry) and `find_implementations` (transitive, any module, a concrete contract, the answer's `extends` reached through any chain, `runtimes`, `deprecated`).
 - The authoring agent guide's Discovery section: `find_implementations` mounted, the index's shape.
 - The hub's MCP `instructions:` composing steps, still within 4096 characters.
 - `docs/coding-agents.md`'s tool list.
 - The primer (its `LIBRARY INDEX:` paragraph saying a name under an abstract is a module holding an implementation of it, and its discovery workflow including the deprecated-row rule), the index preamble message, and the sub-agent prompt.
-- One `telo release add --kind Added` fragment for `apps/hub`, saying `GET /implementations` now answers the transitive relation, and one for `apps/authoring-agent`, each body naming only its own change.
+- One `telo release add --kind Added` fragment for `apps/hub`, saying `GET /implementations` and a `GET /search/modules` hit's `implementations` now answer the transitive relation, and one for `apps/authoring-agent`, each body naming only its own change.
 - No benefits-ledger entry: this changes no feature an app author gets.

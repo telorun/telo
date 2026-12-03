@@ -1,0 +1,7 @@
+units:
+  apps/hub: Added
+body: "`GET /implementations` and a `GET /search/modules` hit's `implementations` now
+  answer the transitive implementation-of relation (any module, never an abstract,
+  derived at query time). The MCP `find_implementations` rows gain `runtimes` and
+  `deprecated`, `search_resources` folds a backend into the abstract it implements as
+  `matchedImplementations`, and `list_libraries` gains `abstracts`."

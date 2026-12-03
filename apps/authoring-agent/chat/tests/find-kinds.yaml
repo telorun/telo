@@ -39,6 +39,7 @@ targets:
   - !ref Chat.ensureWorkspace
   - !ref Chat.initSchema
   - !ref test
+  - !ref backends
 ---
 # The local hub stand-in the chat library discovers through.
 kind: Mcp.HttpClient
@@ -128,14 +129,69 @@ steps:
           steps.requests.result.filter(r, r.who == 'agent').all(r,
             json(parseJson(r.text)[0]).contains('LIBRARY INDEX:')
               && json(parseJson(r.text)[0]).contains('- Greeter (oci://example.test/greeter): Greets people for example.test. Kinds: Hello.')
+              && json(parseJson(r.text)[0]).contains('- KeyValueStore (oci://example.test/kv-store): Durable key/value storage. Abstracts: Store (implemented by KeyValueStoreLegacy, KeyValueStoreRedis).')
               && json(parseJson(r.text)[0]).contains('- Telo (oci://ghcr.io/telorun/telo): The built-in vocabulary. Kinds: Application. builtin: true — write its kinds as Telo.<Kind> and import nothing.'))
         totalTokens: !cel "steps.after.result.conversation.totalTokens"
       expected:
         callers: [agent, search, search, agent]
-        agentHubTools: [find_kinds, get_kinds, guide_build_ui]
-        # The stand-in serves no `find_implementations` / `find_instances`.
-        searchTools: [search_resources]
+        agentHubTools: [find_implementations, find_kinds, get_kinds, guide_build_ui]
+        # The stand-in serves no `find_instances`.
+        searchTools: [find_implementations, search_resources]
         shown: [true, true, true, true]
         searchAnswerReached: [true, false]
         indexLeads: true
         totalTokens: 75
+---
+# A backend the index names under its contract: the agent asks for the
+# contract's definition and its implementations in one response, and searches
+# nothing. The deprecated rows reach it marked, with their replacement: a kind, and a module named by `ref` alone. Which row the model then chooses is not pinned: the provider stub scripts calls on a turn's first request only.
+kind: Telo.Sequence
+metadata: { name: backends }
+with:
+  - kind: App.Instance
+    metadata: { name: stub }
+    source: ./__fixtures__/provider-stub/telo.yaml
+    ports: { http: 18560 }
+  - kind: App.Instance
+    metadata: { name: hubStub }
+    source: ./__fixtures__/hub-stub/telo.yaml
+    ports: { http: 18561 }
+targets: [ !ref stub, !ref hubStub ]
+steps:
+  - name: conversation
+    invoke: !ref Chat.createConversation
+  - name: start
+    invoke: !ref Chat.chatStart
+    inputs:
+      conversationId: !cel "steps.conversation.result.conversation.id"
+      idempotencyKey: ""
+      clientIp: test-runner
+      message: !cel >-
+        'use Redis STUB_CALLS:' + base64Encode(json([
+          {'name': 'get_kinds', 'arguments': {'kinds': [{'ref': 'oci://example.test/kv-store', 'kind': 'Store'}]}},
+          {'name': 'find_implementations', 'arguments': {'ref': 'oci://example.test/kv-store', 'kind': 'Store'}}]))
+  - name: read
+    invoke: !ref Chat.journalSource
+    inputs:
+      key: !cel "steps.start.result.turnId"
+      fromId: 0
+  - name: drain
+    timeout: 30000
+    invoke: { kind: Stream.Collect }
+    inputs:
+      input: !cel "steps.read.result.output"
+  - name: results
+    value: !cel >-
+      steps.drain.result.items.filter(r, r.data.type == 'tool-result').map(r, r.data.toolResult)
+  - name: assert
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        called: !cel "steps.results.result.map(t, string(t.name))"
+        implementations: !cel >-
+          cel.bind(text, json(steps.results.result.filter(t, t.name == 'find_implementations')[0].content),
+            [text.contains('HUB_IMPLEMENTATIONS Redis backend.'),
+             text.contains('Deprecated backend.') && text.contains('Renamed.') && text.contains('replacedBy'),
+             text.contains('Moved backend.') && text.contains('Module moved.')
+               && text.contains('replacedBy\\":{\\"ref\\":\\"oci://example.test/kv-store-redis\\"}')])
+      expected: { called: [get_kinds, find_implementations], implementations: [true, true, true] }

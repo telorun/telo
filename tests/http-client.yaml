@@ -1,106 +1,110 @@
 kind: Telo.Application
 metadata: { name: HttpClientTest, version: 1.0.0 }
-imports: { Http: ../modules/http-client, Assert: ../modules/assert }
+imports: { Http: ../modules/http-client, Server: ../modules/http-server, Assert: ../modules/assert }
 targets:
-  - !ref testGetAbsoluteUrl
-  - !ref testGetWithClient
-  - !ref testPostWithJsonBody
-  - !ref testNotFoundDoesNotThrow
+  - !ref test
 ---
 # Shared Http.Client with baseUrl for tests that exercise client resolution
 kind: Http.Client
-metadata: { name: placeholderApi }
-baseUrl: https://jsonplaceholder.typicode.com
+metadata: { name: localApi }
+baseUrl: http://127.0.0.1:18761
 timeout: 10000
 ---
-# Test 1: GET with absolute URL — verifies status + JSON body deserialization
+# The requests are served by a local stand-in, so the test needs no network.
 kind: Telo.Sequence
-metadata: { name: testGetAbsoluteUrl }
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /todos/1, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { id: 1, title: Todo }
+      - request: { path: /users/1, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { id: 1, name: User }
+      - request:
+          path: /posts
+          method: POST
+          schema: { body: { type: object, additionalProperties: true } }
+        returns:
+          - status: 201
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  id: 101
+                  title: !cel "request.body.title"
+  - kind: Server.Server
+    metadata: { name: server }
+    listen: { port: 18761 }
+    mounts:
+      - path: /
+        mount: !ref api
+targets:
+  - !ref server
 steps:
+  # GET with absolute URL — verifies status + JSON body deserialization
   - name: fetchTodo
     inputs: {}
-    invoke:
-      kind: Http.Request
-      url: https://jsonplaceholder.typicode.com/todos/1
-      method: GET
-
+    invoke: { kind: Http.Request, url: http://127.0.0.1:18761/todos/1, method: GET }
   - name: assertGetResponse
     inputs:
-      status: !cel "steps.fetchTodo.result.status"
-      id: !cel "steps.fetchTodo.result.body.id"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { status: { type: integer, const: 200 }, id: { type: integer, const: 1 } }
-        required: [status, id]
----
-# Test 2: GET with Http.Client (relative URL) — verifies baseUrl merging
-kind: Telo.Sequence
-metadata: { name: testGetWithClient }
-steps:
+      actual:
+        status: !cel "steps.fetchTodo.result.status"
+        id: !cel "steps.fetchTodo.result.body.id"
+      expected: { status: 200, id: 1 }
+    invoke: { kind: Assert.Equals }
+
+  # GET with Http.Client (relative URL) — verifies baseUrl merging
   - name: fetchUser
     inputs: {}
     invoke:
       kind: Http.Request
-      client: !ref placeholderApi
+      client: !ref localApi
       url: /users/1
       method: GET
-
   - name: assertClientResponse
     inputs:
-      status: !cel "steps.fetchUser.result.status"
-      id: !cel "steps.fetchUser.result.body.id"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { status: { type: integer, const: 200 }, id: { type: integer, const: 1 } }
-        required: [status, id]
----
-# Test 3: POST with JSON body — verifies serialization + 201 response
-kind: Telo.Sequence
-metadata: { name: testPostWithJsonBody }
-steps:
+      actual:
+        status: !cel "steps.fetchUser.result.status"
+        id: !cel "steps.fetchUser.result.body.id"
+      expected: { status: 200, id: 1 }
+    invoke: { kind: Assert.Equals }
+
+  # POST with JSON body — verifies serialization + 201 response
   - name: createPost
     inputs: {}
     invoke:
       kind: Http.Request
-      url: https://jsonplaceholder.typicode.com/posts
+      url: http://127.0.0.1:18761/posts
       method: POST
       body: { title: Hello, body: World, userId: 1 }
-
   - name: assertPostResponse
     inputs:
-      status: !cel "steps.createPost.result.status"
-      title: !cel "steps.createPost.result.body.title"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { status: { type: integer, const: 201 }, title: { type: string, const: Hello } }
-        required: [status, title]
----
-# Test 4: 4xx response must NOT throw — returns response object per spec section 3.1
-kind: Telo.Sequence
-metadata: { name: testNotFoundDoesNotThrow }
-steps:
+      actual:
+        status: !cel "steps.createPost.result.status"
+        title: !cel "steps.createPost.result.body.title"
+      expected: { status: 201, title: Hello }
+    invoke: { kind: Assert.Equals }
+
+  # 4xx response must NOT throw — returns response object per spec section 3.1
   - name: fetchMissing
     inputs: {}
-    invoke:
-      kind: Http.Request
-      url: https://jsonplaceholder.typicode.com/todos/999999
-      method: GET
-
+    invoke: { kind: Http.Request, url: http://127.0.0.1:18761/todos/999999, method: GET }
   - name: assertNotFoundGraceful
     inputs:
-      status: !cel "steps.fetchMissing.result.status"
-    invoke:
-      kind: Assert.Schema
-      schema:
-        type: object
-        properties: { status: { type: integer, const: 404 } }
-        required: [status]
+      actual: !cel "steps.fetchMissing.result.status"
+      expected: 404
+    invoke: { kind: Assert.Equals }
 ---
 kind: Assert.Events
 metadata: { name: verifyAllInvocations }

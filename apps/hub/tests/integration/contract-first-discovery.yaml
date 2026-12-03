@@ -1,0 +1,759 @@
+kind: Telo.Application
+metadata:
+  name: HubContractFirstDiscoveryTest
+  version: 1.0.0
+  description: |
+    One implementation relation, derived from the stored `extends` edges when a
+    query runs: `Catalog.implementations` (the tool's rows and the route's), the
+    `implementations` of a module hit and the library index's `abstracts` all
+    read it, so none is wrong when a parent module is ingested after its
+    backend. Over fixture modules it pins the relation (transitive, any module,
+    the contract's own included, never an abstract, a concrete contract too) and
+    the MCP folding: a kind folds into the nearest abstract of another module
+    when that abstract passes the filters itself, the abstract takes the best
+    rank, `limit` counts hits after folding, instances and same-module kinds
+    never fold. The library index lists each abstract with the modules
+    implementing it and drops what folds.
+
+    NEEDS A LIVE POSTGRES WITH PGVECTOR — a database `pnpm run test:e2e:hub`
+    supplies from its own stack through DB_HOST, DB_PORT, DB_USER, DB_PASSWORD
+    and DB_NAME, never a developer's database. Run only by the hub's own suite
+    through that command. The embedder is a local stand-in and no vector is
+    seeded, so the semantic arm contributes nothing here.
+imports:
+  Http: ../../../../modules/http-server
+  Sql: ../../../../modules/sql
+  Postgres: ../../../../modules/postgres
+  S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
+  Embedding: ../../../../modules/embedding
+  OpenAI: ../../../../modules/openai
+  HttpClient: ../../../../modules/http-client
+  VectorStore: ../../../../modules/vector-store
+  VectorStorePgvector: ../../../../modules/vector-store-pgvector
+  Assert: ../../../../modules/assert
+  Schema:
+    source: ../../hub-schema.yaml
+    resources:
+      connection: !ref db
+  Search:
+    source: ../../hub-search.yaml
+    resources:
+      connection: !ref db
+      embedQuery: !ref embedQuery
+      vectorMatch: !ref vectorMatch
+  Catalog:
+    source: ../../hub-catalog.yaml
+    resources:
+      connection: !ref db
+      bucketGet: !ref getManifest
+variables:
+  dbHost: { env: DB_HOST, type: string, default: localhost }
+  dbPort: { env: DB_PORT, type: integer, default: 5432 }
+  dbUser: { env: DB_USER, type: string, default: postgres }
+  dbPassword: { env: DB_PASSWORD, type: string, default: postgres }
+  dbName: { env: DB_NAME, type: string, default: postgres }
+targets:
+  - !ref Schema.migrations
+  - !ref test
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: !cel "variables.dbUser"
+      password: !cel "variables.dbPassword"
+      path: !cel "'/' + variables.dbName"
+---
+kind: S3.Get
+metadata: { name: getManifest }
+bucketRef:
+  kind: S3.Bucket
+  bucketName: unused
+  endpoint: http://127.0.0.1:1
+  forcePathStyle: true
+  accessKeyId: unused
+  secretAccessKey: unused
+---
+kind: Embedding.Query
+metadata: { name: embedQuery }
+model:
+  kind: OpenAI.EmbeddingModel
+  model: stand-in
+  request:
+    kind: HttpClient.Request
+    client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8985 }
+---
+kind: VectorStore.Match
+metadata: { name: vectorMatch }
+store:
+  kind: VectorStorePgvector.Store
+  connection: !ref db
+  dimensions: 3
+  metric: cosine
+  table: resource_vectors
+topK: 5
+---
+kind: Http.Api
+metadata: { name: embedderApi }
+routes:
+  - request: { path: /embeddings, method: POST }
+    handler:
+      kind: Telo.Value
+      value:
+        data:
+          - { embedding: [1.0, 0.0, 0.0] }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+---
+kind: Sql.Command
+metadata: { name: exec }
+connection: !ref db
+---
+kind: Sql.Query
+metadata: { name: query }
+connection: !ref db
+---
+# What a hit says, one string per hit: its module and name, the abstract it
+# extends when it has one, and the kinds folded into it.
+kind: Telo.Function
+metadata: { name: shape }
+params:
+  - { name: modules, schema: { type: array } }
+returns: { schema: { type: array } }
+body: !cel >-
+  sort(flatten(modules.map(m, m.hits.map(h,
+    m.name + '.' + h.name
+    + (has(h.extends) ? ' extends ' + replace(h.extends.ref, 'oci://cfd.test/', '') + ':' + h.extends.kind : '')
+    + ' [' + join(sort(h.?matchedImplementations.orValue([]).map(i,
+        replace(i.ref, 'oci://cfd.test/', '') + ':' + i.name)), ',') + ']'))))
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: embedder }
+    listen: { address: 127.0.0.1, port: 8985 }
+    mounts:
+      - path: /
+        mount: !ref embedderApi
+targets:
+  - !ref embedder
+steps:
+  # Publisher `cfd.test/p` holds the contracts and backends; `cfd.test/other`
+  # one backend of its contract. `kv-store` (9802) is seeded later than its
+  # backends, and `kv-store-old` is a deprecated module.
+  # Rerunnable: the parent is seeded part-way through.
+  - name: reset
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id BETWEEN 9801 AND 9830 }
+  - name: seedModules
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (id, ref, transport, latest_version)
+        VALUES (9801, 'oci://cfd.test/p/telo', 'oci', '1.0.0'),
+               (9803, 'oci://cfd.test/p/kv-store-redis', 'oci', '1.0.0'),
+               (9804, 'oci://cfd.test/p/kv-store-sql', 'oci', '1.0.0'),
+               (9805, 'oci://cfd.test/p/kv-store-cached', 'oci', '1.0.0'),
+               (9806, 'oci://cfd.test/p/kv-store-pack', 'oci', '1.0.0'),
+               (9807, 'oci://cfd.test/p/kv-store-old', 'oci', '1.0.0'),
+               (9808, 'oci://cfd.test/p/api-key', 'oci', '1.0.0'),
+               (9809, 'oci://cfd.test/p/api-key-sql', 'oci', '1.0.0'),
+               (9810, 'oci://cfd.test/p/api-key-postgres', 'oci', '1.0.0'),
+               (9811, 'oci://cfd.test/p/ai', 'oci', '1.0.0'),
+               (9812, 'oci://cfd.test/p/openai', 'oci', '1.0.0'),
+               (9813, 'oci://cfd.test/p/http-client', 'oci', '1.0.0'),
+               (9814, 'oci://cfd.test/p/otlp', 'oci', '1.0.0'),
+               (9815, 'oci://cfd.test/other/redis-ext', 'oci', '1.0.0'),
+               (9816, 'oci://cfd.test/p/rank-contract', 'oci', '1.0.0'),
+               (9817, 'oci://cfd.test/p/rank-backend', 'oci', '1.0.0'),
+               (9818, 'oci://cfd.test/p/rank-other', 'oci', '1.0.0')
+        ON CONFLICT DO NOTHING
+  - name: seedVersions
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO module_versions
+          (module_id, version, digest, module_name, description, manifest_key, root_kind, deprecated_reason)
+        VALUES (9801, '1.0.0', 'sha256:test', 'Telo', 'The built-in vocabulary of a telo release.', 'test', 'Builtins', ''),
+               (9803, '1.0.0', 'sha256:test', 'KeyValueStoreRedis', 'Stores records in Redis.', 'test', 'Library', ''),
+               (9804, '1.0.0', 'sha256:test', 'KeyValueStoreSql', 'Stores records in a SQL table.', 'test', 'Library', ''),
+               (9805, '1.0.0', 'sha256:test', 'KeyValueStoreCached', 'Stores records behind a cache.', 'test', 'Library', ''),
+               (9806, '1.0.0', 'sha256:test', 'KeyValueStorePack', 'A ready-made store.', 'test', 'Library', ''),
+               (9807, '1.0.0', 'sha256:test', 'KeyValueStoreOld', 'An old store.', 'test', 'Library', 'Superseded.'),
+               (9808, '1.0.0', 'sha256:test', 'ApiKey', 'API keys for authenticating callers.', 'test', 'Library', ''),
+               (9809, '1.0.0', 'sha256:test', 'ApiKeySql', 'API keys in a SQL table.', 'test', 'Library', ''),
+               (9810, '1.0.0', 'sha256:test', 'ApiKeyPostgres', 'API keys in PostgreSQL.', 'test', 'Library', ''),
+               (9811, '1.0.0', 'sha256:test', 'AI', 'Language models over any provider.', 'test', 'Library', ''),
+               (9812, '1.0.0', 'sha256:test', 'OpenAI', 'Models served by OpenAI.', 'test', 'Library', ''),
+               (9813, '1.0.0', 'sha256:test', 'HttpClient', 'An HTTP client.', 'test', 'Library', ''),
+               (9814, '1.0.0', 'sha256:test', 'OTLP', 'Ships logs and spans to a collector.', 'test', 'Library', ''),
+               (9815, '1.0.0', 'sha256:test', 'RedisExt', 'Stores records in another publisher''s Redis.', 'test', 'Library', ''),
+               (9816, '1.0.0', 'sha256:test', 'RankContract', 'A contract.', 'test', 'Library', ''),
+               (9817, '1.0.0', 'sha256:test', 'RankBackend', 'A backend, cfdrank.', 'test', 'Library', ''),
+               (9818, '1.0.0', 'sha256:test', 'RankOther', 'Something else, cfdrank.', 'test', 'Library', '')
+        ON CONFLICT DO NOTHING
+  - name: seedKinds
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO resource_kinds
+          (module_id, version, name, capability, abstract, exported, description,
+           categories, category_labels, extends_kind, extends_ref, runtimes, portable,
+           deprecated_reason, replaced_by_kind, replaced_by_ref)
+        VALUES (9801, '1.0.0', 'LogSink', 'Telo.Sink', TRUE, TRUE, 'A cfdlog destination for log records.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9801, '1.0.0', 'TraceSink', 'Telo.Sink', TRUE, TRUE, 'A destination for finished spans.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9801, '1.0.0', 'ConsoleSink', 'Telo.Sink', FALSE, TRUE, 'Writes cfdlog records to the terminal.', DEFAULT, DEFAULT, 'LogSink', 'oci://cfd.test/p/telo', DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9801, '1.0.0', 'LogTraceSink', 'Telo.Sink', FALSE, TRUE, 'Writes spans as log records.', DEFAULT, DEFAULT, 'TraceSink', 'oci://cfd.test/p/telo', DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9801, '1.0.0', 'Provider', '', TRUE, TRUE, 'A source of configuration and values.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9801, '1.0.0', 'Application', '', FALSE, TRUE, 'A runnable entry point.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9803, '1.0.0', 'Store', 'Telo.Provider', FALSE, TRUE, 'A cfdkv cfdredis backend keeping records in Redis.', ARRAY['caching']::text[], ARRAY['Caching']::text[], 'Store', 'oci://cfd.test/p/kv-store', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9804, '1.0.0', 'Store', 'Telo.Provider', FALSE, TRUE, 'A cfdkv backend keeping records in a SQL table.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/kv-store', DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9805, '1.0.0', 'Cached', 'Telo.Provider', FALSE, TRUE, 'A cfdkv store with a read cache.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/kv-store-redis', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9807, '1.0.0', 'Store', 'Telo.Provider', FALSE, TRUE, 'An old cfdkv backend.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/kv-store', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9815, '1.0.0', 'Store', 'Telo.Provider', FALSE, TRUE, 'A cfdkv cfdredis backend run elsewhere.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/kv-store', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9808, '1.0.0', 'Store', '', TRUE, TRUE, 'A cfdkey contract for storing API keys.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9808, '1.0.0', 'KeySource', '', TRUE, TRUE, 'A cfdkey contract for where keys come from.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9808, '1.0.0', 'Issue', 'Telo.Invocable', FALSE, TRUE, 'Issues a cfdkey API key.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9808, '1.0.0', 'DeclaredKeys', 'Telo.Provider', FALSE, TRUE, 'Keys declared in the manifest, a cfdkey source.', DEFAULT, DEFAULT, 'KeySource', 'oci://cfd.test/p/api-key', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9809, '1.0.0', 'Store', '', TRUE, TRUE, 'A cfdkey store in a SQL table.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/api-key', DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9810, '1.0.0', 'Store', '', FALSE, TRUE, 'A cfdkey store in a PostgreSQL table.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/api-key-sql', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9810, '1.0.0', 'Table', '', FALSE, TRUE, 'A cfdkey table on an untracked kind.', DEFAULT, DEFAULT, 'Table', 'oci://cfd.test/p/untracked-sql', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9810, '1.0.0', 'Source', 'Telo.Provider', FALSE, TRUE, 'A cfdkey source reading keys from PostgreSQL.', DEFAULT, DEFAULT, 'KeySource', 'oci://cfd.test/p/api-key', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9811, '1.0.0', 'Model', 'Telo.Invocable', TRUE, TRUE, 'A cfdai language model called for a complete answer.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9811, '1.0.0', 'Buffered', 'Telo.Invocable', FALSE, TRUE, 'A cfdai buffered model.', DEFAULT, DEFAULT, 'Model', 'oci://cfd.test/p/ai', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9812, '1.0.0', 'ChatModel', 'Telo.Invocable', FALSE, TRUE, 'A cfdai chat model over the completions API.', DEFAULT, DEFAULT, 'Model', 'oci://cfd.test/p/ai', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9812, '1.0.0', 'ResponsesModel', 'Telo.Invocable', FALSE, TRUE, 'A cfdai chat model over the responses API.', DEFAULT, DEFAULT, 'Model', 'oci://cfd.test/p/ai', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9812, '1.0.0', 'Model', '', FALSE, TRUE, 'Deprecated alias of ChatModel.', DEFAULT, DEFAULT, 'ChatModel', 'oci://cfd.test/p/openai', ARRAY['nodejs']::text[], FALSE, 'Renamed to ChatModel.', 'ChatModel', 'oci://cfd.test/p/openai'),
+               (9812, '1.0.0', 'Client', 'Telo.Invocable', FALSE, TRUE, 'A cfdai client extending a concrete kind.', DEFAULT, DEFAULT, 'Client', 'oci://cfd.test/p/http-client', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9813, '1.0.0', 'Client', 'Telo.Invocable', FALSE, TRUE, 'A cfdhttp client.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9814, '1.0.0', 'Sink', 'Telo.Sink', FALSE, TRUE, 'Ships cfdlog records to a collector.', DEFAULT, DEFAULT, 'LogSink', 'oci://cfd.test/p/telo', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9814, '1.0.0', 'TraceSink', 'Telo.Sink', FALSE, TRUE, 'Ships spans to a collector.', DEFAULT, DEFAULT, 'TraceSink', 'oci://cfd.test/p/telo', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9816, '1.0.0', 'Contract', 'Telo.Provider', TRUE, TRUE, 'A contract of the rank probe.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9817, '1.0.0', 'CfdrankStore', 'Telo.Provider', FALSE, TRUE, 'A cfdrank cfdrank cfdrank backend.', DEFAULT, DEFAULT, 'Contract', 'oci://cfd.test/p/rank-contract', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9818, '1.0.0', 'Other', 'Telo.Provider', FALSE, TRUE, 'Mentions cfdrank once.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT)
+        ON CONFLICT DO NOTHING
+  # A deprecated module marks its kinds: `dep-moved` names `dep-next` as its
+  # replacement (with a version and a pin the answer drops) and holds a kind
+  # deprecated on its own; `dep-gone` names none.
+  - name: seedDeprecatedModules
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (id, ref, transport, latest_version)
+        VALUES (9819, 'oci://cfd.test/p/dep-moved', 'oci', '1.0.0'),
+               (9820, 'oci://cfd.test/p/dep-gone', 'oci', '1.0.0'),
+               (9821, 'oci://cfd.test/p/dep-contract', 'oci', '1.0.0'),
+               (9822, 'oci://cfd.test/p/dep-next', 'oci', '1.0.0')
+        ON CONFLICT DO NOTHING
+  - name: seedDeprecatedVersions
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO module_versions
+          (module_id, version, digest, module_name, description, manifest_key, root_kind,
+           deprecated_reason, replaced_by)
+        VALUES (9819, '1.0.0', 'sha256:test', 'DepMoved', 'A moved module.', 'test', 'Library',
+                'Moved.', 'oci://cfd.test/p/dep-next@1.0.0#sha256-abc'),
+               (9820, '1.0.0', 'sha256:test', 'DepGone', 'A retired module.', 'test', 'Library', 'Retired.', ''),
+               (9821, '1.0.0', 'sha256:test', 'DepContract', 'A contract.', 'test', 'Library', '', ''),
+               (9822, '1.0.0', 'sha256:test', 'DepNext', 'The replacement.', 'test', 'Library', '', '')
+        ON CONFLICT DO NOTHING
+  - name: seedDeprecatedKinds
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO resource_kinds
+          (module_id, version, name, capability, abstract, exported, description,
+           categories, category_labels, extends_kind, extends_ref, runtimes, portable,
+           deprecated_reason, replaced_by_kind, replaced_by_ref)
+        VALUES (9821, '1.0.0', 'Contract', 'Telo.Provider', TRUE, TRUE, 'A cfddep contract.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9819, '1.0.0', 'Store', 'Telo.Provider', FALSE, TRUE, 'A cfddep moved backend.', DEFAULT, DEFAULT, 'Contract', 'oci://cfd.test/p/dep-contract', DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9819, '1.0.0', 'Legacy', 'Telo.Provider', FALSE, TRUE, 'A cfddep legacy backend.', DEFAULT, DEFAULT, 'Contract', 'oci://cfd.test/p/dep-contract', DEFAULT, TRUE, 'Use Store.', 'Store', 'oci://cfd.test/p/dep-moved'),
+               (9820, '1.0.0', 'Store', 'Telo.Provider', FALSE, TRUE, 'A cfddep retired backend.', DEFAULT, DEFAULT, 'Contract', 'oci://cfd.test/p/dep-contract', DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9822, '1.0.0', 'Store', 'Telo.Provider', FALSE, TRUE, 'A cfddep current backend.', DEFAULT, DEFAULT, 'Contract', 'oci://cfd.test/p/dep-contract', DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT)
+        ON CONFLICT DO NOTHING
+  - name: seedInstance
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO module_resources
+          (module_id, version, name, declared, kind, kind_is_own, kind_ref, description)
+        VALUES (9806, '1.0.0', 'warm', 'warm', 'Store', FALSE, 'oci://cfd.test/p/kv-store',
+                'A warm cfdkv store instance.')
+        ON CONFLICT DO NOTHING
+  # The backends are indexed and their contract is not yet: nothing folds, and
+  # a kind whose chain leaves the tracked catalogue before an abstract stays a
+  # hit of its own.
+  - name: beforeParent
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdredis, category: "", runtime: "", fold: true }
+  - name: seedParentModule
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (id, ref, transport, latest_version)
+        VALUES (9802, 'oci://cfd.test/p/kv-store', 'oci', '1.0.0')
+        ON CONFLICT DO NOTHING
+  - name: seedParentVersion
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO module_versions
+          (module_id, version, digest, module_name, description, manifest_key, root_kind, deprecated_reason)
+        VALUES (9802, '1.0.0', 'sha256:test', 'KeyValueStore', 'Durable key/value storage.', 'test', 'Library', '')
+        ON CONFLICT DO NOTHING
+  - name: seedParentKind
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO resource_kinds
+          (module_id, version, name, capability, abstract, exported, description,
+           categories, category_labels, extends_kind, extends_ref, runtimes, portable,
+           deprecated_reason, replaced_by_kind, replaced_by_ref)
+        VALUES (9802, '1.0.0', 'Store', 'Telo.Provider', TRUE, TRUE, 'A cfdkv durable key/value store contract.', ARRAY['data']::text[], ARRAY['Data']::text[], DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT)
+        ON CONFLICT DO NOTHING
+  - name: assertBeforeParent
+    inputs:
+      actual: !cel "Self.shape(steps.beforeParent.result.modules)"
+      expected: ["KeyValueStoreCached.Cached extends p/kv-store-redis:Store []", "KeyValueStoreRedis.Store extends p/kv-store:Store []", "RedisExt.Store extends p/kv-store:Store []"]
+    invoke: { kind: Assert.Equals }
+  - name: kv
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdkv, category: "", runtime: "", fold: true }
+  - name: kvLimited
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdkv, category: "", runtime: "", limit: 2, fold: true }
+  - name: kvFlat
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdkv, category: "", runtime: "" }
+  - name: kvMany
+    invoke: !ref Search.searchMany
+    inputs: { queries: [cfdkv], category: "", runtime: "" }
+  - name: backendOnly
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdredis, category: "", runtime: "", fold: true }
+  - name: backendOnRust
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdredis, category: "", runtime: rust, fold: true }
+  - name: contractOnRust
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdkv, category: "", runtime: rust, fold: true }
+  - name: keysOnRust
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdkey, category: "", runtime: rust, fold: true }
+  - name: backendInCategory
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdredis, category: caching, runtime: "", fold: true }
+  - name: backendOfPublisher
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdredis, category: "", runtime: "", publisher: cfd.test/other, fold: true }
+  - name: keys
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdkey, category: "", runtime: "", fold: true }
+  - name: models
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdai, category: "", runtime: "", fold: true }
+  - name: sinks
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdlog, category: "", runtime: "", fold: true }
+  # The built-in vocabulary passes every kernel: its abstract folds a nodejs
+  # backend under nodejs and, under rust, is answered on its own text with none.
+  - name: sinksOnNode
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdlog, category: "", runtime: nodejs, fold: true }
+  - name: sinksOnRust
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdlog, category: "", runtime: rust, fold: true }
+  - name: rank
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdrank, category: "", runtime: "", fold: true }
+  - name: rankFlat
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdrank, category: "", runtime: "" }
+  - name: assertSearch
+    inputs:
+      actual:
+        # The contract takes its backends; the instance, the same-module kinds,
+        # the untracked chain and the concrete parent leave their hits unfolded.
+        kv: !cel "Self.shape(steps.kv.result.modules)"
+        # `limit` counts hits after folding: two hits, not the top two matches.
+        kvLimited: !cel "Self.shape(steps.kvLimited.result.modules)"
+        # The HTTP projection keeps one hit per matched entry.
+        kvFlat: !cel "sort(steps.kvFlat.result.hits.map(h, h.module.name + '.' + h.name))"
+        kvMany: !cel "Self.shape(steps.kvMany.result[0].modules)"
+        # A query naming only a backend brings its contract.
+        backendOnly: !cel "Self.shape(steps.backendOnly.result.modules)"
+        # The contract did not match the query itself, so a filter removing every
+        # backend removes it too; one that matched it leaves it with none.
+        backendOnRust: !cel "Self.shape(steps.backendOnRust.result.modules)"
+        # A portable backend passes it; an abstract whose every backend fails it
+        # is answered with none.
+        contractOnRust: !cel "Self.shape(steps.contractOnRust.result.modules)"
+        keysOnRust: !cel "Self.shape(steps.keysOnRust.result.modules)"
+        # A backend whose contract fails the filter stays a hit of its own.
+        backendInCategory: !cel "Self.shape(steps.backendInCategory.result.modules)"
+        backendOfPublisher: !cel "Self.shape(steps.backendOfPublisher.result.modules)"
+        keys: !cel "Self.shape(steps.keys.result.modules)"
+        models: !cel "Self.shape(steps.models.result.modules)"
+        sinks: !cel "Self.shape(steps.sinks.result.modules)"
+        sinksOnNode: !cel "Self.shape(steps.sinksOnNode.result.modules)"
+        sinksOnNodeBackend: !cel >-
+          steps.sinksOnNode.result.modules.filter(m, m.name == 'Telo')[0].hits
+            .filter(h, h.name == 'LogSink')[0].matchedImplementations
+        sinksOnRust: !cel "Self.shape(steps.sinksOnRust.result.modules)"
+        sinksOnRustAbstract: !cel >-
+          steps.sinksOnRust.result.modules.filter(m, m.name == 'Telo')[0].hits
+            .filter(h, h.name == 'LogSink').map(h, 'matchedImplementations' in h)
+        # Nothing on an abstract hit counts its implementations.
+        contractHitKeys: !cel >-
+          sort(keys(steps.kv.result.modules.filter(m, m.ref == 'oci://cfd.test/p/kv-store')[0].hits[0]))
+        # The abstract takes the best rank of what folded into it: it matched
+        # nothing itself, its backend led the query.
+        rankFolded: !cel "steps.rank.result.modules.map(m, m.name)"
+        rankFlat: !cel "steps.rankFlat.result.hits.map(h, h.module.name)"
+      expected:
+        kv: ["KeyValueStore.Store [other/redis-ext:Store,p/kv-store-cached:Cached,p/kv-store-old:Store,p/kv-store-redis:Store,p/kv-store-sql:Store]", "KeyValueStorePack.warm []"]
+        kvLimited: ["KeyValueStore.Store [other/redis-ext:Store,p/kv-store-cached:Cached,p/kv-store-old:Store,p/kv-store-redis:Store,p/kv-store-sql:Store]", "KeyValueStorePack.warm []"]
+        kvFlat: [KeyValueStore.Store, KeyValueStoreCached.Cached, KeyValueStoreOld.Store, KeyValueStorePack.warm, KeyValueStoreRedis.Store, KeyValueStoreSql.Store, RedisExt.Store]
+        kvMany: ["KeyValueStore.Store [other/redis-ext:Store,p/kv-store-cached:Cached,p/kv-store-old:Store,p/kv-store-redis:Store,p/kv-store-sql:Store]", "KeyValueStorePack.warm []"]
+        backendOnly: ["KeyValueStore.Store [other/redis-ext:Store,p/kv-store-cached:Cached,p/kv-store-redis:Store]"]
+        backendOnRust: []
+        contractOnRust: ["KeyValueStore.Store [p/kv-store-sql:Store]", "KeyValueStorePack.warm []"]
+        keysOnRust: ["ApiKey.Issue []", "ApiKey.KeySource []", "ApiKey.Store []", "ApiKeySql.Store extends p/api-key:Store []"]
+        backendInCategory: ["KeyValueStoreRedis.Store extends p/kv-store:Store []"]
+        backendOfPublisher: ["RedisExt.Store extends p/kv-store:Store []"]
+        keys: ["ApiKey.DeclaredKeys extends p/api-key:KeySource []", "ApiKey.Issue []", "ApiKey.KeySource [p/api-key-postgres:Source]", "ApiKey.Store []", "ApiKeyPostgres.Table extends p/untracked-sql:Table []", "ApiKeySql.Store extends p/api-key:Store [p/api-key-postgres:Store]"]
+        models: ["AI.Buffered extends p/ai:Model []", "AI.Model [p/openai:ChatModel,p/openai:Model,p/openai:ResponsesModel]", "OpenAI.Client extends p/http-client:Client []"]
+        sinks: ["Telo.ConsoleSink extends p/telo:LogSink []", "Telo.LogSink [p/otlp:Sink]"]
+        sinksOnNode: ["Telo.ConsoleSink extends p/telo:LogSink []", "Telo.LogSink [p/otlp:Sink]"]
+        sinksOnNodeBackend: [{ name: Sink, ref: "oci://cfd.test/p/otlp", runtimes: [nodejs] }]
+        sinksOnRust: ["Telo.ConsoleSink extends p/telo:LogSink []", "Telo.LogSink []"]
+        sinksOnRustAbstract: [false]
+        contractHitKeys: [capability, description, instances, matchedImplementations, name]
+        rankFolded: [RankContract, RankOther]
+        rankFlat: [RankBackend, RankOther]
+    invoke: { kind: Assert.Equals }
+  # What a hit says of each folded kind: the kernels that load it (omitted when
+  # portable) and its deprecation.
+  - name: assertFoldedMembers
+    inputs:
+      actual:
+        sql: !cel >-
+          steps.kv.result.modules.filter(m, m.name == 'KeyValueStore')[0].hits[0]
+            .matchedImplementations.filter(i, i.ref.endsWith('/kv-store-sql'))
+        redis: !cel >-
+          steps.kv.result.modules.filter(m, m.name == 'KeyValueStore')[0].hits[0]
+            .matchedImplementations.filter(i, i.ref.endsWith('/kv-store-redis'))
+        old: !cel >-
+          steps.kv.result.modules.filter(m, m.name == 'KeyValueStore')[0].hits[0]
+            .matchedImplementations.filter(i, i.ref.endsWith('/kv-store-old'))
+        chat: !cel >-
+          steps.models.result.modules.filter(m, m.name == 'AI')[0].hits
+            .filter(h, h.name == 'Model')[0].matchedImplementations.filter(i, i.name == 'ChatModel')
+        deprecated: !cel >-
+          steps.models.result.modules.filter(m, m.name == 'AI')[0].hits
+            .filter(h, h.name == 'Model')[0].matchedImplementations.filter(i, i.name == 'Model')
+      expected:
+        # A deprecated module with no replacement marks its kind with the reason alone.
+        old: [{ name: Store, ref: "oci://cfd.test/p/kv-store-old", runtimes: [nodejs], deprecated: { reason: Superseded. } }]
+        sql: [{ name: Store, ref: "oci://cfd.test/p/kv-store-sql" }]
+        redis: [{ name: Store, ref: "oci://cfd.test/p/kv-store-redis", runtimes: [nodejs] }]
+        chat: [{ name: ChatModel, ref: "oci://cfd.test/p/openai", runtimes: [nodejs] }]
+        deprecated:
+          - name: Model
+            ref: oci://cfd.test/p/openai
+            runtimes: [nodejs]
+            deprecated:
+              reason: Renamed to ChatModel.
+              replacedBy: { kind: ChatModel, ref: "oci://cfd.test/p/openai" }
+    invoke: { kind: Assert.Equals }
+  - name: implDep
+    invoke: !ref Catalog.implementations
+    inputs: { ref: "oci://cfd.test/p/dep-contract", kind: Contract }
+  - name: depFolded
+    invoke: !ref Search.searchResources
+    inputs: { q: cfddep, category: "", runtime: "", fold: true }
+  - name: depUnfolded
+    invoke: !ref Search.searchResources
+    inputs: { q: cfddep, category: "", runtime: "" }
+  # A kind of a deprecated module is marked with the module's reason and its
+  # replacement as a bare ref; a kind's own block wins whole, its `kind` included.
+  # The three projections read one rule.
+  - name: assertEffectiveDeprecation
+    inputs:
+      actual:
+        implementations: !cel >-
+          steps.implDep.result.detailed.map(r, [r.ref + ':' + r.kind, r.?deprecated.orValue({})])
+        folded: !cel >-
+          sort(steps.depFolded.result.modules.filter(m, m.name == 'DepContract')[0].hits[0]
+            .matchedImplementations.map(i, i.ref + ':' + i.name + ' ' + json(i.?deprecated.orValue({}))))
+        unfolded: !cel >-
+          sort(flatten(steps.depUnfolded.result.modules.filter(m, m.name != 'DepContract').map(m,
+            m.hits.map(h, m.ref + ':' + h.name + ' ' + json(h.?deprecated.orValue({}))))))
+      expected:
+        implementations:
+          - ["oci://cfd.test/p/dep-gone:Store", { reason: Retired. }]
+          - ["oci://cfd.test/p/dep-moved:Legacy", { reason: Use Store., replacedBy: { kind: Store, ref: "oci://cfd.test/p/dep-moved" } }]
+          - ["oci://cfd.test/p/dep-moved:Store", { reason: Moved., replacedBy: { ref: "oci://cfd.test/p/dep-next" } }]
+          - ["oci://cfd.test/p/dep-next:Store", {}]
+        folded: &depRows
+          - 'oci://cfd.test/p/dep-gone:Store {"reason":"Retired."}'
+          - 'oci://cfd.test/p/dep-moved:Legacy {"reason":"Use Store.","replacedBy":{"ref":"oci://cfd.test/p/dep-moved","kind":"Store"}}'
+          - 'oci://cfd.test/p/dep-moved:Store {"reason":"Moved.","replacedBy":{"ref":"oci://cfd.test/p/dep-next"}}'
+          - 'oci://cfd.test/p/dep-next:Store {}'
+        unfolded: *depRows
+    invoke: { kind: Assert.Equals }
+  - name: implApiKey
+    invoke: !ref Catalog.implementations
+    inputs: { ref: "oci://cfd.test/p/api-key", kind: Store }
+  - name: implApiKeySql
+    invoke: !ref Catalog.implementations
+    inputs: { ref: "oci://cfd.test/p/api-key-sql", kind: Store }
+  - name: implKeySource
+    invoke: !ref Catalog.implementations
+    inputs: { ref: "oci://cfd.test/p/api-key", kind: KeySource }
+  - name: implAi
+    invoke: !ref Catalog.implementations
+    inputs: { ref: "oci://cfd.test/p/ai", kind: Model }
+  - name: implLog
+    invoke: !ref Catalog.implementations
+    inputs: { ref: "oci://cfd.test/p/telo", kind: LogSink }
+  - name: implTrace
+    invoke: !ref Catalog.implementations
+    inputs: { ref: "oci://cfd.test/p/telo", kind: TraceSink }
+  - name: implHttp
+    invoke: !ref Catalog.implementations
+    inputs: { ref: "oci://cfd.test/p/http-client", kind: Client }
+  - name: implKv
+    invoke: !ref Catalog.implementations
+    inputs: { ref: "oci://cfd.test/p/kv-store", kind: Store }
+  - name: assertImplementations
+    inputs:
+      actual:
+        # The abstract in between is no row; the backend below it is, for both.
+        apiKey: !cel "steps.implApiKey.result.detailed"
+        apiKeySql: !cel "steps.implApiKeySql.result.detailed"
+        # The contract's own module (`Buffered`), a chain through `Self.`
+        # (`Model` extends `ChatModel`), the deprecated alias marked.
+        ai: !cel >-
+          steps.implAi.result.detailed.map(r,
+            [r.ref + ':' + r.kind, has(r.runtimes) ? r.runtimes : ['(omitted)'],
+             has(r.deprecated) ? r.deprecated : {}])
+        # A built-in contract answers the built-in sinks too, with no runtimes.
+        log: !cel >-
+          steps.implLog.result.detailed.map(r,
+            [r.ref + ':' + r.kind, has(r.runtimes) ? r.runtimes : ['(omitted)']])
+        trace: !cel "steps.implTrace.result.detailed.map(r, r.ref + ':' + r.kind)"
+        # A concrete contract answers too.
+        http: !cel "steps.implHttp.result.detailed.map(r, r.ref + ':' + r.kind)"
+        keySource: !cel "steps.implKeySource.result.detailed.map(r, r.ref + ':' + r.kind)"
+        # A portable kind says no runtimes.
+        kvPortable: !cel >-
+          steps.implKv.result.detailed.filter(r, r.ref.endsWith('/kv-store-sql')).map(r, has(r.runtimes))
+        # The route's rows are the tool's, in the route's fixed shape.
+        routeKeys: !cel "sort(keys(steps.implApiKey.result.implementations[0]))"
+        routeRows: !cel "steps.implKv.result.implementations.map(r, r.ref + ':' + r.kind)"
+        toolRows: !cel "steps.implKv.result.detailed.map(r, r.ref + ':' + r.kind)"
+      expected:
+        apiKey:
+          - ref: oci://cfd.test/p/api-key-postgres
+            version: 1.0.0
+            kind: Store
+            capability: ""
+            description: A cfdkey store in a PostgreSQL table.
+            categories: []
+            runtimes: [nodejs]
+        apiKeySql:
+          - ref: oci://cfd.test/p/api-key-postgres
+            version: 1.0.0
+            kind: Store
+            capability: ""
+            description: A cfdkey store in a PostgreSQL table.
+            categories: []
+            runtimes: [nodejs]
+        ai:
+          - ["oci://cfd.test/p/ai:Buffered", [nodejs], {}]
+          - ["oci://cfd.test/p/openai:ChatModel", [nodejs], {}]
+          - - "oci://cfd.test/p/openai:Model"
+            - [nodejs]
+            - reason: Renamed to ChatModel.
+              replacedBy: { kind: ChatModel, ref: "oci://cfd.test/p/openai" }
+          - ["oci://cfd.test/p/openai:ResponsesModel", [nodejs], {}]
+        log:
+          - ["oci://cfd.test/p/otlp:Sink", [nodejs]]
+          - ["oci://cfd.test/p/telo:ConsoleSink", ["(omitted)"]]
+        trace: ["oci://cfd.test/p/otlp:TraceSink", "oci://cfd.test/p/telo:LogTraceSink"]
+        http: ["oci://cfd.test/p/openai:Client"]
+        keySource: ["oci://cfd.test/p/api-key:DeclaredKeys", "oci://cfd.test/p/api-key-postgres:Source"]
+        kvPortable: [false]
+        routeKeys: [capability, categories, description, kind, ref, version]
+        routeRows: ["oci://cfd.test/other/redis-ext:Store", "oci://cfd.test/p/kv-store-cached:Cached", "oci://cfd.test/p/kv-store-old:Store", "oci://cfd.test/p/kv-store-redis:Store", "oci://cfd.test/p/kv-store-sql:Store"]
+        toolRows: ["oci://cfd.test/other/redis-ext:Store", "oci://cfd.test/p/kv-store-cached:Cached", "oci://cfd.test/p/kv-store-old:Store", "oci://cfd.test/p/kv-store-redis:Store", "oci://cfd.test/p/kv-store-sql:Store"]
+    invoke: { kind: Assert.Equals }
+  - name: libraries
+    invoke: !ref Catalog.libraryIndex
+    inputs: { publisher: cfd.test/p }
+  - name: otherLibraries
+    invoke: !ref Catalog.libraryIndex
+    inputs: { publisher: cfd.test/other }
+  - name: moduleNames
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT (SELECT json_object_agg(m.ref, mv.module_name)
+                FROM modules m
+                JOIN module_versions mv ON mv.module_id = m.id AND mv.version = m.latest_version
+                WHERE m.id BETWEEN 9801 AND 9830
+                  AND module_publisher(m.ref, m.transport) = 'cfd.test/p'
+                  AND mv.deprecated_reason = '') AS listed,
+               (SELECT json_object_agg(m.ref, mv.module_name)
+                FROM modules m
+                JOIN module_versions mv ON mv.module_id = m.id AND mv.version = m.latest_version
+                WHERE m.id BETWEEN 9801 AND 9830) AS everyone
+  - name: exportedKinds
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT mv.module_name AS name, json_agg(rk.name ORDER BY rk.name) AS kinds
+        FROM modules m
+        JOIN module_versions mv ON mv.module_id = m.id AND mv.version = m.latest_version
+        JOIN resource_kinds rk ON rk.module_id = m.id AND rk.version = mv.version AND rk.exported
+        WHERE m.id BETWEEN 9801 AND 9830
+          AND module_publisher(m.ref, m.transport) = 'cfd.test/p' AND mv.deprecated_reason = ''
+        GROUP BY mv.module_name
+  - name: assertLibraries
+    inputs:
+      actual:
+        # Backend-only libraries have no entry: their names are in the lists.
+        libraries: !cel >-
+          steps.libraries.result.libraries.map(l,
+            [l.name, l.?kinds.orValue([]), l.?abstracts.orValue({}), l.?instances.orValue([])])
+        builtin: !cel >-
+          steps.libraries.result.libraries.filter(l, has(l.builtin)).map(l, l.name)
+        # Another publisher's contract is not in the answer: the kind stays.
+        other: !cel >-
+          steps.otherLibraries.result.libraries.map(l,
+            [l.name, l.?kinds.orValue([]), l.?abstracts.orValue({})])
+        # Every exported kind of a listed library is placed: in `kinds`, as an
+        # abstract's key, or folded and then named in the lists; never twice.
+        unplaced: !cel >-
+          flatten(steps.exportedKinds.result.rows.map(r, r.kinds.filter(k,
+            !steps.libraries.result.libraries.exists(l, l.name == r.name
+              && (k in l.?kinds.orValue([]) || k in keys(l.?abstracts.orValue({}))))
+            && !(r.name in flatten(steps.libraries.result.libraries.map(l,
+                  flatten(keys(l.?abstracts.orValue({})).map(a, l.abstracts[a]))))))))
+        placedTwice: !cel >-
+          flatten(steps.libraries.result.libraries.map(l,
+            l.?kinds.orValue([]).filter(k, k in keys(l.?abstracts.orValue({})))))
+      expected:
+        libraries:
+          - [AI, [Buffered], { Model: [AI, OpenAI] }, []]
+          - [ApiKey, [DeclaredKeys, Issue], { KeySource: [ApiKey, ApiKeyPostgres], Store: [ApiKeyPostgres] }, []]
+          - [ApiKeyPostgres, [Table], {}, []]
+          - [ApiKeySql, [], { Store: [ApiKeyPostgres] }, []]
+          - [DepContract, [], { Contract: [DepNext] }, []]
+          - [HttpClient, [Client], {}, []]
+          - [KeyValueStore, [], { Store: [KeyValueStoreCached, KeyValueStoreRedis, KeyValueStoreSql] }, []]
+          - [KeyValueStorePack, [], {}, [warm]]
+          - [OpenAI, [Client], {}, []]
+          - [RankContract, [], { Contract: [RankBackend] }, []]
+          - [RankOther, [Other], {}, []]
+          - [Telo, [Application, ConsoleSink, LogTraceSink], { LogSink: [OTLP, Telo], Provider: [], TraceSink: [OTLP, Telo] }, []]
+        builtin: [Telo]
+        other:
+          - [RedisExt, [Store], {}]
+        unplaced: []
+        placedTwice: []
+    invoke: { kind: Assert.Equals }
+  # For every abstract key the list is the distinct modules, among those the
+  # request lists, of the rows `find_implementations` returns for it — a
+  # deprecated kind's module included, a deprecated module's left out.
+  - name: assertListsAreTheRelation
+    inputs:
+      actual:
+        kv: !cel >-
+          sort(distinct(steps.implKv.result.detailed
+            .filter(r, r.ref in steps.moduleNames.result.rows[0].listed)
+            .map(r, steps.moduleNames.result.rows[0].listed[r.ref])))
+          == steps.libraries.result.libraries.filter(l, l.name == 'KeyValueStore')[0].abstracts.Store
+        apiKey: !cel >-
+          sort(distinct(steps.implApiKey.result.detailed
+            .filter(r, r.ref in steps.moduleNames.result.rows[0].listed)
+            .map(r, steps.moduleNames.result.rows[0].listed[r.ref])))
+          == steps.libraries.result.libraries.filter(l, l.name == 'ApiKey')[0].abstracts.Store
+        keySource: !cel >-
+          sort(distinct(steps.implKeySource.result.detailed
+            .filter(r, r.ref in steps.moduleNames.result.rows[0].listed)
+            .map(r, steps.moduleNames.result.rows[0].listed[r.ref])))
+          == steps.libraries.result.libraries.filter(l, l.name == 'ApiKey')[0].abstracts.KeySource
+        apiKeySql: !cel >-
+          sort(distinct(steps.implApiKeySql.result.detailed
+            .filter(r, r.ref in steps.moduleNames.result.rows[0].listed)
+            .map(r, steps.moduleNames.result.rows[0].listed[r.ref])))
+          == steps.libraries.result.libraries.filter(l, l.name == 'ApiKeySql')[0].abstracts.Store
+        ai: !cel >-
+          sort(distinct(steps.implAi.result.detailed
+            .filter(r, r.ref in steps.moduleNames.result.rows[0].listed)
+            .map(r, steps.moduleNames.result.rows[0].listed[r.ref])))
+          == steps.libraries.result.libraries.filter(l, l.name == 'AI')[0].abstracts.Model
+        log: !cel >-
+          sort(distinct(steps.implLog.result.detailed
+            .filter(r, r.ref in steps.moduleNames.result.rows[0].listed)
+            .map(r, steps.moduleNames.result.rows[0].listed[r.ref])))
+          == steps.libraries.result.libraries.filter(l, l.name == 'Telo')[0].abstracts.LogSink
+        trace: !cel >-
+          sort(distinct(steps.implTrace.result.detailed
+            .filter(r, r.ref in steps.moduleNames.result.rows[0].listed)
+            .map(r, steps.moduleNames.result.rows[0].listed[r.ref])))
+          == steps.libraries.result.libraries.filter(l, l.name == 'Telo')[0].abstracts.TraceSink
+      expected: { kv: true, apiKey: true, keySource: true, apiKeySql: true, ai: true, log: true, trace: true }
+    invoke: { kind: Assert.Equals }
+  - name: moduleHits
+    invoke: !ref Search.searchModules
+    inputs: { q: cfdkey, category: "", runtime: "", limit: 20, offset: 0 }
+  - name: sinkModuleHits
+    invoke: !ref Search.searchModules
+    inputs: { q: cfdlog, category: "", runtime: "", limit: 20, offset: 0 }
+  - name: kvModuleHits
+    invoke: !ref Search.searchModules
+    inputs: { q: cfdkv, category: "", runtime: "", limit: 20, offset: 0 }
+  - name: assertModuleHits
+    inputs:
+      actual:
+        # The abstract's module is no implementation: `api-key` names the
+        # backend below `api-key-sql`, never `api-key-sql` itself.
+        apiKey: !cel >-
+          sort(steps.moduleHits.result.hits.filter(h, h.module.ref.startsWith('oci://cfd.test/p/api-key'))
+            .map(h, h.module.name + ':' + join(h.implementations.map(i, i.name), ',')))
+        # The built-in vocabulary names `OTLP` and not itself.
+        sinks: !cel >-
+          sort(steps.sinkModuleHits.result.hits.filter(h, h.module.ref.startsWith('oci://cfd.test/p/'))
+            .map(h, h.module.name + ':' + join(h.implementations.map(i, i.name), ',')))
+        kv: !cel >-
+          steps.kvModuleHits.result.hits.filter(h, h.module.name == 'KeyValueStore')
+            .map(h, h.implementations.map(i, i.name))
+        # Every hit: the distinct modules of the rows for its kinds, itself left out.
+        apiKeyIsRelation: !cel >-
+          steps.moduleHits.result.hits.filter(h, h.module.name == 'ApiKey')[0].implementations.map(i, i.ref)
+          == sort(distinct((steps.implApiKey.result.detailed + steps.implKeySource.result.detailed)
+               .filter(r, r.ref != 'oci://cfd.test/p/api-key').map(r, r.ref)))
+        kvIsRelation: !cel >-
+          sort(steps.kvModuleHits.result.hits.filter(h, h.module.name == 'KeyValueStore')[0]
+            .implementations.map(i, i.ref))
+          == sort(distinct(steps.implKv.result.detailed.map(r, r.ref)))
+      expected:
+        apiKey: ["ApiKey:ApiKeyPostgres", "ApiKeyPostgres:", "ApiKeySql:ApiKeyPostgres"]
+        sinks: ["OTLP:", "Telo:OTLP"]
+        kv: [[KeyValueStoreCached, KeyValueStoreOld, KeyValueStoreRedis, KeyValueStoreSql, RedisExt]]
+        apiKeyIsRelation: true
+        kvIsRelation: true
+    invoke: { kind: Assert.Equals }

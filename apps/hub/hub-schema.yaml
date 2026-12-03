@@ -149,8 +149,9 @@ migrations:
       - ALTER TABLE resource_kinds ADD COLUMN categories TEXT[] NOT NULL DEFAULT '{}'
       - ALTER TABLE resource_kinds ADD COLUMN category_labels TEXT[] NOT NULL DEFAULT '{}'
       - ALTER TABLE resource_kinds ADD COLUMN extends_kind TEXT NOT NULL DEFAULT ''
-      # Empty when the kind extends nothing, or when its prefix names a
-      # `Telo.*` built-in abstract — those belong to no published module.
+      # Empty when the kind extends nothing. A `Telo.*` parent resolves to
+      # `builtinsRef`, as every other prefix resolves through the declaring
+      # manifest's imports.
       - ALTER TABLE resource_kinds ADD COLUMN extends_ref TEXT NOT NULL DEFAULT ''
       - CREATE INDEX module_versions_categories_idx ON module_versions USING GIN (categories)
       - CREATE INDEX resource_kinds_categories_idx ON resource_kinds USING GIN (categories)
@@ -948,6 +949,99 @@ migrations:
             complete = EXCLUDED.complete,
             computed_at = EXCLUDED.computed_at;
         END
+        $$
+  # The implementation relation, derived from the stored `extends` edges when a
+  # query runs, at each module's latest version — never a column, which would be
+  # wrong whenever a parent module is ingested after its backend. Defined once:
+  # `find_implementations`, `GET /implementations`, a module hit's
+  # `implementations` and the library index's `abstracts` all read it.
+  #
+  # An implementation of X is an exported kind that is not an abstract and whose
+  # `extends` chain reaches X, in any module (X's own included). Intermediate
+  # kinds may be anything, an abstract or a concrete kind.
+  "20261203090000_AddKindImplementations":
+    statements:
+      - |
+        CREATE FUNCTION kind_implementation_ids(owner_ref TEXT, kind_name TEXT) RETURNS SETOF BIGINT
+        LANGUAGE sql STABLE STRICT AS $$
+          WITH RECURSIVE below(id, ref, name, abstract, exported) AS (
+            SELECT rk.id, m.ref, rk.name, rk.abstract, rk.exported
+            FROM resource_kinds rk
+            JOIN modules m ON m.id = rk.module_id AND m.latest_version = rk.version
+            WHERE rk.extends_ref = owner_ref AND rk.extends_kind = kind_name
+            UNION
+            SELECT rk.id, m.ref, rk.name, rk.abstract, rk.exported
+            FROM below b
+            JOIN resource_kinds rk ON rk.extends_ref = b.ref AND rk.extends_kind = b.name
+            JOIN modules m ON m.id = rk.module_id AND m.latest_version = rk.version
+          )
+          SELECT id FROM below WHERE exported AND NOT abstract
+        $$
+      # The nearest abstract along a kind's `extends` chain, at latest versions;
+      # NULL when the chain reaches none or leaves the tracked catalogue first.
+      # `search_resources` folds a kind into it.
+      - |
+        CREATE FUNCTION kind_nearest_abstract(kind_id BIGINT) RETURNS BIGINT
+        LANGUAGE sql STABLE STRICT AS $$
+          WITH RECURSIVE up(id, abstract, depth) AS (
+            SELECT p.id, p.abstract, 1
+            FROM resource_kinds rk
+            JOIN modules pm ON pm.ref = rk.extends_ref
+            JOIN resource_kinds p
+              ON p.module_id = pm.id AND p.version = pm.latest_version AND p.name = rk.extends_kind
+            WHERE rk.id = kind_id AND rk.extends_ref <> ''
+            UNION ALL
+            SELECT p.id, p.abstract, up.depth + 1
+            FROM up
+            JOIN resource_kinds c ON c.id = up.id
+            JOIN modules pm ON pm.ref = c.extends_ref
+            JOIN resource_kinds p
+              ON p.module_id = pm.id AND p.version = pm.latest_version AND p.name = c.extends_kind
+            WHERE NOT up.abstract AND c.extends_ref <> '' AND up.depth < 32
+          )
+          SELECT id FROM up WHERE abstract ORDER BY depth LIMIT 1
+        $$
+  # The effective deprecation of a kind, read by every MCP projection of a kind
+  # row so they cannot disagree. The kind's own block wins whole; without one, a
+  # deprecated module (its latest version) deprecates the kind, naming the
+  # module's replacement as a ref alone — stripped of version and pin, resolved
+  # against the deprecated module's ref as an import is. NULL when neither says.
+  "20261203100000_AddKindDeprecation":
+    statements:
+      - |
+        CREATE FUNCTION kind_deprecation(kind_id BIGINT) RETURNS JSONB
+        LANGUAGE sql STABLE STRICT AS $$
+          SELECT CASE
+            WHEN rk.deprecated_reason <> '' THEN jsonb_strip_nulls(jsonb_build_object(
+              'reason', rk.deprecated_reason,
+              'replacedBy', CASE WHEN rk.replaced_by_kind <> ''
+                THEN jsonb_build_object('kind', rk.replaced_by_kind, 'ref', rk.replaced_by_ref) END))
+            WHEN mv.deprecated_reason <> '' THEN jsonb_strip_nulls(jsonb_build_object(
+              'reason', mv.deprecated_reason,
+              'replacedBy', CASE WHEN mv.replaced_by <> '' THEN jsonb_build_object(
+                'ref', resolve_import_ref(m.ref, regexp_replace(regexp_replace(mv.replaced_by, '#.*$', ''), '@[^/@]*$', ''))) END))
+          END
+          FROM resource_kinds rk
+          JOIN modules m ON m.id = rk.module_id
+          LEFT JOIN module_versions mv ON mv.module_id = m.id AND mv.version = m.latest_version
+          WHERE rk.id = kind_id
+        $$
+  # The `runtime` filter's one definition, called by every search site. A row
+  # passes when no kernel is asked for, when it is portable, when its version's
+  # root kind is the built-in vocabulary (the runtime implements those kinds, so
+  # no kernel is recorded for them), or when its runtimes name the kernel.
+  # Portability is a flag rather than an enumeration of kernels, which would go
+  # stale.
+  "20261203110000_AddRuntimeAdmits":
+    statements:
+      - |
+        CREATE FUNCTION runtime_admits(wanted TEXT, is_portable BOOLEAN, reach TEXT[], root_kind TEXT)
+        RETURNS BOOLEAN
+        LANGUAGE sql IMMUTABLE AS $$
+          SELECT wanted = ''
+              OR COALESCE(is_portable, FALSE)
+              OR COALESCE(root_kind, '') = 'Builtins'
+              OR COALESCE(reach @> ARRAY[wanted]::text[], FALSE)
         $$
 ---
 # CLAIM — the single statement that decides a version is due and mints the

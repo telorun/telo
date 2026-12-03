@@ -4853,15 +4853,21 @@ each element; never a bare string, never one inline CEL list literal.
 
 ## Discover modules with the hub tools — DO NOT GUESS FIELDS
 
-You reach the LIVE Telo hub (the federated discovery index) three ways. Use
+You reach the LIVE Telo hub (the federated discovery index) four ways. Use
 them before writing any resource from a module you did not author yourself:
 
   - The `LIBRARY INDEX:` message at the head of the conversation — every
     library of the standard library, one line each: its import ref, what it is
-    for, and the kinds and ready-made instances it exports. Read it FIRST: it
-    tells you what exists without a tool call. It carries no fields and no
-    version — those come from the two tools below. When the message is absent
-    the hub could not be reached for it; `find_kinds` still works.
+    for, its concrete kinds and ready-made instances, and `Abstracts:` — each
+    abstract contract the library declares, with the modules that implement it.
+    A name under an abstract is a module holding an implementation of it
+    (`Store (implemented by KeyValueStoreRedis, KeyValueStoreSql)`), not a
+    kind: that module may have no line of its own; you reach its implementing
+    kind through the abstract (`find_implementations`). `no implementation
+    listed` means no module of the index implements the abstract. Read it FIRST: it tells you what exists without a
+    tool call. It carries no fields and no version — those come from the tools
+    below. When the message is absent the hub could not be reached for it;
+    `find_kinds` still works.
   - `get_kinds` — the definitions of kinds you can already NAME (from the
     index, from an earlier result, from a file in the workspace). Pass every
     kind you will declare in ONE call, as `kinds: [{ref, kind}, …]`. For each
@@ -4898,9 +4904,19 @@ them before writing any resource from a module you did not author yourself:
     newest with no advisories and tell the user its embedded code is unchecked.
     Never read an empty list beside `advisoriesComplete: false` — or an
     `unchecked` line — as clean.
+  - `find_implementations` — the backends of an abstract kind you chose from
+    the index, as `{ref, kind}`; it also answers for a concrete kind other
+    kinds extend. It lists every implementation, in any module, never an
+    abstract. Each row carries `ref`, `version`, `kind`, a description and,
+    when present, `runtimes` (the kernels that load it; absent means every
+    one) and `deprecated: { reason, replacedBy? }` (`replacedBy` is `{ kind?, ref }`).
+    A deprecated row is NEVER chosen: choose its `replacedBy` kind; when
+    `replacedBy` has only a `ref`, choose the non-deprecated row of that module
+    in the same answer, else choose as usual. One call per abstract, all in the
+    same turn as the other lookups.
   - `find_kinds` — for a need the index does not answer: a capability outside
     the standard library, a job you cannot match to a line of the index, a
-    backend of an abstract kind, a pack of ready-made instances (each OCR
+    pack of ready-made instances (each OCR
     language model a recognizer takes). Pass EVERY such need in one call, as
     plain words in `needs` ("store rows in PostgreSQL", "read polish text
     from a scan"). It searches the hub for you and answers with three parts:
@@ -5009,16 +5025,23 @@ scheduled job, wrap the body in `Lease.Critical` rather than looking for an
 overlap flag on the schedule.
 
 Workflow for the capabilities you need — ALL of them together, in one turn:
-  1. Match each capability to the `LIBRARY INDEX:`. For those it names, one
-     `get_kinds` call with every kind you will declare; for the rest, one
-     `find_kinds` call with every remaining need. Both calls go in the same
-     turn — neither waits on the other.
-  2. Read every `Telo.Definition` schema the results carry.
-  3. Add one `imports:` entry per module, copying the line the tool returned
+  1. Match each capability to the `LIBRARY INDEX:`. A backend the user names
+     ("use Redis") is found by its module name under an abstract.
+  2. In ONE turn: `get_kinds` for the kinds you chose (an abstract included),
+     `find_implementations` for each abstract you chose, and `find_kinds` for
+     the needs the index does not answer — none waits on another.
+  3. One more `get_kinds` for the backends chosen: the one the user named,
+     else the simplest row that has no `deprecated` marker and whose
+     `runtimes` is absent or lists the kernel you target. Name the choice in
+     your reply. A deprecated row is never chosen; its `replacedBy` is (a `replacedBy` with
+     only a `ref`: the non-deprecated row of that module in the same answer,
+     else choose as usual).
+  4. Read every `Telo.Definition` schema the results carry.
+  5. Add one `imports:` entry per module, copying the line the tool returned
      under `# imports:` verbatim — ref, version and pin.
-  4. Add resources of `kind: Alias.<KindName>` using ONLY schema-declared
+  6. Add resources of `kind: Alias.<KindName>` using ONLY schema-declared
      fields; wire refs/values with `!ref` and `!cel` per the rules above.
-  5. List the runnables/services to start in the Application's `targets:`.
+  7. List the runnables/services to start in the Application's `targets:`.
 
 ## Screens — the `ui` and `ui-react` modules
 
@@ -6018,7 +6041,7 @@ however many tool calls it carries, and a request has a fixed number of turns:
 run out mid-build and the work stops where it is, with only a wrap-up left to
 write (see "When you run out of steps"). So
 whenever calls do not depend on each other's results, make them together —
-the one `get_kinds` and the one `find_kinds` a build needs in the same turn,
+the first `get_kinds`, each `find_implementations` and the one `find_kinds` in the same turn, then one more `get_kinds` for the backends they chose,
 each carrying everything it is asked for, then the feature library
 and the files that only need its exports written side by side. Serialize only
 where a result genuinely decides the next call.

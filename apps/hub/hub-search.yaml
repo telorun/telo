@@ -353,8 +353,12 @@ inputType:
       entry: { type: array, items: { type: string }, default: [kind, instance] }
       # A publisher as `module.publisher` reports it, or '' for every publisher.
       publisher: { type: string, default: "" }
-      # How many hits to return, after sibling instances fold.
+      # How many hits to return, after sibling instances and, when `fold`, backends fold.
       limit: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      # Whether a kind folds into the abstract it implements in another module
+      # (`matchedImplementations`). Only the MCP projection asks for it: the HTTP
+      # routes keep their fixed shape.
+      fold: { type: boolean, default: false }
 steps:
   - name: runtimeGuard
     invoke: !ref requireIndexedRuntime
@@ -408,7 +412,8 @@ steps:
   # $4 = kernel name or '' — see the runtime filter below,
   # $5 = the entry types to rank,
   # $6 = how many hits to return,
-  # $7 = publisher or '' — applied in every arm, for the reason the facet is.
+  # $7 = publisher or '' — applied in every arm, for the reason the facet is,
+  # $8 = whether a matched kind folds into its nearest abstract.
   #
   # The facet is a filter on the SAME query, not a second endpoint: an empty
   # `q` already degrades to an unranked listing, so `?q=&category=storage` is
@@ -447,10 +452,7 @@ steps:
         ) v
         WHERE e.entry = ANY($5::text[])
           AND ($3 = '' OR e.categories @> ARRAY[category_slug($3)]::text[])
-          -- A portable entry declares no controllers, so no kernel constraint
-          -- applies and it satisfies every runtime. Written as a flag rather
-          -- than by enumerating kernels into the row, which would go stale.
-          AND ($4 = '' OR e.portable OR e.runtimes @> ARRAY[$4]::text[])
+          AND runtime_admits($4, e.portable, e.runtimes, mv.root_kind)
           AND ($7 = '' OR module_publisher(m.ref, m.transport) = $7)
           AND ((q.orq IS NOT NULL AND v.vec @@ q.orq) OR e.name ILIKE '%' || $1 || '%')
         ORDER BY rank
@@ -485,7 +487,7 @@ steps:
         ) i
         WHERE e.entry = ANY($5::text[])
           AND ($3 = '' OR e.categories @> ARRAY[category_slug($3)]::text[])
-          AND ($4 = '' OR e.portable OR e.runtimes @> ARRAY[$4]::text[])
+          AND runtime_admits($4, e.portable, e.runtimes, mv.root_kind)
           AND ($7 = '' OR module_publisher(m.ref, m.transport) = $7)
           AND q.orq IS NOT NULL AND i.vec @@ q.andq
         ORDER BY rank
@@ -498,11 +500,56 @@ steps:
               UNION ALL SELECT id, rank, weight FROM ident) s
         GROUP BY id
       ),
+      /* Every entry the query matched and the filters admit, each filter
+         judged on the entry's own row. With `fold` a matched kind also says
+         which abstract it folds into: the nearest one along its `extends`
+         chain, when that is exported by another module and passes the
+         category and publisher filters itself — an abstract has no
+         controllers, so it passes `runtime`. An abstract never folds, and a
+         kind whose abstract fails a filter stays a hit of its own. */
+      matched AS (
+        SELECT e.id, f.score::float8 AS score, e.name, m.ref,
+               e.portable, e.runtimes,
+               CASE WHEN e.entry = 'kind' THEN kind_deprecation(substr(e.id, 3)::bigint) END
+                 AS deprecation,
+               COALESCE(mv.root_kind, '') = 'Builtins' AS module_builtin,
+               CASE WHEN ft.aid IS NOT NULL THEN 'k:' || ft.aid END AS fold_id
+        FROM fused f
+        JOIN search_entries e ON e.id = f.id
+        JOIN modules m ON m.id = e.module_id AND m.latest_version = e.version
+        LEFT JOIN module_versions mv ON mv.module_id = e.module_id AND mv.version = e.version
+        LEFT JOIN resource_kinds ok
+          ON ok.id = (CASE WHEN e.entry = 'kind' THEN substr(e.id, 3)::bigint END)
+        LEFT JOIN LATERAL (
+          SELECT a.id AS aid
+          FROM resource_kinds a
+          JOIN modules am ON am.id = a.module_id AND am.latest_version = a.version
+          WHERE $8::boolean AND e.entry = 'kind' AND NOT ok.abstract
+            AND a.id = (SELECT kind_nearest_abstract(ok.id))
+            AND a.exported AND a.module_id <> e.module_id
+            AND ($3 = '' OR a.categories @> ARRAY[category_slug($3)]::text[])
+            AND ($7 = '' OR module_publisher(am.ref, am.transport) = $7)
+        ) ft ON TRUE
+        WHERE e.entry = ANY($5::text[])
+          AND ($3 = '' OR e.categories @> ARRAY[category_slug($3)]::text[])
+          AND runtime_admits($4, e.portable, e.runtimes, mv.root_kind)
+          AND ($7 = '' OR module_publisher(m.ref, m.transport) = $7)
+      ),
+      /* What is answered: every matched entry that did not fold, and every
+         abstract a kind folded into — at the best score of itself and them. */
+      pool AS (
+        SELECT id, MAX(score) AS score
+        FROM (SELECT id, score FROM matched WHERE fold_id IS NULL
+              UNION ALL SELECT fold_id, score FROM matched WHERE fold_id IS NOT NULL) s
+        GROUP BY id
+      ),
       entries AS (
       SELECT e.id, e.entry, e.name, e.kind, e.kind_ref, e.capability, e.description,
              e.extends_kind, e.extends_ref,
              e.runtimes, e.languages, e.portable,
              e.deprecated_reason, e.replaced_by_kind, e.replaced_by_ref,
+             CASE WHEN e.entry = 'kind' THEN kind_deprecation(substr(e.id, 3)::bigint) END
+               AS deprecation,
              -- Facets travel as {slug, label}: a chip prints the label, a
              -- click filters by the slug. Sending one without the other
              -- would force the caller to re-derive the missing half.
@@ -524,15 +571,18 @@ steps:
                 recognizer); a built-in kind (`kind_ref` '') groups nothing. */
              CASE WHEN e.entry = 'instance' AND e.kind_ref <> ''
                   THEN e.kind_ref || '#' || e.kind END AS pack_key,
+             /* The kinds folded into this abstract, best match first. */
+             (SELECT COALESCE(json_agg(json_build_object(
+                       'name', x.name, 'ref', x.ref, 'portable', x.portable,
+                       'runtimes', x.runtimes, 'builtin', x.module_builtin,
+                       'deprecation', x.deprecation)
+                     ORDER BY x.score DESC, x.ref, x.name), '[]'::json)
+              FROM matched x WHERE x.fold_id = e.id) AS implementations,
              f.score::float8 AS score
-      FROM fused f
+      FROM pool f
       JOIN search_entries e ON e.id = f.id
       JOIN modules m ON m.id = e.module_id AND m.latest_version = e.version
       LEFT JOIN module_versions mv ON mv.module_id = e.module_id AND mv.version = e.version
-      WHERE e.entry = ANY($5::text[])
-        AND ($3 = '' OR e.categories @> ARRAY[category_slug($3)]::text[])
-        AND ($4 = '' OR e.portable OR e.runtimes @> ARRAY[$4]::text[])
-        AND ($7 = '' OR module_publisher(m.ref, m.transport) = $7)
       ),
       /* Sibling instances collapse into the best-ranked one, which lists the
          rest: a broad query returns one hit per kind of instance instead of
@@ -569,6 +619,7 @@ steps:
         - !cel "inputs.entry"
         - !cel "inputs.limit"
         - !cel "inputs.publisher"
+        - !cel "inputs.fold"
   # A KNOWN category that selects nothing for THIS query is a filter that was
   # too narrow, not an absent capability — so the search is repeated without it
   # and the response says which happened (`categoryFilterDropped`). Returning
@@ -590,6 +641,7 @@ steps:
             - !cel "inputs.entry"
             - !cel "inputs.limit"
             - !cel "inputs.publisher"
+            - !cel "inputs.fold"
   # The rows the response is built from, named once for the two projections.
   - name: rows
     value: !cel "'retry' in steps ? steps.retry.result.rows : steps.query.result.rows"
@@ -673,13 +725,15 @@ outputs:
            'extends': r.extends_kind == '' ? dyn(null)
              : dyn({'kind': r.extends_kind, 'ref': r.extends_ref}),
            'runtimes': r.entry == 'application' || r.portable || r.module_builtin ? dyn(null) : dyn(r.runtimes),
-           'deprecated': r.deprecated_reason == '' ? dyn(null)
-             : dyn(compact({'reason': r.deprecated_reason,
-                            'replacedBy': r.replaced_by_kind == '' ? dyn(null)
-                              : dyn({'kind': r.replaced_by_kind, 'ref': r.replaced_by_ref})})),
+           'deprecated': r.deprecation,
            'instances': r.instances > 0 ? dyn(r.instances) : dyn(null),
            'siblings': size(r.siblings) == 0 ? dyn(null)
              : dyn(r.siblings.map(s, {'name': s.name, 'ref': s.module.ref})),
+           'matchedImplementations': size(r.implementations) == 0 ? dyn(null)
+             : dyn(r.implementations.map(i, compact({
+                 'name': i.name, 'ref': i.ref,
+                 'runtimes': i.portable || i.builtin ? dyn(null) : dyn(i.runtimes),
+                 'deprecated': i.deprecation}))),
            'application': r.entry == 'application' ? dyn(r.application) : dyn(null)}))},
          own[0].module_builtin ? {'builtin': true} : {}))
 ---
@@ -712,6 +766,7 @@ steps:
       publisher: !cel "inputs.publisher"
       entry: !cel "inputs.entry"
       limit: !cel "inputs.limit"
+      fold: true
 outputs:
   query: !cel "item"
   # Present only when the category was dropped to find anything at all.
@@ -822,7 +877,7 @@ steps:
           AND ($3 = '' OR mv.categories @> ARRAY[category_slug($3)]::text[])
           -- Module-level reach: a kernel that runs even one kind keeps the
           -- module in the result, since the card shows full-vs-partial.
-          AND ($6 = '' OR mv.portable OR mv.runtimes @> ARRAY[$6]::text[])
+          AND runtime_admits($6, mv.portable, mv.runtimes, mv.root_kind)
           AND ($8 = '' OR module_publisher(m.ref, m.transport) = $8)
           AND ((q.orq IS NOT NULL AND v.vec @@ q.orq) OR e.name ILIKE '%' || $1 || '%')
         ORDER BY rank
@@ -862,7 +917,7 @@ steps:
         LEFT JOIN module_versions mv ON mv.module_id = e.module_id AND mv.version = e.version
         WHERE e.entry = ANY($7::text[])
           AND ($3 = '' OR mv.categories @> ARRAY[category_slug($3)]::text[])
-          AND ($6 = '' OR mv.portable OR mv.runtimes @> ARRAY[$6]::text[])
+          AND runtime_admits($6, mv.portable, mv.runtimes, mv.root_kind)
           AND ($8 = '' OR module_publisher(m.ref, m.transport) = $8)
       ),
       mods AS (
@@ -944,19 +999,7 @@ steps:
                      ORDER BY mr.name), '[]'::json)
               FROM module_resources mr
               WHERE mr.module_id = h.module_id AND mr.version = h.version)
-               AS exported_resources,
-             /* The modules implementing any of this module's kinds, at their
-                latest version — what a reader needs when this module is only
-                an interface. Read off the `extends` axis. */
-             (SELECT COALESCE(json_agg(json_build_object('ref', i.ref, 'name', i.name)
-                                       ORDER BY i.name, i.ref), '[]'::json)
-              FROM (SELECT DISTINCT im.ref, COALESCE(imv.module_name, '') AS name
-                    FROM resource_kinds ik
-                    JOIN modules im ON im.id = ik.module_id AND im.latest_version = ik.version
-                    LEFT JOIN module_versions imv
-                      ON imv.module_id = ik.module_id AND imv.version = ik.version
-                    WHERE ik.extends_ref = h.ref AND ik.exported AND im.ref <> h.ref) i)
-               AS implementations
+               AS exported_resources
       FROM hits h
       GROUP BY h.module_id, h.ref, h.version, h.module_name, h.module_description,
                h.module_repository, h.module_license, h.module_homepage,
@@ -1021,14 +1064,36 @@ steps:
            skip rows between requests. Block comment, not `--`: this block is a
            folded YAML scalar, so a line comment at the base indentation joins
            onto one line and swallows the SQL after it. */
-        SELECT s.*,
-               ROW_NUMBER() OVER (
-                 ORDER BY CASE WHEN $9 = 'name' THEN lower(s.module_name) END,
-                          CASE WHEN $9 = 'recent' THEN s.module_tracked_at END DESC NULLS LAST,
-                          s.score DESC, s.ref) AS position
-        FROM shown s
-        ORDER BY position
-        LIMIT $4 OFFSET $5
+        SELECT t.*,
+               /* The modules holding an implementation of any of this module's
+                  kinds, at their latest version — what a reader needs when this
+                  module is only an interface. The relation `find_implementations`
+                  answers, so an abstract is never one; the module itself is not
+                  listed, since the card this feeds is its own. Computed for the
+                  paged rows alone: it walks the extends graph once per exported
+                  kind, which every matched module would otherwise pay. */
+               (SELECT COALESCE(json_agg(json_build_object('ref', i.ref, 'name', i.name)
+                                         ORDER BY i.name, i.ref), '[]'::json)
+                FROM (SELECT DISTINCT im.ref, COALESCE(imv.module_name, '') AS name
+                      FROM modules hm
+                      JOIN resource_kinds hk ON hk.module_id = hm.id AND hk.version = t.version
+                      CROSS JOIN LATERAL kind_implementation_ids(hm.ref, hk.name) AS ii(id)
+                      JOIN resource_kinds ik ON ik.id = ii.id
+                      JOIN modules im ON im.id = ik.module_id
+                      LEFT JOIN module_versions imv
+                        ON imv.module_id = ik.module_id AND imv.version = ik.version
+                      WHERE hm.ref = t.ref AND hk.exported AND im.ref <> t.ref) i)
+                 AS implementations
+        FROM (
+          SELECT s.*,
+                 ROW_NUMBER() OVER (
+                   ORDER BY CASE WHEN $9 = 'name' THEN lower(s.module_name) END,
+                            CASE WHEN $9 = 'recent' THEN s.module_tracked_at END DESC NULLS LAST,
+                            s.score DESC, s.ref) AS position
+          FROM shown s
+          ORDER BY position
+          LIMIT $4 OFFSET $5
+        ) t
       ) p ON true
       ORDER BY p.position
   - name: query

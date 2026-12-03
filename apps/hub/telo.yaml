@@ -505,7 +505,8 @@ routes:
                 is polyglot, so a kind's controllers decide which kernels can host
                 it; without this filter a caller composing for one kernel is
                 offered kinds it cannot run. Kinds with no controllers at all are
-                portable and always match. Empty means no filter.
+                portable and always match, and the built-in vocabulary's kinds
+                pass every kernel. Empty means no filter.
             entry:
               type: array
               items: { type: string, enum: [kind, instance, application] }
@@ -597,8 +598,9 @@ routes:
               description: >-
                 Narrow to modules a given kernel can load ("nodejs", "rust"). A
                 module matches when that kernel runs at least one of its kinds —
-                the hit's `runtime.full` says whether it covers all of them.
-                Empty means no filter.
+                the hit's `runtime.full` says whether it covers all of them. The
+                built-in vocabulary's module passes every kernel. Empty means no
+                filter.
             entry:
               type: array
               items: { type: string, enum: [kind, instance, application] }
@@ -824,9 +826,10 @@ routes:
                 result.dependents.map(d, {'ref': d.ref, 'version': d.version, 'name': d.name,
                                           'description': d.description, 'application': d.application})
 
-  # Every kind that implements a given contract, across module boundaries — the
-  # derived grouping axis. A backend is discoverable from the abstract it
-  # extends without the abstract's module knowing it exists.
+  # Every implementation of a given contract, across module boundaries: each
+  # exported, non-abstract kind whose `extends` chain reaches it, in any module.
+  # A backend is discoverable from the contract without the contract's module
+  # knowing it exists.
   - request:
       path: /implementations
       method: GET
@@ -834,8 +837,8 @@ routes:
         query:
           type: object
           properties:
-            ref: { type: string, description: "Ref of the module owning the extended kind." }
-            kind: { type: string, description: "Extended kind's suffix, e.g. Store." }
+            ref: { type: string, description: "Ref of the module owning the contract." }
+            kind: { type: string, description: "The contract's kind name, e.g. Store." }
           required: [ref, kind]
     handler: !ref Catalog.implementations
     inputs:
@@ -1199,7 +1202,13 @@ entries:
       empty: no `extends` means it extends nothing, no `instances` that no
       ready-made instance exists, no `runtimes` that any kernel loads it. A
       module with `builtin: true` is the built-in vocabulary: write its kinds
-      as `Telo.<name>` with no import (its hits state no `runtimes`).
+      as `Telo.<name>` with no import (its hits state no `runtimes`). A hit
+      for an abstract contract carries `matchedImplementations` — the
+      backends of it that matched, best first, each with `runtimes` and
+      `deprecated` when they apply (a kind is marked when it or its module
+      is deprecated; `replacedBy.kind` is absent when only a module is named) — so a search for a backend lands on the
+      contract to declare and the backends to choose from; `category`,
+      `publisher` and `runtime` filter each hit on its own row.
       Follow up with `get_kinds` for the exact schemas of the kinds you chose.
     argumentsSchema:
       type: object
@@ -1237,7 +1246,9 @@ entries:
             `rust`). Telo is polyglot and a kind's controllers decide which
             kernels can host it, so without this you may be offered a kind the
             target kernel cannot load. Kinds with no controllers are portable and
-            always match. Omit unless the caller named a runtime. Cannot be
+            always match, as does the built-in vocabulary (`builtin: true`),
+            for which no kernel support is recorded. Omit unless the caller named a
+            runtime. Cannot be
             combined with `application` in `entry`: an application's reach is
             not indexed.
         entry:
@@ -1412,7 +1423,13 @@ entries:
     description: |
       List every library the hub tracks at its latest version, one entry each:
       its ref, name, a one-sentence summary and the names of the kinds and
-      ready-made instances it exports. Pass `publisher` (a host and
+      ready-made instances it exports. `abstracts` maps each abstract contract
+      the library exports to the libraries (of this listing) holding an
+      implementation of it, in any module; an abstract extending another
+      abstract keeps its own key. `kinds` lists the concrete kinds that do
+      not fold: a kind whose nearest abstract (walking `extends`) is exported
+      by another listed library is left out, and its module is named under
+      that abstract. Pass `publisher` (a host and
       organisation, e.g. `ghcr.io/telorun` for the standard library) to list
       one publisher's libraries. The entry marked `builtin: true` is the
       built-in vocabulary, whose kinds are written `Telo.<name>` with no
@@ -1548,22 +1565,29 @@ entries:
               : json({'error': 'Module not tracked', 'ref': request.arguments.ref})
       isError: !cel "!result.found"
 
-  # find_implementations — the derived grouping axis: every kind that extends
-  # a contract, across module boundaries, without the contract's own module
+  # find_implementations — the derived grouping axis: every implementation of a
+  # contract, across module boundaries, without the contract's own module
   # knowing any of them exist.
   - name: find_implementations
     description: |
-      List every exported kind that extends a given contract (e.g. every
-      backend of an abstract like `Sql.Connection`), across module boundaries.
-      `ref` + `kind` name the contract exactly as a hit's `extends` field does
-      (a `Telo.*` built-in is owned by the built-in vocabulary's ref). Use this
-      after finding an abstract kind, to discover which concrete module
-      implements it.
+      List every implementation of a contract: each exported kind that is not
+      an abstract and whose `extends` chain reaches it, directly or through
+      other kinds, in any module (the contract's own included). The contract
+      may itself be concrete, like `Http.Client`. `ref` + `kind` name it exactly
+      as a hit's `extends` field does (a `Telo.*` built-in is owned by the
+      built-in vocabulary's ref); the answer's `extends` repeats it. Each row
+      says which kernels load it in `runtimes` (omitted when portable or
+      built-in) and carries `deprecated: { reason, replacedBy? }` when the kind
+      or its module is deprecated, `replacedBy` being `{ kind?, ref }`: choose
+      the `replacedBy` kind, or when only a `ref` is named (the module is
+      superseded) a non-deprecated row of that module, never a deprecated one.
+      Call it
+      once per abstract you chose, in one turn, to pick a backend.
     argumentsSchema:
       type: object
       properties:
-        ref: { type: string, description: "Location ref of the module owning the extended kind (the built-in vocabulary's ref for a Telo.* built-in)." }
-        kind: { type: string, description: "Extended kind's suffix, e.g. Store." }
+        ref: { type: string, description: "Location ref of the module owning the contract (the built-in vocabulary's ref for a Telo.* built-in)." }
+        kind: { type: string, description: "The contract's kind name, e.g. Store." }
       required: [ref, kind]
       additionalProperties: false
     handler: !ref Catalog.implementations
@@ -1575,7 +1599,7 @@ entries:
         - type: text
           text: !cel >-
             json({'extends': {'ref': request.arguments.ref, 'kind': request.arguments.kind},
-                  'implementations': result.implementations})
+                  'implementations': result.detailed})
 
   # find_dependents — the reverse of `imports:`: every module importing a given
   # one, which is where working uses of its kinds are found.
@@ -1748,8 +1772,10 @@ instructions: !literal |
      KINDS to declare and ready-made INSTANCES to reference, grouped under the
      module that owns them. Search UNFILTERED first — `category` is an open,
      author-declared vocabulary and a guessed slug is rejected outright.
-     `find_implementations` once you have an abstract kind and need a concrete
-     backend; `find_instances` when a kind you need has ready-made instances.
+     A hit for an abstract carries the backends that matched
+     (`matchedImplementations`); `find_implementations` for every backend of a
+     contract you chose; `find_instances` when a kind you need has
+     ready-made instances.
   2. `get_kinds` for every kind you will declare, in one call: each module's
      `imports:` line with its version and integrity pin, and each kind's
      `Telo.Definition` — the EXACT field shapes you must produce. Never guess

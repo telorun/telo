@@ -4,14 +4,23 @@ metadata:
   version: 1.0.0
   description: |
     Test fixture: a local stand-in for the Telo hub's MCP endpoint, so the
-    agent's discovery runs offline. It serves, at /mcp, the three tools
-    discovery uses, each with one fixed answer about a `Greeter` library at
-    `oci://example.test/greeter`:
+    agent's discovery runs offline. It serves, at /mcp, the tools discovery
+    uses, each with one fixed answer about a `Greeter` library at
+    `oci://example.test/greeter` and a `KeyValueStore` contract library at
+    `oci://example.test/kv-store`:
       - `search_resources` answers every query with that library's `Hello`
-        kind, in a description carrying the marker HUB_SEARCH_HIT;
+        kind, in a description carrying the marker HUB_SEARCH_HIT, and with the
+        contract's `Store` hit, folding a current and a deprecated backend in
+        `matchedImplementations`;
       - `get_kinds` answers with the library's import line and one definition
         per asked kind, named as asked, carrying the marker HUB_DEFINITION;
-      - `list_libraries` lists the one library.
+      - `find_implementations` answers every contract with a current and a
+        deprecated backend, the deprecated row marked and naming its
+        replacement, and a backend of a deprecated module naming its
+        replacement module by `ref` alone, under the marker
+        HUB_IMPLEMENTATIONS;
+      - `list_libraries` lists the greeter, the contract with its `abstracts`
+        and the built-in vocabulary.
     It also offers one argument-less guide tool, `guide_build_ui`, whose
     description carries the marker HUB_GUIDE_DESCRIPTION and whose answer is a
     fixed text starting with the marker HUB_GUIDE_TEXT — the shape of the hub's
@@ -20,10 +29,7 @@ imports:
   Http: ../../../../../../modules/http-server
   Mcp: ../../../../../../modules/mcp-server
   Run: ../../../../../../modules/run
-ports:
-  http:
-    env: PORT
-    default: 18561
+ports: { http: { env: PORT, default: 18561 } }
 targets:
   - !ref server
 ---
@@ -39,8 +45,7 @@ entries:
     description: Search what registered Telo modules can do.
     argumentsSchema:
       type: object
-      properties:
-        queries: { type: array, items: { type: string } }
+      properties: { queries: { type: array, items: { type: string } } }
     handler: !ref nothing
     inputs: {}
     result:
@@ -50,13 +55,40 @@ entries:
             json({'results': request.arguments.queries.map(q, {'query': q, 'modules': [
               {'ref': 'oci://example.test/greeter', 'version': '1.0.0', 'name': 'Greeter',
                'description': 'HUB_SEARCH_HIT Greets people.',
-               'hits': [{'name': 'Hello', 'capability': 'Telo.Invocable', 'description': 'Says hello.'}]}]})})
+               'hits': [{'name': 'Hello', 'capability': 'Telo.Invocable', 'description': 'Says hello.'}]},
+              {'ref': 'oci://example.test/kv-store', 'version': '1.0.0', 'name': 'KeyValueStore',
+               'description': 'Durable key/value storage.',
+               'hits': [{'name': 'Store', 'capability': 'Telo.Provider', 'description': 'A durable store.',
+                         'matchedImplementations': [
+                           {'name': 'Store', 'ref': 'oci://example.test/kv-store-redis'},
+                           {'name': 'OldStore', 'ref': 'oci://example.test/kv-store-legacy',
+                            'deprecated': {'reason': 'Renamed.', 'replacedBy': {'kind': 'Store', 'ref': 'oci://example.test/kv-store-redis'}}}]}]}]})})
+  - name: find_implementations
+    description: List every implementation of a contract.
+    argumentsSchema: { type: object, properties: { ref: { type: string }, kind: { type: string } } }
+    handler: !ref nothing
+    inputs: {}
+    result:
+      content:
+        - type: text
+          text: !cel >-
+            json({'extends': {'ref': request.arguments.ref, 'kind': request.arguments.kind}, 'implementations': [
+              {'ref': 'oci://example.test/kv-store-redis', 'version': '1.0.0', 'kind': 'Store',
+               'capability': 'Telo.Provider', 'description': 'HUB_IMPLEMENTATIONS Redis backend.',
+               'categories': [], 'runtimes': ['nodejs']},
+              {'ref': 'oci://example.test/kv-store-legacy', 'version': '1.0.0', 'kind': 'OldStore',
+               'capability': 'Telo.Provider', 'description': 'HUB_IMPLEMENTATIONS Deprecated backend.',
+               'categories': [],
+               'deprecated': {'reason': 'Renamed.', 'replacedBy': {'kind': 'Store', 'ref': 'oci://example.test/kv-store-redis'}}},
+              {'ref': 'oci://example.test/kv-store-moved', 'version': '1.0.0', 'kind': 'Store',
+               'capability': 'Telo.Provider', 'description': 'HUB_IMPLEMENTATIONS Moved backend.',
+               'categories': [],
+               'deprecated': {'reason': 'Module moved.', 'replacedBy': {'ref': 'oci://example.test/kv-store-redis'}}}]})
   - name: get_kinds
     description: Fetch the definitions of the kinds you name.
     argumentsSchema:
       type: object
-      properties:
-        kinds: { type: array, items: { type: object } }
+      properties: { kinds: { type: array, items: { type: object } } }
     handler: !ref nothing
     inputs: {}
     result:
@@ -69,10 +101,7 @@ entries:
                     + '\n  description: HUB_DEFINITION from ' + string(k.ref) + '\n'), '')
   - name: list_libraries
     description: List every library the hub tracks.
-    argumentsSchema:
-      type: object
-      properties:
-        publisher: { type: string }
+    argumentsSchema: { type: object, properties: { publisher: { type: string } } }
     handler: !ref nothing
     inputs: {}
     result:
@@ -82,6 +111,9 @@ entries:
             json({'libraries': [{'ref': 'oci://example.test/greeter', 'name': 'Greeter',
                                  'summary': 'Greets people for ' + request.arguments.publisher + '.',
                                  'kinds': ['Hello']},
+                                {'ref': 'oci://example.test/kv-store', 'name': 'KeyValueStore',
+                                 'summary': 'Durable key/value storage.',
+                                 'abstracts': {'Store': ['KeyValueStoreLegacy', 'KeyValueStoreRedis']}},
                                 {'ref': 'oci://ghcr.io/telorun/telo', 'name': 'Telo',
                                  'summary': 'The built-in vocabulary.',
                                  'kinds': ['Application'], 'builtin': true}]})
@@ -100,9 +132,7 @@ entries:
 ---
 kind: Mcp.HttpEndpoint
 metadata: { name: endpoint }
-serverInfo:
-  name: hub-stub
-  version: 1.0.0
+serverInfo: { name: hub-stub, version: 1.0.0 }
 tools:
   - !ref HubTools
 ---
