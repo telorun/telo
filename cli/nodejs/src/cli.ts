@@ -18,6 +18,7 @@ import { builtinsCommand } from "./commands/builtins.js";
 import { celCommand } from "./commands/cel.js";
 import { changedCommand } from "./commands/changed.js";
 import { checkCommand } from "./commands/check.js";
+import { deployCommand, deployMachine, isDeployMachineInvocation } from "./commands/deploy.js";
 import { describeCommand } from "./commands/describe.js";
 import { envCommand } from "./commands/env.js";
 import { formatCommand } from "./commands/format.js";
@@ -53,6 +54,7 @@ function commandTable(applicationArgs: readonly string[], services: CliServices)
     cel: celCommand,
     changed: changedCommand,
     check: checkCommand,
+    deploy: deployCommand(services),
     describe: describeCommand,
     env: envCommand,
     format: formatCommand,
@@ -88,6 +90,13 @@ export function main(args: readonly string[], services: CliServices = defaultCli
   if (appCliSwitch.kind === "refused") {
     outErrLine(appCliSwitch.message);
     process.exitCode = EXIT_REFUSED;
+    return;
+  }
+
+  if (isDeployMachineInvocation(args)) {
+    exitOnClosedPipe(process.stdout);
+    exitOnClosedPipe(process.stderr);
+    deployMachine(args);
     return;
   }
 

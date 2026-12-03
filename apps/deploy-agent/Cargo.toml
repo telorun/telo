@@ -1,0 +1,52 @@
+[package]
+name = "telo-deploy-agent"
+version = "0.1.0"
+license-file = "../../LICENSE"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+description = "The Telo deploy agent: runs on a machine what a control plane says should run there, keeps it true from its own ledger, and reports what does. Rust only."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "telo-deploy-agent"
+path = "src/main.rs"
+
+[dependencies]
+# The random source and SHA-256; the agent's sealing key is the protocol crate's.
+aws-lc-rs = { version = "1", default-features = false, features = ["alloc", "aws-lc-sys"] }
+bytes = "1"
+http-body = "1"
+# The machine's own authority, its root alone.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+rustix = { version = "1", default-features = false, features = ["fs", "net", "process", "std"] }
+# The provider is passed explicitly wherever TLS is spoken; the process default is neither installed nor read.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+telo-deploy-agent-protocol = { path = "../../packages/deploy-agent-protocol" }
+telorun-application-archive = { path = "../../packages/application-archive/rust" }
+telorun-deploy-protocol = { path = "../../packages/deploy-protocol/rust" }
+telorun-http-transport = { path = "../../packages/http-transport" }
+telorun-release-signature = { path = "../../packages/release-signature/rust" }
+telorun-oci-client = { path = "../../packages/oci-client/rust", default-features = false, features = ["tokio"] }
+time = { version = "0.3", default-features = false, features = ["formatting", "macros", "parsing", "std"] }
+# Current-thread only: `rt-multi-thread` is never enabled.
+tokio = { version = "1", default-features = false, features = ["fs", "io-util", "macros", "net", "rt", "signal", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+url = "2"
+# The configuration file; its default feature only adds encodings other than UTF-8.
+yaml-rust2 = { version = "0.13", default-features = false }
+
+[dev-dependencies]
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# A real control plane, in the tests' process.
+telo-control-plane = { path = "../control-plane" }
+# The fake agent's copies, held to this agent's.
+telo-deploy-agent-protocol = { path = "../../packages/deploy-agent-protocol", features = ["test-support"] }
+tempfile = "3"
+# A paused clock, for what is done every so often.
+tokio = { version = "1", default-features = false, features = ["test-util"] }

@@ -1,0 +1,704 @@
+{
+  "rows": [
+    {
+      "cloud": "GET /principal",
+      "request": "getAccess",
+      "vector": "get-access-per-project",
+      "difference": "`role` is null and each project gives its own; permissions of the account are what its requests answer."
+    },
+    {
+      "cloud": "GET /features",
+      "request": "discover",
+      "vector": "discover",
+      "difference": "What an account may use is what the host advertises at the account's address."
+    },
+    {
+      "cloud": "GET /audit-log",
+      "request": "listAudit",
+      "vector": "list-audit"
+    },
+    {
+      "cloud": "GET /projects",
+      "request": "listProjects",
+      "vector": "list-projects"
+    },
+    {
+      "cloud": "POST /projects",
+      "request": "createProject",
+      "vector": "create-project-placed",
+      "difference": "Its repository and registry name are set through Cloud's own API."
+    },
+    {
+      "cloud": "GET /projects/{project}",
+      "request": "getProject",
+      "vector": "get-project"
+    },
+    {
+      "cloud": "PATCH /projects/{project}",
+      "request": "updateProject",
+      "vector": "update-project"
+    },
+    {
+      "cloud": "DELETE /projects/{project}",
+      "request": "deleteProject",
+      "vector": "delete-project"
+    },
+    {
+      "cloud": "GET /project-placements",
+      "request": "listProjectPlacements",
+      "vector": "list-project-placements"
+    },
+    {
+      "cloud": "GET /default-placement",
+      "request": "getDefaultPlacement",
+      "vector": "get-default-placement"
+    },
+    {
+      "cloud": "PUT /default-placement",
+      "request": "setDefaultPlacement",
+      "vector": "set-default-placement"
+    },
+    {
+      "cloud": "DELETE /default-placement",
+      "request": "clearDefaultPlacement",
+      "vector": "clear-default-placement"
+    },
+    {
+      "cloud": "GET /projects/{project}/placements",
+      "request": "listPlacements",
+      "vector": "list-placements"
+    },
+    {
+      "cloud": "GET /projects/{project}/stages",
+      "request": "listStages",
+      "vector": "list-stages"
+    },
+    {
+      "cloud": "POST /projects/{project}/stages",
+      "request": "createStage",
+      "vector": "create-stage-subscription"
+    },
+    {
+      "cloud": "PUT /projects/{project}/stages/order",
+      "request": "setStageOrder",
+      "vector": "set-stage-order",
+      "difference": "Takes `If-Match` with the project's version."
+    },
+    {
+      "cloud": "GET /projects/{project}/stages/{stage}",
+      "request": "getStage",
+      "vector": "get-stage",
+      "difference": "Addressed by the stage alone."
+    },
+    {
+      "cloud": "PATCH /projects/{project}/stages/{stage}",
+      "request": "updateStage",
+      "vector": "update-stage"
+    },
+    {
+      "cloud": "DELETE /projects/{project}/stages/{stage}",
+      "request": "deleteStage",
+      "vector": "delete-stage"
+    },
+    {
+      "cloud": "GET /projects/{project}/apps",
+      "request": "listApps",
+      "vector": "list-apps"
+    },
+    {
+      "cloud": "POST /projects/{project}/apps",
+      "request": "createApp",
+      "vector": "create-app-oci",
+      "difference": "An app of a module of the project is made by publishing the module, through Cloud's own API."
+    },
+    {
+      "cloud": "GET /projects/{project}/apps/{app}",
+      "request": "getApp",
+      "vector": "get-app"
+    },
+    {
+      "cloud": "PATCH /projects/{project}/apps/{app}",
+      "request": "updateApp",
+      "vector": "update-app-moved",
+      "difference": "A source that is fixed is `app_source_mismatch`."
+    },
+    {
+      "cloud": "DELETE /projects/{project}/apps/{app}",
+      "request": "deleteApp",
+      "vector": "delete-app-purged",
+      "difference": "Destroyed at once: `restorableUntil` is null; refused as `environment_exists` while one runs."
+    },
+    {
+      "cloud": "GET /projects/{project}/apps/{app}/environments",
+      "request": "listEnvironments",
+      "vector": "list-environments-deleted"
+    },
+    {
+      "cloud": "POST /projects/{project}/apps/{app}/environments",
+      "request": "createEnvironment",
+      "vector": "create-environment"
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}",
+      "request": "getEnvironment",
+      "vector": "get-environment-changed-unnamed",
+      "difference": "`configChangedSinceDeploy` is `configurationChanged`, its lists empty."
+    },
+    {
+      "cloud": "PATCH /projects/{project}/environments/{env}",
+      "request": "updateEnvironment",
+      "vector": "update-environment",
+      "difference": "Cloud fixes the timeouts: `Environment.timeouts` is null."
+    },
+    {
+      "cloud": "DELETE /projects/{project}/environments/{env}",
+      "request": "deleteEnvironment",
+      "vector": "delete-environment"
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/restore",
+      "request": "restoreEnvironment",
+      "vector": "restore-environment"
+    },
+    {
+      "cloud": "GET /projects/{project}/deployment-state",
+      "request": "getDeploymentState",
+      "vector": "get-deployment-state"
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/deployments",
+      "request": "listDeployments",
+      "vector": "list-deployments"
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/deployments",
+      "request": "createDeployment",
+      "vector": "deploy-oci",
+      "difference": "`{ version }` is `{ type: \"oci\", version }`, `ref` the app's."
+    },
+    {
+      "cloud": "GET /projects/{project}/deployments/{dep}",
+      "request": "getDeployment",
+      "vector": "get-deployment",
+      "difference": "`kernelImage` is the image artifact of `runtime`; `config` is `spec.variables`; `promotedFromId` and `rollbackOfId` are `sourceDeploymentId`."
+    },
+    {
+      "cloud": "POST /projects/{project}/deployments/{dep}/cancel",
+      "request": "cancelDeployment",
+      "vector": "cancel-deployment"
+    },
+    {
+      "cloud": "GET /projects/{project}/deployments/{dep}/events",
+      "request": "streamDeploymentEvents",
+      "vector": "stream-deployment-events"
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/promote",
+      "request": "promote",
+      "vector": "promote",
+      "difference": "`sourceDeploymentId` is required."
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/rollback",
+      "request": "rollback",
+      "vector": "rollback-named"
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/redeploy",
+      "request": "redeploy",
+      "vector": "redeploy"
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/restart",
+      "request": "restart",
+      "vector": "restart"
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/suspend",
+      "request": "suspend",
+      "vector": "suspend"
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/resume",
+      "request": "resume",
+      "vector": "resume"
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/scale",
+      "request": "scale",
+      "vector": "scale"
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/logs",
+      "request": "streamLogs",
+      "vector": "stream-logs"
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/config",
+      "request": "listVariables",
+      "vector": "list-variables"
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/config/{key}",
+      "request": "listVariables",
+      "vector": "list-variables-named",
+      "difference": "`?name=`."
+    },
+    {
+      "cloud": "PUT /projects/{project}/environments/{env}/config/{key}",
+      "request": "writeVariables",
+      "vector": "set-variables",
+      "difference": "`set`, for any number of names at once."
+    },
+    {
+      "cloud": "DELETE /projects/{project}/environments/{env}/config/{key}",
+      "request": "writeVariables",
+      "vector": "unset-variable-erased",
+      "difference": "`unset`, for any number of names at once."
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/needs",
+      "request": "listNeeds",
+      "vector": "list-needs"
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/needs/{need}",
+      "request": "getNeed",
+      "vector": "get-need"
+    },
+    {
+      "cloud": "PUT /projects/{project}/environments/{env}/needs/{need}",
+      "request": "setNeed",
+      "vector": "set-need"
+    },
+    {
+      "cloud": "DELETE /projects/{project}/environments/{env}/needs/{need}",
+      "request": "unsetNeed",
+      "vector": "unset-need"
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/addresses",
+      "request": "listAddresses",
+      "vector": "list-addresses"
+    },
+    {
+      "cloud": "PUT /projects/{project}/environments/{env}/addresses/{need}",
+      "request": "setAddress",
+      "vector": "set-address",
+      "difference": "`refusals` is `errors`, each entry's `code` the reason."
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/domains",
+      "request": "listDomains",
+      "vector": "list-domains"
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/domains",
+      "request": "createDomain",
+      "vector": "create-domain",
+      "difference": "`assign` assigns it once it is verified."
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/domains/{domain}",
+      "request": "getDomain",
+      "vector": "get-domain"
+    },
+    {
+      "cloud": "DELETE /projects/{project}/environments/{env}/domains/{domain}",
+      "request": "deleteDomain",
+      "vector": "delete-domain"
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/domains/{domain}/verify",
+      "request": "verifyDomain",
+      "vector": "verify-domain"
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/domains/{domain}/connect",
+      "request": "connectDomain",
+      "vector": "connect-domain"
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/volumes",
+      "request": "listVolumes",
+      "vector": "list-volumes"
+    },
+    {
+      "cloud": "PUT /projects/{project}/environments/{env}/volumes/by-need/{need}",
+      "request": "setVolume",
+      "vector": "set-volume"
+    },
+    {
+      "cloud": "DELETE /projects/{project}/environments/{env}/volumes/{volume}",
+      "request": "deleteVolume",
+      "vector": "delete-volume"
+    },
+    {
+      "cloud": "POST /projects/{project}/environments/{env}/volumes/{volume}/move",
+      "request": "moveVolume",
+      "vector": "move-volume"
+    },
+    {
+      "cloud": "GET /projects/{project}/volumes",
+      "request": "listProjectVolumes",
+      "vector": "list-project-volumes"
+    },
+    {
+      "cloud": "GET /target-drivers",
+      "request": "listTargets",
+      "vector": "list-targets-drivers",
+      "difference": "`drivers` of the first page."
+    },
+    {
+      "cloud": "GET /target-drivers/{driver}/setup",
+      "request": "listTargets",
+      "vector": "list-targets",
+      "difference": "`setup` and `requirements` of the driver."
+    },
+    {
+      "cloud": "GET /targets",
+      "request": "listTargets",
+      "vector": "list-targets"
+    },
+    {
+      "cloud": "POST /targets",
+      "request": "createTarget",
+      "vector": "create-target-direct",
+      "difference": "`config` is `settings`."
+    },
+    {
+      "cloud": "GET /targets/{t}",
+      "request": "getTarget",
+      "vector": "get-target"
+    },
+    {
+      "cloud": "PATCH /targets/{t}",
+      "request": "updateTarget",
+      "vector": "update-target",
+      "difference": "`capacity` is what a hosting tier is backed by, set through Cloud's own API."
+    },
+    {
+      "cloud": "DELETE /targets/{t}",
+      "request": "deleteTarget",
+      "vector": "delete-target"
+    },
+    {
+      "cloud": "POST /targets/{t}/test",
+      "request": "testTarget",
+      "vector": "test-target"
+    },
+    {
+      "cloud": "POST /targets/{t}/agent-enrollment",
+      "request": "createEnrollment",
+      "vector": "create-enrollment",
+      "difference": "`command` is an entry of `commands`."
+    },
+    {
+      "cloud": "DELETE /targets/{t}/agent",
+      "request": "revokeAgent",
+      "vector": "revoke-agent"
+    },
+    {
+      "cloud": "GET /base-domains",
+      "request": "listBaseDomains",
+      "vector": "list-base-domains"
+    },
+    {
+      "cloud": "POST /base-domains",
+      "request": "createBaseDomain",
+      "vector": "create-base-domain"
+    },
+    {
+      "cloud": "GET /base-domains/{domain}",
+      "request": "getBaseDomain",
+      "vector": "get-base-domain"
+    },
+    {
+      "cloud": "DELETE /base-domains/{domain}",
+      "request": "deleteBaseDomain",
+      "vector": "delete-base-domain"
+    },
+    {
+      "cloud": "POST /base-domains/{domain}/verify",
+      "request": "verifyBaseDomain",
+      "vector": "verify-base-domain"
+    }
+  ],
+  "codes": [
+    {
+      "cloud": [
+        "session_required",
+        "invalid_token"
+      ],
+      "protocol": "unauthorized"
+    },
+    {
+      "cloud": [
+        "insufficient_permission",
+        "insufficient_role",
+        "entitlement_required"
+      ],
+      "protocol": "insufficient_role"
+    },
+    {
+      "cloud": [
+        "slug_unavailable",
+        "resource_exists"
+      ],
+      "protocol": "slug_taken"
+    },
+    {
+      "cloud": [
+        "stage_order_conflict",
+        "version_mismatch"
+      ],
+      "protocol": "version_mismatch"
+    },
+    {
+      "cloud": [
+        "target_in_use",
+        "target_attached_to_tier",
+        "environments_running",
+        "environment_exists"
+      ],
+      "protocol": "environment_exists"
+    },
+    {
+      "cloud": [
+        "no_rollback_candidate",
+        "invalid_rollback_target"
+      ],
+      "protocol": "rollback_candidate_missing"
+    },
+    {
+      "cloud": [
+        "source_has_no_deployment",
+        "no_current_deployment"
+      ],
+      "protocol": "current_deployment_missing"
+    },
+    {
+      "cloud": [
+        "invalid_promotion_source"
+      ],
+      "protocol": "promotion_source_invalid"
+    },
+    {
+      "cloud": [
+        "placement_required",
+        "placement_not_usable",
+        "target_not_ready",
+        "subscription_ended"
+      ],
+      "protocol": "placement_required"
+    },
+    {
+      "cloud": [
+        "source_is_project_module",
+        "source_fixed"
+      ],
+      "protocol": "app_source_mismatch"
+    },
+    {
+      "cloud": [
+        "source_not_accessible",
+        "version_not_published",
+        "source_unresolvable"
+      ],
+      "protocol": "version_unavailable",
+      "note": "as an outcome, `import_unreachable`"
+    },
+    {
+      "cloud": [
+        "invalid_config_key"
+      ],
+      "protocol": "variable_reserved",
+      "note": "`variable_name_invalid` for one that is no name; as an outcome, `inputs_invalid`"
+    },
+    {
+      "cloud": [
+        "config_limit_exceeded",
+        "invalid_need",
+        "invalid_offering",
+        "invalid_stage",
+        "managed_by_stage",
+        "volume_too_small",
+        "volume_shrink",
+        "volume_access_mismatch",
+        "volume_not_expandable",
+        "volume_offering_fixed"
+      ],
+      "protocol": "validation_failed",
+      "note": "422"
+    },
+    {
+      "cloud": [
+        "domain_exists",
+        "domain_taken",
+        "domain_limit_reached"
+      ],
+      "protocol": "address_in_use",
+      "note": "`capacity_exceeded` for a limit"
+    },
+    {
+      "cloud": [
+        "base_domain_exists",
+        "base_domain_taken",
+        "base_domain_in_use",
+        "routing_in_use"
+      ],
+      "protocol": "base_domain_in_use"
+    },
+    {
+      "cloud": [
+        "volume_attached",
+        "volume_need_taken"
+      ],
+      "protocol": "volume_attached"
+    },
+    {
+      "cloud": [
+        "need_not_found"
+      ],
+      "protocol": "not_found"
+    },
+    {
+      "cloud": [
+        "target_not_agent_reached"
+      ],
+      "protocol": "feature_unsupported"
+    },
+    {
+      "cloud": [
+        "storage_unavailable",
+        "storage_offering_required"
+      ],
+      "protocol": "storage_unavailable"
+    },
+    {
+      "cloud": [
+        "storage_single_writer"
+      ],
+      "protocol": "storage_single_writer"
+    },
+    {
+      "cloud": [
+        "volume_need_renamed"
+      ],
+      "protocol": "volume_need_renamed"
+    },
+    {
+      "cloud": [
+        "tier_limit_exceeded",
+        "tier_capacity_exhausted",
+        "stage_limit_reached",
+        "volume_limit_exceeded",
+        "resource_limit_reached",
+        "address_limit_exceeded"
+      ],
+      "protocol": "capacity_exceeded"
+    },
+    {
+      "cloud": [
+        "needs_unmet"
+      ],
+      "protocol": "inputs_missing"
+    },
+    {
+      "cloud": [
+        "needs_conflict"
+      ],
+      "protocol": "inputs_invalid"
+    },
+    {
+      "cloud": [
+        "needs_report_pending",
+        "needs_report_unavailable"
+      ],
+      "protocol": "preparation_failed"
+    },
+    {
+      "cloud": [
+        "target_address_forbidden",
+        "target_unreachable",
+        "tier_unavailable"
+      ],
+      "protocol": "target_unreachable"
+    },
+    {
+      "cloud": [
+        "apply_failed"
+      ],
+      "protocol": "apply_failed"
+    },
+    {
+      "cloud": [
+        "instance_start_failed"
+      ],
+      "protocol": "instance_start_failed"
+    },
+    {
+      "cloud": [
+        "rollout_failed",
+        "release_outdated"
+      ],
+      "protocol": "rollout_failed"
+    },
+    {
+      "cloud": [
+        "rollout_timeout"
+      ],
+      "protocol": "rollout_timeout"
+    },
+    {
+      "cloud": [
+        "routing_unavailable",
+        "addresses_not_fixed"
+      ],
+      "protocol": "routing_unavailable"
+    },
+    {
+      "cloud": [
+        "logs_unavailable"
+      ],
+      "protocol": null,
+      "note": "no refusal: `streamLogs` answers 204"
+    },
+    {
+      "cloud": [
+        "log_stream_limit_reached",
+        "rate_limited"
+      ],
+      "protocol": "rate_limited"
+    },
+    {
+      "cloud": [
+        "overloaded"
+      ],
+      "protocol": "overloaded"
+    },
+    {
+      "cloud": [
+        "dns_unavailable"
+      ],
+      "protocol": "internal_error",
+      "note": "503, or `lastCheck.code`"
+    },
+    {
+      "cloud": [
+        "identity_provider_unavailable",
+        "directory_resyncing",
+        "agent_install_unavailable"
+      ],
+      "protocol": "internal_error",
+      "note": "503"
+    }
+  ],
+  "outside": [
+    "`/accounts/{account}/tiers…`, `/catalog/tiers…`, `/subscriptions…`, `/provider`: hosting tiers and billing",
+    "`/projects/{project}/repository…`, `/repository-authorizations…`, `/repository-providers…`: repositories",
+    "`/projects/{project}/modules…`, `/publications…`, `/registry/…`: publications",
+    "`/projects/{project}/members…`, `/orgs…`, `/principal/accounts…`, `/staff/…`: members and accounts",
+    "`/runners…`, `/session…`: sessions of the editor and of the browser"
+  ]
+}

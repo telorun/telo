@@ -48,6 +48,23 @@ const REAL_ENV: NodeJS.ProcessEnv = (globals[REAL_ENV_KEY] ??=
 // its declared keys (see {@link lockControllerEnv}).
 const DENIED_KEYS: Set<string> = (globals[DENIED_KEYS_KEY] ??= new Set<string>()) as Set<string>;
 
+/** Settings a host gives the process itself, never an env file: where modules and
+ *  staged files are fetched from decides what code runs. */
+export type ProcessSetting = "TELO_OCI_MIRRORS" | "TELO_SOURCE_MIRROR";
+
+// Captured when the first kernel in the process is imported — before any host
+// applies env files to `process.env` — and shared by every kernel copy.
+const PROCESS_SETTINGS_KEY = Symbol.for("@telorun/kernel:host-env:process-settings");
+const PROCESS_SETTINGS = (globals[PROCESS_SETTINGS_KEY] ??= {
+  TELO_OCI_MIRRORS: REAL_ENV.TELO_OCI_MIRRORS,
+  TELO_SOURCE_MIRROR: REAL_ENV.TELO_SOURCE_MIRROR,
+} satisfies Record<ProcessSetting, string | undefined>) as Readonly<Record<ProcessSetting, string | undefined>>;
+
+/** A setting as the environment the process started with states it. */
+export function processSetting(name: ProcessSetting): string | undefined {
+  return PROCESS_SETTINGS[name];
+}
+
 /** The real host environment. Kernel-internal use only — never handed to
  *  controllers (they get the sanctioned `ctx.env` snapshot instead). */
 export function hostEnv(): NodeJS.ProcessEnv {

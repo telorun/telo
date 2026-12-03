@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = [
+    "apps/control-plane",
+    "apps/deploy-agent",
     "kernel/nodejs/tests/napi-echo",
     "kernel/nodejs/tests/napi-controller-errors",
     "tests/__fixtures__/rust-functions/rust",
@@ -9,6 +11,13 @@ members = [
     "message-format/rust",
     "release/rust",
     "packages/glob/rust",
+    "packages/application-archive/rust",
+    "packages/deploy-agent-protocol",
+    "packages/deploy-protocol/rust",
+    "packages/http-transport",
+    "packages/oci-client/rust",
+    "packages/release-signature/rust",
+    "packages/secret-seed/rust",
     "sdk/rust",
     "sdk/rust/core",
     "sdk/rust/abi",
@@ -22,3 +31,11 @@ members = [
     "examples/local-modules/pow-rust/rust",
     "packages/runner-core/supervisor",
 ]
+
+# The control plane's and the deploy agent's release executables, in their images and published alone.
+[profile.release-program]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"

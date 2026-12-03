@@ -1,0 +1,12 @@
+units:
+  apps/control-plane: Added
+  apps/deploy-agent: Added
+body: A control plane release is published as the images docker.io/telorun/control-plane
+  and docker.io/telorun/deploy-agent for linux/amd64 and linux/arm64, signed
+  (release.dsse.json and release-keys.dsse.json), as the OCI artifact
+  ghcr.io/telorun/releases/control-plane:<version>, and as the GitHub release
+  apps/control-plane@<version> carrying control-plane.sh, compose.yaml, deploy-agent.sh,
+  telo-control-plane, THIRD_PARTY_NOTICES and the air-gapped
+  telo-control-plane-<version>-linux-<arch>.tar. THIRD_PARTY_NOTICES names the Caddy and
+  lego images the machine runs, their digests, sources and licence texts, and is laid
+  down beside each installed release in /opt/telo-control-plane/releases/<version>/.

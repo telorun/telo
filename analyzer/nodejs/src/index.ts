@@ -252,6 +252,7 @@ export type { CoReferrerInstance, CoReferrerReading } from "./co-referrers.js";
 export { CO_REFERRER_SCOPED } from "./validate-co-referrers.js";
 export type {
   NeedEnvField,
+  NeedApplicationSite,
   NeedEnvironmentEntry,
   NeedField,
   NeedGraph,

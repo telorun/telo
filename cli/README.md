@@ -1,6 +1,6 @@
 # Telo CLI
 
-The Telo CLI is the command-line interface for the Telo kernel. It loads and runs YAML manifests on your local machine, watches them for changes during development, statically validates them with `telo check`, pre-installs controllers with `telo install`, refreshes `imports:` pins with `telo upgrade`, rewrites legacy spellings with `telo migrate`, formats manifests with `telo format`, lists what an application reads from the environment with `telo needs report`, writes its `.env` / `.env.local` with `telo env template`, ships an application as a single executable with `telo package`, and lists the built-in vocabulary with `telo builtins`, signs in to Telo Cloud and a runner with `telo auth login`, selects the files a change reaches with `telo changed`, plans version bumps for modules, packages, crates, images and charts with `telo release`, and publishes module artifacts to an OCI registry with `telo publish`.
+The Telo CLI is the command-line interface for the Telo kernel. It loads and runs YAML manifests on your local machine, watches them for changes during development, statically validates them with `telo check`, pre-installs controllers with `telo install`, refreshes `imports:` pins with `telo upgrade`, rewrites legacy spellings with `telo migrate`, formats manifests with `telo format`, lists what an application reads from the environment with `telo needs report`, writes its `.env` / `.env.local` with `telo env template`, ships an application as a single executable with `telo package`, and lists the built-in vocabulary with `telo builtins`, signs in to Telo Cloud, a runner or a control plane with `telo auth login`, deploys applications to a control plane with `telo deploy`, selects the files a change reaches with `telo changed`, plans version bumps for modules, packages, crates, images and charts with `telo release`, and publishes module artifacts to an OCI registry with `telo publish`.
 
 For installation and a first run, see the [getting started guide](/learn/getting-started).
 
@@ -18,8 +18,9 @@ These apply to every command.
 **The cache root.** Every command that reads or writes the cache resolves its location the same way, in this order:
 
 1. `TELO_CACHE_DIR`, if set — it names the cache root itself (the directory holding `manifests/`, `npm/`, …).
-2. `.telo/cache/` beside the nearest `telo-workspace.yaml` above the manifest — so one repository has one cache, whatever the manifest's depth.
-3. `.telo/cache/` beside the manifest, when no marker exists above it.
+2. For a remote entry (`oci://`, `http(s)://`), the per-user `remote` cache — `$XDG_CACHE_HOME/telo/remote`, else `~/.cache/telo/remote` (`~/Library/Caches/telo/remote` on macOS, `%LOCALAPPDATA%\telo\remote` on Windows), shared by every remote entry.
+3. `.telo/cache/` beside the nearest `telo-workspace.yaml` above the manifest — so one repository has one cache, whatever the manifest's depth.
+4. `.telo/cache/` beside the manifest, when no marker exists above it.
 
 A monorepo therefore keeps its cache at the workspace root, which matters when you `COPY` a single app into an image — see [Docker image](/deploy/docker#where-the-cache-lands).
 
@@ -123,9 +124,14 @@ Pre-downloads every controller declared by a manifest and its transitive imports
 
 Installs run in parallel; failures are reported per controller and the command exits non-zero if any failed. **For a platform you NAME, a module layer that did not materialize is also a failure** — a fetch that could not complete, or a layer constraining an axis the target leaves undetermined (pass `--abi <family>-<version>` beside `--platform os/arch[/libc]`). The tree such an install produces is the only cache its consumer has — a baked image, a packaged application — so a skipped layer would otherwise surface as a boot failure on another machine. Without `--platform` the target is this machine, whose ABI is used automatically, and a gap is a warning: `telo run` here still fetches what it needs. Subsequent runs are idempotent — already-cached packages are skipped, and manifest cache files are overwritten with freshly fetched bytes.
 
+It also warms every **child application** the manifest runs (a resource whose kind takes an application source, such as `App.Instance`: a local path or an `oci://` ref, transitively) into the same cache, since a child boots inside its parent's kernel, and stages the files a local module's `sources:` block declares — verified against their pins, which a run would otherwise download on first use. A child that cannot be loaded, or a staged file that does not match its pin, fails the install.
+
+A path can also be a published application: `oci://<host>/<repository>@<version or digest>[#<pin>]`. It is warmed into the per-user remote cache (or `TELO_CACHE_DIR`), after which `telo run` of the same ref reads no registry: a digest or a pin never changes, and an entry named by version is read from the cache first. A wrong `#pin` is refused.
+
 ```bash
 telo install ./apps/my-app/telo.yaml
 telo install ./apps/a/telo.yaml ./apps/b/telo.yaml
+telo install oci://registry.example.com/acme/shop@1.4.0#sha256-…
 ```
 
 **Environment:**
@@ -653,13 +659,73 @@ Under `-o json` it writes a versioned document (`reportVersion: 1`, a `dimension
 
 ---
 
+### `telo deploy <application>`
+
+Deploys an application to a control plane — one you host ([Self-hosting](/deploy/self-hosting)), or any host of the deploy protocol — and manages what runs there. The application is a path (`.`, `..` or anything holding `/`) or a published one, `oci://<host>/<repository>@<version or digest>[#<pin>]`. **A bare first word is always a command**, so no app name is reserved: `telo deploy` alone prints the help, `telo deploy <command> --help` that command's own — its usage, its options, then the group's — and a word that is neither a command nor a path is refused (exit 2) and sends nothing.
+
+```bash
+telo deploy ./apps/shop                       # check, pack, upload, roll out, follow
+telo deploy logs shop --follow
+telo deploy variables set shop STRIPE_KEY     # asked for hidden; "Redeploy production now? [y/N]"
+telo deploy promote shop production
+telo deploy rollback shop -s production
+```
+
+The release named by the deployment's telo — `--telo`, else the marker's `telo:` (an `overrides` line, else `version`), else the telo the environment or app last ran, else this one — runs `telo check` over the application and every child application it runs, refusing on any error before anything is uploaded, and packs the **application archive**: the manifests, the files they claim and their built controllers and browser entries, never TypeScript sources, `node_modules`, `.git`, `.telo`, env files or the marker. Files the commit does not fix are refused by name (`modified`, `untracked`, `outside_repository`, `submodule_moved`, `lockfile_not_committed`, `lockfile_missing`) unless `--allow-dirty`; files the repository's own `.gitignore` declares produced are admitted and counted. A first deploy offers to create the project, the stage (`production`, or the one `-s` names) and the app, asks for the required inputs nothing supplies, and writes `deploy:` and `telo:` into `telo-workspace.yaml` (see [Workspaces](/learn/workspaces#deploying-telo-and-deploy)).
+
+**Which control plane, project, stage and app.** The control plane and project are the nearest `deploy:` block of a `telo-workspace.yaml`, or `.telo/deploy.json`, walking up from the working directory; else the only control plane signed in to and its only project. A command acts on the project's **default stage** unless `-s, --stage` names one, and prints `<app> · <stage>` first; the default is a mark kept at the control plane, the same for everyone, moved only by `telo deploy stages default`. A command printed for you to run next names `-s <stage>` exactly when that stage is not the default one it would reach without it. Where an app is the only operand it may be left out: the Application around the working directory, else the project's only app.
+
+**Options** (every command): `--project <id or slug>`, `--control-plane <address>`, `-s, --stage <stage>` where a command acts in a stage, and `-o json`. Deploying adds:
+
+- `--telo <version>` — the telo it is deployed on, instead of the marker's or the one it ran before.
+- `--target <id or name>` — the target a project or stage this deploy creates runs on.
+- `--name <name>` — the app's name at the control plane; derived from `metadata.name` when left out.
+- `--create` — create the missing project, stage and app without asking.
+- `--allow-dirty` — deploy files the commit does not fix, recorded on the deployment as dirty.
+- `--accept-source` — create a new app where the control plane recorded this source for another app, moved or renamed.
+- `--no-wait` — return once the deployment is queued, instead of following it to its end.
+
+**Commands:**
+
+| Command | What it does |
+| --- | --- |
+| `status [app] [--all-stages] [--exit-code]` | Each stage against this checkout: `up to date`, `behind`, `ahead`, `different` or `unknown`, in code, telo and values saved but not deployed. A deployment whose commit is not in this clone, or which was deployed with changes the commit does not hold, is compared by its archive: the same or other content, never behind or ahead. `--exit-code` exits 1 when a stage is behind. |
+| `logs [app]` | What the app's instances write: `-f, --follow`, `--since`, `--until`, `--tail`, `--instance`, `--min-severity`, `--search`. |
+| `restart [app]` / `suspend [app]` / `resume [app]` | Replace every instance with the values recorded; run none until resumed (answering 503); run the current deployment again. |
+| `scale [app] --replicas <n>` | How many instances, 1 to 1000, changed in place. |
+| `promote <app> <stage> [--from <stage>] [--telo <version>] [--create]` | Deploy in a stage exactly what another stage runs, telo included, with this stage's values; to a stage on another control plane the archive is copied. |
+| `rollback [app] [--to <deployment>]` | An earlier healthy deployment again, with the values recorded there. |
+| `redeploy [app] [--deployment <id>]` | A deployment's version and telo again, with the values saved now. |
+| `deployments list [app]` \| `show <app> <id>` \| `cancel <app> <id>` | The app's deployments, one of them, or cancel one queued, resolving or preparing. |
+| `variables list [app]` \| `set <app> <NAME[=value]>… [--secret] [--from-file <path\|->]` \| `unset <app> <NAME>… [--erase-recorded]` | Variables; a bare `NAME` is asked for hidden, `--from-file` reads one bare `NAME`'s value (UTF-8, at most 32 KiB), `--erase-recorded` erases a leaked value from every recorded deployment. A secret's value is never shown. |
+| `needs list [app]` \| `set <app> <need> <field[=value]>…` \| `unset <app> <need>` | The values of needs the control plane does not supply itself; `set` replaces the need's whole value and prints the fields it drops. |
+| `addresses list [app]` \| `set <app> <need> <host>` | Each public need's address and why it is not routed (`error` code, message and detail); make a verified domain a need's address. |
+| `domains list [app]` \| `add <app> <host> [--need <need>] [--extra]` \| `verify <app> <host>` \| `remove <app> <host>` | Custom domains: `add` shows the records to create, checks them, assigns and rolls out. |
+| `volumes list [app]` \| `set <app> <need> [--size <n>Gi\|<n>Ti] [--offering <id>]` \| `move <app> <volume> <need>` \| `delete <app> <volume>` | A durable directory's volume: where it is, its size, handing it to a renamed need, deleting a detached one. |
+| `apps list` \| `update <app> [--name] [--slug] [--source <path\|oci://…>]` \| `delete <app> [--all-stages] [--purge] [--yes]` \| `restore <app>` | Apps; a deleted one can be restored for 30 days unless purged. |
+| `stages list` \| `create <name>` \| `default <stage>` \| `update <stage>` \| `delete <stage>` \| `reorder <stage>…` | Stages; `delete` removes a stage while no app deployed in it is still there — an app never deployed in it goes with it, its saved values included. `create` and `update` take `--slug`, `--target`, `--namespace`, `--protected` / `--no-protected`, and `update` `--name`. |
+| `projects list` \| `create <name> [--slug] [--stage <name>] [--target]` \| `link [project]` | Projects; `link` writes the marker's `deploy:` inside a workspace, else `.telo/deploy.json`. |
+| `targets list` \| `show` \| `enroll <name> [--base-domain <d>]… [--grant <grant>]…` \| `revoke` \| `update <target> …` \| `test` \| `drain <target> [--to <target>] [--no-wait]` \| `undrain <target>` \| `delete <target> [--yes] [--no-wait]` | Machines: `list` shows each one's state (`deleting`, `draining`, `forwarding` while it still answers addresses of applications that run elsewhere, else its status); `enroll` prints the command that installs an agent, with a single-use token; `update` takes `--name`, `--set <path>=<value>`, `--unset <path>`, `--base-domain`, `--default-base-domain` (what new applications get; no existing address changes), `--update automatic\|manual`, `--grant`, `--remove-grant`. `drain` lands nothing new on a target and moves what runs there to `--to` (else the default placement, else the only other target), following the moves until nothing more moves by itself — one line per application, `moved`, `moving (<status>)` or `blocked <code> <message>` — and exits 1 while one is blocked; run again, it tries the blocked ones again; `--no-wait` returns at once, and `show` prints the same lines; once nothing is left it names each DNS record that still leads a forwarded address to the target, with the addresses it leads, and the `delete` to run; `-o json` is `{ ok, target, environments, forwards }`. `undrain` stops it; what moved stays. `delete` has the machine remove everything the control plane put there, its agent included, and follows it until the target is gone — while its agent is connected up to ten minutes, and no longer than a minute after it is not — printing the command to run on a machine that did not answer; it first names what the machine runs that the control plane does not know, and each forwarded address that still leads to it, and asks, unless `--yes` (with nothing to name it asks nothing; with something and nobody at a terminal it exits 2). `-o json` is `{ ok, target, removed, command }`. `revoke` removes a deleted target at once. |
+| `tokens list` \| `create <name> --role <role> [--expires <date\|instant\|<n>d>]` \| `revoke <id>` | Deploy tokens; a made token is the only thing printed on stdout, once. |
+| `trusts list` \| `add github [<owner/name>] …` \| `add oidc --issuer <url> --claim <name>=<value>… --role <role> …` \| `remove <id>` | Identity token issuers trusted to deploy with no secret ([Deploy from CI](/deploy/from-ci)). |
+
+`tokens create` and `trusts add` are limited to the command's project unless `--all-projects`, and to the stages repeated `--allow-stage` names. A value is never printed: only names reach stdout. Saving a variable, a need, a size or a domain deploys nothing by itself; `--redeploy`, or `Redeploy <stage> now? [y/N]` at a terminal, applies it.
+
+**Credentials**, first found wins: `TELO_DEPLOY_TOKEN`, `TELO_DEPLOY_ID_TOKEN` exchanged at the control plane, then the sign-in `telo auth login` kept in `deploy-credentials.json` (version 1, in telo's per-user state directory beside `credentials.json`). `TELO_DEPLOY_CA_SHA256` pins the control plane's authority where the credential carries none. See [Environment variables](/reference/environment-variables#deploying).
+
+A failure is printed on stderr as `error  <message>  <code>` and, under `-o json`, as `{ ok: false, problem: { code, message } }`; it exits 1, a failed rollout included, and a refused invocation exits 2. The codes are in [Diagnostics](/reference/diagnostics#deploying).
+
+
+---
+
 ### `telo auth <subcommand>`
 
-Signs this machine in to Telo Cloud and the runner with one approval, at the accounts service `TELO_ACCOUNTS_URL` names (default `https://accounts.telo.run`); the sign-in is kept in `credentials.json` in telo's per-user state directory. `telo login` and `telo logout` are the same commands as `telo auth login` and `telo auth logout`.
+Signs this machine in to Telo Cloud and the runner with one approval, at the accounts service `TELO_ACCOUNTS_URL` names (default `https://accounts.telo.run`), kept in `credentials.json` in telo's per-user state directory — or to a control plane, kept in `deploy-credentials.json` beside it. `telo login` and `telo logout` are the same commands as `telo auth login` and `telo auth logout`.
 
 - `telo auth login [--runner <url>] [--device-code]` - Opens the browser on the sign-in page, or prints a code to enter at an address over SSH, on Linux with no display or `BROWSER`, when no browser opens, or with `--device-code`. `--runner` names the runner the sign-in covers (else `TELO_RUNNER_URL`, else `https://runner.telo.run`). A new sign-in replaces and revokes the earlier one; when accounts cannot revoke it the login still succeeds with an `ERR_SIGN_IN_REVOKE_FAILED` warning. A failed login is `ERR_SIGN_IN_FAILED` or `ERR_RUNNER_IDENTITY_MISMATCH` (exit 1).
-- `telo auth logout` - Revokes the sign-in at accounts and forgets it on this machine; exits 1 with `ERR_SIGN_IN_REVOKE_FAILED` when accounts could not revoke it. `-o json` writes `{ ok, signedIn: false, issuer, problem? }`.
-- `telo auth status` - Prints `Signed in to <issuer> as <username>` and the covered resources after confirming with accounts; exits 1 when signed out or unconfirmed. `-o json` writes `{ ok, signedIn, issuer, account: { sub, username }, resources: { cloud, runner }, verified, problem? }`, the document `telo auth login -o json` writes too.
+- `telo auth login <sign-in code or address>` - Signs in to a control plane. A sign-in code (`tsc_…`, which `telo-control-plane sign-in` prints on the control plane's machine) is exchanged at the address it carries; an address is asked how it signs in — a deploy token or a sign-in code asked for at the terminal, hidden, or a browser sign-in for a host that offers one. The deploy token kept is sent to that address alone. `-o json` writes `{ ok, address, verified, role, principal, expiresAt }`; a failure is one of the `ERR_DEPLOY_*` codes (exit 1).
+- `telo auth logout [<address>]` - Without an address, revokes the Cloud sign-in at accounts and forgets it on this machine; exits 1 with `ERR_SIGN_IN_REVOKE_FAILED` when accounts could not revoke it, and `-o json` writes `{ ok, signedIn: false, issuer, problem? }`. With an address, forgets the sign-in to that control plane on this machine and prints the `telo deploy tokens revoke …` command that ends the token itself; `-o json` writes `{ ok, address, signedIn: false }`.
+- `telo auth status` - Prints one line per control plane signed in to, each confirmed with it, then `Signed in to <issuer> as <username>` and the covered resources after confirming with accounts; exits 1 when signed out of Cloud or unconfirmed. `-o json` writes `{ ok, signedIn, issuer, account: { sub, username }, resources: { cloud, runner }, verified, problem?, controlPlanes: [{ address, verified, role, problem? }] }`; `telo auth login -o json` writes the same document for Cloud.
 
 See [Sharing a local run](/learn/sharing-a-local-run#signing-in).
 

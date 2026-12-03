@@ -23,7 +23,7 @@ telo needs report ./shop
 ```
 
 lists, with nothing booted, every need the application reads from the
-environment:
+environment, and then the child applications its resources run:
 
 ```
 databaseAccess  DatabaseAccess (oci://ghcr.io/acme/postgres-types)
@@ -381,6 +381,14 @@ directory at load, and it is the
 child's `TELO_HOST_STATE_DIR`, so the child's durable directories sit at
 `apps/web/needs/<need path>` and its own children nest beneath it.
 
+The needs report lists those child applications too. `-o json` carries them as
+`applications: [{ path, needs }]`, each `path` spelled as the directory is
+(`web`, `Admin.web`, `seq.web`) and `needs` the needs the child reads from the
+environment as an application of its own; a child that runs children of its own
+carries them as `applications` beneath it. A child whose source is computed is
+only known when it starts, so it is listed with no needs. A child that does not
+load refuses the report.
+
 ### Renamed needs under a state directory
 
 Renaming a need, or the import alias it is reached through, gives it a new
@@ -606,6 +614,32 @@ through the origin, so the app's own redirect address works.
   or PKCE check is the protection.
 
 Spec: `kernel/specs/desktop-host.md` §5.
+
+## Deployed with `telo deploy`
+
+A [control plane](/deploy/self-hosting) is the host of what `telo deploy` deploys to
+it, and supplies needs by kind, per app and stage:
+
+- **Public addresses** — each `Telo.PublicUrl` need is `https://<label>.<base domain>`
+  for the main one and `https://<label>--<need>.<base domain>` for every other, or a
+  port of the machine where there is no base domain. `telo deploy domains add <app>
+  <host>` and `telo deploy addresses set <app> <need> <host>` give a need a domain of
+  your own.
+- **Durable directories** — each `Telo.DurableDirectory` need is a volume that outlives
+  every version. `telo deploy volumes list` shows them, `volumes set <app> <need>
+  --size <n>Gi` sizes one, and `volumes move` hands one to a renamed need; until it is
+  moved, a deployment whose need was renamed is refused rather than given an empty
+  directory. More than one replica beside a `single-writer` directory is refused.
+- **Generated keys and passwords** — derived from a secret seed each environment has of
+  its own, the same across deployments.
+- **Every other need** — saved with `telo deploy needs set <app> <need>
+  <field[=value]>…`, where a bare field is asked for hidden; the set replaces the
+  need's whole value, and the fields it drops are printed first. A variable never
+  supplies a need: `TELO_*` names and the variables a need or a port is read from are
+  refused as variables.
+
+Saving a value deploys nothing by itself; `--redeploy`, or the question a terminal
+asks, applies it. A deployment missing a required need's value is refused, naming it.
 
 ## Needs supplied by a parent
 

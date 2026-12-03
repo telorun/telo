@@ -63,7 +63,7 @@ function isNotFound(err: unknown, message: string): boolean {
 
 /**
  * The `telo.yaml` published at `ref`, read from the registry itself (never a
- * cache), or `null` when nothing is published there.
+ * cache or a mirror), or `null` when nothing is published there.
  *
  * A ref that does not resolve is not an error: a new version has no predecessor.
  * **Anything else is.** A 401, a 5xx or a DNS failure says nothing about whether
@@ -78,7 +78,9 @@ async function readPublishedManifest(ref: string): Promise<string | null> {
     throw new Error(`Cannot read the published manifest of '${ref}': no transport owns that ref.`);
   }
   try {
-    return (await transport.source.read(ref)).text;
+    return transport.readPublished
+      ? await transport.readPublished(ref)
+      : (await transport.source.read(ref)).text;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (isNotFound(err, message)) return null;

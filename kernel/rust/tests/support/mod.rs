@@ -23,7 +23,7 @@ use telo_analyzer::artifact_selector::PlatformAxis;
 use telo_analyzer::sources::integrity::sha256_base64url;
 use telo_kernel::bundle::files_integrity::{compute_files_integrity, PayloadFile};
 use telo_kernel::bundle::module_artifact::host_platform_target;
-use telo_kernel::transports::oci::oci_client::blob_digest;
+use telo_kernel::transports::oci::blob_digest;
 use telo_kernel::manifest_sources::local_manifest_cache_source::resolve_cache_root;
 
 pub const MANIFEST_LAYER: &str = "application/vnd.telo.module.manifest.v1+tar";
@@ -38,6 +38,7 @@ struct State {
     /// Request path → `Location` answered with a 307.
     redirects: HashMap<String, String>,
     requests: Vec<String>,
+    targets: Vec<String>,
     /// Paths requested carrying an `authorization` header.
     authorized: Vec<String>,
     token_requests: usize,
@@ -71,6 +72,11 @@ impl TestRegistry {
     /// Every path requested, in order.
     pub fn requests(&self) -> Vec<String> {
         self.state.lock().unwrap().requests.clone()
+    }
+
+    /// Every request target, path and query, in order.
+    pub fn targets(&self) -> Vec<String> {
+        self.state.lock().unwrap().targets.clone()
     }
 
     pub fn token_requests(&self) -> usize {
@@ -232,6 +238,7 @@ fn serve(stream: TcpStream, state: &Mutex<State>, host: &str, require_auth: bool
     let (status, headers, body): (&str, Vec<String>, Vec<u8>) = {
         let mut state = state.lock().unwrap();
         state.requests.push(path.clone());
+        state.targets.push(target.clone());
         if authorization.is_some() {
             state.authorized.push(path.clone());
         }

@@ -8,6 +8,8 @@ description: Package a Telo manifest as an OCI container using the telorun/node 
 
 The `telorun/node` image ships a Telo kernel and CLI on top of a Node.js base. Your Dockerfile adds the manifest and a pre-warmed controller cache; the container runs `telo <manifest>` on start.
 
+To run applications on machines of your own without writing a Dockerfile, see [Self-hosting](/deploy/self-hosting): `telo deploy` builds and prepares what this page builds by hand, and a [control plane](/deploy/self-hosting) can also be the registry mirror described below.
+
 ## Two-stage Dockerfile
 
 The canonical pattern: a **build** stage runs `telo install` to materialize `.telo/`, a **production** stage copies the warmed tree and does no network I/O at boot.
@@ -39,17 +41,32 @@ Module layers are warmed for the build machine's os, arch and libc; pass `--plat
 
 Running this in the build stage means the production image is a hermetic snapshot. The kernel resolves every controller and every imported module from disk — boot does **zero** network I/O, which is what makes the image safe to run in airgapped, scale-out, and cold-start scenarios.
 
+`telo install` also warms every **child application** the manifest runs — each resource whose kind takes an application source, such as `App.Instance`, local path or `oci://`, and the ones those run in turn — into the same cache, because a child boots inside its parent's kernel. And it stages the files a local module's `sources:` block declares (verified against their pins), which a run would otherwise download on first use. A child that cannot be loaded, or a staged file whose bytes differ from its pin, fails the install and names the file.
+
 Skip the warm-up and your container will pull controllers on every boot, suffer slow start times, and break entirely if it has no outbound network.
+
+## Install a published application
+
+`telo install` also takes a published application, `oci://<host>/<repository>@<version or digest>[#<pin>]`, and warms it the same way — its own manifest, its imports and layers, its controllers and its child applications — so it starts with no network:
+
+```bash
+telo install oci://registry.example.com/acme/shop@1.4.0#sha256-…
+# later, from the same cache, with the registry unreachable:
+telo run --no-input oci://registry.example.com/acme/shop@1.4.0#sha256-…
+```
+
+A digest or a pin never changes, so `telo run` never asks the registry again; an entry named by version is read from the cache first too, and a new install of that ref is what refreshes it. A wrong `#pin` is refused naming the hash the registry served. A remote entry has no directory to keep a cache in, so it uses the per-user cache (see below), shared by every remote entry; set `TELO_CACHE_DIR` to put it somewhere else, such as a volume baked into an image. On a read-only mount the cache is read as it is.
 
 ## Where the cache lands
 
 The cache root is resolved the same way by `install`, `check` and `run`:
 
 1. `TELO_CACHE_DIR`, if set — it names the cache root itself.
-2. `.telo/cache/` **beside `telo-workspace.yaml`**, when that marker sits anywhere above the manifest.
-3. `.telo/cache/` beside the manifest, when there is no marker.
+2. For a remote entry (`oci://`, `http(s)://`), the per-user `remote` cache: `$XDG_CACHE_HOME/telo/remote`, else `~/.cache/telo/remote` (`~/Library/Caches/telo/remote` on macOS, `%LOCALAPPDATA%\telo\remote` on Windows). It holds the controllers' `npm/` tree too.
+3. `.telo/cache/` **beside `telo-workspace.yaml`**, when that marker sits anywhere above the manifest.
+4. `.telo/cache/` beside the manifest, when there is no marker.
 
-The two-stage Dockerfile above copies only the app directory, so no marker is copied and rule 3 applies — the cache is next to the manifest and the `COPY --from=build` ships it.
+The two-stage Dockerfile above copies only the app directory, so no marker is copied and rule 4 applies — the cache is next to the manifest and the `COPY --from=build` ships it.
 
 **A monorepo is different.** [`telo release`](/extend/releasing-modules) asks you to put `telo-workspace.yaml` at the repository root, and a workspace whose apps import shared libraries by relative path has to copy the whole tree into the build stage anyway. Then `telo install apps/my-app` writes to `/build/.telo/cache`, not `/build/apps/my-app/.telo/cache` — and a production stage that copies only `apps/my-app` ships **no cache at all**. Nothing fails at build time; the container pulls on every boot, and fails outright when it has no network.
 
@@ -139,9 +156,21 @@ services:
 
 Modules and the image come from two places and are resolved separately.
 
-**Modules.** An `oci://<host>/<repo>@<version>` import is fetched over HTTPS from the host written in the ref, and from nowhere else; there is no registry setting that redirects `ghcr.io` elsewhere (`TELO_OCI_REGISTRY` is where `telo release` publishes, not where imports are read from). Credentials come from the Docker configuration: the `config.json` under `DOCKER_CONFIG` (default `~/.docker`), using a per-registry `credHelpers` entry, then a global `credsStore`, then an inline `auths` entry, and anonymous access when none matches. In a build stage, mount that file as a build secret rather than copying it into a layer.
+**Modules.** An `oci://<host>/<repo>@<version>` import is fetched over HTTPS from the host written in the ref, and from nowhere else, unless `TELO_OCI_MIRRORS` names a mirror (`TELO_OCI_REGISTRY` is where `telo release` publishes, not where imports are read from). Credentials come from the Docker configuration: the `config.json` under `DOCKER_CONFIG` (default `~/.docker`), using a per-registry `credHelpers` entry, then a global `credsStore`, then an inline `auths` entry, and anonymous access when none matches. In a build stage, mount that file as a build secret rather than copying it into a layer.
 
-**A mirror.** To serve modules from a registry you control, copy the artifacts of the `telorun/*` modules you import to it with an OCI copy tool, keeping the org layout (the standard library's modules import each other by relative path, so they must stay siblings), then change each `imports:` source to the mirror's host. The `#sha256-` pin is over the manifest's bytes, so a byte-identical copy verifies against the pin you already have. Confirm a mirror with `telo install` against it and the offline run below.
+**A mirror.** `TELO_OCI_MIRRORS` sends pulls to a registry you control, with every import and pin left as it is:
+
+```bash
+TELO_OCI_MIRRORS="ghcr.io=harbor.example.com/ghcr *=http://mirror:5000" telo install ./telo.yaml
+```
+
+- An entry is `<registry>=<mirror>,<mirror>`, entries are separated by whitespace, `*` matches any registry, and a registry's own entry beats it. A mirror is `[http://|https://]host[:port][/prefix]`, HTTPS by default; the prefix goes before the repository (`harbor.example.com/v2/ghcr/telorun/console/…`), which is how a Harbor proxy project is addressed.
+- The next mirror is asked when one answers `404` or `410`, and on nothing else. Nothing but the mirrors is ever asked, so an air gap never reaches out; end an entry with `,direct` to ask the registry itself last.
+- Any stock registry works: `distribution`, zot, Harbor. Fill it as a pull-through cache, or copy the artifacts of the modules you import to it with an OCI copy tool, keeping their repository names — the standard library's modules import each other by relative path, so they must stay siblings. Each request also carries `?ns=<registry>`, for a mirror that serves several.
+- The `#sha256-` pins decide what is accepted, so bytes a mirror altered are refused, and a failure names the mirror that was asked. A mirror's credentials are read under its own host.
+- `TELO_SOURCE_MIRROR=<base URL>` does the same for the files a module's `sources:` block downloads while it is read from a checkout: each becomes `GET <base>?url=<upstream URL>`, and the upstream is never asked.
+
+Both are read from the environment the process starts with, never from an env file, and a value that does not read refuses the load.
 
 **No registry at run time.** The deploy needs none when the image is built from a warmed cache:
 
@@ -153,6 +182,13 @@ docker run --rm --network none --read-only --tmpfs /tmp -e PORT=8080 my-app:1.0.
 Run the built image once with `--network none` and the real environment; if it boots, nothing was fetched. Only the build stage ever reaches a registry, and it is the only place the credentials are needed. To carry the image into a network with no registry at all, `docker save` / `docker load` it. The base image comes from a registry too: mirror `telorun/node` and name the mirror in `FROM`, pinned by digest ([hardening checklist](/deploy/security#hardening-checklist)).
 
 Packaging as a [standalone binary](/learn/packaging-an-app) is the other offline shape: the payload carries every module and controller.
+
+## Readiness
+
+An image has no `HEALTHCHECK`, because only the application knows its routes. A
+host that wants to know when the application has finished starting, with no
+route declared, sets `TELO_HOST_HEALTH_LISTEN=0.0.0.0:8081` and polls
+`GET /readyz` there — see [Readiness without a route](/deploy/production#readiness-without-a-route).
 
 ## One-shot vs long-running
 

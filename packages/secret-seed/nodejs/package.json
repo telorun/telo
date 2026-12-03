@@ -1,0 +1,50 @@
+{
+  "name": "@telorun/secret-seed",
+  "version": "0.1.0",
+  "description": "The Telo secret seed: its unpadded base64url encoding and refusals, the secret-seed file read-or-create, and the derivation of a child seed from a seed and a label.",
+  "keywords": [
+    "telo",
+    "secret",
+    "seed",
+    "hkdf"
+  ],
+  "author": "Bartosz Pasiński <bartosz.pasinski@codenet.pl>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/telorun/telo.git",
+    "directory": "packages/secret-seed/nodejs"
+  },
+  "homepage": "https://github.com/telorun/telo#readme",
+  "bugs": {
+    "url": "https://github.com/telorun/telo/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/**",
+    "src/**"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prepack": "cp ../LICENSE ../README.md . && node ../../../scripts/rewrite-pack-links.mjs . --readme-from ../README.md",
+    "postpack": "node ../../../scripts/rewrite-pack-links.mjs . --restore && rm -f LICENSE README.md"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

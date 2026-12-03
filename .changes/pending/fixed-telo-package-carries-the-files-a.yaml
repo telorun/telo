@@ -1,0 +1,7 @@
+units:
+  cli: Fixed
+body: "telo package carries the files a local module's assets: patterns select and the
+  applications an imported library's resources run, which it left out, and the code it
+  builds for local modules no longer names the directories it was built in. telo install
+  also writes the compiled CEL expressions a start reads, so a read-only start emits
+  none."

@@ -69,7 +69,7 @@ describe("marker diagnostics", () => {
 describe("marker completion", () => {
   it("offers the blocks at the top level", () => {
     const items = workspaceCompletions("", { line: 0, character: 0 });
-    expect(items.map((i) => i.label)).toEqual(["release", "env", "audit"]);
+    expect(items.map((i) => i.label)).toEqual(["release", "env", "audit", "telo", "deploy"]);
   });
 
   it("offers a block's own keys inside it", () => {
@@ -166,5 +166,28 @@ describe("an entry that claims nothing", () => {
     );
     expect(found.map((d) => d.code)).toEqual(["WORKSPACE_ENTRY_SHADOWED"]);
     expect(found[0].message).toContain("excluded by");
+  });
+});
+
+describe("telo: and deploy: in the marker", () => {
+  it("diagnoses both blocks from the text alone, anchored on the key", () => {
+    const found = workspaceDiagnostics("telo: ^1.0.0\ndeploy:\n  controlPlane: https://a.example.com\n  projct: prj_1\n");
+    expect(found.map((d) => [d.code, d.range.start.line])).toEqual([
+      ["WORKSPACE_INVALID_VALUE", 0],
+      ["WORKSPACE_UNKNOWN_KEY", 3],
+    ]);
+  });
+
+  it("flags an override naming no application when the host can look", () => {
+    const text = "telo:\n  overrides:\n    apps/gone: 0.1.0\n";
+    expect(workspaceDiagnostics(text)).toEqual([]);
+    const found = workspaceDiagnostics(text, env({ applicationAt: () => "missing" }));
+    expect(found.map((d) => [d.code, d.range.start.line])).toEqual([["WORKSPACE_INVALID_VALUE", 2]]);
+  });
+
+  it("offers the deploy block's keys and a stage's keys", () => {
+    const stage = "deploy:\n  stages:\n    prod:\n      \n";
+    expect(workspaceCompletions(stage, { line: 3, character: 6 }).map((c) => c.label)).toEqual(["controlPlane", "project"]);
+    expect(workspaceCompletions("deploy:\n  \n", { line: 1, character: 2 }).map((c) => c.label)).toEqual(["controlPlane", "project", "stages"]);
   });
 });

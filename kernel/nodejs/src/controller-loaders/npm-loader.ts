@@ -4,12 +4,12 @@ import { execFile } from "child_process";
 import * as crypto from "crypto";
 import * as fs from "fs/promises";
 import { createRequire } from "module";
-import * as os from "os";
 import { PackageURL } from "packageurl-js";
 import * as path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { promisify } from "util";
 import { hostEnv } from "../host-env.js";
+import { remoteCacheRoot } from "../user-cache-root.js";
 import { withoutHostValues } from "../host-values.js";
 import { tryBuildControllerBundle } from "./bundle-builder.js";
 import { withDirectoryLock } from "../directory-lock.js";
@@ -120,8 +120,8 @@ export interface NpmControllerLoaderOptions {
 /**
  * The npm-loader maintains a single install root per kernel process. For a
  * local entry manifest (`file://` URL or bare path) the root lives at
- * `<entry-manifest-dir>/.telo/cache/npm/`; for an HTTP(S) entry URL it lives in a
- * user-level cache keyed by `sha256(entryUrl)` (see `computeInstallRoot`).
+ * `<entry-manifest-dir>/.telo/cache/npm/`; for an HTTP(S) or `oci://` entry URL it lives in a
+ * user-level remote cache (see `computeInstallRoot`).
  * Every controller — registry tag or `local_path` — is installed under a
  * version-scoped npm alias (`npm install <alias>@<spec>`, see `installAlias`)
  * into this root, then imported from `<root>/node_modules/<alias>`. The alias
@@ -761,21 +761,15 @@ async function readDepSpec(installRoot: string, packageName: string): Promise<st
  *   `<entry-dir>/.telo/cache/npm/`. Same as before — keeps the "install lives with
  *   the project" story for local development and Docker builds where the
  *   tree is `COPY`-d into the image.
- * - `http(s)://` URL: there is no on-disk anchor next to the manifest, so
- *   the install root lives in a user-level cache keyed by the SHA-256 of
- *   the entry URL: `<cacheDir>/<hash>/npm/`. Repeat runs of the same URL
- *   hit the same cache; distinct URLs get isolated trees so two unrelated
- *   remote apps don't share `node_modules` (different controller versions,
- *   different realm-collapse pins).
+ * - `http(s)://` or `oci://` URL: there is no on-disk anchor next to the
+ *   manifest, so the install root lives in the per-user remote cache,
+ *   `<per-user cache>/remote/npm/` (`$XDG_CACHE_HOME/telo/remote` on Linux),
+ *   shared by every remote entry — the loader keys the root within it by the
+ *   realm package and the host platform. A kernel reading the entry passes the
+ *   cache root it resolved (`TELO_CACHE_DIR` included), which overrides this.
  *
- *   Cache location, in priority order:
- *     1. `$TELO_NPM_CACHE_DIR` (explicit override — tests use this to avoid
- *        polluting the developer's `~/.cache`).
- *     2. `$XDG_CACHE_HOME/telo/remote` (standard XDG path on Linux).
- *     3. `<os.homedir()>/.cache/telo/remote` (POSIX fallback / macOS).
- *
- * Unrecognised schemes (anything that isn't `file://`, `http://`, or
- * `https://`) still throw `ControllerEnvMissingError` so the dispatcher can
+ * Unrecognised schemes (anything that isn't `file://`, `http://`, `https://` or
+ * `oci://`) still throw `ControllerEnvMissingError` so the dispatcher can
  * advance to a non-npm candidate.
  */
 function computeInstallRoot(entryUrl: string): string {
@@ -789,21 +783,23 @@ function computeInstallRoot(entryUrl: string): string {
     return path.join(path.dirname(path.resolve(entryUrl)), ".telo", "cache", "npm");
   }
   const scheme = schemeMatch[1].toLowerCase();
-  if (scheme === "http" || scheme === "https") {
-    const env = hostEnv();
-    const cacheBase =
-      env.TELO_NPM_CACHE_DIR ||
-      (env.XDG_CACHE_HOME
-        ? path.join(env.XDG_CACHE_HOME, "telo", "remote")
-        : path.join(os.homedir(), ".cache", "telo", "remote"));
-    return path.join(cacheBase, sha256(entryUrl), "npm");
+  if (scheme === "http" || scheme === "https" || scheme === "oci") {
+    const base = remoteCacheRoot();
+    if (!base) {
+      throw new ControllerEnvMissingError(
+        `[telo] this machine has no per-user cache directory (HOME, or LOCALAPPDATA on Windows, is ` +
+          `unset) to install the controllers of a remote entry into. Set TELO_CACHE_DIR to a directory ` +
+          `of your own. (entryUrl: ${entryUrl})`,
+      );
+    }
+    return path.join(base, "npm");
   }
   // Env-missing rather than a hard error: the dispatcher should advance to
   // the next candidate when a non-npm scheme is paired with a `pkg:cargo`
   // (or other) fallback.
   throw new ControllerEnvMissingError(
     `[telo] entry URL scheme '${schemeMatch[1]}' is not supported by the npm controller ` +
-      `loader. Supported schemes: file://, http://, https://, or a bare filesystem path. ` +
+      `loader. Supported schemes: file://, http://, https://, oci://, or a bare filesystem path. ` +
       `(entryUrl: ${entryUrl})`,
   );
 }

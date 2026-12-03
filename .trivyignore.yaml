@@ -78,3 +78,16 @@ vulnerabilities:
     statement: *npm-bundled-tar
     paths: *npm-bundled-tar-path
     expired_at: 2027-03-02
+  - id: CVE-2026-140044
+    statement: "Upstream image: busybox / ssl_client 1.37.0-r31 in the Alpine base of the pinned docker.io/library/caddy 2.11.9 and docker.io/goacme/lego v5.8.2 images, which the deploy agent runs unmodified as the edge and the ACME client; their newest builds still carry r31, and the pins match what Docker Hub serves. Ends when either image is rebuilt on busybox >= 1.37.0-r32 and Renovate moves the pin."
+    expired_at: 2027-01-02
+  - id: CVE-2026-107494
+    statement: "Upstream image: libssl3 / libcrypto3 3.5.9-r0 in the Alpine base of the pinned docker.io/library/caddy 2.11.9 and docker.io/goacme/lego v5.8.2 images, which the deploy agent runs unmodified; the flaw is in OpenSSL's QUIC stack, which neither Go program links (both use Go's own TLS). Ends when either image is rebuilt on OpenSSL >= 3.5.10-r0 and Renovate moves the pin."
+    expired_at: 2027-01-02
+  - id: CVE-2026-124709
+    statement: "Upstream image: libssl3 / libcrypto3 3.5.9-r0 in the Alpine base of the pinned docker.io/library/caddy 2.11.9 and docker.io/goacme/lego v5.8.2 images, which the deploy agent runs unmodified; the flaw is a memory leak in OpenSSL's QUIC stream handling, which neither Go program links (both use Go's own TLS). Ends when either image is rebuilt on OpenSSL >= 3.5.9-r2 and Renovate moves the pin."
+    expired_at: 2027-01-02
+  - id: CVE-2026-78661
+    statement: "Upstream image: golang.org/x/net v0.60.0 compiled into the pinned docker.io/library/caddy 2.11.9 binary; the flaw is in x/net/html, an HTML parser the edge's reverse proxy and TLS configuration do not call. No caddy release builds against x/net >= 0.62.0 yet. Ends when caddy releases one and Renovate moves the pin."
+    paths: [usr/bin/caddy]
+    expired_at: 2027-01-02

@@ -3595,6 +3595,27 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   listening socket does, so an app whose only work is scheduled needs no
   server: do not add one to keep the process up. Add a server only for what a
   server gives you — a route, a health probe, an on-demand trigger.
+- **Readiness needs no route.** A host that must know when the app has started
+  (a deploy agent, an orchestrator) sets `TELO_HOST_HEALTH_LISTEN=<host>:<port>`,
+  and the kernel itself answers `GET /readyz` there: `503` while starting or
+  stopping, `200` once every `targets:` entry has run (a Service when it is
+  serving, a Runnable when it completed). So never add a server, a port or a
+  `/health` route only to be probed — a portless worker is ready too — and
+  remember that a server bound to `127.0.0.1` never becomes ready behind a
+  deploy agent.
+- **Deploying is `telo deploy`, not a manifest change.** `telo deploy
+  ./apps/<slug>` checks, packs and rolls the application out to a control plane
+  (one the user installs on a machine with Docker, or another host of the deploy
+  protocol); the control plane supplies its public addresses, durable
+  directories and generated keys, and the user sets variables with `telo deploy
+  variables set`. Nothing in the manifest names a host, a domain or a stage, so
+  the same application runs under `telo run`, a runner and a deployment
+  unchanged. The workspace marker `telo-workspace.yaml` gains two blocks the
+  first deploy writes — `deploy: { controlPlane, project, stages? }` (where to
+  deploy; the project's id, never its name) and `telo: <exact version>` or
+  `{ version?, overrides? }` (the telo the apps are deployed on, `overrides`
+  keyed by an app's workspace-relative path or an `oci://` repository). Do not
+  write or edit either unless the user asks; never invent a project id.
 - **Opening the app's own page — `Telo.OpenUrl`.** A built-in Invocable (no
   import) with input `url` (a `Telo.Url`, scheme `http` or `https`; a literal of
   another scheme is `URL_INVALID`, a computed one `ERR_INPUT_INVALID`) and

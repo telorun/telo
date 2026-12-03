@@ -22,9 +22,10 @@ import {
 } from "./manifest-freshness.js";
 import { outErrLine } from "./output.js";
 
-/** Where one input path's manifest cache lives. `null` for an HTTP(S) entry,
- *  which has no local anchor to hang a `.telo` directory off. */
+/** Where one input path's manifest cache lives. `null` for an entry with no
+ *  cache root at all; a remote one lives in the per-user remote cache. */
 export interface CacheTarget {
+  /** The entry's directory — empty for a remote entry, which has none. */
   entryDir: string;
   manifestsDir: string;
   /** A packaged executable's payload ({@link ManifestInput.cacheSealed}). */
@@ -32,10 +33,9 @@ export interface CacheTarget {
 }
 
 export function cacheTargetFor(input: ManifestInput): CacheTarget | null {
-  const entryDir = resolveEntryDir(input.entryPath);
-  if (!input.cacheRoot || entryDir === null) return null;
+  if (!input.cacheRoot) return null;
   return {
-    entryDir,
+    entryDir: resolveEntryDir(input.entryPath) ?? "",
     manifestsDir: path.join(input.cacheRoot, "manifests"),
     sealed: input.cacheSealed,
   };

@@ -1,0 +1,2719 @@
+{
+ "format": 1,
+ "rfc8032": [
+  {
+   "name": "RFC 8032 test 1",
+   "secret": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+   "publicKey": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+   "message": "",
+   "signature": "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+  },
+  {
+   "name": "RFC 8032 test 2",
+   "secret": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+   "publicKey": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+   "message": "72",
+   "signature": "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
+  }
+ ],
+ "pae": [
+  {
+   "payloadType": "http://example.com/HelloWorld",
+   "payload": "hello world",
+   "pae": "DSSEv1 29 http://example.com/HelloWorld 11 hello world"
+  },
+  {
+   "payloadType": "",
+   "payload": "",
+   "pae": "DSSEv1 0  0 "
+  },
+  {
+   "payloadType": "application/vnd.telo.release.v1+json",
+   "payload": "{}",
+   "pae": "DSSEv1 36 application/vnd.telo.release.v1+json 2 {}"
+  }
+ ],
+ "verify": [
+  {
+   "name": "good-telo-release",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 1,
+    "signedBy": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+    "learned": 1
+   }
+  },
+  {
+   "name": "good-control-plane-release",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoiY29udHJvbC1wbGFuZSIsInZlcnNpb24iOiIwLjQuMCIsInB1Ymxpc2hlZEF0IjoiMjAyNi0xMi0wMVQxMDowMDowMFoiLCJpbWFnZXMiOlt7InJvbGUiOiJjb250cm9sLXBsYW5lIiwicmVwb3NpdG9yeSI6ImdoY3IuaW8vdGVsb3J1bi9jb250cm9sLXBsYW5lIiwidGFnIjoiMC40LjAiLCJkaWdlc3QiOiJzaGEyNTY6NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NCIsInBsYXRmb3JtcyI6W3sib3MiOiJsaW51eCIsImFyY2giOiJhbWQ2NCIsImxpYmMiOm51bGwsImRpZ2VzdCI6InNoYTI1Njo1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1In1dfV0sImZpbGVzIjpbeyJuYW1lIjoiY29udHJvbC1wbGFuZS5zaCIsInJvbGUiOiJpbnN0YWxsZXIiLCJieXRlcyI6MTAsInNoYTI1NiI6ImNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2QifV0sImFnZW50R2VuZXJhdGlvbnMiOlsxXX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "r6xjxnlcg_onZ9-38yRD6-dKEn6Mo44BTFM5DWloSh04jf53SLLjKb_YxVA3reGSjYoUVJaffBbYwPkFRxbCBw"
+     }
+    ]
+   },
+   "expected": {
+    "product": "control-plane",
+    "version": "0.4.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 1,
+    "signedBy": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+    "learned": 1
+   }
+  },
+  {
+   "name": "control-plane-release-with-upstream-images",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoiY29udHJvbC1wbGFuZSIsInZlcnNpb24iOiIwLjQuMCIsInB1Ymxpc2hlZEF0IjoiMjAyNi0xMi0wMVQxMDowMDowMFoiLCJpbWFnZXMiOlt7InJvbGUiOiJjb250cm9sLXBsYW5lIiwicmVwb3NpdG9yeSI6ImdoY3IuaW8vdGVsb3J1bi9jb250cm9sLXBsYW5lIiwidGFnIjoiMC40LjAiLCJkaWdlc3QiOiJzaGEyNTY6NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NCIsInBsYXRmb3JtcyI6W3sib3MiOiJsaW51eCIsImFyY2giOiJhbWQ2NCIsImxpYmMiOm51bGwsImRpZ2VzdCI6InNoYTI1Njo1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1In1dfSx7InJvbGUiOiJkZXBsb3ktcHJveHkiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL2xpYnJhcnkvY2FkZHkiLCJ0YWciOiIyLjExLjkiLCJkaWdlc3QiOiJzaGEyNTY6NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NiIsInBsYXRmb3JtcyI6W3sib3MiOiJsaW51eCIsImFyY2giOiJhbWQ2NCIsImxpYmMiOm51bGwsImRpZ2VzdCI6InNoYTI1Njo3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3In1dfSx7InJvbGUiOiJhY21lLWNsaWVudCIsInJlcG9zaXRvcnkiOiJkb2NrZXIuaW8vZ29hY21lL2xlZ28iLCJ0YWciOiJ2NS4wLjAiLCJkaWdlc3QiOiJzaGEyNTY6ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4OCIsInBsYXRmb3JtcyI6W3sib3MiOiJsaW51eCIsImFyY2giOiJhbWQ2NCIsImxpYmMiOm51bGwsImRpZ2VzdCI6InNoYTI1Njo5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5In1dfV0sImZpbGVzIjpbeyJuYW1lIjoiY29udHJvbC1wbGFuZS5zaCIsInJvbGUiOiJpbnN0YWxsZXIiLCJieXRlcyI6MTAsInNoYTI1NiI6ImNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2QifSx7Im5hbWUiOiJjYWRkeV8yLjExLjlfbGludXhfYW1kNjQudGFyLmd6Iiwicm9sZSI6ImRlcGxveS1wcm94eSIsIm9zIjoibGludXgiLCJhcmNoIjoiYW1kNjQiLCJieXRlcyI6MjAsInNoYTI1NiI6ImVmZWZlZmVmZWZlZmVmZWZlZmVmZWZlZmVmZWZlZmVmZWZlZmVmZWZlZmVmZWZlZmVmZWZlZmVmZWZlZmVmZWYifV0sImFnZW50R2VuZXJhdGlvbnMiOlsxXX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "eG0vs4bB1U87-V0T5Ggidxw1zpJQR938m72NSc_lvGMKzFI7j2VuCZ6PcEm4m4I8UwVltZ3UxYLDVE6Lu9rsBA"
+     }
+    ]
+   },
+   "expected": {
+    "product": "control-plane",
+    "version": "0.4.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 1,
+    "signedBy": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+    "learned": 1
+   }
+  },
+  {
+   "name": "image-of-an-unknown-role",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoiY29udHJvbC1wbGFuZSIsInZlcnNpb24iOiIwLjQuMCIsInB1Ymxpc2hlZEF0IjoiMjAyNi0xMi0wMVQxMDowMDowMFoiLCJpbWFnZXMiOlt7InJvbGUiOiJkbnMtc2VydmVyIiwicmVwb3NpdG9yeSI6ImRvY2tlci5pby9saWJyYXJ5L2NvcmVkbnMiLCJ0YWciOiIxLjAuMCIsImRpZ2VzdCI6InNoYTI1Njo2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2IiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6bnVsbCwiZGlnZXN0Ijoic2hhMjU2Ojc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3NzcifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJjb250cm9sLXBsYW5lLnNoIiwicm9sZSI6Imluc3RhbGxlciIsImJ5dGVzIjoxMCwic2hhMjU2IjoiY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZCJ9XSwiYWdlbnRHZW5lcmF0aW9ucyI6WzFdfQ",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "qEIsoHyYP6X8L4gbNxhN3lr7NLOym00Lp8ZodXTr27ls6vCkdMKv7IQObx-1C3bp6v-XC4eNB-EePwbvuFd8CA"
+     }
+    ]
+   },
+   "expected": {
+    "product": "control-plane",
+    "version": "0.4.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "keys-signed-by-the-spare-root",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjozLCJrZXlzIjpbeyJrZXlpZCI6IjA4MGI4NDRkOGM5NmJkMDU0NmIwZmE3NTVlYWZmZjk3MzMwMzU0NTFkYTlhMGJkZWEyOGQ0NjRmZjdiNjhkOTciLCJwdWJsaWNLZXkiOiJaS2VIR0xad3k2eVY2WFJhX29nNkthQm5PSi1FaVZUQWl4Y1hobEluX2c0In1dfQ",
+    "signatures": [
+     {
+      "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+      "sig": "EisiVKTf-od6tamw_qq3mvtVnUoxz2wPVT1FBTS8SGpF2mIP9C1MJykoUUgmLKYHaQUOrNk8WDOLAT4o8tFOAQ"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "080b844d8c96bd0546b0fa755eafff9733035451da9a0bdea28d464ff7b68d97",
+      "sig": "b3Kk24ff312fxiWyTsoOmRPjE4Y9YrrY63SaqhdYLVVcgo_LvQ0XqtwwtIBTWFkugN1k0Kxu6NXFlK5kQj5YBw"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 3,
+    "signedBy": "080b844d8c96bd0546b0fa755eafff9733035451da9a0bdea28d464ff7b68d97",
+    "learned": 3
+   }
+  },
+  {
+   "name": "one-valid-signature-among-bad-ones",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "033844ae2b73090218ca179f05208de67561a6ab7bce118db170fc99e2f70165",
+      "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+     },
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+     },
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 1,
+    "signedBy": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+    "learned": 1
+   }
+  },
+  {
+   "name": "newer-attached-set-is-used-and-learned",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "RX2GC89iwAnhfq_2GSlqbF0mQr0fs8YffiytGLHEsmrJGnHslUYXhPr2CXYKMDAQkXm5-WYMkXoHkpwN4Ck-Dw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 2,
+    "signedBy": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+    "learned": 2
+   }
+  },
+  {
+   "name": "newer-attached-set-is-learned-from-a-refused-release",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "RX2GC89iwAnhfq_2GSlqbF0mQr0fs8YffiytGLHEsmrJGnHslUYXhPr2CXYKMDAQkXm5-WYMkXoHkpwN4Ck-Dw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "033844ae2b73090218ca179f05208de67561a6ab7bce118db170fc99e2f70165",
+      "sig": "SpwMKY1QA5EHZXQWpOKdHlLzLGmVXUc3v_9lMzWqYQGGF4lN1RRVu5mzVve6Lt_n_FELrmHrbCNbis6GkzJMBA"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 2
+   }
+  },
+  {
+   "name": "newer-accepted-set-is-used",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "RX2GC89iwAnhfq_2GSlqbF0mQr0fs8YffiytGLHEsmrJGnHslUYXhPr2CXYKMDAQkXm5-WYMkXoHkpwN4Ck-Dw"
+     }
+    ]
+   },
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 2,
+    "signedBy": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+    "learned": null
+   }
+  },
+  {
+   "name": "old-attached-set-under-a-newer-accepted-one",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "RX2GC89iwAnhfq_2GSlqbF0mQr0fs8YffiytGLHEsmrJGnHslUYXhPr2CXYKMDAQkXm5-WYMkXoHkpwN4Ck-Dw"
+     }
+    ]
+   },
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "1445a12ba84f22917960a3e6fb042b3f756879b38077a3bde6522cb70b4020ba",
+      "sig": "1oW22n3fIkKqsd-U773s75q2EKGkqRzfoVt5e2Hm80r8RQwSoE7fzz-AvRXZ4_2dIl-UeLeQEXJrZptGPVCFAA"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 2,
+    "signedBy": "1445a12ba84f22917960a3e6fb042b3f756879b38077a3bde6522cb70b4020ba",
+    "learned": null
+   }
+  },
+  {
+   "name": "old-attached-set-under-a-newer-embedded-one",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "RX2GC89iwAnhfq_2GSlqbF0mQr0fs8YffiytGLHEsmrJGnHslUYXhPr2CXYKMDAQkXm5-WYMkXoHkpwN4Ck-Dw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "1445a12ba84f22917960a3e6fb042b3f756879b38077a3bde6522cb70b4020ba",
+      "sig": "1oW22n3fIkKqsd-U773s75q2EKGkqRzfoVt5e2Hm80r8RQwSoE7fzz-AvRXZ4_2dIl-UeLeQEXJrZptGPVCFAA"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 2,
+    "signedBy": "1445a12ba84f22917960a3e6fb042b3f756879b38077a3bde6522cb70b4020ba",
+    "learned": 1
+   }
+  },
+  {
+   "name": "no-attached-set",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": null,
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 1,
+    "signedBy": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+    "learned": null
+   }
+  },
+  {
+   "name": "sets-are-never-joined",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "U_W4rBVI35QDpHupPfRnHDjwZuMD3rS20WmnrURtaaSdoyi8HUiAjif3nneFoERnht9Aa3d28fxVMa7h3CkIDQ"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6IjA4MGI4NDRkOGM5NmJkMDU0NmIwZmE3NTVlYWZmZjk3MzMwMzU0NTFkYTlhMGJkZWEyOGQ0NjRmZjdiNjhkOTciLCJwdWJsaWNLZXkiOiJaS2VIR0xad3k2eVY2WFJhX29nNkthQm5PSi1FaVZUQWl4Y1hobEluX2c0In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "YNVoDnR1V1lldk49lMbQM6xzDdceRSp6hRDz9kf6rgkCZhjHdEvzrFttBvlHNXNd65y6zigcRUvtqFu1IQbJBg"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "080b844d8c96bd0546b0fa755eafff9733035451da9a0bdea28d464ff7b68d97",
+      "sig": "b3Kk24ff312fxiWyTsoOmRPjE4Y9YrrY63SaqhdYLVVcgo_LvQ0XqtwwtIBTWFkugN1k0Kxu6NXFlK5kQj5YBw"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "equal-versions-take-the-embedded-set",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "oG_a17TOy2c8HXPqm9h3RY_s5JnZIvnDa0ha8lL_EGdTtPYx-7G7PhULTNltJHSSKmqPxCCTMZxFAdWP-nOjBw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6IjA4MGI4NDRkOGM5NmJkMDU0NmIwZmE3NTVlYWZmZjk3MzMwMzU0NTFkYTlhMGJkZWEyOGQ0NjRmZjdiNjhkOTciLCJwdWJsaWNLZXkiOiJaS2VIR0xad3k2eVY2WFJhX29nNkthQm5PSi1FaVZUQWl4Y1hobEluX2c0In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "YNVoDnR1V1lldk49lMbQM6xzDdceRSp6hRDz9kf6rgkCZhjHdEvzrFttBvlHNXNd65y6zigcRUvtqFu1IQbJBg"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "080b844d8c96bd0546b0fa755eafff9733035451da9a0bdea28d464ff7b68d97",
+      "sig": "b3Kk24ff312fxiWyTsoOmRPjE4Y9YrrY63SaqhdYLVVcgo_LvQ0XqtwwtIBTWFkugN1k0Kxu6NXFlK5kQj5YBw"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "equal-versions-take-the-accepted-set-before-the-attached",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "U_W4rBVI35QDpHupPfRnHDjwZuMD3rS20WmnrURtaaSdoyi8HUiAjif3nneFoERnht9Aa3d28fxVMa7h3CkIDQ"
+     }
+    ]
+   },
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6IjA4MGI4NDRkOGM5NmJkMDU0NmIwZmE3NTVlYWZmZjk3MzMwMzU0NTFkYTlhMGJkZWEyOGQ0NjRmZjdiNjhkOTciLCJwdWJsaWNLZXkiOiJaS2VIR0xad3k2eVY2WFJhX29nNkthQm5PSi1FaVZUQWl4Y1hobEluX2c0In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "1ZBgi0jx3XkyNYELGJWjezGV4vl4Rz93GgG5522LptsobFxExqZKa8NhW3tKGva1eXwOpiKSmh4dI5JthNvFBg"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "080b844d8c96bd0546b0fa755eafff9733035451da9a0bdea28d464ff7b68d97",
+      "sig": "b3Kk24ff312fxiWyTsoOmRPjE4Y9YrrY63SaqhdYLVVcgo_LvQ0XqtwwtIBTWFkugN1k0Kxu6NXFlK5kQj5YBw"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "closed-key-listing-the-release",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "RX2GC89iwAnhfq_2GSlqbF0mQr0fs8YffiytGLHEsmrJGnHslUYXhPr2CXYKMDAQkXm5-WYMkXoHkpwN4Ck-Dw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "1445a12ba84f22917960a3e6fb042b3f756879b38077a3bde6522cb70b4020ba",
+      "sig": "1oW22n3fIkKqsd-U773s75q2EKGkqRzfoVt5e2Hm80r8RQwSoE7fzz-AvRXZ4_2dIl-UeLeQEXJrZptGPVCFAA"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 2,
+    "signedBy": "1445a12ba84f22917960a3e6fb042b3f756879b38077a3bde6522cb70b4020ba",
+    "learned": 2
+   }
+  },
+  {
+   "name": "closed-key-not-listing-the-release",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "RX2GC89iwAnhfq_2GSlqbF0mQr0fs8YffiytGLHEsmrJGnHslUYXhPr2CXYKMDAQkXm5-WYMkXoHkpwN4Ck-Dw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAyVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "1445a12ba84f22917960a3e6fb042b3f756879b38077a3bde6522cb70b4020ba",
+      "sig": "fpIs5Yi_HEDEOVE7c4uQiHVsNdSR6kAKXwD0kWywh2XFgE81NMtfb7RBo1xuuU7xOSVAivDe7YzfqeNH260tAg"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 2
+   }
+  },
+  {
+   "name": "release-listed-for-another-closed-key",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6IjA4MGI4NDRkOGM5NmJkMDU0NmIwZmE3NTVlYWZmZjk3MzMwMzU0NTFkYTlhMGJkZWEyOGQ0NjRmZjdiNjhkOTciLCJwdWJsaWNLZXkiOiJaS2VIR0xad3k2eVY2WFJhX29nNkthQm5PSi1FaVZUQWl4Y1hobEluX2c0IiwicmVsZWFzZXMiOlsic2hhMjU2OjU3YTVkMzBjMTFhMTgyZDIwMTNkNjFmYmQzNzM2ZjcyZTYyYzM0Y2NhMzAxMzQ5ZmM0NjA0MmYxNGRlODU0ZTEiXX0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "FcvSwOtjEt7nD-PyOlh61-TcWGWaoMKS_pYS4OyumD3IwOCBKZLNp4MqlfF1d9f91rHfwIVVbpt4Dn0O4vfSCg"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "080b844d8c96bd0546b0fa755eafff9733035451da9a0bdea28d464ff7b68d97",
+      "sig": "b3Kk24ff312fxiWyTsoOmRPjE4Y9YrrY63SaqhdYLVVcgo_LvQ0XqtwwtIBTWFkugN1k0Kxu6NXFlK5kQj5YBw"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 2
+   }
+  },
+  {
+   "name": "listed-release-without-a-valid-signature",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "RX2GC89iwAnhfq_2GSlqbF0mQr0fs8YffiytGLHEsmrJGnHslUYXhPr2CXYKMDAQkXm5-WYMkXoHkpwN4Ck-Dw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "1445a12ba84f22917960a3e6fb042b3f756879b38077a3bde6522cb70b4020ba",
+      "sig": "SpwMKY1QA5EHZXQWpOKdHlLzLGmVXUc3v_9lMzWqYQGGF4lN1RRVu5mzVve6Lt_n_FELrmHrbCNbis6GkzJMBA"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 2
+   }
+  },
+  {
+   "name": "release-key-removed-by-a-newer-set",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjA4MGI4NDRkOGM5NmJkMDU0NmIwZmE3NTVlYWZmZjk3MzMwMzU0NTFkYTlhMGJkZWEyOGQ0NjRmZjdiNjhkOTciLCJwdWJsaWNLZXkiOiJaS2VIR0xad3k2eVY2WFJhX29nNkthQm5PSi1FaVZUQWl4Y1hobEluX2c0In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "LvbXuHwjuiWeeOsak5CyGBx4g3h7RbrZuhafGonuQinwJ5m-s7LchOi-bAFJGVh_RhAIqMtfsvTkSFTnBSG8AQ"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "RX2GC89iwAnhfq_2GSlqbF0mQr0fs8YffiytGLHEsmrJGnHslUYXhPr2CXYKMDAQkXm5-WYMkXoHkpwN4Ck-Dw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "080b844d8c96bd0546b0fa755eafff9733035451da9a0bdea28d464ff7b68d97",
+      "sig": "b3Kk24ff312fxiWyTsoOmRPjE4Y9YrrY63SaqhdYLVVcgo_LvQ0XqtwwtIBTWFkugN1k0Kxu6NXFlK5kQj5YBw"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 2
+   }
+  },
+  {
+   "name": "unverifiable-attached-set-contributes-nothing",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjo5LCJrZXlzIjpbeyJrZXlpZCI6IjAzMzg0NGFlMmI3MzA5MDIxOGNhMTc5ZjA1MjA4ZGU2NzU2MWE2YWI3YmNlMTE4ZGIxNzBmYzk5ZTJmNzAxNjUiLCJwdWJsaWNLZXkiOiI3S3NZUS1fMkFveDcwSXdMeHNydmRhaWZtLTBTZmYyMWVKaVJYdldiWERzIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "eb75301663ea0272637922b06aef65af84b4b89a977236fec6752e7866c2f123",
+      "sig": "6BT7P3_rK3lXcCL_Tzid3JCzubJRhdir9BqPlhj9BVWb8DjggQ9qDWY9yESv5l-qGSiaIdw_XJK4mP4cKHKgCw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 1,
+    "signedBy": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+    "learned": null
+   }
+  },
+  {
+   "name": "release-only-an-unverifiable-attached-set-trusts",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjo5LCJrZXlzIjpbeyJrZXlpZCI6IjAzMzg0NGFlMmI3MzA5MDIxOGNhMTc5ZjA1MjA4ZGU2NzU2MWE2YWI3YmNlMTE4ZGIxNzBmYzk5ZTJmNzAxNjUiLCJwdWJsaWNLZXkiOiI3S3NZUS1fMkFveDcwSXdMeHNydmRhaWZtLTBTZmYyMWVKaVJYdldiWERzIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "033844ae2b73090218ca179f05208de67561a6ab7bce118db170fc99e2f70165",
+      "sig": "AETVMqlGWIXHUBiz3nvqM1CwkcnaLsN1ml8PJa6giB3NAD0gdrl7j-5Iipni1FpNFhheRgQm-On1RZDmtAFWDg"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "033844ae2b73090218ca179f05208de67561a6ab7bce118db170fc99e2f70165",
+      "sig": "SpwMKY1QA5EHZXQWpOKdHlLzLGmVXUc3v_9lMzWqYQGGF4lN1RRVu5mzVve6Lt_n_FELrmHrbCNbis6GkzJMBA"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "keys-signed-by-a-release-key-not-a-root",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6IjAzMzg0NGFlMmI3MzA5MDIxOGNhMTc5ZjA1MjA4ZGU2NzU2MWE2YWI3YmNlMTE4ZGIxNzBmYzk5ZTJmNzAxNjUiLCJwdWJsaWNLZXkiOiI3S3NZUS1fMkFveDcwSXdMeHNydmRhaWZtLTBTZmYyMWVKaVJYdldiWERzIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "bTiQH5F1IoB6ckJfJR1bEhwDsxvI_A2_SANJxmJy6TG3GEUCe3nKx7ptltu-UiEezfVKanWriHIoObRz4cLUDQ"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "033844ae2b73090218ca179f05208de67561a6ab7bce118db170fc99e2f70165",
+      "sig": "SpwMKY1QA5EHZXQWpOKdHlLzLGmVXUc3v_9lMzWqYQGGF4lN1RRVu5mzVve6Lt_n_FELrmHrbCNbis6GkzJMBA"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "attached-set-without-signatures",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6IjAzMzg0NGFlMmI3MzA5MDIxOGNhMTc5ZjA1MjA4ZGU2NzU2MWE2YWI3YmNlMTE4ZGIxNzBmYzk5ZTJmNzAxNjUiLCJwdWJsaWNLZXkiOiI3S3NZUS1fMkFveDcwSXdMeHNydmRhaWZtLTBTZmYyMWVKaVJYdldiWERzIn1dfQ",
+    "signatures": []
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "033844ae2b73090218ca179f05208de67561a6ab7bce118db170fc99e2f70165",
+      "sig": "SpwMKY1QA5EHZXQWpOKdHlLzLGmVXUc3v_9lMzWqYQGGF4lN1RRVu5mzVve6Lt_n_FELrmHrbCNbis6GkzJMBA"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "tampered-attached-set",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6IjAzMzg0NGFlMmI3MzA5MDIxOGNhMTc5ZjA1MjA4ZGU2NzU2MWE2YWI3YmNlMTE4ZGIxNzBmYzk5ZTJmNzAxNjUiLCJwdWJsaWNLZXkiOiI3S3NZUS1fMkFveDcwSXdMeHNydmRhaWZtLTBTZmYyMWVKaVJYdldiWERzIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "033844ae2b73090218ca179f05208de67561a6ab7bce118db170fc99e2f70165",
+      "sig": "SpwMKY1QA5EHZXQWpOKdHlLzLGmVXUc3v_9lMzWqYQGGF4lN1RRVu5mzVve6Lt_n_FELrmHrbCNbis6GkzJMBA"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "attached-set-that-is-no-envelope",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "hello": "world"
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 1,
+    "signedBy": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+    "learned": null
+   }
+  },
+  {
+   "name": "unverifiable-accepted-set-at-the-embedded-version",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "RX2GC89iwAnhfq_2GSlqbF0mQr0fs8YffiytGLHEsmrJGnHslUYXhPr2CXYKMDAQkXm5-WYMkXoHkpwN4Ck-Dw"
+     }
+    ]
+   },
+   "accepted": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6IjAzMzg0NGFlMmI3MzA5MDIxOGNhMTc5ZjA1MjA4ZGU2NzU2MWE2YWI3YmNlMTE4ZGIxNzBmYzk5ZTJmNzAxNjUiLCJwdWJsaWNLZXkiOiI3S3NZUS1fMkFveDcwSXdMeHNydmRhaWZtLTBTZmYyMWVKaVJYdldiWERzIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "eb75301663ea0272637922b06aef65af84b4b89a977236fec6752e7866c2f123",
+      "sig": "2WtdSycEFOx-h2C2rLfi6tB8Yi3qcvGCM84SieahouysNQ9IiQzeKSpZvKDhSDBG1ak6r_bcpnjdPUojFYjTDw"
+     }
+    ]
+   },
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 2,
+    "signedBy": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+    "learned": 1
+   }
+  },
+  {
+   "name": "unverifiable-accepted-set-below-the-embedded-version",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OmM3MTEwZjk4N2IzYjg2N2E3ZTkyMjk3OWI0ZDM5NWMwMWRlZTBmY2FmMjdmZjg0ZThlYWVmMTA2YWIzNzkwZDAiXX1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "RX2GC89iwAnhfq_2GSlqbF0mQr0fs8YffiytGLHEsmrJGnHslUYXhPr2CXYKMDAQkXm5-WYMkXoHkpwN4Ck-Dw"
+     }
+    ]
+   },
+   "accepted": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6IjAzMzg0NGFlMmI3MzA5MDIxOGNhMTc5ZjA1MjA4ZGU2NzU2MWE2YWI3YmNlMTE4ZGIxNzBmYzk5ZTJmNzAxNjUiLCJwdWJsaWNLZXkiOiI3S3NZUS1fMkFveDcwSXdMeHNydmRhaWZtLTBTZmYyMWVKaVJYdldiWERzIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "eb75301663ea0272637922b06aef65af84b4b89a977236fec6752e7866c2f123",
+      "sig": "zwI9hoY4ncyfl1rQtduIbtlz4aX1jYmG8UQuCRwr7_WQfSyoWIGO3Y-V4MyTpnd2T4gSFS_9F7q3XjotyhpsDA"
+     }
+    ]
+   },
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "ok": true,
+    "keysVersion": 2,
+    "signedBy": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+    "learned": 1
+   }
+  },
+  {
+   "name": "unverifiable-accepted-set-above-the-embedded-version",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "eb75301663ea0272637922b06aef65af84b4b89a977236fec6752e7866c2f123",
+      "sig": "6j5uebdNKWtstml6N3VgExufy83VTCZ2sDz4C35H4Vi87aeOfLcH2tFC316V3M40molb5QrpJLRl7pG8MTQXDw"
+     }
+    ]
+   },
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "keys-payload-with-an-unknown-member",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn1dLCJleHBpcmVzIjoiMjAyNy0wMS0wMSJ9",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "v4fx_J5swPxAgkjS7lV_PKiF3uy1MJmv48DuKpb2yDh-RiidNGFzAYG78DOKXrsi9rL1n4_zQheo0htUsCnGBQ"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "listed-key-with-an-unknown-member",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIiwicHJvZHVjdHMiOlsidGVsbyJdfV19",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "MANjhNia_0xQJOH5RWnieQpiW3WJHTtkIAbHWvLpk7aHQYguFnE5LVPb4fkw_1qKNoI7wT2vFRB2i_t-vfzsBA"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "closed-key-with-no-release",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOltdfV19",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "jatrmvPW8nS-bK5KzmUxm8b8aiYX8DKRudxmLK9mbBuvJmV8NbTNu7TLfbi0ngpnEn1aDYaRAa6EE9PoXgjTBA"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "closed-key-listing-a-release-twice",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsic2hhMjU2OjExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJzaGEyNTY6MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSJdfV19",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "ge023V1KLwGDTiOxoVQ2m8qFVbxX5it9l9xY5pFVxOtzPtLFh2M2WeqoHdrRCjOcGjlB4xIkoW2tWDXYcWk-BA"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "closed-key-listing-no-digest",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3IiwicmVsZWFzZXMiOlsiMC4xNTAuMCJdfV19",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "aHj-3BvJYL6_BHN9lCxrPB1fGRpQzHN2g8MyI8crm-bn-8fxJBAnvYYdsebZvrOsiUXnpeZzuaZauu6PfwkPDQ"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "keys-listing-a-key-under-the-wrong-id",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6IjA4MGI4NDRkOGM5NmJkMDU0NmIwZmE3NTVlYWZmZjk3MzMwMzU0NTFkYTlhMGJkZWEyOGQ0NjRmZjdiNjhkOTciLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "BdFduggkB-7ijA_usE7Oc6vzL8edpetLCufbYQAprGf_QHbhyvQ1T6vWIU6PCmiuk-J2Ba8yTG2VLRnkWTM4Dg"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "keys-of-another-payload-type",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v2+json",
+    "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "4mmgIBi5rv2dT0_iSbdsMOKwvvaf5McdzBcMAOfWDgHutsB3XSzuk_gVOxb6CWaVGObHWQa_seEI_vF8GjV5Bw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": null
+   }
+  },
+  {
+   "name": "release-signed-by-an-unlisted-key",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "080b844d8c96bd0546b0fa755eafff9733035451da9a0bdea28d464ff7b68d97",
+      "sig": "b3Kk24ff312fxiWyTsoOmRPjE4Y9YrrY63SaqhdYLVVcgo_LvQ0XqtwwtIBTWFkugN1k0Kxu6NXFlK5kQj5YBw"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "release-claims-a-listed-key-with-another-signature",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "b3Kk24ff312fxiWyTsoOmRPjE4Y9YrrY63SaqhdYLVVcgo_LvQ0XqtwwtIBTWFkugN1k0Kxu6NXFlK5kQj5YBw"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "release-without-signatures",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": []
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "tampered-release-payload",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE0OS4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.149.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "signature-over-another-payload-type",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.other+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "DlQUCrND-yK8vHbOAMQnDKJY5pkXysa1lxIN-mvza5v8M-sy6p6mVQwkRYu3lbJTFgwPVaeJ22rEKP7povB3DQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "release-envelope-has-the-keys-type",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "wrong-product",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "control-plane",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "wrong-version",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Fhu54CjtW2DMD3XUXP4Bd2rXiILAbg_UbC1_wm12TsA8x2dtLO8e4VDnnzPqYPeGYi6ojaMfI4ntbwlz1s2mAQ"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.1"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "payload-for-another-generation",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoyLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "QbKocP6yR4PEhMVGxrf_7juwSqqQ0MUD0L70eY0T8Fyyr9de_yLThL1zYuIBvJeiPY19Lz-3GmP7kYg9I7lkBg"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "telo-release-without-contracts",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "Qo-zfTaqupjbY3e64-3tql_Glt_6puTp532RzEBMfAvHDEkGC9yGOUITkC7hnt9ZQgr2AlRuxkKqWpsgTYM-Bg"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "control-plane-release-without-agent-generations",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoiY29udHJvbC1wbGFuZSIsInZlcnNpb24iOiIwLjQuMCIsInB1Ymxpc2hlZEF0IjoiMjAyNi0xMi0wMVQxMDowMDowMFoiLCJpbWFnZXMiOlt7InJvbGUiOiJjb250cm9sLXBsYW5lIiwicmVwb3NpdG9yeSI6ImdoY3IuaW8vdGVsb3J1bi9jb250cm9sLXBsYW5lIiwidGFnIjoiMC40LjAiLCJkaWdlc3QiOiJzaGEyNTY6NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NCIsInBsYXRmb3JtcyI6W3sib3MiOiJsaW51eCIsImFyY2giOiJhbWQ2NCIsImxpYmMiOm51bGwsImRpZ2VzdCI6InNoYTI1Njo1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1In1dfV0sImZpbGVzIjpbeyJuYW1lIjoiY29udHJvbC1wbGFuZS5zaCIsInJvbGUiOiJpbnN0YWxsZXIiLCJieXRlcyI6MTAsInNoYTI1NiI6ImNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2QifV19",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "IT4fVmNu1xHAJ0xoUvyloEzi2h35qZTRzFcIuAtA2Qfil0Yr5-Uyn0ItB2B-Kh2gob5_zBxUPVIh6qjxmuP7Cw"
+     }
+    ]
+   },
+   "expected": {
+    "product": "control-plane",
+    "version": "0.4.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "image-digest-not-sha256",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6ImxhdGVzdCIsInBsYXRmb3JtcyI6W3sib3MiOiJsaW51eCIsImFyY2giOiJhbWQ2NCIsImxpYmMiOiJnbnUiLCJkaWdlc3QiOiJzaGEyNTY6MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiJ9LHsib3MiOiJsaW51eCIsImFyY2giOiJhcm02NCIsImxpYmMiOiJtdXNsIiwiYWJpIjoidGVsby0xMCIsImRpZ2VzdCI6InNoYTI1NjozMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIn1dfV0sImZpbGVzIjpbeyJuYW1lIjoidGVsby0wLjE1MC4wLWxpbnV4LXg2NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJsaW51eCIsImFyY2giOiJ4NjQiLCJieXRlcyI6MTIzNCwic2hhMjU2IjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiJ9LHsibmFtZSI6InRlbG8tMC4xNTAuMC1kYXJ3aW4tYXJtNjQudGFyLmd6Iiwicm9sZSI6ImNsaSIsIm9zIjoiZGFyd2luIiwiYXJjaCI6ImFybTY0IiwiYnl0ZXMiOjAsInNoYTI1NiI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifV0sImNvbnRyYWN0cyI6eyJkZXBsb3kiOlsxXX19",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "NlES527GEjWIv7IQUct3VVXgI2pn2wszPXsOCBfxkNn7p8wVF8eQPhdhlYK-WNeOOopIR6--TD3gMRkKvQ5HAg"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  },
+  {
+   "name": "envelope-signature-not-base64url",
+   "roots": [
+    {
+     "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+     "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog"
+    },
+    {
+     "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b",
+     "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY"
+    }
+   ],
+   "embedded": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "accepted": null,
+   "attached": {
+    "payloadType": "application/vnd.telo.release-keys.v1+json",
+    "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn0seyJrZXlpZCI6IjE0NDVhMTJiYTg0ZjIyOTE3OTYwYTNlNmZiMDQyYjNmNzU2ODc5YjM4MDc3YTNiZGU2NTIyY2I3MGI0MDIwYmEiLCJwdWJsaWNLZXkiOiJPRUF2VmFxWVU1SlM1YUszQlk3TXhTNmlLZjhiVG5lSUZfUWlacVplckt3In1dfQ",
+    "signatures": [
+     {
+      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
+      "sig": "iYD5Q5NnBvltdDpVC-S-OJTA02964JAIwWJwHpWdEm7mIzH1qtNA1aNE9AWm6ITBpO-4Lf6GyItxJq6Ew3j0Aw"
+     }
+    ]
+   },
+   "release": {
+    "payloadType": "application/vnd.telo.release.v1+json",
+    "payload": "eyJyZWxlYXNlIjoxLCJwcm9kdWN0IjoidGVsbyIsInZlcnNpb24iOiIwLjE1MC4wIiwicHVibGlzaGVkQXQiOiIyMDI2LTEyLTAxVDEwOjAwOjAwWiIsImltYWdlcyI6W3sicm9sZSI6InJ1bnRpbWUiLCJyZXBvc2l0b3J5IjoiZG9ja2VyLmlvL3RlbG9ydW4vbm9kZSIsInRhZyI6IjAuMTUwLjAtc2xpbSIsImRpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwicGxhdGZvcm1zIjpbeyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFtZDY0IiwibGliYyI6ImdudSIsImRpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn0seyJvcyI6ImxpbnV4IiwiYXJjaCI6ImFybTY0IiwibGliYyI6Im11c2wiLCJhYmkiOiJ0ZWxvLTEwIiwiZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMifV19XSwiZmlsZXMiOlt7Im5hbWUiOiJ0ZWxvLTAuMTUwLjAtbGludXgteDY0LnRhci5neiIsInJvbGUiOiJjbGkiLCJvcyI6ImxpbnV4IiwiYXJjaCI6Ing2NCIsImJ5dGVzIjoxMjM0LCJzaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0seyJuYW1lIjoidGVsby0wLjE1MC4wLWRhcndpbi1hcm02NC50YXIuZ3oiLCJyb2xlIjoiY2xpIiwib3MiOiJkYXJ3aW4iLCJhcmNoIjoiYXJtNjQiLCJieXRlcyI6MCwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9XSwiY29udHJhY3RzIjp7ImRlcGxveSI6WzFdfX0",
+    "signatures": [
+     {
+      "keyid": "f277013e4447840b0d3a27f227a081b34cfe8d5856ab3d41ad86004bb7642e70",
+      "sig": "!!!"
+     }
+    ]
+   },
+   "expected": {
+    "product": "telo",
+    "version": "0.150.0"
+   },
+   "expect": {
+    "code": "release_signature_invalid",
+    "learned": 1
+   }
+  }
+ ],
+ "versions": [
+  {
+   "running": "0.150.0",
+   "candidate": "0.150.0",
+   "expect": "same"
+  },
+  {
+   "running": "0.150.0",
+   "candidate": "0.150.1",
+   "expect": "newer"
+  },
+  {
+   "running": "0.150.0",
+   "candidate": "0.149.9",
+   "expect": "release_older"
+  },
+  {
+   "running": "0.150.0",
+   "candidate": "0.150.0+build.7",
+   "expect": "same"
+  },
+  {
+   "running": "1.0.0-rc.1",
+   "candidate": "1.0.0",
+   "expect": "newer"
+  },
+  {
+   "running": "1.0.0",
+   "candidate": "1.0.0-rc.1",
+   "expect": "release_older"
+  },
+  {
+   "running": "1.0.0-rc.2",
+   "candidate": "1.0.0-rc.10",
+   "expect": "newer"
+  },
+  {
+   "running": "1.0.0-alpha",
+   "candidate": "1.0.0-alpha.1",
+   "expect": "newer"
+  },
+  {
+   "running": "1.0.0-alpha.beta",
+   "candidate": "1.0.0-alpha.1",
+   "expect": "release_older"
+  },
+  {
+   "running": "1.0.0-beta.11",
+   "candidate": "1.0.0-rc.1",
+   "expect": "newer"
+  },
+  {
+   "running": "0.9.0",
+   "candidate": "0.10.0",
+   "expect": "newer"
+  },
+  {
+   "running": "2.0.0",
+   "candidate": "10.0.0",
+   "expect": "newer"
+  },
+  {
+   "running": null,
+   "candidate": "0.1.0",
+   "expect": "newer"
+  }
+ ]
+}

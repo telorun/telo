@@ -85,8 +85,39 @@ the message names the one you have to fix. See
 
 ## Health checks
 
-Telo has no built-in probe endpoint — a health check is a route you declare,
-which is what lets it mean something specific to your app.
+Telo has no built-in probe endpoint on the application's own port — a health
+check is a route you declare, which is what lets it mean something specific to
+your app. A host that only needs to know when the application has finished
+starting, whatever it serves, asks the kernel instead:
+
+### Readiness without a route
+
+Set `TELO_HOST_HEALTH_LISTEN=<host>:<port>` (`0.0.0.0:8080`, `[::1]:8080`) and
+the root kernel listens there before it loads anything, answering `GET` and
+`HEAD /readyz`:
+
+- `503` while the application is starting, with a body naming `starting`;
+- `200` once its boot `targets:` have run — a `Telo.Service` target when it is
+  serving (its `run()` has returned), a `Telo.Runnable` when it has completed —
+  so an application with no port, a worker, is truthfully ready;
+- `503` again from the moment shutdown begins until the kernel has stopped, so a
+  drain is never routed to.
+
+Any other path is `404` and another method on `/readyz` `405`. The listener is
+no kernel hold: an application that finishes by itself still exits, and the
+listener goes with it. A reconcile (the editor and runners) leaves readiness
+as it is, since the previous configuration keeps serving when a new one is
+refused; under `telo run --watch` each reload is a new kernel, so the address
+refuses connections between generations. An application started with
+`App.Instance` never listens, and the variable is hidden from every controller.
+Pick an address the application's own ports do not use; an address that cannot
+be bound is refused at start (`ERR_HEALTH_LISTEN_UNAVAILABLE`), as is a value
+that is not an address (`ERR_HEALTH_LISTEN_INVALID`). The Rust kernel refuses
+the variable.
+
+A [deploy agent](/deploy/self-hosting#what-a-deploy-does-to-connections) sets it
+for every instance it runs, and routes to a new version only once `/readyz` answers
+`200` and its main port accepts connections.
 
 **Readiness is already implied by the socket.** `Http.Server` binds its port in
 `run()`, after every resource has initialized. A connection is refused until
@@ -176,17 +207,14 @@ outside (Kubernetes, ECS) ignore `HEALTHCHECK` and use their own probe.
 `runAsUser`) boots the same image. The user has no entry in `/etc/passwd`, so
 `HOME` is `/` and nothing under `/home/node` is writable by it; the files you
 copied with `--chown=node:node` are read-only to it. The `.telo/cache/` cache is then
-unwritable and a run without `--no-cache-write` logs a warning per derived entry
-it cannot store (compiled validators, the analysis stamp, emitted CEL) and runs
-on without them — pass `--no-cache-write`, or make the cache root writable for
-that uid. Only the places in the table below have to be writable by it.
+read as it is: the run announces that once at INFO and adds nothing to it. Only the places in the table below have to be writable by it.
 
 **A read-only root filesystem** needs only the places the process writes
 mounted writable:
 
 | Path | Why | Needed when |
 | --- | --- | --- |
-| The `.telo/cache/` cache root | Derived entries (compiled validators, the analysis stamp, emitted CEL) are written beside the warmed controllers. | Never, with `--no-cache-write` and a cache warmed by `telo install`. Without the flag it may be unwritable: the run warns and recomputes those entries on every start. |
+| The `.telo/cache/` cache root | Derived entries (compiled validators, the analysis stamp, emitted CEL) are written beside the warmed controllers. | Never, with a cache warmed by `telo install`. A cache root that cannot be written is read as it is, and what it lacks is recomputed on every start. |
 | `TELO_HOST_STATE_DIR`, or the path of each `Telo.DurableDirectory` need | The application's persistent files. The directory must already be writable by the running uid; a fresh Docker named volume mounted at a path the image does not have is root-owned and boots as `ERR_NEED_DIRECTORY_UNUSABLE`. | The application declares a durable directory. Create and `chown` the mount point in the image (`RUN mkdir -p /var/lib/app && chown node:node /var/lib/app`), or `chown` the volume for a uid other than 1000. |
 | `/tmp` | The temporary directory controllers using one expect, and the fallback unpack root of a packaged binary. | A controller or the application uses it; a plain HTTP application booted without it. Mount a tmpfs or `emptyDir` as a matter of course. |
 | `TELO_APP_DIR` | Where a [packaged binary](/learn/packaging-an-app) unpacks itself. | The container runs a packaged binary rather than `telo`. With no writable location the binary refuses to start and names the variable. |
@@ -264,7 +292,11 @@ Notes specific to Telo:
   stage puts every controller and imported manifest under the `.telo/cache/`
   root, so boot does no network I/O. In a monorepo that root is beside
   `telo-workspace.yaml`, not beside the manifest — see
-  [where the cache lands](/deploy/docker#where-the-cache-lands).
+  [where the cache lands](/deploy/docker#where-the-cache-lands). A published
+  application is warmed the same way, `telo install oci://<host>/<repo>@<version>`,
+  child applications and the files a local module's `sources:` stages included,
+  and then starts with its registry unreachable — see
+  [Install a published application](/deploy/docker#install-a-published-application).
 - **The `.telo/cache/` tree is read-only at run time** and identical in every replica,
   so it needs no volume and creates no shared state. Replicas are independent
   processes; nothing in the kernel coordinates between them. Coordination you
@@ -272,8 +304,8 @@ Notes specific to Telo:
   the [standard library](/reference/standard-library), and
   [durable execution](/learn/durable-execution) for work that must survive a
   replica dying.
-- **Pass `--no-cache-write`** when the container filesystem is read-only. The
-  run still reads the baked cache; it just never persists derived entries.
+- **A read-only cache root** is read as it is and never added to;
+  `--no-cache-write` asks the same of a writable one.
 - **Provide the needs** the application declares — `telo needs report` lists
   them — as env entries, volumes, or the host values below.
   [Providing needs](/learn/providing-needs).
@@ -466,8 +498,9 @@ TimeoutStopSec=60
 WantedBy=multi-user.target
 ```
 
-Run `telo install /srv/my-app/telo.yaml` as part of deployment, before starting
-the unit, so the first boot does not depend on the network.
+Run `telo install /srv/my-app/telo.yaml` (or `telo install oci://<host>/<repo>@<version>` for a
+published application, which warms the per-user cache `telo run` of the same ref reads) as part
+of deployment, before starting the unit, so the first boot does not depend on the network.
 
 ## See also
 

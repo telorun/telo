@@ -189,6 +189,31 @@ describe("writeManifestCache", () => {
     expect(entries.sort()).toEqual(["oci", "url"]);
   });
 
+  it("keeps a registry entry's own manifest with its closure, and rewrites no copy that already holds the bytes", async () => {
+    const rootSource = "oci://ghcr.io/acme/app@1.0.0";
+    const fakeGraph: any = {
+      rootSource,
+      entry: null,
+      modules: new Map<string, any>([[rootSource, { owner: { source: rootSource, text: "app-text" }, partials: [] }]]),
+      importEdges: new Map(),
+      errors: [],
+    };
+
+    const written = await writeManifestCache(fakeGraph, "", path.join(workdir, "manifests"));
+    expect(written.length).toBe(1);
+    const file = path.join(workdir, "manifests/oci/ghcr.io/acme/app/1.0.0/telo.yaml");
+    expect(await fs.readFile(file, "utf-8")).toBe("app-text");
+
+    // A cache on a read-only filesystem is read, never written.
+    await fs.chmod(file, 0o444);
+    await fs.chmod(path.dirname(file), 0o555);
+    try {
+      expect(await writeManifestCache(fakeGraph, "", path.join(workdir, "manifests"))).toEqual([]);
+    } finally {
+      await fs.chmod(path.dirname(file), 0o755);
+    }
+  });
+
   it("dedupes when the same source is reachable through multiple paths", async () => {
     const rootSource = "file:///tmp/root/telo.yaml";
     const shared = "https://example.com/run/0.2.4/telo.yaml";

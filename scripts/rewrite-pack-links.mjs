@@ -4,8 +4,11 @@
 // is being viewed; in a tarball it resolves against nothing, so the markdown that
 // ships is rewritten to the tag of the version being published.
 //
-// Usage: node scripts/rewrite-pack-links.mjs <pkg-dir> [--readme-from <md>]
+// Usage: node scripts/rewrite-pack-links.mjs <pkg-dir> [--readme-from <md> | --staged-from <dir>]
 //        node scripts/rewrite-pack-links.mjs <pkg-dir> --restore
+//
+// `--staged-from <dir>`: prepack copied files of <dir> into the package, so a markdown file that is
+// also at its place beneath <dir> resolves its links from there. `--readme-from` says it of one README.
 //
 // The tag is the release unit's own — its tag format rendered at its version, as
 // `telo release tag` places it on the release commit — derived from the package alone, so every
@@ -61,7 +64,7 @@ function posix(path) {
 
 const [pkgArg, ...rest] = process.argv.slice(2);
 if (!pkgArg) {
-  console.error("rewrite-pack-links: usage: <pkg-dir> [--restore] [--readme-from <md>] [--tag <tag>]");
+  console.error("rewrite-pack-links: usage: <pkg-dir> [--restore] [--readme-from <md> | --staged-from <dir>] [--tag <tag>]");
   process.exit(1);
 }
 const pkgDir = resolve(pkgArg);
@@ -132,13 +135,20 @@ try {
   process.exit(1);
 }
 const readmeFrom = flag(rest, "--readme-from");
+const stagedFrom = flag(rest, "--staged-from");
 const readme = join(pkgDir, "README.md");
+
+/** The source file whose directory the links of a packed markdown file resolve against. */
+function originOf(file) {
+  if (file === readme && readmeFrom) return resolve(pkgDir, readmeFrom);
+  const source = stagedFrom && join(resolve(pkgDir, stagedFrom), relative(pkgDir, file));
+  return source && existsSync(source) ? source : file;
+}
 
 let rewritten = 0;
 for (const file of markdownFiles(pkgDir)) {
   if (file.startsWith(backupDir)) continue;
-  const origin = file === readme && readmeFrom ? resolve(pkgDir, readmeFrom) : file;
-  const fromDir = posix(relative(repoRoot, dirname(origin)));
+  const fromDir = posix(relative(repoRoot, dirname(originOf(file))));
   const before = readFileSync(file, "utf8");
   const after = rewriteMarkdownLinks(before, { repoRoot, fromDir, tag });
   if (after === before) continue;

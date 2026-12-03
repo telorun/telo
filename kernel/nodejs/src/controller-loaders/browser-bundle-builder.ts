@@ -4,6 +4,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
 import { loadEsbuild } from "./esbuild-runtime.js";
+import { PORTABLE_BUNDLE_OPTIONS, portableBundleText } from "./portable-bundle-text.js";
 import { contributingInputs } from "./bundle-attribution.js";
 
 /**
@@ -87,6 +88,8 @@ export interface BrowserBuildGroup {
   readonly moduleDir: string;
   readonly external: readonly string[];
   readonly entries: readonly BrowserBuildEntry[];
+  /** Whether the files must name nothing of where they were built. */
+  readonly portable?: boolean;
 }
 
 /** A built group, on disk. */
@@ -116,7 +119,7 @@ function fingerprint(group: BrowserBuildGroup): string {
     .update(String(BUILD_LAYOUT))
     .update("\n")
     .update(JSON.stringify([...group.external].sort()))
-    .update("\n")
+    .update(group.portable ? "\nportable\n" : "\n")
     .update(
       JSON.stringify(
         group.entries.map((e) => [e.specifier, e.source, e.path, [...e.exports].sort()]),
@@ -149,7 +152,7 @@ async function signInputs(inputs: readonly string[], group: BrowserBuildGroup): 
 function groupId(group: BrowserBuildGroup): string {
   return createHash("sha256")
     .update(group.moduleDir)
-    .update("\n")
+    .update(group.portable ? "\nportable\n" : "\n")
     .update(JSON.stringify([...group.external].sort()))
     .update("\n")
     .update(JSON.stringify(group.entries.map((e) => e.path).sort()))
@@ -266,6 +269,7 @@ async function build(
       entryPoints: group.entries.map((e) => ({ in: e.source, out: stem(e.path) })),
       absWorkingDir: root,
       outdir: root,
+      ...(group.portable ? PORTABLE_BUNDLE_OPTIONS : {}),
       outExtension: { ".js": extension },
       chunkNames: `${chunkDir}/[name]-[hash]`,
       assetNames: `${chunkDir}/[name]-[hash]`,
@@ -280,7 +284,14 @@ async function build(
   const outputs = built.metafile.outputs;
   const contents = new Map<string, Uint8Array>();
   for (const file of built.outputFiles) {
-    contents.set(posix(path.relative(root, file.path)), file.contents);
+    const name = posix(path.relative(root, file.path));
+    const text = group.portable && /\.(m?js|css)$/.test(name);
+    contents.set(
+      name,
+      text
+        ? new TextEncoder().encode(portableBundleText(file.text, Object.keys(built.metafile.inputs)))
+        : file.contents,
+    );
   }
 
   // An input inside the module keeps the caller's spelling of the module root.

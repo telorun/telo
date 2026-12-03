@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { accessSync, constants } from "fs";
 import {
   AnalysisRegistry,
   authoredModuleMetadata,
@@ -184,6 +185,9 @@ import {
 } from "./durable-directories.js";
 import { KERNEL_HOST_VALUES } from "./host-values.js";
 import { clockOf, kernelClock, type KernelClock } from "./kernel-clock.js";
+import { ReadinessListener } from "./readiness-listener.js";
+import { processSourceMirror } from "./bundle/source-mirror.js";
+import { processOciMirrors } from "./transports/oci/oci-mirrors.js";
 import { attachListeners, type HostListeners, type KernelListeners } from "./host-listeners.js";
 
 /** One resolved inbound port of the root Application, as a runner is told it. */
@@ -323,6 +327,7 @@ import {
 import { createParsedYamlCache } from "./manifest-sources/parsed-yaml-cache.js";
 import {
   legacyManifestsDirFallback,
+  isRemoteEntry,
   resolveCacheRoot,
   resolveEntryDir,
 } from "./manifest-sources/local-manifest-cache-source.js";
@@ -655,6 +660,8 @@ export class Kernel implements IKernel {
   /** The application tree's clock, fixed by the first `load()` and kept across a reconcile. */
   private _clock: KernelClock | undefined;
   private readonly listenerClaims?: KernelListeners;
+  /** The `GET /readyz` listener a host asked for, opened by the first `load()`. */
+  private readinessListener: ReadinessListener | undefined;
 
   constructor(options: KernelOptions) {
     this.startedAt =
@@ -1128,6 +1135,11 @@ export class Kernel implements IKernel {
    * instead of failing to write the caches on every boot.
    */
   async load(url: string, options?: KernelLoadOptions): Promise<void> {
+    processOciMirrors();
+    processSourceMirror();
+    // Before anything else: a host learns the application is starting, and a bad
+    // address is refused before any work.
+    this.readinessListener ??= await ReadinessListener.open(this.env);
     try {
       await this.loadManifest(url, options);
     } catch (err) {
@@ -1144,10 +1156,13 @@ export class Kernel implements IKernel {
     // still loaded from disk, but never written back — so an ephemeral,
     // read-only session rootfs validates in-memory without touching the baked
     // cache.
-    const writeCache = options?.writeCache !== false;
+    let writeCache = options?.writeCache !== false;
     // Resolving the entry parses it, so a cache root the caller names is
     // attached before that.
-    if (options?.cacheDir !== undefined) this.attachParseCache(options.cacheDir, writeCache);
+    if (options?.cacheDir !== undefined) {
+      writeCache &&= this.canWriteCache(options.cacheDir);
+      this.attachParseCache(options.cacheDir, writeCache);
+    }
     const sourceUrl = await this.loader.resolveEntryPoint(url);
     this._entryUrl = sourceUrl;
     // Resolve the `.telo` cache root ONCE and thread it to every consumer
@@ -1155,8 +1170,14 @@ export class Kernel implements IKernel {
     // it or reads the env independently. A caller (the CLI) may pass `cacheDir`
     // so the env is read exactly once per invocation; otherwise resolve here.
     const cacheRoot =
-      options?.cacheDir !== undefined ? options.cacheDir : resolveCacheRoot(sourceUrl);
-    if (options?.cacheDir === undefined) this.attachParseCache(cacheRoot, writeCache);
+      options?.cacheDir !== undefined
+        ? options.cacheDir
+        : // A remote entry served from the cache reads as a file there; its own ref names the root.
+          resolveCacheRoot(isRemoteEntry(url) ? url : sourceUrl);
+    if (options?.cacheDir === undefined) {
+      writeCache &&= this.canWriteCache(cacheRoot);
+      this.attachParseCache(cacheRoot, writeCache);
+    }
     this._cacheRoot = cacheRoot;
     this.celModules = new CelEmittedModules(cacheRoot ?? undefined, {
       write: writeCache,
@@ -1222,6 +1243,23 @@ export class Kernel implements IKernel {
     if (!produced) return;
     this._declarationSignatures = produced.signatures;
     await this.installManifests(produced.manifests, options?.inputResolver);
+  }
+
+  /** Whether an existing cache root can be added to. One that cannot — a prepared
+   *  tree mounted read-only — is read as it is, and no write is attempted. */
+  private canWriteCache(cacheRoot: string | null): boolean {
+    if (!cacheRoot) return true;
+    try {
+      accessSync(cacheRoot, constants.W_OK);
+      return true;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EROFS" && code !== "EACCES") return true;
+      this.logging.kernelLogger().info("The cache is read-only: what it holds is used and nothing is added", {
+        "telo.cache.dir": cacheRoot,
+      });
+      return false;
+    }
   }
 
   /** Parsed YAML is restored from `<cache-root>/yaml-parses/`; a memory- or
@@ -1632,6 +1670,22 @@ export class Kernel implements IKernel {
     // resolution — those need a running environment (e.g. session secrets) the
     // build does not have, and the runtime `load()` performs them anyway.
     if (opts.analyzeOnly) {
+      // Every module compiled as the runtime and its imports load it, so the CEL
+      // modules it adopts — and the parses behind them — are on disk.
+      for (const source of analysisGraph.modules.keys()) {
+        try {
+          await this.loadAdoptedModule(source, { compile: true, desugarImports: true, migrate: true });
+        } catch (error) {
+          // A library that does not compile is refused where it is created, which an import in a
+          // choice not taken never is; the entry always is.
+          if (source === analysisGraph.rootSource) throw error;
+          this.logging.kernelLogger().debug(
+            "a library's expressions were not warmed",
+            { "telo.module.source": source },
+            { error },
+          );
+        }
+      }
       if (rootModuleDoc?.kind === "Telo.Application") {
         precompileApplicationEnvSchemas(
           rootModuleDoc as Record<string, any>,
@@ -2605,6 +2659,7 @@ export class Kernel implements IKernel {
       throw err;
     }
     this.endListenerStartup();
+    this.readinessListener?.set("ready");
     await this.eventBus.emit("Kernel.Started", {});
   }
 
@@ -2661,6 +2716,7 @@ export class Kernel implements IKernel {
   async teardown(): Promise<void> {
     if (this._isTornDown) return;
     this._isTornDown = true;
+    this.readinessListener?.set("stopping");
 
     await this.eventBus.emit("Kernel.Stopping", {});
     for (const detach of this.importedSinkDetachers.splice(0)) await detach();
@@ -2687,7 +2743,11 @@ export class Kernel implements IKernel {
     this.loadTimeManifests = [];
     this.loadTimeDocuments = [];
     this.coReferrers = undefined;
-    await this.eventBus.emit("Kernel.Stopped", { exitCode: this._exitCode });
+    try {
+      await this.eventBus.emit("Kernel.Stopped", { exitCode: this._exitCode });
+    } finally {
+      await this.readinessListener?.close();
+    }
   }
 
   /**
@@ -2787,6 +2847,11 @@ export class Kernel implements IKernel {
    *  resolved no cache root (a memory-source manifest, an explicit opt-out). */
   getCacheRoot(): string | undefined {
     return this._cacheRoot ?? undefined;
+  }
+
+  /** Whether this kernel writes to its cache root (`writeCache`), which a child it starts inherits. */
+  get writesCache(): boolean {
+    return this._produceOptions?.writeCache ?? true;
   }
 
   /**

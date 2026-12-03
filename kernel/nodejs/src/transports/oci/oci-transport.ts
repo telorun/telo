@@ -14,6 +14,14 @@ import {
   type ManifestSource,
   type ParsedOciRef,
 } from "@telorun/analyzer";
+import {
+  blobDigest,
+  OCI_MANIFEST_MEDIA_TYPE,
+  OciDigestMismatchError,
+  registryReplyOf,
+  type OciDescriptor,
+  type OciManifest,
+} from "@telorun/oci-client";
 import { ERR_NETWORK_UNREACHABLE } from "@telorun/sdk";
 import { fileURLToPath } from "url";
 import {
@@ -31,20 +39,9 @@ import type {
   PublishResult,
   Transport,
 } from "../transport.js";
-import {
-  blobDigest,
-  OciClient,
-  OCI_MANIFEST_MEDIA_TYPE,
-  registryReplyOf,
-  TELO_LAYER_MODULE_ANNOTATION,
-  TELO_LAYER_ROLE_ANNOTATION,
-  TELO_LEGACY_LAYER_MEDIA_TYPE,
-  TELO_LAYER_SELECTOR_ANNOTATION,
-  TELO_MANIFEST_LAYER_MEDIA_TYPE,
-  TELO_PAYLOAD_LAYER_MEDIA_TYPE,
-  type OciDescriptor,
-  type OciManifest,
-} from "./oci-client.js";
+import { OciClient } from "./oci-client.js";
+import { parseOciMirrors, processOciMirrors, type OciMirrors } from "./oci-mirrors.js";
+import { MirroredPullError, OciPullClient } from "./oci-pull-client.js";
 import {
   OCI_SCHEME,
   isOciRef,
@@ -53,6 +50,14 @@ import {
   withRefVersion,
 } from "./oci-ref.js";
 import { nestedImportPath, nestedManifestEntry, nestedModuleDirectory } from "./nested-modules.js";
+import {
+  TELO_LAYER_MODULE_ANNOTATION,
+  TELO_LAYER_ROLE_ANNOTATION,
+  TELO_LAYER_SELECTOR_ANNOTATION,
+  TELO_LEGACY_LAYER_MEDIA_TYPE,
+  TELO_MANIFEST_LAYER_MEDIA_TYPE,
+  TELO_PAYLOAD_LAYER_MEDIA_TYPE,
+} from "./telo-media-types.js";
 
 /** The `org.opencontainers.image.*` keys this transport projects from module
  *  `metadata` — one table for the projection and for refusing an author
@@ -107,15 +112,16 @@ function declaredLayerIndex(manifest: string): Map<string, ArtifactLayer> {
  * payload gets a clear "republish" failure at the controller instead, while the
  * npm-backed majority, which ships none, is unaffected.
  */
-async function pullManifestLayer(ref: string, client: OciClient): Promise<ManifestLayerRead> {
+async function pullManifestLayer(ref: string, client: OciPullClient): Promise<ManifestLayerRead> {
   const { reference, integrity } = parseOciRef(ref);
-  const { manifest, digest } = await client.pullManifestDigested(reference);
-  if (reference.startsWith("sha256:") && digest !== reference) {
-    throw new IntegrityError(
-      `OCI manifest digest mismatch reading ${ref}: requested ${reference}, received ${digest}. ` +
-        `The registry returned a different manifest than the digest names.`,
-    );
-  }
+  const { manifest, digest } = (
+    await client.pullManifestDigested(reference).catch((error: unknown) => {
+      throw digestRefusal(error, (mismatch, host) =>
+        `OCI manifest digest mismatch reading ${ref}: requested ${mismatch.expected}, received ${mismatch.received}. ` +
+        `${host} returned a different manifest than the digest names.`,
+      );
+    })
+  ).value;
   const layer =
     manifest.layers.find((l) => l.mediaType === TELO_MANIFEST_LAYER_MEDIA_TYPE) ??
     manifest.layers.find((l) => l.mediaType === TELO_LEGACY_LAYER_MEDIA_TYPE) ??
@@ -123,16 +129,14 @@ async function pullManifestLayer(ref: string, client: OciClient): Promise<Manife
   if (!layer) {
     throw new Error(`OCI artifact ${ref} has no layers`);
   }
-  const blob = await client.pullBlob(layer.digest);
   // The manifest layer is what a nested module's manifest is read out of, so
   // its bytes are held to the descriptor that named them.
-  const received = blobDigest(blob);
-  if (received !== layer.digest) {
-    throw new IntegrityError(
-      `Blob digest mismatch reading the manifest layer of ${ref}: requested ${layer.digest}, ` +
-        `received ${received}. The registry returned different bytes than were addressed.`,
+  const { value: blob, mirror } = await client.pullBlob(layer.digest).catch((error: unknown) => {
+    throw digestRefusal(error, (mismatch, host) =>
+      `Blob digest mismatch reading the manifest layer of ${ref}: requested ${mismatch.expected}, ` +
+      `received ${mismatch.received}. ${host} returned different bytes than were addressed.`,
     );
-  }
+  });
   const entries = await readTarGz(blob);
   const files = new Map<string, string>();
   for (const entry of entries) {
@@ -160,9 +164,22 @@ async function pullManifestLayer(ref: string, client: OciClient): Promise<Manife
 
   // Telo's inline hash is authoritative; the OCI content digest only corroborates.
   if (integrity) {
-    await verifyIntegrity(new TextEncoder().encode(manifestText), integrity, ref);
+    const served = mirror === undefined ? ref : `${ref} (served by the mirror ${mirror})`;
+    await verifyIntegrity(new TextEncoder().encode(manifestText), integrity, served);
   }
   return { text: manifestText, digest, files };
+}
+
+/** Altered bytes as the integrity failure they are, naming the mirror that served
+ *  them; any other error unchanged. */
+function digestRefusal(
+  error: unknown,
+  describe: (mismatch: OciDigestMismatchError, host: string) => string,
+): unknown {
+  const mismatch = error instanceof MirroredPullError ? error.cause : error;
+  if (!(mismatch instanceof OciDigestMismatchError)) return error;
+  const mirror = error instanceof MirroredPullError ? error.mirror : undefined;
+  return new IntegrityError(describe(mismatch, mirror === undefined ? "The registry" : `The mirror ${mirror}`));
 }
 
 /** One read of an artifact's manifest layer: its `telo.yaml`, the OCI manifest
@@ -202,7 +219,7 @@ function errorText(err: unknown): string {
 export class OciTransport implements Transport {
   readonly source: ManifestSource;
 
-  /** One read-side `OciClient` per `(host, repo)`, for this transport's lifetime.
+  /** One read-side client per `(host, repo)`, for this transport's lifetime.
    *
    *  The client caches bearer tokens per scope, but a client built per operation
    *  discards that cache immediately — so every manifest and every blob paid its
@@ -217,7 +234,7 @@ export class OciTransport implements Transport {
    *  lifetime is unchanged. Publishing keeps its own client: it already reuses
    *  one across the whole push, and a push-scoped token has no reason to
    *  outlive the command. */
-  private readonly readClients = new Map<string, OciClient>();
+  private readonly readClients = new Map<string, OciPullClient>();
 
   /** Manifest layers by `host/repo@sha256:…`. Content-addressed, so holding one
    *  for the transport's lifetime can never serve a stale answer. A rejection is
@@ -237,7 +254,8 @@ export class OciTransport implements Transport {
    *  how a message names a nested module's parent as written, never by digest. */
   private readonly parentsWritten = new Map<string, string>();
 
-  constructor() {
+  /** `mirrors` is where pulls are asked, the process's `TELO_OCI_MIRRORS` unless given. */
+  constructor(private readonly mirrors: () => OciMirrors = processOciMirrors) {
     this.source = {
       supports: (url) => this.supports(url),
       read: async (url) => {
@@ -477,11 +495,11 @@ export class OciTransport implements Transport {
     return entry === undefined ? undefined : nestedModuleDirectory(parsed.path, entry);
   }
 
-  private readClient(host: string, repo: string): OciClient {
+  private readClient(host: string, repo: string): OciPullClient {
     const key = `${host}/${repo}`;
     const existing = this.readClients.get(key);
     if (existing) return existing;
-    const client = new OciClient(host, repo);
+    const client = new OciPullClient(host, repo, this.mirrors());
     this.readClients.set(key, client);
     return client;
   }
@@ -573,19 +591,27 @@ export class OciTransport implements Transport {
    *  expected `integrity`. */
   async fetchLayer(ref: string, digest: string): Promise<PayloadFile[]> {
     const { host, repo } = parseOciRef(ref);
-    const tar = await this.readClient(host, repo).pullBlob(digest);
-    // Verify the transfer against the digest that addressed it. A registry is
-    // not trusted to return the blob that was asked for, and this is the only
-    // place the pushed bytes exist — the content digest checked after extraction
-    // covers the file set, not the archive that carried it.
-    const actual = blobDigest(tar);
-    if (actual !== digest) {
-      throw new IntegrityError(
-        `Blob digest mismatch fetching a layer of ${ref}: requested ${digest}, ` +
-          `received ${actual}. The registry returned different bytes than were addressed.`,
+    // A registry is not trusted to return the blob that was asked for, and the
+    // pull is the only place the pushed bytes exist — the content digest checked
+    // after extraction covers the file set, not the archive that carried it.
+    const { value: tar } = await this.readClient(host, repo).pullBlob(digest).catch((error: unknown) => {
+      throw digestRefusal(error, (mismatch, source) =>
+        `Blob digest mismatch fetching a layer of ${ref}: requested ${mismatch.expected}, ` +
+        `received ${mismatch.received}. ${source} returned different bytes than were addressed.`,
       );
-    }
+    });
     return toPayloadFiles(await readTarGz(tar));
+  }
+
+  /** Asked of the registry the ref names, whatever mirrors pulls go through: a
+   *  publish is judged against the place it pushes to. */
+  async readPublished(ref: string): Promise<string> {
+    const { host, repo, reference } = parseOciRef(ref);
+    try {
+      return (await pullManifestLayer(ref, new OciPullClient(host, repo, parseOciMirrors(undefined)))).text;
+    } catch (error) {
+      throw ociSourceFailure(error, `${OCI_SCHEME}${host}/${repo}@${reference}`);
+    }
   }
 
   /** Hashes the **UTF-8 encoding of the extracted `telo.yaml`**, which is what
@@ -790,14 +816,16 @@ export class OciTransport implements Transport {
  *  a malformed artifact — is no source failure and passes unchanged. */
 export function ociSourceFailure(error: unknown, location: string): unknown {
   if (sourceFailureOf(error)) return error;
-  const reply = registryReplyOf(error);
+  const askedOf = error instanceof MirroredPullError ? error.askedOf : undefined;
+  const asked = askedOf === undefined ? {} : { askedOf };
+  const reply = registryReplyOf(error instanceof MirroredPullError ? error.cause : error);
   if (reply) {
     return reply.status === 404 && reply.read === "manifest"
-      ? new ManifestSourceFailure("not-found", location, { cause: error })
-      : new ManifestSourceFailure("refused", location, { status: reply.status, cause: error });
+      ? new ManifestSourceFailure("not-found", location, { ...asked, cause: error })
+      : new ManifestSourceFailure("refused", location, { status: reply.status, ...asked, cause: error });
   }
   if ((error as { code?: unknown } | undefined)?.code === ERR_NETWORK_UNREACHABLE) {
-    return new ManifestSourceFailure("unreachable", location, { cause: error });
+    return new ManifestSourceFailure("unreachable", location, { ...asked, cause: error });
   }
   return error;
 }

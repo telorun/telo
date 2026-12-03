@@ -1,0 +1,14 @@
+units:
+  kernel: Added
+body: "Registry and source mirrors, in both kernels: TELO_OCI_MIRRORS is a
+  whitespace-separated list of <registry>=<mirror>,<mirror>[,direct] that sends every
+  oci:// read to mirrors, the next one asked after a 404 or 410 only and nothing but the
+  mirrors without direct, and TELO_SOURCE_MIRROR is the base URL every sources: download
+  is asked of instead of its upstream. Pins and identities are unchanged, a failure
+  names the mirror, a mirror's credentials are read under its own host, both settings
+  come from the environment the process started with and never from an env file, and a
+  malformed one refuses the load with ERR_OCI_MIRRORS_INVALID or
+  ERR_SOURCE_MIRROR_INVALID. Publishing ignores the mirrors. A registry asking for basic
+  authentication is now answered with its Docker credentials by the Node kernel, and the
+  Rust kernel refuses a manifest layer, or a manifest asked by digest, whose bytes are
+  not the digest's."

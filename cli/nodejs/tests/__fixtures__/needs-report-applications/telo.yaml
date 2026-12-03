@@ -1,0 +1,21 @@
+kind: Telo.Application
+metadata: { name: Parent, version: 1.0.0 }
+imports:
+  App: ../../../../../modules/app
+needs:
+  state: { kind: Telo.DurableDirectory }
+targets: [!ref seq]
+---
+kind: App.Instance
+metadata: { name: stateful }
+source: ./stateful
+needs:
+  state: !ref state
+---
+kind: Telo.Sequence
+metadata: { name: seq }
+with:
+  - kind: App.Instance
+    metadata: { name: plain }
+    source: ./plain
+steps: []

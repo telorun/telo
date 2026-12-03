@@ -136,7 +136,7 @@ export function unportableKinds(
  * author can act on; missing one that is would let an unpackageable app through,
  * so the error is taken in the safe direction.
  */
-function instantiatedKinds(manifests: readonly ResourceManifest[]): Set<string> {
+export function instantiatedKinds(manifests: readonly ResourceManifest[]): Set<string> {
   const used = new Set<string>();
   const walk = (node: unknown): void => {
     if (Array.isArray(node)) {
@@ -160,6 +160,11 @@ function instantiatedKinds(manifests: readonly ResourceManifest[]): Set<string> 
   return used;
 }
 
+/** Every candidate of a refused kind with why it cannot travel. */
+export function describeCandidates(refusal: PortabilityRefusal): string[] {
+  return refusal.candidates.flatMap((candidate) => [`  ${candidate.purl}`, `    ${candidate.reason}`]);
+}
+
 /** The refusal as a reader sees it: what cannot travel, why, and what still
  *  works. */
 export function describeRefusals(refusals: readonly PortabilityRefusal[]): string {
@@ -169,10 +174,7 @@ export function describeRefusals(refusals: readonly PortabilityRefusal[]): strin
   ];
   for (const refusal of refusals) {
     lines.push(`  ${refusal.module ? `${refusal.module}.` : ""}${refusal.kind}`);
-    for (const candidate of refusal.candidates) {
-      lines.push(`    ${candidate.purl}`);
-      lines.push(`      ${candidate.reason}`);
-    }
+    lines.push(...describeCandidates(refusal).map((line) => `  ${line}`));
   }
   lines.push(
     "A packaged application carries only controllers that are files on the target machine. " +

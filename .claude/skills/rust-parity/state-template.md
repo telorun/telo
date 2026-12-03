@@ -20,15 +20,20 @@ Taken in order, before any slice is picked from the ledger. Status: `pending` | 
 ## Now
 
 - **Phase:** pick
-- **Slice:** —
-- **Branch / PR:** —
-- **Head pushed:** —
-- **CI fix rounds:** 0/2 · **Reruns at this head:** 0/1 · **Rebases:** 0 · **Ready announced:** no
-- **Last seen feedback:** —
+- **Slice:** — (the one being built; none between slices)
+- **Branch / base:** —
 - **Consecutive slices with nothing committed:** 0
 - **Blocked on:** —
 - **Last tick:** —
-- **Last sweep:** — (`origin/main` sha · Rust <green>/<target> · Node <green>/<discovered>)
+- **Last sweep:** — (head swept · Rust <green>/<target> · Node <green>/<discovered>)
+
+### Stack
+
+Every open PR, bottom first. Status: `open` | `needs-human: not yours (<job>)` |
+`needs-human: <cause>` | `parked on #<n>`.
+
+| Slice | Branch | PR | Base (branch @ head it stands on) | Head pushed | Status | Fix rounds / reruns / rebases | Last rebased at `main` head | Ready announced | Last seen feedback |
+|---|---|---|---|---|---|---|---|---|---|
 
 ## Ledger
 

@@ -327,7 +327,10 @@ export class KernelRuntimeSeam implements RuntimeSeam {
         //
         // `undefined` means "resolve one yourself" and `null` means "no cache" —
         // a parent with no local anchor must yield the first, not the second.
-        await child.load(source, { cacheDir: this.kernel.getCacheRoot() ?? undefined });
+        await child.load(source, {
+          cacheDir: this.kernel.getCacheRoot() ?? undefined,
+          writeCache: this.kernel.writesCache,
+        });
         graph = child.getLoadedGraph();
         await child.start();
         return child.exitCode;

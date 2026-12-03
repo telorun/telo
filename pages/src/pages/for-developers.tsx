@@ -69,6 +69,11 @@ export default function DeveloperFirst() {
           title: "No install step, one executable",
           body: "telo run fetches each import on first use, verified against its pin — in watch mode too. telo package turns an app into one file that runs with no telo and no network.",
         },
+        {
+          icon: "🚀",
+          title: "Self-hosted deployments",
+          body: "One command installs a control plane on a machine with Docker; telo deploy then checks your app, uploads it and rolls it out behind HTTPS — no Dockerfile or proxy configuration. Stages, promote, rollback and logs come with it.",
+        },
       ]}
       more={{ to: "/learn/what-you-get", label: "See everything you get for free →" }}
     />

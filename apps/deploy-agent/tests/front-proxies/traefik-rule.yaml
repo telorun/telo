@@ -1,0 +1,18 @@
+http:
+  routers:
+    telo:
+      entryPoints: [websecure]
+      rule: HostRegexp(`^[^.]+\.apps\.example\.com$`)
+      service: telo
+      tls: {}
+  services:
+    telo:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://127.0.0.1:8080
+
+tls:
+  certificates:
+    - certFile: /etc/ssl/apps.example.com.pem
+      keyFile: /etc/ssl/apps.example.com.key

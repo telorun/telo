@@ -72,6 +72,7 @@
     "@telorun/analyzer": "workspace:*",
     "@telorun/cel": "workspace:*",
     "@telorun/glob": "workspace:*",
+    "@telorun/oci-client": "workspace:*",
     "@telorun/secret-seed": "workspace:*",
     "@telorun/templating": "workspace:*",
     "ajv": "8.20.0",

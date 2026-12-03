@@ -1,0 +1,11 @@
+units:
+  apps/control-plane: Added
+  apps/deploy-agent: Added
+body: "Another machine installs its deploy agent from the control plane alone: telo
+  deploy targets enroll prints a line that fetches deploy-agent.sh from the control
+  plane's /agent/v1/deploy-agent.sh and checks it against the hash the control plane's
+  release signed before running it, and the script loads the agent's image from the
+  control plane's /agent/v1/images/deploy-agent, trusting only the authority the
+  enrollment token pins. The machine reaches no registry, and Docker's configuration and
+  logins are never touched; a platform an air-gapped control plane lacks is refused
+  naming the bundle that brings it in."

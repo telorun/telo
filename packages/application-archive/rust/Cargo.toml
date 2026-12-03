@@ -1,0 +1,24 @@
+[package]
+name = "telorun-application-archive"
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+description = "The Telo application archive for Rust: a deterministic gzipped tar whose identity is the digest of its content listing, packed and unpacked by state machines that take bytes and answer entries, under hard bounds. The twin of @telorun/application-archive, held to the same vectors."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Pure Rust; the gzip framing around it is the crate's own, so a stream is never buffered whole.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# The inflater beneath flate2, reached directly: its window has to be this crate's own.
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+base64 = "0.22"

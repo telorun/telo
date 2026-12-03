@@ -1,0 +1,360 @@
+#!/bin/sh
+# The host command of Telo's control plane, release @TELO_CONTROL_PLANE_VERSION@:
+# /usr/local/bin/telo-control-plane links to the installed release's copy. It needs `sh` and `docker` alone:
+# what is asked of the store runs inside the control plane's container, what changes the install runs in a
+# one-shot container of the installed image.
+set -eu
+
+ROOT="${TELO_CONTROL_PLANE_TEST_ROOT:-}"
+OPT=/opt/telo-control-plane
+STATE=/var/lib/telo-control-plane
+BIN=/usr/local/bin/telo-control-plane
+OWNER=65532:0
+HEALTHY_WITHIN=120
+
+usage() {
+  cat <<'EOF'
+Usage: telo-control-plane <command>
+
+  sign-in                          prints a single-use `telo auth login` line, good for 15 minutes
+  tokens create --name <name> --role <viewer|deployer|admin> [--project <id>]... [--stage <id>]...
+         [--expires <instant|30d>]
+  tokens list
+  tokens revoke <id>
+  ca set --input <file>            the authority the address is verified by, as PEM certificates
+  ca show
+  ca unset
+  backup --output <file>           a backup of the store, taken while it serves
+  restore --input <file>           brings a backup back; the control plane stops meanwhile
+  upgrade [--bundle <file>]        moves to the newest release, verified by Telo's signature; a bundle's
+                                   releases go into the mirror first, and a telo bundle restarts nothing
+  uninstall [--purge] [--yes]      removes every application, on the other machines enrolled here first, then
+                                   the control plane and this machine's agent; --purge also every application's
+                                   data, each machine's identity, and the store, its backups included
+EOF
+}
+
+fail() {
+  printf 'telo-control-plane: %s\n' "$1" >&2
+  exit 1
+}
+
+wrong() {
+  usage >&2
+  exit 2
+}
+
+say() {
+  printf '%s\n' "$1" >&2
+}
+
+compose() {
+  docker compose --project-name telo-control-plane --project-directory "$OPT" -f "$OPT/current/compose.yaml" "$@"
+}
+
+program() {
+  compose exec -T control-plane /telo-control-plane "$@"
+}
+
+installed_version() {
+  basename "$(readlink "$ROOT$OPT/current")"
+}
+
+# The installed image, as Compose names it: by digest, or by the tag a bundle gave it.
+installed_image() {
+  compose config --images | grep '/control-plane[@:]' | head -n 1
+}
+
+# What changes the install runs in a one-shot container of the installed image, as root.
+one_shot() {
+  docker run --rm --user 0:0 --volume "$ROOT$OPT:$OPT" "$@"
+}
+
+# Names the images in .env by the tag a bundle gives them, from `release fetch`'s `image` lines, or by digest
+# where the release was pulled (an empty suffix).
+named_images() {
+  control_plane=''
+  agent=''
+  if [ -n "$2" ]; then
+    control_plane="$(printf '%s\n' "$1" | sed -n 's/^image \(.*\/control-plane\)@.*/\1/p')$2"
+    agent="$(printf '%s\n' "$1" | sed -n 's/^image \(.*\/deploy-agent\)@.*/\1/p')$2"
+  fi
+  sed -e "s|^TELO_CONTROL_PLANE_IMAGE=.*|TELO_CONTROL_PLANE_IMAGE='$control_plane'|" \
+    -e "s|^TELO_DEPLOY_AGENT_IMAGE=.*|TELO_DEPLOY_AGENT_IMAGE='$agent'|" "$ROOT$OPT/.env" > "$ROOT$OPT/.env.next"
+  chmod 0600 "$ROOT$OPT/.env.next"
+  mv "$ROOT$OPT/.env.next" "$ROOT$OPT/.env"
+}
+
+# Puts .env as it was before an upgrade back, where an upgrade left it changed.
+put_env_back() {
+  [ ! -f "$ROOT$OPT/.env.before" ] || mv "$ROOT$OPT/.env.before" "$ROOT$OPT/.env"
+}
+
+healthy() {
+  waited=0
+  until program tokens list >/dev/null 2>&1; do
+    waited=$((waited + 1))
+    [ "$waited" -lt "$HEALTHY_WITHIN" ] || return 1
+    sleep 1
+  done
+}
+
+needs_root() {
+  [ -n "$ROOT" ] || [ "$(id -u)" = 0 ] || fail 'run it as root, with sudo'
+  [ -L "$ROOT$OPT/current" ] || fail "the control plane is not installed here: $OPT/current is not there"
+}
+
+back_up() {
+  output="$1"
+  [ ! -e "$output" ] || fail "$output is there already; a backup is never written over a file"
+  spooled="run/backup-$$.sqlite"
+  said=$(program backup --output "$STATE/$spooled" 2>&1 >/dev/null) || fail "no backup was taken: $said"
+  mv "$ROOT$STATE/$spooled" "$output"
+  # What it says names the file it was moved to.
+  printf '%s\n' "$said" | sed "s|$STATE/$spooled|$output|" >&2
+  [ -n "$ROOT" ] || chown 0:0 "$output"
+}
+
+restore_from() {
+  input="$1"
+  [ -f "$input" ] && [ -r "$input" ] || fail "$input cannot be read"
+  spooled="run/restore-$$.sqlite"
+  cp "$input" "$ROOT$STATE/$spooled"
+  chmod 0600 "$ROOT$STATE/$spooled"
+  [ -n "$ROOT" ] || chown "$OWNER" "$ROOT$STATE/$spooled"
+  compose stop control-plane
+  restored=0
+  said=$(compose run --rm --no-deps control-plane restore --input "$STATE/$spooled" 2>&1) || restored=$?
+  rm -f "$ROOT$STATE/$spooled"
+  printf '%s\n' "$said" | sed "s|$STATE/$spooled|$input|" >&2
+  compose up --detach control-plane
+  [ "$restored" -eq 0 ] || fail 'the backup was not restored; the control plane serves the store it had'
+}
+
+upgrade() {
+  bundle="$1"
+  before=$(installed_version)
+  image=$(installed_image)
+  [ -n "$image" ] || fail "the installed compose.yaml names no control plane image"
+  # 0. The running build verifies every release of a bundle and serves it from the mirror; a telo bundle is
+  # only that.
+  if [ -n "$bundle" ]; then
+    imported=$(program release import --bundle - < "$bundle") || fail "nothing of $bundle was brought in"
+    if ! printf '%s\n' "$imported" | grep -q '^release control-plane '; then
+      say "The releases of $bundle are in the mirror; nothing was restarted."
+      return 0
+    fi
+  fi
+  # 1. The installed build fetches and verifies the release.
+  if [ -n "$bundle" ]; then
+    fetched=$(one_shot --volume "$bundle:/bundle.tar:ro" "$image" release fetch --bundle /bundle.tar --into "$OPT")
+  else
+    fetched=$(one_shot "$image" release fetch --into "$OPT")
+  fi
+  next=$(printf '%s\n' "$fetched" | sed -n 's/^version //p')
+  [ -n "$next" ] || fail 'the release fetched names no version'
+  if [ "$next" = "$before" ]; then
+    say "Release $before is the newest; nothing was changed."
+    return 0
+  fi
+  # 2. Its images.
+  if [ -n "$bundle" ]; then
+    docker load --input "$bundle" >/dev/null
+  else
+    for named in $(printf '%s\n' "$fetched" | sed -n 's/^image //p'); do
+      docker image inspect "$named" >/dev/null 2>&1 || docker pull --quiet "$named" >/dev/null
+    done
+  fi
+  # 3. A backup while it serves, put back if the new release does not start.
+  kept="$ROOT$STATE/backup-before-$next.sqlite"
+  rm -f "$kept"
+  said=$(program backup --output "$STATE/backup-before-$next.sqlite" 2>&1 >/dev/null) \
+    || fail "no backup was taken, so $before still serves and nothing was changed: $said"
+  # 4. and 5. Only now are the images named anew; however this ends before the new release serves, the names
+  # before are put back. Docker keeps no digest of an image it loads, so one from a bundle is named by its tag.
+  cp -p "$ROOT$OPT/.env" "$ROOT$OPT/.env.before"
+  trap 'put_env_back' EXIT
+  if [ -n "$bundle" ]; then
+    named_images "$fetched" ":$next"
+  else
+    named_images '' ''
+  fi
+  one_shot "$image" release activate "$next" --into "$OPT" >/dev/null
+  say "Starting release $next."
+  if compose up --detach --quiet-pull control-plane && healthy; then
+    rm -f "$ROOT$OPT/.env.before"
+    trap - EXIT
+    compose up --detach --quiet-pull deploy-agent
+    say "Release $next serves; the store as it was before is $STATE/backup-before-$next.sqlite."
+    return 0
+  fi
+  # 6. Put back.
+  say "Release $next did not start; putting $before back."
+  one_shot "$image" release activate "$before" --into "$OPT" >/dev/null
+  mv "$ROOT$OPT/.env.before" "$ROOT$OPT/.env"
+  compose up --detach control-plane
+  if ! healthy; then
+    say "Release $before does not open the store $next left; restoring the backup taken before."
+    compose stop control-plane
+    compose run --rm --no-deps control-plane restore --input "$STATE/backup-before-$next.sqlite"
+    compose up --detach control-plane
+    healthy || fail "release $before does not start either; \`docker compose --project-directory $OPT logs control-plane\` says why"
+  fi
+  compose up --detach deploy-agent
+  fail "release $next did not start, and $before serves again"
+}
+
+# One line naming the other machines: `eu-1, eu-2`.
+joined() {
+  printf '%s\n' "$1" | sed 's/ (.*//' | {
+    names=''
+    while read -r name; do
+      [ -z "$name" ] || names="${names:+$names, }$name"
+    done
+    printf '%s' "$names"
+  }
+}
+
+uninstall() {
+  purge="$1"
+  yes="$2"
+  [ -n "$yes" ] || [ -t 0 ] || fail 'uninstall asks before it removes anything: run it at a terminal, or pass --yes'
+  flag=''
+  [ -z "$purge" ] || flag=' --purge'
+  # The other machines, as the control plane names them; it is asked to clean each before this one goes.
+  asked=1
+  others=$(program targets teardown --list 2>/dev/null) || asked=''
+  if [ -z "$yes" ]; then
+    if [ -n "$others" ]; then
+      say 'Machines enrolled here besides this one:'
+      printf '%s\n' "$others" | sed 's/^/  /' >&2
+      names=$(joined "$others")
+      if [ -n "$purge" ]; then
+        say "This removes the control plane and every application, their containers AND DATA on every machine, this"
+        say "one and $names, with each machine's agent and identity, and $STATE with the store and its backups in"
+        say "$STATE/backups."
+      else
+        say "This removes the control plane and every application on this machine and on $names. It keeps $STATE"
+        say "(the store and its backups), and each machine's volumes and identity."
+      fi
+    elif [ -n "$purge" ]; then
+      say "This removes the control plane, this machine's agent, every application's containers AND DATA, and"
+      say "$STATE with the store and its backups in $STATE/backups."
+    else
+      say "This removes the control plane and this machine's agent and applications. It keeps $STATE (the store"
+      say "and its backups) and the applications' volumes."
+    fi
+    printf 'Type uninstall to go on: ' >&2
+    read -r answer || answer=''
+    [ "$answer" = uninstall ] || fail 'nothing was removed'
+  fi
+  # The other machines first, and this one last.
+  unanswered="The control plane cannot be asked to clean the other machines: on each machine enrolled here run: sudo docker start telo-deploy-agent && sudo docker exec telo-deploy-agent /telo-deploy-agent teardown --yes$flag"
+  if [ -z "$asked" ]; then
+    say "$unanswered"
+  elif [ -n "$others" ]; then
+    say 'Asking the other machines to remove everything; each is waited for, 10 minutes at most.'
+    # shellcheck disable=SC2086
+    program targets teardown $flag || say "$unanswered"
+  fi
+  image=$(installed_image)
+  images=$(compose config --images)
+  compose stop deploy-agent
+  if [ -n "$purge" ]; then
+    compose run --rm --no-deps deploy-agent teardown --purge --yes
+  else
+    compose run --rm --no-deps deploy-agent teardown --yes
+  fi
+  compose down
+  if [ -n "$purge" ]; then
+    one_shot --volume "$ROOT$STATE:$STATE" "$image" uninstall --into "$OPT" --purge
+  else
+    one_shot "$image" uninstall --into "$OPT"
+  fi
+  # Each is Docker's own: nothing else uses them.
+  for named in $images; do
+    docker image rm "$named" >/dev/null 2>&1 || true
+  done
+  rm -f "$ROOT$BIN"
+  rmdir "$ROOT$OPT"
+  if [ -n "$purge" ]; then
+    rmdir "$ROOT$STATE"
+    # The agent forgot everything of its own there; anything else is somebody else's, and stays.
+    agent_state="$ROOT/var/lib/telo-deploy-agent"
+    if [ -e "$agent_state" ] && ! why=$(rmdir "$agent_state" 2>&1); then
+      say "The control plane, its store and every application are removed; /var/lib/telo-deploy-agent stays ($why)."
+      say 'What is in it is not the agent'"'"'s:'
+      ls -A "$agent_state" | sed 's/^/  /' >&2
+      exit 1
+    fi
+    say 'The control plane, its store and every application are removed.'
+  else
+    say "The control plane is removed. $STATE (the store and its backups) and the applications' volumes in"
+    say "/var/lib/telo-deploy-agent/volumes are kept: installing again for the same address brings them back."
+    [ -z "$others" ] || say "Then run the install line again on each other machine; it brings that machine back, needing no token."
+  fi
+}
+
+[ $# -gt 0 ] || wrong
+command="$1"
+shift
+case "$command" in
+  -h | --help | help) usage ;;
+  sign-in)
+    [ $# -eq 0 ] || wrong
+    needs_root
+    program sign-in
+    ;;
+  tokens)
+    needs_root
+    case "${1:-}" in
+      create | list | revoke) program tokens "$@" ;;
+      *) wrong ;;
+    esac
+    ;;
+  ca)
+    needs_root
+    case "$*" in
+      'show' | 'unset') program ca "$1" ;;
+      'set --input '*)
+        [ $# -eq 3 ] || wrong
+        [ -r "$3" ] || fail "$3 cannot be read"
+        program ca set --input - < "$3"
+        ;;
+      *) wrong ;;
+    esac
+    ;;
+  backup)
+    [ $# -eq 2 ] && [ "$1" = --output ] || wrong
+    needs_root
+    back_up "$2"
+    ;;
+  restore)
+    [ $# -eq 2 ] && [ "$1" = --input ] || wrong
+    needs_root
+    restore_from "$2"
+    ;;
+  upgrade)
+    case "$#:${1:-}" in
+      0:) bundle='' ;;
+      2:--bundle) bundle="$2"; [ -r "$bundle" ] || fail "$bundle cannot be read" ;;
+      *) wrong ;;
+    esac
+    needs_root
+    upgrade "$bundle"
+    ;;
+  uninstall)
+    purge=''
+    yes=''
+    for flag in "$@"; do
+      case "$flag" in
+        --purge) purge=1 ;;
+        --yes) yes=1 ;;
+        *) wrong ;;
+      esac
+    done
+    needs_root
+    uninstall "$purge" "$yes"
+    ;;
+  *) wrong ;;
+esac

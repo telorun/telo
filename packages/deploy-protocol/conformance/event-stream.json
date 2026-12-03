@@ -1,0 +1,14 @@
+[
+  { "name": "one-event", "chunks": ["id: 1\ndata: {\"seq\":1}\n\n"], "events": [{ "id": "1", "data": "{\"seq\":1}" }], "lastEventId": "1" },
+  { "name": "cut-anywhere", "chunks": ["i", "d: 4", "2\nda", "ta: {\"a\":", "1}\n", "\n"], "events": [{ "id": "42", "data": "{\"a\":1}" }], "lastEventId": "42" },
+  { "name": "carriage-returns", "chunks": ["id: 1\r\ndata: a\r\n\r\nid: 2\rdata: b\r\r", "data: c\n\n"], "events": [{ "id": "1", "data": "a" }, { "id": "2", "data": "b" }, { "id": "2", "data": "c" }], "lastEventId": "2" },
+  { "name": "crlf-cut-between", "chunks": ["id: 1\r", "\ndata: a\r", "\n\r", "\n"], "events": [{ "id": "1", "data": "a" }], "lastEventId": "1" },
+  { "name": "keepalive-comments", "chunks": [": keepalive\n\n", "data: a\n\n", ": keepalive\n\n"], "events": [{ "id": null, "data": "a" }], "lastEventId": null },
+  { "name": "an-event-without-an-id-keeps-the-cursor", "chunks": ["id: 7\ndata: a\n\ndata: b\n\n"], "events": [{ "id": "7", "data": "a" }, { "id": "7", "data": "b" }], "lastEventId": "7" },
+  { "name": "no-data-is-no-event-and-moves-the-cursor", "chunks": ["id: 9\n\n"], "events": [], "lastEventId": "9" },
+  { "name": "several-data-lines", "chunks": ["data: a\ndata: b\n\n"], "events": [{ "id": null, "data": "a\nb" }], "lastEventId": null },
+  { "name": "unknown-fields", "chunks": ["event: line\nretry: 10\nweather: clear\ndata: a\n\n"], "events": [{ "id": null, "data": "a" }], "lastEventId": null },
+  { "name": "no-space-after-the-colon", "chunks": ["id:3\ndata:a\n\n"], "events": [{ "id": "3", "data": "a" }], "lastEventId": "3" },
+  { "name": "cut-mid-event", "chunks": ["id: 1\ndata: a\n\nid: 2\ndata: b\n"], "events": [{ "id": "1", "data": "a" }], "lastEventId": "1" },
+  { "name": "text-beyond-ascii", "chunks": ["data: {\"text\":\"zażółć\"}\n\n"], "events": [{ "id": null, "data": "{\"text\":\"zażółć\"}" }], "lastEventId": null }
+]

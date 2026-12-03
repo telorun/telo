@@ -81,7 +81,7 @@ async function adoptGroup(
   const file = store.pathOf(module.key);
   let programs;
   try {
-    const loaded = (await import(emittedModuleUrl(file))) as {
+    const loaded = (await import(emittedModuleUrl(module.text, file))) as {
       readonly integrity?: unknown;
       readonly default?: unknown;
     };
@@ -97,13 +97,15 @@ async function adoptGroup(
 }
 
 /**
- * Bun on macOS can miss a file written into a directory its resolver has already read, so
- * under Bun the module is imported from its own text; it imports nothing, so no resolution is
- * lost. Node keeps the file import.
+ * The module is imported from the text the store verified, never by its file's URL: a file URL
+ * percent-encodes `~`, `%`, `#` and spaces, which a module loader that reads such a URL as a
+ * path without decoding it cannot find (a Windows 8.3 short path holds a `~`), and Bun on
+ * macOS can miss a file written into a directory its resolver has already read. The module
+ * imports nothing, so no resolution is lost; `sourceURL` names the stored file in a stack.
  */
-function emittedModuleUrl(file: string): string {
-  if (!process.versions.bun) return pathToFileURL(file).href;
-  return `data:text/javascript;base64,${readFileSync(file).toString("base64")}`;
+function emittedModuleUrl(text: string, file: string): string {
+  const named = `${text}\n//# sourceURL=${pathToFileURL(file).href}\n`;
+  return `data:text/javascript;base64,${Buffer.from(named, "utf8").toString("base64")}`;
 }
 
 function groupByEnvironment(

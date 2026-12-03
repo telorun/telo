@@ -299,7 +299,7 @@ async function request(fetchImpl: typeof globalThis.fetch, url: string): Promise
 
 /** The binary inside a release asset, at the path that asset's own format puts
  *  it — the two differ, and the archive says which one it is. */
-async function binaryFromArchive(
+export async function binaryFromArchive(
   archive: Buffer,
   asset: string,
   target: string,

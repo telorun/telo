@@ -59,6 +59,7 @@ export async function buildBrowserClaims(
   moduleDir: string,
   claims: readonly ModuleFileClaim[],
   cacheRoot: string,
+  options: { portable?: boolean } = {},
 ): Promise<BuiltBrowserEntries> {
   const entries = claims.filter(
     (claim): claim is Extract<ModuleFileClaim, { role: "browser" }> => claim.role === "browser",
@@ -83,6 +84,7 @@ export async function buildBrowserClaims(
       {
         moduleDir,
         external: group[0]!.external,
+        ...(options.portable ? { portable: true } : {}),
         entries: group.map((entry) => ({
           specifier: entry.specifier,
           source: path.resolve(moduleDir, entry.localPath!),

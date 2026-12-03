@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from "url";
 
 import { hostEnv } from "../host-env.js";
 import { TransportRegistry, defaultTransportRegistry } from "../transports/transport-registry.js";
+import { remoteCacheRoot } from "../user-cache-root.js";
 import { findWorkspaceRoot } from "../workspace-marker.js";
 import { originKey, readOriginDigests } from "./origin-digests.js";
 
@@ -219,8 +220,8 @@ export function cachePathForCanonical(
 
 /**
  * Persist every manifest file reachable from `graph` (owners + partials) to
- * `<entryDir>/.telo/cache/manifests/`, except the entry manifest itself and any
- * file:// or memory:// sources (already on disk or transient).
+ * the manifest cache, except a local entry manifest itself and any file:// or
+ * memory:// sources (already on disk or transient). An `oci://` entry is kept.
  *
  * Idempotent: rewrites any existing file with the freshly fetched bytes so
  * a partial re-install converges. Never deletes entries — stale versions
@@ -239,13 +240,18 @@ export async function writeManifestCache(
 
   for (const [, module] of graph.modules) {
     for (const file of [module.owner, ...module.partials]) {
-      if (file.source === graph.rootSource) continue;
+      // A local entry is on disk already. A registry entry is the application a
+      // `telo install` warms, so its own manifest is part of the closure.
+      if (file.source === graph.rootSource && !isOciEntry(file.source)) continue;
       if (seen.has(file.source)) continue;
       seen.add(file.source);
 
       const target = cachePathForCanonical(file.source, entryDir, manifestsDir);
       if (!target) continue;
 
+      // A copy already holding these bytes is left alone, so a warmed cache on a
+      // read-only filesystem is read, never written.
+      if (await holdsText(target, file.text)) continue;
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(target, file.text, "utf-8");
       written.push(target);
@@ -253,6 +259,16 @@ export async function writeManifestCache(
   }
 
   return written;
+}
+
+const isOciEntry = (source: string): boolean => /^oci:\/\//i.test(source);
+
+async function holdsText(file: string, text: string): Promise<boolean> {
+  try {
+    return (await fs.readFile(file, "utf-8")) === text;
+  } catch {
+    return false;
+  }
 }
 
 /** Matches a URL scheme, as distinct from a Windows drive letter. `D:\src`
@@ -311,15 +327,23 @@ export function resolveEntryDir(entryPath: string): string | null {
  *  enables the shared cache rather than gating one and deleting it cannot break
  *  a build.
  *
- *  Returns `null` for an entry with no local anchor — an http(s), `memory://`
- *  or any other non-`file:` scheme — in which case the disk cache is skipped.
- *  Consumers append the conventional subdirs: `manifests/`, `analysis/`,
- *  `validators/`, `controller-src/`, `npm/`. */
+ *  A remote entry (`oci://`, `http(s)://`) has no directory to anchor on: it uses
+ *  the per-user `<cache>/remote` (`remoteCacheRoot`), shared by every remote
+ *  entry, unless `TELO_CACHE_DIR` names one. `null` for an entry with neither —
+ *  a `memory://` source, or a machine with no per-user directory — in which case
+ *  the disk cache is skipped. Consumers append the conventional subdirs:
+ *  `manifests/`, `analysis/`, `validators/`, `controller-src/`, `npm/`. */
 export function resolveCacheRoot(entryPath: string): string | null {
   const override = hostEnv().TELO_CACHE_DIR;
   if (override && override.trim()) return path.resolve(override.trim());
+  if (isRemoteEntry(entryPath)) return remoteCacheRoot();
   const workspaceDir = resolveWorkspaceDir(entryPath);
   return workspaceDir ? path.join(workspaceDir, ".telo", "cache") : null;
+}
+
+/** Whether an entry is read from a registry or a web server rather than a disk. */
+export function isRemoteEntry(entryPath: string): boolean {
+  return /^(?:oci|https?):\/\//i.test(entryPath);
 }
 
 /** The directory `.telo/` lives in for an entry: the one holding

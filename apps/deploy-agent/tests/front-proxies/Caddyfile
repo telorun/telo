@@ -1,0 +1,6 @@
+*.apps.example.com {
+	tls /etc/ssl/apps.example.com.pem /etc/ssl/apps.example.com.key
+	reverse_proxy 127.0.0.1:8080 {
+		stream_close_delay 24h
+	}
+}

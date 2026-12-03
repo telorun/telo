@@ -1,17 +1,22 @@
 import { IntegrityError, selectorKey } from "@telorun/analyzer";
 import { createHash } from "node:crypto";
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { processSetting } from "../src/host-env.js";
 import { OciTransport } from "../src/transports/oci/oci-transport.js";
 import type { PayloadLayer } from "../src/transports/transport.js";
 import { parseOciRef, isOciRef } from "../src/transports/oci/oci-ref.js";
+import { OciClient } from "../src/transports/oci/oci-client.js";
+import { parseOciMirrors } from "../src/transports/oci/oci-mirrors.js";
 import {
-  OciClient,
   TELO_LEGACY_LAYER_MEDIA_TYPE,
   TELO_MANIFEST_LAYER_MEDIA_TYPE,
   TELO_PAYLOAD_LAYER_MEDIA_TYPE,
-} from "../src/transports/oci/oci-client.js";
+} from "../src/transports/oci/telo-media-types.js";
 import { makeTarGz } from "../src/bundle/tar.js";
 import { computeFilesIntegrity, injectLayerIndex } from "../src/bundle/files-integrity.js";
 import { readOwnerManifest } from "../src/bundle/module-manifest.js";
@@ -477,5 +482,144 @@ describe("OciTransport round-trip against a mock registry", () => {
     await expect(
       t.source.read("oci://reg.test/aws/telo-s3@1.2.0#sha256-deadbeefdeadbeefdeadbeefdeadbeef"),
     ).rejects.toBeInstanceOf(IntegrityError);
+  });
+});
+
+describe("OciTransport through a mirror", () => {
+  const LIB = "oci://origin.test/acme/lib";
+  const REF = `${LIB}@1.0.0`;
+  const PARENT = "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n";
+  const CHILD = "kind: Telo.Library\nmetadata:\n  name: Child\n  version: 1.0.0\n";
+
+  /** `LIB@1.0.0` as a mirror holds it, behind a fetch that counts every URL and
+   *  refuses to reach the origin once it is published. */
+  async function mirrored(answer?: (url: URL) => Response | undefined) {
+    process.env.DOCKER_CONFIG = "/nonexistent/telo-oci-test";
+    const reg = mockRegistry();
+    const urls: URL[] = [];
+    let published = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      if (!published) return reg.impl(input, init);
+      urls.push(url);
+      if (url.host === "origin.test") throw new TypeError("fetch failed");
+      return answer?.(url) ?? reg.impl(input, init);
+    });
+    const bundle = await bundleFor(PARENT, [
+      { role: "assets", files: [{ name: "a.txt", content: Buffer.from("a") }] },
+    ]);
+    await new OciTransport().publish(LIB, {
+      ...bundle,
+      nested: [{ path: "child/telo.yaml", manifest: CHILD, layers: [] }],
+    });
+    published = true;
+    const transport = new OciTransport(() => parseOciMirrors("*=http://mirror:5000"));
+    return { transport, urls, blob: readOwnerManifest(bundle.manifest).layers![0].blob };
+  }
+
+  it("reads the manifest, a nested library, a layer, the tags and the digest there alone, under its own identity", async () => {
+    const { transport, urls, blob } = await mirrored();
+    const read = await transport.source.read(REF);
+    expect(read).toMatchObject({ source: REF });
+    const nested = await transport.source.resolveRelativeImport!(REF, "./child");
+    expect(nested).toMatch(/^oci:\/\/origin\.test\/acme\/lib@sha256:[0-9a-f]{64}\/child$/);
+    expect((await transport.source.read(nested!)).text).toBe(CHILD);
+    expect((await transport.fetchLayer(REF, blob)).map((f) => f.name)).toEqual(["a.txt"]);
+    expect(await transport.listVersions(LIB)).toEqual(["1.0.0"]);
+    expect(await transport.digest(REF)).toMatch(/^sha256:/);
+    expect(await transport.manifestHash(REF)).toMatch(/^sha256-/);
+    expect(urls.length).toBeGreaterThan(5);
+    for (const url of urls) {
+      expect(url.origin).toBe("http://mirror:5000");
+      expect(url.searchParams.get("ns")).toBe("origin.test");
+    }
+  });
+
+  it("names the mirror that answered a missing module, a refusal and nothing at all", async () => {
+    let status = 404;
+    const { transport } = await mirrored(() => new Response(null, { status }));
+    await expect(transport.source.read(REF)).rejects.toMatchObject({
+      sourceFailure: "not-found",
+      message: `nothing exists at ${REF} (asked of http://mirror:5000).`,
+    });
+    status = 503;
+    await expect(transport.source.read(REF)).rejects.toMatchObject({
+      sourceFailure: "refused",
+      status: 503,
+      message: `the host refused the request for ${REF} (asked of http://mirror:5000) (HTTP 503).`,
+    });
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+    await expect(transport.source.read(REF)).rejects.toMatchObject({
+      sourceFailure: "unreachable",
+      message: `${REF} (asked of http://mirror:5000) cannot be reached: no connection to its host could be made.`,
+    });
+  });
+
+  it("refuses altered bytes as an integrity failure naming the mirror", async () => {
+    const { transport, blob } = await mirrored((url) =>
+      url.pathname.includes("/blobs/") ? new Response("altered") : undefined,
+    );
+    const read = transport.source.read(REF);
+    await expect(read).rejects.toBeInstanceOf(IntegrityError);
+    await expect(read).rejects.toThrow("The mirror http://mirror:5000 returned different bytes than were addressed.");
+    await expect(transport.fetchLayer(REF, blob)).rejects.toThrow("The mirror http://mirror:5000 returned different bytes");
+  });
+
+  it("refuses a module that is not the pin's, naming the mirror", async () => {
+    const { transport } = await mirrored();
+    const read = transport.source.read(`${REF}#sha256-deadbeefdeadbeefdeadbeefdeadbeef`);
+    await expect(read).rejects.toBeInstanceOf(IntegrityError);
+    await expect(read).rejects.toThrow("served by the mirror http://mirror:5000");
+  });
+
+  it("publishes to the registry itself, and reads what is published there", async () => {
+    process.env.DOCKER_CONFIG = "/nonexistent/telo-oci-test";
+    const reg = mockRegistry();
+    const hosts = new Set<string>();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      hosts.add(new URL(String(input)).host);
+      return reg.impl(input, init);
+    });
+    const transport = new OciTransport(() => parseOciMirrors("*=http://mirror:5000"));
+    await transport.publish(LIB, { manifest: PARENT, layers: [] });
+    expect(await transport.readPublished(REF)).toBe(PARENT);
+    expect([...hosts]).toEqual(["origin.test"]);
+  });
+
+  it("signs in to a mirror as its own host, never as the origin", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "telo-mirror-credentials-"));
+    try {
+      const { transport } = await mirrored((url) =>
+        url.pathname === "/token"
+          ? undefined
+          : new Response(null, { status: 401, headers: { "www-authenticate": 'Basic realm="r"' } }),
+      );
+      process.env.DOCKER_CONFIG = dir;
+      const entry = (name: string) => ({ auth: Buffer.from(`${name}:pw`).toString("base64") });
+      await fs.writeFile(
+        path.join(dir, "config.json"),
+        JSON.stringify({ auths: { "origin.test": entry("origin"), "mirror:5000": entry("mirror") } }),
+      );
+      const fetchSpy = vi.mocked(globalThis.fetch);
+      fetchSpy.mockClear();
+      await expect(transport.source.read(REF)).rejects.toMatchObject({ status: 401 });
+      expect(fetchSpy.mock.calls.map(([, init]) => new Headers(init?.headers).get("authorization"))).toEqual([
+        null,
+        `Basic ${Buffer.from("mirror:pw").toString("base64")}`,
+      ]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("process settings", () => {
+  it("are the ones the process started with, whatever an env file sets later", () => {
+    process.env.TELO_OCI_MIRRORS = "*=late.example";
+    try {
+      expect(processSetting("TELO_OCI_MIRRORS")).toBeUndefined();
+    } finally {
+      delete process.env.TELO_OCI_MIRRORS;
+    }
   });
 });

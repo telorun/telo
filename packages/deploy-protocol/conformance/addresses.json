@@ -1,0 +1,54 @@
+{
+  "addresses": [
+    { "text": "https://telo.apps.example.com", "normalized": "https://telo.apps.example.com", "discovery": "https://telo.apps.example.com/.well-known/telo-deploy" },
+    { "text": "https://telo.apps.example.com/", "normalized": "https://telo.apps.example.com", "discovery": "https://telo.apps.example.com/.well-known/telo-deploy" },
+    { "text": "HTTPS://Telo.Apps.Example.com:443", "normalized": "https://telo.apps.example.com", "discovery": "https://telo.apps.example.com/.well-known/telo-deploy" },
+    { "text": "https://telo.apps.example.com:8443", "normalized": "https://telo.apps.example.com:8443", "discovery": "https://telo.apps.example.com:8443/.well-known/telo-deploy" },
+    { "text": "https://console.telo.cloud/acme", "normalized": "https://console.telo.cloud/acme", "discovery": "https://console.telo.cloud/.well-known/telo-deploy/acme" },
+    { "text": "https://console.telo.cloud/acme/", "normalized": "https://console.telo.cloud/acme", "discovery": "https://console.telo.cloud/.well-known/telo-deploy/acme" },
+    { "text": "https://console.telo.cloud/teams/acme", "normalized": "https://console.telo.cloud/teams/acme", "discovery": "https://console.telo.cloud/.well-known/telo-deploy/teams/acme" },
+    { "text": "https://console.telo.cloud/a/../acme", "normalized": "https://console.telo.cloud/acme", "discovery": "https://console.telo.cloud/.well-known/telo-deploy/acme" },
+    { "text": "https://console.telo.cloud/Acme", "normalized": "https://console.telo.cloud/Acme", "discovery": "https://console.telo.cloud/.well-known/telo-deploy/Acme" },
+    { "text": "https://bücher.example", "normalized": "https://xn--bcher-kva.example", "discovery": "https://xn--bcher-kva.example/.well-known/telo-deploy" },
+    { "text": "http://localhost:8080", "normalized": "http://localhost:8080", "discovery": "http://localhost:8080/.well-known/telo-deploy" },
+    { "text": "http://127.0.0.1:8080", "normalized": "http://127.0.0.1:8080", "discovery": "http://127.0.0.1:8080/.well-known/telo-deploy" },
+    { "text": "http://[::1]:8080", "normalized": "http://[::1]:8080", "discovery": "http://[::1]:8080/.well-known/telo-deploy" },
+    { "text": "telo.apps.example.com", "refused": true },
+    { "text": "", "refused": true },
+    { "text": "http://telo.apps.example.com", "refused": true },
+    { "text": "http://localhost.example.com", "refused": true },
+    { "text": "ftp://telo.apps.example.com", "refused": true },
+    { "text": "https://user:secret@telo.apps.example.com", "refused": true },
+    { "text": "https://telo.apps.example.com?x=1", "refused": true },
+    { "text": "https://telo.apps.example.com?", "refused": true },
+    { "text": "https://telo.apps.example.com#x", "refused": true },
+    { "text": "https://telo.apps.example.com.", "refused": true },
+    { "text": "https://console.telo.cloud/a//b", "refused": true },
+    { "text": "https://console.telo.cloud/a%2fb", "refused": true }
+  ],
+  "same": [
+    { "left": "https://telo.apps.example.com", "right": "https://TELO.apps.example.com:443/", "same": true },
+    { "left": "https://console.telo.cloud/acme", "right": "https://console.telo.cloud/Acme", "same": false },
+    { "left": "https://console.telo.cloud/acme", "right": "https://console.telo.cloud", "same": false },
+    { "left": "https://telo.apps.example.com", "right": "https://telo.apps.example.com.evil.example", "same": false },
+    { "left": "not an address", "right": "not an address", "same": false }
+  ],
+  "origins": [
+    { "address": "https://console.telo.cloud/acme", "url": "https://console.telo.cloud/api/deploy/v1/acme", "shares": true },
+    { "address": "https://console.telo.cloud/acme", "url": "https://api.telo.cloud/deploy/v1", "shares": false },
+    { "address": "https://console.telo.cloud/acme", "url": "http://console.telo.cloud/deploy/v1", "shares": false },
+    { "address": "https://console.telo.cloud/acme", "url": "https://console.telo.cloud:8443/deploy/v1", "shares": false },
+    { "address": "https://console.telo.cloud/acme", "url": "/deploy/v1", "shares": false }
+  ],
+  "repositories": [
+    { "text": "https://github.com/acme/shop.git", "stored": "https://github.com/acme/shop.git" },
+    { "text": "https://x-access-token:ghs_abc@github.com/acme/shop.git", "stored": "https://github.com/acme/shop.git" },
+    { "text": "https://ghs_abc@github.com/acme/shop.git", "stored": "https://github.com/acme/shop.git" },
+    { "text": "https://user:p@ss@github.com/acme/shop.git", "stored": "https://github.com/acme/shop.git" },
+    { "text": "HTTPS://token@github.com/acme/shop", "stored": "HTTPS://github.com/acme/shop" },
+    { "text": "ssh://git@github.com/acme/shop.git", "stored": "ssh://git@github.com/acme/shop.git" },
+    { "text": "ssh://git:secret@github.com/acme/shop.git", "stored": "ssh://git@github.com/acme/shop.git" },
+    { "text": "git@github.com:acme/shop.git", "stored": "git@github.com:acme/shop.git" },
+    { "text": "https://example.com/acme/@scope/shop", "stored": "https://example.com/acme/@scope/shop" }
+  ]
+}

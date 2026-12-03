@@ -17,11 +17,11 @@ use telo_analyzer::source_entries::{
 use ureq::Agent;
 
 use crate::bundle::files_integrity::PayloadFile;
+use crate::bundle::source_mirror::SourceMirror;
 use crate::bundle::staged_entry::{check_staged_entry, StagedEntryState};
 use crate::bundle::tar::read_tar_gz_bounded;
 use crate::directory_lock::{with_directory_lock, LockError};
-use crate::transports::egress_guard::assert_public_egress;
-use crate::transports::oci::oci_client::resolve_location;
+use telorun_oci_client::{assert_public_egress, resolve_location};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(5 * 60);
@@ -78,8 +78,13 @@ pub enum EnsuredEntryState {
 
 /// GET `url`, following redirects here so each hop is vetted — by the egress
 /// policy and by the rule a source's own url follows — and bounded in time and
-/// size.
-fn fetch_archive(url: &str) -> Result<Vec<u8>, StagingError> {
+/// size. With a source mirror the request goes to the mirror alone and no hop may
+/// leave it.
+fn fetch_archive(url: &str, mirror: Option<&SourceMirror>) -> Result<Vec<u8>, StagingError> {
+    let asked = match mirror {
+        Some(mirror) => format!("{url} through the source mirror {}", mirror.base),
+        None => url.to_string(),
+    };
     let agent: Agent = Agent::config_builder()
         .http_status_as_error(false)
         .max_redirects(0)
@@ -87,15 +92,16 @@ fn fetch_archive(url: &str) -> Result<Vec<u8>, StagingError> {
         .timeout_global(Some(FETCH_TIMEOUT))
         .build()
         .into();
-    let mut current = url.to_string();
+    let mut current = mirror.map_or_else(|| url.to_string(), |mirror| mirror.request_for(url));
     for hop in 0..=MAX_REDIRECTS {
         assert_public_egress(&current).map_err(|err| {
-            StagingError::Fetch(format!("the archive request {current} was refused: {err}"))
+            let request = if mirror.is_some() { &asked } else { &current };
+            StagingError::Fetch(format!("the archive request {request} was refused: {err}"))
         })?;
         let mut response = agent
             .get(&current)
             .call()
-            .map_err(|err| StagingError::Fetch(format!("could not fetch the archive {url}: {err}")))?;
+            .map_err(|err| StagingError::Fetch(format!("could not fetch the archive {asked}: {err}")))?;
         let status = response.status();
         let location = status
             .is_redirection()
@@ -108,6 +114,15 @@ fn fetch_archive(url: &str) -> Result<Vec<u8>, StagingError> {
                 break;
             }
             let next = resolve_location(&current, &location);
+            if let Some(mirror) = mirror {
+                if !mirror.holds(&next) {
+                    return Err(StagingError::Fetch(format!(
+                        "the archive request {asked} was redirected to {next}, away from the mirror"
+                    )));
+                }
+                current = next;
+                continue;
+            }
             if let Some((_, detail)) = source_url_problem(&next) {
                 return Err(StagingError::Fetch(format!(
                     "the archive request {url} was redirected to {next}: {detail}"
@@ -118,7 +133,7 @@ fn fetch_archive(url: &str) -> Result<Vec<u8>, StagingError> {
         }
         if !status.is_success() {
             return Err(StagingError::Fetch(format!(
-                "the archive request {url} answered {} {}",
+                "the archive request {asked} answered {} {}",
                 status.as_u16(),
                 status.canonical_reason().unwrap_or("")
             )));
@@ -129,16 +144,16 @@ fn fetch_archive(url: &str) -> Result<Vec<u8>, StagingError> {
             .as_reader()
             .take(MAX_ARCHIVE_BYTES + 1)
             .read_to_end(&mut bytes)
-            .map_err(|err| StagingError::Fetch(format!("could not fetch the archive {url}: {err}")))?;
+            .map_err(|err| StagingError::Fetch(format!("could not fetch the archive {asked}: {err}")))?;
         if bytes.len() as u64 > MAX_ARCHIVE_BYTES {
             return Err(StagingError::Fetch(format!(
-                "the archive {url} is larger than the {MAX_ARCHIVE_BYTES}-byte limit"
+                "the archive {asked} is larger than the {MAX_ARCHIVE_BYTES}-byte limit"
             )));
         }
         return Ok(bytes);
     }
     Err(StagingError::Fetch(format!(
-        "the archive request {url} was redirected more than {MAX_REDIRECTS} times"
+        "the archive request {asked} was redirected more than {MAX_REDIRECTS} times"
     )))
 }
 
@@ -250,23 +265,25 @@ fn stage_file_entry(
     source: &ModuleSource,
     member: &str,
     pin: &SourcePin,
+    mirror: Option<&SourceMirror>,
 ) -> Result<(), StagingError> {
     assert_confined(dir, path)?;
-    let archive = fetch_archive(url)?;
+    let archive = fetch_archive(url, mirror)?;
+    let served = mirror.map_or_else(String::new, |mirror| format!(" (served by the source mirror {})", mirror.base));
     let entries = read_tar_gz_bounded(&archive, MAX_EXTRACTED_BYTES).map_err(|err| {
-        StagingError::Content(format!("the archive {url} does not read as {}: {err}", source.archive))
+        StagingError::Content(format!("the archive {url} does not read as {}: {err}{served}", source.archive))
     })?;
     let (content, executable) = extract_member(entries, member)?;
     let digest = sha256_hex(&content);
     if digest != pin.sha256 {
         return Err(StagingError::Content(format!(
-            "member '{member}' hashes to sha256 {digest}, but the pin is {}",
+            "member '{member}' hashes to sha256 {digest}, but the pin is {}{served}",
             pin.sha256
         )));
     }
     if executable != pin.executable {
         return Err(StagingError::Content(format!(
-            "member '{member}' is {}executable, but the pin says executable: {}",
+            "member '{member}' is {}executable, but the pin says executable: {}{served}",
             if executable { "" } else { "not " },
             pin.executable
         )));
@@ -296,6 +313,17 @@ pub fn ensure_staged_entry(
     dir: &Path,
     source: &ModuleSource,
     entry: &SourceEntry,
+) -> Result<EnsuredEntryState, StagingError> {
+    ensure_staged_entry_through(dir, source, entry, || {
+        SourceMirror::of_process().map_err(|err| StagingError::Failed(err.message))
+    })
+}
+
+fn ensure_staged_entry_through(
+    dir: &Path,
+    source: &ModuleSource,
+    entry: &SourceEntry,
+    mirror: impl Fn() -> Result<Option<SourceMirror>, StagingError>,
 ) -> Result<EnsuredEntryState, StagingError> {
     match check_staged_entry(dir, source, entry).map_err(io_failed)? {
         StagedEntryState::Match => return Ok(EnsuredEntryState::Match),
@@ -330,13 +358,14 @@ pub fn ensure_staged_entry(
         return Ok(EnsuredEntryState::Unpinned);
     };
     let url = resolve_source_url(source, upstream);
+    let mirror = mirror()?;
 
     // Under the module's own `.telo/`, which every checkout ignores.
     let lock = dir.join(".telo").join("cache").join("staging").join(&sha256_hex(url.as_bytes())[..16]);
     with_directory_lock(&lock, "staged file", || {
         if check_staged_entry(dir, source, file).map_err(io_failed)? != StagedEntryState::Match {
             eprintln!("telo: staging '{path}' of the module at {} from {url}", dir.display());
-            stage_file_entry(dir, path, &url, source, member, pin)?;
+            stage_file_entry(dir, path, &url, source, member, pin, mirror.as_ref())?;
         }
         for (path, target) in links.iter().rev() {
             stage_link_entry(dir, path, target)?;
@@ -353,7 +382,7 @@ mod tests {
     use std::io::Write;
     use std::net::TcpListener;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
     use telo_analyzer::source_entries::read_module_sources;
 
     const LIB: &[u8] = b"\x7fELF library bytes";
@@ -373,10 +402,19 @@ mod tests {
 
     /// Serves the archive at `/lib-1.0.0.tgz` and 404 elsewhere, counting requests.
     fn serve() -> (String, Arc<AtomicUsize>) {
+        let (base, requests, _) = serve_recording();
+        (base, requests)
+    }
+
+    /// [`serve`], with every request target in order; `/mirror` answers as a source mirror
+    /// holding the archive and `/away` redirects to the upstream.
+    fn serve_recording() -> (String, Arc<AtomicUsize>, Arc<Mutex<Vec<String>>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(AtomicUsize::new(0));
         let counted = Arc::clone(&requests);
+        let recorded = Arc::new(Mutex::new(Vec::new()));
+        let targets = Arc::clone(&recorded);
         let body = archive();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
@@ -387,13 +425,19 @@ mod tests {
                     head.push(byte[0]);
                 }
                 counted.fetch_add(1, Ordering::SeqCst);
-                let found = String::from_utf8_lossy(&head).starts_with("GET /lib-1.0.0.tgz ");
+                let target = String::from_utf8_lossy(&head).split(' ').nth(1).unwrap_or("").to_string();
+                targets.lock().unwrap().push(target.clone());
+                if target.starts_with("/away?") {
+                    let _ = write!(stream, "HTTP/1.1 302 Found\r\nLocation: https://up.invalid/lib-1.0.0.tgz\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    continue;
+                }
+                let found = target == "/lib-1.0.0.tgz" || target.starts_with("/mirror?");
                 let (status, payload): (&str, &[u8]) = if found { ("200 OK", &body) } else { ("404 Not Found", b"") };
                 let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", payload.len());
                 let _ = stream.write_all(payload);
             }
         });
-        (base, requests)
+        (base, requests, recorded)
     }
 
     fn source(url: &str, sha256: &str) -> ModuleSource {
@@ -490,5 +534,31 @@ mod tests {
             EnsuredEntryState::Unpinned
         );
         assert_eq!(requests.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_source_mirror_is_asked_alone_for_the_upstream_url() {
+        let (base, _, targets) = serve_recording();
+        let upstream = "https://up.invalid/lib-{version}.tgz";
+        let asked = format!("?url={}", telorun_oci_client::percent_encode("https://up.invalid/lib-1.0.0.tgz"));
+        let stage = |at: &str, sha256: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let lib = source(upstream, sha256);
+            let mirror = SourceMirror::parse(Some(&format!("{base}{at}"))).unwrap();
+            ensure_staged_entry_through(dir.path(), &lib, entry(&lib, "native/libx.so.1"), || Ok(mirror.clone()))
+        };
+        let good = sha256_hex(LIB);
+        assert_eq!(stage("/mirror", &good).unwrap(), EnsuredEntryState::Match);
+        let refusals = [
+            ("/gone", good.clone(), format!("through the source mirror {base}/gone answered 404")),
+            ("/away", good, "was redirected to https://up.invalid/lib-1.0.0.tgz, away from the mirror".to_string()),
+            ("/mirror", "0".repeat(64), format!("served by the source mirror {base}/mirror")),
+        ];
+        for (at, sha256, message) in refusals {
+            let refused = stage(at, &sha256).unwrap_err().to_string();
+            assert!(refused.contains(&message), "{refused}");
+        }
+        let expected: Vec<String> = ["/mirror", "/gone", "/away", "/mirror"].iter().map(|at| format!("{at}{asked}")).collect();
+        assert_eq!(*targets.lock().unwrap(), expected);
     }
 }

@@ -15,7 +15,7 @@ export interface WorkspaceKeySchema {
   /**
    * How the value is read. The four plain types are a string, a boolean, a list
    * of strings, and a list of entries — each a bare string or a mapping
-   * carrying `entry.key`. The rest name a value of the release block with a
+   * carrying `entry.key`; `mapping` is a map under free keys a host reads itself. The rest name a value of the release block with a
    * shape of its own.
    */
   readonly type:
@@ -23,6 +23,7 @@ export interface WorkspaceKeySchema {
     | "boolean"
     | "string[]"
     | "entry[]"
+    | "mapping"
     | "directory"
     | "ecosystems"
     | "ecosystem"

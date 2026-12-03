@@ -9,12 +9,9 @@ import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
 import { LocalManifestCacheSource } from "../src/manifest-sources/local-manifest-cache-source.js";
 import { RESOURCE_CREATE_COMPLETED } from "../src/resource-timing.js";
-import {
-  blobDigest,
-  OciClient,
-  TELO_MANIFEST_LAYER_MEDIA_TYPE,
-  type OciManifest,
-} from "../src/transports/oci/oci-client.js";
+import { blobDigest, type OciManifest } from "@telorun/oci-client";
+import { OciClient } from "../src/transports/oci/oci-client.js";
+import { TELO_MANIFEST_LAYER_MEDIA_TYPE } from "../src/transports/oci/telo-media-types.js";
 
 /** `telo run oci://…@<version>#sha256-<pin>`: the root application is read from a
  *  registry and verified against its pin before anything boots. The network is

@@ -1,0 +1,18 @@
+[package]
+name = "telorun-release-signature"
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+description = "Verification of Telo release signatures for Rust: DSSE envelopes over Ed25519, the release and release-keys payloads, the embedded root keys, the keys set in force and the never-backwards rule. The verifying half of @telorun/release-signature's twin, held to the same vectors."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+base64 = "0.22"
+ed25519-dalek = { version = "3", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"

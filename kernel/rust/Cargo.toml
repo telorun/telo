@@ -22,6 +22,8 @@ telorun-cel = { path = "../../cel/rust" }
 telorun-cel-value = { path = "../../cel/rust/value" }
 telorun-abi = { path = "../../sdk/rust/abi" }
 telorun-glob = { path = "../../packages/glob/rust" }
+# The registry client: pulls, egress policy and redirect rules.
+telorun-oci-client = { path = "../../packages/oci-client/rust" }
 # Judges a kind's declared error texts, as the Node kernel does through its twin.
 telorun-message-format = { path = "../../message-format/rust" }
 # Value types, read as data. The backend-free half of the SDK: `telorun-sdk`

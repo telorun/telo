@@ -12,6 +12,7 @@
  *                                     [--entry <file>] [--name <output name>]
  *                                     [--bake <name>=<value>] [--asset <name>=<file>]
  *                                     [--metafile <file>] [--bundle-only]
+ *   node scripts/build-standalone.mjs --node-directory --target linux-arm64-musl [--out <dir>]
  *
  * `--entry` is the outer entry the single-file executable starts (default: the
  * CLI's own standalone entry, `dist/standalone/entry.js`) and `--name` the
@@ -27,6 +28,12 @@
  *
  * With no `--target` it builds for the host, reusing the running Node binary
  * instead of downloading one, which is what makes a local build fast.
+ *
+ * `--node-directory` builds, for a target nodejs.org publishes no runtime for, the
+ * archive `telo-<version>-<target>-node.tar.gz` instead: one directory
+ * `telo-<version>-<target>-node/` holding the bundle (`telo.cjs`, started as
+ * `node telo.mjs`), esbuild's executable and the release's browser entries, which the
+ * CLI finds beside it (`src/standalone/node-directory.ts`). The host's Node runs it.
  *
  * Three things the bundle cannot discover at runtime are decided here:
  *
@@ -85,6 +92,11 @@ const { CARRIER_NODE_VERSION: NODE_RUNTIME_VERSION, CARRIER_NODE_ABI } = await i
  * file for that tuple — the npm-installed CLI runs there — but the binary
  * cannot exist.
  */
+/** Targets with no official Node runtime, built only as a `--node-directory` archive. */
+const NODE_DIRECTORY_TARGETS = {
+  "linux-arm64-musl": { esbuild: "@esbuild/linux-arm64" },
+};
+
 const TARGETS = {
   "linux-amd64-gnu": { nodeFile: "linux-x64", esbuild: "@esbuild/linux-x64", exe: "" },
   "linux-amd64-musl": { nodeFile: "linux-x64-musl", esbuild: "@esbuild/linux-x64", exe: "" },
@@ -114,12 +126,21 @@ function parseArgs(argv) {
     else if (argv[i] === "--name") args.name = argv[++i];
     else if (argv[i] === "--keep-staging") args.keepStaging = true;
     else if (argv[i] === "--bundle-only") args.bundleOnly = true;
+    else if (argv[i] === "--node-directory") args.nodeDirectory = true;
     else if (argv[i] === "--metafile") args.metafile = path.resolve(argv[++i]);
     else if (argv[i] === "--bake") Object.assign(args.bake, keyValue("--bake", argv[++i], (v) => v));
     else if (argv[i] === "--asset") Object.assign(args.assets, keyValue("--asset", argv[++i], (v) => path.resolve(v)));
     else throw new Error(`unknown argument: ${argv[i]}`);
   }
   if (!/^[A-Za-z0-9._-]+$/.test(args.name)) throw new Error(`invalid --name: ${args.name}`);
+  if (args.nodeDirectory) {
+    if (!NODE_DIRECTORY_TARGETS[args.target]) {
+      throw new Error(
+        `--node-directory builds for ${Object.keys(NODE_DIRECTORY_TARGETS).join(", ")}; every other target has a single-file executable.`,
+      );
+    }
+    return args;
+  }
   if (!TARGETS[args.target]) {
     throw new Error(
       `unsupported target "${args.target}". Supported: ${Object.keys(TARGETS).join(", ")}`,
@@ -328,7 +349,7 @@ async function runtimeBinary(target, stagingDir, nodeVersion) {
  * which silently omitted two of the four and failed at the build.
  */
 async function esbuildExecutable(target, stagingDir) {
-  const pkg = TARGETS[target].esbuild;
+  const pkg = (TARGETS[target] ?? NODE_DIRECTORY_TARGETS[target]).esbuild;
   // Anchored at esbuild itself: its per-platform packages are optional
   // dependencies of esbuild, which under pnpm puts them in esbuild's own
   // directory rather than anywhere this script can reach by name.
@@ -382,6 +403,10 @@ async function main() {
   if (!fs.existsSync(args.entry)) throw new Error(`entry not found: ${args.entry}`);
   process.stderr.write(`building ${args.name} (telo ${versions["@telorun/cli"]}) for ${args.target}\n`);
 
+  if (args.nodeDirectory) {
+    await nodeDirectoryArchive(args, stagingDir, versions);
+    return;
+  }
   const script = await bundle(stagingDir, versions, args.entry, args.name, args.metafile);
   if (args.bundleOnly) return;
   const esbuildBin = await esbuildExecutable(args.target, stagingDir);
@@ -451,6 +476,38 @@ async function main() {
     `${output}\n  ${(size / 1024 / 1024).toFixed(1)} MB\n  sha256:${digest}\n`,
   );
   fs.writeFileSync(`${output}.sha256`, `${digest}  ${path.basename(output)}\n`);
+}
+
+/**
+ * The `-node` archive of `args.target`: the CLI as the npm package starts it, bundled, with
+ * esbuild's executable and the browser entries as files beside the bundle. Written through the
+ * kernel's deterministic tar writer, so it holds only regular files under one directory.
+ */
+async function nodeDirectoryArchive(args, stagingDir, versions) {
+  const version = versions["@telorun/cli"];
+  const entry = args.entry === path.join(CLI_DIR, "dist", "standalone", "entry.js")
+    ? path.join(CLI_DIR, "dist", "standalone", "node-entry.js")
+    : args.entry;
+  const script = await bundle(stagingDir, { ...versions, distribution: "node-directory" }, entry, "telo", args.metafile);
+  const esbuildBin = await esbuildExecutable(args.target, stagingDir);
+  // Each entry with its sidecar, as the npm package's `browser-entries/` holds them.
+  await browserEntryAssets(stagingDir);
+  const browserDirectory = path.join(stagingDir, "browser-entries");
+  const root = `telo-${version}-${args.target}-node`;
+  const { makeTarGz } = await import(pathToFileURL(path.join(REPO_ROOT, "kernel", "nodejs", "dist", "index.js")).href);
+  const entries = [
+    { name: `${root}/telo.mjs`, content: '#!/usr/bin/env node\nimport { createRequire } from "node:module";\n\ncreateRequire(import.meta.url)("./telo.cjs");\n', executable: true },
+    { name: `${root}/telo.cjs`, content: fs.readFileSync(script) },
+    { name: `${root}/esbuild`, content: fs.readFileSync(esbuildBin), executable: true },
+    ...fs
+      .readdirSync(browserDirectory)
+      .sort()
+      .map((name) => ({ name: `${root}/browser-entries/${name}`, content: fs.readFileSync(path.join(browserDirectory, name)) })),
+  ];
+  const output = path.join(args.out, `${root}.tar.gz`);
+  fs.writeFileSync(output, await makeTarGz(entries));
+  const digest = createHash("sha256").update(fs.readFileSync(output)).digest("hex");
+  process.stderr.write(`${output}\n  sha256:${digest}\n`);
 }
 
 /**

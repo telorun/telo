@@ -4,7 +4,10 @@ description: >-
   and provenance attestations only when no fixable Critical or High finding is left. The
   calling job sets up buildx (and QEMU for a foreign platform), logs in to the registry and
   holds `security-events: write`. With `push: "false"` it only builds and refuses, uploads
-  and pushes nothing — the release PR's check of what Publish will push.
+  and pushes nothing — the release PR's check of what Publish will push. With
+  `push-by-digest: "true"` it pushes one platform's image to `name` by digest alone, with
+  no tag, and answers that digest: what a job building natively on each architecture
+  pushes before one index names them all.
 
 inputs:
   context:
@@ -34,6 +37,17 @@ inputs:
   variant:
     description: Names one build of a repository that publishes several; empty otherwise.
     default: ""
+  push-by-digest:
+    description: '"true" pushes the one platform built to `name` by digest, with no tag; `tags` is then ignored.'
+    default: "false"
+  name:
+    description: The image's full name (`docker.io/telorun/control-plane`) a push by digest goes to.
+    default: ""
+
+outputs:
+  digest:
+    description: The digest a push by digest pushed; empty otherwise.
+    value: ${{ steps.push.outputs.digest }}
 
 runs:
   using: composite
@@ -45,11 +59,17 @@ runs:
         PLATFORMS: ${{ inputs.platforms }}
         PUSH: ${{ inputs.push }}
         TAGS: ${{ inputs.tags }}
+        BY_DIGEST: ${{ inputs.push-by-digest }}
+        NAME: ${{ inputs.name }}
       run: |
-        if [ "$PUSH" != "false" ] && [ -z "${TAGS//[[:space:]]/}" ]; then
+        IFS=',' read -ra requested <<< "$PLATFORMS"
+        if [ "$BY_DIGEST" = "true" ]; then
+          [ "$PUSH" != "false" ] || { echo "::error::a push by digest is a push."; exit 1; }
+          [ -n "$NAME" ] || { echo "::error::a push by digest needs the image's name."; exit 1; }
+          [ "${#requested[@]}" -eq 1 ] || { echo "::error::a push by digest builds one platform."; exit 1; }
+        elif [ "$PUSH" != "false" ] && [ -z "${TAGS//[[:space:]]/}" ]; then
           echo "::error::a push needs tags."; exit 1
         fi
-        IFS=',' read -ra requested <<< "$PLATFORMS"
         [ "${#requested[@]}" -gt 0 ] || { echo "::error::platforms is empty."; exit 1; }
         for platform in "${requested[@]}"; do
           platform="${platform//[[:space:]]/}"
@@ -155,7 +175,7 @@ runs:
       run: rm -f "$RUNNER_TEMP/scan-arm64.tar"
 
     - name: Push with SBOM and provenance
-      if: inputs.push != 'false'
+      if: inputs.push != 'false' && inputs.push-by-digest != 'true'
       uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
       with:
         context: ${{ inputs.context }}
@@ -165,5 +185,19 @@ runs:
         platforms: ${{ inputs.platforms }}
         tags: ${{ inputs.tags }}
         push: true
+        sbom: true
+        provenance: mode=max
+
+    - name: Push by digest with SBOM and provenance
+      id: push
+      if: inputs.push-by-digest == 'true'
+      uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      with:
+        context: ${{ inputs.context }}
+        file: ${{ inputs.file }}
+        target: ${{ inputs.target }}
+        build-args: ${{ inputs.build-args }}
+        platforms: ${{ inputs.platforms }}
+        outputs: type=image,name=${{ inputs.name }},push-by-digest=true,name-canonical=true,push=true
         sbom: true
         provenance: mode=max

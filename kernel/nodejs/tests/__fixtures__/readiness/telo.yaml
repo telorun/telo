@@ -1,0 +1,24 @@
+kind: Telo.Library
+metadata:
+  name: Readiness
+  version: 1.0.0
+  description: >-
+    Test fixture: a runnable that finishes only when a test opens its gate, and one that
+    holds the kernel open and unwinds slowly, so a test can watch readiness around them.
+exports: { kinds: [Gate, Drain] }
+---
+kind: Telo.Definition
+metadata:
+  name: Gate
+  description: Runs until the test resolves globalThis.__readinessGate.
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/readiness.mjs#gate]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: Drain
+  description: Holds the kernel open; its unwind waits for the test to resolve globalThis.__readinessDrain.
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/readiness.mjs#drain]
+schema: { type: object, additionalProperties: false }

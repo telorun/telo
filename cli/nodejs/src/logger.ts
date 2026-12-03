@@ -27,7 +27,7 @@ import { output } from "./output.js";
  *  the honest rendering when it cannot be shortened, and the caller's actual
  *  diagnostic — the thing the user needs — survives instead of being replaced by
  *  an ERR_INVALID_FILE_URL_PATH from the code trying to report it. */
-function displaySourcePath(raw: string): string {
+export function displaySourcePath(raw: string): string {
   if (raw.startsWith("file://")) {
     try {
       return path.relative(process.cwd(), fileURLToPath(raw));
@@ -51,7 +51,7 @@ function displaySourcePath(raw: string): string {
  *  Undefined when nothing located it — a diagnostic whose resource is synthetic
  *  and whose file matches no graph source. A pointer to line 1 would be worse
  *  than none: it sends the reader somewhere the error is not. */
-function resolveLocationParts(
+export function resolveLocationParts(
   graph: LoadedGraph,
   d: AnalysisDiagnostic,
   fallbackSource: string,

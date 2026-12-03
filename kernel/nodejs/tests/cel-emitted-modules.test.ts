@@ -1,9 +1,9 @@
 import {
   appendFileSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   statSync,
   writeFileSync,
 } from "fs";
@@ -59,10 +59,8 @@ function moduleOf(sites: readonly CelProgramSite[]) {
   return { owner: { celProgramSites: sites }, partials: [] } as never;
 }
 
-/** A fresh directory by its real path: on Windows `os.tmpdir()` is an 8.3 short path whose
- *  `~` the test runner's module loader does not resolve when the module is imported. */
 function tempDir(): string {
-  return realpathSync.native(mkdtempSync(path.join(tmpdir(), "telo-cel-")));
+  return mkdtempSync(path.join(tmpdir(), "telo-cel-"));
 }
 
 const warnings: string[] = [];
@@ -150,6 +148,20 @@ describe("emitted CEL modules", () => {
 
     expect(warnings.length - reported).toBe(1);
     expect([...first.used, ...second.used]).toHaveLength(0);
+  });
+
+  // A Windows 8.3 short path holds a `~`, and a file URL percent-encodes it with `%`, `#` and a space.
+  it("imports a module stored under a directory whose name a file URL percent-encodes", async () => {
+    const root = path.join(tempDir(), "RUNNER~1 %7E #1");
+    mkdirSync(root);
+    const file = compileFile();
+    const before = evaluateAll(file.compiled);
+
+    await new CelEmittedModules(root, { write: true, log }).adopt(moduleOf(file.sites));
+
+    expect(storedModules(root)).toHaveLength(1);
+    expect(file.used).toHaveLength(SOURCES.length);
+    expect(evaluateAll(file.compiled)).toEqual(before);
   });
 
   it("keeps the closures with no cache root", async () => {

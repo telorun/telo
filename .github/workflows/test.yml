@@ -4,7 +4,8 @@ on:
   push:
     branches: [main, "release/*"]
   pull_request:
-    branches: [main, "release/*"]
+    # `rust-parity/*`: that campaign stacks its pull requests, each on the branch below it.
+    branches: [main, "release/*", "rust-parity/*"]
     # `labeled` / `unlabeled` so adding or removing `full-ci` re-runs the checks.
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
@@ -74,7 +75,12 @@ jobs:
       # so a fragment it already carries plans nothing.
       - name: Read the release gate refs
         id: gates
-        run: node scripts/release-branch.mjs gate-refs
+        # A stacked pull request lands on main, so its plan is judged against main's.
+        run: |
+          case "$GITHUB_BASE_REF" in
+            rust-parity/*) GITHUB_BASE_REF=main node scripts/release-branch.mjs gate-refs ;;
+            *) node scripts/release-branch.mjs gate-refs ;;
+          esac
 
       - name: Build the workspace for the release gate
         run: pnpm -r --if-present build
@@ -98,6 +104,12 @@ jobs:
           BASE: ${{ steps.gates.outputs.base }}
           CARRIED_BY: ${{ steps.gates.outputs.carried-by }}
         run: node scripts/release-patch-gate.mjs --base "$BASE" ${CARRIED_BY:+--carried-by "$CARRIED_BY"}
+
+      # Whoever accepted a keys set never learns a change made at the same version.
+      - name: Check the release keys
+        env:
+          BASE: ${{ steps.gates.outputs.base }}
+        run: node packages/release-signature/scripts/check-release-keys.mjs --base "$BASE"
 
       # A doc that hardcodes a version for a ref this repo publishes goes stale
       # silently and reads as current to whoever copies it. The `<version>` marker
@@ -267,6 +279,7 @@ jobs:
       package_integration: ${{ steps.packages.outputs.package_integration }}
       suites: ${{ steps.packages.outputs.suites }}
       rust: ${{ steps.packages.outputs.rust }}
+      deploy: ${{ steps.packages.outputs.deploy }}
       # The full macOS / Windows / Bun / Docker-image jobs gate only on a
       # `release/*` branch; on main they read these as "nothing to run" and are
       # skipped. The same values as above otherwise.
@@ -280,6 +293,8 @@ jobs:
       integration_args: ${{ steps.integration.outputs.integration_args }}
       kernel_image: ${{ steps.kernel-image.outputs.scan }}
       app_image: ${{ steps.app-image.outputs.scan }}
+      deploy_image: ${{ steps.deploy-image.outputs.scan }}
+      upstream_images: ${{ steps.deploy-image.outputs.upstream }}
 
     steps:
       - name: Checkout code
@@ -390,6 +405,34 @@ jobs:
           fi
           echo "scan=$scan" >> "$GITHUB_OUTPUT"
 
+      # The same for the control plane's and the deploy agent's images and the upstream
+      # images the agent pins.
+      - name: Decide whether to scan the deploy images
+        id: deploy-image
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          scan=false
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            case "$HEAD_REF" in
+              release-version/*) scan=true ;;
+              *)
+                git fetch --no-tags origin "$BASE_REF" || true
+                if ! changed=$(git diff --name-only "origin/$BASE_REF...HEAD"); then
+                  scan=true
+                elif grep -qE '^(apps/(control-plane|deploy-agent)/Dockerfile(\.dockerignore)?|apps/deploy-agent/upstream-releases\.json|\.trivyignore\.yaml|\.github/actions/(build-scan-push-image|scan-pinned-image)/.*)$' <<<"$changed"; then
+                  scan=true
+                fi
+                ;;
+            esac
+          fi
+          echo "scan=$scan" >> "$GITHUB_OUTPUT"
+          upstream=$(jq -c '[.images[] | {repository: (.repository | sub("^docker\\.io/"; "")), reference: (.repository + "@" + .digest)}]' apps/deploy-agent/upstream-releases.json)
+          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
+
       # FAIL OPEN at every step: a diff that cannot be taken, or a `telo
       # changed` that fails, runs everything. Only an explicit empty `affected`
       # list runs nothing.
@@ -460,6 +503,7 @@ jobs:
               echo "package_integration=$(jq -r '.packageIntegration' <<<"$1")"
               echo "suites=$(jq -r '.suites' <<<"$1")"
               echo "rust=$(jq -r '.rust' <<<"$1")"
+              echo "deploy=$(jq -r '.deploy' <<<"$1")"
               echo "core_mode=$(jq -r '.core.mode' <<<"$1")"
               echo "core_build_args=$(jq -c '.core.buildArgs' <<<"$1")"
               echo "core_test_args=$(jq -c '.core.testArgs' <<<"$1")"
@@ -469,11 +513,11 @@ jobs:
               echo "Package tests: **$(jq -r '.mode' <<<"$1")** — $(jq -r '.reason' <<<"$1")."
               jq -r '.packages[] | "- `" + . + "`"' <<<"$1"
               echo
-              echo "Suites: $(jq -r '.suites' <<<"$1"). Cargo: $(jq -r '.rust' <<<"$1"). Package integration tests: $(jq -r '.packageIntegration' <<<"$1")."
+              echo "Suites: $(jq -r '.suites' <<<"$1"). Cargo: $(jq -r '.rust' <<<"$1"). Deploy engine tests: $(jq -r '.deploy' <<<"$1"). Package integration tests: $(jq -r '.packageIntegration' <<<"$1")."
             } >> "$GITHUB_STEP_SUMMARY"
           }
           full() {
-            emit "$(jq -cn --arg reason "$1" '{mode:"full",reason:$reason,packages:[],testArgs:[],buildArgs:[],packageIntegration:true,suites:true,rust:true,core:{mode:"full",buildArgs:["--filter","@telorun/analyzer...","--filter","@telorun/kernel...","--filter","@telorun/cli..."],testArgs:["--filter","@telorun/analyzer","--filter","@telorun/kernel","--filter","@telorun/cli"]}}')"
+            emit "$(jq -cn --arg reason "$1" '{mode:"full",reason:$reason,packages:[],testArgs:[],buildArgs:[],packageIntegration:true,suites:true,rust:true,deploy:true,core:{mode:"full",buildArgs:["--filter","@telorun/analyzer...","--filter","@telorun/kernel...","--filter","@telorun/cli..."],testArgs:["--filter","@telorun/analyzer","--filter","@telorun/kernel","--filter","@telorun/cli"]}}')"
             exit 0
           }
           [ "$EVENT_NAME" = "pull_request" ] || full "Not a pull request"
@@ -1696,6 +1740,15 @@ jobs:
     runs-on: ubuntu-latest
     needs: select
     if: needs.select.outputs.rust == 'true'
+    services:
+      # The control plane's tests run on both of its databases.
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_PASSWORD: control-plane
+        ports:
+          - 127.0.0.1::5432
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
 
     steps:
       - name: Checkout code
@@ -1730,6 +1783,14 @@ jobs:
       - name: Render the built-in vocabulary
         run: node scripts/generate-telo-version.mjs && node scripts/render-builtin-vocabulary.mjs
 
+      # The control plane's tests run the deploy protocol's own conformance runner, and the release
+      # script, which signs and reads registries through the two other packages.
+      - name: Build the deploy protocol and the release script's packages
+        run: pnpm --filter @telorun/deploy-protocol --filter @telorun/release-signature --filter @telorun/oci-client run build
+
+      - name: Check the programs' native dependencies
+        run: pnpm run check:native-dependencies
+
       # Both SDK backends are compiled explicitly. `telorun-sdk` declares no
       # default backend, so a bare `cargo test` would exercise neither bridge
       # and let one of them bit-rot unnoticed.
@@ -1746,9 +1807,177 @@ jobs:
         run: cargo check --workspace --locked --features telorun-sdk/native
 
       # The kernel's integration tests build the console controller crate as a
-      # subprocess, so this covers the native backend end to end.
+      # subprocess, so this covers the native backend end to end. The deploy agent's tests
+      # give volumes to user 1000, which only root or that user may do, so they run as root
+      # in the Docker job below, selected whenever the agent or a crate it is built from changes.
       - name: Run tests
-        run: cargo test --workspace --locked
+        env:
+          CONTROL_PLANE_TEST_POSTGRES_URL: postgres://postgres:control-plane@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          # A missing Node, build or database fails the test instead of skipping it.
+          TELO_REQUIRE_CONFORMANCE: "1"
+        run: cargo test --workspace --locked --exclude telo-deploy-agent
+
+  # The control plane's and the deploy agent's tests that need this machine's container
+  # engine, a containerd of their own and the packet filter (`TELO_REQUIRE_DOCKER_TESTS=1`,
+  # so a missing tool fails rather than skips), as root, on both of the control plane's
+  # databases and with the deploy protocol's conformance runner.
+  deploy-docker:
+    name: "Linux: control plane and deploy agent on Docker"
+    runs-on: ubuntu-latest
+    needs: select
+    if: needs.select.outputs.deploy == 'true'
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_PASSWORD: control-plane
+        ports:
+          - 127.0.0.1::5432
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: package.json
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the deploy protocol
+        run: pnpm --filter @telorun/deploy-protocol run build
+
+      # Built as the runner's user, run as root: the tests take user 0 for the packet
+      # filter, a containerd of their own and volumes they give to user 1000.
+      - name: Build the tests
+        run: cargo test --locked -p telo-control-plane -p telo-deploy-agent --no-run
+
+      - name: Run the tests as root
+        env:
+          CONTROL_PLANE_TEST_POSTGRES_URL: postgres://postgres:control-plane@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          TELO_REQUIRE_CONFORMANCE: "1"
+          TELO_REQUIRE_DOCKER_TESTS: "1"
+        run: sudo -E env "PATH=$PATH" "HOME=$HOME" cargo test --locked -p telo-control-plane -p telo-deploy-agent
+
+  # What the control plane and the agent take, idle and with a hundred agents or twenty
+  # applications, printed to the summary: a number to look at, which never fails a build.
+  memory:
+    name: "Linux: memory of the control plane and the deploy agent"
+    runs-on: ubuntu-latest
+    needs: select
+    if: needs.select.outputs.deploy == 'true'
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: package.json
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the measurements
+        run: cargo test --release --locked -p telo-control-plane -p telo-deploy-agent --test memory --no-run
+
+      - name: Measure the control plane
+        run: |
+          set -o pipefail
+          cargo test --release --locked -p telo-control-plane --test memory -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/control-plane.txt"
+
+      - name: Measure the deploy agent
+        env:
+          TELO_REQUIRE_DOCKER_TESTS: "1"
+        run: |
+          set -o pipefail
+          sudo -E env "PATH=$PATH" "HOME=$HOME" cargo test --release --locked -p telo-deploy-agent --test memory twenty -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/deploy-agent.txt"
+
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "### Memory (targets: control plane 16 MiB idle, deploy agent 12 MiB idle; nothing fails on them)"
+            for program in control-plane deploy-agent; do
+              echo
+              echo "**$program**"
+              echo
+              grep -hE 'KiB' "$RUNNER_TEMP/$program.txt" 2>/dev/null | sed 's/^/- /' || echo "- not measured"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The control plane's and the deploy agent's images, each built natively on its
+  # architecture and scanned as Publish scans them, pushing nothing. Built with the
+  # committed test roots allowed, which change no dependency a scan reads.
+  deploy-image-scan:
+    name: "Scan telorun/${{ matrix.image }} (${{ matrix.arch }})"
+    needs: select
+    if: needs.select.outputs.deploy_image == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [control-plane, deploy-agent]
+        arch: [amd64, arm64]
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Build and scan
+        uses: $/.github/actions/build-scan-push-image
+        with:
+          context: .
+          file: apps/${{ matrix.image }}/Dockerfile
+          target: production
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            TELO_REQUIRE_RELEASE_ROOTS=0
+          repository: telorun/${{ matrix.image }}
+          push: "false"
+
+  # The Caddy and lego images the agent pins, scanned on both platforms as the release scans them.
+  upstream-image-scan:
+    name: "Scan ${{ matrix.image.repository }} (${{ matrix.platform }})"
+    needs: select
+    if: needs.select.outputs.deploy_image == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.select.outputs.upstream_images) }}
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Scan
+        uses: $/.github/actions/scan-pinned-image
+        with:
+          reference: ${{ matrix.image.reference }}
+          platform: ${{ matrix.platform }}
+          repository: ${{ matrix.image.repository }}
 
   # The kernel images, built and scanned by the action Publish pushes them with, so a
   # fixable Critical or High finding refuses the release PR (or a change to the image)

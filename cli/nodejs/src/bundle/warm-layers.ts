@@ -3,8 +3,8 @@ import {
   describeSelector,
   singletonLayer,
   normalizeAxisValue,
+  type LoadedFile,
   type LoadedGraph,
-  type LoadedModule,
   type PlatformTarget,
 } from "@telorun/analyzer";
 import {
@@ -18,6 +18,7 @@ import {
   type ModuleArtifact,
   type OwnerManifest,
   type SiblingLibraryMap,
+  type TransportRegistry,
 } from "@telorun/kernel";
 
 /** One layer the target needs that this warm did not produce. */
@@ -96,36 +97,12 @@ export async function warmModuleLayers(
   cacheRoot: string,
 ): Promise<WarmedLayers> {
   const transports = defaultTransportRegistry();
-  const artifacts = new Map<string, ModuleArtifact>();
-  const owners = new Map<string, OwnerManifest>();
-  const directories = new Map<string, string | undefined>();
-  const seen = new Set<string>();
+  const { modules, artifacts, libraries } = readModuleArtifacts(graph, entryDir, manifestsDir, transports);
   const gaps: LayerGap[] = [];
   let materialized = 0;
-  // A nested module's directory is inside its parent's, not under the cache's
-  // digest folder.
-  const moduleDirectories = moduleDirectoriesOf(graph, entryDir, manifestsDir, undefined, transports);
 
-  for (const [, module] of graph.modules as Map<string, LoadedModule>) {
-    const file = module.owner;
-    if (seen.has(file.source)) continue;
-    seen.add(file.source);
-
-    // A malformed index is an authoring error the publisher must fix, so it
-    // propagates rather than being downgraded to a warning.
-    const owner = readOwnerManifest(file.text);
-    owners.set(file.source, owner);
-    const moduleDir = moduleDirectories.get(file.source) ?? null;
-    directories.set(file.source, moduleDir ?? undefined);
-    const artifact = moduleArtifactFor({
-      pinnedRef: file.requestedUrl,
-      layers: owner.layers,
-      moduleDir,
-      transports,
-    });
+  for (const { file, owner, artifact } of modules) {
     if (!artifact) continue;
-    artifacts.set(file.source, artifact);
-
     for (const { layer, axes } of artifact.warmPlan(target).undetermined) {
       gaps.push({
         module: file.requestedUrl,
@@ -155,13 +132,48 @@ export async function warmModuleLayers(
     }
   }
 
+  return { materialized, gaps, artifacts, libraries };
+}
+
+interface ModuleArtifacts {
+  readonly modules: readonly { readonly file: LoadedFile; readonly owner: OwnerManifest; readonly artifact?: ModuleArtifact }[];
+  readonly artifacts: Map<string, ModuleArtifact>;
+  readonly libraries: Map<string, SiblingLibraryMap>;
+}
+
+/** Each module's owner manifest and artifact handle and the sibling libraries
+ *  its bundles import, with nothing fetched. */
+export function readModuleArtifacts(
+  graph: LoadedGraph,
+  entryDir: string,
+  manifestsDir: string,
+  transports: TransportRegistry = defaultTransportRegistry(),
+): ModuleArtifacts {
+  const artifacts = new Map<string, ModuleArtifact>();
+  const owners = new Map<string, OwnerManifest>();
+  const directories = new Map<string, string | undefined>();
+  const modules: ModuleArtifacts["modules"][number][] = [];
+  // A nested module's directory is inside its parent's, not under the cache's
+  // digest folder.
+  const moduleDirectories = moduleDirectoriesOf(graph, entryDir, manifestsDir, undefined, transports);
+  for (const { owner: file } of graph.modules.values()) {
+    if (owners.has(file.source)) continue;
+    // A malformed index is an authoring error the publisher must fix, so it
+    // propagates rather than being downgraded to a warning.
+    const owner = readOwnerManifest(file.text);
+    owners.set(file.source, owner);
+    const moduleDir = moduleDirectories.get(file.source) ?? null;
+    directories.set(file.source, moduleDir ?? undefined);
+    const artifact = moduleArtifactFor({ pinnedRef: file.requestedUrl, layers: owner.layers, moduleDir, transports });
+    if (artifact) artifacts.set(file.source, artifact);
+    modules.push({ file, owner, ...(artifact ? { artifact } : {}) });
+  }
   const libraries = buildSiblingLibraries(graph, {
     ownerManifests: owners,
     artifactFor: (source) => artifacts.get(source),
     directoryFor: (source) => directories.get(source),
   });
-
-  return { materialized, gaps, artifacts, libraries };
+  return { modules, artifacts, libraries };
 }
 
 /**

@@ -1,0 +1,35 @@
+[package]
+name = "telorun-oci-client"
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+description = "OCI registry client for Rust: the registry challenge and token flow, Docker credentials, the public-only egress guard, manifests, and blobs streamed against their digest. The read half of @telorun/oci-client's twin."
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = ["blocking"]
+# `OciClient`, over ureq: what the kernel, which is synchronous, pulls with.
+blocking = ["dep:ureq"]
+# `AsyncOciClient`, over tokio and telorun-http-transport.
+tokio = ["dep:telorun-http-transport", "dep:tokio"]
+
+[dependencies]
+base64 = "0.22"
+serde_json = "1"
+sha2 = "0.10"
+telorun-http-transport = { path = "../../http-transport", optional = true }
+thiserror = "1"
+tokio = { version = "1", default-features = false, features = ["rt"], optional = true }
+# Blocking, because the kernel using it is synchronous. No `gzip` feature: a
+# registry blob is digested as served, and transparent decoding would change its bytes.
+ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+# Both drivers are tested, whatever features the rest of the workspace asks for.
+telorun-oci-client = { path = ".", features = ["tokio"] }
+tokio = { version = "1", default-features = false, features = ["macros", "rt"] }

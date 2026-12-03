@@ -1,0 +1,60 @@
+name: Scan a pinned upstream image
+description: >-
+  Scans one platform of an image Telo runs unmodified and pins by digest (the agent's Caddy and
+  lego, `apps/deploy-agent/upstream-releases.json`) as the images Telo builds are scanned: every
+  finding of linux/amd64 is recorded under `trivy/<repository>`, and a Critical or High finding
+  that has a fix fails the step on either platform. The calling job holds
+  `security-events: write` when it records.
+
+inputs:
+  reference:
+    description: The image by digest, `<registry>/<repository>@sha256:<hex>`.
+    required: true
+  platform:
+    description: '`linux/amd64` or `linux/arm64`.'
+    required: true
+  repository:
+    description: The image repository (`library/caddy`), the code-scanning category's second part.
+    required: true
+  record:
+    description: '"true" uploads the findings; the release PR''s scan records nothing.'
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Record the findings
+      if: inputs.record == 'true' && inputs.platform == 'linux/amd64'
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      env:
+        TRIVY_PLATFORM: ${{ inputs.platform }}
+      with:
+        image-ref: ${{ inputs.reference }}
+        format: sarif
+        output: ${{ runner.temp }}/trivy-upstream.sarif
+        scanners: vuln
+        vuln-type: os,library
+        trivyignores: .trivyignore.yaml
+        cache: "false"
+
+    - name: Upload the findings
+      if: inputs.record == 'true' && inputs.platform == 'linux/amd64'
+      uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      with:
+        sarif_file: ${{ runner.temp }}/trivy-upstream.sarif
+        category: trivy/${{ inputs.repository }}
+
+    - name: Refuse a fixable Critical or High finding
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      env:
+        TRIVY_PLATFORM: ${{ inputs.platform }}
+      with:
+        image-ref: ${{ inputs.reference }}
+        format: table
+        exit-code: "1"
+        ignore-unfixed: "true"
+        severity: CRITICAL,HIGH
+        scanners: vuln
+        vuln-type: os,library
+        trivyignores: .trivyignore.yaml
+        cache: "false"

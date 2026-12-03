@@ -90,8 +90,8 @@ packages, starts, nor accepts a packaged executable as a manifest source.
    stays `1`: an index without `layers` on its local entries is an older payload.
 
 4. The **analysis key** is the sha256, as lowercase hex, of one line per payload entry —
-   every entry except those under `cache/analysis/`, `cache/validators/` and
-   `cache/yaml-parses/` — sorted by entry name, each `<name>\0<digest>\n`, where `<digest>`
+   every entry except those under `cache/analysis/`, `cache/validators/`,
+   `cache/yaml-parses/` and `cache/cel/` — sorted by entry name, each `<name>\0<digest>\n`, where `<digest>`
    is the sha256 hex of the entry's bytes, or `link:<target>` for a link. The analysis
    verdict under `cache/analysis/` is filed and signed under it rather than under the
    unpacked tree's paths.

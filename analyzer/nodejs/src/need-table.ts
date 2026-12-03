@@ -172,6 +172,9 @@ export interface NeedGraphModule {
    *  (`x-telo-application-source`), relative to the module instance: the name,
    *  beneath the names of the scope holders for a scope member. */
   applications?: string[][];
+  /** The declarations behind `applications`, with the field of each holding its
+   *  child's source (`x-telo-application-source`), in the same order. */
+  applicationDeclarations?: ApplicationDeclaration[];
   /** Every resource the module declares, or undefined when this graph cannot
    *  see them (a dependency of an analysis given no library documents). */
   declarations?: NeedGraphDeclaration[];
@@ -339,6 +342,25 @@ export interface NeedTable {
    *  module instance's path and the resource's name (`web`, `Admin.web`) — the
    *  paths a host gives each child a state directory by. */
   applications: string[][];
+  /** Each of `applications` with the declaration running it, the module
+   *  instance's graph key and the field of the declaration holding the child's
+   *  source — what a report reads each child's own needs by. */
+  applicationSites: NeedApplicationSite[];
+}
+
+/** One declaration running a child application, beneath its module's own places. */
+export interface ApplicationDeclaration {
+  place: string[];
+  manifest: ResourceManifest;
+  /** The top-level field holding the child's source, when the kind names one. */
+  field: string | undefined;
+}
+
+export interface NeedApplicationSite extends ApplicationDeclaration {
+  /** The child's path, as `applications` lists it. */
+  path: string[];
+  /** The key of the module declaring the resource. */
+  module: string;
 }
 
 function sourceOf(m: ResourceManifest | undefined): string | undefined {
@@ -380,7 +402,7 @@ export function resolveNeedTable(graph: NeedGraph): NeedTable {
   }
   checkConstraintsVerified(graph, problem, logic);
 
-  const { entries, environment, applications } = walkTree(graph);
+  const { entries, environment, applications, applicationSites } = walkTree(graph);
   const root = graph.modules.get(graph.root);
   checkLibraryAddressNeeds(graph, problem);
   if (root?.application) {
@@ -388,7 +410,7 @@ export function resolveNeedTable(graph: NeedGraph): NeedTable {
     checkAddressNeeds(root, problem);
     checkEnvNames(root, environment, problem, graph.logic);
   }
-  return { entries, problems, environment, applications };
+  return { entries, problems, environment, applications, applicationSites };
 }
 
 /** A need of a root-only type is fulfilled through a root need forwarded whole,
@@ -1786,6 +1808,7 @@ function walkTree(graph: NeedGraph): {
   entries: NeedTableEntry[];
   environment: NeedEnvironmentEntry[];
   applications: string[][];
+  applicationSites: NeedApplicationSite[];
 } {
   const entries: NeedTableEntry[] = [];
   const root = graph.modules.get(graph.root);
@@ -1863,10 +1886,18 @@ function walkTree(graph: NeedGraph): {
       add(target, need, [...instance.path, need.name], supply, instance.reachedVia, link, heldOf.get(instance));
     }
   }
+  const applicationSites = instancesOf(tree).flatMap((instance) =>
+    (graph.modules.get(instance.module)?.applicationDeclarations ?? []).map((declaration) => ({
+      ...declaration,
+      path: [...instance.path, ...declaration.place],
+      module: instance.module,
+    })),
+  );
   const applications = instancesOf(tree).flatMap((instance) =>
     (graph.modules.get(instance.module)?.applications ?? []).map((place) => [...instance.path, ...place]),
   );
   return {
+    applicationSites,
     entries,
     environment: entries.filter((entry): entry is NeedEnvironmentEntry => entry.supply === "environment"),
     applications,
@@ -1918,6 +1949,8 @@ export interface NeedGraphScope {
   applicationNeedsFeed?(kind: string): readonly string[] | undefined;
   /** Whether a canonical kind runs a child application, whatever it feeds it. */
   runsApplication?(kind: string): boolean;
+  /** For a canonical kind running a child application, the field holding its source. */
+  applicationSourceField?(kind: string): string | undefined;
 }
 
 /**
@@ -1939,6 +1972,11 @@ export function needGraphScopeOf(
       const { definitions } = registry._context();
       const definition = registry.resolveDefinition(kind);
       return definition ? readApplicationSourceSlot(definitions?.effectiveSchemaOf(definition))?.feeds.needs : undefined;
+    },
+    applicationSourceField: (kind) => {
+      const { definitions } = registry._context();
+      const definition = registry.resolveDefinition(kind);
+      return definition ? readApplicationSourceSlot(definitions?.effectiveSchemaOf(definition))?.field : undefined;
     },
     runsApplication: (kind) => {
       const { definitions } = registry._context();
@@ -2040,7 +2078,8 @@ function moduleUnit(
     needs: readNeeds(doc).map((need) => ({ ...need, type: resolve(need.kind) })),
     resourceInputs,
     declarations,
-    applications: applicationsOf(declarations, resolve, scope),
+    applications: applicationDeclarationsOf(declarations, resolve, scope).map((entry) => entry.place),
+    applicationDeclarations: applicationDeclarationsOf(declarations, resolve, scope),
     ...(scope.referenceSites
       ? {
           references: referencesOf(declarations, bodies, resolve, scope.referenceSites, (kind) =>
@@ -2058,16 +2097,18 @@ function moduleUnit(
 /** The places of a module's child applications: each top-level declaration
  *  whose kind runs one, and each scope member that does, beneath its holders'
  *  names as a scoped import's instance is. */
-function applicationsOf(
+function applicationDeclarationsOf(
   declarations: readonly NeedGraphDeclaration[],
   resolve: (kind: string) => string | undefined,
   scope: NeedGraphScope,
-): string[][] {
-  const out: string[][] = [];
+): ApplicationDeclaration[] {
+  const out: ApplicationDeclaration[] = [];
   const visit = (manifest: ResourceManifest, type: string | undefined, holders: readonly string[]): void => {
     const name = manifest.metadata?.name as string;
     const place = [...holders, name];
-    if (type !== undefined && scope.runsApplication?.(type) === true) out.push(place);
+    if (type !== undefined && scope.runsApplication?.(type) === true) {
+      out.push({ place, manifest, field: scope.applicationSourceField?.(type) });
+    }
     if (type === undefined || !scope.referenceSites) return;
     const view = manifest.kind === type ? manifest : ({ ...manifest, kind: type } as ResourceManifest);
     for (const site of scope.referenceSites(view)) {

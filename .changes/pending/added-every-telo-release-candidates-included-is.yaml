@@ -1,0 +1,10 @@
+units:
+  cli: Added
+body: "Every telo release, candidates included, is signed: release.dsse.json and
+  release-keys.dsse.json are attached to it and it is published as the OCI artifact
+  ghcr.io/telorun/releases/telo:<version>, which a control plane's mirror and telo
+  deploy read. It also carries telo-<version>-linux-arm64-musl-node.tar.gz, the CLI
+  bundled with esbuild and the browser entries for the one platform no single executable
+  exists for (run as node telo.mjs), and the air-gapped
+  telo-<version>-bundle-linux-<arch>.tar holding the runtime image and the whole signed
+  release."
