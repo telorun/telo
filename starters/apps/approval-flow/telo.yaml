@@ -558,6 +558,7 @@ source: { kind: Ui.CollectionSource, collection: !ref purchaseRequests, basePath
 kind: Ui.Page
 metadata: { name: newRequestPage }
 path: /requests/new
+width: contained
 title: New request
 children:
   - type: composite

@@ -326,6 +326,7 @@ steps:
           - [ "/reviews/{id}/compare", Changes ]
           - [ "/workers/{name}", Worker ]
           - [ /themes, Themes ]
+          - [ /sizes, Sizes ]
         compactBelow: [ 48rem, 48rem, 48rem, 48rem ]
         samePages: true
         navigation:
@@ -345,6 +346,7 @@ steps:
             - [ Search, search.svg, [ [ /search, text-search.svg ], [ /search-beside, panel-left.svg ], [ /search-releases, rocket.svg ] ] ]
             - [ /reviews, inbox.svg ]
             - [ /themes, palette.svg ]
+            - [ /sizes, ruler.svg ]
           - *tree
           - *tree
           - *tree
@@ -352,14 +354,14 @@ steps:
           type: header
           compact:
             type: overlay
-            surface: { type: drawer, side: start, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+            surface: { type: drawer, side: start, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
         sameNavigation: true
         sidebarAside:
           side: start
-          size: medium
+          size: md
           label: Navigation
           collapse: { collapsed: false, state: { key: navigation, store: { type: local } } }
-          compact: { type: drawer, side: start, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+          compact: { type: drawer, side: start, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
           content: { type: navigation-column, state: { key: navigation, store: { type: local } } }
         titles: [ UI showcase — Radix, UI showcase — brand, UI showcase — sidebar ]
         stylesheets:
@@ -477,7 +479,7 @@ steps:
       expected:
         polish:
           lang: pl
-          pages: [ Przegląd, Warunki, Dane, Tabele, Układy, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy ]
+          pages: [ Przegląd, Warunki, Dane, Tabele, Układy, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy, Sizes ]
           logo: { lang: pl, message: [ Logo pokazu interfejsu ] }
           menus: [ Język, Motyw ]
         english: { lang: en, title: { lang: en, message: [UI showcase] } }
@@ -541,7 +543,7 @@ steps:
       expected:
         lang: pl
         title: { lang: pl, message: [ Pokaz interfejsu ] }
-        pages: [ Przegląd, Warunki, Dane, Tabele, Układy, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy ]
+        pages: [ Przegląd, Warunki, Dane, Tabele, Układy, Filtry, Formularze, Akcje, Komponenty, CRUD, Powiązane rekordy, Wpis, Nowe zadanie, Utwórz zadanie, Zadanie, Szybka edycja, Nowy wpis, Edytuj wpis, Nowa osoba, Osoba, Szukaj wpisów, Wpisy obok swoich filtrów, Wpisy o wydaniach, Recenzje, Recenzja, Zmiany, Wykonawca, Motywy, Sizes ]
         save: { lang: pl, message: [ Zapisz ] }
         heading: { lang: pl, message: [ Każdy rodzaj węzła ] }
 
@@ -898,7 +900,7 @@ steps:
           create:
             - openPage
             - { value: /tasks/new }
-            - &dialog { type: dialog, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+            - &dialog { type: dialog, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
           edit:
             - openPage
             - { value: "/tasks/{id}" }
@@ -933,19 +935,19 @@ steps:
         surfaces:
           # Dialogs.
           - - openPage
-            - { type: dialog, size: small, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+            - { type: dialog, size: sm, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             - openPage
-            - { type: dialog, size: large, modal: false, dismiss: { escape: true, outside: false, closeButton: true }, address: { name: taskDialog } }
+            - { type: dialog, size: lg, modal: false, dismiss: { escape: true, outside: false, closeButton: true }, address: { name: taskDialog } }
             - { onSuccess: [], onFailure: [] }
           # Drawers.
           - - openPage
-            - { type: drawer, side: start, size: small, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+            - { type: drawer, side: start, size: sm, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             - openPage
-            - { type: drawer, side: end, size: large, modal: true, dismiss: { escape: true, outside: true, closeButton: false } }
+            - { type: drawer, side: end, size: lg, modal: true, dismiss: { escape: true, outside: true, closeButton: false } }
             - { onSuccess: [], onFailure: [] }
           # Sheets.
           - - openPage
-            - { type: drawer, side: top, size: medium, modal: false, dismiss: { escape: true, outside: true, closeButton: true } }
+            - { type: drawer, side: top, size: md, modal: false, dismiss: { escape: true, outside: true, closeButton: true } }
             - openPage
             - { type: drawer, side: bottom, size: full, modal: true, dismiss: { escape: true, outside: true, closeButton: true }, address: { name: taskSheet } }
             - false
@@ -962,20 +964,20 @@ steps:
           # In line.
           - - openPage
             - type: inline
-              compact: { type: drawer, side: bottom, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+              compact: { type: drawer, side: bottom, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             - openPage
             - { type: inline }
             - { onSuccess: [], onFailure: [] }
           # Panels.
           - - openPage
-            - { type: panel, side: start, size: small, dismiss: { escape: false, closeButton: true } }
+            - { type: panel, side: start, size: sm, dismiss: { escape: false, closeButton: true } }
             - openPage
             - type: panel
               side: end
-              size: large
+              size: lg
               dismiss: { escape: true, closeButton: true }
               address: { name: taskPanel }
-              compact: { type: drawer, side: bottom, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+              compact: { type: drawer, side: bottom, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             - false
         # A page of its own: both navigate.
         ownPage:
@@ -1032,7 +1034,7 @@ steps:
                 show: chosen
                 controls: chips
                 summary: none
-                surface: { type: drawer, side: bottom, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+                surface: { type: drawer, side: bottom, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             - { key: aside, address: false, store: { type: local }, fields: [ title, status, label, estimate, assigneeEmail ] }
             - - [ title, contains, auto, false ]
               - [ status, eq, auto, false ]
@@ -1073,7 +1075,7 @@ steps:
               show: all
               controls: direct
               summary: chips
-              surface: { type: dialog, size: small, modal: true, dismiss: { escape: true, outside: true, closeButton: true }, address: { name: taskFilters } }
+              surface: { type: dialog, size: sm, modal: true, dismiss: { escape: true, outside: true, closeButton: true }, address: { name: taskFilters } }
             - { address: false, store: { type: memory }, fields: [ title, status, label, blocked ] }
             - - [ title, contains, auto, true ]
               - [ status, in, auto, false ]
@@ -1086,7 +1088,7 @@ steps:
               show: all
               controls: direct
               summary: none
-              surface: { type: drawer, side: start, size: small, modal: true, dismiss: { escape: true, outside: false, closeButton: true } }
+              surface: { type: drawer, side: start, size: sm, modal: true, dismiss: { escape: true, outside: false, closeButton: true } }
             - { address: false, store: { type: memory }, fields: [ priority, estimate, dueOn ] }
             - - [ priority, gte, slider, false ]
               - [ estimate, lt, auto, false ]
@@ -1103,7 +1105,7 @@ steps:
                 side: bottom
                 align: end
                 dismiss: { escape: true, outside: true }
-                compact: { type: drawer, side: bottom, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+                compact: { type: drawer, side: bottom, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             - { address: false, store: { type: memory }, fields: [ status, assigneeEmail ] }
             - - [ status, eq, options, false ]
               - [ assigneeEmail, eq, auto, false ]
@@ -1265,8 +1267,8 @@ steps:
             - { type: navigate, href: { path: { expression: row.contact, chain: { root: row, path: [contact] } }, pathParams: {}, queryParams: {} } }
             - { property: name, operator: contains }
           surfaces:
-            - { type: dialog, size: small, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
-            - { type: drawer, side: end, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+            - { type: dialog, size: sm, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+            - { type: drawer, side: end, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             - { type: popover, side: bottom, align: start, dismiss: { escape: true, outside: true } }
           team: true
           helpers: [ 3, { active: { value: true } } ]
@@ -1616,8 +1618,8 @@ steps:
           - !cel "[steps.overview.result.body.children[1]]"
           - !cel "[steps.themes.result.body.children[1]]"
 
-  # One page resource at two widths: `/` leaves its pages contained, `/sidebar`
-  # declares `pageWidth: full`, and each header follows its application.
+  # One page resource at two widths: `/` declares its pages contained, `/sidebar`
+  # declares `defaults.elements.page.width: full`, and each header follows its application.
   - name: verifyPageWidth
     invoke: { kind: Assert.Equals }
     inputs:
@@ -1648,13 +1650,13 @@ steps:
         menu:
           - type: openPage
             href: { path: { value: "/records/{id}" }, pathParams: { id: { value: 1 } }, queryParams: {} }
-            surface: { type: dialog, modal: true, size: medium, dismiss: { escape: true, outside: true, closeButton: true } }
+            surface: { type: dialog, modal: true, size: md, dismiss: { escape: true, outside: true, closeButton: true } }
             keepsSurface: false
         press:
           to:
             type: openPage
             href: { path: { value: "/records/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} }
-            surface: { type: drawer, side: end, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true }, address: { name: post } }
+            surface: { type: drawer, side: end, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true }, address: { name: post } }
             keepsSurface: false
           label:
             lang: en

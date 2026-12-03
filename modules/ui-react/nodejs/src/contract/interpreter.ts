@@ -564,13 +564,20 @@ function contractProblems(control: ControlContract, props: Record<string, unknow
       problems.push(`it draws the part '${part}', which is not one of its own`);
       continue;
     }
+    const given = props.attributes as Record<string, string> | undefined;
     for (const attribute of contract.stateAttributes) {
       const value = element.getAttribute(attribute);
-      if (value === null) continue;
-      const documented = control.states.some(
-        (state) => state.attribute === attribute && state.values.includes(value) && state.on.some((on) => on === role || on === part),
-      );
-      if (!documented) problems.push(`its '${part}' carries ${attribute}=${JSON.stringify(value)}, which it does not document`);
+      // What the renderer set on the root as given is the renderer's, not the control's.
+      if (value !== null && given?.[attribute] === value && role === "$root") continue;
+      const states = control.states.filter((state) => state.attribute === attribute && state.on.some((on) => on === role || on === part));
+      // A step is one of the five; a width, on a part that has one, is never `xs` or `xl`.
+      const steps = states.filter((state) => state.values.includes("xs"));
+      if (value === null) {
+        if (steps.length > 0 && typeof props.size === "string") problems.push(`its '${part}' carries no ${attribute}, while its size is ${JSON.stringify(props.size)}`);
+        continue;
+      }
+      if (!states.some((state) => state.values.includes(value))) problems.push(`its '${part}' carries ${attribute}=${JSON.stringify(value)}, which it does not document`);
+      else if (steps.length > 0 && typeof props.size === "string" && value !== props.size) problems.push(`its '${part}' carries ${attribute}=${JSON.stringify(value)}, while its size is ${JSON.stringify(props.size)}`);
     }
     if (control.portal.includes(part)) {
       if (container.contains(element)) problems.push(`its '${part}' is drawn inside the application's element`);

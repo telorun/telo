@@ -31,7 +31,7 @@ restrictions:
       the earlier spellings.
 lang: en
 # The conformance rows a renderer's tests read.
-files: [conformance/match.json, conformance/control-fits.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/form-writes.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json]
+files: [conformance/match.json, conformance/control-fits.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/form-writes.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json, conformance/defaults.json]
 # ui's own texts translated, one `Self.Translations` per language.
 include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
 imports: { Font: ../font, DataModel: ../data-model, Conversation: ../conversation }
@@ -62,9 +62,27 @@ migrations:
           /loading: /content/loading/0
           /failure: /content/failure/0
         set: { kind: Self.View, content: { type: query, query: { kind: Self.Query } } }
+  UI_SIZE_RESPELLED:
+    reason: The width sizes are spelled like the control steps, `sm`, `md` and `lg`; run `telo migrate`
+    rules:
+      - { rewrite: Self.Dialog, match: { type: object, required: [size], properties: { size: { const: small } } }, set: { size: sm } }
+      - { rewrite: Self.Dialog, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
+      - { rewrite: Self.Dialog, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
+      - { rewrite: Self.Drawer, match: { type: object, required: [size], properties: { size: { const: small } } }, set: { size: sm } }
+      - { rewrite: Self.Drawer, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
+      - { rewrite: Self.Drawer, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
+      - { rewrite: Self.Panel, match: { type: object, required: [size], properties: { size: { const: small } } }, set: { size: sm } }
+      - { rewrite: Self.Panel, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
+      - { rewrite: Self.Panel, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
+      - { rewrite: Self.Aside, match: { type: object, required: [size], properties: { size: { const: small } } }, set: { size: sm } }
+      - { rewrite: Self.Aside, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
+      - { rewrite: Self.Aside, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
+      - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: small } } }, set: { size: sm } }
+      - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
+      - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
 exports:
   kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionSource, ConversationSource, CollectionPresentation, Chat, SplitView, Listing, ListingLayout, TableLayout, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions]
-  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relations, ListingLayoutSpec, ListingLayoutAnswer, controlFits, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Aside, PageRoute]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relations, ListingLayoutSpec, ListingLayoutAnswer, controlFits, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside, PageRoute]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
   # addresses its own entries exactly as a placed component's are addressed.
@@ -629,14 +647,17 @@ schema:
       properties:
         type: { const: list }
         content: { $ref: "telo:Ui/SpecNode" }
-        frame: { $ref: "telo:Ui/Frame" }
+        frame:
+          anyOf:
+            - { $ref: "telo:Ui/Frame" }
+            - { type: "null" }
         reads: { $ref: "#/$defs/Reads" }
     - additionalProperties: false
       required: [type, content, size, reads]
       properties:
         type: { const: cards }
         content: { $ref: "telo:Ui/SpecNode" }
-        size: { enum: [small, medium, large] }
+        size: { enum: [sm, md, lg, null] }
         reads: { $ref: "#/$defs/Reads" }
     # A column per group of `reads.groups`; `move` re-groups a record.
     - additionalProperties: false
@@ -1046,8 +1067,19 @@ schema:
     - additionalProperties: false
       required: [type, text]
       properties:
-        type: { enum: [text, badge] }
+        type: { const: text }
         text: { $ref: "telo:Ui/BoundText" }
+        style: { $ref: "#/$defs/Style" }
+        when: { type: boolean, default: true }
+        visible: { $ref: "telo:Ui/Condition" }
+        fill: { type: boolean, default: false }
+    - additionalProperties: false
+      required: [type, text]
+      properties:
+        type: { const: badge }
+        text: { $ref: "telo:Ui/BoundText" }
+        # Omitted, the application's.
+        size: { $ref: "telo:Ui/Size" }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
         visible: { $ref: "telo:Ui/Condition" }
@@ -1072,6 +1104,7 @@ schema:
       properties:
         type: { const: menu }
         text: { $ref: "telo:Ui/BoundText" }
+        size: { $ref: "telo:Ui/Size" }
         # Each a `link` node.
         items:
           type: array
@@ -1107,6 +1140,7 @@ schema:
           additionalProperties: false
           required: [name]
           properties: { name: { type: string, pattern: "^[A-Za-z][A-Za-z0-9]*$" } }
+        size: { $ref: "telo:Ui/Size" }
         when: { type: boolean, default: true }
         visible: { $ref: "telo:Ui/Condition" }
         fill: { type: boolean, default: false }
@@ -1156,7 +1190,7 @@ schema:
           anyOf: [{ type: string, format: date }, { type: string, format: date-time }]
         # The zone it is drawn in; the application's delivered zone when absent.
         timeZone: { x-telo-eval: { mode: delegated, environment: Self.Renderer }, type: string, format: time-zone }
-        relative: { type: boolean, default: false }
+        relative: { type: boolean }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
         visible: { $ref: "telo:Ui/Condition" }
@@ -1168,6 +1202,7 @@ schema:
       properties:
         type: { const: markdown }
         value: { x-telo-eval: { mode: delegated, environment: Self.Renderer }, type: string }
+        size: { $ref: "telo:Ui/Size" }
         annotations:
           type: object
           additionalProperties: false
@@ -1252,7 +1287,7 @@ schema:
                       type: object
                       properties:
                         row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
-                  relative: { type: boolean, default: false }
+                  relative: { type: boolean }
                   to: { $ref: "#/$defs/ListColumn/properties/to" }
                   visible: { $ref: "#/$defs/ListColumn/properties/visible" }
                   style: { $ref: "#/$defs/ListColumn/properties/style" }
@@ -1275,6 +1310,7 @@ schema:
           items: { $ref: "telo:Ui/MutationCall" }
         # How the row actions are drawn: `auto` measures the room.
         rowActionsDisplay: { $ref: "telo:Ui/RowActionsDisplay" }
+        size: { $ref: "telo:Ui/Size" }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
         visible: { $ref: "telo:Ui/Condition" }
@@ -1467,18 +1503,28 @@ schema:
     - additionalProperties: false
       required: [type, text, fill]
       properties:
-        type: { enum: [text, badge] }
+        type: { const: text }
         text: { $ref: "#/$defs/NodeText" }
+        style: { $ref: "#/$defs/Style" }
+        visible: { $ref: "#/$defs/Visible" }
+        fill: { type: boolean }
+    - additionalProperties: false
+      required: [type, text, size, fill]
+      properties:
+        type: { const: badge }
+        text: { $ref: "#/$defs/NodeText" }
+        size: { $ref: "#/$defs/Step" }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - { $ref: "#/$defs/Link" }
     # Its items as delivered for the request, never empty.
     - additionalProperties: false
-      required: [type, text, items, fill]
+      required: [type, text, items, size, fill]
       properties:
         type: { const: menu }
         text: { $ref: "#/$defs/NodeText" }
+        size: { $ref: "#/$defs/Step" }
         items: { type: array, minItems: 1, items: { $ref: "#/$defs/Link" } }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
@@ -1486,9 +1532,10 @@ schema:
     # Its tabs as delivered for the request, never none, each keyed by the
     # slug of the source text it was written with.
     - additionalProperties: false
-      required: [type, tabs, fill]
+      required: [type, tabs, size, fill]
       properties:
         type: { const: tabs }
+        size: { $ref: "#/$defs/Step" }
         tabs:
           type: array
           minItems: 1
@@ -1525,7 +1572,7 @@ schema:
     # `compact` below the application's breakpoint, keeping the listing's
     # state). Everything but the drawing is the listing's, whatever the layout.
     - additionalProperties: false
-      required: [type, schema, basePath, key, query, form, pageSize, paging, sort, show, create, edit, delete, rowActions, rowActionsDisplay, relations, empty, layout, press, fill]
+      required: [type, schema, basePath, key, query, form, pageSize, paging, sort, show, create, edit, delete, rowActions, rowActionsDisplay, relations, empty, layout, press, size, fill]
       properties:
         type: { const: listing }
         schema: { type: object }
@@ -1553,11 +1600,12 @@ schema:
           properties:
             sortable: { type: array, items: { type: string } }
             initial: { type: [string, "null"] }
+        # The application's `null`s are replaced before a renderer receives it.
         show:
           type: object
           additionalProperties: false
           required: [count]
-          properties: { count: { type: boolean } }
+          properties: { count: { type: [boolean, "null"] } }
         rowStyle: { $ref: "#/$defs/StyleRule" }
         # The create button and the edit action of each record, or null when
         # none is drawn.
@@ -1576,7 +1624,7 @@ schema:
         # What each record offers beyond edit and delete, in order: an
         # operation run with values of the record.
         rowActions: { type: array, items: { $ref: "#/$defs/MutationCall" } }
-        rowActionsDisplay: { $ref: "telo:Ui/RowActionsDisplay" }
+        rowActionsDisplay: { $ref: "#/$defs/RowActionsDisplay" }
         # The related records each property with a relation is labelled from,
         # by property: read with its key under `in`, one batch per page.
         relations: { type: object, additionalProperties: { $ref: "telo:Ui/OptionSourceSpec" } }
@@ -1586,13 +1634,15 @@ schema:
         compact: { $ref: "telo:Ui/ListingLayoutSpec" }
         # What pressing a record does, over `row`: `edit`'s press when none is written.
         press: { $ref: "#/$defs/Press" }
+        # How big what the listing draws itself is.
+        size: { $ref: "#/$defs/Step" }
         # Present when the loaded records are read again on a timer: the interval in milliseconds.
         reloadEvery: { type: integer, minimum: 5000 }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
-      required: [type, id, schema, record, initialValues, unsaved, afterSubmit, fields, groups, state, onSubmit, autosave, onSuccess, onFailure, clearAnswerOn, fill]
+      required: [type, id, schema, record, initialValues, unsaved, afterSubmit, fields, groups, state, onSubmit, autosave, onSuccess, onFailure, clearAnswerOn, size, fill]
       properties:
         type: { const: form }
         # The declaration's identity: the settled record of every placement of
@@ -1628,11 +1678,12 @@ schema:
         onFailure: { type: array, items: { $ref: "telo:Ui/EffectSpec" } }
         # Properties whose change clears what the writes drew of their last answers.
         clearAnswerOn: { type: array, items: { type: string } }
+        size: { $ref: "#/$defs/Step" }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
-      required: [type, basePath, fields, content, placement, apply, state, presets, fill]
+      required: [type, basePath, fields, content, placement, apply, state, presets, size, fill]
       properties:
         type: { const: filters }
         # The presentation's source `basePath` as written: where a `values:
@@ -1687,6 +1738,7 @@ schema:
                       properties:
                         property: { type: string }
                         value: { type: array, items: { $ref: "#/$defs/FilterValue" } }
+        size: { $ref: "#/$defs/Step" }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
@@ -1727,13 +1779,13 @@ schema:
         type: { const: time }
         value: { $ref: "#/$defs/Binding" }
         timeZone: { $ref: "#/$defs/Binding" }
-        relative: { type: boolean }
+        relative: { type: [boolean, "null"] }
         present: { type: object }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
-      required: [type, rows, columns, rowActionsDisplay, fill]
+      required: [type, rows, columns, rowActionsDisplay, size, fill]
       properties:
         type: { const: list }
         heading: { $ref: "#/$defs/NodeText" }
@@ -1766,14 +1818,15 @@ schema:
                   header: { $ref: "#/$defs/NodeText" }
                   value: { $ref: "#/$defs/Binding" }
                   timeZone: { $ref: "#/$defs/Binding" }
-                  relative: { type: boolean }
+                  relative: { type: [boolean, "null"] }
                   present: { type: object }
                   to: { $ref: "telo:Ui/DestinationSpec" }
                   visible: { $ref: "#/$defs/Visible" }
                   style: { $ref: "#/$defs/StyleRule" }
         rowStyle: { $ref: "#/$defs/StyleRule" }
         rowActions: { type: array, items: { $ref: "#/$defs/MutationCall" } }
-        rowActionsDisplay: { $ref: "telo:Ui/RowActionsDisplay" }
+        rowActionsDisplay: { $ref: "#/$defs/RowActionsDisplay" }
+        size: { $ref: "#/$defs/Step" }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
@@ -1824,10 +1877,11 @@ schema:
         fill: { type: boolean }
     # Markdown text: CommonMark with tables and task lists, raw HTML drawn as text.
     - additionalProperties: false
-      required: [type, value, fill]
+      required: [type, value, size, fill]
       properties:
         type: { const: markdown }
         value: { $ref: "#/$defs/Binding" }
+        size: { $ref: "#/$defs/Step" }
         # Present when items of the text carry a control: each element of
         # `rows` is `row`, `line` its 1-based source line, `count` its badge.
         annotations:
@@ -1848,7 +1902,7 @@ schema:
     # served, and how the page presents it. Every member is present;
     # `placeholder` is null when not drawn, `header` empty when none is.
     - additionalProperties: false
-      required: [type, spec, basePath, header, placeholder, starters, show, buttons, composer, conversation, invalidates, fill]
+      required: [type, spec, basePath, header, placeholder, starters, show, buttons, composer, conversation, invalidates, size, fill]
       properties:
         type: { const: chat }
         spec: { $ref: "telo:Conversations/Spec" }
@@ -1901,6 +1955,7 @@ schema:
               properties: { parameter: { type: string } }
         # Requests read again when a send is admitted and when a turn ends, over `conversation.id`.
         invalidates: { type: array, items: { $ref: "#/$defs/Address" } }
+        size: { $ref: "#/$defs/Step" }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
@@ -1918,7 +1973,7 @@ schema:
     # A title and a navigation drawn by its placement, with the nodes before
     # and after them.
     - additionalProperties: false
-      required: [type, start, end, navigation, placement, fill]
+      required: [type, start, end, navigation, placement, size, fill]
       properties:
         type: { const: navbar }
         title: { $ref: "#/$defs/Text" }
@@ -1926,16 +1981,18 @@ schema:
         end: { type: array, items: { $ref: "#" } }
         navigation: { $ref: "#/$defs/Navigation" }
         placement: { $ref: "telo:Ui/NavigationPlacementSpec" }
+        size: { $ref: "#/$defs/Step" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     # A navigation as a column, its groups opening in place; a rail of glyphs
     # while the aside holding it is folded. `state` keeps its open groups.
     - additionalProperties: false
-      required: [type, navigation, state, fill]
+      required: [type, navigation, state, size, fill]
       properties:
         type: { const: navigation-column }
         navigation: { $ref: "#/$defs/Navigation" }
         state: { $ref: "#/$defs/KeptState" }
+        size: { $ref: "#/$defs/Step" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
     - additionalProperties: false
@@ -1947,6 +2004,16 @@ schema:
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
   $defs:
+    # A control step: the one a controller wrote, or `null` for the application's.
+    Step:
+      anyOf:
+        - { $ref: "telo:Ui/Size" }
+        - { type: "null" }
+    # How row actions are drawn, or `null` for the application's.
+    RowActionsDisplay:
+      anyOf:
+        - { $ref: "telo:Ui/RowActionsDisplay" }
+        - { type: "null" }
     # Where a collection's list endpoint is: a literal app-relative path, or a
     # template whose `{name}` segments `pathParams` fills, resolved in the
     # browser; one that holds nothing sends no request.
@@ -2351,9 +2418,12 @@ schema:
       additionalProperties: false
       required: [side, size, frame, toggle, label, collapse, compact, actions, content]
       properties:
-        side: { enum: [start, end] }
-        size: { enum: [small, medium, large] }
-        frame: { $ref: "telo:Ui/Frame" }
+        side: { enum: [start, end, null] }
+        size: { enum: [sm, md, lg, null] }
+        frame:
+          anyOf:
+            - { $ref: "telo:Ui/Frame" }
+            - { type: "null" }
         toggle: { $ref: "telo:Ui/ButtonDisplaySpec" }
         label: { $ref: "#/$defs/Text" }
         collapse:
@@ -2363,7 +2433,11 @@ schema:
               additionalProperties: false
               required: [collapsed, state]
               properties: { collapsed: { type: boolean }, state: { $ref: "#/$defs/KeptState" } }
-        compact: { $ref: "telo:Ui/OverlaySpec#/$defs/Compact" }
+        # Null: the drawer the aside's side and the application's drawer size give.
+        compact:
+          anyOf:
+            - { $ref: "telo:Ui/OverlaySpec#/$defs/Compact" }
+            - { type: "null" }
         actions: { type: array, items: { $ref: "#/$defs/Link" } }
         content: { $ref: "#" }
     # Where a piece of chrome keeps what the viewer chose, by key; null keeps
@@ -2416,7 +2490,8 @@ schema:
 ---
 # Where a piece of interface floats over the page, as a renderer receives it.
 # Tagged on `type`, one branch per kind; every member a branch names is present,
-# so a renderer reads no default of its own.
+# so a renderer reads no default of its own. A member the application decides is `null` until
+# the application's defaults fill it.
 kind: Telo.JsonSchema
 metadata: { name: OverlaySpec }
 schema:
@@ -2426,7 +2501,7 @@ schema:
       required: [type, size, modal, dismiss]
       properties:
         type: { const: dialog }
-        size: { enum: [small, medium, large, full] }
+        size: { enum: [sm, md, lg, full, null] }
         modal: { type: boolean }
         dismiss: { $ref: "#/$defs/OverlayDismiss" }
         address: { $ref: "#/$defs/Address" }
@@ -2435,8 +2510,8 @@ schema:
       required: [type, side, size, modal, dismiss]
       properties:
         type: { const: drawer }
-        side: { enum: [start, end, top, bottom] }
-        size: { enum: [small, medium, large, full] }
+        side: { enum: [start, end, top, bottom, null] }
+        size: { enum: [sm, md, lg, full, null] }
         modal: { type: boolean }
         dismiss: { $ref: "#/$defs/OverlayDismiss" }
         address: { $ref: "#/$defs/Address" }
@@ -2445,8 +2520,8 @@ schema:
       required: [type, side, align, dismiss]
       properties:
         type: { const: popover }
-        side: { enum: [top, bottom, start, end] }
-        align: { enum: [start, center, end] }
+        side: { enum: [top, bottom, start, end, null] }
+        align: { enum: [start, center, end, null] }
         dismiss:
           type: object
           additionalProperties: false
@@ -2476,15 +2551,15 @@ schema:
           required: [type, size, modal, dismiss]
           properties:
             type: { const: dialog }
-            size: { enum: [small, medium, large, full] }
+            size: { enum: [sm, md, lg, full, null] }
             modal: { type: boolean }
             dismiss: { $ref: "#/$defs/OverlayDismiss" }
         - additionalProperties: false
           required: [type, side, size, modal, dismiss]
           properties:
             type: { const: drawer }
-            side: { enum: [start, end, top, bottom] }
-            size: { enum: [small, medium, large, full] }
+            side: { enum: [start, end, top, bottom, null] }
+            size: { enum: [sm, md, lg, full, null] }
             modal: { type: boolean }
             dismiss: { $ref: "#/$defs/OverlayDismiss" }
 ---
@@ -2505,8 +2580,8 @@ schema:
       required: [type, side, size, dismiss]
       properties:
         type: { const: panel }
-        side: { enum: [start, end] }
-        size: { enum: [small, medium, large] }
+        side: { enum: [start, end, null] }
+        size: { enum: [sm, md, lg, null] }
         dismiss:
           type: object
           additionalProperties: false
@@ -2608,11 +2683,12 @@ metadata: { name: PromptSpec }
 schema:
   type: object
   additionalProperties: false
-  required: [schema, fields, groups]
+  required: [schema, fields, groups, size]
   properties:
     schema: { type: object }
     fields: { type: array, items: { $ref: "telo:Ui/SpecNode#/$defs/Field" } }
     groups: { type: array, items: { $ref: "telo:Ui/SpecNode#/$defs/Group" } }
+    size: { $ref: "telo:Ui/SpecNode#/$defs/Step" }
 ---
 # One write as a renderer receives it, every member present: calls sharing an `id` share one
 # `concurrency` queue; `answer` is what a success's body is held to; `consumed` the input
@@ -3085,7 +3161,7 @@ metadata:
   name: Dialog
   description: >-
     A centred window over the page for an opened page, such as a record form: a modal or
-    non-modal dialog in one of four sizes, closed by Escape, a click outside or
+    non-modal dialog in one of four widths, closed by Escape, a click outside or
     a close button, each of which can be switched off. Can be given an address
     so the open page is linkable, and a replacement for narrow viewports.
 capability: Telo.Provider
@@ -3097,9 +3173,8 @@ schema:
   properties:
     size:
       title: Size
-      description: How much of the viewport it takes.
-      enum: [small, medium, large, full]
-      default: medium
+      description: How much of the viewport it takes. Omitted, the application's.
+      enum: [sm, md, lg, full]
     modal:
       title: Modal
       description: Whether the page behind it is blocked while it is open.
@@ -3155,7 +3230,7 @@ metadata:
   name: Drawer
   description: >-
     A sheet sliding in from an edge of the viewport for an opened page:
-    a side drawer or a top or bottom sheet in one of four sizes, modal or not,
+    a side drawer or a top or bottom sheet in one of four widths, modal or not,
     closed by Escape, a click outside or a close button. Can be given an
     address so the open page is linkable, and a replacement for narrow
     viewports.
@@ -3168,14 +3243,12 @@ schema:
   properties:
     side:
       title: Side
-      description: The edge of the viewport it slides in from.
+      description: The edge of the viewport it slides in from. Omitted, the application's.
       enum: [start, end, top, bottom]
-      default: end
     size:
       title: Size
-      description: How much of the viewport it takes.
-      enum: [small, medium, large, full]
-      default: medium
+      description: How much of the viewport it takes. Omitted, the application's.
+      enum: [sm, md, lg, full]
     modal:
       title: Modal
       description: Whether the page behind it is blocked while it is open.
@@ -3243,14 +3316,12 @@ schema:
   properties:
     side:
       title: Side
-      description: The side of the control it opens on.
+      description: The side of the control it opens on. Omitted, the application's.
       enum: [top, bottom, start, end]
-      default: bottom
     align:
       title: Align
-      description: How it lines up with the control along that side.
+      description: How it lines up with the control along that side. Omitted, the application's.
       enum: [start, center, end]
-      default: start
     dismiss:
       title: Dismiss
       description: The ways it can be closed besides the form's own buttons.
@@ -3335,14 +3406,12 @@ schema:
   properties:
     side:
       title: Side
-      description: The edge of the list it sits at.
+      description: The edge of the list it sits at. Omitted, the application's.
       enum: [start, end]
-      default: end
     size:
       title: Size
-      description: How wide it is.
-      enum: [small, medium, large]
-      default: medium
+      description: How wide it is. Omitted, the application's.
+      enum: [sm, md, lg]
     dismiss:
       title: Dismiss
       description: The ways it can be closed besides the form's own buttons.
@@ -3763,12 +3832,13 @@ metadata: { name: ButtonDisplaySpec }
 schema:
   oneOf:
     - additionalProperties: false
-      required: [type]
-      properties: { type: { const: text } }
+      required: [type, size]
+      properties: { type: { const: text }, size: { $ref: "telo:Ui/SpecNode#/$defs/Step" } }
     - additionalProperties: false
-      required: [type, icon, label]
+      required: [type, icon, label, size]
       properties:
         type: { const: icon }
+        size: { $ref: "telo:Ui/SpecNode#/$defs/Step" }
         icon:
           anyOf:
             - { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
@@ -3786,17 +3856,27 @@ metadata:
     the button from, so a button can be an icon without changing what it does
     or says.
 capability: Telo.Provider
+schema:
+  type: object
+  properties:
+    size:
+      title: Size
+      description: How big the button is drawn. Omitted, the application's.
+      $ref: "telo://Self/Size"
 outputType:
   kind: Telo.JsonSchema
   schema:
     oneOf:
       - additionalProperties: false
-        required: [type]
-        properties: { type: { const: text } }
+        required: [type, size]
+        properties:
+          type: { const: text }
+          size: { anyOf: [{ $ref: "telo://Self/Size" }, { type: "null" }] }
       - additionalProperties: false
-        required: [type, icon, label]
+        required: [type, icon, label, size]
         properties:
           type: { const: icon }
+          size: { anyOf: [{ $ref: "telo://Self/Size" }, { type: "null" }] }
           icon:
             anyOf:
               - type: object
@@ -3811,7 +3891,7 @@ metadata:
   name: TextButton
   description: >-
     A button drawn as its text alone, the way buttons are drawn unless said
-    otherwise.
+    otherwise, at a chosen size.
 capability: Telo.Provider
 extends: Self.ButtonDisplay
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TextButtonController]
@@ -3882,6 +3962,212 @@ schema:
     with edit and delete, into one menu button; `auto` draws them inline while
     they fit the room the layout gives them and as a menu when they do not.
   enum: [auto, inline, menu]
+---
+# One of the five steps a control is drawn at. The one definition of the
+# values; every place an author writes a control step names it.
+kind: Telo.JsonSchema
+metadata: { name: Size }
+schema:
+  title: Size
+  description: >-
+    One of five control steps, `xs` to `xl`. What a step measures is the design
+    tokens' (`control-height.<step>`), so a size is never a length.
+  enum: [xs, sm, md, lg, xl]
+---
+# What an application sets for the presentation members an element leaves out:
+# the application-wide control step at the top level, one entry per element
+# under `elements`. Closed, every member optional.
+kind: Telo.JsonSchema
+metadata: { name: Defaults }
+schema:
+  title: Defaults
+  description: >-
+    The application's values for the presentation members an element omits:
+    `size` for every control-sized element nothing else sets, and per element
+    the same keys the element writes itself. Every member is optional and the
+    documented defaults apply to what is left out.
+  type: object
+  additionalProperties: false
+  properties:
+    size:
+      title: Size
+      description: >-
+        The step of every control-sized element nothing else sets. Never a
+        width: a surface's, an aside's and a card layout's `size` stay in their
+        own entries.
+      $ref: "telo:Ui/Size"
+      default: md
+    elements:
+      title: Elements
+      description: One entry per element, each holding the same keys the element writes itself.
+      type: object
+      additionalProperties: false
+      properties:
+        button:
+          title: Button
+          description: >-
+            Every button display: the button and command nodes, a link drawn as a button, aside toggles and actions.
+          $ref: "#/$defs/Sized"
+        badge:
+          title: Badge
+          description: >-
+            Every badge node.
+          $ref: "#/$defs/Sized"
+        menu:
+          title: Menu
+          description: >-
+            Every menu node.
+          $ref: "#/$defs/Sized"
+        tabs:
+          title: Tabs
+          description: >-
+            Every tabs node.
+          $ref: "#/$defs/Sized"
+        markdown:
+          title: Markdown
+          description: >-
+            Every markdown node.
+          $ref: "#/$defs/Sized"
+        form:
+          title: Form
+          description: >-
+            Every form.
+          $ref: "#/$defs/Sized"
+        prompt:
+          title: Prompt
+          description: >-
+            Every prompt.
+          $ref: "#/$defs/Sized"
+        filters:
+          title: Filters
+          description: >-
+            Every filter bar.
+          $ref: "#/$defs/Sized"
+        chat:
+          title: Chat
+          description: >-
+            Every chat.
+          $ref: "#/$defs/Sized"
+        navigationPane:
+          title: Navigation pane
+          description: >-
+            Every navbar and navigation column, and any pane extending a navigation pane.
+          $ref: "#/$defs/Sized"
+        listing:
+          title: Listing
+          description: Every listing.
+          type: object
+          additionalProperties: false
+          properties:
+            size: { title: Size, description: The step of a listing that sets none., $ref: "telo:Ui/Size" }
+            rowActionsDisplay:
+              title: Row actions display
+              description: How a listing's row actions are drawn, for every listing writing none.
+              $ref: "telo:Ui/RowActionsDisplay"
+              default: auto
+            show:
+              title: Show
+              description: What a listing shows besides its records.
+              type: object
+              additionalProperties: false
+              properties:
+                count:
+                  title: Count
+                  description: Whether the pager status and group counts are drawn, for every listing writing none.
+                  type: boolean
+                  default: true
+        list:
+          title: List
+          description: Every list node.
+          type: object
+          additionalProperties: false
+          properties:
+            size: { title: Size, description: The step of a list node that sets none., $ref: "telo:Ui/Size" }
+            rowActionsDisplay:
+              title: Row actions display
+              description: How a list node's row actions are drawn, for every list node writing none.
+              $ref: "telo:Ui/RowActionsDisplay"
+              default: auto
+        listLayout:
+          title: List layout
+          description: Every list layout.
+          type: object
+          additionalProperties: false
+          properties:
+            frame: { title: Frame, description: The frame of every list layout writing none., $ref: "telo:Ui/Frame", default: framed }
+        cardLayout:
+          title: Card layout
+          description: Every card layout.
+          type: object
+          additionalProperties: false
+          properties:
+            size: { title: Size, description: The card width of every card layout writing none., enum: [sm, md, lg], default: md }
+        dialog:
+          title: Dialog
+          description: >-
+            Every dialog in a served document: a written one, one an opened page
+            or a picker field opens with no surface, a dialog `compact`, an
+            overlay filter placement's dialog and the cold-load fallback.
+          type: object
+          additionalProperties: false
+          properties:
+            size: { title: Size, description: The width of every dialog writing none., enum: [sm, md, lg, full], default: md }
+        drawer:
+          title: Drawer
+          description: >-
+            Every drawer: a written one, a drawer `compact` and the implicit
+            drawers of the navigation placements, whose `side` the placement
+            fixes, and of an aside's omitted `compact`, whose `side` follows the aside.
+          type: object
+          additionalProperties: false
+          properties:
+            side: { title: Side, description: The edge of every drawer writing none., enum: [start, end, top, bottom], default: end }
+            size: { title: Size, description: The width of every drawer writing none., enum: [sm, md, lg, full], default: md }
+        panel:
+          title: Panel
+          description: Every panel.
+          type: object
+          additionalProperties: false
+          properties:
+            side: { title: Side, description: The edge of every panel writing none., enum: [start, end], default: end }
+            size: { title: Size, description: The width of every panel writing none., enum: [sm, md, lg], default: md }
+        popover:
+          title: Popover
+          description: Every popover.
+          type: object
+          additionalProperties: false
+          properties:
+            side: { title: Side, description: The side of the control every popover writing none opens on., enum: [top, bottom, start, end], default: bottom }
+            align: { title: Align, description: How every popover writing none lines up with its control., enum: [start, center, end], default: start }
+        aside:
+          title: Aside
+          description: Every split view's and page layout's aside.
+          type: object
+          additionalProperties: false
+          properties:
+            side: { title: Side, description: The edge of every aside writing none., enum: [start, end], default: start }
+            size: { title: Size, description: The width of every aside writing none., enum: [sm, md, lg], default: md }
+            frame: { title: Frame, description: The frame of every aside writing none., $ref: "telo:Ui/Frame", default: flush }
+        time:
+          title: Time
+          description: Every time node and list time column.
+          type: object
+          additionalProperties: false
+          properties:
+            relative: { title: Relative, description: Whether every time writing none is drawn relative to now., type: boolean, default: false }
+        page:
+          title: Page
+          description: Every page and page layout.
+          type: object
+          additionalProperties: false
+          properties:
+            width: { title: Width, description: The width of every page and layout declaring none., $ref: "telo:Ui/PageWidth", default: full }
+  $defs:
+    Sized:
+      type: object
+      additionalProperties: false
+      properties:
+        size: { title: Size, description: The step of every element of this kind that sets none., $ref: "telo:Ui/Size" }
 ---
 # Where a press goes. Declared in place at every `to`, so its delegated values read
 # the roots bound where it is written, and a root the place does not bind is
@@ -4089,8 +4375,8 @@ inputType:
           headers: { type: object, additionalProperties: { type: string } }
           ip: { type: string }
           lang: { type: string, description: The language negotiated for the request. }
-      # The application's width, used when the page declares none.
-      pageWidth: { $ref: "telo://Self/PageWidth" }
+      # The application's defaults, read for the width the page declares none of.
+      defaults: { $ref: "telo://Self/Defaults" }
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -4101,7 +4387,7 @@ outputType:
       path: { type: string }
       title: { $ref: "telo://manifest#/$defs/TextRecord" }
       query: { type: object }
-      # The page's own width, else the one it was invoked with, else `contained`.
+      # The page's own width, else the application's, else `full`.
       width: { $ref: "telo://Self/PageWidth" }
       # Each a `Ui.SpecNode`, judged by the page: one that is not valid is
       # replaced by an error node.
@@ -4146,7 +4432,7 @@ schema:
       description: >-
         How wide the page's content is drawn: `contained` within the look's
         page measure, centred, or `full` across all the room it has. Omitted,
-        the application's width applies.
+        the application's width applies, else `full`.
       $ref: "telo://Self/PageWidth"
     children:
       title: Children
@@ -4257,6 +4543,10 @@ schema:
   type: object
   required: [navigation]
   properties:
+    size:
+      title: Size
+      description: How big everything the pane draws itself is. Omitted, the application's.
+      $ref: "telo://Self/Size"
     navigation:
       title: Navigation
       description: >-
@@ -4411,8 +4701,8 @@ inputType:
           headers: { type: object, additionalProperties: { type: string } }
           ip: { type: string }
           lang: { type: string, description: The language negotiated for the request. }
-      # The application's width, used when the layout declares none.
-      pageWidth: { $ref: "telo://Self/PageWidth" }
+      # The application's defaults, read for the width the layout declares none of.
+      defaults: { $ref: "telo://Self/Defaults" }
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -4420,7 +4710,7 @@ outputType:
     additionalProperties: false
     required: [width, header, footer]
     properties:
-      # The layout's own width, else the one it was invoked with, else `contained`.
+      # The layout's own width, else the application's, else `full`.
       width: { $ref: "telo://Self/PageWidth" }
       # Each a `Ui.SpecNode`, judged by the layout: one that is not valid is
       # replaced by an error node.
@@ -4437,7 +4727,7 @@ schema:
       description: >-
         How wide the header's and footer's content is drawn: `contained` starts
         and ends where a contained page does, `full` spans the bars. Omitted,
-        the application's width; a page's own width never changes it.
+        the application's width, else `full`; a page's own width never changes it.
       $ref: "telo://Self/PageWidth"
     header:
       title: Header
@@ -4847,6 +5137,10 @@ schema:
       title: Source
       description: The conversation endpoint the chat talks to and where it is served.
       x-telo-ref: { kind: Self.ConversationSource, use: dependency }
+    size:
+      title: Size
+      description: How big everything the chat draws itself is, its button displays included. Omitted, the application's.
+      $ref: "telo://Self/Size"
     header:
       title: Header
       description: >-
@@ -4998,22 +5292,20 @@ schema:
   properties:
     side:
       title: Side
-      description: The edge of the content the aside sits at.
+      description: The edge of the content the aside sits at. Omitted, the application's.
       enum: [start, end]
-      default: start
     size:
       title: Size
-      description: How wide the aside is.
-      enum: [small, medium, large]
-      default: medium
+      description: How wide the aside is. Omitted, the application's.
+      enum: [sm, md, lg]
     frame:
       title: Frame
       description: >-
         `flush` sets the aside against the content, separated by a divider and
         no gap; `framed` draws it as a bordered panel of its own, spaced from
         the content. Applies while the aside is drawn beside the content.
+        Omitted, the application's.
       $ref: "telo:Ui/Frame"
-      default: flush
     toggle:
       title: Toggle
       description: >-
@@ -5061,7 +5353,8 @@ schema:
       description: >-
         The surface the aside becomes below the application's breakpoint: a
         `Ui.ViewportOverlay` holding it, with neither an address nor a compact
-        surface of its own. Omitted, a drawer from the aside's side.
+        surface of its own. Omitted, a drawer from the aside's side, as wide as
+        the application's drawers.
       x-telo-ref: { kind: Self.ViewportOverlay, use: dependency }
     actions:
       title: Actions
@@ -5391,9 +5684,8 @@ schema:
           title: Count
           description: >-
             Whether the number of records is shown, in the pager and in each
-            group's heading.
+            group's heading. Omitted, the application's.
           type: boolean
-          default: true
     rowStyle:
       title: Style rule
       description: Styles chosen by a value of the record, on its element in every layout.
@@ -5506,9 +5798,15 @@ schema:
       description: >-
         How each record's actions, with edit and delete, are drawn in every
         layout. `auto` measures the listing's room and folds them into a menu
-        when they do not fit.
+        when they do not fit. Omitted, the application's.
       $ref: "telo://Self/RowActionsDisplay"
-      default: auto
+    size:
+      title: Size
+      description: >-
+        How big everything the listing draws itself is: its toolbar, sort,
+        pager, row actions, delete, empty state and create button, and its
+        layout's controls. Omitted, the application's.
+      $ref: "telo://Self/Size"
     press:
       title: Press
       description: >-
@@ -5711,8 +6009,8 @@ schema:
       description: >-
         `framed` draws the list as a bordered, rounded panel; `flush` draws
         no border, radius or background, the records separated by dividers.
+        Omitted, the application's.
       $ref: "telo://Self/Frame"
-      default: framed
     content:
       title: Content
       description: >-
@@ -5732,7 +6030,7 @@ metadata:
   description: >-
     Draws records as a grid of cards or a gallery, each record's content —
     its title, image, badges and values — on a card of a small, medium or
-    large size, paged with a pager, a "load more" control or infinite scroll.
+    large width, paged with a pager, a "load more" control or infinite scroll.
 capability: Telo.Invocable
 extends: Self.ListingLayout
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CardLayoutController]
@@ -5754,9 +6052,8 @@ schema:
           params: { x-telo-context-from-referrer: params, x-telo-context-eval: delegated, type: object, additionalProperties: { type: string } }
     size:
       title: Size
-      description: How wide each card is drawn.
-      enum: [small, medium, large]
-      default: medium
+      description: How wide each card is drawn. Omitted, the application's.
+      enum: [sm, md, lg]
 ---
 kind: Telo.Definition
 metadata:
@@ -6415,6 +6712,10 @@ schema:
       title: Model
       description: The shape of the record the form sends.
       x-telo-ref: { kind: Telo.Type, use: schema }
+    size:
+      title: Size
+      description: How big every field and action the form draws is. Omitted, the application's.
+      $ref: "telo://Self/Size"
     record:
       title: Record
       description: >-
@@ -6822,6 +7123,10 @@ schema:
       title: Model
       description: The shape of what is entered, read by the call's inputs as `prompt`.
       x-telo-ref: { kind: Telo.Type, use: schema }
+    size:
+      title: Size
+      description: How big every field and action the prompt draws is. Omitted, the application's.
+      $ref: "telo://Self/Size"
     fields:
       title: Fields
       description: >-
@@ -6952,6 +7257,10 @@ schema:
         bar offers only filters its collection lists under `query.filters`,
         over its `model`.
       x-telo-ref: { kind: Self.CollectionPresentation, use: dependency }
+    size:
+      title: Size
+      description: How big every control the bar draws is. Omitted, the application's.
+      $ref: "telo://Self/Size"
     search:
       title: Search
       description: >-
@@ -8125,7 +8434,8 @@ metadata:
   name: DesignTokens
   description: >-
     Brand values for an interface, independent of how it is drawn: brand and
-    status colours, corner radii, spacing steps, shadows, font sizes, line
+    status colours, the backdrop behind a modal, corner radii, spacing steps,
+    shadows, font sizes, the height of a control at each of five steps, line
     heights, the typefaces for body text, headings and code, and a page's
     width and inset. A closed set of
     names, so a misspelled token is an error rather than a style that silently
@@ -8146,9 +8456,13 @@ schema:
     color.danger: { type: string }
     color.warning: { type: string }
     color.success: { type: string }
+    color.scrim: { type: string }
+    radius.xs: { type: string }
     radius.sm: { type: string }
     radius.md: { type: string }
     radius.lg: { type: string }
+    radius.xl: { type: string }
+    radius.full: { type: string }
     space.xs: { type: string }
     space.sm: { type: string }
     space.md: { type: string }
@@ -8165,9 +8479,50 @@ schema:
       pattern: "^(0|[0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|rem)$"
     shadow.sm: { type: string }
     shadow.md: { type: string }
+    control-height.xs:
+      title: Control height xs
+      description: >-
+        The height an entry and a button of step `xs` share: a CSS length in
+        `px` or `rem`, never `em`, which would resolve against each part's own
+        font size.
+      type: string
+      pattern: "^(0|[0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|rem)$"
+    control-height.sm:
+      title: Control height sm
+      description: >-
+        The height an entry and a button of step `sm` share: a CSS length in
+        `px` or `rem`, never `em`, which would resolve against each part's own
+        font size.
+      type: string
+      pattern: "^(0|[0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|rem)$"
+    control-height.md:
+      title: Control height md
+      description: >-
+        The height an entry and a button of step `md` share: a CSS length in
+        `px` or `rem`, never `em`, which would resolve against each part's own
+        font size.
+      type: string
+      pattern: "^(0|[0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|rem)$"
+    control-height.lg:
+      title: Control height lg
+      description: >-
+        The height an entry and a button of step `lg` share: a CSS length in
+        `px` or `rem`, never `em`, which would resolve against each part's own
+        font size.
+      type: string
+      pattern: "^(0|[0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|rem)$"
+    control-height.xl:
+      title: Control height xl
+      description: >-
+        The height an entry and a button of step `xl` share: a CSS length in
+        `px` or `rem`, never `em`, which would resolve against each part's own
+        font size.
+      type: string
+      pattern: "^(0|[0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|rem)$"
     font.body: { x-telo-ref: { kind: Font.Family, use: dependency } }
     font.heading: { x-telo-ref: { kind: Font.Family, use: dependency } }
     font.mono: { x-telo-ref: { kind: Font.Family, use: dependency } }
+    font-size.xs: { type: string }
     font-size.sm: { type: string }
     font-size.md: { type: string }
     font-size.lg: { type: string }
@@ -8180,6 +8535,30 @@ schema:
         The widest a contained page's content is drawn: a CSS length in `px`
         or `rem`, never `em`, which would resolve against each part's own font
         size.
+      type: string
+      pattern: "^(0|[0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|rem)$"
+    width.sm:
+      title: Width sm
+      description: >-
+        The width a dialog, side drawer, panel or aside of step `sm` takes: a
+        CSS length in `px` or `rem`, never `em`, which would resolve against
+        each part's own font size.
+      type: string
+      pattern: "^(0|[0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|rem)$"
+    width.md:
+      title: Width md
+      description: >-
+        The width a dialog, side drawer, panel or aside of step `md` takes: a
+        CSS length in `px` or `rem`, never `em`, which would resolve against
+        each part's own font size.
+      type: string
+      pattern: "^(0|[0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|rem)$"
+    width.lg:
+      title: Width lg
+      description: >-
+        The width a dialog, side drawer, panel or aside of step `lg` takes: a
+        CSS length in `px` or `rem`, never `em`, which would resolve against
+        each part's own font size.
       type: string
       pattern: "^(0|[0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|rem)$"
 ---

@@ -3,6 +3,7 @@ import { styleAttribute, type Style } from "./bindings.js";
 import { holds, type Binding } from "./delegated.js";
 import { useLeadsHere } from "./current-location.js";
 import { leadOf, openDestination, resolveDestination, useDestinationContext, type DestinationWire } from "./destination.js";
+import { useStep } from "./control-size.js";
 import { useControl } from "./effective-controls.js";
 import { linkAddress } from "./link-address.js";
 import { type SpecNode } from "./nodes.js";
@@ -33,6 +34,7 @@ export function MenuNode({ node }: { node: SpecNode }): ReactNode {
   const text = useText();
   const say = useSay();
   const Navigation = useControl("Navigation");
+  const step = useStep();
   const [open, setOpen] = useState<string[]>([]);
   const links = node.items as MenuLink[];
   // Its label, and each item's address, text and `visible`: this node draws them.
@@ -50,6 +52,7 @@ export function MenuNode({ node }: { node: SpecNode }): ReactNode {
   const style = styleAttribute(node.style);
   return (
     <Navigation
+      size={step}
       layout="horizontal"
       items={[
         {

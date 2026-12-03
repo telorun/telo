@@ -264,7 +264,7 @@ steps:
         # A card layout with every default: the record's values but the key.
         compact:
           type: cards
-          size: medium
+          size: null
           reads: {}
           content:
             type: stack

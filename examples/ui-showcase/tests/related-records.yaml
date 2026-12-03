@@ -98,7 +98,7 @@ steps:
         authors: !cel "[steps.nodes.result[10].content.basePath, steps.nodes.result[10].content.layout.type]"
       expected:
         present: [[authorId, present], [status, present]]
-        cards: [scroll, small, list, {}]
+        cards: [scroll, sm, list, {}]
         authors: [/api/authors, table]
 
   # The requests those screens send. The facet request answers each author's

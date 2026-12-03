@@ -93,7 +93,7 @@ const places: Place[] = [
 describe("a place drawing a value that reads `clock`", () => {
   it.each(places.map((place) => [place.name, place] as const))("%s is drawn again on the tick that changes its outcome", async (_name, place) => {
     vi.setSystemTime(new Date("2026-11-06T10:00:00Z"));
-    rendered = await render({ path: "/", timeZone: "UTC", answers: {}, pages: { "/": { title: "Clock", children: place.children as never } }, navigation: { items: [], placement: { type: "header", compact: { type: "overlay", surface: { type: "drawer", side: "start", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } } } } } } as never);
+    rendered = await render({ path: "/", timeZone: "UTC", answers: {}, pages: { "/": { title: "Clock", children: place.children as never } }, navigation: { items: [], placement: { type: "header", compact: { type: "overlay", surface: { type: "drawer", side: "start", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } } } } } } as never);
     await place.open?.(rendered);
     expect(place.read(rendered)).toBe(place.before);
     await pass(rendered, 3_000);

@@ -30,6 +30,7 @@ type FormResource = RuntimeResource & {
   onSuccess?: unknown[] | null;
   onFailure?: unknown[] | null;
   clearAnswerOn?: string[] | null;
+  size?: string | null;
 };
 
 class Form implements ResourceInstance {
@@ -115,6 +116,7 @@ class Form implements ResourceInstance {
       onSuccess,
       onFailure,
       clearAnswerOn: this.resource.clearAnswerOn ?? [],
+      size: this.resource.size ?? null,
     };
     return filledProvided({ node, assets: mergeAssets(...assets) });
   }

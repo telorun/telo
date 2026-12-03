@@ -59,12 +59,12 @@ function TreeItem({ record, tree, above }: { record: LayoutRecord; tree: Tree; a
       {...(props.can.move ? drag.target(takes) : {})}
     >
       {record.press}
-      <button data-telo-part="tree-toggle" type="button" aria-expanded={open} aria-labelledby={name} onClick={() => props.onExpand(record.key, !open)}>
+      <button data-telo-part="tree-toggle" data-size={props.size} type="button" aria-expanded={open} aria-labelledby={name} onClick={() => props.onExpand(record.key, !open)}>
         <Icon name={open ? "collapse" : "expand"} />
       </button>
       <span id={name}>{record.props.content as never}</span>
       {record.actions}
-      {props.can.move && <MoveMenu record={record} places={places} word={props.words.moveTo} onMove={props.onMove} />}
+      {props.can.move && <MoveMenu size={props.size} record={record} places={places} word={props.words.moveTo} onMove={props.onMove} />}
       {record.detail}
       {open && (
         <ul data-telo-part="tree-children" role="group">
@@ -76,7 +76,7 @@ function TreeItem({ record, tree, above }: { record: LayoutRecord; tree: Tree; a
           {level && (
             <li role="none">
               <LevelState level={level} />
-              <LevelEnd level={level} at={{ parent: record.key }} scroll={false} word={props.words.loadMore} onEndReached={props.onEndReached} />
+              <LevelEnd size={props.size} level={level} at={{ parent: record.key }} scroll={false} word={props.words.loadMore} onEndReached={props.onEndReached} />
             </li>
           )}
         </ul>
@@ -104,7 +104,7 @@ export function TreeLayout(props: LayoutProps) {
   };
   return (
     <>
-      <SortControl sort={props.sort} onSortChange={props.onSortChange} />
+      <SortControl size={props.size} sort={props.sort} onSortChange={props.onSortChange} />
       <ul data-telo-part="tree-layout" role="tree" data-embedded={props.props.embedded ? "true" : undefined} {...(props.can.move ? drag.target(toRoot) : {})}>
         {props.records.map((record) => (
           <TreeItem key={record.key} record={record} tree={tree} above={new Set()} />
@@ -112,7 +112,7 @@ export function TreeLayout(props: LayoutProps) {
       </ul>
       <LevelState level={props} />
       <Empty props={props} />
-      <LevelEnd level={props} scroll={false} word={props.words.loadMore} onEndReached={props.onEndReached} />
+      <LevelEnd size={props.size} level={props} scroll={false} word={props.words.loadMore} onEndReached={props.onEndReached} />
     </>
   );
 }

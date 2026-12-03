@@ -212,7 +212,7 @@ steps:
           to:
             type: openPage
             href: { path: { value: "/projects/{id}" }, pathParams: { id: { expression: result.id, chain: { root: result, path: [id] } } }, queryParams: {} }
-            surface: { type: dialog, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+            surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             keepsSurface: true
           label: { text: View, context: null, lang: en, computed: false }
         call:

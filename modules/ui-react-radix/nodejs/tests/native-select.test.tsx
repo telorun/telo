@@ -22,6 +22,7 @@ const options = [
 ];
 const select = (open: boolean): SelectProps => ({
   ...semantics,
+  size: "md",
   part: "select",
   options,
   value: "open",
@@ -33,6 +34,7 @@ const select = (open: boolean): SelectProps => ({
 });
 const multiSelect = (open: boolean): MultiSelectProps => ({
   ...semantics,
+  size: "md",
   part: "select",
   options,
   value: ["open"],

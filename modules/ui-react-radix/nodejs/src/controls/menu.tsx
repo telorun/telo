@@ -10,7 +10,7 @@ const DELAY = 300;
 type Opening = "delayed-open" | "instant-open";
 
 /** A list of things to do, opened from the renderer's button: the button is the trigger. */
-export function Menu({ open, items, onOpenChange, onChange, children }: MenuProps) {
+export function Menu({ size, open, items, onOpenChange, onChange, children }: MenuProps) {
   const { content, ref } = useMarkedContent();
   const closing = useCloseReason(onOpenChange, content);
   return (
@@ -19,6 +19,7 @@ export function Menu({ open, items, onOpenChange, onChange, children }: MenuProp
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           data-telo-part="menu"
+          data-size={size}
           ref={ref}
           align="start"
           sideOffset={4}

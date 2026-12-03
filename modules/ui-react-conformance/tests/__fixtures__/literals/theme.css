@@ -1,0 +1,8 @@
+[data-telo-part="button"] { height: 2rem; background: rgb(0 0 0 / 25%); }
+[data-telo-part="input"] { width: 28rem; margin: -1px; padding: 1px; border-color: Canvas; color: rgb(0 0 0 / var(--alpha)); background-color: rgb(from var(--telo-color-accent) r g b / 50%); }
+:root { --telo-color-accent: oklch(0.5 0.2 260); --telo-made-up: 3rem; }
+[data-telo-part="card"] { --telo-width-page: 70rem; }
+[data-size="xs"] { --ui-react-h: var(--telo-control-height-xs); }
+[data-size="sm"] { --ui-react-h: var(--telo-control-height-sm); }
+[data-size="md"] { --ui-react-h: var(--telo-control-height-md); }
+[data-size="lg"] { --ui-react-h: var(--telo-control-height-lg); }

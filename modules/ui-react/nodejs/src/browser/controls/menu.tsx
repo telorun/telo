@@ -17,7 +17,7 @@ interface Highlight {
 }
 
 /** A list of things to do, opened from the renderer's button: the button is the trigger. */
-export function Menu({ open, items, onOpenChange, onChange, children }: MenuProps) {
+export function Menu({ size, open, items, onOpenChange, onChange, children }: MenuProps) {
   const listId = useId();
   const hintId = useId();
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
@@ -62,7 +62,7 @@ export function Menu({ open, items, onOpenChange, onChange, children }: MenuProp
         },
       })}
       {open && (
-        <FloatingList part="menu" id={listId} trigger={trigger} role="menu" entryRole="menuitem" onOpenChange={onOpenChange} onEntryKey={choose}>
+        <FloatingList part="menu" size={size} id={listId} trigger={trigger} role="menu" entryRole="menuitem" onOpenChange={onOpenChange} onEntryKey={choose}>
           {(entryProps) =>
             items.map((item, index) => {
               const own = entryProps(index);

@@ -113,7 +113,21 @@
     "data-placement": { "values": ["above", "aside", "collapsible", "overlay"], "on": ["filters"] },
     "data-active": { "values": ["true"], "on": ["filter", "filter-chip"] },
     "data-pending": { "values": ["true"], "on": ["filters"] },
-    "data-size": { "values": ["small", "medium", "large", "full"], "on": ["surface", "cards-layout", "aside"] },
+    "data-size": {
+      "values": ["xs", "sm", "md", "lg", "xl", "full"],
+      "on": [
+      "surface", "cards-layout", "aside", "aside-toggle", "badge", "button", "calendar-next", "calendar-period", "calendar-prev", "cancel",
+      "chat", "chat-approval-toggle", "chat-approve", "chat-attach", "chat-attachment-remove", "chat-branch-next", "chat-branch-previous",
+      "chat-continue", "chat-copy", "chat-edit", "chat-reasoning-toggle", "chat-regenerate", "chat-reject", "chat-retry", "chat-send", "chat-starter",
+      "chat-stop", "chat-tool-preview", "chat-tool-toggle", "command", "filter-chip", "filter-remove", "filters", "filters-add",
+      "filters-apply", "filters-reset", "filters-toggle", "form", "link", "listing", "listing-create", "listing-sort-option", "load-more",
+      "markdown-code-copy", "media-viewer-next", "media-viewer-previous", "media-viewer-zoom-in", "media-viewer-zoom-out",
+      "media-viewer-zoom-reset", "nav-column", "nav-menu", "navbar", "options-more", "pager-next", "pager-prev", "picker-trigger",
+      "range-all-toggle", "range-make-default", "range-next", "range-pin", "range-preset", "range-previous", "range-reset-default",
+      "range-trigger", "record-create", "record-move", "retry", "row-action", "row-delete", "row-edit", "row-menu", "search-token-remove",
+      "submit", "summary-chip-remove", "surface-close", "table-sort", "timeline-next", "timeline-prev", "timeline-scale", "tree-toggle"
+      ]
+    },
     "data-frame": { "values": ["framed", "flush"], "on": ["split", "aside", "list-layout"] },
     "data-embedded": { "values": ["true"], "on": ["chat", "list-layout", "table-frame", "tree-layout", "calendar-grid"] },
     "data-button": { "values": ["text", "icon"], "on": ["link", "command", "button"] },
@@ -200,5 +214,5 @@
     { "part": "filters", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["align-items", "flex-direction", "flex-wrap", "grid-template-rows"], "because": "a filling filter bar passes the room left under its controls on to its content" },
     { "part": "split", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["align-items"], "because": "a filling split view stretches its aside and its content to its height" }
   ],
-  "rendererTokens": ["width.page", "space.page"]
+  "rendererTokens": ["width.page", "space.page", "width.sm", "width.md", "width.lg", "control-height.xs", "control-height.sm", "control-height.md", "control-height.lg", "control-height.xl"]
 }

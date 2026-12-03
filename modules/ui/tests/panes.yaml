@@ -76,6 +76,7 @@ steps:
             - { type: text, fill: false, style: subheading, text: { text: Need a hand?, context: null, lang: en, computed: false } }
             - type: navigation-column
               fill: false
+              size: null
               state: null
               navigation:
                 items:
@@ -94,6 +95,7 @@ steps:
             - { type: text, fill: false, style: subheading, text: { text: Need a hand?, context: null, lang: en, computed: false } }
             - type: navigation-column
               fill: false
+              size: null
               state: null
               navigation:
                 items:

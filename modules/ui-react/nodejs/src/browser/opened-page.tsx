@@ -222,9 +222,6 @@ export function useOpenedPage({
 /** Where the viewer is, beside the application: the address of the page open over it. */
 export const openedLocation = (opened: OpenedPage | undefined): CurrentLocation | undefined => (opened === undefined ? undefined : locationAt(opened.address));
 
-/** The surface a page falls back on where what opened it cannot place it: a dialog with its defaults. */
-const FALLBACK_DIALOG: SurfaceSpec = { type: "dialog", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } };
-
 /** The nodes a panel is drawn beside: the nearest of these that holds what was pressed. */
 const COMPOSITES = ["listing", "split", "form", "filters", "chat"].map((part) => `[data-telo-part="${part}"]`).join(",");
 
@@ -246,6 +243,7 @@ type Drawing = { path: string; page: PageDocument } | { path: string; missing: S
  */
 export function OpenedPageSurface({
   opened,
+  fallback,
   pages,
   inside,
   accept,
@@ -254,6 +252,8 @@ export function OpenedPageSurface({
   closeOf,
 }: {
   opened: OpenedPage;
+  /** The surface a page falls back on where what opened it cannot place it: the application's `fallbackSurface`. */
+  fallback: SurfaceSpec;
   /** The pages the application declares: their paths and titles. */
   pages: readonly { path: string; title?: TranslatedText }[];
   inside: PageHost;
@@ -284,7 +284,7 @@ export function OpenedPageSurface({
   const narrow = environment.compact;
   let surface = opened.surface;
   if (surface.compact && (narrow || (isPlaced(surface) && !placeable(surface)))) surface = surface.compact;
-  else if (isPlaced(surface) && (narrow || !placeable(surface))) surface = FALLBACK_DIALOG;
+  else if (isPlaced(surface) && (narrow || !placeable(surface))) surface = fallback;
 
   const place = useInlinePlace(opened, surface.type === "inline", opener);
   const container = surface.type === "inline" ? place : surface.type === "panel" ? composite : undefined;

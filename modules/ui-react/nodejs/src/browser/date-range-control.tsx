@@ -28,6 +28,7 @@ import {
   type PresetUnavailable,
   type RequiredEnds,
 } from "./date-ranges.js";
+import { useStep } from "./control-size.js";
 import { useControl, useControls } from "./effective-controls.js";
 import { usePresetPreferences } from "./range-preferences.js";
 import { Reasoned, unavailable } from "./reasoned.js";
@@ -111,6 +112,7 @@ export function RangePanel({ id, label, entry, owner, held, days, judge, onChoos
   const text = useText();
   const { lang } = useContext(RendererContext);
   const control = useControls();
+  const step = useStep();
   const Icon = useControl("Icon");
   const preferences = usePresetPreferences(entry.presets, owner);
   const items = entry.presets?.items ?? [];
@@ -131,6 +133,7 @@ export function RangePanel({ id, label, entry, owner, held, days, judge, onChoos
       <Reasoned reason={reason === null ? null : say(PRESET_REASONS[reason])}>
         <button
           data-telo-part="range-preset"
+          data-size={step}
           id={`${id}-${place}-${item.name}`}
           type="button"
           data-state={on ? "on" : "off"}
@@ -167,6 +170,7 @@ export function RangePanel({ id, label, entry, owner, held, days, judge, onChoos
       {items.length > 0 && (
         <button
           data-telo-part="range-all-toggle"
+          data-size={step}
           id={`${id}-all-toggle`}
           ref={toggle}
           type="button"
@@ -190,7 +194,7 @@ export function RangePanel({ id, label, entry, owner, held, days, judge, onChoos
         >
           <div data-telo-part="range-all" id={`${id}-all`}>
             {TextInput && (
-              <TextInput id={`${id}-search`} label={say("findPreset")} invalid={false} required={false} disabled={false} part="range-search" type="search" value={search} onChange={setSearch} />
+              <TextInput size={step} id={`${id}-search`} label={say("findPreset")} invalid={false} required={false} disabled={false} part="range-search" type="search" value={search} onChange={setSearch} />
             )}
             <ul data-telo-part="range-entries">
               {found.map((item) => {
@@ -203,13 +207,14 @@ export function RangePanel({ id, label, entry, owner, held, days, judge, onChoos
                       <span data-telo-part="range-default">{say("defaultPreset")}</span>
                     ) : (
                       offersDefault(entry) && (
-                        <button data-telo-part="range-make-default" type="button" aria-describedby={`${id}-all-${item.name}`} onClick={() => preferences.makeDefault(item.name)}>
+                        <button data-telo-part="range-make-default" data-size={step} type="button" aria-describedby={`${id}-all-${item.name}`} onClick={() => preferences.makeDefault(item.name)}>
                           {say("makeDefaultPreset")}
                         </button>
                       )
                     )}
                     <button
                       data-telo-part="range-pin"
+                      data-size={step}
                       type="button"
                       aria-pressed={pinned}
                       aria-label={say(pinned ? "unpinPreset" : "pinPreset", { label: name })}
@@ -222,7 +227,7 @@ export function RangePanel({ id, label, entry, owner, held, days, judge, onChoos
               })}
             </ul>
             {offersDefault(entry) && preferences.viewerDefault !== null && (
-              <button data-telo-part="range-reset-default" type="button" onClick={() => preferences.makeDefault(null)}>
+              <button data-telo-part="range-reset-default" data-size={step} type="button" onClick={() => preferences.makeDefault(null)}>
                 {say("resetDefaultPreset")}
               </button>
             )}
@@ -252,6 +257,7 @@ export function RangePanel({ id, label, entry, owner, held, days, judge, onChoos
         onPickWeek={(start) => onChoose({ from: start, to: addDays(start, 6) })}
       />
       <DateRangeInput
+        size={step}
         id={`${id}-dates`}
         label={label}
         invalid={typed.from !== "" && typed.to !== "" && typed.from > typed.to}
@@ -296,6 +302,7 @@ export function DateRangeControl({ id, label, entry, owner, held, days, requires
   useClockPlace([entry.presets]);
   const say = useSay();
   const text = useText();
+  const size = useStep();
   const Icon = useControl("Icon");
   const { lang, compact } = useContext(RendererContext);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -309,6 +316,7 @@ export function DateRangeControl({ id, label, entry, owner, held, days, requires
     return (
       <button
         data-telo-part={direction === "previous" ? "range-previous" : "range-next"}
+        data-size={size}
         type="button"
         aria-label={say(direction === "previous" ? "previousRange" : "nextRange")}
         aria-disabled={moved === null ? true : undefined}
@@ -324,6 +332,7 @@ export function DateRangeControl({ id, label, entry, owner, held, days, requires
       {arrow("previous")}
       <button
         data-telo-part={chip ? "filter-chip" : "range-trigger"}
+        data-size={size}
         id={id}
         type="button"
         ref={trigger}

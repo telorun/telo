@@ -319,6 +319,7 @@ routes:
 kind: Ui.Page
 metadata: { name: jobPage }
 path: /
+width: contained
 title: Job
 children:
   - { type: text, text: "Run the job", style: title }

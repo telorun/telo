@@ -39,7 +39,7 @@ relative path, so the example runs from a checkout.
 | `/` | the built-in look, the example's own `showcase.css`, and a brand chosen per request: with the cookie `showcase-brand=acme` (set by `/api/brand?set=acme`, cleared by `?set=none`) the Acme tokens apply, without it the theme's own |
 | `/radix` | `UiReactRadix.theme` |
 | `/brand` | the example's own theme from `brand/` — Radix's controls, `brand.css` and token values of its own — under a brand of one token set that serves the bundled Inter typeface |
-| `/sidebar` | the built-in look and `showcase.css`, its navigation in an aside of the page layout instead of the header, and its pages at full width beside it (`pageWidth: full`) instead of the theme's centred column |
+| `/sidebar` | the built-in look and `showcase.css`, its navigation in an aside of the page layout instead of the header, and its pages at full width beside it (`defaults: { elements: { page: { width: full } } }`) instead of the theme's centred column |
 
 All four place the same pages. Each page's content is one `Ui.View`, and
 each page one `Ui.Page` placing it, declared once in its `pages/*.yaml`; every

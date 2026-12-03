@@ -108,6 +108,7 @@ steps:
           button: null
         - type: menu
           fill: false
+          size: null
           text: { text: Go, context: null, lang: und, computed: false }
           items:
             - type: link
@@ -137,7 +138,8 @@ steps:
               labels: []
             - type: list
               fill: false
-              rowActionsDisplay: auto
+              rowActionsDisplay: null
+              size: null
               rows: { expression: data.items, chain: { root: data, path: [items] } }
               row: { type: object, properties: { id: { type: integer }, name: { type: string, title: Name } } }
               columns:

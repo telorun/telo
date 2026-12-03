@@ -209,8 +209,8 @@ steps:
           pageSize: 25
           paging: pages
           sort: { sortable: [text, dueOn], initial: null }
-          show: { count: true }
-          rowActionsDisplay: auto
+          show: { count: null }
+          rowActionsDisplay: null
           create: null
           edit: null
           press: null

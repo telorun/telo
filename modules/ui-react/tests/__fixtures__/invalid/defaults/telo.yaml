@@ -1,0 +1,88 @@
+# Each application writes `defaults` wrongly, in its own way.
+kind: Telo.Application
+metadata: { name: DefaultsMisuse }
+requires: { telo: ">=0.133.0" }
+imports: { Ui: ../../../../../ui, UiReact: ../../../../ }
+---
+kind: Ui.Page
+metadata: { name: home }
+path: /
+title: Home
+children: [{ type: text, text: Home }]
+---
+kind: UiReact.App
+metadata: { name: elementTypo }
+title: App
+theme: !ref UiReact.defaultTheme
+defaults: { elements: { listng: { size: sm } } }
+pages: [!ref home]
+---
+kind: UiReact.App
+metadata: { name: listingPaging }
+title: App
+theme: !ref UiReact.defaultTheme
+defaults: { elements: { listing: { paging: more } } }
+pages: [!ref home]
+---
+kind: UiReact.App
+metadata: { name: dialogModal }
+title: App
+theme: !ref UiReact.defaultTheme
+defaults: { elements: { dialog: { modal: false } } }
+pages: [!ref home]
+---
+kind: UiReact.App
+metadata: { name: drawerDismiss }
+title: App
+theme: !ref UiReact.defaultTheme
+defaults: { elements: { drawer: { dismiss: { escape: false } } } }
+pages: [!ref home]
+---
+kind: UiReact.App
+metadata: { name: sizeHuge }
+title: App
+theme: !ref UiReact.defaultTheme
+defaults: { size: huge }
+pages: [!ref home]
+---
+kind: UiReact.App
+metadata: { name: topSide }
+title: App
+theme: !ref UiReact.defaultTheme
+defaults: { side: end }
+pages: [!ref home]
+---
+kind: UiReact.App
+metadata: { name: topFrame }
+title: App
+theme: !ref UiReact.defaultTheme
+defaults: { frame: flush }
+pages: [!ref home]
+---
+kind: UiReact.App
+metadata: { name: topRowActions }
+title: App
+theme: !ref UiReact.defaultTheme
+defaults: { rowActionsDisplay: menu }
+pages: [!ref home]
+---
+kind: UiReact.App
+metadata: { name: noElements }
+title: App
+theme: !ref UiReact.defaultTheme
+defaults: { listing: { size: sm } }
+pages: [!ref home]
+---
+kind: UiReact.App
+metadata: { name: global }
+title: App
+theme: !ref UiReact.defaultTheme
+defaults: { global: { size: sm } }
+pages: [!ref home]
+---
+kind: UiReact.App
+metadata: { name: components }
+title: App
+theme: !ref UiReact.defaultTheme
+defaults: { components: { listing: { size: sm } } }
+pages: [!ref home]

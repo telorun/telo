@@ -3,6 +3,7 @@ import { readMoment } from "./ambient-roots.js";
 import { useContext, useEffect, useState } from "react";
 import type { Option, Semantics } from "../contract/ui-react-controls.js";
 import { MultiSelectList, SelectList } from "./choice-lists.js";
+import { useStep } from "./control-size.js";
 import { useControls } from "./effective-controls.js";
 import { usePresentChoices, useRecordChoices, type FacetScope, type FilterChoices } from "./filter-choices.js";
 import type { FilterField } from "./filter-state.js";
@@ -72,7 +73,7 @@ function ChoiceFilter({ field, id, name, values, onChange, choices }: FilterCont
   const control = useControls();
   const many = field.operator === "in";
   const choose = (next: string[]) => onChange(next, "choice");
-  const semantics: Semantics = { id, label: name, invalid: false, required: false, disabled: false };
+  const semantics: Semantics = { size: useStep(), id, label: name, invalid: false, required: false, disabled: false };
   const paging = { loading: choices.loading, hasMore: choices.hasMore, onEndReached: choices.next };
   let drawn;
   if (controlOf(field) === "options") {
@@ -120,7 +121,7 @@ function PropertyFilter({ field, id, name, values, onChange, onCommit }: FilterC
   const control = useControls();
   const many = field.operator === "in";
   const choose = (next: string[]) => onChange(next, "choice");
-  const semantics: Semantics = { id, label: name, invalid: false, required: false, disabled: false };
+  const semantics: Semantics = { size: useStep(), id, label: name, invalid: false, required: false, disabled: false };
   switch (controlOf(field)) {
     case "options": {
       const OptionGroup = control("OptionGroup");
@@ -211,6 +212,7 @@ function Typed({ field, id, name, values, onChange, onCommit }: FilterControlPro
     if (parsed(text).join("\n") !== shown.join("\n")) setText(shown.join(", "));
   }, [values.join("\n")]);
   const entry = {
+    size: useStep(),
     id,
     label: name,
     invalid: false,

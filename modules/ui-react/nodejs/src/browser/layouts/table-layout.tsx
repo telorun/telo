@@ -1,3 +1,4 @@
+import { useStep } from "../control-size.js";
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import { ruleStyle, styleAttribute, type StyleRule } from "../bindings.js";
 import { clockBindings, outcomeKey, useClockSite } from "../clock-site.js";
@@ -130,6 +131,7 @@ function TableBlock({ records, columns, drawing, span, press, reads }: { records
 /** A listing's records as a data grid, a column per value; its headers sort. */
 export function TableLayout({ spec, node, drawing }: LayoutProps): ReactNode {
   const Icon = useControl("Icon");
+  const step = useStep();
   const text = useText();
   const columns = spec.columns as Column[];
   const press = (node.press ?? null) as PressSpec | null;
@@ -163,7 +165,7 @@ export function TableLayout({ spec, node, drawing }: LayoutProps): ReactNode {
                     {!sortable(column) ? (
                       text(column.header)
                     ) : (
-                      <button data-telo-part="table-sort" type="button" onClick={() => drawing.sort.sortBy(column.sort as string)}>
+                      <button data-telo-part="table-sort" data-size={step} type="button" onClick={() => drawing.sort.sortBy(column.sort as string)}>
                         {text(column.header)}
                         <Icon name={order === "asc" ? "sort-ascending" : order === "desc" ? "sort-descending" : "sortable"} />
                       </button>

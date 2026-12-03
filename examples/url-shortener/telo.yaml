@@ -160,6 +160,7 @@ schema:
 kind: Ui.Page
 metadata: { name: shorten }
 path: /
+width: contained
 title: Shorten a URL
 children:
   - { type: text, text: Shorten a URL, style: title }

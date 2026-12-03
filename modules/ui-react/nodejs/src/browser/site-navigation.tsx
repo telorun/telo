@@ -1,3 +1,4 @@
+import { useStep } from "./control-size.js";
 import { useClockPlace } from "./clock-site.js";
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -171,6 +172,7 @@ function useTree(items: NavigationEntrySpec[]): Tree {
  * navigation. A navigation with nothing delivered draws nothing, not even its button.
  */
 export function NavbarNode({ node }: { node: NavbarNodeSpec }): ReactNode {
+  const step = useStep();
   const { compact } = useContext(RendererContext);
   const text = useText();
   useClockPlace([node.title]);
@@ -182,7 +184,7 @@ export function NavbarNode({ node }: { node: NavbarNodeSpec }): ReactNode {
   const menuAtEnd = placement.type === "overlay" && placement.surface.type === "drawer" && placement.surface.side === "end";
   const menu = placement.type === "overlay" && !empty ? <MenuButton placement={placement} tree={tree}>{failing}</MenuButton> : null;
   return (
-    <div data-telo-part="navbar">
+    <div data-telo-part="navbar" data-size={step}>
       {!menuAtEnd && menu}
       {node.start.length > 0 && (
         <div data-telo-part="navbar-start">
@@ -204,12 +206,14 @@ export function NavbarNode({ node }: { node: NavbarNodeSpec }): ReactNode {
 
 /** The tree in a row in the navbar: a group opens as a dropdown, what does not fit moves under More. */
 function HeaderRow({ tree, children }: { tree: Tree; children: ReactNode }) {
+  const step = useStep();
   const say = useSay();
   const Navigation = useControl("Navigation");
   const [open, setOpen] = useState<string[]>([]);
   return (
     <div data-telo-part="nav">
       <Navigation
+        size={step}
         label={say("siteNavigation")}
         layout="horizontal"
         items={tree.drawn.entries}
@@ -244,6 +248,7 @@ function shownSurface(surface: SurfaceSpec, compact: boolean): SurfaceSpec {
 
 /** The whole tree behind a menu button, in a column whose groups open in place. */
 function MenuButton({ placement, tree, children }: { placement: OverlayPlacement; tree: Tree; children: ReactNode }) {
+  const step = useStep();
   const { compact } = useContext(RendererContext);
   const say = useSay();
   const Navigation = useControl("Navigation");
@@ -258,7 +263,7 @@ function MenuButton({ placement, tree, children }: { placement: OverlayPlacement
   return (
     <>
       <button
-        data-telo-part="nav-menu"
+        data-telo-part="nav-menu" data-size={step}
         type="button"
         ref={button}
         aria-label={say("menu")}
@@ -270,6 +275,7 @@ function MenuButton({ placement, tree, children }: { placement: OverlayPlacement
       {overlay.opened === "" && (
         <Surface spec={shownSurface(placement.surface, compact)} title={say("menu")} anchor={button} onClose={close}>
           <Navigation
+        size={step}
             label={say("siteNavigation")}
             layout="vertical"
             items={tree.drawn.entries}
@@ -291,6 +297,7 @@ function MenuButton({ placement, tree, children }: { placement: OverlayPlacement
  * kept under the column's own `state.key`.
  */
 export function NavigationColumnNode({ node }: { node: NavigationColumnNodeSpec }): ReactNode {
+  const step = useStep();
   const { prefix } = useContext(RendererContext);
   const say = useSay();
   const Navigation = useControl("Navigation");
@@ -320,8 +327,9 @@ export function NavigationColumnNode({ node }: { node: NavigationColumnNodeSpec 
   const rail = aside?.folded === true;
   const failing = tree.drawn.failing.map((href, index) => <Unresolved key={index} href={href} />);
   return (
-    <div data-telo-part="nav-column">
+    <div data-telo-part="nav-column" data-size={step}>
       <Navigation
+        size={step}
         label={say("siteNavigation")}
         layout={rail ? "rail" : "vertical"}
         items={tree.drawn.entries}
@@ -359,6 +367,7 @@ function useTabBarHeight(bar: RefObject<HTMLDivElement | null>, drawn: boolean) 
  * open in place; its tab is expanded while that surface is open.
  */
 function TabBar({ placement, tree, children }: { placement: TabBarPlacement; tree: Tree; children: ReactNode }) {
+  const step = useStep();
   const { compact } = useContext(RendererContext);
   const bottom = useContext(BottomSlotContext);
   const say = useSay();
@@ -387,6 +396,7 @@ function TabBar({ placement, tree, children }: { placement: TabBarPlacement; tre
   return createPortal(
     <div data-telo-part="tab-bar" ref={bar}>
       <Navigation
+        size={step}
         label={say("siteNavigation")}
         layout="horizontal"
         items={tabs}
@@ -402,6 +412,7 @@ function TabBar({ placement, tree, children }: { placement: TabBarPlacement; tre
       {group?.items !== undefined && (
         <Surface spec={shownSurface(placement.surface, compact)} title={group.label} anchor={bar} onClose={close}>
           <Navigation
+        size={step}
             layout="vertical"
             items={group.items}
             more={{ key: MORE, label: say("more") }}

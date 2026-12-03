@@ -59,6 +59,6 @@ steps:
             surface:
               type: drawer
               side: bottom
-              size: medium
+              size: md
               modal: true
               dismiss: { escape: true, outside: true, closeButton: true }

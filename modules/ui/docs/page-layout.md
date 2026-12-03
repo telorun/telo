@@ -70,9 +70,10 @@ The header and the footer span the application's width; their content is
 inset by the layout's width against the application's width, and `main` insets
 the page against `main`: beside no aside a contained header lines up with a
 contained page, and beside an aside the two columns do not, since `main` is
-the narrower box. The width is the layout's own, else the
-`pageWidth` it is invoked with — the application's — else `contained`, read
-by `resolvedPageWidth`.
+the narrower box. The width is the layout's own, else the `defaults` it is
+invoked with — the application's `elements.page.width`, see
+[the application's defaults](defaults.md) — else `full`, read by
+`resolvedPageWidth`.
 
 Every region is delivered per request: a node's `when:` and its text values
 read `request` (`headers`, `ip`, `lang`, `timeZone`), and a [pane](pane.md) placed in a
@@ -109,7 +110,7 @@ at `aside.compact`, and `ERR_UI_SURFACE_COMPACT_ADDRESSED` /
 
 ## Invoked per request
 
-Invoked with `{ request: { headers, ip?, lang? }, pageWidth? }`, the layout
+Invoked with `{ request: { headers, ip?, lang? }, defaults? }`, the layout
 answers `{ width, header, aside?, footer }`:
 
 ```json
@@ -122,18 +123,18 @@ answers `{ width, header, aside?, footer }`:
       "start": [],
       "end": [ { "type": "link", "text": { "…": "…" }, "to": { "type": "navigate", "href": { "path": { "value": "/sign-in" }, "pathParams": {}, "queryParams": {} } }, "button": null, "fill": false } ],
       "navigation": { "items": [ { "type": "page", "key": "home", "path": "/", "text": { "text": "Home", "context": null, "lang": "und", "computed": false } } ] },
-      "placement": { "type": "header", "compact": { "type": "overlay", "surface": { "type": "drawer", "side": "start", "size": "medium", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true } } } },
+      "placement": { "type": "header", "compact": { "type": "overlay", "surface": { "type": "drawer", "side": "start", "size": "md", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true } } } },
       "fill": false
     }
   ],
   "aside": {
     "side": "start",
-    "size": "medium",
+    "size": "md",
     "frame": "flush",
     "toggle": { "type": "icon", "icon": null, "label": "hidden" },
     "label": { "text": "Shortcuts", "context": null, "lang": "en", "computed": false },
     "collapse": { "collapsed": false, "state": { "key": "shortcuts", "store": { "type": "local" } } },
-    "compact": { "type": "drawer", "side": "start", "size": "medium", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true } },
+    "compact": { "type": "drawer", "side": "start", "size": "md", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true } },
     "actions": [],
     "content": { "type": "navigation-column", "state": { "key": "shortcuts", "store": { "type": "local" } }, "navigation": { "items": [ "…" ] }, "fill": false }
   },

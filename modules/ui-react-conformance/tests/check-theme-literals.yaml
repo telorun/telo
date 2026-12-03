@@ -1,0 +1,37 @@
+kind: Telo.Application
+metadata:
+  name: UiReactConformanceCheckThemeLiteralsTest
+  version: 1.0.0
+  description: |
+    A theme holding a literal length, a literal colour and no rule for one of
+    the five control steps is reported for each, and one with no default for the
+    width scale is reported for each width. A hairline, a token's default
+    in a root rule and a colour written relative to a token's are allowed; a
+    `--telo-*` declaration anywhere else, a system colour and a colour with a
+    variable only in its channels are reported.
+imports: { UiReact: ../../ui-react, Conformance: ../, Assert: ../../assert }
+targets:
+  - !ref checkLiterals
+---
+kind: Telo.Sequence
+metadata: { name: checkLiterals }
+steps:
+  - name: check
+    invoke:
+      kind: Conformance.CheckTheme
+      theme:
+        kind: UiReact.Theme
+        stylesheets: [!module-path ./__fixtures__/literals/theme.css]
+  - name: reported
+    inputs:
+      actual: !cel >-
+        steps.check.result.problems.filter(p, p.check in
+        ['length-literal', 'color-literal', 'size-unstyled']).map(p, p.check + ' ' + p.subject)
+      expected: ["length-literal height: 2rem", "color-literal background: rgb(0 0 0/25%)", "length-literal width: 28rem", "color-literal border-color: Canvas", "color-literal color: rgb(0 0 0/var(--alpha))", "length-literal --telo-made-up: 3rem", "length-literal --telo-width-page: 70rem", "size-unstyled xl"]
+    invoke: { kind: Assert.Equals }
+  - name: widthsRequired
+    inputs:
+      actual: !cel >-
+        steps.check.result.problems.filter(p, p.check == 'token-default-missing' && p.subject.startsWith('width.')).map(p, p.subject)
+      expected: ["width.page", "width.sm", "width.md", "width.lg"]
+    invoke: { kind: Assert.Equals }

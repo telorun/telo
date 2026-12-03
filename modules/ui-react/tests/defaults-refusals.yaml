@@ -1,0 +1,40 @@
+kind: Telo.Application
+metadata:
+  name: UiReactDefaultsRefusalsTest
+  version: 1.0.0
+  description: |
+    An application's `defaults` is closed: an element it does not have, a member
+    an element's entry does not offer (a listing's `paging`, a dialog's `modal`,
+    a drawer's `dismiss`), a step outside the five, a top-level member that
+    reaches only a width, a side or a frame, and the names other systems use for
+    the element map are each refused where written. An application still
+    writing `pageWidth` loads with a warning saying it moved.
+imports: { Assert: ../../assert }
+targets:
+  - !ref misuse
+  - !ref pageWidthMoved
+---
+kind: Assert.Manifest
+metadata: { name: misuse }
+source: ./__fixtures__/invalid/defaults/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "UiReact.App/elementTypo: /defaults/elements must NOT have additional properties ('listng' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "UiReact.App/listingPaging: /defaults/elements/listing must NOT have additional properties ('paging' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "UiReact.App/dialogModal: /defaults/elements/dialog must NOT have additional properties ('modal' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "UiReact.App/drawerDismiss: /defaults/elements/drawer must NOT have additional properties ('dismiss' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "UiReact.App/sizeHuge: /defaults/size must be equal to one of the allowed values (xs | sm | md | lg | xl)" }
+    - { code: SCHEMA_VIOLATION, message: "UiReact.App/topSide: /defaults must NOT have additional properties ('side' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "UiReact.App/topFrame: /defaults must NOT have additional properties ('frame' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "UiReact.App/topRowActions: /defaults must NOT have additional properties ('rowActionsDisplay' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "UiReact.App/noElements: /defaults must NOT have additional properties ('listing' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "UiReact.App/global: /defaults must NOT have additional properties ('global' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "UiReact.App/components: /defaults must NOT have additional properties ('components' is not allowed)" }
+---
+kind: Assert.Manifest
+metadata: { name: pageWidthMoved }
+source: ./__fixtures__/manifest-migrations/page-width-moved/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_PAGE_WIDTH_MOVED }

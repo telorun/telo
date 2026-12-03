@@ -178,7 +178,9 @@ turns what it produces into a web application.
 | [`Ui.StateStore`](docs/state-store.md#stores) | The contract every store provides through. |
 | [`Ui.Component`](docs/component.md) | A custom browser component, with its properties. |
 | [`Ui.ComponentExport`](docs/component-export.md) | Publishes a component a module ships. |
-| [`Ui.DesignTokens`](docs/design-tokens.md) | The brand: colours, radii, spacing, shadows, type sizes, typefaces and a page's measure and inset by name, read by any renderer's theme. |
+| [`Ui.DesignTokens`](docs/design-tokens.md) | The brand: colours, radii, spacing, shadows, type sizes, control heights, typefaces and a page's measure and inset by name, read by any renderer's theme. |
+| [`Ui.Size`](docs/sizes.md) | The five steps, `xs` to `xl`, a control is drawn at, written as `size` on the elements that draw controls. |
+| [`Ui.Defaults`](docs/defaults.md) | What an application sets for the presentation members an element leaves out: the application-wide control step and one entry per element. |
 | [`Ui.Composite`](docs/composite.md) | The contract every composite provides through. |
 | [`Ui.Translations`](docs/texts.md#uis-own-texts) | A translation of `ui`'s own texts — loading, save, a pager's range, each validation message — into one language, by key; `ui` exports one per language it ships (`Ui.germanTranslations`, `Ui.polishTranslations`, …). |
 

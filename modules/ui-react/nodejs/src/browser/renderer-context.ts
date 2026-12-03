@@ -1,4 +1,5 @@
 import { createContext } from "react";
+import type { Size } from "../contract/ui-react-controls.js";
 import type { Param } from "./collection.js";
 
 /** What every node of one rendered application shares. */
@@ -15,6 +16,8 @@ export interface RendererEnvironment {
   lang: string;
   /** The zone the server delivered; the browser's own for a document that names none. */
   timeZone?: string;
+  /** The step of a button outside every sized element: a surface's close button, a toast's button. */
+  buttonSize: Size;
 }
 
 export const RendererContext = createContext<RendererEnvironment>({
@@ -23,6 +26,7 @@ export const RendererContext = createContext<RendererEnvironment>({
   compact: false,
   pages: [],
   lang: "und",
+  buttonSize: "md",
 });
 
 /** The values the roots of a data scope hold — `data`, `query`, `error`,

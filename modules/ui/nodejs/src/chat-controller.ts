@@ -26,6 +26,7 @@ type ChatResource = RuntimeResource & {
   composer?: { actions?: "inside" | "outside" | null } | null;
   conversation?: { parameter: string } | null;
   invalidates?: AddressConfig[] | null;
+  size?: string | null;
 };
 
 /** The header drawn when the author writes none: a bar whose end holds the export command, drawn by its text (a command's default display). */
@@ -50,10 +51,11 @@ class Chat implements ResourceInstance {
       const display: ButtonDisplay =
         written == null
           ? MESSAGE_BUTTONS.includes(key)
-            ? { type: "icon", icon: null, label: "hidden" }
-            : { type: "text" }
+            ? { type: "icon", icon: null, label: "hidden", size: null }
+            : { type: "text", size: null }
           : await providedButton(written, this.ctx, () => `'buttons.${key}' of ${owner}`);
-      const button = await buttonSpec(display, owner, `buttons.${key}.icon`);
+      // The chat draws its buttons itself, so one that sets none follows the chat's step.
+      const button = await buttonSpec({ ...display, size: display.size ?? this.resource.size ?? null }, owner, `buttons.${key}.icon`);
       assets.push(...button.assets);
       drawn[key] = button.spec;
     }
@@ -111,6 +113,7 @@ class Chat implements ResourceInstance {
         composer: { actions: resource.composer?.actions ?? "inside" },
         conversation: resource.conversation == null ? null : { parameter: resource.conversation.parameter },
         invalidates: (resource.invalidates ?? []).map((target, index) => addressSpec(target, this.ctx, `${owner} invalidates[${index}]`)),
+        size: resource.size ?? null,
       },
       assets: mergeAssets(assets),
     });

@@ -151,7 +151,7 @@ export const component = (name: string, props: Record<string, unknown> = {}): Sp
   props,
 });
 
-export const dialogSurface = { type: "dialog", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } };
+export const dialogSurface = { type: "dialog", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } };
 
 /** The columns of the test listing's table. */
 export const todoColumns = [
@@ -224,7 +224,7 @@ export const rangeSurface = {
   side: "bottom",
   align: "start",
   dismiss: { escape: true, outside: true },
-  compact: { type: "drawer", side: "bottom", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } },
+  compact: { type: "drawer", side: "bottom", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } },
 };
 
 /** What a range filter and a range field share, as `ui` fills them. */
@@ -336,7 +336,7 @@ export const call = (path: string, label: string | null, schema: Record<string, 
 };
 
 /** A `button` node holding `action`, drawn as text. */
-export const buttonOf = (action: Record<string, unknown>, more: Record<string, unknown> = {}): SpecNode => ({ type: "button", action, button: { type: "text" }, fill: false, ...more });
+export const buttonOf = (action: Record<string, unknown>, more: Record<string, unknown> = {}): SpecNode => ({ type: "button", action, button: { type: "text", size: "md" }, fill: false, ...more });
 
 /** Each member of a record as a literal binding. */
 export const literals = (record: Record<string, unknown>): Record<string, { value: unknown }> => Object.fromEntries(Object.entries(record).map(([name, value]) => [name, { value }]));
@@ -464,12 +464,12 @@ export const decisionSchema = {
 /** The `Aside` shape a split view and a page layout hold, every member present. */
 export const asideOf = (content: SpecNode, overrides: Record<string, unknown> = {}) => ({
   side: "start",
-  size: "medium",
+  size: "md",
   frame: "flush",
   toggle: { type: "text" },
   label: "Shortcuts",
   collapse: null,
-  compact: { type: "drawer", side: "start", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } },
+  compact: { type: "drawer", side: "start", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } },
   actions: [],
   content,
   ...overrides,

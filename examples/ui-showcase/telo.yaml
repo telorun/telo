@@ -43,7 +43,7 @@ imports:
 # The database, the routes crud does not give, the translations with one file
 # per language, and one file per page holding the view every application
 # places there.
-include: [./data.yaml, ./api.yaml, ./translations/en.yaml, ./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml, ./pages/overview.yaml, ./pages/conditions.yaml, ./pages/data.yaml, ./pages/tables.yaml, ./pages/layouts.yaml, ./pages/filters.yaml, ./pages/forms.yaml, ./pages/actions.yaml, ./pages/components.yaml, ./pages/crud.yaml, ./pages/records.yaml, ./pages/search.yaml, ./pages/review.yaml, ./pages/themes.yaml]
+include: [./data.yaml, ./api.yaml, ./translations/en.yaml, ./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml, ./pages/overview.yaml, ./pages/conditions.yaml, ./pages/data.yaml, ./pages/tables.yaml, ./pages/layouts.yaml, ./pages/filters.yaml, ./pages/forms.yaml, ./pages/actions.yaml, ./pages/components.yaml, ./pages/crud.yaml, ./pages/records.yaml, ./pages/search.yaml, ./pages/review.yaml, ./pages/themes.yaml, ./pages/sizes.yaml]
 # The texts are written in English, the module's `lang`; `english` covers the
 # one text crud writes with no `lang`, and ui's own texts come translated with ui.
 translations:
@@ -151,6 +151,7 @@ tokens:
 stylesheets:
   - !module-path ./showcase.css
 compactBelow: 48rem
+defaults: { elements: { page: { width: contained } } }
 # The pages as a tree: the screens built from nodes in one group, the ones
 # entering data in a group inside it.
 pages:
@@ -182,6 +183,7 @@ pages:
   - !ref compare
   - !ref worker
   - !ref rootThemes
+  - !ref sizesScreen
 layout:
   kind: Ui.PageLayout
   header:
@@ -300,6 +302,7 @@ layout:
                 - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
             - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
             - { type: page, page: !ref rootThemes, icon: !ref themesIcon }
+            - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
 ---
 # The overview at the root: the view every application places, and nodes of
 # this application's own evaluated per request.
@@ -395,6 +398,7 @@ metadata: { name: radixShowcase }
 title: UI showcase — Radix
 theme: !ref Radix.theme
 compactBelow: 48rem
+defaults: { elements: { page: { width: contained } } }
 pages:
   - !ref overviewScreen
   - !ref conditionsScreen
@@ -424,6 +428,7 @@ pages:
   - !ref compare
   - !ref worker
   - !ref themesScreen
+  - !ref sizesScreen
 layout:
   kind: Ui.PageLayout
   header:
@@ -534,6 +539,7 @@ layout:
                 - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
             - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
             - { type: page, page: !ref themesScreen, icon: !ref themesIcon }
+            - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
 ---
 # The same pages under the example's own theme (`brand/`): Radix's controls
 # under a stylesheet of its own, and one brand token set shipping the Inter
@@ -547,6 +553,7 @@ tokens:
   font.body: !ref inter
   font.heading: !ref inter
 compactBelow: 48rem
+defaults: { elements: { page: { width: contained } } }
 pages:
   - !ref overviewScreen
   - !ref conditionsScreen
@@ -576,6 +583,7 @@ pages:
   - !ref compare
   - !ref worker
   - !ref themesScreen
+  - !ref sizesScreen
 layout:
   kind: Ui.PageLayout
   header:
@@ -686,6 +694,7 @@ layout:
                 - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
             - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
             - { type: page, page: !ref themesScreen, icon: !ref themesIcon }
+            - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
 ---
 # The built-in look with its navigation in a sidebar that collapses to a rail
 # (kept in local storage) beside a full-width page; below the breakpoint, a
@@ -697,7 +706,7 @@ theme: !ref UiReact.defaultTheme
 stylesheets:
   - !module-path ./showcase.css
 compactBelow: 48rem
-pageWidth: full
+defaults: { elements: { page: { width: full } } }
 pages:
   - !ref overviewScreen
   - !ref conditionsScreen
@@ -727,6 +736,7 @@ pages:
   - !ref compare
   - !ref worker
   - !ref themesScreen
+  - !ref sizesScreen
 layout:
   kind: Ui.PageLayout
   header:
@@ -846,6 +856,7 @@ layout:
                 - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
             - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
             - { type: page, page: !ref themesScreen, icon: !ref themesIcon }
+            - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
 ---
 # The navigation's icons, shared by the four applications: Lucide's glyphs, and
 # the showcase's own mark drawn from a file of the example's. A glyph takes the
@@ -905,6 +916,10 @@ name: network
 kind: UiLucide.Icon
 metadata: { name: themesIcon }
 name: palette
+---
+kind: UiLucide.Icon
+metadata: { name: sizesIcon }
+name: ruler
 ---
 kind: UiLucide.Icon
 metadata: { name: searchIcon }

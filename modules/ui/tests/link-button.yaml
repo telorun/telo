@@ -33,9 +33,9 @@ steps:
       actual: !cel "steps.read.result.node.children.map(link, link.button)"
       expected:
         - null
-        - { type: text }
-        - { type: icon, icon: null, label: shown }
-        - { type: icon, icon: { digest: 276ad3aee0a8ee2c8486148005b736534b2a9fea0abe52ccf5e0e7d0b97ae8b2, name: mark.svg }, label: hidden }
+        - { type: text, size: null }
+        - { type: icon, icon: null, label: shown, size: null }
+        - { type: icon, icon: { digest: 276ad3aee0a8ee2c8486148005b736534b2a9fea0abe52ccf5e0e7d0b97ae8b2, name: mark.svg }, label: hidden, size: null }
   - name: iconServed
     invoke: { kind: Assert.Equals }
     inputs:

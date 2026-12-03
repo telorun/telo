@@ -13,10 +13,13 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { basename } from "node:path";
 import {
+  fallbackSurface,
   isPage,
   isPageLayout,
   pageRouteKey,
   RequestNodes,
+  resolvedDocument,
+  resolvedSize,
   separateLocations,
   SpecTranslator,
   type ExpressionLocation,
@@ -24,7 +27,7 @@ import {
   type PageInstance,
   type PageLayoutInstance,
   type PageReading,
-  type PageWidth,
+  type ApplicationDefaults,
 } from "@telorun/ui";
 import abi from "./contract/abi.json" with { type: "json" };
 import layoutsContract from "./contract/layouts.json" with { type: "json" };
@@ -58,8 +61,8 @@ export type AppResource = RuntimeResource & {
   tokens?: unknown;
   stylesheets?: string[];
   compactBelow?: string;
-  /** Left to each page to fill when omitted. */
-  pageWidth?: PageWidth | null;
+  /** What every element leaving a presentation member out takes; the documented defaults where omitted. */
+  defaults?: ApplicationDefaults | null;
   /** The layout every page is drawn in, unless its entry names another. */
   layout?: unknown;
   /** Where toasts sit; bottom and end where not written. */
@@ -555,6 +558,8 @@ export class UiReactApp {
         controls: started.controls,
         compactBelow: this.resource.compactBelow ?? "40rem",
         toaster: { side: this.resource.toaster?.side ?? "bottom", align: this.resource.toaster?.align ?? "end" },
+        fallbackSurface: fallbackSurface(this.resource.defaults),
+        buttonSize: resolvedSize(null, null, "button", this.resource.defaults),
       },
     });
   }
@@ -565,9 +570,8 @@ export class UiReactApp {
     const layout = typeof id === "string" ? this.layouts.get(id) : undefined;
     if (!layout) return undefined;
     const scope = { request: this.requestOf(request, requestScope) };
-    const pageWidth = this.resource.pageWidth ?? undefined;
     const delivered = await layout.invoke(
-      { request: scope.request as { headers: Record<string, string>; ip?: string }, ...(pageWidth === undefined ? {} : { pageWidth }) },
+      { request: scope.request as { headers: Record<string, string>; ip?: string }, defaults: this.resource.defaults },
       requestScope?.forRequest(request).context,
     );
     const language = this.inLanguage(started, this.languageOf(request, requestScope));
@@ -579,7 +583,7 @@ export class UiReactApp {
         id,
         width: delivered.width,
         header: this.shown(started, delivered.header, language),
-        ...(delivered.aside === undefined ? {} : { aside: this.shownAside(started, delivered.aside, language) }),
+        ...(delivered.aside === undefined ? {} : { aside: this.shownAside(started, this.resolved(delivered.aside, "/$defs/Aside"), language) }),
         footer: this.shown(started, delivered.footer, language),
       },
     };
@@ -627,9 +631,8 @@ export class UiReactApp {
     const page = this.pages[index];
     if (!page) return undefined;
     const scope = { request: this.requestOf(request, requestScope) };
-    const pageWidth = this.resource.pageWidth ?? undefined;
     const delivered = await page.instance.invoke(
-      { request: scope.request as { headers: Record<string, string>; ip?: string }, ...(pageWidth === undefined ? {} : { pageWidth }) },
+      { request: scope.request as { headers: Record<string, string>; ip?: string }, defaults: this.resource.defaults },
       requestScope?.forRequest(request).context,
     );
     const tag = this.languageOf(request, requestScope);
@@ -708,7 +711,16 @@ export class UiReactApp {
   /** Nodes as a request is sent them: every component this renderer cannot
    *  host replaced, every text translated. */
   private shown(started: Started, nodes: SpecNode[], language: InLanguage): SpecNode[] {
-    return nodes.map((node) => language.translator.node(started.hosted.node(node)) as SpecNode);
+    return this.resolved(nodes).map((node) => language.translator.node(started.hosted.node(node)) as SpecNode);
+  }
+
+  /** A document of the application with every member a controller left to it filled from `defaults`. */
+  private resolved<T>(document: T, shape?: string): T {
+    const schemas = {
+      root: this.ctx.lookupSchema(canonicalTypeSchemaId("Ui", "SpecNode")) as Record<string, any>,
+      resolve: (id: string) => this.ctx.lookupSchema(id) as Record<string, any> | undefined,
+    };
+    return resolvedDocument(document, this.resource.defaults, schemas, shape) as T;
   }
 
   private serveAsset(started: Started, request: FastifyRequest, reply: FastifyReply) {

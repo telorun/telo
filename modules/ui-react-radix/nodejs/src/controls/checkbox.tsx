@@ -9,6 +9,7 @@ export function Checkbox({ id, name, checked, onChange, required, disabled, ...s
       {...aria({ ...semantics, required })}
       data-telo-part="checkbox"
       data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
       id={id}
       name={name}
       checked={checked}

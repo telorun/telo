@@ -22,7 +22,7 @@ const tree = [
 const drawer = (side: string) => ({
   type: "drawer",
   side,
-  size: "medium",
+  size: "md",
   modal: true,
   dismiss: { escape: true, outside: true, closeButton: true },
 });

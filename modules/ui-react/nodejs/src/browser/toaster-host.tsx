@@ -1,3 +1,4 @@
+import { useButtonStep } from "./control-size.js";
 import { useClockPlace } from "./clock-site.js";
 import { Component, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { DestinationAnchor, resolveDestination, useDestinationContext } from "./destination.js";
@@ -48,6 +49,7 @@ export function ToasterHost({ placement, runner }: { placement: ToasterPlacement
 }
 
 function Toasts({ placement, runner }: { placement: ToasterPlacement; runner: MutationRunner }) {
+  const buttonStep = useButtonStep();
   const store = useHostStore();
   const board = store.toasts;
   const shown = useSyncExternalStore(board.subscribe, board.snapshot);
@@ -64,6 +66,7 @@ function Toasts({ placement, runner }: { placement: ToasterPlacement; runner: Mu
   }, [board]);
   return (
     <Toaster
+      size={buttonStep}
       items={shown.map((toast) => ({ key: toast.key, tone: toast.effect.tone, children: <ToastContent toast={toast} runner={runner} /> }))}
       side={placement.side}
       align={placement.align}
@@ -127,6 +130,7 @@ export function pressToast(board: ToastBoard, runner: MutationRunner, toast: Pos
  * the toast, pressable again, and runs its `onFailure`.
  */
 function ToastCall({ toast, runner }: { toast: PostedToast; runner: MutationRunner }) {
+  const buttonStep = useButtonStep();
   const call = toast.effect.call!;
   const host = useHost();
   const store = useHostStore();
@@ -139,7 +143,7 @@ function ToastCall({ toast, runner }: { toast: PostedToast; runner: MutationRunn
   const env = { host, prefix, say, destinations, naming: label, unplaced: true, close: toast.close };
   const press = () => void pressToast(store.toasts, runner, toast, env);
   return (
-    <button type="button" data-telo-part="button" data-button="text" aria-busy={toast.busy || undefined} onClick={press}>
+    <button type="button" data-telo-part="button" data-size={buttonStep} data-button="text" aria-busy={toast.busy || undefined} onClick={press}>
       {label}
     </button>
   );

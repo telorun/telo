@@ -3,7 +3,7 @@ import { atEnd } from "./shared.js";
 
 /** The options read so far, each chosen by a click, Enter or Space; one more
  *  page is asked for at the end of the list. */
-export function Listbox({ label, multiple, options, value, loading, onChange, onEndReached }: ListboxProps) {
+export function Listbox({ size, label, multiple, options, value, loading, onChange, onEndReached }: ListboxProps) {
   const choose = (key: string) =>
     onChange(multiple ? (value.includes(key) ? value.filter((held) => held !== key) : [...value, key]) : [key]);
   return (
@@ -13,6 +13,7 @@ export function Listbox({ label, multiple, options, value, loading, onChange, on
       aria-label={label}
       aria-multiselectable={multiple}
       data-state={loading ? "loading" : "idle"}
+      data-size={size}
       onScroll={(event) => atEnd(event.currentTarget) && onEndReached?.()}
     >
       {options.map((option) => {

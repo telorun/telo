@@ -41,7 +41,7 @@ const toast = (text: string, tone = "success", more: Record<string, unknown> = {
 const danger = (text: string, values?: Record<string, unknown>) => toast(text, "danger", {}, values);
 
 const item = { type: "object", properties: { id: { type: "integer" } } };
-const drawer = { type: "drawer", side: "end", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } };
+const drawer = { type: "drawer", side: "end", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } };
 
 /** The buttons of a toast's call and link, by their words. */
 const action = (label: string) => [...document.querySelectorAll<HTMLElement>('[data-telo-part="toast-actions"] > *')].find((each) => each.textContent === label) as HTMLElement;

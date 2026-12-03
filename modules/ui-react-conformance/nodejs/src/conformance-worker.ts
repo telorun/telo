@@ -21,6 +21,8 @@ import { openWindow, windowConsole } from "./conformance-window.js";
 import { loadSets, type CheckedSet, type LoadedSet } from "./control-sets.js";
 import type { Problem } from "./problem.js";
 import { StyleCoverage, type ReadStylesheet, type UnstyledPart } from "./style-coverage.js";
+import { literalProblems } from "./literal-problems.js";
+import { sizeProblems } from "./size-steps.js";
 import { readStylesheet } from "./stylesheet-rules.js";
 import { tokenProblems } from "./token-coverage.js";
 import { stageWindow, type WindowEntries } from "./window-staging.js";
@@ -173,6 +175,7 @@ async function check(job: WindowJob, root: string, console: Console): Promise<Pr
     problems.push(...sheets.problems);
     problems.push(...coverage.problems({ parts: Object.values(parts.parts).flat(), reserved: parts.reserved }, job.look.unstyled));
     problems.push(...tokenProblems(job.look.tokens.names, tokenProperty, parts.rendererTokens, job.look.tokens.given, sheets.read));
+    problems.push(...literalProblems(sheets.read, new Set(job.look.tokens.names.map(tokenProperty))), ...sizeProblems(sheets.read));
   }
   await page.close();
   return problems;

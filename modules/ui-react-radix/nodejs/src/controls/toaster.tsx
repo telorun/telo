@@ -61,7 +61,7 @@ function guardVisit(root: Element): () => void {
  * `aria-hidden` off it, and each toast takes presses under a modal that turns
  * them off on `<body>`.
  */
-export function Toaster({ items, side, align, label, dismissLabel, onDismiss, onPauseChange }: ToasterProps) {
+export function Toaster({ size, items, side, align, label, dismissLabel, onDismiss, onPauseChange }: ToasterProps) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const latest = useRef({ onDismiss, onPauseChange });
   latest.current = { onDismiss, onPauseChange };
@@ -173,6 +173,7 @@ export function Toaster({ items, side, align, label, dismissLabel, onDismiss, on
   return createPortal(
     <section
       data-telo-part="toaster"
+      data-size={size}
       {...marked}
       data-side={side}
       data-align={align}

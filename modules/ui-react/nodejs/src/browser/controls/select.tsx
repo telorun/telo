@@ -46,6 +46,7 @@ export function Select({
         data-state={open ? "open" : "closed"}
         data-placeholder={chosen ? undefined : ""}
         data-invalid={invalidMark(semantics.invalid)}
+        data-size={semantics.size}
         id={id}
         disabled={disabled}
         ref={setTrigger}
@@ -65,7 +66,7 @@ export function Select({
       </button>
       {open && (
         // A page still to come would move the chosen entry off the trigger.
-        <FloatingList part="select-content" id={listId} trigger={trigger} role="listbox" entryRole="option" aligned={!touched.current && !loading && !hasMore} onOpenChange={onOpenChange} onEndReached={onEndReached} onEntryKey={choose}>
+        <FloatingList part="select-content" size={semantics.size} id={listId} trigger={trigger} role="listbox" entryRole="option" aligned={!touched.current && !loading && !hasMore} onOpenChange={onOpenChange} onEndReached={onEndReached} onEntryKey={choose}>
           {(entryProps) =>
             entries.map((entry, index) => {
               // The entry choosing nothing is never the chosen one.
@@ -127,6 +128,7 @@ export function MultiSelect({
         data-state={open ? "open" : "closed"}
         data-placeholder={chosen.length === 0 ? "" : undefined}
         data-invalid={invalidMark(semantics.invalid)}
+        data-size={semantics.size}
         id={id}
         disabled={disabled}
         ref={setTrigger}
@@ -141,7 +143,7 @@ export function MultiSelect({
         <ChevronDown data-telo-part="icon" aria-hidden="true" focusable="false" />
       </button>
       {open && (
-        <FloatingList part="select-content" id={listId} trigger={trigger} role="menu" entryRole="menuitemcheckbox" onOpenChange={onOpenChange} onEndReached={onEndReached} onEntryKey={toggle}>
+        <FloatingList part="select-content" size={semantics.size} id={listId} trigger={trigger} role="menu" entryRole="menuitemcheckbox" onOpenChange={onOpenChange} onEndReached={onEndReached} onEntryKey={toggle}>
           {(entryProps) =>
             options.map((option, index) => {
               const on = value.includes(option.key);

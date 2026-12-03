@@ -13,6 +13,7 @@ the list of past conversations is an ordinary [listing](listing.md) beside it
 | `placeholder` | optional | a text shown in the empty message box; omitted, none is drawn |
 | `starters` | optional | prompts offered on an empty conversation, each a text or `{ prompt, onChoose }`; `onChoose` is `send` (default: choosing sends the prompt) or `fill` (puts the prompt in the message box and sends nothing, so a file can be attached first). Default none |
 | `show` | optional | `{ reasoning, toolDetail, usage, copy }`, each a boolean, `true` when left out |
+| `size` | optional | the control step of everything the chat draws, its button displays included unless they write their own: a [`Ui.Size`](sizes.md); omitted, the application's [defaults](defaults.md) decide |
 | `buttons` | optional | how each button is drawn: `{ copy, edit, regenerate, attach, send, stop }`, each a [`Ui.TextButton` or `Ui.IconButton`](#buttons-as-icons) |
 | `composer` | optional | `{ actions }`: `inside` (default) puts the attach and send (or stop) buttons inside the message box's frame, after the text; `outside` puts them in a row under the box |
 | `conversation` | optional | `{ parameter }`: the page query parameter holding the id of the conversation shown, a name like a page query parameter's. Omitted, the choice lives in memory and a reload starts a new conversation |
@@ -112,7 +113,7 @@ new conversation when the chat follows the address.
 Six buttons are configurable under `buttons:`, each naming a kind of
 `Ui.ButtonDisplay`:
 
-- `Ui.TextButton` has no keys: the button is its text. Name it on `copy`, `edit` or `regenerate` to opt out of the icon.
+- `Ui.TextButton` has one key, `size` (a [`Ui.Size`](sizes.md)): the button is its text. `Ui.IconButton` has `size` too; a button that writes none follows the chat's `size`, else the application's `button` default. Name it on `copy`, `edit` or `regenerate` to opt out of the icon.
 - `Ui.IconButton` draws a glyph. `icon` is a [`Ui.Icon`](icons.md) (a
   `Ui.FileIcon`, or an icon set's kind such as `UiLucide.Icon`); omitted, the
   look draws its own glyph for what the button does. `label` is `hidden`
@@ -217,7 +218,7 @@ children:
       kind: Ui.SplitView
       aside:
         label: Conversations
-        size: small
+        size: sm
         actions:
           - { type: link, text: New conversation, to: { kind: Ui.Navigate, href: { path: !ref assistant } }, button: { kind: Ui.IconButton, label: shown } }
         content:

@@ -6,7 +6,9 @@ tokens, and — optionally — its own implementation of some of the renderer's
 interactive controls. An application picks one with one reference, and its
 brand stays a separate [`Ui.DesignTokens`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) set
 under `tokens:`, so changing the theme keeps the brand and any brand works
-under any theme.
+under any theme. To change how big an element or kind of element is drawn,
+use its own `size` or the application's `defaults` first, then the brand's
+tokens; a theme's stylesheet is for what no key or token expresses.
 
 ```yaml
 kind: UiReact.App
@@ -64,8 +66,13 @@ reads should have a value in the theme itself.
 no `controls`. It styles every part of the styling contract — the picker, the
 date range, field groups and field descriptions included — declares no
 reserved property, and gives every token a value, light and dark — a
-contained page's measure, `width.page`, `64rem`, and the page inset,
-`space.page`, `1.5rem`; how it reads the tokens is
+contained page's measure, `width.page`, `64rem`, the page inset,
+`space.page`, `1.5rem`, the width scale of surfaces and asides, `width.sm`,
+`width.md` and `width.lg` (`20rem`, `26rem`, `36rem`), and the five control heights `1.5rem`, `1.75rem`, `2rem`,
+`2.5rem` and `3rem` (`md` is the look every entry and button has had, and its quiet
+buttons — commands, row actions, the pager — are drawn at their resolved step, `2rem` at `md`). It
+holds no literal length or colour outside its token values and styles all five control steps
+through `data-size`; how it reads the tokens is
 under [Tokens](styling.md#tokens). A layout's aside is a column on the
 surface colour under the sticky header, staying in view while the page
 scrolls, with its toggle at its top; the header and the footer are bars on the
@@ -141,7 +148,7 @@ A module publishing a theme or a control set holds it to the renderer's
 contract from its own tests, with
 [`ui-react-conformance`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react-conformance/):
 `UiReactConformance.CheckTheme` reports every part the theme leaves unstyled,
-every reserved property it sets, every design token it gives no value or never
+every reserved property it sets, every literal length or colour it holds outside a token's value, every control step it leaves unstyled (a theme must also give `width.sm`, `width.md` and `width.lg` defaults), every design token it gives no value or never
 reads, every scene that breaks under its controls and every vector a set fails; `UiReactConformance.CheckControls` runs the vectors of
 one set. `ui-react` runs `CheckTheme` on `UiReact.defaultTheme`.
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useControls } from "./effective-controls.js";
+import { useStep } from "./control-size.js";
 import { useHostStore } from "./host.js";
 import { DestinationAnchor } from "./destination.js";
 import { linkAddress } from "./link-address.js";
@@ -42,6 +43,7 @@ function ChosenLabel({ option }: { option: ChoiceOption }) {
  */
 export function Picker({ id, label, source, surface, many, roots, chosen, invalid, onChange }: PickerProps) {
   const say = useSay();
+  const step = useStep();
   const control = useControls();
   const [open, setOpen] = useState(false);
   const TextInput = open && source.search ? control("TextInput") : undefined;
@@ -83,6 +85,7 @@ export function Picker({ id, label, source, surface, many, roots, chosen, invali
       )}
       <button
         data-telo-part="picker-trigger"
+        data-size={step}
         id={id}
         type="button"
         ref={anchor}
@@ -96,6 +99,7 @@ export function Picker({ id, label, source, surface, many, roots, chosen, invali
         <Surface spec={surface} title={label} anchor={anchor} onClose={() => setOpen(false)}>
           {TextInput && (
             <TextInput
+              size={step}
               id={`${id}-search`}
               label={say("search", { label })}
               invalid={false}
@@ -114,6 +118,7 @@ export function Picker({ id, label, source, surface, many, roots, chosen, invali
           )}
           {Listbox && (
             <Listbox
+              size={step}
               label={label}
               multiple={many}
               options={pages.options.map((option) => ({ key: optionKey(option.value), label: option.label, ...(option.hint !== undefined ? { hint: option.hint } : {}) }))}

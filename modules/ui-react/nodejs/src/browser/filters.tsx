@@ -2,6 +2,7 @@ import { useClockPlace } from "./clock-site.js";
 import { anchorRef } from "./node-anchors.js";
 import { Settling } from "./typing-pause.js";
 import { Fragment, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useStep } from "./control-size.js";
 import { useControl, useControls } from "./effective-controls.js";
 import { fillAttribute, styleAttribute } from "./bindings.js";
 import type { Operator } from "./collection.js";
@@ -152,6 +153,7 @@ function shownValue(field: BarField, values: string[], say: Say, text: (label: W
  */
 function FilterChip({ active, label, children }: { active?: string; label: string; children: ReactNode }) {
   const control = useControls();
+  const step = useStep();
   const [open, setOpen] = useState(false);
   const Popover = open ? control("Popover") : undefined;
   const chip = useRef<HTMLButtonElement | null>(null);
@@ -160,6 +162,7 @@ function FilterChip({ active, label, children }: { active?: string; label: strin
     <>
       <button
         data-telo-part="filter-chip"
+        data-size={step}
         type="button"
         ref={chip}
         data-active={active}
@@ -198,10 +201,11 @@ function AddFilter({ items, onAdd }: { items: { key: string; label: string }[]; 
   const say = useSay();
   const Menu = useControl("Menu");
   const Icon = useControl("Icon");
+  const step = useStep();
   const [open, setOpen] = useState(false);
   return (
-    <Menu open={open} items={items} onOpenChange={setOpen} onChange={onAdd}>
-      <button data-telo-part="filters-add" type="button">
+    <Menu size={step} open={open} items={items} onOpenChange={setOpen} onChange={onAdd}>
+      <button data-telo-part="filters-add" data-size={step} type="button">
         <Icon name="add" />
         {say("addFilter")}
       </button>
@@ -212,6 +216,7 @@ function AddFilter({ items, onAdd }: { items: { key: string; label: string }[]; 
 /** A filter bar: every listing inside it obeys what is applied here. */
 export function Filters({ node }: { node: SpecNode }) {
   const id = useId();
+  const step = useStep();
   const control = useControls();
   const Icon = useControl("Icon");
   const say = useSay();
@@ -420,7 +425,7 @@ export function Filters({ node }: { node: SpecNode }) {
           {control}
           {warning}
           {chosenOnly && !only.pinned && (
-            <button data-telo-part="filter-remove" type="button" aria-label={say("remove", { label: text(group.label) })} onClick={() => remove(members)}>
+            <button data-telo-part="filter-remove" data-size={step} type="button" aria-label={say("remove", { label: text(group.label) })} onClick={() => remove(members)}>
               <Icon name="remove" />
             </button>
           )}
@@ -462,7 +467,7 @@ export function Filters({ node }: { node: SpecNode }) {
           </div>
         )}
         {chosenOnly && !pinned(group) && (
-          <button data-telo-part="filter-remove" type="button" aria-label={say("remove", { label: text(group.label) })} onClick={() => remove(members)}>
+          <button data-telo-part="filter-remove" data-size={step} type="button" aria-label={say("remove", { label: text(group.label) })} onClick={() => remove(members)}>
             <Icon name="remove" />
           </button>
         )}
@@ -506,11 +511,11 @@ export function Filters({ node }: { node: SpecNode }) {
   const actions: ReactNode = (
     <>
       {node.apply === "button" && (
-        <button data-telo-part="filters-apply" type="button" onClick={apply}>
+        <button data-telo-part="filters-apply" data-size={step} type="button" onClick={apply}>
           {say("apply")}
         </button>
       )}
-      <button data-telo-part="filters-reset" type="button" onClick={() => change(defaultsNow(), "command")}>
+      <button data-telo-part="filters-reset" data-size={step} type="button" onClick={() => change(defaultsNow(), "command")}>
         {say("reset")}
         <Icon name="reset" />
       </button>
@@ -543,6 +548,7 @@ export function Filters({ node }: { node: SpecNode }) {
   const folded = folds && (
     <button
       data-telo-part="filters-toggle"
+      data-size={step}
       type="button"
       ref={toggle}
       aria-expanded={placement.type === "collapsible" ? (chosenOpen ?? declaredOpen) : undefined}
@@ -562,6 +568,7 @@ export function Filters({ node }: { node: SpecNode }) {
     <div
       ref={anchorRef(node)}
       data-telo-part="filters"
+      data-size={step}
       data-state="idle"
       data-placement={placement.type}
       data-side={placement.side}
@@ -571,6 +578,7 @@ export function Filters({ node }: { node: SpecNode }) {
     >
       {PresetGroup && !boxed && (
         <PresetGroup
+          size={step}
           id={`${id}-presets`}
           label={say("presets")}
           invalid={false}
@@ -597,7 +605,7 @@ export function Filters({ node }: { node: SpecNode }) {
           <Surface spec={environment.compact && surface.compact ? surface.compact : surface} title={say("filters")} anchor={toggle} onClose={closeOverlay}>
             <div data-telo-part="filters-bar">{bar}</div>
             <div data-telo-part="form-actions">
-              <button data-telo-part="submit" type="button" onClick={closeOverlay}>
+              <button data-telo-part="submit" data-size={step} type="button" onClick={closeOverlay}>
                 {say("done")}
               </button>
             </div>
@@ -638,6 +646,7 @@ export function Filters({ node }: { node: SpecNode }) {
                     : say("filterChip", { label: text(field.label), operator: caption(field.operator), value: valuesOf(field, held(field)) })}
                 <button
                   data-telo-part="summary-chip-remove"
+                  data-size={step}
                   type="button"
                   aria-label={say("clear", { label: text(field.label) })}
                   onClick={() => clear([field], "command")}

@@ -123,7 +123,7 @@ const content = { type: "value", value: row("text"), present: { type: "string" }
 const statuses = { property: "status", values: "all", enum: ["open", "blocked", "done"], labels: [] };
 const layouts: Record<string, Record<string, unknown>> = {
   list: { type: "list", content, reads: {} },
-  cards: { type: "cards", content, size: "medium", reads: {} },
+  cards: { type: "cards", content, size: "md", reads: {} },
   board: { type: "board", content, reads: { groups: statuses } },
 };
 

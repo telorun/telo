@@ -203,7 +203,7 @@ steps:
           status: 200
           cache: private, no-cache
           etagIsDigest: true
-          keys: [bundle, compactBelow, controls, digest, lang, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
+          keys: [bundle, buttonSize, compactBelow, controls, digest, fallbackSurface, lang, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
           compactBelow: 48rem
           toaster: { side: top, align: center }
           specVersion: 1
@@ -223,7 +223,7 @@ steps:
         appAgain: 304
         defaultCompactBelow: 40rem
         defaultToaster: { side: bottom, align: end }
-        defaultPageWidth: contained
+        defaultPageWidth: full
         containedPageWidth: contained
         page:
           status: 200

@@ -19,7 +19,7 @@ address: { name: todo }
 ---
 kind: Ui.InlineSurface
 metadata: { name: inlineSize }
-size: small
+size: sm
 ---
 kind: Ui.Panel
 metadata: { name: panelModal }

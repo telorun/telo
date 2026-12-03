@@ -10,7 +10,7 @@ An application of pages. A `Telo.Mount`: list it under an `Http.Server`'s
 | `tokens` | | your brand: one [`Ui.DesignTokens`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), or a list of `{ tokens, when? }` |
 | `stylesheets` | | your own stylesheets, as host paths: `!module-path ./ui.css` |
 | `compactBelow` | `40rem` | the viewport width below which every surface's `compact` replacement applies: a CSS length in `px`, `rem` or `em` |
-| `pageWidth` | `contained` | how wide a page's content is drawn when the page declares no `width`: `contained` or `full` — see [Page width](#page-width) |
+| `defaults` | | the values every element leaving a presentation member out takes: a control `size` at the top, one entry per element under `elements`, the page `width` among them — see [Defaults](#defaults) and [`Ui.Defaults`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) |
 | `toaster` | `{ side: bottom, align: end }` | where the application's one [toaster](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) sits: `side` `top` or `bottom` of the viewport and `align` `start`, `center` or `end` along it; below the breakpoint it spans the width at its edge |
 | `layout` | | the [`Ui.PageLayout`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) every page is drawn in, unless its `pages` entry names another — see [Layouts](#layouts); omitted, pages are drawn with no chrome |
 | `pages` | required, at least one | each entry a [`Ui.Page`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), written in place or `!ref`, or a `Ui.PageRoute` `{ page, layout }` |
@@ -69,30 +69,70 @@ within the application:
 ### Page width
 
 ```yaml
-pageWidth: full          # every page fills the room beside the navigation
+defaults:
+  elements:
+    page: { width: contained }   # pages keep the look's measure unless one says otherwise
 pages:
-  - !ref dashboard
+  - !ref article
   - kind: Ui.Page
-    path: /settings
-    title: Settings
-    width: contained     # this one keeps the look's measure
+    path: /dashboard
+    title: Dashboard
+    width: full                  # this one fills the room beside the navigation
     children: [ … ]
 ```
 
 - A `contained` page's content is drawn no wider than the look's page measure,
   the `width.page` [design token](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), and
   centred; a `full` one takes all the room it has.
-- A page's own `width` wins; with none, the application's `pageWidth`
-  applies; with neither, `contained`. The default is filled by `ui`'s page,
-  which the application invokes with its `pageWidth`, and the page document
-  carries the result as `width` — so one page listed by two applications can
-  be drawn at two widths.
+- A page's own `width` wins; with none,
+  `defaults.elements.page.width` applies; with neither, `full`. A page of text or
+  a form, where `width.page` keeps lines readable and inputs from stretching,
+  writes `width: contained`, or an application of such pages sets it in `defaults`.
+  The default is filled by `ui`'s page, which the application invokes with its
+  `defaults`, and the page document carries the result as `width` — so one page
+  listed by two applications can be drawn at two widths.
 - The `page` part carries it as `data-width`, and the renderer's own layer
   applies the measure (see [the styling contract](styling.md#tokens)): a theme
   sets the measure through `width.page`, never by a `max-width` on `page`.
-- A layout's header and footer follow its own width, else the application's, not
-  the page's — see [Layouts](#layouts).
+- A layout's header and footer follow its own width, else
+  `defaults.elements.page.width`, not the page's — see [Layouts](#layouts).
 - A misspelt value is `SCHEMA_VIOLATION` at `telo check`.
+- An application still writing `pageWidth` loads with `UI_PAGE_WIDTH_MOVED`;
+  `telo migrate` writes it as `defaults.elements.page.width`.
+
+## Defaults
+
+`defaults` is a [`Ui.Defaults`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): the application-wide `size` at its top level and one entry per element under
+`elements`, each holding the keys that element writes itself. Omitted, `{}` and
+`{ elements: {} }` serve the same documents: every control `md`, every page and
+layout `full`, every other member its documented default.
+
+```yaml
+defaults:
+  size: sm                       # a compact application
+  elements:
+    button: { size: md }
+    dialog: { size: lg }         # every dialog, an opened page's included
+    drawer: { side: start }
+    listing: { rowActionsDisplay: menu }
+```
+
+- **To change the look, reach for these in order and stop at the first that does
+  the job:** the element's own key, `defaults`, the `tokens` (what a step, a
+  colour or a corner measures, for the brand), and last a stylesheet, for what no
+  key or token expresses, written against the parts and tokens.
+- **The application fills every `null`.** A `ui` controller leaves a member the
+  application decides `null`; the App fills it from `defaults` in every page,
+  layout, node, opened-page and pane document it serves, so a served document
+  holds none and a composite placed in two applications is drawn at each one's
+  step. The chains and the entries are in `ui`'s [defaults](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) and sizes guides.
+- **`fallbackSurface`** in the [application document](urls.md#the-application-document)
+  is the resolved `{ kind: Ui.Dialog }`: the dialog a cold-loaded opened page
+  falls back on where what opened it cannot be placed against. It follows
+  `defaults.elements.dialog`.
+- **`buttonSize`** in the same document is the step of a button outside every
+  sized element (a surface's close button, a toast's action):
+  `defaults.elements.button.size`, else `defaults.size`, else `md`.
 
 ## Layouts
 
@@ -136,7 +176,7 @@ pages:
 - A layout and every pane it holds are evaluated for each request, so a navbar
   follows a sign-in, a session expiry or a role header at the next navigation.
 - The width of a layout's header and footer is its `width`, else the
-  application's `pageWidth`, else `contained`, whatever width a page declares.
+  application's `defaults.elements.page.width`, else `full`, whatever width a page declares.
   Each region insets its content against the box it spans: the header and
   footer against the application's width, `main` against `main`. Beside no
   aside a contained header and a contained page line up; with an aside beside

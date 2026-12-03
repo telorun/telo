@@ -1,7 +1,7 @@
 # Ui.DesignTokens
 
 An interface's brand: its colours, radii, spacing, shadows, type sizes,
-typefaces and page measure and inset, by name. It says nothing about how anything is drawn — a renderer's
+typefaces, the height of a control at each size and page measure and inset, by name. Where a value is left to the application rather than one resource, see [the application's defaults](defaults.md) first. It says nothing about how anything is drawn — a renderer's
 theme reads the tokens, so one token set works under any theme, and changing
 the theme keeps the brand.
 
@@ -23,14 +23,15 @@ misspelled token never silently does nothing.
 
 | Group | Tokens |
 | --- | --- |
-| `color.` | `background`, `surface`, `text`, `muted`, `border`, `accent`, `accent-text`, `danger`, `warning`, `success` |
-| `radius.` | `sm`, `md`, `lg` |
+| `color.` | `background`, `surface`, `text`, `muted`, `border`, `accent`, `accent-text`, `danger`, `warning`, `success`, `scrim` |
+| `radius.` | `xs`, `sm`, `md`, `lg`, `xl`, `full` |
 | `space.` | `xs`, `sm`, `md`, `lg`, `xl`, `page` |
 | `shadow.` | `sm`, `md` |
 | `font.` | `body`, `heading`, `mono` |
-| `font-size.` | `sm`, `md`, `lg`, `xl` |
+| `font-size.` | `xs`, `sm`, `md`, `lg`, `xl` |
+| `control-height.` | `xs`, `sm`, `md`, `lg`, `xl` |
 | `line-height.` | `body`, `heading` |
-| `width.` | `page` |
+| `width.` | `page`, `sm`, `md`, `lg` |
 
 A `font.` token is a `!ref` to a `Font.Family`; every other value is a CSS
 value, written as a string. `width.page` is the widest a
@@ -61,3 +62,26 @@ defaults (`UiReact.Theme.tokens`) or an application's brand
 (`UiReact.App.tokens`, one set or a list chosen per request); see
 [the application](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/) and
 [themes](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/).
+
+## The width scale
+
+`width.sm`, `width.md` and `width.lg` are the width a dialog, side drawer,
+panel or aside of that step takes (`full` is the viewport, never a token). Each
+is a CSS length in `px` or `rem`, in the grammar of `width.page`; an `em` length
+or any other value is refused (`SCHEMA_VIOLATION`). Card tracks are a proportion
+of the step's width, so a `Ui.CardLayout` of step `md` follows `width.md` too.
+They project to `--telo-width-sm`, `--telo-width-md` and `--telo-width-lg`.
+
+Dialogs bigger everywhere is a `defaults` change — the application's
+`defaults.elements.dialog.size: lg` ([defaults](defaults.md)) — while what `md`
+itself measures is `width.md`, which moves every surface and aside of that step
+together. A measure counted in controls reads the control height of the step in
+force, and only page composition reads `width.page` and `space.page`.
+
+## Control heights
+
+`control-height.<step>` is the height an entry and a button of that
+[control step](sizes.md) share, so a button sits level with an input beside it at
+every size. Each is a CSS length in `px` or `rem`; an `em` length would resolve
+against each part's own font size, so it is refused (`SCHEMA_VIOLATION`).
+`color.scrim` is the backdrop behind a modal surface.

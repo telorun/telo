@@ -121,7 +121,7 @@ steps:
           children: !cel "steps.nowhere.result.body.children.map(n, n.type)"
       expected:
         app:
-          keys: [bundle, compactBelow, controls, digest, layout, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
+          keys: [bundle, buttonSize, compactBelow, controls, digest, fallbackSurface, layout, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
           named: [true, true, true, true, true]
           sharedIsDefault: true
           inlineAreTwo: true
@@ -133,15 +133,15 @@ steps:
           etagIsDigest: true
           keys: [bundle, digest, footer, header, id, specVersion, width]
           id: true
-          width: contained
+          width: full
           entries: [home]
           footer: [[Acme Corporation]]
           sameDigestOnReplica: true
         staffEntries: [home, staff]
         staffDiffers: true
-        emptyLayout: { width: contained, header: [], footer: [], aside: false }
+        emptyLayout: { width: full, header: [], footer: [], aside: false }
         plain:
-          keys: [bundle, compactBelow, controls, digest, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
+          keys: [bundle, buttonSize, compactBelow, controls, digest, fallbackSurface, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
           named: [false]
         revalidated: 304
         revalidatedForAnother: 200

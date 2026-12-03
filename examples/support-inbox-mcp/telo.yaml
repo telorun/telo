@@ -255,6 +255,7 @@ schema: { type: object, required: [closed], properties: { closed: { type: boolea
 kind: Ui.Page
 metadata: { name: inboxPage }
 path: /
+width: contained
 title: Inbox
 children:
   - { type: text, text: Support tickets, style: title }

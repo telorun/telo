@@ -9,7 +9,7 @@ afterEach(() => rendered?.unmount());
 
 const dismiss = { escape: true, outside: true, closeButton: true };
 /** The end drawer the posts open in, kept under the name `post`. */
-const postDrawer = { type: "drawer", side: "end", size: "medium", modal: true, dismiss, address: { name: "post" } };
+const postDrawer = { type: "drawer", side: "end", size: "md", modal: true, dismiss, address: { name: "post" } };
 const hello = address("/posts/{id}", { id: { value: "hello" } });
 
 /** A pressed box opening a post in the drawer, and a link to the post's full page. */
@@ -193,7 +193,7 @@ describe("the page key", () => {
 });
 
 describe("a non-modal opened page", () => {
-  const helpDrawer = { type: "drawer", side: "end", size: "medium", modal: false, dismiss, address: { name: "help" } };
+  const helpDrawer = { type: "drawer", side: "end", size: "md", modal: false, dismiss, address: { name: "help" } };
   const help = { type: "link", key: "help", to: openPageAt(address("/authors/ada"), helpDrawer, false), text: wireText("Help") };
   const withHelp = (children: SpecNode[]) => ({ ...pages, "/": { title: "Posts", children } });
 

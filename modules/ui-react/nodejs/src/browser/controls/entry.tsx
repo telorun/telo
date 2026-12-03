@@ -26,6 +26,7 @@ export function TextInput({ id, part, name, type, value, onChange, onCommit, dis
       {...aria(semantics)}
       data-telo-part={part}
       data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
       id={id}
       name={name}
       type={type}
@@ -44,6 +45,7 @@ export function NumberInput({ id, part, name, integer, value, onChange, onCommit
       {...aria(semantics)}
       data-telo-part={part}
       data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
       id={id}
       name={name}
       type="number"
@@ -63,6 +65,7 @@ export function TextArea({ id, name, value, onChange, disabled, ...semantics }: 
       {...aria(semantics)}
       data-telo-part="textarea"
       data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
       id={id}
       name={name}
       autoComplete="off"
@@ -79,6 +82,7 @@ export function DateInput({ id, part, name, lang, value, onChange, onCommit, dis
       {...aria(semantics)}
       data-telo-part={part}
       data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
       id={id}
       name={name}
       type="date"
@@ -97,6 +101,7 @@ export function DateTimeInput({ id, name, lang, value, onChange, disabled, ...se
       {...aria(semantics)}
       data-telo-part="input"
       data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
       id={id}
       name={name}
       type="datetime-local"
@@ -114,6 +119,7 @@ export function TimeInput({ id, name, lang, value, onChange, disabled, ...semant
       {...aria(semantics)}
       data-telo-part="input"
       data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
       id={id}
       name={name}
       type="time"

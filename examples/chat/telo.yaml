@@ -292,7 +292,7 @@ children:
       kind: Ui.SplitView
       aside:
         label: Conversations
-        size: small
+        size: sm
         collapse: { state: { key: conversations, store: { kind: Ui.LocalStore } } }
         actions:
           - type: link

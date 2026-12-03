@@ -301,7 +301,9 @@ entries share onto a single address, so the page holds one React and one host.
     "stylesheets": { "Select": "/admin/_telo/ui/assets/…/select.css", "…": "…" },
     "sets": [ { "module": "/admin/_telo/ui/assets/…/controls.js", "exports": [ "Select" ] } ]
   },
-  "compactBelow": "40rem"
+  "compactBelow": "40rem",
+  "fallbackSurface": { "type": "dialog", "size": "md", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true } },
+  "buttonSize": "md"
 }
 ```
 
@@ -317,7 +319,7 @@ stylesheet of each built-in control in use, by control — none for a control a
 set replaces — and each set of controls the [theme](theme.md) supplies: its
 module and the controls it exports, which the renderer loads before it draws
 the page; see [the controls contract](controls-abi.md).
-`compactBelow` is the application's
+`fallbackSurface` is the resolved dialog a cold-loaded opened page falls back on, and `buttonSize` the step of a button outside every sized element, both from the application's [`defaults`](app.md#defaults). `compactBelow` is the application's
 breakpoint, always present: below that viewport width every surface's
 `compact` replacement applies. A surface open when the viewport crosses the
 breakpoint is swapped in place: what was entered stays.
@@ -348,7 +350,7 @@ Vary: *
   "id": "6d1e0b4a91c2",
   "width": "contained",
   "header": [ { "type": "navbar", "title": "Acme", "start": [], "end": [], "navigation": { "items": [ { "type": "page", "key": "home", "path": "/", "text": "Home", "icon": { "digest": "…", "name": "house.svg" } } ] }, "placement": { "type": "header", "compact": { "type": "overlay", "…": "…" } } } ],
-  "aside": { "side": "start", "size": "medium", "frame": "flush", "toggle": { "…": "…" }, "label": "Shortcuts", "collapse": null, "compact": { "type": "drawer", "…": "…" }, "actions": [], "content": { "type": "navigation-column", "navigation": { "items": [ "…" ] }, "state": null } },
+  "aside": { "side": "start", "size": "md", "frame": "flush", "toggle": { "…": "…" }, "label": "Shortcuts", "collapse": null, "compact": { "type": "drawer", "…": "…" }, "actions": [], "content": { "type": "navigation-column", "navigation": { "items": [ "…" ] }, "state": null } },
   "footer": [ { "type": "text", "text": "Acme Corporation", "style": "muted" } ]
 }
 ```
@@ -359,7 +361,7 @@ sign-in, a session expiry or a role header at the next navigation. Its `digest` 
 a hash of the document produced for that request alone, so a conditional request
 carrying a digest produced for other headers is answered `200` with the new
 document, never `304`. The document varies by the whole request (`Vary: *`).
-`width` is the layout's, else the application's `pageWidth`, else `contained`;
+`width` is the layout's, else the application's `defaults.elements.page.width`, else `full`;
 `aside` is absent when the layout has none, and an empty layout is `{ width, header: [], footer: [] }`; each region's nodes are
 `Ui.SpecNode`s. A navigation entry's `icon` is `{ digest, name }`, the file served
 at `_telo/ui/assets/<digest>/<name>` — by every replica from boot, whether or not it has
@@ -390,7 +392,7 @@ them, and every `visible` is carried as written. `query` is the page's declared
 query parameters, `{}` when it declares none; the renderer reads each from the
 address as the page's `query` root. `width` is how wide the page's content is
 drawn, `contained` or `full` — the page's own, else the application's
-`pageWidth`, else `contained` ([page width](app.md#page-width)). The document
+`defaults.elements.page.width`, else `full` ([page width](app.md#page-width)). The document
 names no layout: the application document does.
 
 It varies by the headers its own expressions read, and by the whole request,

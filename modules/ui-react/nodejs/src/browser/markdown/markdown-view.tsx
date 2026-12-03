@@ -60,6 +60,7 @@
  * TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
  * SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
+import { useStep } from "../control-size.js";
 import type { AlignType, Definition, ListItem, Nodes, Root, RootContent, TableCell } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmAutolinkLiteralFromMarkdown } from "mdast-util-gfm-autolink-literal";
@@ -356,6 +357,7 @@ function draw(node: RootContent, scope: Scope, place: Place): ReactNode {
 const CONFIRMATION_MS = 2000;
 
 function CopyCode({ code }: { code: string }) {
+  const step = useStep();
   const say = useSay();
   const [copied, setCopied] = useState(false);
   const [failure, setFailure] = useState<ErrorSpec>();
@@ -376,7 +378,7 @@ function CopyCode({ code }: { code: string }) {
   return (
     <>
       {failure ? <ErrorNode error={failure} /> : null}
-      <button data-telo-part="markdown-code-copy" type="button" aria-live="polite" onClick={copy}>
+      <button data-telo-part="markdown-code-copy" data-size={step} type="button" aria-live="polite" onClick={copy}>
         {say(copied ? "chatCopied" : "chatCopyCode")}
       </button>
     </>

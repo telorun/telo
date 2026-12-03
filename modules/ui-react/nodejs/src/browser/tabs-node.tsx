@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { useStep } from "./control-size.js";
 import { useControl } from "./effective-controls.js";
 import { useHost, useHostStore } from "./host.js";
 import { Nodes, type SpecNode } from "./nodes.js";
@@ -26,6 +27,7 @@ export function TabsNode({ node }: { node: SpecNode }): ReactNode {
   const host = useHost();
   const text = useText();
   const Tabs = useControl("Tabs");
+  const step = useStep();
   const [held, setHeld] = useState<string>();
   const tabs = node.tabs as Tab[];
   const labels = useMemo(() => tabs.map((tab) => tab.text), [tabs]);
@@ -36,6 +38,7 @@ export function TabsNode({ node }: { node: SpecNode }): ReactNode {
   const chosen = tabs.find((tab) => tab.key === asked) ?? tabs[0];
   return (
     <Tabs
+      size={step}
       tabs={tabs.map((tab) => ({ key: tab.key, label: text(tab.text) }))}
       value={chosen.key}
       fill={node.fill === true}

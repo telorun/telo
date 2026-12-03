@@ -1,0 +1,6 @@
+units:
+  apps/hub: Added
+body: "The build-ui authoring guide teaches changing a screen's look in one order: the
+  element's own key, then the application's defaults (UiReact.App defaults, replacing
+  pageWidth), then the brand's design tokens, then a stylesheet; pages are full width
+  unless a page writes width: contained, and the width words are sm, md and lg."

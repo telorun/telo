@@ -1,0 +1,244 @@
+{
+  "description": "The three chains by which the application's defaults fill what an element leaves out, one row per case. A `size` row resolves a control step: the element's own `size`, else the step of the holder drawing it as a part, else `defaults.elements.<element>.size`, else `defaults.size`, else `md`. A `member` row resolves any other member: its own value, else `defaults.elements.<element>.<member>`, else the documented default; the page width is the `page` entry's `width`, ending at `full`. A null counts as omitted, a written `false` is kept.",
+  "rows": [
+    {
+      "name": "size: nothing set is md",
+      "chain": "size",
+      "element": "button",
+      "own": null,
+      "holder": null,
+      "defaults": {},
+      "result": "md"
+    },
+    {
+      "name": "size: the application-wide step",
+      "chain": "size",
+      "element": "badge",
+      "own": null,
+      "holder": null,
+      "defaults": {
+        "size": "lg"
+      },
+      "result": "lg"
+    },
+    {
+      "name": "size: the element's entry beats the application-wide step",
+      "chain": "size",
+      "element": "menu",
+      "own": null,
+      "holder": null,
+      "defaults": {
+        "size": "lg",
+        "elements": {
+          "menu": {
+            "size": "xs"
+          }
+        }
+      },
+      "result": "xs"
+    },
+    {
+      "name": "size: the holder's step beats the entry",
+      "chain": "size",
+      "element": "button",
+      "own": null,
+      "holder": "sm",
+      "defaults": {
+        "size": "lg",
+        "elements": {
+          "button": {
+            "size": "xl"
+          }
+        }
+      },
+      "result": "sm"
+    },
+    {
+      "name": "size: its own beats every other",
+      "chain": "size",
+      "element": "button",
+      "own": "xl",
+      "holder": "sm",
+      "defaults": {
+        "size": "lg",
+        "elements": {
+          "button": {
+            "size": "xs"
+          }
+        }
+      },
+      "result": "xl"
+    },
+    {
+      "name": "size: another element's entry is not read",
+      "chain": "size",
+      "element": "tabs",
+      "own": null,
+      "holder": null,
+      "defaults": {
+        "elements": {
+          "menu": {
+            "size": "xl"
+          }
+        }
+      },
+      "result": "md"
+    },
+    {
+      "name": "member: the documented default",
+      "chain": "member",
+      "element": "listing",
+      "member": "rowActionsDisplay",
+      "own": null,
+      "defaults": {},
+      "result": "auto"
+    },
+    {
+      "name": "member: the entry",
+      "chain": "member",
+      "element": "listing",
+      "member": "rowActionsDisplay",
+      "own": null,
+      "defaults": {
+        "elements": {
+          "listing": {
+            "rowActionsDisplay": "menu"
+          }
+        }
+      },
+      "result": "menu"
+    },
+    {
+      "name": "member: its own beats the entry",
+      "chain": "member",
+      "element": "listing",
+      "member": "rowActionsDisplay",
+      "own": "inline",
+      "defaults": {
+        "elements": {
+          "listing": {
+            "rowActionsDisplay": "menu"
+          }
+        }
+      },
+      "result": "inline"
+    },
+    {
+      "name": "member: a written false is kept",
+      "chain": "member",
+      "element": "listing",
+      "member": "show.count",
+      "own": false,
+      "defaults": {
+        "elements": {
+          "listing": {
+            "show": {
+              "count": true
+            }
+          }
+        }
+      },
+      "result": false
+    },
+    {
+      "name": "member: an entry's false beats the default",
+      "chain": "member",
+      "element": "listing",
+      "member": "show.count",
+      "own": null,
+      "defaults": {
+        "elements": {
+          "listing": {
+            "show": {
+              "count": false
+            }
+          }
+        }
+      },
+      "result": false
+    },
+    {
+      "name": "member: a dialog is md",
+      "chain": "member",
+      "element": "dialog",
+      "member": "size",
+      "own": null,
+      "defaults": {
+        "size": "xl"
+      },
+      "result": "md"
+    },
+    {
+      "name": "member: a drawer's side",
+      "chain": "member",
+      "element": "drawer",
+      "member": "side",
+      "own": null,
+      "defaults": {},
+      "result": "end"
+    },
+    {
+      "name": "member: an aside's frame",
+      "chain": "member",
+      "element": "aside",
+      "member": "frame",
+      "own": null,
+      "defaults": {
+        "elements": {
+          "aside": {
+            "frame": "framed"
+          }
+        }
+      },
+      "result": "framed"
+    },
+    {
+      "name": "member: a time is absolute",
+      "chain": "member",
+      "element": "time",
+      "member": "relative",
+      "own": null,
+      "defaults": {},
+      "result": false
+    },
+    {
+      "name": "page width: nothing set is full",
+      "chain": "member",
+      "element": "page",
+      "member": "width",
+      "own": null,
+      "defaults": {},
+      "result": "full"
+    },
+    {
+      "name": "page width: the entry",
+      "chain": "member",
+      "element": "page",
+      "member": "width",
+      "own": null,
+      "defaults": {
+        "elements": {
+          "page": {
+            "width": "contained"
+          }
+        }
+      },
+      "result": "contained"
+    },
+    {
+      "name": "page width: its own beats the entry",
+      "chain": "member",
+      "element": "page",
+      "member": "width",
+      "own": "full",
+      "defaults": {
+        "elements": {
+          "page": {
+            "width": "contained"
+          }
+        }
+      },
+      "result": "full"
+    }
+  ]
+}

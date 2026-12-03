@@ -145,7 +145,7 @@ steps:
           'label': m.annotations.action.label.text
         })
       expected:
-        members: [annotations, fill, type, value]
+        members: [annotations, fill, size, type, value]
         value: { expression: data.plan.latestRevision.body, chain: { root: data, path: [plan, latestRevision, body] } }
         rows: { expression: data.plan.latestRevision.items, chain: { root: data, path: [plan, latestRevision, items] } }
         line: { expression: row.line, chain: { root: row, path: [line] } }
@@ -174,7 +174,7 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual: !cel "steps.page.result.children[0].content[0].children[2].columns[1].relative"
-      expected: false
+      expected: null
 ---
 kind: Assert.Manifest
 metadata: { name: refused }

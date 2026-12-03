@@ -1,3 +1,4 @@
+import { useStep } from "../control-size.js";
 import { useContext, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import { useControl } from "../effective-controls.js";
 import { MediaViewer } from "../media-viewer.js";
@@ -121,6 +122,7 @@ export function useAttachmentPicker({ api, drafts, owner, offer }: { api: ChatAp
 
 /** The files held, each with its progress or problem and the control that removes it; a picture shows as a thumbnail that opens the viewer over the pictures held. */
 export function AttachmentChips({ files, onRemove }: { files: Pending[]; onRemove: (key: number) => void }) {
+  const step = useStep();
   const say = useSay();
   const Icon = useControl("Icon");
   const source = useChatMediaSource();
@@ -151,7 +153,7 @@ export function AttachmentChips({ files, onRemove }: { files: Pending[]; onRemov
                 {say("chatAttachmentFailed", { name: file.name, reason: file.reason ?? "" })}
               </span>
             )}
-            <button data-telo-part="chat-attachment-remove" type="button" aria-label={say("chatAttachmentRemove", { name: file.name })} onClick={() => onRemove(file.key)}>
+            <button data-telo-part="chat-attachment-remove" data-size={step} type="button" aria-label={say("chatAttachmentRemove", { name: file.name })} onClick={() => onRemove(file.key)}>
               <Icon name="close" />
             </button>
           </li>

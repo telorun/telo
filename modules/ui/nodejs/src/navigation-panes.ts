@@ -26,6 +26,7 @@ type NavbarResource = RuntimeResource & {
   end?: unknown[] | null;
   navigation: NavigationConfig;
   placement?: unknown;
+  size?: string | null;
 };
 
 /** A title and a navigation drawn by its placement, with the nodes before and
@@ -39,6 +40,7 @@ class Navbar implements ResourceInstance {
     private readonly placement: NavigationPlacementSpec,
     private readonly ctx: ResourceContext,
     private readonly assets: AssetFile[],
+    private readonly size: string | null,
   ) {}
 
   async invoke({ request }: PaneInputs, context?: InvokeContext): Promise<PaneAnswer> {
@@ -50,6 +52,7 @@ class Navbar implements ResourceInstance {
       end: await this.end.deliver(asked, context),
       navigation: navigationFor(this.navigation, asked, this.ctx),
       placement: this.placement,
+      size: this.size,
       fill: false,
     };
     return { node: filledNode(node) };
@@ -78,6 +81,7 @@ export const NavbarController = {
       placement,
       ctx,
       mergeAssets(navigation.assets, start.assets, end.assets),
+      resource.size ?? null,
     );
   },
 };
@@ -85,6 +89,7 @@ export const NavbarController = {
 type NavigationColumnResource = RuntimeResource & {
   navigation: NavigationConfig;
   state?: KeptStateConfig | null;
+  size?: string | null;
 };
 
 /** A navigation drawn as a column, its open groups kept by `state`. */
@@ -93,6 +98,7 @@ class NavigationColumn implements ResourceInstance {
     private readonly navigation: PreparedNavigation,
     private readonly state: KeptState,
     private readonly ctx: ResourceContext,
+    private readonly size: string | null,
   ) {}
 
   async invoke({ request }: PaneInputs): Promise<PaneAnswer> {
@@ -100,6 +106,7 @@ class NavigationColumn implements ResourceInstance {
       type: "navigation-column",
       navigation: navigationFor(this.navigation, request ?? null, this.ctx),
       state: this.state,
+      size: this.size,
       fill: false,
     };
     return { node };
@@ -117,6 +124,7 @@ export const NavigationColumnController = {
       await preparedNavigation(resource.navigation, ctx, owner),
       await keptState(resource.state, ctx, () => `'state.store' of ${owner}`),
       ctx,
+      resource.size ?? null,
     );
   },
 };

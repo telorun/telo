@@ -1,3 +1,4 @@
+import { useButtonStep, useStep } from "./control-size.js";
 import {
   useCallback,
   useEffect,
@@ -55,9 +56,10 @@ const attributes = (spec: SurfaceSpec): Record<string, string> => {
 
 function CloseButton({ onClose }: { onClose: () => void }) {
   const say = useSay();
+  const step = useButtonStep();
   const Icon = useControl("Icon");
   return (
-    <button data-telo-part="surface-close" type="button" aria-label={say("close")} onClick={onClose}>
+    <button data-telo-part="surface-close" data-size={step} type="button" aria-label={say("close")} onClick={onClose}>
       <Icon name="close" />
     </button>
   );
@@ -284,6 +286,7 @@ interface ConfirmationProps {
  *  it, and confirming leaves it open for whoever asked to close. */
 export function Confirmation({ title, description, confirm, danger = true, cancel, busy = false, failure, children, onConfirm, onClose }: ConfirmationProps) {
   const say = useSay();
+  const step = useStep();
   const Question = useControl("Confirmation");
   const id = useId();
   const titleId = `${id}-title`;
@@ -304,10 +307,10 @@ export function Confirmation({ title, description, confirm, danger = true, cance
       {children}
       {failure && <ErrorNode error={failure} />}
       <div data-telo-part="form-actions">
-        <button data-telo-part="cancel" type="button" onClick={onClose}>
+        <button data-telo-part="cancel" data-size={step} type="button" onClick={onClose}>
           {cancel ?? say("cancel")}
         </button>
-        <button data-telo-part="submit" data-style={danger ? "danger" : undefined} type="button" disabled={busy} onClick={onConfirm}>
+        <button data-telo-part="submit" data-size={step} data-style={danger ? "danger" : undefined} type="button" disabled={busy} onClick={onConfirm}>
           {confirm}
         </button>
       </div>

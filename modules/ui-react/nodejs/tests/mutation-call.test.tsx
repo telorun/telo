@@ -195,7 +195,7 @@ describe("a call's effects", () => {
       path: "/",
       answers: { "/api/reports": () => json(answer) },
       pages: {
-        "/": { title: "Reports", children: [report({ onSuccess: [openPageAt(address("/note"), { type: "dialog", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } }, false)] })] },
+        "/": { title: "Reports", children: [report({ onSuccess: [openPageAt(address("/note"), { type: "dialog", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } }, false)] })] },
         "/note": { title: "Note", children: [{ type: "text", text: "Saved note" }] },
       },
     });
@@ -205,7 +205,7 @@ describe("a call's effects", () => {
 
   it("wait for a move the unsaved question holds: staying ends the list, leaving runs the rest after it", async () => {
     const page = (name: string) => ({ title: name, children: [{ type: "text", text: `${name} page` }] });
-    const dialog = { type: "dialog", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } };
+    const dialog = { type: "dialog", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } };
     const noted = () => document.body.textContent?.includes("Note page") === true;
     const open = () =>
       render({

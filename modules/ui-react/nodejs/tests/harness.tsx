@@ -157,7 +157,7 @@ export const HEADER_NAVIGATION = {
   type: "header",
   compact: {
     type: "overlay",
-    surface: { type: "drawer", side: "start", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } },
+    surface: { type: "drawer", side: "start", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } },
   },
 };
 
@@ -265,6 +265,8 @@ export async function render(options: {
         stylesheets: [`${prefix}/_telo/ui/assets/aa/base.css`],
         controls: options.controls ?? { stylesheets: {}, sets: [] },
         compactBelow: "40rem",
+        fallbackSurface: { type: "dialog", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } },
+        buttonSize: "md",
       });
     }
     if (url.pathname === `${prefix}/_telo/ui/layout`) {

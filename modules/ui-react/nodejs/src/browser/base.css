@@ -2,6 +2,13 @@
    belong to the theme layer; a control's own mechanics to the control layer,
    so this names no part only a control draws. */
 @layer telo.base {
+  /* The height of one control, which the measures counted in controls (a layer's minimum width, the chat's height) read: the step's of the element they belong to. A surface's, an aside's and a card layout's `data-size` is a width. */
+  :root { --ui-react-control-height: var(--telo-control-height-md); }
+  [data-size="xs"]:not([data-telo-part="surface"], [data-telo-part="aside"], [data-telo-part="cards-layout"], [data-surface]) { --ui-react-control-height: var(--telo-control-height-xs); }
+  [data-size="sm"]:not([data-telo-part="surface"], [data-telo-part="aside"], [data-telo-part="cards-layout"], [data-surface]) { --ui-react-control-height: var(--telo-control-height-sm); }
+  [data-size="md"]:not([data-telo-part="surface"], [data-telo-part="aside"], [data-telo-part="cards-layout"], [data-surface]) { --ui-react-control-height: var(--telo-control-height-md); }
+  [data-size="lg"]:not([data-telo-part="surface"], [data-telo-part="aside"], [data-telo-part="cards-layout"], [data-surface]) { --ui-react-control-height: var(--telo-control-height-lg); }
+  [data-size="xl"]:not([data-telo-part="surface"], [data-telo-part="aside"], [data-telo-part="cards-layout"], [data-surface]) { --ui-react-control-height: var(--telo-control-height-xl); }
   [data-telo-part="app"] { display: flex; flex-direction: column; min-height: 100vh; }
   /* The header and the footer span the application; their content is one row
      inside: a navbar takes the room it has, and below the breakpoint the row
@@ -43,9 +50,9 @@
   [data-telo-part="app"][data-side] > [data-telo-part="header"] { grid-row: 1; }
   [data-telo-part="app"][data-side] > [data-telo-part="main"] { grid-row: 2; grid-column: main; }
   [data-telo-part="app"][data-side] > [data-telo-part="footer"] { grid-row: 3; }
-  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"] { grid-row: 2; grid-column: side; max-width: 100%; width: 24rem; }
-  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-size="small"] { width: 18rem; }
-  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-size="large"] { width: 32rem; }
+  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"] { grid-row: 2; grid-column: side; max-width: 100%; width: var(--telo-width-md); }
+  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-size="sm"] { width: var(--telo-width-sm); }
+  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-size="lg"] { width: var(--telo-width-lg); }
   [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-state="rail"] { width: auto; }
   [data-telo-part="nav-column"] { display: flex; flex-direction: column; min-width: 0; }
   [data-telo-part="tab-bar"] { position: sticky; bottom: 0; }
@@ -126,9 +133,9 @@
   [data-telo-part="split"]:is([data-state="open"], [data-state="collapsed"], [data-state="compact"]) > [data-telo-part="split-content"] { grid-row: 1; grid-column: 2; }
   [data-telo-part="split"]:is([data-state="open"], [data-state="collapsed"], [data-state="compact"])[data-side="end"] > [data-telo-part="split-content"] { grid-column: 1; }
   [data-telo-part="aside"] { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; min-width: 0; }
-  [data-telo-part="split"]:is([data-state="open"], [data-state="collapsed"]) [data-telo-part="aside"] { grid-row: 1; grid-column: 1; max-width: 100%; width: 24rem; }
-  [data-telo-part="split"][data-state="open"] [data-telo-part="aside"][data-size="small"] { width: 18rem; }
-  [data-telo-part="split"][data-state="open"] [data-telo-part="aside"][data-size="large"] { width: 32rem; }
+  [data-telo-part="split"]:is([data-state="open"], [data-state="collapsed"]) [data-telo-part="aside"] { grid-row: 1; grid-column: 1; max-width: 100%; width: var(--telo-width-md); }
+  [data-telo-part="split"][data-state="open"] [data-telo-part="aside"][data-size="sm"] { width: var(--telo-width-sm); }
+  [data-telo-part="split"][data-state="open"] [data-telo-part="aside"][data-size="lg"] { width: var(--telo-width-lg); }
   [data-telo-part="split"]:is([data-state="open"], [data-state="collapsed"])[data-side="end"] [data-telo-part="aside"] { grid-column: 2; }
   [data-telo-part="split"][data-state="collapsed"] [data-telo-part="aside"] { width: auto; }
   [data-telo-part="split"][data-state="compact"] > [data-telo-part="aside"] { grid-row: 1; grid-column: 1; width: auto; }
@@ -138,7 +145,7 @@
   [data-telo-part="aside"][data-state="rail"] > [data-telo-part="aside-actions"] { flex-direction: column; flex-wrap: nowrap; }
   [data-telo-part="split-content"] { display: flex; flex-direction: column; min-width: 0; }
   /* Chat: the transcript with the message box under it. */
-  [data-telo-part="chat"] { display: grid; grid-template-columns: minmax(0, 1fr); height: min(48rem, calc(100vh - 8rem)); min-height: 24rem; overflow: hidden; }
+  [data-telo-part="chat"] { display: grid; grid-template-columns: minmax(0, 1fr); height: min(calc(var(--ui-react-control-height) * 24), calc(100vh - calc(var(--ui-react-control-height) * 4))); min-height: calc(var(--ui-react-control-height) * 12); overflow: hidden; }
   [data-telo-part="chat-main"] { grid-column: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
   [data-telo-part="chat-message"],
   [data-telo-part="chat-message-body"],
@@ -186,8 +193,8 @@
   /* A picture is a fixed-size crop, so the transcript's measured heights hold before it loads. */
   [data-telo-part="chat-image"],
   [data-telo-part="chat-attachment-thumbnail"] { display: block; flex: none; box-sizing: border-box; object-fit: cover; cursor: pointer; }
-  [data-telo-part="chat-image"] { width: 6rem; height: 6rem; align-self: flex-start; }
-  [data-telo-part="chat-attachment-thumbnail"] { width: 2rem; height: 2rem; }
+  [data-telo-part="chat-image"] { width: calc(var(--ui-react-control-height) * 3); height: calc(var(--ui-react-control-height) * 3); align-self: flex-start; }
+  [data-telo-part="chat-attachment-thumbnail"] { width: var(--ui-react-control-height); height: var(--ui-react-control-height); }
   /* The viewer: the stage takes the room the toolbar leaves and clips the picture it pans. */
   [data-telo-part="media-viewer"] { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
   [data-telo-part="media-viewer-stage"] { position: relative; display: flex; align-items: center; justify-content: center; flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: hidden; touch-action: none; user-select: none; }
@@ -224,7 +231,7 @@
      is the control's own, in its mechanics. */
   [data-telo-part="range-control"] { display: inline-flex; align-items: center; min-width: 0; }
   [data-telo-part="range-trigger"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  [data-telo-part="range-panel"] { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; min-width: min(31rem, calc(100vw - 3rem)); }
+  [data-telo-part="range-panel"] { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; min-width: min(calc(var(--ui-react-control-height) * 15.5), calc(100vw - calc(var(--ui-react-control-height) * 1.5))); }
   [data-telo-part="range-pinned"] { display: flex; flex-direction: column; grid-column: 1; grid-row: 1; }
   [data-telo-part="range-all-toggle"] { grid-column: 1; grid-row: 2; }
   [data-telo-part="range-panel"] > :not([data-telo-part="range-pinned"], [data-telo-part="range-all-toggle"]) { grid-column: 2; }
@@ -263,7 +270,7 @@
      the presets, the summary and the content in the other, in that order. */
   [data-telo-part="filters"][data-placement="aside"] { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   [data-telo-part="filters"][data-placement="aside"][data-side="end"] { grid-template-columns: minmax(0, 1fr) auto; }
-  [data-placement="aside"] > [data-telo-part="filters-bar"] { grid-column: 1; grid-row: 1 / span 3; flex-direction: column; flex-wrap: nowrap; align-items: stretch; width: 16rem; max-width: 100%; }
+  [data-placement="aside"] > [data-telo-part="filters-bar"] { grid-column: 1; grid-row: 1 / span 3; flex-direction: column; flex-wrap: nowrap; align-items: stretch; width: calc(var(--telo-width-sm) * 0.8); max-width: 100%; }
   [data-placement="aside"][data-side="end"] > [data-telo-part="filters-bar"] { grid-column: 2; }
   [data-placement="aside"] > :not([data-telo-part="filters-bar"]) { grid-column: 2; }
   [data-placement="aside"][data-side="end"] > :not([data-telo-part="filters-bar"]) { grid-column: 1; }
@@ -296,10 +303,10 @@
   [data-telo-part]:not([data-telo-part="listing"]):has(> [data-surface="panel"][data-side="start"]) > :not([data-surface="panel"]) { grid-column: 2; }
   [data-telo-part]:not([data-telo-part="listing"]) > [data-surface="panel"] { grid-column: 2; grid-row: 1 / span 99; }
   [data-telo-part]:not([data-telo-part="listing"]) > [data-surface="panel"][data-side="start"] { grid-column: 1; }
-  [data-telo-part="surface"][data-surface="panel"] { width: 24rem; max-width: 100%; max-height: calc(100vh - 2rem); }
+  [data-telo-part="surface"][data-surface="panel"] { width: var(--telo-width-md); max-width: 100%; max-height: calc(100vh - var(--ui-react-control-height)); }
   [data-telo-part="surface"][data-surface="panel"][data-side="start"] { order: -1; }
-  [data-telo-part="surface"][data-surface="panel"][data-size="small"] { width: 18rem; }
-  [data-telo-part="surface"][data-surface="panel"][data-size="large"] { width: 32rem; }
+  [data-telo-part="surface"][data-surface="panel"][data-size="sm"] { width: var(--telo-width-sm); }
+  [data-telo-part="surface"][data-surface="panel"][data-size="lg"] { width: var(--telo-width-lg); }
 
   /* The layouts: a list a column of records; cards a grid as wide as their
      size; a board its columns side by side, scrolling sideways; a calendar
@@ -324,11 +331,11 @@
   [data-telo-part="list-item"] > :not([data-telo-part="row-actions"], [data-telo-part="record-move"], [data-telo-part="listing-detail"]) { flex: 1 1 0; min-width: 0; }
   [data-telo-part="list-item"] > :is([data-telo-part="row-actions"], [data-telo-part="record-move"]) { flex: none; margin-inline-start: auto; }
   [data-telo-part="list-item"] > [data-telo-part="listing-detail"] { flex: 1 0 100%; }
-  [data-telo-part="cards-layout"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
-  [data-telo-part="cards-layout"][data-size="small"] { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
-  [data-telo-part="cards-layout"][data-size="large"] { grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); }
+  [data-telo-part="cards-layout"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--telo-width-md) * 0.6), 1fr)); }
+  [data-telo-part="cards-layout"][data-size="sm"] { grid-template-columns: repeat(auto-fill, minmax(calc(var(--telo-width-sm) * 0.6), 1fr)); }
+  [data-telo-part="cards-layout"][data-size="lg"] { grid-template-columns: repeat(auto-fill, minmax(calc(var(--telo-width-lg) * 0.6), 1fr)); }
   [data-telo-part="board-layout"] { display: flex; align-items: flex-start; overflow-x: auto; }
-  [data-telo-part="board-column"] { flex: 0 0 18rem; }
+  [data-telo-part="board-column"] { flex: 0 0 calc(var(--telo-width-sm) * 0.9); }
   [data-telo-part="board-heading"] > :first-child,
   [data-telo-part="calendar-title"],
   [data-telo-part="timeline-title"] { flex: 1; }
@@ -339,9 +346,9 @@
   /* A day shown alone, and a timeline's periods, set their columns where they are drawn. */
   [data-telo-part="timeline-axis"],
   [data-telo-part="timeline-track"] { display: grid; grid-template-columns: minmax(0, 1fr); }
-  [data-telo-part="timeline-lane"] { display: grid; grid-template-columns: 8rem minmax(0, 1fr); align-items: start; }
+  [data-telo-part="timeline-lane"] { display: grid; grid-template-columns: calc(var(--ui-react-control-height) * 4) minmax(0, 1fr); align-items: start; }
   [data-telo-part="timeline-lane"]:not(:has(> [data-telo-part="timeline-lane-label"])) { grid-template-columns: minmax(0, 1fr); }
-  [data-telo-part="timeline-layout"]:has([data-telo-part="timeline-lane-label"]) > [data-telo-part="timeline-axis"] { margin-inline-start: 8rem; }
+  [data-telo-part="timeline-layout"]:has([data-telo-part="timeline-lane-label"]) > [data-telo-part="timeline-axis"] { margin-inline-start: calc(var(--ui-react-control-height) * 4); }
   [data-telo-part="tree-item"] { display: flex; flex-wrap: wrap; align-items: center; }
   [data-telo-part="tree-toggle"] + * { flex: 1; min-width: 0; }
   [data-telo-part="tree-item"] > [data-telo-part="tree-children"],

@@ -8,6 +8,7 @@ opened from a [press](presses.md) it is drawn in the press's
 | Field | | |
 | --- | --- | --- |
 | `model` | required | the shape of the record the form holds and enters |
+| `size` | optional | the control step of every field and action: a [`Ui.Size`](sizes.md); omitted, the application's [defaults](defaults.md) decide |
 | `record` | | the collection record the form writes: [`{ presentation, key? }`](#what-it-edits); excludes `onSubmit` and `autosave` |
 | `onSubmit` | | the [write run when the form is submitted](#onsubmit); excludes `record` |
 | `autosave` | | the [write sent as the values settle](#autosave); excludes `record` |

@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: PageWidthMoved }
+requires: { telo: ">=0.133.0" }
+imports: { Ui: ../../../../../ui, UiReact: ../../../../ }
+---
+kind: Ui.Page
+metadata: { name: home }
+path: /
+title: Home
+children: [{ type: text, text: Home }]
+---
+kind: UiReact.App
+metadata: { name: app }
+title: App
+theme: !ref UiReact.defaultTheme
+pageWidth: contained
+pages: [!ref home]

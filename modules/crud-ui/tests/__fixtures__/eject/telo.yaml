@@ -150,7 +150,7 @@ layout:
     - { header: Due, value: !cel "row.dueOn" }
 compact:
   kind: Ui.CardLayout
-  size: small
+  size: sm
   content: { type: value, value: !cel "row.text" }
 ---
 kind: Ui.Filters
@@ -165,7 +165,7 @@ content: { type: composite, ref: !ref taskListing }
 kind: Ui.Drawer
 metadata: { name: sharedDrawer }
 side: start
-size: large
+size: lg
 ---
 kind: Http.Server
 metadata: { name: server }
@@ -213,7 +213,7 @@ mounts:
                     - { header: Due, value: !cel "row.dueOn" }
                 compact:
                   kind: Ui.CardLayout
-                  size: small
+                  size: sm
                   content: { type: value, value: !cel "row.text" }
         - kind: Ui.Page
           path: /one

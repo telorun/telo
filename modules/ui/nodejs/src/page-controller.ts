@@ -3,7 +3,7 @@ import type { AssetFile, SpecNode } from "./composite.js";
 import { RequestNodes } from "./delivered-nodes.js";
 import { modelShape } from "./model-schema.js";
 import { pagePathVariables } from "./page-path.js";
-import { resolvedPageWidth, type PageWidth } from "./page-width.js";
+import { resolvedPageWidth, type ApplicationDefaults, type PageWidth } from "./application-defaults.js";
 import type { HeaderReads } from "./request-header-reads.js";
 
 type PageResource = RuntimeResource & {
@@ -17,8 +17,8 @@ type PageResource = RuntimeResource & {
 /** What a page is invoked with. */
 export interface PageInputs {
   request: PageRequest;
-  /** The application's width, used when the page declares none. */
-  pageWidth?: PageWidth | null;
+  /** The application's defaults, read for the width the page declares none of. */
+  defaults?: ApplicationDefaults | null;
 }
 
 /** The request a page answers. */
@@ -71,11 +71,11 @@ class Page implements PageInstance {
     private readonly nodes: RequestNodes,
   ) {}
 
-  async invoke({ request, pageWidth }: PageInputs, context?: InvokeContext): Promise<PageDocument> {
+  async invoke({ request, defaults }: PageInputs, context?: InvokeContext): Promise<PageDocument> {
     const { assets, ...document } = this.reading;
     return {
       ...document,
-      width: resolvedPageWidth(this.width, pageWidth),
+      width: resolvedPageWidth(this.width, defaults),
       children: await this.nodes.deliver(request, context),
     };
   }

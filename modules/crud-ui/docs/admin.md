@@ -11,6 +11,7 @@ a confirmed delete on every record.
 | `filters` | optional | how the filter bar behaves — a [filter policy](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): `placement` (which carries `show`, `controls` and `summary`), `apply`, `state` |
 | `create` | optional | the create button — a [press](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): `to`, usually an opened page of a new record, and `label` (defaults to `create`); over `values`, the property values a layout's create gesture proposes |
 | `edit` | optional | the edit button of each record — a press: `to`, usually an opened page of that record over `row`, and `label` (defaults to `edit`) |
+| `size` | optional | the control step (`xs` to `xl`) of the listing and its filter bar, a `Ui.Size`; omitted, the application's |
 | `paging` | optional | how further pages are reached: `pages`, `more` or `scroll` ([the listing](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/)) |
 | `layout` | optional | how the records are drawn — a [listing layout](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): a table, a list, cards, a board, a calendar, a timeline, a tree or a component |
 | `compact` | optional | the layout drawn below the application's breakpoint |
@@ -112,7 +113,7 @@ layout:
     - { header: Due, value: !cel "row.dueOn" }
 compact:
   kind: Ui.CardLayout
-  size: small
+  size: sm
   content: { type: value, value: !cel "row.text" }
 ```
 
@@ -120,6 +121,7 @@ compact:
 - `create` and `edit` are presses handed to the listing whole: the create
   button and each record's edit button open the pages they name, in the surface
   they name. See [Create and edit pages](#create-and-edit-pages).
+- `size` is handed to the listing and to the filter bar as written, so both draw at the same step; omitted, the application's `defaults` decide.
 - `paging`, `layout` and `compact` are handed to the listing as written. A
   layout's `row` is one record of the collection's list shape, so a column or a
   card reads only what the list returns.
@@ -294,7 +296,7 @@ layout:
     - { header: Due, value: !cel "row.dueOn" }
 compact:
   kind: Ui.CardLayout
-  size: small
+  size: sm
   content: { type: value, value: !cel "row.text" }
 ---
 kind: Ui.Filters
@@ -308,7 +310,7 @@ content: { type: composite, ref: !ref taskListing }
 
 placed as `{ type: composite, ref: !ref taskFilters }`. The presentation holds
 `relations` when the admin writes them; the listing holds `create` and `edit` as written; the bar holds `policy` when `filters` is
-written; the listing holds `paging`, `layout`, `compact` and `press` when they
+written; both hold `size` when it is written; the listing holds `paging`, `layout`, `compact` and `press` when they
 are written. The pages are yours either way. The two produce the same page, node for node — every member is on the
 wire either way, a default where nothing was written. The listing's `model` is
 the `list` shape and the bar reads the collection's `model`, so the bar can

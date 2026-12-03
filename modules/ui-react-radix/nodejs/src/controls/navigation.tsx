@@ -7,6 +7,7 @@ import { inLaterLayer, leaveClosing, useMarkedContent, vetoInToaster } from "./l
 
 /** What every entry of one navigation reads. */
 interface Scope {
+  size: NavigationProps["size"];
   layout: NavigationProps["layout"];
   open: string[];
   root: RefObject<HTMLElement | null>;
@@ -43,7 +44,7 @@ export function Navigation(props: NavigationProps) {
   return props.layout === "vertical" ? <InPlaceNavigation {...props} /> : <FloatingNavigation {...props} />;
 }
 
-function InPlaceNavigation({ label, items, open, attributes, onOpenChange, onChange }: NavigationProps) {
+function InPlaceNavigation({ size, label, items, open, attributes, onOpenChange, onChange }: NavigationProps) {
   const Root = label === undefined ? "div" : "nav";
   const follow = (event: MouseEvent, key: string) => {
     if (!plainPress(event)) return;
@@ -76,7 +77,7 @@ function InPlaceNavigation({ label, items, open, attributes, onOpenChange, onCha
     </li>
   );
   return (
-    <Root {...attributes} data-telo-part="navigation" data-layout="vertical" aria-label={label}>
+    <Root {...attributes} data-telo-part="navigation" data-size={size} data-layout="vertical" aria-label={label}>
       <ul>{items.map(entry)}</ul>
     </Root>
   );
@@ -111,7 +112,7 @@ function InPlaceGroup({ entry, open, onOpenChange, draw }: { entry: NavigationEn
   );
 }
 
-function FloatingNavigation({ label, layout, items, more, open, attributes, onOpenChange, onChange }: NavigationProps) {
+function FloatingNavigation({ size, label, layout, items, more, open, attributes, onOpenChange, onChange }: NavigationProps) {
   const root = useRef<HTMLElement | null>(null);
   const row = useRef<HTMLUListElement | null>(null);
   const fitting = useFitting(root, row, items, layout === "horizontal" && more !== undefined);
@@ -130,6 +131,7 @@ function FloatingNavigation({ label, layout, items, more, open, attributes, onOp
   // Why the primitive is about to close the outermost group.
   const reason = useRef<CloseReason>("close");
   const scope: Scope = {
+    size,
     layout,
     open,
     root,
@@ -180,6 +182,7 @@ function FloatingNavigation({ label, layout, items, more, open, attributes, onOp
       <Root
         {...attributes}
         data-telo-part="navigation"
+        data-size={size}
         data-layout={layout}
         ref={(element: HTMLElement | null) => {
           root.current = element;
@@ -321,6 +324,7 @@ function Panel({ entries, chain, trigger, scope, reason }: { entries: Navigation
       <Popper.Content asChild side={side} align="start" sideOffset={4} collisionPadding={8}>
         <NavigationMenu.Content
           data-telo-part="nav-panel"
+          data-size={scope.size}
           ref={register}
           onPointerEnter={still}
           onPointerLeave={still}

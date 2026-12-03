@@ -128,12 +128,50 @@ every token a value — from its own `tokens`, or from its stylesheets — and
 reads them for colours, spacing, radii, shadows and type, so an application's
 `tokens` change the brand under any theme.
 
-Two tokens are read by the base layer rather than by a theme, and the contract
+Every length a theme draws is a token or a `calc()` over tokens, and every colour a
+`var(--telo-color-*)`: `UiReactConformance.CheckTheme` refuses a literal length other than a
+one-pixel hairline or a literal colour (`length-literal`, `color-literal`; a system colour and
+`rgb(0 0 0 / var(--a))` are literals, `rgb(from var(--telo-color-accent) r g b / 50%)` is not) and a
+control step no rule selects through `data-size` (`size-unstyled`); only a design token's own default
+in a `:root` rule is exempt. The five steps' heights are `control-height.xs` …
+`control-height.xl` (`--telo-control-height-xs` …), the one height an entry and a
+button of a step share; the theme derives padding, gap, icon and type size of a
+sized part as fractions of it, so an application setting `control-height.md` moves every
+`md` control. The type scale has five steps (`font-size.xs` … `xl`), the corners
+`radius.xs` … `xl` and `radius.full`, and a modal's backdrop is `color.scrim`. The
+renderer's own mechanics stylesheets follow the same rules.
+
+`data-size` on a composite's root (`form`, `filters`, `listing`, `chat`, `navbar`, `nav-column`)
+tells the parts the composite draws itself which step to read: a theme sets the type
+tokens its own parts read there, and the height and font size of a part of its own on that part.
+It never sets a font size or a control height on the composite's root, which would cascade into
+the nodes an author wrote inside it.
+
+A stylesheet is the last resort for the look, after the element's own key
+(`size`, `width`, …), the application's `defaults` and its `tokens`: write one only
+for a change none of them expresses, against the parts and tokens, never literals.
+
+The tokens below are read by the base layer rather than by a theme, and the contract
 lists them as `rendererTokens` in its parts data:
 
 - `width.page` (`--telo-width-page`) is the widest a page's content is drawn
   while it carries `data-width="contained"`, centred; under
   `data-width="full"` the page has no maximum.
+- `width.sm`, `width.md` and `width.lg` (`--telo-width-sm|md|lg`) are the widths of
+  a dialog, a side drawer, a panel and an aside of that step (`full` is the viewport);
+  a popover, a confirmation and a toaster are `width.sm`, a popover holding a date range
+  is as wide as its content. A card layout's tracks are `width.<step>` × 0.6, a board
+  column `width.sm` × 0.9 and the filter bar beside its content `width.sm` × 0.8; the default
+  theme's `column` minimum is `width.sm` × 0.6. Only page composition reads `width.page`
+  and `space.page`; nothing of a surface, a menu or a card layout derives from them.
+- `control-height.xs` … `xl` (`--telo-control-height-*`) are the units the base layer's
+  measures are counted in, through the renderer-private `--ui-react-control-height`: it is
+  `control-height.md` at the root and the step's height on each element whose `data-size`
+  is a control step (never a `surface`, an `aside` or a `cards-layout`, whose `data-size`
+  is a width), so a layer's minimum width is 4.5 controls (a combobox's list 6), a list's
+  height 10, a month of the range calendar 9.5, the range panel 15.5, the chat 24 high and
+  12 at least, a chat picture 3 and a timeline's lane label 4. A set's own stylesheet counts
+  the same way through a private property of its own.
 - `space.page` (`--telo-space-page`) is the inline space between the room a
   page has and its content: `main`'s inline padding, and the inset of the
   header's and the footer's content.
@@ -473,7 +511,9 @@ compact surface, whose aside is `data-state="compact"` with no bar; `split-conte
 takes its height from one custom property the theme defines,
 `--ui-react-bar-height`, so bars side by side have their bottom lines on one
 row: a chat's default header beside a split view's aside ends where the aside's
-bar does. A theme defines it once and a bar part it styles uses it as its
+bar does. It is one control and two medium spaces
+(`calc(var(--telo-control-height-md) + 2 * var(--telo-space-md))`, `3.5rem` by default);
+`space.*` is used for gaps, padding, margins and insets alone, never to size a box. A theme defines it once and a bar part it styles uses it as its
 `min-height`, counting its bottom border in it (`box-sizing: border-box`), and
 gives a `bar` inside `chat-header` none of its own, the header being the bar.
 
@@ -976,7 +1016,7 @@ listed.
 | `data-placement="…"` | `above`, `aside`, `collapsible`, `overlay`: where the bar's controls sit now — its compact placement's below the application's `compactBelow` | `filters` |
 | `data-active="…"` | `true`, while one of its filters holds a value | `filter`, `filter-chip` |
 | `data-pending="…"` | `true`, while what was entered in a control is not yet applied: typed text not committed, a pause under `apply: typing`, a control changed before Apply under `apply: button` | `filters` |
-| `data-size="…"` | `small`, `medium`, `large`, `full` — a dialog's, a drawer's or a panel's; `small`, `medium` or `large` — how wide a card layout's cards are, or a split view's aside | `surface`, `cards-layout`, `aside` |
+| `data-size="…"` | a step, `xs`, `sm`, `md`, `lg` or `xl`: the size of the form, filters, listing, chat, navbar or navigation column the part is drawn in, and of every button, link button, chip and control part inside it — a button outside every sized element carries the application's `buttonSize`; a width, `sm`, `md`, `lg` or `full` — a dialog's, a drawer's or a panel's; `sm`, `md` or `lg` — how wide a card layout's cards are, or a split view's aside. A part carries one meaning, never both | `surface`, `cards-layout`, `aside`, `aside-toggle`, `badge`, `button`, `calendar-next`, `calendar-period`, `calendar-prev`, `cancel`, `chat`, `chat-approval-toggle`, `chat-approve`, `chat-attach`, `chat-attachment-remove`, `chat-branch-next`, `chat-branch-previous`, `chat-continue`, `chat-copy`, `chat-edit`, `chat-reasoning-toggle`, `chat-reject`, `chat-retry`, `chat-send`, `chat-starter`, `chat-stop`, `chat-tool-preview`, `chat-tool-toggle`, `command`, `filter-chip`, `filter-remove`, `filters`, `filters-add`, `filters-apply`, `filters-reset`, `filters-toggle`, `form`, `link`, `listing`, `listing-create`, `listing-sort-option`, `load-more`, `markdown-code-copy`, `media-viewer-next`, `media-viewer-previous`, `media-viewer-zoom-in`, `media-viewer-zoom-out`, `media-viewer-zoom-reset`, `nav-column`, `nav-menu`, `navbar`, `options-more`, `pager-next`, `pager-prev`, `picker-trigger`, `range-all-toggle`, `range-make-default`, `range-next`, `range-pin`, `range-preset`, `range-previous`, `range-reset-default`, `range-trigger`, `record-create`, `record-move`, `retry`, `row-action`, `row-delete`, `row-edit`, `row-menu`, `search-token-remove`, `submit`, `summary-chip-remove`, `surface-close`, `table-sort`, `timeline-next`, `timeline-prev`, `timeline-scale`, `tree-toggle` |
 | `data-frame="…"` | `framed`, `flush`: a split view's aside, or a list layout, drawn as a bordered panel of its own spaced from its neighbours, or with no frame and no gap, set against its neighbour by a divider | `split`, `aside`, `list-layout` |
 | `data-display="…"` | `inline`, `menu`: a record's actions drawn as buttons, or folded into one menu button | `row-actions` |
 | `data-embedded="…"` | `true`, on a part that draws a frame of its own (an outer border, radius and background) while it is the direct content of a flush split view's aside or content — a listing's layout counting as its listing — so it draws none, the split's frame being the one panel | `chat`, `list-layout`, `table-frame`, `tree-layout`, `calendar-grid` |
@@ -988,7 +1028,7 @@ listed.
 | `data-align="…"` | `start`, `center`, `end` — a popover's, along its side; a table column's alignment; where along its edge the toaster sits | `surface`, `markdown-table-header-cell`, `markdown-table-cell`, `toaster` |
 | `data-modal="…"` | `true`, `false` — a dialog's or a drawer's | `surface` |
 | `data-sorted="…"` | `asc`, `desc` | `table-header-cell`, `listing-sort-option` |
-| `data-width="…"` | `contained`, `full`: on `page`, how wide the page's content is drawn, as its page document says — the page's own `width`, else the application's `pageWidth` — the last page's while the next loads, absent on a path no page declares; on `header` and `footer`, how wide its content is drawn — the layout's `width`, else the application's `pageWidth` — the same on every page | `header`, `footer`, `page` |
+| `data-width="…"` | `contained`, `full`: on `page`, how wide the page's content is drawn, as its page document says — the page's own `width`, else the application's `defaults.elements.page.width` — the last page's while the next loads, absent on a path no page declares; on `header` and `footer`, how wide its content is drawn — the layout's `width`, else the application's `defaults.elements.page.width` — the same on every page | `header`, `footer`, `page` |
 | `data-actions="…"` | `inside`, `outside`: where the composer's buttons sit | `chat-composer` |
 | `data-role="…"` | `user`, `assistant`: who wrote a message | `chat-message` |
 | `data-status="…"` | `running`, `done`, `failed` — a tool call's; `pending`, `approved`, `rejected` — an approval's; `uploading`, `failed` — an attached file's | `chat-tool`, `chat-approval`, `chat-attachment-item` |
@@ -1059,7 +1099,7 @@ record's element — a `table-row`, `list-item`, `card`, `board-card`,
 `submit` of a row operation's confirmation carries none.
 
 A surface carries only the attributes its kind has: `data-side` on a drawer, a
-popover and a panel, `data-size` on a dialog, a drawer and a panel,
+popover and a panel, `data-size` — a width — on a dialog, a drawer and a panel,
 `data-align` on a popover, `data-modal` on a dialog and a drawer. On `surface`
 these hold what the application declared; a tooltip and a choice list carry a
 `data-side` and a `data-align` of their own, set by the primitive to where it

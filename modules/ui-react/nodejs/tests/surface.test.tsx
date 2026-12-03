@@ -12,9 +12,9 @@ let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
 
 const dismissAll = { escape: true, outside: true, closeButton: true };
-const drawer = (side: string) => ({ type: "drawer", side, size: "large", modal: true, dismiss: dismissAll });
+const drawer = (side: string) => ({ type: "drawer", side, size: "lg", modal: true, dismiss: dismissAll });
 const popover = { type: "popover", side: "top", align: "end", dismiss: { escape: true, outside: true } };
-const panel = (side = "end") => ({ type: "panel", side, size: "small", dismiss: { escape: true, closeButton: true } });
+const panel = (side = "end") => ({ type: "panel", side, size: "sm", dismiss: { escape: true, closeButton: true } });
 const named = (surface: Record<string, unknown>, name = "todo") => ({ ...surface, address: { name } });
 const probe = component("HostProbe", { basePath: { value: "/api/todos" } });
 /** The address a record's page is kept under. */
@@ -55,7 +55,7 @@ describe("a dialog", () => {
     rendered = await show(dialogSurface);
     await rendered.click(rendered.part("listing-create"));
     const dialog = surface(rendered)!;
-    expect(["data-surface", "data-size", "data-modal", "role"].map((name) => dialog.getAttribute(name))).toEqual(["dialog", "medium", "true", "dialog"]);
+    expect(["data-surface", "data-size", "data-modal", "role"].map((name) => dialog.getAttribute(name))).toEqual(["dialog", "md", "true", "dialog"]);
     expect(document.getElementById(dialog.getAttribute("aria-labelledby") as string)?.textContent).toBe("Create");
     expect(dialog.contains(document.activeElement)).toBe(true);
     expect(rendered.parts("surface-overlay").length).toBe(1);
@@ -119,7 +119,7 @@ describe("a drawer", () => {
     rendered = await show(drawer(side));
     await rendered.click(rendered.part("listing-create"));
     const sheet = surface(rendered)!;
-    expect(["data-surface", "data-side", "data-size", "data-modal"].map((name) => sheet.getAttribute(name))).toEqual(["drawer", side, "large", "true"]);
+    expect(["data-surface", "data-side", "data-size", "data-modal"].map((name) => sheet.getAttribute(name))).toEqual(["drawer", side, "lg", "true"]);
     await rendered.enter(task(rendered), "From a drawer");
     await rendered.click(within(rendered, "submit"));
     expect(surface(rendered)).toBeUndefined();
@@ -243,7 +243,7 @@ describe("a panel", () => {
     rendered = await show(panel(side));
     await rendered.click(rendered.parts("row-edit")[0]);
     const aside = surface(rendered)!;
-    expect(["data-surface", "data-side", "data-size"].map((name) => aside.getAttribute(name))).toEqual(["panel", side, "small"]);
+    expect(["data-surface", "data-side", "data-size"].map((name) => aside.getAttribute(name))).toEqual(["panel", side, "sm"]);
     expect(aside.parentElement).toBe(rendered.part("listing"));
     expect(rendered.part("listing-main").parentElement).toBe(rendered.part("listing"));
     expect(rendered.parts("surface-overlay")).toEqual([]);
