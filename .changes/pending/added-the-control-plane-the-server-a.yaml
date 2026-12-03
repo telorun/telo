@@ -1,0 +1,17 @@
+units:
+  apps/control-plane: Added
+body: "The control plane: the server a person installs to deploy Telo applications to
+  machines of their own. One Rust program, as one process or several replicas, serves
+  the deploy protocol at one address: discovery, sign-in codes, deploy tokens, identity
+  token trusts (GitHub Actions and any OpenID Connect issuer, air-gapped ones included),
+  projects, stages, apps and environments, variables and need values, application
+  archives, targets, deployments and their operations, promotion, public addresses with
+  custom and base domains, volumes, followed events and logs, and the audit log.
+  Targets' agents enroll with it, prepare and run what it decides, and read registries,
+  module sources and Telo's releases through its mirror, which serves what it holds when
+  they cannot be reached. It keeps everything in SQLite, or in PostgreSQL when one is
+  named, which is filled from the SQLite store of the machine; content is kept in a
+  directory or an S3 bucket, and every value an application is given is sealed under a
+  key of its environment. It backs its store up daily, and a restored store adopts what
+  the agents run. On the machine it also has sign-in, tokens, ca, backup and restore.
+  Nothing is required of its environment."

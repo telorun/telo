@@ -39,6 +39,7 @@ describe("telo needs report", () => {
     expect(JSON.parse(stdout)).toEqual({
       reportVersion: 1,
       dimensions: [],
+      applications: [],
       needs: [
         {
           path: "sessionKey",
@@ -231,6 +232,21 @@ describe("telo needs report", () => {
       expect(status).toBe(0);
       expect(stdout).toMatch(line);
     }
+  });
+
+  it("lists the child applications its resources run, a scoped one beneath its holder, each with its own needs", () => {
+    const fixture = path.join(ROOT, "cli/nodejs/tests/__fixtures__/needs-report-applications");
+    const { stdout, status } = runCli(["needs", "report", "-o", "json", fixture]);
+    expect(status).toBe(0);
+    expect(
+      JSON.parse(stdout).applications.map((a: { path: string; needs: Array<{ path: string; fields: unknown }> }) => ({
+        path: a.path,
+        needs: a.needs.map((n) => [n.path, n.fields]),
+      })),
+    ).toEqual([
+      { path: "stateful", needs: [["state", { path: field("STATEFUL_STATE_DIR", "bound", true, false) }]] },
+      { path: "seq.plain", needs: [] },
+    ]);
   });
 
   it("gives no report for an application the kernel would refuse, naming the refusal", () => {

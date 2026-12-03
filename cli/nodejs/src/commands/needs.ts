@@ -2,7 +2,8 @@ import { requirementSentence, type RequirementDimension } from "@telorun/analyze
 import type { Argv } from "yargs";
 import { loadNeedTable } from "../load-need-table.js";
 import { createLogger, type Logger } from "../logger.js";
-import { buildNeedsReport, type NeedsReport } from "../needs-report.js";
+import { buildNeedsReport, type NeedsReport, type NeedsReportApplication } from "../needs-report.js";
+import { reportApplications, type ApplicationDimensions } from "../needs-report-applications.js";
 import { outLine, output } from "../output.js";
 
 /**
@@ -23,11 +24,15 @@ async function runReport(argv: { manifest: string }): Promise<void> {
     loaded.requirements,
     loaded.dimensions,
   );
+  const applicationDimensions: ApplicationDimensions = new Map();
+  const applications = await reportApplications(loaded, log, applicationDimensions);
+  if (!applications) return;
+  report.applications = applications;
   if (output().isJson) {
     output().document(report);
     return;
   }
-  printReport(report, loaded.dimensions, log);
+  printReport(report, loaded.dimensions, applicationDimensions, log);
 }
 
 /** `optional`, `required`, `required when <sentence>`, or nothing for a need
@@ -38,12 +43,35 @@ function requirementMark(need: NeedsReport["needs"][number], dimensions: readonl
   return need.requiredWhen ? `required when ${requirementSentence(need.requiredWhen, dimensions)}` : "required";
 }
 
-function printReport(report: NeedsReport, dimensions: readonly RequirementDimension[], log: Logger): void {
-  if (report.needs.length === 0) {
-    outLine("No needs are read from the environment.");
-    return;
+function printReport(
+  report: NeedsReport,
+  dimensions: readonly RequirementDimension[],
+  applicationDimensions: ApplicationDimensions,
+  log: Logger,
+): void {
+  if (report.needs.length === 0) outLine("No needs are read from the environment.");
+  printNeeds(report.needs, dimensions, log);
+  printApplications(report.applications, "", applicationDimensions, log);
+}
+
+function printApplications(
+  applications: readonly NeedsReportApplication[],
+  parent: string,
+  dimensions: ApplicationDimensions,
+  log: Logger,
+): void {
+  for (const application of applications) {
+    const label = parent ? `${parent} > ${application.path}` : application.path;
+    outLine();
+    outLine(`application ${label}  ${log.dim("runs as a child, read as an application of its own")}`);
+    if (application.needs.length === 0) outLine("  No needs are read from the environment.");
+    printNeeds(application.needs, dimensions.get(application) ?? [], log);
+    printApplications(application.applications ?? [], label, dimensions, log);
   }
-  report.needs.forEach((need, index) => {
+}
+
+function printNeeds(needs: NeedsReport["needs"], dimensions: readonly RequirementDimension[], log: Logger): void {
+  needs.forEach((need, index) => {
     if (index > 0) outLine();
     const type = need.type.module ? `${need.type.name} (${need.type.module})` : need.type.name;
     const mark = requirementMark(need, dimensions);
@@ -72,9 +100,10 @@ export function needsCommand(yargs: Argv): Argv {
     "Inspect what an application asks whoever runs it for",
     (y) =>
       y
+        .epilogue("The values a deployed app's needs are given are set with `telo deploy needs`.")
         .command(
           "report <manifest>",
-          "List every need the application reads from the environment, and the variable each field is read from — nothing is booted",
+          "List every need the application and the child applications it runs read from the environment, and the variable each field is read from — nothing is booted",
           (yy) =>
             yy.positional("manifest", {
               describe:

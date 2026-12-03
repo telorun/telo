@@ -1,0 +1,80 @@
+# Read instead of the root's .dockerignore: this image builds from the repository root
+# (`docker build -f apps/deploy-agent/Dockerfile .`) and needs only what is admitted below. Everything else in the
+# context is part of the image's release payload, so an unrelated file here would plan the image again.
+*
+# The licence the image carries at /LICENSE.
+!LICENSE
+!apps/deploy-agent/Cargo.toml
+!apps/deploy-agent/src
+!apps/deploy-agent/config-schema.json
+!apps/deploy-agent/upstream-releases.json
+!apps/control-plane/Cargo.toml
+!apps/control-plane/src/lib.rs
+!apps/control-plane/src/main.rs
+# Every other workspace member's manifest and target roots: cargo reads them, though it compiles only this
+# program's closure.
+!Cargo.toml
+!Cargo.lock
+!kernel/nodejs/tests/napi-echo/Cargo.toml
+!kernel/nodejs/tests/napi-echo/src/lib.rs
+!kernel/nodejs/tests/napi-controller-errors/Cargo.toml
+!kernel/nodejs/tests/napi-controller-errors/src/lib.rs
+!tests/__fixtures__/rust-functions/rust/Cargo.toml
+!tests/__fixtures__/rust-functions/rust/src/lib.rs
+!cel/rust/Cargo.toml
+!cel/rust/src/lib.rs
+!cel/rust/value/Cargo.toml
+!cel/rust/value/src/lib.rs
+!message-format/rust/Cargo.toml
+!message-format/rust/src/lib.rs
+!release/rust/Cargo.toml
+!release/rust/src/lib.rs
+!packages/glob/rust/Cargo.toml
+!packages/glob/rust/src/lib.rs
+!sdk/rust/Cargo.toml
+!sdk/rust/src/lib.rs
+!sdk/rust/core/Cargo.toml
+!sdk/rust/core/src/lib.rs
+!sdk/rust/abi/Cargo.toml
+!sdk/rust/abi/src/lib.rs
+!sdk/rust/macros/Cargo.toml
+!sdk/rust/macros/src/lib.rs
+!templating/rust/Cargo.toml
+!templating/rust/src/lib.rs
+!analyzer/rust/Cargo.toml
+!analyzer/rust/src/lib.rs
+!kernel/rust/Cargo.toml
+!kernel/rust/src/lib.rs
+!cli/rust/Cargo.toml
+!cli/rust/src/main.rs
+!cli/rust/desktop-host/Cargo.toml
+!cli/rust/desktop-host/src/lib.rs
+!cli/rust/desktop-host/src/main.rs
+!modules/console/rust/Cargo.toml
+!modules/console/rust/src/lib.rs
+!examples/local-modules/pow-rust/rust/Cargo.toml
+!examples/local-modules/pow-rust/rust/src/lib.rs
+!packages/runner-core/supervisor/Cargo.toml
+!packages/runner-core/supervisor/src/lib.rs
+!packages/runner-core/supervisor/src/main.rs
+# The crates the program is built from, whole, and what they embed.
+!packages/deploy-agent-protocol/Cargo.toml
+!packages/deploy-agent-protocol/src
+!packages/deploy-agent-protocol/conformance/hpke.json
+!packages/deploy-protocol/rust/Cargo.toml
+!packages/deploy-protocol/rust/src
+!packages/deploy-protocol/conformance/requests.json
+!packages/application-archive/rust/Cargo.toml
+!packages/application-archive/rust/src
+!packages/http-transport/Cargo.toml
+!packages/http-transport/src
+!packages/oci-client/rust/Cargo.toml
+!packages/oci-client/rust/src
+!packages/release-signature/rust/Cargo.toml
+!packages/release-signature/rust/src
+!packages/release-signature/rust/build.rs
+!packages/release-signature/release-roots.json
+!packages/release-signature/release-keys.dsse.json
+!packages/secret-seed/rust/Cargo.toml
+!packages/secret-seed/rust/src
+**/target

@@ -1,0 +1,53 @@
+[package]
+name = "telo-control-plane"
+version = "0.1.0"
+license-file = "../../LICENSE"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+description = "The Telo control plane: serves the deploy protocol at one address, on SQLite or PostgreSQL, as one process or several replicas. Rust only."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "telo-control-plane"
+path = "src/main.rs"
+
+[dependencies]
+# X25519, HKDF, AES-256-GCM, JWT signatures and the random source.
+aws-lc-rs = { version = "1", default-features = false, features = ["alloc", "aws-lc-sys"] }
+base64 = "0.22"
+# A published module's manifest is a gzipped tar.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+bytes = "1"
+http-body = "1"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+rusqlite = { version = "0.43", default-features = false, features = ["backup", "bundled", "cache"] }
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+# The provider is passed explicitly wherever TLS is spoken; the process default is neither installed nor read.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+telo-deploy-agent-protocol = { path = "../../packages/deploy-agent-protocol" }
+telorun-application-archive = { path = "../../packages/application-archive/rust" }
+telorun-deploy-protocol = { path = "../../packages/deploy-protocol/rust" }
+telorun-http-transport = { path = "../../packages/http-transport" }
+telorun-oci-client = { path = "../../packages/oci-client/rust", default-features = false, features = ["tokio"] }
+telorun-release-signature = { path = "../../packages/release-signature/rust" }
+telorun-secret-seed = { path = "../../packages/secret-seed/rust" }
+time = { version = "0.3", default-features = false, features = ["formatting", "macros", "parsing", "std"] }
+# Current-thread only: `rt-multi-thread` is never enabled.
+tokio = { version = "1", default-features = false, features = ["fs", "io-std", "io-util", "macros", "net", "rt", "signal", "sync", "time"] }
+tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+unicode-normalization = "0.1"
+url = "2"
+webpki-roots = "1"
+
+[dev-dependencies]
+# `FakeAgent`: deployments that become healthy.
+telo-deploy-agent-protocol = { path = "../../packages/deploy-agent-protocol", features = ["test-support"] }
+tempfile = "3"
+rustix = { version = "1", default-features = false, features = ["process"] }

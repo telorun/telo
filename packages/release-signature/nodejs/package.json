@@ -1,0 +1,52 @@
+{
+  "name": "@telorun/release-signature",
+  "version": "0.1.0",
+  "description": "Telo release signing: DSSE envelopes over Ed25519, the release and release-keys payloads, the embedded root keys, the one verification order and the never-backwards rule.",
+  "keywords": [
+    "telo",
+    "release",
+    "signature",
+    "dsse",
+    "ed25519"
+  ],
+  "author": "Bartosz Pasiński <bartosz.pasinski@codenet.pl>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/telorun/telo.git",
+    "directory": "packages/release-signature/nodejs"
+  },
+  "homepage": "https://github.com/telorun/telo#readme",
+  "bugs": {
+    "url": "https://github.com/telorun/telo/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/**",
+    "src/**"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "embed": "node ../scripts/embed.mjs",
+    "test": "vitest run",
+    "prepack": "node ../scripts/check-release-roots.mjs --when-publishing && cp ../LICENSE ../README.md . && node ../../../scripts/rewrite-pack-links.mjs . --readme-from ../README.md",
+    "postpack": "node ../../../scripts/rewrite-pack-links.mjs . --restore && rm -f LICENSE README.md"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

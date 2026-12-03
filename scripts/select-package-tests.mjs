@@ -15,6 +15,8 @@
 //   suites              whether the example / starter / blueprint suites and the
 //                       cross-platform manifest checks run
 //   rust                whether the cargo job runs
+//   deploy              whether the control plane's and the deploy agent's tests that drive
+//                       a container engine run, and their memory is measured
 //   core                { mode, buildArgs, testArgs } for the analyzer, kernel, CLI
 //                       and host runner alone — the macOS and Windows core job. mode
 //                       is "full" (all four run) or "none"; every runtime change, shared
@@ -44,7 +46,17 @@ const SHARED =
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig[^/]*\.json|vitest[^/]*|\.npmrc|\.github\/workflows\/test\.yml|scripts\/select-package-tests\.mjs)$/;
 const INERT = /\.md$|^(docs|\.changes|\.claude|\.github|\.vscode)\//;
 const SUITES = /^(examples|starters|blueprints)\//;
-const RUST = /(^|\/)rust\/|\.rs$|(^|\/)Cargo\.(toml|lock)$|^rust-toolchain/;
+/** Crates and what they read. A component in Rust alone keeps its vectors beside its sources; the install
+    scripts are run by the control plane's tests, and its image is built by the deploy jobs. */
+const RUST = /(^|\/)rust\/|\.rs$|(^|\/)Cargo\.(toml|lock)$|^rust-toolchain|^packages\/deploy-agent-protocol\/conformance\/|^apps\/control-plane\/(.*\.sql$|install\/|Dockerfile(\.dockerignore)?$)|^apps\/deploy-agent\/(config-schema\.json$|upstream-releases\.json$|tests\/front-proxies\/|install\/|Dockerfile(\.dockerignore)?$)/;
+/** The control plane, the deploy agent and every crate they are built from. */
+const DEPLOY =
+  /^apps\/(control-plane|deploy-agent)\/|^packages\/(deploy-agent-protocol|http-transport|deploy-protocol|release-signature|secret-seed|application-archive|oci-client)\/|^Cargo\.(toml|lock)$/;
+/** The deploy protocol's runner, which the control plane's own tests run. */
+const RUNNER = /^packages\/deploy-protocol\/nodejs\/(src|bin)\//;
+/** What a component's Node package and its crate both read: the vectors, schema and embedded files above them. */
+const TWINNED =
+  /^packages\/(application-archive|deploy-protocol|release-signature|secret-seed)\/(conformance\/|[^/]+-schema\.json$|release-[^/]+\.json$)/;
 
 /** The packages the macOS and Windows core job tests: the host runner's process
  *  groups and `taskkill` path differ per platform. */
@@ -90,7 +102,8 @@ function ownerOf(file, packages) {
     if (!file.startsWith(`${pkg.dir}/`)) continue;
     if (!owner || pkg.dir.length > owner.dir.length) owner = pkg;
   }
-  return owner;
+  const twin = owner ? null : TWINNED.exec(file);
+  return twin ? (packages.find((pkg) => pkg.dir === `packages/${twin[1]}/nodejs`) ?? null) : owner;
 }
 
 function withDependents(names, packages) {
@@ -143,16 +156,18 @@ export function selectPackageTests(changed, packages) {
     packageIntegration: true,
     suites: true,
     rust: true,
+    deploy: true,
   });
 
   const touched = new Set();
   let suites = false;
   let rust = false;
+  const deploy = changed.some((file) => DEPLOY.test(file));
   for (const file of changed) {
     if (RUNTIME.test(file)) return everything(`\`${file}\` is part of the runtime or the standard library`);
     if (SHARED.test(file)) return everything(`\`${file}\` is something every package stands on`);
     if (SUITES.test(file)) suites = true;
-    if (RUST.test(file)) rust = true;
+    if (RUST.test(file) || TWINNED.test(file) || RUNNER.test(file)) rust = true;
     const owner = ownerOf(file, packages);
     if (owner) touched.add(owner.name);
     else if (!INERT.test(file) && !SUITES.test(file) && !RUST.test(file)) {
@@ -175,6 +190,7 @@ export function selectPackageTests(changed, packages) {
       packageIntegration: false,
       suites,
       rust,
+      deploy,
     };
   }
   return {
@@ -186,6 +202,7 @@ export function selectPackageTests(changed, packages) {
     packageIntegration: has("test:integration").length > 0,
     suites,
     rust,
+    deploy,
   };
 }
 

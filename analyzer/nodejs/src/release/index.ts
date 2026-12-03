@@ -48,7 +48,30 @@ export type {
 } from "./workspace-config.js";
 
 export {
+  checkOverridePaths,
+  editDeployMarker,
+  isExactTeloVersion,
+  normalizeApplicationPath,
+  normalizeControlPlane,
+  resolveDeployTarget,
+  teloVersionFor,
+} from "./workspace-deploy.js";
+export type {
+  ApplicationProbe,
+  DeployMarkerEdit,
+  DeploySettings,
+  DeployStage,
+  DeployTarget,
+  TeloOverride,
+  TeloSettings,
+  TeloVersionChoice,
+} from "./workspace-deploy.js";
+
+export {
   AUDIT_BLOCK_SCHEMA,
+  DEPLOY_BLOCK_SCHEMA,
+  DEPLOY_STAGE_KEYS,
+  TELO_BLOCK_SCHEMA,
   AUDIT_IGNORE_ENTRY_KEYS,
   ENV_BLOCK_SCHEMA,
   ENV_FILE_ENTRY_KEYS,

@@ -1,3 +1,4 @@
+import { platformUserCacheRoot } from "@telorun/kernel";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -25,18 +26,7 @@ export const APP_INFO_ENV = "TELO_APP_INFO";
 export function userCacheRoot(env: NodeJS.ProcessEnv = process.env): string | null {
   const override = env[APP_DIR_ENV]?.trim();
   if (override) return path.resolve(override);
-  if (process.platform === "win32") {
-    const local = env.LOCALAPPDATA?.trim();
-    return local ? path.join(local, "telo") : null;
-  }
-  if (process.platform === "darwin") {
-    const home = env.HOME?.trim();
-    return home ? path.join(home, "Library", "Caches", "telo") : null;
-  }
-  const xdg = env.XDG_CACHE_HOME?.trim();
-  if (xdg) return path.join(xdg, "telo");
-  const home = env.HOME?.trim();
-  return home ? path.join(home, ".cache", "telo") : null;
+  return platformUserCacheRoot(env);
 }
 
 /** A directory under the cache root that this process can actually write, or

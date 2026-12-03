@@ -1,0 +1,22 @@
+[package]
+name = "telorun-deploy-protocol"
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+description = "The Telo deploy protocol for Rust: shapes, codes, the request table, request validation over schema nodes held as static data, and the pure helpers both sides need. The twin of @telorun/deploy-protocol, rendered from the same schema and held to the same vectors."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+base64 = "0.22"
+httpdate = "1"
+regex-lite = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+
+[dev-dependencies]
+sha2 = "0.10"

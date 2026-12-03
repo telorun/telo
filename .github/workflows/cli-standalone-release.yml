@@ -29,6 +29,18 @@ name: Release standalone CLI
 # and a final or patch as latest unless a higher release already is
 # (`scripts/release-promote.mjs`).
 #
+# linux arm64 musl has no official Node runtime, so no binary: its archive
+# `telo-<version>-linux-arm64-musl-node.tar.gz` holds the bundled CLI, esbuild and the
+# browser entries, started by the host's Node (`node-archive`).
+#
+# THE RELEASE IS SIGNED BEFORE IT IS PUBLISHED. Once every archive is attached, `sign`
+# (environment `release-signing`) writes `release.dsse.json` over the CLI archives and the
+# runtime image `docker.io/telorun/node:<version>-slim`, which the Publish run pushed before
+# calling this, attaches it with `release-keys.dsse.json`, and pushes the release as the OCI
+# artifact `ghcr.io/telorun/releases/telo:<version>`; `bundle` attaches the air-gapped
+# `telo-<version>-bundle-linux-<arch>.tar` built from that artifact; only then does
+# `promote` publish the release. Candidates are signed too.
+#
 # The webview helper `telo run` drives as the desktop host (`cli/rust/desktop-host`)
 # is published beside the CLI as `telo-desktop-host-<version>-<os>-<arch>[-<libc>]`,
 # one asset per target, and listed in the same `checksums.txt`. The CLI does not
@@ -326,6 +338,71 @@ jobs:
           path: desktop-host-dist/*
           if-no-files-found: error
 
+  # The platform no single-file executable exists for: the CLI bundled into a directory
+  # the host's Node starts, `telo-<version>-linux-arm64-musl-node/telo.mjs`.
+  node-archive:
+    name: Build (linux-arm64-musl-node)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace
+        env:
+          TELO_RELEASE_BUILD: "1"
+        run: pnpm --filter "@telorun/cli..." build
+
+      - name: Build the archive
+        env:
+          TELO_RELEASE_BUILD: "1"
+        run: pnpm --filter @telorun/cli exec node scripts/build-standalone.mjs --node-directory --target linux-arm64-musl --out ../../dist-standalone
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: telo-linux-arm64-musl-node
+          path: dist-standalone/*.tar.gz
+          if-no-files-found: error
+
+  # Run where it is for: an arm64 musl userland whose only telo is the archive's.
+  verify-node-archive:
+    name: Verify install (linux-arm64-musl-node)
+    needs: node-archive
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Download linux-arm64-musl-node
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: telo-linux-arm64-musl-node
+          path: artifacts
+
+      - name: Run it with the host's Node
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/artifacts:/artifacts" -e VERSION node:24-alpine sh -c '
+            set -eu
+            tar xzf "/artifacts/telo-$VERSION-linux-arm64-musl-node.tar.gz" -C /opt
+            out=$(node "/opt/telo-$VERSION-linux-arm64-musl-node/telo.mjs" --version)
+            [ "$out" = "$VERSION" ] || { echo "unexpected: $out"; exit 1; }
+            "/opt/telo-$VERSION-linux-arm64-musl-node/esbuild" --version
+          '
+
   # The only place "no Node.js installed" is a fact rather than an assumption:
   # images that have never had it. macOS and Windows have no such image, so their
   # equivalent is the PATH-stripped smoke test in the build job.
@@ -415,11 +492,11 @@ jobs:
           '
 
   release:
-    name: Attach binaries and publish the release
-    needs: [build, desktop-host, verify, package-app]
+    name: Attach binaries to the draft release
+    needs: [build, desktop-host, verify, package-app, node-archive, verify-node-archive]
     runs-on: ubuntu-latest
     permissions:
-      contents: write # zizmor: ignore[excessive-permissions] attaches the installers to the draft release and publishes it
+      contents: write # zizmor: ignore[excessive-permissions] attaches the installers to the draft release
     steps:
       # By pattern: inside the Publish run the Docker jobs' build records are
       # artifacts too, and they cannot be downloaded.
@@ -463,8 +540,146 @@ jobs:
           fail_on_unmatched_files: true
           draft: true
 
-      # The scripts come from the tag, after the downloads: a checkout cleans
-      # the workspace, and nothing downloaded is needed past the attach above.
+  # The signature over the CLI archives and the runtime image, attached beside the archives,
+  # and the release as the OCI artifact a control plane's mirror and `telo deploy` read. The
+  # environment holds TELO_RELEASE_SIGNING_KEY and admits `release/*` alone; a key that is not
+  # an open entry of the committed keys file signs nothing, and the envelope is verified before
+  # it is written.
+  sign:
+    name: Sign the release
+    needs: release
+    runs-on: ubuntu-latest
+    environment: release-signing
+    permissions:
+      contents: write # zizmor: ignore[excessive-permissions] attaches the signature to the draft release
+      packages: write # zizmor: ignore[excessive-permissions] pushes the release artifact to GHCR
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install and build the signing packages
+        # No dependency's install script runs in a job that publishes.
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @telorun/release-signature --filter @telorun/oci-client run build
+
+      # The archives as the release job attached them, from the same artifacts.
+      - name: Download every archive
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: telo-*
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+
+      # The kernel ABI a closure is prepared for, read from the runtime image itself.
+      - name: Write the payload
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          image="docker.io/telorun/node:$VERSION-slim"
+          modules=$(docker run --rm --entrypoint node "$image" -p process.versions.modules)
+          [[ "$modules" =~ ^[0-9]+$ ]] || { echo "::error::$image answers no Node module version ($modules)."; exit 1; }
+          jq -n --arg image "$image" --arg abi "node-$modules" \
+            '[{ role: "runtime", reference: $image, libc: "gnu", abi: $abi }]' > "$RUNNER_TEMP/images.json"
+          node scripts/release-signing.mjs payload --product telo --version "$VERSION" \
+            --images "$RUNNER_TEMP/images.json" --files "$RUNNER_TEMP/release" --out "$RUNNER_TEMP/payload.json"
+
+      - name: Sign
+        env:
+          TELO_RELEASE_SIGNING_KEY: ${{ secrets.TELO_RELEASE_SIGNING_KEY }}
+        run: node scripts/release-signing.mjs sign --payload "$RUNNER_TEMP/payload.json" --out "$RUNNER_TEMP/release"
+
+      - name: Attach the signature to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/release/release.dsse.json" "$RUNNER_TEMP/release/release-keys.dsse.json" --clobber
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the release artifact
+        run: node scripts/release-artifact.mjs push --dir "$RUNNER_TEMP/release"
+
+  # `telo-<version>-bundle-linux-<arch>.tar`: the runtime image of the platform and the whole
+  # release, read back from the artifact just pushed and verified as an installation would.
+  bundle:
+    name: Bundle (linux/${{ matrix.arch }})
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # zizmor: ignore[excessive-permissions] attaches the bundle to the draft release
+      packages: read # reads the release artifact before its package is public
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install and build the signing packages
+        # No dependency's install script runs in a job that publishes.
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @telorun/release-signature --filter @telorun/oci-client run build
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Make the bundle and attach it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          node scripts/release-artifact.mjs pull --product telo --version "$VERSION" --dir "$RUNNER_TEMP/release"
+          bundle="$RUNNER_TEMP/telo-$VERSION-bundle-linux-$ARCH.tar"
+          node scripts/release-bundle.mjs --platform "linux/$ARCH" --out "$bundle" --release "$RUNNER_TEMP/release"
+          gh release upload "$TAG" "$bundle" --clobber
+
+  promote:
+    name: Publish the release
+    needs: [sign, bundle]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # zizmor: ignore[excessive-permissions] publishes the draft release
+    steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -477,8 +692,9 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts --filter @telorun/monorepo
 
       # The gate this whole workflow exists to hold: the release becomes visible
-      # only now, with every archive and installer attached and verified. Until
-      # this step runs it is a draft, which `releases/latest` does not serve.
+      # only now, with every archive and installer attached and verified and the
+      # whole signed. Until this step runs it is a draft, which `releases/latest`
+      # does not serve.
       - name: Publish the release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -489,13 +705,13 @@ jobs:
   # `telo.sh/install.sh` and `/install.ps1` are Cloudflare redirect rules to the
   # scripts at a release tag; this moves them to the tag just published. Rules
   # are found by their current target, not a stored id, so recreating one in
-  # the dashboard does not break the release. Running after `release` means the
+  # the dashboard does not break the release. Running after `promote` means the
   # redirect never names a draft, and a failure here leaves the previous tag's
   # installers in place. Only a final or patch moves it, and only forward: a
   # candidate's installers are for whoever installs the pre-release by hand.
   redirect:
     name: Point telo.sh at this release's installers
-    needs: release
+    needs: promote
     if: inputs.channel != 'candidate'
     runs-on: ubuntu-latest
     steps:

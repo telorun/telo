@@ -27,6 +27,19 @@ export interface NeedsReport {
    *  and the environment variables its value is read from. */
   dimensions: ReportedDimension[];
   needs: NeedsReportEntry[];
+  /** The child applications the application's resources run, each by its path
+   *  as the host's `apps/<path>` state directory spells it, with the needs it
+   *  reads from the environment as an application of its own. */
+  applications: NeedsReportApplication[];
+}
+
+export interface NeedsReportApplication {
+  path: string;
+  needs: NeedsReportEntry[];
+  /** The dimensions the child's needs are required by; absent when it has none. */
+  dimensions?: ReportedDimension[];
+  /** The child's own child applications, by their path beneath it; absent when it runs none. */
+  applications?: NeedsReportApplication[];
 }
 
 export interface NeedsReportEntry {
@@ -65,6 +78,7 @@ export function buildNeedsReport(
     reportVersion: 1,
     dimensions: reportedDimensions(dimensions),
     needs: table.environment.map((entry) => reportEntry(graph, entry, needType, requirements)),
+    applications: [],
   };
 }
 

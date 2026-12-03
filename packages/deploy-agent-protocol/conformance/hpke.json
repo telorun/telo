@@ -1,0 +1,35 @@
+{
+ "format": 1,
+ "suites": [
+  {
+   "name": "DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-128-GCM",
+   "aead_id": 1,
+   "info": "4f6465206f6e2061204772656369616e2055726e",
+   "ikmE": "7268600d403fce431561aef583ee1613527cff655c1343f29812e66706df3234",
+   "ikmR": "6db9df30aa07dd42ee5e8181afdb977e538f5e1fec8a06223f33f7013e525037",
+   "skRm": "4612c550263fc8ad58375df3f557aac531d26850903e55a9f23f21d8534e8ac8",
+   "pkRm": "3948cfe0ad1ddb695d780e59077195da6c56506b027329794ab02bca80815c4d",
+   "enc": "37fda3567bdbd628e88668c3c8d7e97d1d1253b6d4ea6d44c150f741f1bf4431",
+   "encryptions_accumulated": "dcabb32ad8e8acea785275323395abd0",
+   "first": {
+    "key": "4531685d41d65f03dc48f6b8302c05b0",
+    "base_nonce": "56d890e5accaaf011cff4b7d",
+    "shared_secret": "fe0e18c9f024ce43799ae393c7e8fe8fce9d218875e8227b0187c04e7d2ea1fc",
+    "aad": "436f756e742d30",
+    "pt": "4265617574792069732074727574682c20747275746820626561757479",
+    "ct": "f938558b5d72f1a23810b4be2ab4f84331acc02fc97babc53a52ae8218a355a96d8770ac83d07bea87e13c512a"
+   }
+  },
+  {
+   "name": "DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM",
+   "aead_id": 2,
+   "info": "4f6465206f6e2061204772656369616e2055726e",
+   "ikmE": "2cd7c601cefb3d42a62b04b7a9041494c06c7843818e0ce28a8f704ae7ab20f9",
+   "ikmR": "dac33b0e9db1b59dbbea58d59a14e7b5896e9bdf98fad6891e99d1686492b9ee",
+   "skRm": "497b4502664cfea5d5af0b39934dac72242a74f8480451e1aee7d6a53320333d",
+   "pkRm": "430f4b9859665145a6b1ba274024487bd66f03a2dd577d7753c68d7d7d00c00c",
+   "enc": "6c93e09869df3402d7bf231bf540fadd35cd56be14f97178f0954db94b7fc256",
+   "encryptions_accumulated": "1702e73e1e71705faa8241022af1deea"
+  }
+ ]
+}

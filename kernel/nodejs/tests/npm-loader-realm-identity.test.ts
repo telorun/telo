@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import * as crypto from "crypto";
 import { realpathSync } from "fs";
 import * as fs from "fs/promises";
 import * as os from "os";
@@ -7,6 +6,7 @@ import * as path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { NpmControllerLoader, __testing__ } from "../src/controller-loaders/npm-loader.js";
 import { ControllerEnvMissingError } from "../src/controller-loaders/napi-loader.js";
+import { remoteCacheRoot } from "../src/user-cache-root.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..", "..");
@@ -200,23 +200,21 @@ describe("NpmControllerLoader single-realm install", () => {
   );
 
   it(
-    "anchors http(s) entry URLs to a hash-keyed cache directory and materializes a working install root",
+    "anchors http(s) and oci entry URLs in the per-user remote cache and materializes a working install root",
     async () => {
-      // `TELO_NPM_CACHE_DIR` overrides the default `~/.cache/telo/remote` so
-      // the test doesn't pollute the developer's cache. The path inside is
-      // still derived from sha256(entryUrl), exactly as a real `pnpm telo
-      // https://...yaml` invocation would compute it.
+      // The per-user anchors move so the test doesn't pollute the developer's own cache.
       const cacheDir = await fs.mkdtemp(path.join(TMP_ROOT, "telo-remote-cache-"));
-      const originalCacheDir = process.env.TELO_NPM_CACHE_DIR;
-      process.env.TELO_NPM_CACHE_DIR = cacheDir;
+      const anchors = ["XDG_CACHE_HOME", "HOME", "LOCALAPPDATA"] as const;
+      const saved = anchors.map((name) => process.env[name]);
+      for (const name of anchors) process.env[name] = cacheDir;
       try {
         const entryUrl = "https://example.com/manifest.yaml";
         const loader = new NpmControllerLoader({ entryUrl });
 
         // baseUri = file:// so `local_path` resolves — in a real remote run
         // the baseUri would also be HTTP (registry-served definitions) and
-        // the loader would fall through to a registry install. The hash-keyed
-        // root computation is the same either way; using `local_path` here
+        // the loader would fall through to a registry install. The root
+        // computation is the same either way; using `local_path` here
         // keeps the test off the public npm registry.
         const fakeBaseUri = pathToFileURL(path.join(repoRoot, "fake-manifest.yaml")).toString();
         const result = await loader.load(
@@ -225,20 +223,22 @@ describe("NpmControllerLoader single-realm install", () => {
         );
         expect(result.instance).toBeDefined();
 
-        // The URL hash still anchors the cache directory; the install root is
-        // one level further in, keyed by (entry, host platform) like every other.
-        const expectedHash = crypto.createHash("sha256").update(entryUrl).digest("hex");
+        // One root for every remote entry; within it, keyed by (entry, host platform) like every other.
         const expectedRoot = await __testing__.installRootIn(entryUrl);
-        expect(expectedRoot.startsWith(path.join(cacheDir, expectedHash, "npm") + path.sep)).toBe(
-          true,
+        expect(expectedRoot.startsWith(path.join(remoteCacheRoot()!, "npm") + path.sep)).toBe(true);
+        expect(remoteCacheRoot()!.startsWith(cacheDir)).toBe(true);
+        expect(__testing__.computeInstallRoot("oci://ghcr.io/acme/app@1.0.0")).toBe(
+          __testing__.computeInstallRoot(entryUrl),
         );
 
         // Sanity: the install root was actually materialized at the expected path.
         const stat = await fs.stat(path.join(expectedRoot, "node_modules"));
         expect(stat.isDirectory()).toBe(true);
       } finally {
-        if (originalCacheDir === undefined) delete process.env.TELO_NPM_CACHE_DIR;
-        else process.env.TELO_NPM_CACHE_DIR = originalCacheDir;
+        anchors.forEach((name, i) => {
+          if (saved[i] === undefined) delete process.env[name];
+          else process.env[name] = saved[i];
+        });
         await fs.rm(cacheDir, { recursive: true, force: true });
       }
     },

@@ -36,7 +36,7 @@
 !packages/debug-wire
 !packages/runner-protocol
 !packages/share-tunnel
-!packages/secret-seed
+!packages/secret-seed/nodejs
 !packages/osv
 # The session supervisor's cargo build reads every workspace member's manifest
 # and target root, though it compiles only its own crate.
@@ -58,6 +58,26 @@
 !release/rust/src/lib.rs
 !packages/glob/rust/Cargo.toml
 !packages/glob/rust/src/lib.rs
+!packages/application-archive/rust/Cargo.toml
+!packages/application-archive/rust/src/lib.rs
+!packages/deploy-agent-protocol/Cargo.toml
+!packages/deploy-agent-protocol/src/lib.rs
+!packages/deploy-protocol/rust/Cargo.toml
+!packages/deploy-protocol/rust/src/lib.rs
+!packages/release-signature/rust/Cargo.toml
+!packages/release-signature/rust/src/lib.rs
+!packages/secret-seed/rust/Cargo.toml
+!packages/secret-seed/rust/src/lib.rs
+!apps/control-plane/Cargo.toml
+!apps/control-plane/src/lib.rs
+!apps/control-plane/src/main.rs
+!apps/deploy-agent/Cargo.toml
+!apps/deploy-agent/src/lib.rs
+!apps/deploy-agent/src/main.rs
+!packages/http-transport/Cargo.toml
+!packages/http-transport/src/lib.rs
+!packages/oci-client/rust/Cargo.toml
+!packages/oci-client/rust/src/lib.rs
 !sdk/rust/Cargo.toml
 !sdk/rust/src/lib.rs
 !sdk/rust/core/Cargo.toml

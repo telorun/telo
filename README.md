@@ -112,9 +112,9 @@ Two licenses, split by directory. Each MIT directory carries its own `LICENSE`; 
 | MIT | Sustainable Use |
 | --- | --- |
 | `kernel/`, `analyzer/`, `cli/` — what loads, checks and runs a manifest | `packages/runner-core/`, `apps/docker-runner/`, `apps/k8s-runner/`, `apps/host-runner/` — the runners |
-| `packages/ide-support/`, `packages/language-server/`, `packages/language-host/`, `ide/vscode/` — the editor tooling | `apps/studio/`, `apps/authoring-agent/`, `pages/` and everything not listed |
+| `packages/ide-support/`, `packages/language-server/`, `packages/language-host/`, `ide/vscode/` — the editor tooling | `packages/deploy-agent-protocol/`, `apps/control-plane/`, `apps/deploy-agent/`, `apps/studio/`, `apps/authoring-agent/`, `pages/` and everything not listed |
 | `packages/debug-wire/`, `packages/debug-ui/` — the debug wire format and the debug UI | |
-| `cel/`, `message-format/`, `sdk/`, `templating/`, `release/`, `packages/glob/`, `packages/osv/`, `packages/editor-protocol/`, `packages/runner-protocol/`, `packages/share-tunnel/`, `packages/secret-seed/` — the expression engine, the message core, the SDK, the release planner, what a controller links against, the OSV advisory lookup, the runner `/v1` contract, the share tunnel and the secret seed | |
+| `cel/`, `message-format/`, `sdk/`, `templating/`, `release/`, `packages/glob/`, `packages/application-archive/`, `packages/http-transport/`, `packages/oci-client/`, `packages/osv/`, `packages/deploy-protocol/`, `packages/editor-protocol/`, `packages/runner-protocol/`, `packages/share-tunnel/`, `packages/secret-seed/`, `packages/release-signature/` — the expression engine, the message core, the SDK, the release planner, what a controller links against, the HTTP transport, the OCI registry client, the OSV advisory lookup, the deploy protocol, the runner `/v1` contract, the share tunnel, the secret seed, the application archive and the release signature | |
 | `modules/`, `blueprints/` — the standard library | |
 | `starters/`, `examples/`, `docs/`, `benchmarks/`, `apps/hub/`, `apps/hub-web/` | |
 

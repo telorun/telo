@@ -1,0 +1,74 @@
+{
+  "name": "@telorun/deploy-protocol",
+  "version": "0.1.0",
+  "description": "The Telo deploy protocol: the contract between a deploy client and a control plane, as a normative README, a JSON Schema, TypeScript types, the pure helpers both sides need, vectors and a conformance runner.",
+  "keywords": [
+    "telo",
+    "deploy",
+    "protocol",
+    "control-plane"
+  ],
+  "author": "Bartosz Pasiński <bartosz.pasinski@codenet.pl>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/telorun/telo.git",
+    "directory": "packages/deploy-protocol/nodejs"
+  },
+  "homepage": "https://github.com/telorun/telo#readme",
+  "bugs": {
+    "url": "https://github.com/telorun/telo/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "bin": {
+    "telo-deploy-conformance": "./bin/telo-deploy-conformance.mjs"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./conformance": {
+      "source": "./src/conformance/index.ts",
+      "types": "./dist/conformance/index.d.ts",
+      "bun": "./src/conformance/index.ts",
+      "import": "./dist/conformance/index.js",
+      "default": "./dist/conformance/index.js"
+    },
+    "./fixture-host": {
+      "source": "./src/fixture-host/index.ts",
+      "types": "./dist/fixture-host/index.d.ts",
+      "bun": "./src/fixture-host/index.ts",
+      "import": "./dist/fixture-host/index.js",
+      "default": "./dist/fixture-host/index.js"
+    },
+    "./deploy-protocol-schema.json": "./deploy-protocol-schema.json",
+    "./conformance/*.json": "./conformance/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/**",
+    "src/**",
+    "bin/**",
+    "conformance/**",
+    "deploy-protocol-schema.json"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "render": "node ../scripts/render.mjs",
+    "test": "vitest run",
+    "prepack": "cp ../LICENSE ../README.md ../deploy-protocol-schema.json . && cp -r ../conformance . && node ../../../scripts/rewrite-pack-links.mjs . --staged-from ..",
+    "postpack": "node ../../../scripts/rewrite-pack-links.mjs . --restore && rm -rf LICENSE README.md deploy-protocol-schema.json conformance"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "ajv": "^8.17.1",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

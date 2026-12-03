@@ -1,0 +1,28 @@
+{
+  "images": [
+    {
+      "role": "deploy-proxy",
+      "repository": "docker.io/library/caddy",
+      "tag": "2.11.9",
+      "digest": "sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b",
+      "platforms": [
+        { "os": "linux", "arch": "amd64", "libc": null, "digest": "sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424" },
+        { "os": "linux", "arch": "arm64", "libc": null, "digest": "sha256:9ee998103a2bc0d4392bbe9738b4069da1562d6920b3cd8088cfd098a8270120" }
+      ],
+      "license": "Apache-2.0",
+      "source": "https://github.com/caddyserver/caddy"
+    },
+    {
+      "role": "acme-client",
+      "repository": "docker.io/goacme/lego",
+      "tag": "v5.8.2",
+      "digest": "sha256:35bc1a435059c2404229a97485668e74c1152dd0233fbe896bfc18c3961e6392",
+      "platforms": [
+        { "os": "linux", "arch": "amd64", "libc": null, "digest": "sha256:ad0670a12cc55dee590491160f031d6c9fe7f293a1aeb330e8414457382e6798" },
+        { "os": "linux", "arch": "arm64", "libc": null, "digest": "sha256:95441d4251ae4e74c994859694dfee5b67e1e48a2d43ae8aa51d190e6c67262b" }
+      ],
+      "license": "MIT",
+      "source": "https://github.com/go-acme/lego"
+    }
+  ]
+}

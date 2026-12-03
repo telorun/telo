@@ -1,6 +1,11 @@
 import type { Argv } from "yargs";
 
+import { defaultDeployAccess, type DeployAccess } from "../deploy/control-plane-connection.js";
+import { controlPlaneStatuses, loginToControlPlane, logoutOfControlPlane, signInLine, type ControlPlaneSignInStatus } from "../deploy/control-plane-sign-in.js";
+import { terminalPrompts } from "../deploy/deploy-prompts.js";
+import { reportFailure } from "../deploy/deploy-report.js";
 import { outErrLine, output } from "../output.js";
+import type { SignInEvent } from "../sign-in/authorization-flows.js";
 import { defaultCliServices, type CliServices } from "../share/cli-services.js";
 import { resolveRunnerUrl } from "../share/share-runner-url.js";
 import { SignInError } from "../sign-in/sign-in-error.js";
@@ -21,8 +26,9 @@ function printSignedIn(status: SignInStatus): void {
   }
 }
 
-/** `telo auth login` (and `telo login`): signs this machine in to Telo Cloud and the runner. */
-export async function runAuthLogin(argv: { runner?: string; deviceCode?: boolean }, services: CliServices): Promise<void> {
+/** `telo auth login` (and `telo login`): signs this machine in to Telo Cloud and the runner, or — given a sign-in code or an address — to a control plane. */
+export async function runAuthLogin(argv: { runner?: string; deviceCode?: boolean; target?: string }, services: CliServices, access?: DeployAccess): Promise<void> {
+  if (argv.target !== undefined) return runControlPlaneLogin(argv.target, argv.deviceCode === true, access ?? defaultDeployAccess(process.env, services.signIn));
   try {
     const status = await signInAtTerminal(services.signIn, {
       runnerUrl: resolveRunnerUrl(argv.runner, process.env),
@@ -44,6 +50,28 @@ export async function runAuthLogin(argv: { runner?: string; deviceCode?: boolean
   }
 }
 
+/** What a sign-in at an authorization server shows the person, on stderr. */
+function showSignInEvent(event: SignInEvent): void {
+  if (event.type === "browser") outErrLine(`Approve the sign-in in your browser: ${event.url}`);
+  else if (event.type === "browser-failed") outErrLine(`The browser could not be opened (${event.reason}); a code instead.`);
+  else outErrLine(`Enter the code ${event.userCode} at ${event.verificationUriComplete ?? event.verificationUri}`);
+}
+
+async function runControlPlaneLogin(target: string, deviceCode: boolean, access: DeployAccess): Promise<void> {
+  const controller = new AbortController();
+  const onInterrupt = (): void => controller.abort(new Error("login cancelled"));
+  process.once("SIGINT", onInterrupt);
+  try {
+    const status = await loginToControlPlane(target, { access, prompts: terminalPrompts(), deviceCode, onEvent: showSignInEvent, signal: controller.signal });
+    outErrLine(signInLine(status));
+    output().emit({ ok: true, ...status });
+  } catch (error) {
+    reportFailure(error, { address: target.startsWith("tsc_") ? null : target, verified: false });
+  } finally {
+    process.removeListener("SIGINT", onInterrupt);
+  }
+}
+
 /** Whether a sign-in is stored; `false` when the store cannot be read. */
 async function recordStored(services: CliServices): Promise<boolean> {
   try {
@@ -53,8 +81,21 @@ async function recordStored(services: CliServices): Promise<boolean> {
   }
 }
 
-/** `telo auth logout` (and `telo logout`): revokes the sign-in at accounts and forgets it here. */
-export async function runAuthLogout(services: CliServices): Promise<void> {
+/** `telo auth logout` (and `telo logout`): revokes the sign-in at accounts and forgets it here; given an address, forgets the sign-in to that control plane. */
+export async function runAuthLogout(services: CliServices, address?: string, access?: DeployAccess): Promise<void> {
+  if (address !== undefined) {
+    try {
+      const result = await logoutOfControlPlane(address, access ?? defaultDeployAccess(process.env, services.signIn), AbortSignal.timeout(30_000));
+      if (!result.forgotten) outErrLine(`Not signed in to ${result.address}; nothing to sign out of.`);
+      else outErrLine(`Signed out of ${result.address} on this machine.`);
+      for (const warning of result.warnings) outErrLine(`${output().stderr.warn("warning")}  ${warning}`);
+      if (result.revoke) outErrLine(`  The token itself stays valid there until it is revoked: ${result.revoke}`);
+      output().emit({ ok: true, address: result.address, signedIn: false });
+    } catch (error) {
+      reportFailure(error, { address, signedIn: null });
+    }
+    return;
+  }
   const controller = new AbortController();
   const onInterrupt = (): void => controller.abort(new SignInError(undefined, "logout cancelled"));
   process.once("SIGINT", onInterrupt);
@@ -79,14 +120,24 @@ export async function runAuthLogout(services: CliServices): Promise<void> {
   }
 }
 
-/** `telo auth status`: the signed-in account and what it covers, confirmed with accounts. */
-export async function runAuthStatus(services: CliServices): Promise<void> {
+/** `telo auth status`: the signed-in account and what it covers, confirmed with accounts; then each control plane signed in to, confirmed with it. */
+export async function runAuthStatus(services: CliServices, access: DeployAccess = defaultDeployAccess(process.env, services.signIn)): Promise<void> {
   const controller = new AbortController();
   const onInterrupt = (): void => controller.abort(new SignInError(undefined, "status cancelled"));
   process.once("SIGINT", onInterrupt);
   try {
     const status = await services.signIn.status({ signal: controller.signal });
-    output().emit(status);
+    let controlPlanes: ControlPlaneSignInStatus[];
+    try {
+      controlPlanes = await controlPlaneStatuses(access, controller.signal);
+    } catch (error) {
+      if (!(error instanceof Error) || controller.signal.aborted) throw error;
+      controlPlanes = [];
+      outErrLine(`${output().stderr.error("error")}  ${error.message}`);
+      process.exitCode = 1;
+    }
+    output().emit({ ...status, controlPlanes: controlPlanes.map(({ address, verified, role, problem }) => ({ address, verified, role, ...(problem ? { problem } : {}) })) });
+    for (const controlPlane of controlPlanes) outErrLine(signInLine(controlPlane));
     if (status.signedIn) printSignedIn(status);
     else outErrLine(`Not signed in to ${status.issuer}`);
     if (status.problem) {
@@ -106,10 +157,14 @@ export async function runAuthStatus(services: CliServices): Promise<void> {
 /** One definition per verb, registered under `telo auth` and, as its alias, at the top level. */
 function loginDefinition(services: CliServices) {
   return {
-    command: "login",
-    describe: "Sign in to Telo Cloud and the runner",
+    command: "login [target]",
+    describe: "Sign in to Telo Cloud and the runner, or to a control plane",
     builder: (yargs: Argv) =>
       yargs
+        .positional("target", {
+          type: "string",
+          describe: "A sign-in code (tsc_…, which `telo-control-plane sign-in` prints) or a control plane's address; Telo Cloud and the runner when left out",
+        })
         .option("runner", {
           type: "string",
           requiresArg: true,
@@ -121,18 +176,23 @@ function loginDefinition(services: CliServices) {
           describe: "Sign in with a code entered in any browser, instead of opening one here. Chosen on its own over SSH and where no display is found.",
         }),
     handler: async (argv: unknown) => {
-      await runAuthLogin(argv as { runner?: string; deviceCode?: boolean }, services);
+      await runAuthLogin(argv as { runner?: string; deviceCode?: boolean; target?: string }, services);
     },
   };
 }
 
 function logoutDefinition(services: CliServices) {
   return {
-    command: "logout",
-    describe: "Sign out: revoke the sign-in at accounts and forget it on this machine",
-    builder: (yargs: Argv) => yargs,
-    handler: async () => {
-      await runAuthLogout(services);
+    command: "logout [address]",
+    describe: "Sign out of Telo Cloud and the runner, or of a control plane",
+    builder: (yargs: Argv) =>
+      yargs.positional("address", {
+        type: "string",
+        describe:
+          "A control plane's address: its sign-in is forgotten on this machine, and its token stays valid there until revoked. When left out, the sign-in to Telo Cloud and the runner is revoked at accounts and forgotten here.",
+      }),
+    handler: async (argv: unknown) => {
+      await runAuthLogout(services, (argv as { address?: string }).address);
     },
   };
 }
@@ -141,14 +201,14 @@ export function authCommand(services: CliServices = defaultCliServices()): (yarg
   return (yargs) =>
     yargs.command(
       "auth <subcommand>",
-      "Sign in to Telo Cloud and the runner",
+      "Sign in and out of Telo Cloud, the runner and control planes",
       (y) =>
         y
           .command(loginDefinition(services))
           .command(logoutDefinition(services))
           .command(
             "status",
-            "Show who is signed in and what the sign-in covers, confirmed with accounts",
+            "Show who is signed in and what the sign-in covers, confirmed with accounts and with each control plane",
             (yy) => yy,
             async () => {
               await runAuthStatus(services);

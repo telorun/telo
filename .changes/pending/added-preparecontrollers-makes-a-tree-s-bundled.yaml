@@ -1,0 +1,5 @@
+units:
+  kernel: Added
+body: "prepareControllers makes a tree's bundled controllers loadable on a named
+  platform without importing any, and a controller or browser build can be portable: the
+  same bytes from any checkout and working directory, with no build path in its text."

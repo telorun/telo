@@ -71,6 +71,8 @@ const sidebars: SidebarsConfig = {
       collapsed: false,
       items: [
         { type: "doc", id: "docs/deploy/overview", label: "Overview" },
+        { type: "doc", id: "docs/deploy/self-hosting", label: "Self-hosting" },
+        { type: "doc", id: "docs/deploy/from-ci", label: "Deploy from CI" },
         { type: "doc", id: "docs/deploy/docker", label: "Docker image" },
         { type: "doc", id: "docs/deploy/lambda", label: "AWS Lambda" },
         { type: "doc", id: "docs/deploy/production", label: "Running in production" },
@@ -235,6 +237,7 @@ const sidebars: SidebarsConfig = {
                 { type: "doc", id: "kernel/specs/logging", label: "Logging" },
                 { type: "doc", id: "kernel/specs/tracing", label: "Tracing" },
                 { type: "doc", id: "kernel/specs/module-artifact", label: "Module Artifact" },
+                { type: "doc", id: "kernel/specs/registry-mirrors", label: "Registry and Source Mirrors" },
                 { type: "doc", id: "kernel/specs/application-arguments", label: "Application Arguments" },
                 { type: "doc", id: "kernel/specs/builtin-vocabulary", label: "Built-in Vocabulary" },
               ],

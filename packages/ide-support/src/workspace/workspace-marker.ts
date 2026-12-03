@@ -20,9 +20,12 @@
 import {
   DiagnosticSeverity,
   TELO_ECOSYSTEM,
+  DEPLOY_STAGE_KEYS,
   TELO_RELEASE_ADAPTERS,
   WORKSPACE_SCHEMA,
+  checkOverridePaths,
   readWorkspaceConfig,
+  type ApplicationProbe,
   type PatternMatch,
   type Position,
   type Range,
@@ -53,6 +56,8 @@ export interface WorkspaceEnvironment {
   readonly enclosingMarkers?: () => readonly string[];
   /** Registry bases `.changes/ledger.yaml` records, most common first. */
   readonly recordedRegistries?: () => readonly string[];
+  /** What the manifest at a workspace-relative path is, for `telo.overrides` keys. */
+  readonly applicationAt?: (path: string) => ApplicationProbe;
 }
 
 const SOURCE = "telo-workspace";
@@ -66,6 +71,12 @@ export function workspaceDiagnostics(
   const out = diagnostics.map((diagnostic) => normalize(diagnostic, doc, text));
 
   if (!env) return out;
+
+  if (env.applicationAt) {
+    for (const diagnostic of checkOverridePaths(config.telo, env.applicationAt)) {
+      out.push(normalize(diagnostic, doc, text));
+    }
+  }
 
   const release = config.release;
   const dirs = env.directories?.();
@@ -289,6 +300,9 @@ export function workspaceCompletions(
         detail: "recorded in .changes/ledger.yaml",
       }));
     }
+    if (at.path.length === 4 && at.path[0] === "deploy" && at.path[1] === "stages" && at.path[3] === "controlPlane") {
+      return valuesFrom(DEPLOY_STAGE_KEYS.controlPlane!.examples);
+    }
     switch (at.path.join(".")) {
       case "release.units":
       case "release.units.path":
@@ -306,6 +320,11 @@ export function workspaceCompletions(
       case "env.files":
       case "env.files.name":
         return valuesFrom(WORKSPACE_SCHEMA.env!.properties.files!.examples);
+      case "telo":
+      case "telo.version":
+        return valuesFrom(WORKSPACE_SCHEMA.telo!.properties.version!.examples);
+      case "deploy.controlPlane":
+        return valuesFrom(WORKSPACE_SCHEMA.deploy!.properties.controlPlane!.examples);
       default:
         return keySchemaAt(at.path)?.type === "boolean" ? valuesFrom(["true", "false"]) : [];
     }
@@ -326,6 +345,10 @@ export function workspaceCompletions(
   }
   if (at.path.join(".") === "release.ecosystems") {
     return Object.keys(WORKSPACE_SCHEMA.release?.ecosystems ?? {}).map((name) => keyItem(name, `Settings every ${name} anchor takes.`));
+  }
+  // A stage's own keys: `deploy.stages.<name>`.
+  if (at.path.length === 3 && at.path[0] === "deploy" && at.path[1] === "stages") {
+    return Object.entries(DEPLOY_STAGE_KEYS).map(([name, schema]) => keyItem(name, schema.description));
   }
   const [block, ...rest] = at.path;
   const blockSchema = WORKSPACE_SCHEMA[block!];

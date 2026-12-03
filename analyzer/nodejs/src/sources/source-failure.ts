@@ -7,27 +7,30 @@ export type SourceFailureKind = "not-found" | "not-a-module" | "unreadable" | "r
  * The failure a `ManifestSource` throws when it cannot read what it was asked
  * for. `location` is the canonical URL it was asked for (`file://`, `oci://`,
  * `https://`), never an OS path; `status` is the HTTP status a `refused` reply
- * carried. The transport's own error is kept as `cause` and nowhere else. An
+ * carried, and `askedOf` the addresses the source asked, in order, where they are
+ * not the location's own host. The transport's own error is kept as `cause` and nowhere else. An
  * integrity or pin mismatch is not a source failure.
  */
 export class ManifestSourceFailure extends Error {
   readonly sourceFailure: SourceFailureKind;
   readonly location: string;
   readonly status?: number;
+  readonly askedOf?: readonly string[];
 
   constructor(
     sourceFailure: SourceFailureKind,
     location: string,
-    options: { status?: number; cause?: unknown } = {},
+    options: { status?: number; askedOf?: readonly string[]; cause?: unknown } = {},
   ) {
     super(
-      sourceFailureSentence({ sourceFailure, location, status: options.status }),
+      sourceFailureSentence({ sourceFailure, location, status: options.status, askedOf: options.askedOf }),
       options.cause === undefined ? undefined : { cause: options.cause },
     );
     this.name = "ManifestSourceFailure";
     this.sourceFailure = sourceFailure;
     this.location = location;
     if (options.status !== undefined) this.status = options.status;
+    if (options.askedOf !== undefined) this.askedOf = options.askedOf;
   }
 }
 
@@ -37,8 +40,11 @@ export function sourceFailureSentence(failure: {
   sourceFailure: SourceFailureKind;
   location: string;
   status?: number;
+  askedOf?: readonly string[];
 }): string {
-  const loc = failure.location;
+  const loc = failure.askedOf?.length
+    ? `${failure.location} (asked of ${failure.askedOf.join(", then ")})`
+    : failure.location;
   switch (failure.sourceFailure) {
     case "not-found":
       return `nothing exists at ${loc}.`;

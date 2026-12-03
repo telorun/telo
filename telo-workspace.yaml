@@ -51,16 +51,22 @@ release:
     - { path: packages/ide-support, ecosystem: npm }
     # The release planner itself, off the line.
     - { path: release, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
+    - { path: packages/application-archive, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/debug-ui, ecosystem: npm }
     - { path: packages/debug-wire, ecosystem: npm }
+    - { path: packages/deploy-agent-protocol, ecosystem: cargo }
+    - { path: packages/deploy-protocol, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/editor-protocol, ecosystem: npm }
     - { path: packages/glob, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
+    - { path: packages/http-transport, ecosystem: cargo }
+    - { path: packages/oci-client, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/osv, ecosystem: npm }
     - { path: packages/language-host, ecosystem: npm }
     - { path: packages/runner-core, ecosystem: npm }
     - { path: packages/runner-protocol, ecosystem: npm }
     - { path: packages/share-tunnel, ecosystem: npm }
-    - { path: packages/secret-seed, ecosystem: npm }
+    - { path: packages/secret-seed, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
+    - { path: packages/release-signature, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     # Images built from the repository root: each Dockerfile's
     # `Dockerfile.dockerignore` admits only what that image builds from.
     - path: apps/studio
@@ -71,6 +77,16 @@ release:
       version: package.json
     - { path: apps/docker-runner, ecosystem: { npm: ., docker: { ".": { context: . } } } }
     - { path: apps/host-runner, ecosystem: npm }
+    # The program's crate and its image; the install's scripts and Compose file are released with it.
+    - path: apps/control-plane
+      ecosystem: { cargo: ., docker: { ".": { context: . } } }
+      version: Cargo.toml
+      payload: [install/**]
+    # The program's crate and its image; the install's scripts and Compose file are released with it.
+    - path: apps/deploy-agent
+      ecosystem: { cargo: ., docker: { ".": { context: . } } }
+      version: Cargo.toml
+      payload: [install/**, upstream-licenses/**]
     - { path: apps/hub-web, ecosystem: { npm: ., docker: { ".": { context: . } } } }
     # The VS Code extension: a .vsix, whose files are what `stage-vsix.mjs` stages and vsce packs.
     - path: ide/vscode
@@ -79,3 +95,4 @@ release:
       metafile: dist/vsix.meta.json
   groups:
     telo: [kernel, templating, analyzer, message-format, cel, sdk, cli, packages/language-server, packages/ide-support]
+    control-plane: [apps/control-plane, apps/deploy-agent]

@@ -12,6 +12,7 @@ import { ControllerEnvMissingError } from "./napi-loader.js";
 import { REALM_COLLAPSE_NAMES } from "./realm.js";
 import { loadEsbuild } from "./esbuild-runtime.js";
 import { contributingInputs } from "./bundle-attribution.js";
+import { PORTABLE_BUNDLE_OPTIONS, portableBundleText } from "./portable-bundle-text.js";
 
 /**
  * Build a **local** module's bundled controller from its TypeScript source, so a
@@ -156,9 +157,10 @@ function pluginRuleDigest(): string {
     .slice(0, 12);
 }
 
-function optionsFingerprint(externals: readonly string[]): string {
+function optionsFingerprint(externals: readonly string[], portable: boolean): string {
   return createHash("sha256")
     .update(JSON.stringify(CONTROLLER_BUNDLE_OPTIONS))
+    .update(portable ? "portable" : "")
     // The plugin set decides what is inlined just as the externals list does,
     // so it is part of how the output was built — and derived from the rules
     // themselves rather than a hand-bumped tag, which a change to the rule can
@@ -221,7 +223,11 @@ async function pathExists(p: string): Promise<boolean> {
  * change: the caller rebuilds rather than trusting a signature computed over a
  * file set that no longer exists.
  */
-async function signInputs(inputs: string[], externals: readonly string[]): Promise<string | null> {
+async function signInputs(
+  inputs: string[],
+  externals: readonly string[],
+  portable: boolean,
+): Promise<string | null> {
   const stats = await Promise.all(
     inputs.map(async (file) => {
       try {
@@ -234,7 +240,7 @@ async function signInputs(inputs: string[], externals: readonly string[]): Promi
   );
   if (stats.some((entry) => entry === null)) return null;
   return createHash("sha256")
-    .update(optionsFingerprint(externals))
+    .update(optionsFingerprint(externals, portable))
     .update("\n")
     .update(stats.join("\n"))
     .digest("hex")
@@ -313,12 +319,13 @@ export async function buildControllerFromSource(
   libraries: readonly SiblingLibrary[] = [],
   report?: ControllerWorkReporter,
   log?: Logger,
+  portable = false,
 ): Promise<string> {
   const cacheDir = path.join(cacheRoot, CACHE_DIR);
   const externals = externalSpecifiers(libraries);
   const index = await readIndex(indexPath(cacheDir, entryFile));
   if (index) {
-    const key = await signInputs(index.inputs, externals);
+    const key = await signInputs(index.inputs, externals, portable);
     if (key === index.key) {
       const cached = bundlePath(cacheDir, key);
       if (await pathExists(cached)) {
@@ -328,15 +335,16 @@ export async function buildControllerFromSource(
     }
   }
 
-  const inFlight = buildsInFlight.get(entryFile);
+  const flight = `${portable ? "portable" : "dev"}\0${entryFile}`;
+  const inFlight = buildsInFlight.get(flight);
   if (inFlight) return inFlight;
   // Below the content-addressed cache and the in-flight gate: from here esbuild
   // really runs, which is the only branch worth reporting as a wait.
   await report?.("source-build");
-  const work = build(entryFile, cacheDir, libraries, log).finally(() =>
-    buildsInFlight.delete(entryFile),
+  const work = build(entryFile, cacheDir, libraries, log, portable).finally(() =>
+    buildsInFlight.delete(flight),
   );
-  buildsInFlight.set(entryFile, work);
+  buildsInFlight.set(flight, work);
   return work;
 }
 
@@ -354,13 +362,23 @@ export async function buildControllerFromSource(
  * must let it: selecting the prebuilt `path=` file instead would digest and ship
  * bytes other than the source it claims to be built from, which is the one
  * outcome the whole release design exists to prevent.
+ *
+ * `portable` builds the same code with nothing of where it was built in its text.
  */
 export async function buildControllerBundle(
   entryFile: string,
   cacheRoot: string,
   libraries: readonly SiblingLibrary[] = [],
+  options: { portable?: boolean } = {},
 ): Promise<{ path: string; inputs: string[]; contributors: string[] }> {
-  const bundle = await buildControllerFromSource(entryFile, cacheRoot, libraries);
+  const bundle = await buildControllerFromSource(
+    entryFile,
+    cacheRoot,
+    libraries,
+    undefined,
+    undefined,
+    options.portable === true,
+  );
   const index = await readIndex(indexPath(path.join(cacheRoot, CACHE_DIR), entryFile));
   if (!index) {
     throw new RuntimeError(
@@ -635,7 +653,8 @@ async function build(
   entryFile: string,
   cacheDir: string,
   libraries: readonly SiblingLibrary[],
-  log?: Logger,
+  log: Logger | undefined,
+  portable: boolean,
 ): Promise<string> {
   const esbuild = await loadEsbuild();
   if (!esbuild) {
@@ -661,6 +680,7 @@ async function build(
       conditions: [...CONTROLLER_BUNDLE_OPTIONS.conditions],
       plugins: [rejectSubpathImports(libraries), nativeExternals(entryFile, log)],
       entryPoints: [entryFile],
+      ...(portable ? PORTABLE_BUNDLE_OPTIONS : {}),
       write: false,
       metafile: true,
       logLevel: "silent",
@@ -686,8 +706,9 @@ async function build(
   const inputs = Object.keys(built.metafile.inputs).map((rel) => path.resolve(rel));
   const contributors = contributingInputs(built.metafile).map((rel) => path.resolve(rel));
   assertNoInlinedSiblings(entryFile, inputs, libraries);
-  const key = (await signInputs(inputs, externals)) ?? createHash("sha256")
-    .update(output.text)
+  const text = portable ? portableBundleText(output.text, Object.keys(built.metafile.inputs)) : output.text;
+  const key = (await signInputs(inputs, externals, portable)) ?? createHash("sha256")
+    .update(text)
     .digest("hex")
     .slice(0, 32);
   const target = bundlePath(cacheDir, key);
@@ -695,7 +716,7 @@ async function build(
   await fs.mkdir(path.dirname(target), { recursive: true });
   const index = indexPath(cacheDir, entryFile);
   const tmp = `${target}.${process.pid}.${tmpCounter++}.tmp`;
-  await fs.writeFile(tmp, output.text);
+  await fs.writeFile(tmp, text);
   await fs.rename(tmp, target);
   // Index last: a reader that finds it trusts the bundle it names to be on disk.
   // A torn index self-heals — an unparseable one reads as a miss and rebuilds.

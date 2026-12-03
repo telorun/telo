@@ -1,0 +1,6 @@
+units:
+  apps/authoring-agent: Added
+body: "The authoring agent knows that the kernel answers GET /readyz when a host sets
+  TELO_HOST_HEALTH_LISTEN, so it no longer adds a server or a route only to be probed,
+  and that telo deploy deploys an application to a control plane with the deploy: and
+  telo: blocks of telo-workspace.yaml, which it leaves to the user."

@@ -2,6 +2,7 @@ import * as fs from "fs/promises";
 import * as os from "os";
 import * as path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { remoteCacheRoot } from "../src/user-cache-root.js";
 import { resolveCacheRoot } from "../src/manifest-sources/local-manifest-cache-source.js";
 import { WORKSPACE_FILENAME } from "../src/workspace-marker.js";
 
@@ -56,8 +57,21 @@ describe("resolveCacheRoot", () => {
     expect(resolveCacheRoot(path.join(root, "app.telo.yaml"))).toBe(path.join(root, "baked"));
   });
 
-  it("has no local anchor for a non-file scheme", () => {
-    expect(resolveCacheRoot("https://example.com/telo.yaml")).toBeNull();
+  it("gives every remote entry the per-user remote cache, and TELO_CACHE_DIR outranks it", () => {
+    const remote = remoteCacheRoot({ XDG_CACHE_HOME: "/x", HOME: "/h", LOCALAPPDATA: "C:\\L" }, "linux");
+    expect(remote).toBe(path.join("/x", "telo", "remote"));
+    expect(remoteCacheRoot({ HOME: "/h" }, "linux")).toBe(path.join("/h", ".cache", "telo", "remote"));
+    expect(remoteCacheRoot({ HOME: "/h" }, "darwin")).toBe(path.join("/h", "Library", "Caches", "telo", "remote"));
+    expect(remoteCacheRoot({ LOCALAPPDATA: "C:\\L" }, "win32")).toBe(path.join("C:\\L", "telo", "remote"));
+    expect(remoteCacheRoot({}, "linux")).toBeNull();
+
+    const entries = ["oci://ghcr.io/acme/app@1.0.0", "https://example.com/telo.yaml"];
+    for (const entry of entries) expect(resolveCacheRoot(entry)).toBe(remoteCacheRoot());
+    process.env.TELO_CACHE_DIR = path.join(root, "baked");
+    for (const entry of entries) expect(resolveCacheRoot(entry)).toBe(path.join(root, "baked"));
+  });
+
+  it("has no cache root for a transient scheme", () => {
     expect(resolveCacheRoot("memory://app/telo.yaml")).toBeNull();
   });
 });

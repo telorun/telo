@@ -116,4 +116,73 @@ describe("kernel.load analyzeOnly warm pass", () => {
     await makeKernel({ write: (s) => ((stderr += s), true) }).load(entry);
     expect(stderr).toBe("");
   });
+
+  it("emits the expressions of the entry and its libraries, which the runtime boot then serves", async () => {
+    const entry = path.join(workdir, "app.telo.yaml");
+    await fs.mkdir(path.join(workdir, "lib"));
+    await fs.writeFile(
+      path.join(workdir, "lib/telo.yaml"),
+      [
+        "kind: Telo.Library",
+        "metadata: { name: Lib, version: 1.0.0 }",
+        "exports: { resources: [double] }",
+        "---",
+        "kind: Telo.Function",
+        "metadata: { name: double }",
+        "params: [{ name: x, schema: { type: integer } }]",
+        "returns: { schema: { type: integer } }",
+        'body: !cel "x * 2"',
+        "",
+      ].join("\n"),
+    );
+    await fs.writeFile(
+      entry,
+      [
+        "kind: Telo.Application",
+        "metadata: { name: WarmCelTest, version: 1.0.0 }",
+        "imports: { Lib: ./lib }",
+        "---",
+        "kind: Telo.Value",
+        "metadata: { name: four }",
+        'value: !cel "Lib.double(2)"',
+        "",
+      ].join("\n"),
+    );
+
+    await makeKernel().load(entry, { analyzeOnly: true });
+    const cel = path.join(workdir, ".telo/cache/cel");
+    const emitted = (await fs.readdir(cel)).sort();
+    expect(emitted).toHaveLength(2);
+
+    const kernel = makeKernel();
+    await kernel.load(entry);
+    await kernel.start();
+    expect((await fs.readdir(cel)).sort()).toEqual(emitted);
+  });
+
+  // Root may write anywhere, whatever the mode says.
+  it.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+    "reads a cache root that cannot be written without attempting to add to it",
+    async () => {
+      const entry = path.join(workdir, "app.telo.yaml");
+      await fs.writeFile(
+        entry,
+        'kind: Telo.Application\nmetadata: { name: ReadOnlyTest, version: 1.0.0 }\n---\nkind: Telo.Value\nmetadata: { name: v }\nvalue: !cel "1 + 1"\n',
+      );
+      const cache = path.join(workdir, ".telo/cache");
+      await fs.mkdir(cache, { recursive: true });
+      await fs.chmod(cache, 0o555);
+      try {
+        let stderr = "";
+        const kernel = makeKernel({ write: (s) => ((stderr += s), true) });
+        await kernel.load(entry);
+        expect(kernel.writesCache).toBe(false);
+        expect(stderr).toContain("The cache is read-only");
+        expect(stderr).not.toContain("WARN");
+        expect(await fs.readdir(cache)).toEqual([]);
+      } finally {
+        await fs.chmod(cache, 0o755);
+      }
+    },
+  );
 });

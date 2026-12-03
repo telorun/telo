@@ -1,0 +1,1726 @@
+{
+  "format": 1,
+  "documents": {
+    "enrollRequest": {
+      "agent": {
+        "version": "0.4.0",
+        "generation": 1,
+        "features": [
+          "runtime.binaries"
+        ]
+      },
+      "sealingKey": {
+        "kty": "OKP",
+        "crv": "X25519",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "facts": {
+        "driver": {
+          "name": "docker",
+          "label": "Docker",
+          "settingsSchema": {
+            "type": "object",
+            "properties": {
+              "memoryMiB": {
+                "type": "integer",
+                "minimum": 64,
+                "description": "What one machine may be given."
+              }
+            },
+            "additionalProperties": false
+          },
+          "requirements": [
+            "Linux"
+          ]
+        },
+        "engine": {
+          "name": "Docker Engine",
+          "version": "28.3.0",
+          "apiVersion": "1.51"
+        },
+        "machine": {
+          "name": "eu-1",
+          "system": "Debian GNU/Linux 12",
+          "kernel": "6.1.0"
+        },
+        "platform": {
+          "os": "linux",
+          "arch": "amd64",
+          "libc": "gnu"
+        },
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192,
+          "instances": null,
+          "instance": {
+            "cpuMillicores": 2000,
+            "memoryMiB": 6144
+          }
+        },
+        "allocated": {
+          "cpuMillicores": 1000,
+          "memoryMiB": 512,
+          "instances": 1
+        },
+        "disk": {
+          "totalMiB": 100000,
+          "freeMiB": 60000
+        },
+        "limits": {
+          "memoryMiB": 6144,
+          "instance": {
+            "cpuMillicores": 2000
+          },
+          "preparation": {
+            "timeoutSeconds": 900,
+            "memoryMiB": 1536
+          },
+          "grants": []
+        },
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "edge": {
+          "url": "https://203.0.113.7",
+          "ca": "-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----\n"
+        },
+        "caSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "storageOfferings": [
+          {
+            "id": "local",
+            "name": "Local",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capabilities": {
+          "logs": {
+            "status": "available",
+            "code": null,
+            "message": ""
+          }
+        },
+        "certificateHosts": [
+          "*.apps.example.com"
+        ],
+        "refusedHosts": [],
+        "details": {}
+      },
+      "previousAgentId": null
+    },
+    "enrollResponse": {
+      "agentId": "agt_0000000001",
+      "secret": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "target": {
+        "id": "tgt_0000000001",
+        "name": "eu-1"
+      },
+      "controlPlane": "https://telo.example.com",
+      "generations": {
+        "highest": 1,
+        "lowest": 1
+      },
+      "features": []
+    },
+    "desired": {
+      "protocol": "telo-deploy-agent",
+      "generation": 1,
+      "cursor": "r-18",
+      "more": false,
+      "listing": null,
+      "removed": [
+        {
+          "kind": "logTail",
+          "id": "ltl_0000000009"
+        }
+      ],
+      "features": [],
+      "controlPlaneCa": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
+      "controlPlaneSealingKey": {
+        "kty": "OKP",
+        "crv": "X25519",
+        "x": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+      },
+      "release": {
+        "version": "0.4.0",
+        "reference": "ghcr.io/telorun/releases/control-plane:0.4.0",
+        "update": "automatic"
+      },
+      "settings": {
+        "generation": 3,
+        "values": {
+          "memoryMiB": 4096
+        },
+        "grants": [
+          "prepare"
+        ]
+      },
+      "teardown": null,
+      "deployments": [
+        {
+          "state": "present",
+          "environmentId": "env_0000000001",
+          "generation": 12,
+          "names": {
+            "project": "shop",
+            "stage": "production",
+            "app": "shop",
+            "label": "shop-production-a1b2c3"
+          },
+          "deployment": {
+            "id": "dpl_0000000001",
+            "trigger": "deploy",
+            "application": {
+              "name": "Shop",
+              "version": "1.2.3"
+            },
+            "closure": {
+              "key": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "bytes": 1000000,
+              "missing": false
+            },
+            "version": {
+              "type": "archive",
+              "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+            },
+            "provenance": {
+              "repository": "https://github.com/acme/shop",
+              "commit": "0123456789abcdef0123456789abcdef01234567",
+              "path": "apps/shop",
+              "dirty": false,
+              "gitIgnoredFiles": 0
+            },
+            "origin": null,
+            "platform": {
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "abi": "telo-10"
+            },
+            "runtime": {
+              "telo": "0.150.0",
+              "kernel": "node",
+              "artifacts": [
+                {
+                  "type": "image",
+                  "reference": "docker.io/telorun/node:0.150.0-slim",
+                  "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                {
+                  "type": "binary",
+                  "file": "telo-0.150.0-linux-amd64-gnu.tar.gz",
+                  "os": "linux",
+                  "arch": "amd64",
+                  "libc": "gnu",
+                  "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                }
+              ]
+            },
+            "entry": "app/telo.yaml",
+            "ports": [
+              {
+                "name": "http",
+                "port": 8080,
+                "protocol": "tcp"
+              }
+            ],
+            "mainPort": "http",
+            "environment": [
+              {
+                "name": "STRIPE_KEY",
+                "source": {
+                  "from": "sealed"
+                },
+                "need": null
+              },
+              {
+                "name": "PORT",
+                "source": {
+                  "from": "port",
+                  "port": "http"
+                },
+                "need": null
+              },
+              {
+                "name": "TELO_NEED_SITE__URL",
+                "source": {
+                  "from": "value",
+                  "value": "https://shop.example.com"
+                },
+                "need": "site"
+              }
+            ],
+            "inputs": {
+              "enc": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "ciphertext": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            },
+            "hostValues": {
+              "publicUrlTemplate": null,
+              "publicUrlSecondaryTemplate": null
+            },
+            "mounts": [
+              {
+                "volumeId": "vol_0000000001",
+                "at": "needs/uploads",
+                "access": "single-writer"
+              },
+              {
+                "volumeId": "vol_0000000002",
+                "at": "apps/Admin.web/needs/Store.files",
+                "access": "shared"
+              }
+            ],
+            "resources": {
+              "cpuMillicores": 1000,
+              "memoryMiB": 512
+            },
+            "timeouts": {
+              "startSeconds": 300,
+              "drainSeconds": 10,
+              "stopSeconds": 60
+            }
+          },
+          "retained": [
+            {
+              "deploymentId": "dpl_0000000000",
+              "closure": {
+                "key": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "bytes": 1000000,
+                "missing": true
+              },
+              "runtime": {
+                "telo": "0.150.0",
+                "kernel": "node",
+                "artifacts": [
+                  {
+                    "type": "image",
+                    "reference": "docker.io/telorun/node:0.150.0-slim",
+                    "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                  },
+                  {
+                    "type": "binary",
+                    "file": "telo-0.150.0-linux-amd64-gnu.tar.gz",
+                    "os": "linux",
+                    "arch": "amd64",
+                    "libc": "gnu",
+                    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                  }
+                ]
+              }
+            }
+          ],
+          "replicas": 1,
+          "suspended": false,
+          "routes": [
+            {
+              "need": "site",
+              "port": "http",
+              "at": {
+                "type": "host",
+                "host": "shop.example.com"
+              },
+              "use": "address",
+              "certificate": {
+                "type": "acme"
+              },
+              "forwardedFrom": [
+                "192.0.2.80"
+              ],
+              "certificateAttempt": 1
+            },
+            {
+              "need": "site",
+              "port": "http",
+              "at": {
+                "type": "host",
+                "host": "*.shop.example.com"
+              },
+              "use": "extra",
+              "certificate": {
+                "type": "internal"
+              },
+              "forwardedFrom": [],
+              "certificateAttempt": 0
+            },
+            {
+              "need": "site",
+              "port": "http",
+              "at": {
+                "type": "port",
+                "port": 8443
+              },
+              "use": "address",
+              "certificate": {
+                "type": "internal"
+              },
+              "forwardedFrom": [],
+              "certificateAttempt": 0
+            },
+            {
+              "need": "site",
+              "port": "http",
+              "at": {
+                "type": "host",
+                "host": "shop.corp.example.com"
+              },
+              "use": "address",
+              "certificate": {
+                "type": "external"
+              },
+              "forwardedFrom": [],
+              "certificateAttempt": 0
+            }
+          ],
+          "holdSeconds": 30
+        },
+        {
+          "state": "absent",
+          "environmentId": "env_0000000002",
+          "generation": 4,
+          "purge": false,
+          "movedToTargetId": null
+        }
+      ],
+      "volumes": [
+        {
+          "state": "present",
+          "volumeId": "vol_0000000001",
+          "generation": 2,
+          "environmentId": "env_0000000001",
+          "need": "uploads",
+          "access": "single-writer",
+          "sizeMiB": 1024,
+          "offering": null,
+          "copy": {
+            "id": "vcp_0000000001",
+            "role": "send",
+            "round": 2,
+            "final": false
+          }
+        },
+        {
+          "state": "absent",
+          "volumeId": "vol_0000000009",
+          "generation": 5
+        }
+      ],
+      "preparations": [
+        {
+          "state": "present",
+          "id": "prp_0000000001",
+          "generation": 1,
+          "key": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "fencingToken": 2,
+          "version": {
+            "type": "archive",
+            "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+          },
+          "runtime": {
+            "telo": "0.150.0",
+            "kernel": "node",
+            "artifacts": [
+              {
+                "type": "image",
+                "reference": "docker.io/telorun/node:0.150.0-slim",
+                "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              },
+              {
+                "type": "binary",
+                "file": "telo-0.150.0-linux-amd64-gnu.tar.gz",
+                "os": "linux",
+                "arch": "amd64",
+                "libc": "gnu",
+                "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              }
+            ]
+          },
+          "platform": {
+            "os": "linux",
+            "arch": "amd64",
+            "libc": "gnu",
+            "abi": "telo-10"
+          },
+          "contract": 1,
+          "entry": "app/telo.yaml"
+        },
+        {
+          "state": "absent",
+          "id": "prp_0000000002",
+          "generation": 2
+        }
+      ],
+      "logTails": [
+        {
+          "state": "present",
+          "id": "ltl_0000000001",
+          "generation": 1,
+          "environmentId": "env_0000000001",
+          "follow": true,
+          "since": null,
+          "until": null,
+          "tail": 100,
+          "instances": null,
+          "minSeverity": 9,
+          "query": "checkout",
+          "expiresAt": "2026-12-01T00:05:00Z"
+        }
+      ],
+      "checks": [
+        {
+          "id": "chk_0000000001",
+          "generation": 1,
+          "requestedAt": "2026-12-01T00:00:00Z"
+        }
+      ],
+      "forwards": [
+        {
+          "state": "present",
+          "environmentId": "env_0000000003",
+          "generation": 5,
+          "edge": {
+            "url": "https://198.51.100.7",
+            "ca": "-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----\n"
+          },
+          "routes": [
+            {
+              "at": {
+                "type": "host",
+                "host": "blog.example.com"
+              },
+              "to": {
+                "type": "host",
+                "host": "blog.example.com"
+              },
+              "certificate": {
+                "type": "acme"
+              }
+            },
+            {
+              "at": {
+                "type": "port",
+                "port": 20001
+              },
+              "to": {
+                "type": "port",
+                "port": 20003
+              },
+              "certificate": {
+                "type": "internal"
+              }
+            }
+          ]
+        },
+        {
+          "state": "absent",
+          "environmentId": "env_0000000004",
+          "generation": 2
+        }
+      ]
+    },
+    "observed": {
+      "run": "0123456789abcdef",
+      "sequence": 4,
+      "at": "2026-12-01T00:00:10.5Z",
+      "revision": "r-17",
+      "completeSince": 2,
+      "agent": {
+        "version": "0.4.0",
+        "generation": 1,
+        "features": [
+          "runtime.binaries"
+        ]
+      },
+      "facts": {
+        "driver": {
+          "name": "docker",
+          "label": "Docker",
+          "settingsSchema": {
+            "type": "object",
+            "properties": {
+              "memoryMiB": {
+                "type": "integer",
+                "minimum": 64,
+                "description": "What one machine may be given."
+              }
+            },
+            "additionalProperties": false
+          },
+          "requirements": [
+            "Linux"
+          ]
+        },
+        "engine": {
+          "name": "Docker Engine",
+          "version": "28.3.0",
+          "apiVersion": "1.51"
+        },
+        "machine": {
+          "name": "eu-1",
+          "system": "Debian GNU/Linux 12",
+          "kernel": "6.1.0"
+        },
+        "platform": {
+          "os": "linux",
+          "arch": "amd64",
+          "libc": "gnu"
+        },
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192,
+          "instances": null,
+          "instance": {
+            "cpuMillicores": 2000,
+            "memoryMiB": 6144
+          }
+        },
+        "allocated": {
+          "cpuMillicores": 1000,
+          "memoryMiB": 512,
+          "instances": 1
+        },
+        "disk": {
+          "totalMiB": 100000,
+          "freeMiB": 60000
+        },
+        "limits": null,
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "edge": {
+          "url": "https://203.0.113.7",
+          "ca": "-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----\n"
+        },
+        "caSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "storageOfferings": [
+          {
+            "id": "local",
+            "name": "Local",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capabilities": {
+          "logs": {
+            "status": "available",
+            "code": null,
+            "message": ""
+          }
+        },
+        "certificateHosts": [
+          "*.apps.example.com"
+        ],
+        "refusedHosts": [],
+        "details": {}
+      },
+      "update": {
+        "version": "0.4.0",
+        "status": "done",
+        "outcome": null
+      },
+      "teardown": null,
+      "environments": [
+        {
+          "environmentId": "env_0000000001",
+          "generation": 12,
+          "relation": "current",
+          "names": {
+            "project": "shop",
+            "stage": "production",
+            "app": "shop",
+            "label": "shop-production-a1b2c3"
+          },
+          "state": "running",
+          "deployment": {
+            "deploymentId": "dpl_0000000001",
+            "status": "healthy",
+            "startedAt": "2026-12-01T00:00:00Z",
+            "finishedAt": "2026-12-01T00:00:10Z",
+            "outcome": null
+          },
+          "serving": {
+            "deploymentId": "dpl_0000000001",
+            "closureDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "since": "2026-12-01T00:00:10Z"
+          },
+          "health": "healthy",
+          "replicas": {
+            "wanted": 1,
+            "ready": 1
+          },
+          "scaling": null,
+          "instances": [
+            {
+              "label": "a1",
+              "deploymentId": "dpl_0000000001",
+              "state": "ready",
+              "run": 1,
+              "startedAt": "2026-12-01T00:00:01Z",
+              "readyAt": "2026-12-01T00:00:10Z",
+              "health": {
+                "checkedAt": "2026-12-01T00:00:10Z",
+                "ready": true,
+                "accepting": true
+              },
+              "lastExit": {
+                "at": "2026-12-01T00:00:00Z",
+                "code": 137,
+                "signal": "SIGKILL",
+                "reason": "out_of_memory"
+              }
+            }
+          ],
+          "routes": [
+            {
+              "need": "site",
+              "port": "http",
+              "at": {
+                "type": "host",
+                "host": "shop.example.com"
+              },
+              "use": "address",
+              "certificate": {
+                "issuer": "Example CA",
+                "notAfter": "2027-03-01T00:00:00Z"
+              },
+              "routing": "routed",
+              "tls": "ready",
+              "message": null,
+              "checkedAt": "2026-12-01T00:00:10Z"
+            },
+            {
+              "need": "site",
+              "port": "http",
+              "at": {
+                "type": "host",
+                "host": "shop.corp.example.com"
+              },
+              "use": "address",
+              "routing": "routed",
+              "tls": "unknown",
+              "message": null,
+              "checkedAt": "2026-12-01T00:00:10Z",
+              "certificate": null
+            }
+          ],
+          "held": null,
+          "movedToTargetId": null
+        },
+        {
+          "environmentId": "env_0000000003",
+          "generation": 40,
+          "relation": "unlisted",
+          "names": {
+            "project": "shop",
+            "stage": "production",
+            "app": "shop",
+            "label": "shop-production-a1b2c3"
+          },
+          "state": "running",
+          "deployment": null,
+          "serving": null,
+          "health": "unknown",
+          "replicas": {
+            "wanted": 1,
+            "ready": 0
+          },
+          "scaling": {
+            "code": "capacity_exceeded",
+            "message": "There is no room for this where the environment runs.",
+            "detail": "memory: 512 MiB asked, 100 MiB free"
+          },
+          "instances": [],
+          "routes": [],
+          "held": {
+            "deployment": {
+              "id": "dpl_0000000001",
+              "trigger": "deploy",
+              "application": {
+                "name": "Shop",
+                "version": "1.2.3"
+              },
+              "closure": {
+                "key": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "bytes": 1000000,
+                "missing": false
+              },
+              "version": {
+                "type": "archive",
+                "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+              },
+              "provenance": {
+                "repository": "https://github.com/acme/shop",
+                "commit": "0123456789abcdef0123456789abcdef01234567",
+                "path": "apps/shop",
+                "dirty": false,
+                "gitIgnoredFiles": 0
+              },
+              "origin": {
+                "address": "https://telo.example.com",
+                "deploymentId": "dpl_0000000009",
+                "stage": "staging"
+              },
+              "platform": {
+                "os": "linux",
+                "arch": "amd64",
+                "libc": "gnu",
+                "abi": "telo-10"
+              },
+              "runtime": {
+                "telo": "0.150.0",
+                "kernel": "node",
+                "artifacts": [
+                  {
+                    "type": "image",
+                    "reference": "docker.io/telorun/node:0.150.0-slim",
+                    "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                  },
+                  {
+                    "type": "binary",
+                    "file": "telo-0.150.0-linux-amd64-gnu.tar.gz",
+                    "os": "linux",
+                    "arch": "amd64",
+                    "libc": "gnu",
+                    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                  }
+                ]
+              },
+              "entry": "app/telo.yaml",
+              "ports": [
+                {
+                  "name": "http",
+                  "port": 8080,
+                  "protocol": "tcp"
+                }
+              ],
+              "mainPort": "http",
+              "environment": [
+                {
+                  "name": "STRIPE_KEY",
+                  "source": {
+                    "from": "sealed"
+                  },
+                  "need": null
+                },
+                {
+                  "name": "PORT",
+                  "source": {
+                    "from": "port",
+                    "port": "http"
+                  },
+                  "need": null
+                },
+                {
+                  "name": "TELO_NEED_SITE__URL",
+                  "source": {
+                    "from": "value",
+                    "value": "https://shop.example.com"
+                  },
+                  "need": "site"
+                }
+              ],
+              "inputs": {
+                "enc": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "ciphertext": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+              },
+              "hostValues": {
+                "publicUrlTemplate": null,
+                "publicUrlSecondaryTemplate": null
+              },
+              "mounts": [
+                {
+                  "volumeId": "vol_0000000001",
+                  "at": "needs/uploads",
+                  "access": "single-writer"
+                },
+                {
+                  "volumeId": "vol_0000000002",
+                  "at": "apps/Admin.web/needs/Store.files",
+                  "access": "shared"
+                }
+              ],
+              "resources": {
+                "cpuMillicores": 1000,
+                "memoryMiB": 512
+              },
+              "timeouts": {
+                "startSeconds": 300,
+                "drainSeconds": 10,
+                "stopSeconds": 60
+              },
+              "contract": {
+                "application": {
+                  "name": "Shop",
+                  "version": "1.2.3",
+                  "description": null
+                },
+                "entry": "app/telo.yaml",
+                "inputs": {
+                  "variables": [],
+                  "secrets": [],
+                  "ports": []
+                },
+                "needs": {
+                  "needs": []
+                }
+              }
+            },
+            "replicas": 1,
+            "suspended": false,
+            "volumeIds": [
+              "vol_0000000001"
+            ]
+          },
+          "movedToTargetId": null
+        }
+      ],
+      "volumes": [
+        {
+          "volumeId": "vol_0000000001",
+          "generation": 2,
+          "relation": "current",
+          "environmentId": "env_0000000001",
+          "state": "ready",
+          "capacityMiB": 1024,
+          "usedMiB": 12,
+          "directory": "/var/lib/telo-deploy-agent/volumes/vol_0000000001",
+          "outcome": null,
+          "copy": {
+            "id": "vcp_0000000001",
+            "round": 2,
+            "sentChunk": 17,
+            "appliedChunk": null,
+            "complete": false
+          }
+        }
+      ],
+      "preparations": [
+        {
+          "id": "prp_0000000001",
+          "generation": 1,
+          "fencingToken": 2,
+          "status": "succeeded",
+          "closure": {
+            "key": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "bytes": 1000000,
+            "unpackedBytes": 4000000,
+            "files": 120
+          },
+          "contract": {
+            "application": {
+              "name": "Shop",
+              "version": "1.2.3",
+              "description": null
+            },
+            "entry": "app/telo.yaml",
+            "inputs": {
+              "variables": [],
+              "secrets": [],
+              "ports": []
+            },
+            "needs": {
+              "needs": []
+            }
+          },
+          "outcome": null,
+          "diagnostics": [],
+          "refusals": []
+        },
+        {
+          "id": "prp_0000000003",
+          "generation": 1,
+          "fencingToken": 1,
+          "status": "failed",
+          "closure": null,
+          "contract": null,
+          "outcome": {
+            "code": "preparation_failed",
+            "message": "The version could not be prepared.",
+            "detail": null
+          },
+          "diagnostics": [
+            {
+              "severity": "error",
+              "code": "UNDEFINED_KIND",
+              "message": "no such kind"
+            }
+          ],
+          "refusals": [
+            {
+              "code": "ERR_DEPLOY_CONTROLLER_NOT_PORTABLE",
+              "message": "a package manager would have to deliver it"
+            }
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "id": "chk_0000000001",
+          "generation": 1,
+          "finishedAt": "2026-12-01T00:00:10Z",
+          "results": [
+            {
+              "code": "network_isolated",
+              "status": "pass",
+              "message": "Applications cannot reach each other."
+            }
+          ]
+        }
+      ],
+      "forwards": [
+        {
+          "environmentId": "env_0000000003",
+          "generation": 5,
+          "relation": "current",
+          "state": "forwarding",
+          "from": [
+            "192.0.2.80"
+          ],
+          "message": null
+        }
+      ]
+    },
+    "observedResponse": {
+      "revision": "r-18",
+      "features": [],
+      "resendAll": false
+    },
+    "logBatch": {
+      "tailId": "ltl_0000000001",
+      "sequence": 0,
+      "entries": [
+        {
+          "type": "line",
+          "time": "2026-12-01T00:00:10.123456789Z",
+          "instance": "a1",
+          "deploymentId": "dpl_0000000001",
+          "run": 0,
+          "stream": "stdout",
+          "truncated": false,
+          "content": {
+            "kind": "text",
+            "text": "listening"
+          }
+        },
+        {
+          "type": "line",
+          "time": "2026-12-01T00:00:10.123456789Z",
+          "instance": "a1",
+          "deploymentId": "dpl_0000000001",
+          "run": 0,
+          "stream": "stdout",
+          "truncated": false,
+          "content": {
+            "kind": "record",
+            "severity": 9,
+            "level": "INFO",
+            "message": "listening",
+            "record": {
+              "body": "listening"
+            }
+          }
+        },
+        {
+          "type": "instance",
+          "at": "2026-12-01T00:00:10Z",
+          "instance": "a1",
+          "deploymentId": null,
+          "state": "restarted",
+          "run": 1
+        },
+        {
+          "type": "gap",
+          "at": "2026-12-01T00:00:10Z",
+          "instance": null,
+          "reason": "backlog_truncated",
+          "dropped": 12
+        },
+        {
+          "type": "live",
+          "at": "2026-12-01T00:00:10Z"
+        },
+        {
+          "type": "end",
+          "code": "complete",
+          "message": "The environment was deleted."
+        }
+      ]
+    },
+    "logBatchResponse": {
+      "next": 1,
+      "stop": false
+    },
+    "closureStored": {
+      "key": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "stored": true
+    }
+  },
+  "refused": [
+    {
+      "name": "an unknown member",
+      "document": "enrollRequest",
+      "pointer": "/agent/hostname",
+      "value": "x"
+    },
+    {
+      "name": "an unknown member below a list",
+      "document": "observed",
+      "pointer": "/environments/0/instances/0/pid",
+      "value": 4
+    },
+    {
+      "name": "a missing member",
+      "document": "observed",
+      "pointer": "/environments/0/held"
+    },
+    {
+      "name": "a limit it does not have",
+      "document": "enrollRequest",
+      "pointer": "/facts/limits/instances",
+      "value": 4
+    },
+    {
+      "name": "a word it does not have",
+      "document": "observed",
+      "pointer": "/environments/0/relation",
+      "value": "lost"
+    },
+    {
+      "name": "a key that is none",
+      "document": "enrollRequest",
+      "pointer": "/sealingKey/x",
+      "value": "short"
+    },
+    {
+      "name": "a variant it does not have",
+      "document": "logBatch",
+      "pointer": "/entries/3/type",
+      "value": "rewind"
+    },
+    {
+      "name": "an unknown member of a variant",
+      "document": "logBatch",
+      "pointer": "/entries/4/dropped",
+      "value": 1
+    },
+    {
+      "name": "a variant of an answer it does not have",
+      "document": "observed",
+      "pointer": "/environments/0/routes/0/at/type",
+      "value": "socket"
+    },
+    {
+      "name": "an id that is none",
+      "document": "observed",
+      "pointer": "/environments/0/environmentId",
+      "value": "../x"
+    },
+    {
+      "name": "a time without a zone",
+      "document": "observed",
+      "pointer": "/at",
+      "value": "2026-12-01T00:00:10"
+    },
+    {
+      "name": "an object where a list is",
+      "document": "logBatch",
+      "pointer": "/entries",
+      "value": {}
+    },
+    {
+      "name": "a number where a text is",
+      "document": "enrollRequest",
+      "pointer": "/facts/driver/label",
+      "value": 1
+    },
+    {
+      "name": "no instance of what it holds",
+      "document": "observed",
+      "pointer": "/environments/1/held/replicas",
+      "value": 0
+    },
+    {
+      "name": "half an instance",
+      "document": "observed",
+      "pointer": "/environments/0/replicas/ready",
+      "value": 0.5
+    },
+    {
+      "name": "too few items",
+      "document": "logBatch",
+      "pointer": "/entries",
+      "value": []
+    },
+    {
+      "name": "a name no capability has",
+      "document": "enrollRequest",
+      "pointer": "/facts/capabilities/log~1s",
+      "value": {
+        "status": "available",
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "name": "what another generation called it",
+      "document": "enrollRequest",
+      "pointer": "/facts/certificateNames",
+      "value": [
+        "wildcard"
+      ]
+    },
+    {
+      "name": "a certificate's facts before they were hosts",
+      "document": "enrollRequest",
+      "pointer": "/facts/certificateHosts/0",
+      "value": "Wildcard"
+    },
+    {
+      "name": "a held deployment without its inputs",
+      "document": "observed",
+      "pointer": "/environments/1/held/deployment/inputs",
+      "value": null
+    },
+    {
+      "name": "a held deployment without its contract",
+      "document": "observed",
+      "pointer": "/environments/1/held/deployment/contract"
+    },
+    {
+      "name": "a held deployment without its provenance",
+      "document": "observed",
+      "pointer": "/environments/1/held/deployment/provenance"
+    },
+    {
+      "name": "a commit that is no object id",
+      "document": "observed",
+      "pointer": "/environments/1/held/deployment/provenance/commit",
+      "value": "0123456"
+    },
+    {
+      "name": "a pass said to begin after the report",
+      "document": "observed",
+      "pointer": "/completeSince",
+      "value": 5
+    },
+    {
+      "name": "more items than a report holds, of every list together",
+      "document": "observed",
+      "pointer": "/volumes/994",
+      "repeat": {
+        "list": "/volumes",
+        "of": "/volumes/0",
+        "times": 999
+      }
+    },
+    {
+      "name": "what is held without the names, on the entry",
+      "document": "observed",
+      "pointer": "/environments/1/held/names",
+      "value": {
+        "project": "shop",
+        "stage": "production",
+        "app": "shop",
+        "label": "shop-production-a1b2c3"
+      }
+    },
+    {
+      "name": "an entry without its names",
+      "document": "observed",
+      "pointer": "/environments/0/names"
+    },
+    {
+      "name": "a report that does not say whether it tore down",
+      "document": "observed",
+      "pointer": "/teardown"
+    },
+    {
+      "name": "an echoed trigger that is no word",
+      "document": "observed",
+      "pointer": "/environments/1/held/deployment/trigger",
+      "value": "Drain!"
+    },
+    {
+      "name": "an echoed place it moved to that is no id",
+      "document": "observed",
+      "pointer": "/environments/0/movedToTargetId",
+      "value": "../x"
+    },
+    {
+      "name": "a forward's state it does not have",
+      "document": "observed",
+      "pointer": "/forwards/0/state",
+      "value": "lost"
+    },
+    {
+      "name": "an address seen that is none",
+      "document": "observed",
+      "pointer": "/forwards/0/from/0",
+      "value": "eu-1"
+    },
+    {
+      "name": "an edge that is no origin",
+      "document": "enrollRequest",
+      "pointer": "/facts/edge/url",
+      "value": "https://203.0.113.7/path"
+    },
+    {
+      "name": "a report that does not say what it forwards",
+      "document": "observed",
+      "pointer": "/forwards"
+    },
+    {
+      "name": "a copy's round below 1",
+      "document": "observed",
+      "pointer": "/volumes/0/copy/round",
+      "value": 0
+    },
+    {
+      "name": "an unknown member of a copy",
+      "document": "observed",
+      "pointer": "/volumes/0/copy/bytes",
+      "value": 1
+    }
+  ],
+  "carried": [
+    {
+      "name": "an unknown member",
+      "document": "desired",
+      "pointer": "/future",
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "name": "one of a deployment",
+      "document": "desired",
+      "pointer": "/deployments/0/deployment/future",
+      "value": true
+    },
+    {
+      "name": "a runtime in another form",
+      "document": "desired",
+      "pointer": "/deployments/0/deployment/runtime/artifacts/0",
+      "value": {
+        "type": "flake",
+        "url": "x"
+      }
+    },
+    {
+      "name": "a certificate by another policy",
+      "document": "desired",
+      "pointer": "/deployments/0/routes/0/certificate",
+      "value": {
+        "type": "mesh"
+      }
+    },
+    {
+      "name": "an address of another kind",
+      "document": "desired",
+      "pointer": "/deployments/0/routes/0/at",
+      "value": {
+        "type": "socket",
+        "path": "/run/x"
+      }
+    },
+    {
+      "name": "a grant it does not have",
+      "document": "desired",
+      "pointer": "/settings/grants/0",
+      "value": "observe"
+    },
+    {
+      "name": "a trigger it does not have",
+      "document": "desired",
+      "pointer": "/deployments/0/deployment/trigger",
+      "value": "schedule"
+    }
+  ],
+  "strict": [
+    {
+      "name": "/deployments/1/state \"gone\"",
+      "document": "desired",
+      "pointer": "/deployments/1/state",
+      "value": "gone"
+    },
+    {
+      "name": "/volumes/0/state \"archived\"",
+      "document": "desired",
+      "pointer": "/volumes/0/state",
+      "value": "archived"
+    },
+    {
+      "name": "/deployments/0/deployment/environment/0/source {\"from\":\"vault\",\"path\":\"x\"}",
+      "document": "desired",
+      "pointer": "/deployments/0/deployment/environment/0/source",
+      "value": {
+        "from": "vault",
+        "path": "x"
+      },
+      "refused": "/deployments/0/deployment/environment/0/source/from"
+    },
+    {
+      "name": "/preparations/0/version {\"type\":\"git\",\"digest\":\"x\"}",
+      "document": "desired",
+      "pointer": "/preparations/0/version",
+      "value": {
+        "type": "git",
+        "digest": "x"
+      },
+      "refused": "/preparations/0/version/type"
+    },
+    {
+      "name": "/release/update \"nightly\"",
+      "document": "desired",
+      "pointer": "/release/update",
+      "value": "nightly"
+    },
+    {
+      "name": "/protocol \"telo-deploy\"",
+      "document": "desired",
+      "pointer": "/protocol",
+      "value": "telo-deploy"
+    },
+    {
+      "name": "/deployments/0/deployment/mounts/0/access \"any\"",
+      "document": "desired",
+      "pointer": "/deployments/0/deployment/mounts/0/access",
+      "value": "any"
+    },
+    {
+      "name": "/deployments/0/deployment/mounts/0/at \"needs/../../etc\"",
+      "document": "desired",
+      "pointer": "/deployments/0/deployment/mounts/0/at",
+      "value": "needs/../../etc"
+    },
+    {
+      "name": "/deployments/0/deployment/mounts/0/at \"needs/..\"",
+      "document": "desired",
+      "pointer": "/deployments/0/deployment/mounts/0/at",
+      "value": "needs/.."
+    },
+    {
+      "name": "/deployments/0/deployment/mounts/0/at \"/needs/uploads\"",
+      "document": "desired",
+      "pointer": "/deployments/0/deployment/mounts/0/at",
+      "value": "/needs/uploads"
+    },
+    {
+      "name": "/deployments/0/deployment/mounts/0/at \"apps/needs/uploads\"",
+      "document": "desired",
+      "pointer": "/deployments/0/deployment/mounts/0/at",
+      "value": "apps/needs/uploads"
+    },
+    {
+      "name": "/deployments/0/generation 0",
+      "document": "desired",
+      "pointer": "/deployments/0/generation",
+      "value": 0
+    },
+    {
+      "name": "/deployments/0/replicas 0",
+      "document": "desired",
+      "pointer": "/deployments/0/replicas",
+      "value": 0
+    },
+    {
+      "name": "/removed/0/kind \"secret\"",
+      "document": "desired",
+      "pointer": "/removed/0/kind",
+      "value": "secret"
+    },
+    {
+      "name": "more items and removals than an answer holds",
+      "document": "desired",
+      "pointer": "/removed/992",
+      "repeat": {
+        "list": "/removed",
+        "of": "/removed/0",
+        "times": 1001
+      }
+    },
+    {
+      "name": "/teardown {\"purge\":\"yes\"}",
+      "document": "desired",
+      "pointer": "/teardown",
+      "value": {
+        "purge": "yes"
+      },
+      "refused": "/teardown/purge"
+    },
+    {
+      "name": "/teardown \"now\"",
+      "document": "desired",
+      "pointer": "/teardown",
+      "value": "now"
+    },
+    {
+      "name": "/forwards/0/state \"paused\"",
+      "document": "desired",
+      "pointer": "/forwards/0/state",
+      "value": "paused"
+    },
+    {
+      "name": "/removed/0/kind \"tunnel\"",
+      "document": "desired",
+      "pointer": "/removed/0/kind",
+      "value": "tunnel"
+    },
+    {
+      "name": "an edge over plain HTTP named with an authority",
+      "document": "desired",
+      "pointer": "/forwards/0/edge/url",
+      "value": "http://198.51.100.7:8080",
+      "refused": "/forwards/0/edge/ca"
+    },
+    {
+      "name": "/deployments/0/routes/0/forwardedFrom/0 \"eu-1\"",
+      "document": "desired",
+      "pointer": "/deployments/0/routes/0/forwardedFrom/0",
+      "value": "eu-1"
+    },
+    {
+      "name": "/volumes/0/copy/role \"mirror\"",
+      "document": "desired",
+      "pointer": "/volumes/0/copy/role",
+      "value": "mirror"
+    },
+    {
+      "name": "a copy without final",
+      "document": "desired",
+      "pointer": "/volumes/0/copy/final"
+    }
+  ],
+  "accepted": [
+    {
+      "name": "a report of nothing",
+      "document": "observed",
+      "changes": [
+        {
+          "pointer": "/environments",
+          "value": []
+        },
+        {
+          "pointer": "/volumes",
+          "value": []
+        },
+        {
+          "pointer": "/preparations",
+          "value": []
+        },
+        {
+          "pointer": "/checks",
+          "value": []
+        },
+        {
+          "pointer": "/completeSince",
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "a held deployment with no provenance or origin",
+      "document": "observed",
+      "changes": [
+        {
+          "pointer": "/environments/1/held/deployment/provenance",
+          "value": null
+        },
+        {
+          "pointer": "/environments/1/held/deployment/origin",
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "as many items as a report holds",
+      "document": "observed",
+      "pointer": "/volumes/993",
+      "repeat": {
+        "list": "/volumes",
+        "of": "/volumes/0",
+        "times": 994
+      }
+    },
+    {
+      "name": "the first answer of a listing",
+      "document": "desired",
+      "changes": [
+        {
+          "pointer": "/cursor",
+          "value": "r-18.1~0"
+        },
+        {
+          "pointer": "/more",
+          "value": true
+        },
+        {
+          "pointer": "/listing",
+          "value": {
+            "complete": false
+          }
+        },
+        {
+          "pointer": "/removed",
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "an answer asking for a teardown",
+      "document": "desired",
+      "pointer": "/teardown",
+      "value": {
+        "purge": true
+      }
+    },
+    {
+      "name": "a report of a teardown done",
+      "document": "observed",
+      "changes": [
+        {
+          "pointer": "/environments",
+          "value": []
+        },
+        {
+          "pointer": "/volumes",
+          "value": []
+        },
+        {
+          "pointer": "/preparations",
+          "value": []
+        },
+        {
+          "pointer": "/checks",
+          "value": []
+        },
+        {
+          "pointer": "/teardown",
+          "value": {
+            "purge": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "a deployment a drain moves",
+      "document": "desired",
+      "pointer": "/deployments/0/deployment/trigger",
+      "value": "drain"
+    },
+    {
+      "name": "what a held deployment echoes of a drain",
+      "document": "observed",
+      "pointer": "/environments/1/held/deployment/trigger",
+      "value": "drain"
+    },
+    {
+      "name": "what a held deployment echoes of a word it does not have",
+      "document": "observed",
+      "pointer": "/environments/1/held/deployment/trigger",
+      "value": "schedule_2"
+    },
+    {
+      "name": "an environment absent because it runs on another target",
+      "document": "desired",
+      "pointer": "/deployments/1/movedToTargetId",
+      "value": "tgt_0000000002"
+    },
+    {
+      "name": "what an absent environment echoes of where it went",
+      "document": "observed",
+      "pointer": "/environments/1/movedToTargetId",
+      "value": "tgt_0000000002"
+    },
+    {
+      "name": "a forward only asked whether it reaches the edge",
+      "document": "desired",
+      "pointer": "/forwards/0/routes",
+      "value": []
+    },
+    {
+      "name": "a forward refused",
+      "document": "observed",
+      "changes": [
+        {
+          "pointer": "/forwards/0/state",
+          "value": "refused"
+        },
+        {
+          "pointer": "/forwards/0/from",
+          "value": []
+        },
+        {
+          "pointer": "/forwards/0/message",
+          "value": "198.51.100.7 did not answer."
+        }
+      ]
+    },
+    {
+      "name": "an edge behind the operator's proxy",
+      "document": "enrollRequest",
+      "changes": [
+        {
+          "pointer": "/facts/edge/url",
+          "value": "http://[2001:db8::7]:8080"
+        },
+        {
+          "pointer": "/facts/edge/ca",
+          "value": null
+        }
+      ]
+    },
+    {
+      "name": "a machine that runs no edge",
+      "document": "enrollRequest",
+      "pointer": "/facts/edge",
+      "value": null
+    },
+    {
+      "name": "a receiver's copy",
+      "document": "observed",
+      "changes": [
+        {
+          "pointer": "/volumes/0/copy/sentChunk",
+          "value": null
+        },
+        {
+          "pointer": "/volumes/0/copy/appliedChunk",
+          "value": 4
+        },
+        {
+          "pointer": "/volumes/0/copy/complete",
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "a volume with no copy",
+      "document": "observed",
+      "pointer": "/volumes/0/copy",
+      "value": null
+    }
+  ]
+}

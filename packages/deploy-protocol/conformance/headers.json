@@ -1,0 +1,41 @@
+{
+  "etags": [
+    { "text": "\"7\"", "version": 7 },
+    { "text": "W/\"7\"", "version": 7 },
+    { "text": " \"12\" ", "version": 12 },
+    { "text": "\"0\"", "version": 0 },
+    { "text": "7", "version": null },
+    { "text": "\"07\"", "version": null },
+    { "text": "\"-1\"", "version": null },
+    { "text": "*", "version": null },
+    { "text": "\"1\", \"2\"", "version": null },
+    { "text": "", "version": null }
+  ],
+  "idempotencyKeys": [
+    { "text": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33", "valid": true },
+    { "text": "a b", "valid": true },
+    { "text": "", "valid": false },
+    { "text": "tab\there", "valid": false },
+    { "text": "zażółć", "valid": false }
+  ],
+  "retryAfter": [
+    { "now": "2026-12-01T10:00:00Z", "text": "5", "milliseconds": 5000 },
+    { "now": "2026-12-01T10:00:00Z", "text": "0", "milliseconds": 0 },
+    { "now": "2026-12-01T10:00:00Z", "text": "Tue, 01 Dec 2026 10:00:30 GMT", "milliseconds": 30000 },
+    { "now": "2026-12-01T10:00:00Z", "text": "Tue, 01 Dec 2026 09:00:00 GMT", "milliseconds": 0 },
+    { "now": "2026-12-01T10:00:00Z", "text": "soon", "milliseconds": null },
+    { "now": "2026-12-01T10:00:00Z", "text": "-5", "milliseconds": null },
+    { "now": "2026-12-01T10:00:00Z", "text": null, "milliseconds": null }
+  ],
+  "problems": [
+    { "name": "known-code", "status": 409, "contentType": "application/problem+json; charset=utf-8", "body": "{\"type\":\"about:blank\",\"title\":\"archive missing\",\"status\":409,\"code\":\"archive_missing\",\"digest\":\"sha256:aa\"}", "problem": { "type": "about:blank", "title": "archive missing", "status": 409, "code": "archive_missing", "digest": "sha256:aa" } },
+    { "name": "code-of-tomorrow", "status": 409, "contentType": "application/problem+json", "body": "{\"code\":\"moon_in_the_way\"}", "problem": { "type": "about:blank", "title": "moon_in_the_way", "status": 409, "code": "moon_in_the_way" } },
+    { "name": "the-answers-status-wins", "status": 503, "contentType": "application/problem+json", "body": "{\"code\":\"internal_error\",\"status\":200}", "problem": { "type": "about:blank", "title": "internal_error", "status": 503, "code": "internal_error" } },
+    { "name": "malformed-errors-dropped", "status": 400, "contentType": "application/problem+json", "body": "{\"code\":\"validation_failed\",\"title\":\"t\",\"errors\":[{\"pointer\":\"/body\",\"code\":\"c\",\"message\":\"m\"},{\"pointer\":1},null]}", "problem": { "type": "about:blank", "title": "t", "status": 400, "code": "validation_failed", "errors": [{ "pointer": "/body", "code": "c", "message": "m" }] } },
+    { "name": "a-gateways-page", "status": 502, "contentType": "text/html", "body": "<h1>Bad gateway</h1>", "problem": null },
+    { "name": "plain-json", "status": 404, "contentType": "application/json", "body": "{\"code\":\"not_found\"}", "problem": null },
+    { "name": "no-code", "status": 404, "contentType": "application/problem+json", "body": "{\"title\":\"x\"}", "problem": null },
+    { "name": "cut-short", "status": 404, "contentType": "application/problem+json", "body": "{\"code\":", "problem": null },
+    { "name": "no-content-type", "status": 500, "contentType": null, "body": "", "problem": null }
+  ]
+}

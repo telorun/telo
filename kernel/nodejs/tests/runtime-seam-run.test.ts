@@ -1,4 +1,7 @@
 import { RuntimeError } from "@telorun/sdk";
+import { existsSync, mkdtempSync, rmSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
 import { describe, expect, it } from "vitest";
 import { classifyInitFailures, summarizeInitFailures } from "../src/init-failure-diagnostics.js";
 import { Kernel } from "../src/kernel.js";
@@ -13,6 +16,26 @@ async function refusedStderr(memory: MemorySource): Promise<string[]> {
   expect(await run.exitCode).not.toBe(0);
   return text.split("\n");
 }
+
+describe("RuntimeSeam.run — the cache", () => {
+  it("is added to by a child exactly when its parent adds to it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "telo-seam-cache-"));
+    try {
+      const memory = new MemorySource();
+      memory.set("parent", "kind: Telo.Application\nmetadata: { name: Parent }\n");
+      memory.set("child", 'kind: Telo.Application\nmetadata: { name: Child }\n---\nkind: Telo.Value\nmetadata: { name: v }\nvalue: !cel "1 + 1"\n');
+      for (const writeCache of [false, true]) {
+        const parent = new Kernel({ sources: [memory], env: {} });
+        await parent.load("memory://parent", { cacheDir: join(root, String(writeCache)), writeCache });
+        const run = await new KernelRuntimeSeam(parent).run("memory://child");
+        expect(await run.exitCode).toBe(0);
+        expect(existsSync(join(root, String(writeCache), "cel"))).toBe(writeCache);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("RuntimeSeam.run — what a refused child writes to stderr", () => {
   it("writes the headline, then each analysis diagnostic as [<CODE>] <message>", async () => {

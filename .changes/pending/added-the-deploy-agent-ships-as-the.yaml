@@ -1,0 +1,6 @@
+units:
+  apps/deploy-agent: Added
+body: The deploy agent ships as the image telorun/deploy-agent, and deploy-agent.sh runs
+  it on another machine with Docker as a plain container, asking for the enrollment
+  token at the terminal without showing it; --behind-proxy and --trusted-proxies put the
+  machine behind a proxy of yours. Running it again changes nothing.

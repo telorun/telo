@@ -1,0 +1,8 @@
+units:
+  kernel: Fixed
+body: "A cache root that exists and cannot be written (a read-only mount, another user's
+  directory) is read as it is: no write is attempted and one INFO record says so, where
+  each cache warned. A child application started by App.Instance or a test no longer
+  writes to the cache when its parent was started with --no-cache-write. An analyze-only
+  load writes the compiled CEL expressions of the entry and its libraries, so a tree
+  installed once starts read-only without emitting them."

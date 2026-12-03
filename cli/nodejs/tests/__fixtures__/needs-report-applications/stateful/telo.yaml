@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: Stateful, version: 1.0.0 }
+needs:
+  state:
+    kind: Telo.DurableDirectory
+    env: { path: STATEFUL_STATE_DIR }

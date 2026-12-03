@@ -55,7 +55,8 @@ Merging a release PR publishes the candidate `0.85.0-rc.N`. When the telo line m
 - the built-in vocabulary at `oci://ghcr.io/telorun/telo@0.85.0-rc.N`;
 - kernel images `telorun/node:0.85.0-rc.N`, with the `-slim` and `-rust-<version>` variants;
 - the images and charts of the units the candidate moved, tagged with their unit's `-rc.<k>`;
-- on the GitHub pre-release `v0.85.0-rc.N`: the standalone CLI installers, the VS Code `.vsix` and the docs site build `site-next.tar.gz`.
+- on the GitHub pre-release `v0.85.0-rc.N`: the standalone CLI installers, `telo-0.85.0-rc.N-linux-arm64-musl-node.tar.gz`, the signature `release.dsse.json` with `release-keys.dsse.json`, the air-gapped `telo-0.85.0-rc.N-bundle-linux-<arch>.tar`, the VS Code `.vsix` and the docs site build `site-next.tar.gz`; the same signed release as `ghcr.io/telorun/releases/telo:0.85.0-rc.N`;
+- the control plane's candidate, when the candidate moved it (below).
 
 A candidate publishes no Marketplace extension, no Studio, no `latest`, `<major>` or `<major>.<minor>` pointer, no telo.sh redirect, and is never recorded on main. `npm i @telorun/cli` keeps installing `latest`; candidates are opt-in. Prereleases are inert to consumers: `telo upgrade` and the editor read a prerelease's `restrictions:` only with `--include-prerelease`, the editor's version catalog never selects a candidate engine, and the hub indexes final versions only (it never tracks a candidate's built-in vocabulary).
 
@@ -78,7 +79,8 @@ Merging that release PR publishes the final `0.85.0` in one run (the order is un
 - once the artifact check passes, each built from the tag: the images of the hub, docker-runner, k8s-runner, hub-web and authoring-agent, and the hub and k8s-runner charts when their unit's version moved;
 - Studio: desktop builds, the web image and chart, `studio-web.tar.gz` on the release, and Studio pages;
 - the VS Code Marketplace, forward only;
-- the standalone CLI, the telo.sh redirect (forward only), and the GitHub Release `v0.85.0` marked latest unless a higher one is;
+- the standalone CLI, signed with its bundles (below), the telo.sh redirect (forward only), and the GitHub Release `v0.85.0` marked latest unless a higher one is;
+- the control plane's release, when the release moved it (below);
 - `site-root.tar.gz` on the release, and the docs deploy.
 
 ### Straight to the final
@@ -133,7 +135,9 @@ Merging a release PR runs one Publish, in order:
 3. the publication commit;
 4. every tag of the release and the GitHub Release as a draft, then the Record release dispatch (never for a candidate); once the artifact check passes, the `stable` branch (finals and patches only);
 5. the artifact check;
-6. the app images and charts, Studio (finals and patches only), the site, the standalone CLI and the `.vsix`, each checking out the tag; the standalone CLI's job promotes the GitHub Release.
+6. the app images and charts, Studio (finals and patches only), the site, the standalone CLI and the `.vsix`, each checking out the tag; the standalone CLI's job, once the kernel images exist, attaches the installers, signs the release, attaches its bundles and only then promotes the GitHub Release;
+7. the control plane's release, after the standalone CLI's when the run released telo, so its bundles carry this signed telo;
+8. Record release once more, for the signed releases (never for a candidate).
 
 The kernel images and the built-in vocabulary are built from npm, after step 1, and wait for nothing else (the vocabulary's `browser` layer is the file `@telorun/cli@X` carries, so it needs that package published). A module or packages release runs the same order without the kernel images, the standalone CLI, Studio and the site — the `.vsix` too, unless it moved `ide/vscode`, whose `.vsix` then goes to the packages release's GitHub Release and, for a final version, the Marketplace; its app images and charts are built on the branch's last released telo.
 
@@ -186,8 +190,62 @@ The single exception: a change lands on the branch alone when main's code alread
 - A run triggered on `release/*`, by a push or by a dispatch at that ref, uses **that branch's files**: its workflows, scripts and CLI. A change the live branch needs, a pipeline fix included, lands on main first and reaches the branch as a cherry-pick PR (above).
 - `cut-release.yml`, `finish-release.yml` and `record-release.yml` keep their files on main because GitHub dispatches only workflows present on the default branch. `finish-release.yml` is dispatched at the release ref, and runs the branch's copy of its scripts, or at main for a release straight to its final, and runs main's; `record-release.yml` is dispatched at main and runs main's.
 - `retry-publish.yml` (read from main) re-runs the failed jobs of a failed `Publish` or `Publish Docker Images` run on `main` or `release/*`, at the run's own commit, up to three attempts in total.
-- Publish's jobs: `release` (the unit tags and npm), `release-pr` (the release PR, on every run, from what `telo release status` plans), `publish-modules`, `publish-builtins`, `publication` (the publication commit, every tag, the draft GitHub Release), `record` (never for a candidate), `artifact-check`, `stable` (the branch, after the check passes), then the called workflows. `release` publishes every npm package with provenance, through the job's OIDC token.
-- `pages.yml`, `publish-docker.yml`, `cli-standalone-release.yml`, `vscode-release.yml`, `studio-release.yml` and `studio-pages.yml` are called by `publish.yml`, so they are the branch's own copies too. Each checks out the release tag, on the release's publication commit. `publish-docker.yml` is called twice: `images: kernel` on the run's commit, and `images: apps` at the tag once the artifact check passed. It builds each image, scans it with Trivy and only then pushes it with an SBOM and a provenance attestation; no job of a publishing workflow restores or saves a cache. The release PR builds and scans the three kernel images (`lean`, `lean-slim`, `rust-slim`) through the same action, pushing nothing (`Scan telorun/node (…)` in `test.yml`), and so does any PR changing `cli/nodejs/Dockerfile`, `.trivyignore.yaml` or that action, so a finding refuses the merge rather than a half-published release. The app images are built from a published kernel image and are scanned at publish only. `cli/nodejs/Dockerfile` names its base images by digest, which Renovate moves, so the PR scans the base the publish builds; an advisory published between the two is still refused at publish.
+- Publish's jobs: `release` (the unit tags and npm), `release-pr` (the release PR, on every run, from what `telo release status` plans), `publish-modules`, `publish-builtins`, `publication` (the publication commit, every tag, the draft GitHub Release), `record` (never for a candidate), `artifact-check`, `stable` (the branch, after the check passes), then the called workflows, then `record-signatures`. `release` publishes every npm package with provenance, through the job's OIDC token.
+- `pages.yml`, `publish-docker.yml`, `cli-standalone-release.yml`, `control-plane-release.yml`, `vscode-release.yml`, `studio-release.yml` and `studio-pages.yml` are called by `publish.yml`, so they are the branch's own copies too. Each checks out the release tag, on the release's publication commit. `publish-docker.yml` is called twice: `images: kernel` on the run's commit, and `images: apps` at the tag once the artifact check passed. It builds each image, scans it with Trivy and only then pushes it with an SBOM and a provenance attestation; no job of a publishing workflow restores or saves a cache. The release PR builds and scans the three kernel images (`lean`, `lean-slim`, `rust-slim`) through the same action, pushing nothing (`Scan telorun/node (…)` in `test.yml`), and so does any PR changing `cli/nodejs/Dockerfile`, `.trivyignore.yaml` or that action, so a finding refuses the merge rather than a half-published release. The app images are built from a published kernel image and are scanned at publish only. `cli/nodejs/Dockerfile` names its base images by digest, which Renovate moves, so the PR scans the base the publish builds; an advisory published between the two is still refused at publish.
+
+## Signing
+
+Every release of telo and of the control plane is signed, candidates included (`packages/release-signature/README.md` is the specification): `release.dsse.json`, a DSSE envelope over the release's payload — its images by digest and its files by SHA-256 — signed by the release key, attached beside `release-keys.dsse.json`, the committed keys file a root signed. Both are assets of the GitHub release and the first two layers of the release's OCI artifact, `ghcr.io/telorun/releases/telo:<version>` or `ghcr.io/telorun/releases/control-plane:<version>`, which is how a release reaches a control plane's mirror; each air-gapped bundle holds them too.
+
+- **telo** (`cli-standalone-release.yml`): once every installer is attached to the draft, `sign` writes the payload — the CLI archives and `docker.io/telorun/node:<version>-slim` with its Node ABI — signs it, attaches both envelopes and pushes the artifact; `bundle` builds `telo-<version>-bundle-linux-<arch>.tar` from that artifact, verified, and attaches it; `promote` publishes the release only then. A failure anywhere leaves the release a draft that `releases/latest` does not serve.
+- **control plane** (`control-plane-release.yml`): `sign` signs its two images, the pinned Caddy and lego images and its five files, then pushes the artifact; the bundles and the GitHub release follow.
+
+The signing jobs run in the GitHub environment **`release-signing`**, which holds the secret `TELO_RELEASE_SIGNING_KEY` (the release key's 32-byte seed, unpadded base64url) and admits deployments from `release/*` alone. `scripts/release-signing.mjs` refuses a key that is not an **open** entry of the committed `packages/release-signature/release-keys.dsse.json` and verifies the envelope it made before anything is attached. Record release adds a row per signed release of the recorded line to `packages/release-signature/signed-releases.json` (`scripts/signed-releases.mjs`, each row proven by the attached signature); Publish dispatches it again once its signing jobs ran, and a candidate's rows arrive with the line's next record. CI's `Check the release keys` refuses a changed keys payload at an unchanged version.
+
+**The test roots.** Until the ceremony below, `packages/release-signature/release-roots.json` holds committed test roots (`testRoots: true`) and `release-keys.dsse.json` lists a test release key whose seed anyone can derive. Nothing built from them is trusted: `pnpm publish` of `@telorun/release-signature` refuses (its `prepack`), and the control plane's and the agent's release images are built with `TELO_REQUIRE_RELEASE_ROOTS=1`, under which the crate does not compile. So the first release carrying these packages needs the ceremony done first.
+
+### The root ceremony
+
+Once, on an offline machine with a checkout and Node 20+:
+
+1. Generate two root key pairs and one release key pair with `generateKeyPair()` from `@telorun/release-signature`. Keep both root private halves offline, in two separate places; the second root is the spare.
+2. Replace the two keys in `packages/release-signature/release-roots.json` with the roots' `{ keyid, publicKey }` and set `testRoots` to `false`.
+3. With the first root, sign `release-keys.dsse.json` at a version above the committed one (`signReleaseKeys({ version, keys: [{ keyid, publicKey }] }, root)`, written with `serializeEnvelope`), listing the release key open.
+4. Run `node packages/release-signature/scripts/embed.mjs`, and land the three files on main by a pull request, then on the live branch as a cherry-pick.
+5. Store the release key's private half only as `TELO_RELEASE_SIGNING_KEY` in the `release-signing` environment, and destroy every other copy of it.
+
+### Rotating the release key
+
+1. Generate the new release key and replace `TELO_RELEASE_SIGNING_KEY`. Nothing signs until step 3 lands: the old key is refused once the secret holds the new one, and the new one is not yet listed.
+2. Take the old key's `releases` from its rows in `signed-releases.json`, adding every release published since the last record (its `release.dsse.json`'s payload digest).
+3. With the offline root, sign `version + 1` with the new key open and the old one closed over that list; land it on main and cherry-pick it to the live branch. Destroy the old private key.
+
+No release is signed or attached again: each old one still verifies through its closed key.
+
+### Compromise of the release key
+
+The rotation above, at once, except that:
+
+- the old key's list holds only the rows recorded before the suspected date, plus a later release only after its payload is checked against the build that produced it;
+- a release that cannot be vouched for is left out; it is refused everywhere from then on, and its content ships again under a new version;
+- a release of both products is cut straight after (telo and the control plane), so CLIs, agents and control planes learn the new keys file.
+
+### Compromise of a root
+
+The spare root signs a keys file of a higher version listing a new release key; the next release embeds a new spare in `release-roots.json` and drops the compromised root. An installation that never held the spare cannot be repaired by signature and is reinstalled.
+
+## The control plane
+
+The control plane is the release group `control-plane` — the units `apps/control-plane` and `apps/deploy-agent`, one version — versioned by the release PR like every unit (fragments `telo release add --unit apps/control-plane …` or `--unit apps/deploy-agent`) and tagged `apps/control-plane@<version>` on the release commit. When a release moved it, Publish's `control-plane` job (`control-plane-release.yml`) builds from the publication tag, once the artifact check passed:
+
+1. `docker.io/telorun/control-plane` and `docker.io/telorun/deploy-agent`, each on an amd64 and an arm64 runner, scanned, pushed by digest, then one index per image under `<version>`, `sha-<commit>` and — a final no released one exceeds — `latest`; Caddy and lego as pinned are scanned on both platforms, and a fixable Critical or High finding in any of them stops the release before it is signed;
+2. `control-plane.sh`, `compose.yaml`, `deploy-agent.sh` and `telo-control-plane` with the version and both image digests in place, and `THIRD_PARTY_NOTICES` from `apps/deploy-agent/upstream-releases.json`;
+3. the signature and `ghcr.io/telorun/releases/control-plane:<version>`;
+4. `telo-control-plane-<version>-linux-<arch>.tar`, holding the two images, Caddy, lego, the release, `THIRD_PARTY_NOTICES` and one complete telo release — this run's when it released telo, else the newest final;
+5. the GitHub release `apps/control-plane@<version>`: a draft until every file is attached, never `latest`, a pre-release for a candidate;
+6. for a final no released final exceeds, the telo.sh redirects: `telo.sh/control-plane.sh` and `/compose.yaml` move to that release's files (`scripts/control-plane-release.mjs redirect`), each Cloudflare rule found by its current target — a GitHub release download of that file in this repository — exactly one per file. `deploy-agent.sh` has no redirect: each control plane serves its own release's copy at `/agent/v1/deploy-agent.sh`.
+
+Main records it as it records every unit: Record release copies the group's versions, changelogs and ledger entries from the recorded tag, and adds its signed rows.
 
 ## Pointers move only forward
 
@@ -243,6 +301,8 @@ Known limit: main reports the recorded version's surface until `0.85.0` is recor
 - **A cut opened no release PR.** Dispatch Publish at the branch: `gh workflow run publish.yml --ref release/<x.y>`.
 - **A release straight to its final created the branch but opened no release PR.** The branch exists, so the dispatch at main is not repeated: dispatch Publish at the branch as above. It opens an rc release PR, and the release continues through candidates.
 - **An image push was refused by the scan.** Every image is scanned by Trivy before it is pushed, and a Critical or High finding that has a fix fails the image's job with nothing pushed; unfixed and lower findings are recorded under the code-scanning category `trivy/<image repository>[/<variant>]` and never stop a push. The scan reads `.trivyignore.yaml` from, and builds, the commit the job checks out — the run's commit for the kernel images, the publication tag for the app images — and neither moves, so re-running the failed job repeats the refusal. Fix the cause on main and cherry-pick it to the branch (above) — a patched base image, or one `.trivyignore.yaml` entry for that single id with a `statement` and an `expired_at` at most 90 days ahead (`pnpm run check:suppressions`) — and release it as a patch, whose Publish run builds and pushes the images. The release PR runs the same build and scan first, pushing nothing (`Scan telorun/node (…)`, and `Scan <repository>` for the docker-runner, hub-web, k8s-runner and studio-web images), so a finding known by then refuses the merge; the hub and authoring-agent images are built on the release's own `telorun/node` and are scanned at publish only.
+- **The signing job failed.** The release stays a draft (telo) or is not created (the control plane), and nothing names an unsigned release. A key refused as not open means the secret and the committed keys file disagree: land the keys file (Signing) or restore the secret, then re-run the failed jobs. A failure after the artifact was pushed re-runs cleanly: the push and the attach skip what is there.
+- **The control plane's release failed.** Re-run the failed jobs of the Publish run; every job of `control-plane-release.yml` builds from the publication tag, the images by digest, and the GitHub release step creates the draft only when it is missing. A redirect job refused for want of its rules needs them created (below); re-run it afterwards.
 - **A Docker image of a published version is missing.** Dispatch `publish-docker.yml` at the release tag, naming the half: `gh workflow run publish-docker.yml --ref v0.85.1 -f images=apps` (`kernel` for the `telorun/node` tag set, `all` for both). It rebuilds the release tag set of an already-published CLI version, and the app images from the tag's pinned tree.
 
 ## Maintainer setup, by hand
@@ -253,6 +313,10 @@ Known limit: main reports the recorded version's surface until `0.85.0` is recor
 - Secrets `TELO_BOT_TOKEN` (the release PR, pushed by Publish's release jobs and by Publish final release, `release/*` refs, the unit tags, the publication commit and its tags, the Record release dispatch and its PR, so they start checks) and, optionally, `VSCE_PAT` (the Marketplace; without it the final's `.vsix` is only attached to its GitHub Release and is uploaded to the Marketplace by hand), beside the existing registry, npm and Cloudflare ones.
 - A ruleset on `stable` lets only the release bot (`TELO_BOT_TOKEN`) create, update and force-push it, and blocks everyone else.
 - The `github-pages` environment allows deployments from `release/*`.
+- The `release-signing` environment: deployment branches `release/*` alone, the secret `TELO_RELEASE_SIGNING_KEY`, and the root ceremony done first (Signing).
+- The GHCR packages `telorun/releases/telo` and `telorun/releases/control-plane` are public once the first push has made them, since a control plane and a CLI read them without a credential.
+- The Docker Hub repositories `telorun/control-plane` and `telorun/deploy-agent` exist and `DOCKERHUB_TOKEN` can push to them.
+- Two Cloudflare dynamic redirect rules in the telo.sh zone, `/control-plane.sh` and `/compose.yaml`, each targeting the file of the same name in a GitHub release of this repository (`https://github.com/telorun/telo/releases/download/<tag>/<file>`); the first can only be made once a control-plane release exists, and the job moves them from then on.
 - The release PR and the record PR are opened by the bot, so the required checks run on them; `telo release check` skips coverage for their head branches (`release-version/*`, `release-record/*`). A ruleset or auto-merge rule written for the old release PR head (`changeset-release/*`) must name `release-version/*` instead.
 
 ## Links

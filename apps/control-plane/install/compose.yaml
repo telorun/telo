@@ -1,0 +1,43 @@
+# The control plane and this machine's deploy agent, release @TELO_CONTROL_PLANE_VERSION@. Laid down in
+# /opt/telo-control-plane/releases/<version>/ and run by `telo-control-plane` with the project directory
+# /opt/telo-control-plane, whose .env holds what the install was asked for. The machine's proxy and every
+# application are the agent's own containers, so stopping this project stops no traffic.
+name: telo-control-plane
+
+services:
+  control-plane:
+    # By digest; a release loaded from a bundle is named by its tag in .env instead.
+    image: ${TELO_CONTROL_PLANE_IMAGE:-@TELO_CONTROL_PLANE_IMAGE@}
+    restart: unless-stopped
+    read_only: true
+    # What is in flight ends; an upload cut off is sent again.
+    stop_grace_period: 60s
+    environment:
+      TELO_CONTROL_PLANE_PUBLIC_URL: ${TELO_CONTROL_PLANE_PUBLIC_URL:?the install's .env names the address}
+      TELO_CONTROL_PLANE_TRUSTED_PROXIES: ${TELO_CONTROL_PLANE_TRUSTED_PROXIES:-}
+    volumes:
+      - /var/lib/telo-control-plane:/var/lib/telo-control-plane
+
+  deploy-agent:
+    image: ${TELO_DEPLOY_AGENT_IMAGE:-@TELO_DEPLOY_AGENT_IMAGE@}
+    container_name: telo-deploy-agent
+    restart: unless-stopped
+    read_only: true
+    network_mode: host
+    cap_add: [NET_ADMIN]
+    depends_on: [control-plane]
+    environment:
+      TELO_DEPLOY_AGENT_TOKEN_FILE: /var/lib/telo-control-plane/run/enrollment-token
+      # It names the control plane's socket and `update: manual`: this project owns the container.
+      TELO_DEPLOY_AGENT_CONFIG: ${TELO_DEPLOY_AGENT_CONFIG:?the install's .env holds the agent's configuration}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/telo-deploy-agent:/var/lib/telo-deploy-agent
+      - /var/lib/telo-control-plane/run:/var/lib/telo-control-plane/run
+      - /var/lib/telo-control-plane/ca:/var/lib/telo-control-plane/ca:ro
+
+networks:
+  default:
+    # Applications are closed to every network carrying this label.
+    labels:
+      deploy.telo.run/role: control-plane

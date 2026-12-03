@@ -1,0 +1,7080 @@
+[
+  {
+    "name": "discover",
+    "request": "discover",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "protocol": "telo-deploy",
+        "address": "https://telo.apps.example.com",
+        "generations": [
+          {
+            "generation": 1,
+            "url": "https://telo.apps.example.com/deploy/v1"
+          }
+        ],
+        "name": "Acme control plane",
+        "version": "0.3.0",
+        "features": [
+          "apps.create",
+          "archives",
+          "variables"
+        ],
+        "versionTypes": [
+          "archive",
+          "oci"
+        ],
+        "authorization": [
+          {
+            "type": "token"
+          },
+          {
+            "type": "sign-in-code",
+            "url": "https://telo.apps.example.com/deploy/sign-in-code"
+          },
+          {
+            "type": "id-token",
+            "url": "https://telo.apps.example.com/deploy/id-token"
+          },
+          {
+            "type": "oauth",
+            "issuer": "https://accounts.example.com",
+            "clientId": "telo-cli",
+            "resource": "https://console.example.com/acme",
+            "scopes": [
+              "deploy"
+            ]
+          },
+          {
+            "type": "carrier-pigeon"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "get-access",
+    "request": "getAccess",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "principal": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "role": "deployer",
+        "projects": [
+          "prj_1111111111111111111111"
+        ],
+        "stages": [
+          "stg_2222222222222222222222"
+        ],
+        "expiresAt": null
+      }
+    }
+  },
+  {
+    "name": "get-access-per-project",
+    "request": "getAccess",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "principal": {
+          "type": "user",
+          "id": "usr_1",
+          "name": "Ada"
+        },
+        "role": null,
+        "projects": null,
+        "stages": null,
+        "expiresAt": "2026-12-01T10:01:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "lookup-names",
+    "request": "lookup",
+    "parameters": {},
+    "query": {
+      "project": "acme",
+      "stage": "production",
+      "app": "shop"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "project": {
+          "id": "prj_1111111111111111111111",
+          "name": "Acme",
+          "slug": "acme",
+          "defaultStageId": "stg_2222222222222222222222",
+          "role": "admin",
+          "version": 1,
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "updatedAt": "2026-12-01T10:00:00.000Z"
+        },
+        "stage": {
+          "id": "stg_1111111111111111111111",
+          "projectId": "prj_1111111111111111111111",
+          "name": "Production",
+          "slug": "production",
+          "position": 2,
+          "isDefault": false,
+          "protected": true,
+          "placement": {
+            "kind": "target",
+            "targetId": "tgt_1111111111111111111111",
+            "namespace": null,
+            "name": "eu-1",
+            "provider": null
+          },
+          "version": 1,
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "updatedAt": "2026-12-01T10:00:00.000Z"
+        },
+        "app": {
+          "id": "app_1111111111111111111111",
+          "projectId": "prj_1111111111111111111111",
+          "name": "Shop",
+          "slug": "shop",
+          "source": {
+            "type": "workspace",
+            "path": "apps/shop",
+            "name": "Shop"
+          },
+          "deletedAt": null,
+          "restorableUntil": null,
+          "version": 1,
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "updatedAt": "2026-12-01T10:00:00.000Z"
+        },
+        "environment": {
+          "id": "env_1111111111111111111111",
+          "projectId": "prj_1111111111111111111111",
+          "appId": "app_1111111111111111111111",
+          "stageId": "stg_1111111111111111111111",
+          "protected": true,
+          "placement": {
+            "kind": "target",
+            "targetId": "tgt_1111111111111111111111",
+            "namespace": null,
+            "name": "eu-1",
+            "provider": null
+          },
+          "limits": {
+            "instances": {
+              "min": 1,
+              "max": 20
+            },
+            "cpuMillicores": {
+              "min": 50,
+              "max": 8000
+            },
+            "memoryMiB": {
+              "min": 128,
+              "max": 16384
+            }
+          },
+          "storage": {
+            "offerings": [
+              {
+                "id": "directory",
+                "name": "Directory",
+                "access": [
+                  "single-writer",
+                  "shared"
+                ],
+                "defaultFor": [
+                  "single-writer",
+                  "shared"
+                ],
+                "expandable": true,
+                "guarantee": "single-machine",
+                "performance": "standard"
+              }
+            ],
+            "sizeGib": {
+              "min": 1,
+              "max": 1024
+            },
+            "totalGib": null
+          },
+          "label": "shop-production-k3x9q2",
+          "url": "https://shop-production-k3x9q2.apps.example.com",
+          "replicas": 1,
+          "readyReplicas": 1,
+          "cpuMillicores": 1000,
+          "memoryMiB": 512,
+          "timeouts": {
+            "startSeconds": 300,
+            "drainSeconds": 10,
+            "stopSeconds": 60
+          },
+          "suspended": false,
+          "health": "healthy",
+          "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+          "scaleStatus": "applied",
+          "scaleErrorCode": null,
+          "currentDeploymentId": "dpl_1111111111111111111111",
+          "latestDeploymentId": "dpl_1111111111111111111111",
+          "configurationChanged": {
+            "variables": [
+              "STRIPE_KEY"
+            ],
+            "needs": [],
+            "resources": [],
+            "volumes": []
+          },
+          "deletedAt": null,
+          "restorableUntil": null,
+          "version": 1,
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "updatedAt": "2026-12-01T10:00:00.000Z"
+        }
+      }
+    }
+  },
+  {
+    "name": "lookup-default-stage",
+    "request": "lookup",
+    "parameters": {},
+    "query": {
+      "project": "prj_1111111111111111111111",
+      "app": "shop"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "project": {
+          "id": "prj_1111111111111111111111",
+          "name": "Acme",
+          "slug": "acme",
+          "defaultStageId": "stg_2222222222222222222222",
+          "role": "admin",
+          "version": 1,
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "updatedAt": "2026-12-01T10:00:00.000Z"
+        },
+        "stage": {
+          "id": "stg_2222222222222222222222",
+          "projectId": "prj_1111111111111111111111",
+          "name": "Staging",
+          "slug": "staging",
+          "position": 1,
+          "isDefault": true,
+          "protected": false,
+          "placement": {
+            "kind": "target",
+            "targetId": "tgt_1111111111111111111111",
+            "namespace": null,
+            "name": "eu-1",
+            "provider": null
+          },
+          "version": 1,
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "updatedAt": "2026-12-01T10:00:00.000Z"
+        },
+        "app": {
+          "id": "app_1111111111111111111111",
+          "projectId": "prj_1111111111111111111111",
+          "name": "Shop",
+          "slug": "shop",
+          "source": {
+            "type": "workspace",
+            "path": "apps/shop",
+            "name": "Shop"
+          },
+          "deletedAt": null,
+          "restorableUntil": null,
+          "version": 1,
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "updatedAt": "2026-12-01T10:00:00.000Z"
+        },
+        "environment": null
+      }
+    }
+  },
+  {
+    "name": "lookup-missing",
+    "request": "lookup",
+    "parameters": {},
+    "query": {
+      "project": "nothing"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "project": null,
+        "stage": null,
+        "app": null,
+        "environment": null
+      }
+    }
+  },
+  {
+    "name": "list-projects",
+    "request": "listProjects",
+    "parameters": {},
+    "query": {
+      "limit": "1"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "prj_1111111111111111111111",
+            "name": "Acme",
+            "slug": "acme",
+            "defaultStageId": "stg_2222222222222222222222",
+            "role": "admin",
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": "opaque"
+      }
+    }
+  },
+  {
+    "name": "list-stages",
+    "request": "listStages",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "stg_2222222222222222222222",
+            "projectId": "prj_1111111111111111111111",
+            "name": "Staging",
+            "slug": "staging",
+            "position": 1,
+            "isDefault": true,
+            "protected": false,
+            "placement": {
+              "kind": "target",
+              "targetId": "tgt_1111111111111111111111",
+              "namespace": null,
+              "name": "eu-1",
+              "provider": null
+            },
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          },
+          {
+            "id": "stg_1111111111111111111111",
+            "projectId": "prj_1111111111111111111111",
+            "name": "Production",
+            "slug": "production",
+            "position": 2,
+            "isDefault": false,
+            "protected": true,
+            "placement": {
+              "kind": "target",
+              "targetId": "tgt_1111111111111111111111",
+              "namespace": null,
+              "name": "eu-1",
+              "provider": null
+            },
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "list-apps",
+    "request": "listApps",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "app_1111111111111111111111",
+            "projectId": "prj_1111111111111111111111",
+            "name": "Shop",
+            "slug": "shop",
+            "source": {
+              "type": "workspace",
+              "path": "apps/shop",
+              "name": "Shop"
+            },
+            "deletedAt": null,
+            "restorableUntil": null,
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-apps-deleted",
+    "request": "listApps",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {
+      "deleted": "true"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "app_1111111111111111111111",
+            "projectId": "prj_1111111111111111111111",
+            "name": "Shop",
+            "slug": "shop",
+            "source": {
+              "type": "workspace",
+              "path": "apps/shop",
+              "name": "Shop"
+            },
+            "deletedAt": "2026-12-01T10:01:00.000Z",
+            "restorableUntil": "2026-12-31T10:01:00.000Z",
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "get-environment",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-environment-unknown-words",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "orbit",
+          "satellite": 4
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "health": "dreaming",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleStatus": "napping",
+        "scaleErrorCode": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "memberOfTomorrow": true
+      }
+    }
+  },
+  {
+    "name": "get-environment-changed-unnamed",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "list-deployments",
+    "request": "listDeployments",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "dpl_1111111111111111111111",
+            "environmentId": "env_1111111111111111111111",
+            "placement": {
+              "kind": "target",
+              "targetId": "tgt_1111111111111111111111",
+              "namespace": null,
+              "name": "eu-1",
+              "provider": null
+            },
+            "trigger": "deploy",
+            "status": "healthy",
+            "version": {
+              "type": "archive",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "runtime": {
+              "telo": "0.150.0",
+              "kernel": "node",
+              "artifacts": [
+                {
+                  "type": "image",
+                  "reference": "docker.io/telorun/node:0.150.0-slim",
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                {
+                  "type": "binary",
+                  "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+                  "os": "linux",
+                  "arch": "amd64",
+                  "libc": "gnu",
+                  "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                }
+              ]
+            },
+            "provenance": {
+              "repository": "https://github.com/acme/shop",
+              "commit": "4f2c9a1000000000000000000000000000000000",
+              "path": "apps/shop",
+              "dirty": false,
+              "gitIgnoredFiles": 214
+            },
+            "origin": null,
+            "sourceDeploymentId": null,
+            "spec": null,
+            "error": null,
+            "createdBy": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            },
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "startedAt": "2026-12-01T10:00:00.000Z",
+            "finishedAt": "2026-12-01T10:01:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "deploy-archive",
+    "request": "createDeployment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "version": {
+        "type": "archive",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "runtime": {
+        "telo": "0.150.0",
+        "kernel": "node"
+      },
+      "provenance": {
+        "repository": "https://github.com/acme/shop",
+        "commit": "4f2c9a1000000000000000000000000000000000",
+        "path": "apps/shop",
+        "dirty": false,
+        "gitIgnoredFiles": 214
+      }
+    },
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "queued",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": null,
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "deploy-oci",
+    "request": "createDeployment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "version": {
+        "type": "oci",
+        "version": "1.4.0"
+      }
+    },
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "queued",
+        "version": {
+          "type": "oci",
+          "ref": "registry.example.com/acme/shop",
+          "version": "1.4.0",
+          "digest": null,
+          "integrity": null
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": null,
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "deploy-oci-pinned",
+    "request": "createDeployment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "version": {
+        "type": "oci",
+        "version": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ref": "registry.example.com/acme/shop",
+        "integrity": "sha256-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "runtime": {
+        "telo": "0.150.0-rc.2"
+      }
+    },
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "queued",
+        "version": {
+          "type": "oci",
+          "ref": "registry.example.com/acme/shop",
+          "version": "1.4.0",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "integrity": "sha256-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "deploy-content-without-git",
+    "request": "createDeployment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "version": {
+        "type": "archive",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "provenance": {
+        "path": "apps/shop"
+      }
+    },
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "queued",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": null,
+          "commit": null,
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": null
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "deploy-dirty",
+    "request": "createDeployment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "version": {
+        "type": "archive",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "provenance": {
+        "repository": "https://github.com/acme/shop",
+        "commit": "4f2c9a1000000000000000000000000000000000",
+        "path": "apps/shop",
+        "dirty": true,
+        "gitIgnoredFiles": 0
+      }
+    },
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "queued",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": true,
+          "gitIgnoredFiles": 0
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "deploy-copied-between-control-planes",
+    "request": "createDeployment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "version": {
+        "type": "archive",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "runtime": {
+        "telo": "0.150.0"
+      },
+      "provenance": {
+        "repository": "https://github.com/acme/shop",
+        "commit": "4f2c9a1000000000000000000000000000000000",
+        "path": "apps/shop",
+        "dirty": false,
+        "gitIgnoredFiles": 214
+      },
+      "origin": {
+        "address": "https://telo.other.example.com",
+        "deploymentId": "dpl_3333333333333333333333",
+        "stage": "staging"
+      }
+    },
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "queued",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": {
+          "address": "https://telo.other.example.com",
+          "deploymentId": "dpl_3333333333333333333333",
+          "stage": "staging"
+        },
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "get-deployment",
+    "request": "getDeployment",
+    "parameters": {
+      "deployment": "dpl_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "healthy",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": {
+          "application": {
+            "name": "Shop",
+            "version": "1.4.0"
+          },
+          "inputs": {
+            "variables": {},
+            "secrets": {},
+            "ports": {}
+          },
+          "needsReport": {
+            "needs": []
+          },
+          "variables": [
+            {
+              "name": "REGION",
+              "secret": false,
+              "value": "eu"
+            },
+            {
+              "name": "STRIPE_KEY",
+              "secret": true,
+              "value": null
+            }
+          ],
+          "needs": [
+            {
+              "need": "databaseAccess",
+              "fields": [
+                "url"
+              ]
+            }
+          ],
+          "valuesRevision": 7,
+          "replicas": 1,
+          "cpuMillicores": 1000,
+          "memoryMiB": 512,
+          "ports": [
+            {
+              "name": "http",
+              "env": "PORT",
+              "port": 8080,
+              "protocol": "tcp"
+            }
+          ],
+          "closure": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": "2026-12-01T10:00:00.000Z",
+        "finishedAt": "2026-12-01T10:01:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-deployment-failed",
+    "request": "getDeployment",
+    "parameters": {
+      "deployment": "dpl_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "failed",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": {
+          "code": "preparation_failed",
+          "message": "The version could not be prepared.",
+          "detail": "telo check found 1 error.",
+          "diagnostics": [
+            {
+              "severity": "error",
+              "code": "UNDEFINED_KIND",
+              "message": "No kind Http.Serverr."
+            }
+          ]
+        },
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": "2026-12-01T10:00:00.000Z",
+        "finishedAt": "2026-12-01T10:01:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-deployment-unknown-status",
+    "request": "getDeployment",
+    "parameters": {
+      "deployment": "dpl_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "warming",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": "2026-12-01T10:00:00.000Z",
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "create-project",
+    "request": "createProject",
+    "parameters": {},
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "name": "Acme"
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "prj_1111111111111111111111",
+        "name": "Acme",
+        "slug": "acme",
+        "defaultStageId": "stg_1111111111111111111111",
+        "role": "admin",
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "create-project-placed",
+    "request": "createProject",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "body": {
+      "name": "Acme",
+      "slug": "acme",
+      "placement": {
+        "kind": "target",
+        "targetId": "tgt_1111111111111111111111"
+      },
+      "stage": {
+        "name": "Staging",
+        "slug": "staging"
+      }
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "prj_1111111111111111111111",
+        "name": "Acme",
+        "slug": "acme",
+        "defaultStageId": "stg_2222222222222222222222",
+        "role": "admin",
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-project",
+    "request": "getProject",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "prj_1111111111111111111111",
+        "name": "Acme",
+        "slug": "acme",
+        "defaultStageId": "stg_2222222222222222222222",
+        "role": "admin",
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "update-project",
+    "request": "updateProject",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "If-Match": "\"1\""
+    },
+    "body": {
+      "name": "Acme Shop"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"2\""
+      },
+      "body": {
+        "id": "prj_1111111111111111111111",
+        "name": "Acme Shop",
+        "slug": "acme",
+        "defaultStageId": "stg_2222222222222222222222",
+        "role": "admin",
+        "version": 2,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "delete-project",
+    "request": "deleteProject",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "list-project-placements",
+    "request": "listProjectPlacements",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "placement": {
+              "kind": "target",
+              "targetId": "tgt_1111111111111111111111",
+              "namespace": null,
+              "name": "eu-1",
+              "provider": null
+            },
+            "limits": {
+              "instances": {
+                "min": 1,
+                "max": 20
+              },
+              "cpuMillicores": {
+                "min": 50,
+                "max": 8000
+              },
+              "memoryMiB": {
+                "min": 128,
+                "max": 16384
+              }
+            },
+            "defaults": {
+              "replicas": 1,
+              "cpuMillicores": 1000,
+              "memoryMiB": 512
+            },
+            "storage": {
+              "offerings": [
+                {
+                  "id": "directory",
+                  "name": "Directory",
+                  "access": [
+                    "single-writer",
+                    "shared"
+                  ],
+                  "defaultFor": [
+                    "single-writer",
+                    "shared"
+                  ],
+                  "expandable": true,
+                  "guarantee": "single-machine",
+                  "performance": "standard"
+                }
+              ],
+              "sizeGib": {
+                "min": 1,
+                "max": 1024
+              },
+              "totalGib": null
+            },
+            "allowedNamespaces": [],
+            "isDefault": true
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "create-stage",
+    "request": "createStage",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "name": "Staging",
+      "placement": {
+        "kind": "target",
+        "targetId": "tgt_1111111111111111111111"
+      }
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "stg_2222222222222222222222",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Staging",
+        "slug": "staging",
+        "position": 1,
+        "isDefault": true,
+        "protected": false,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "create-stage-protected-namespace",
+    "request": "createStage",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "name": "Production",
+      "slug": "production",
+      "protected": true,
+      "placement": {
+        "kind": "target",
+        "targetId": "tgt_1111111111111111111111",
+        "namespace": "shop-production"
+      }
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "stg_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Production",
+        "slug": "production",
+        "position": 2,
+        "isDefault": false,
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": "shop-production",
+          "name": "eu-1",
+          "provider": null
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "create-stage-subscription",
+    "request": "createStage",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "name": "Production",
+      "placement": {
+        "kind": "subscription",
+        "subscriptionId": "sub_1111111111111111111111"
+      }
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "stg_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Production",
+        "slug": "production",
+        "position": 2,
+        "isDefault": false,
+        "protected": true,
+        "placement": {
+          "kind": "subscription",
+          "subscriptionId": "sub_1111111111111111111111",
+          "status": "active",
+          "endsAt": null,
+          "name": "Standard",
+          "provider": {
+            "name": "Acme Hosting",
+            "verified": true
+          }
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-stage",
+    "request": "getStage",
+    "parameters": {
+      "stage": "stg_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "stg_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Production",
+        "slug": "production",
+        "position": 2,
+        "isDefault": false,
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "update-stage",
+    "request": "updateStage",
+    "parameters": {
+      "stage": "stg_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "If-Match": "\"1\""
+    },
+    "body": {
+      "protected": true
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"2\""
+      },
+      "body": {
+        "id": "stg_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Production",
+        "slug": "production",
+        "position": 2,
+        "isDefault": false,
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "version": 2,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "delete-stage",
+    "request": "deleteStage",
+    "parameters": {
+      "stage": "stg_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "set-stage-order",
+    "request": "setStageOrder",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "If-Match": "\"1\""
+    },
+    "body": {
+      "stageIds": [
+        "stg_2222222222222222222222",
+        "stg_1111111111111111111111"
+      ]
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "stg_2222222222222222222222",
+            "projectId": "prj_1111111111111111111111",
+            "name": "Staging",
+            "slug": "staging",
+            "position": 1,
+            "isDefault": true,
+            "protected": false,
+            "placement": {
+              "kind": "target",
+              "targetId": "tgt_1111111111111111111111",
+              "namespace": null,
+              "name": "eu-1",
+              "provider": null
+            },
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          },
+          {
+            "id": "stg_1111111111111111111111",
+            "projectId": "prj_1111111111111111111111",
+            "name": "Production",
+            "slug": "production",
+            "position": 2,
+            "isDefault": false,
+            "protected": true,
+            "placement": {
+              "kind": "target",
+              "targetId": "tgt_1111111111111111111111",
+              "namespace": null,
+              "name": "eu-1",
+              "provider": null
+            },
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "set-default-stage",
+    "request": "setDefaultStage",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "If-Match": "\"1\""
+    },
+    "body": {
+      "stageId": "stg_2222222222222222222222"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"2\""
+      },
+      "body": {
+        "id": "prj_1111111111111111111111",
+        "name": "Acme",
+        "slug": "acme",
+        "defaultStageId": "stg_2222222222222222222222",
+        "role": "admin",
+        "version": 2,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "list-placements",
+    "request": "listPlacements",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "placement": {
+              "kind": "subscription",
+              "subscriptionId": "sub_1111111111111111111111",
+              "status": "active",
+              "endsAt": null,
+              "name": "Standard",
+              "provider": {
+                "name": "Acme Hosting",
+                "verified": true
+              }
+            },
+            "limits": {
+              "instances": {
+                "min": 1,
+                "max": 20
+              },
+              "cpuMillicores": {
+                "min": 50,
+                "max": 8000
+              },
+              "memoryMiB": {
+                "min": 128,
+                "max": 16384
+              }
+            },
+            "defaults": {
+              "replicas": 1,
+              "cpuMillicores": 1000,
+              "memoryMiB": 512
+            },
+            "storage": {
+              "offerings": [
+                {
+                  "id": "directory",
+                  "name": "Directory",
+                  "access": [
+                    "single-writer",
+                    "shared"
+                  ],
+                  "defaultFor": [
+                    "single-writer",
+                    "shared"
+                  ],
+                  "expandable": true,
+                  "guarantee": "single-machine",
+                  "performance": "standard"
+                }
+              ],
+              "sizeGib": {
+                "min": 1,
+                "max": 1024
+              },
+              "totalGib": null
+            },
+            "allowedNamespaces": [],
+            "isDefault": false
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "create-app",
+    "request": "createApp",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "name": "Shop",
+      "source": {
+        "type": "workspace",
+        "path": "apps/shop",
+        "name": "Shop"
+      },
+      "missingPaths": []
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "app_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Shop",
+        "slug": "shop",
+        "source": {
+          "type": "workspace",
+          "path": "apps/shop",
+          "name": "Shop"
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "create-app-accepted",
+    "request": "createApp",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "name": "Store",
+      "slug": "store",
+      "source": {
+        "type": "workspace",
+        "path": "apps/store",
+        "name": "Store"
+      },
+      "missingPaths": [
+        "apps/shop"
+      ],
+      "acceptSource": true
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "app_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Store",
+        "slug": "store",
+        "source": {
+          "type": "workspace",
+          "path": "apps/store",
+          "name": "Store"
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "create-app-oci",
+    "request": "createApp",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "name": "Status",
+      "source": {
+        "type": "oci",
+        "ref": "ghcr.io/acme/status"
+      }
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "app_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Status",
+        "slug": "status",
+        "source": {
+          "type": "oci",
+          "ref": "ghcr.io/acme/status"
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-app",
+    "request": "getApp",
+    "parameters": {
+      "app": "app_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "app_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Shop",
+        "slug": "shop",
+        "source": {
+          "type": "workspace",
+          "path": "apps/shop",
+          "name": "Shop"
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "update-app-moved",
+    "request": "updateApp",
+    "parameters": {
+      "app": "app_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "If-Match": "\"1\""
+    },
+    "body": {
+      "source": {
+        "type": "workspace",
+        "path": "apps/store",
+        "name": "Shop"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"2\""
+      },
+      "body": {
+        "id": "app_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Shop",
+        "slug": "shop",
+        "source": {
+          "type": "workspace",
+          "path": "apps/store",
+          "name": "Shop"
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 2,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "delete-app",
+    "request": "deleteApp",
+    "parameters": {
+      "app": "app_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "app_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Shop",
+        "slug": "shop",
+        "source": {
+          "type": "workspace",
+          "path": "apps/shop",
+          "name": "Shop"
+        },
+        "deletedAt": "2026-12-01T10:01:00.000Z",
+        "restorableUntil": "2026-12-31T10:01:00.000Z",
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "delete-app-purged",
+    "request": "deleteApp",
+    "parameters": {
+      "app": "app_1111111111111111111111"
+    },
+    "query": {
+      "purge": "true"
+    },
+    "headers": {},
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "app_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Shop",
+        "slug": "shop",
+        "source": {
+          "type": "workspace",
+          "path": "apps/shop",
+          "name": "Shop"
+        },
+        "deletedAt": "2026-12-01T10:01:00.000Z",
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "restore-app",
+    "request": "restoreApp",
+    "parameters": {
+      "app": "app_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "app_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Shop",
+        "slug": "shop",
+        "source": {
+          "type": "workspace",
+          "path": "apps/shop",
+          "name": "Shop"
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "list-environments",
+    "request": "listEnvironments",
+    "parameters": {
+      "app": "app_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "env_1111111111111111111111",
+            "projectId": "prj_1111111111111111111111",
+            "appId": "app_1111111111111111111111",
+            "stageId": "stg_1111111111111111111111",
+            "protected": true,
+            "placement": {
+              "kind": "target",
+              "targetId": "tgt_1111111111111111111111",
+              "namespace": null,
+              "name": "eu-1",
+              "provider": null
+            },
+            "limits": {
+              "instances": {
+                "min": 1,
+                "max": 20
+              },
+              "cpuMillicores": {
+                "min": 50,
+                "max": 8000
+              },
+              "memoryMiB": {
+                "min": 128,
+                "max": 16384
+              }
+            },
+            "storage": {
+              "offerings": [
+                {
+                  "id": "directory",
+                  "name": "Directory",
+                  "access": [
+                    "single-writer",
+                    "shared"
+                  ],
+                  "defaultFor": [
+                    "single-writer",
+                    "shared"
+                  ],
+                  "expandable": true,
+                  "guarantee": "single-machine",
+                  "performance": "standard"
+                }
+              ],
+              "sizeGib": {
+                "min": 1,
+                "max": 1024
+              },
+              "totalGib": null
+            },
+            "label": "shop-production-k3x9q2",
+            "url": "https://shop-production-k3x9q2.apps.example.com",
+            "replicas": 1,
+            "readyReplicas": 1,
+            "cpuMillicores": 1000,
+            "memoryMiB": 512,
+            "timeouts": {
+              "startSeconds": 300,
+              "drainSeconds": 10,
+              "stopSeconds": 60
+            },
+            "suspended": false,
+            "health": "healthy",
+            "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+            "scaleStatus": "applied",
+            "scaleErrorCode": null,
+            "currentDeploymentId": "dpl_1111111111111111111111",
+            "latestDeploymentId": "dpl_1111111111111111111111",
+            "configurationChanged": {
+              "variables": [
+                "STRIPE_KEY"
+              ],
+              "needs": [],
+              "resources": [],
+              "volumes": []
+            },
+            "deletedAt": null,
+            "restorableUntil": null,
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-environments-deleted",
+    "request": "listEnvironments",
+    "parameters": {
+      "app": "app_1111111111111111111111"
+    },
+    "query": {
+      "deleted": "true"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "env_1111111111111111111111",
+            "projectId": "prj_1111111111111111111111",
+            "appId": "app_1111111111111111111111",
+            "stageId": "stg_1111111111111111111111",
+            "protected": true,
+            "placement": {
+              "kind": "target",
+              "targetId": "tgt_1111111111111111111111",
+              "namespace": null,
+              "name": "eu-1",
+              "provider": null
+            },
+            "limits": {
+              "instances": {
+                "min": 1,
+                "max": 20
+              },
+              "cpuMillicores": {
+                "min": 50,
+                "max": 8000
+              },
+              "memoryMiB": {
+                "min": 128,
+                "max": 16384
+              }
+            },
+            "storage": {
+              "offerings": [
+                {
+                  "id": "directory",
+                  "name": "Directory",
+                  "access": [
+                    "single-writer",
+                    "shared"
+                  ],
+                  "defaultFor": [
+                    "single-writer",
+                    "shared"
+                  ],
+                  "expandable": true,
+                  "guarantee": "single-machine",
+                  "performance": "standard"
+                }
+              ],
+              "sizeGib": {
+                "min": 1,
+                "max": 1024
+              },
+              "totalGib": null
+            },
+            "label": "shop-production-k3x9q2",
+            "url": "https://shop-production-k3x9q2.apps.example.com",
+            "replicas": 1,
+            "readyReplicas": 1,
+            "cpuMillicores": 1000,
+            "memoryMiB": 512,
+            "timeouts": {
+              "startSeconds": 300,
+              "drainSeconds": 10,
+              "stopSeconds": 60
+            },
+            "suspended": false,
+            "health": "healthy",
+            "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+            "scaleStatus": "applied",
+            "scaleErrorCode": null,
+            "currentDeploymentId": "dpl_1111111111111111111111",
+            "latestDeploymentId": "dpl_1111111111111111111111",
+            "configurationChanged": {
+              "variables": [
+                "STRIPE_KEY"
+              ],
+              "needs": [],
+              "resources": [],
+              "volumes": []
+            },
+            "deletedAt": "2026-12-01T10:01:00.000Z",
+            "restorableUntil": "2026-12-31T10:01:00.000Z",
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "create-environment",
+    "request": "createEnvironment",
+    "parameters": {
+      "app": "app_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "stageId": "stg_1111111111111111111111",
+      "replicas": 2,
+      "cpuMillicores": 500,
+      "memoryMiB": 256
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": null,
+        "replicas": 2,
+        "readyReplicas": null,
+        "cpuMillicores": 500,
+        "memoryMiB": 256,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "health": "unknown",
+        "healthCheckedAt": null,
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "currentDeploymentId": null,
+        "latestDeploymentId": null,
+        "configurationChanged": null,
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "update-environment",
+    "request": "updateEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "If-Match": "\"1\""
+    },
+    "body": {
+      "memoryMiB": 1024,
+      "timeouts": {
+        "startSeconds": 600
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"2\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 1024,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 2,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "delete-environment",
+    "request": "deleteEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": "2026-12-01T10:01:00.000Z",
+        "restorableUntil": "2026-12-31T10:01:00.000Z",
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "restore-environment",
+    "request": "restoreEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": true,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-deployment-state",
+    "request": "getDeploymentState",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "app": {
+              "id": "app_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Shop",
+              "slug": "shop",
+              "source": {
+                "type": "workspace",
+                "path": "apps/shop",
+                "name": "Shop"
+              },
+              "deletedAt": null,
+              "restorableUntil": null,
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "environments": [
+              {
+                "environment": {
+                  "id": "env_1111111111111111111111",
+                  "projectId": "prj_1111111111111111111111",
+                  "appId": "app_1111111111111111111111",
+                  "stageId": "stg_1111111111111111111111",
+                  "protected": true,
+                  "placement": {
+                    "kind": "target",
+                    "targetId": "tgt_1111111111111111111111",
+                    "namespace": null,
+                    "name": "eu-1",
+                    "provider": null
+                  },
+                  "limits": {
+                    "instances": {
+                      "min": 1,
+                      "max": 20
+                    },
+                    "cpuMillicores": {
+                      "min": 50,
+                      "max": 8000
+                    },
+                    "memoryMiB": {
+                      "min": 128,
+                      "max": 16384
+                    }
+                  },
+                  "storage": {
+                    "offerings": [
+                      {
+                        "id": "directory",
+                        "name": "Directory",
+                        "access": [
+                          "single-writer",
+                          "shared"
+                        ],
+                        "defaultFor": [
+                          "single-writer",
+                          "shared"
+                        ],
+                        "expandable": true,
+                        "guarantee": "single-machine",
+                        "performance": "standard"
+                      }
+                    ],
+                    "sizeGib": {
+                      "min": 1,
+                      "max": 1024
+                    },
+                    "totalGib": null
+                  },
+                  "label": "shop-production-k3x9q2",
+                  "url": "https://shop-production-k3x9q2.apps.example.com",
+                  "replicas": 1,
+                  "readyReplicas": 1,
+                  "cpuMillicores": 1000,
+                  "memoryMiB": 512,
+                  "timeouts": {
+                    "startSeconds": 300,
+                    "drainSeconds": 10,
+                    "stopSeconds": 60
+                  },
+                  "suspended": false,
+                  "health": "healthy",
+                  "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+                  "scaleStatus": "applied",
+                  "scaleErrorCode": null,
+                  "currentDeploymentId": "dpl_1111111111111111111111",
+                  "latestDeploymentId": "dpl_1111111111111111111111",
+                  "configurationChanged": {
+                    "variables": [
+                      "STRIPE_KEY"
+                    ],
+                    "needs": [],
+                    "resources": [],
+                    "volumes": []
+                  },
+                  "deletedAt": null,
+                  "restorableUntil": null,
+                  "version": 1,
+                  "createdAt": "2026-12-01T10:00:00.000Z",
+                  "updatedAt": "2026-12-01T10:00:00.000Z"
+                },
+                "currentDeployment": {
+                  "id": "dpl_1111111111111111111111",
+                  "trigger": "deploy",
+                  "status": "healthy",
+                  "version": {
+                    "type": "archive",
+                    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  },
+                  "runtime": {
+                    "telo": "0.150.0",
+                    "kernel": "node",
+                    "artifacts": [
+                      {
+                        "type": "image",
+                        "reference": "docker.io/telorun/node:0.150.0-slim",
+                        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                      },
+                      {
+                        "type": "binary",
+                        "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+                        "os": "linux",
+                        "arch": "amd64",
+                        "libc": "gnu",
+                        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                      }
+                    ]
+                  },
+                  "provenance": {
+                    "repository": "https://github.com/acme/shop",
+                    "commit": "4f2c9a1000000000000000000000000000000000",
+                    "path": "apps/shop",
+                    "dirty": false,
+                    "gitIgnoredFiles": 214
+                  },
+                  "errorCode": null,
+                  "createdAt": "2026-12-01T10:00:00.000Z",
+                  "finishedAt": "2026-12-01T10:01:00.000Z"
+                },
+                "latestDeployment": {
+                  "id": "dpl_2222222222222222222222",
+                  "trigger": "deploy",
+                  "status": "failed",
+                  "version": {
+                    "type": "archive",
+                    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  },
+                  "runtime": {
+                    "telo": "0.150.0",
+                    "kernel": "node",
+                    "artifacts": [
+                      {
+                        "type": "image",
+                        "reference": "docker.io/telorun/node:0.150.0-slim",
+                        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                      },
+                      {
+                        "type": "binary",
+                        "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+                        "os": "linux",
+                        "arch": "amd64",
+                        "libc": "gnu",
+                        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                      }
+                    ]
+                  },
+                  "provenance": {
+                    "repository": "https://github.com/acme/shop",
+                    "commit": "4f2c9a1000000000000000000000000000000000",
+                    "path": "apps/shop",
+                    "dirty": false,
+                    "gitIgnoredFiles": 214
+                  },
+                  "errorCode": "rollout_failed",
+                  "createdAt": "2026-12-01T10:00:00.000Z",
+                  "finishedAt": "2026-12-01T10:01:00.000Z"
+                }
+              }
+            ]
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "get-default-placement",
+    "request": "getDefaultPlacement",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "usable": true,
+        "setAt": "2026-12-01T10:00:00.000Z",
+        "setBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        }
+      }
+    }
+  },
+  {
+    "name": "set-default-placement",
+    "request": "setDefaultPlacement",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "body": {
+      "placement": {
+        "kind": "target",
+        "targetId": "tgt_1111111111111111111111"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "usable": true,
+        "setAt": "2026-12-01T10:00:00.000Z",
+        "setBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        }
+      }
+    }
+  },
+  {
+    "name": "clear-default-placement",
+    "request": "clearDefaultPlacement",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "promote",
+    "request": "promote",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "sourceEnvironmentId": "env_2222222222222222222222",
+      "sourceDeploymentId": "dpl_3333333333333333333333"
+    },
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "promote",
+        "status": "queued",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": "dpl_3333333333333333333333",
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "promote-another-telo",
+    "request": "promote",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "sourceEnvironmentId": "env_2222222222222222222222",
+      "sourceDeploymentId": "dpl_3333333333333333333333",
+      "runtime": {
+        "telo": "0.151.0"
+      }
+    },
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "promote",
+        "status": "queued",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.151.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": "dpl_3333333333333333333333",
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "rollback",
+    "request": "rollback",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {},
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "rollback",
+        "status": "queued",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": "dpl_2222222222222222222222",
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "rollback-named",
+    "request": "rollback",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "deploymentId": "dpl_2222222222222222222222"
+    },
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "rollback",
+        "status": "queued",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": "dpl_2222222222222222222222",
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "redeploy",
+    "request": "redeploy",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {},
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "redeploy",
+        "status": "queued",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": "dpl_2222222222222222222222",
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "restart",
+    "request": "restart",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "restart",
+        "status": "queued",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": "dpl_2222222222222222222222",
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "suspend",
+    "request": "suspend",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": true,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleStatus": "pending",
+        "scaleErrorCode": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "resume",
+    "request": "resume",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleStatus": "pending",
+        "scaleErrorCode": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "scale",
+    "request": "scale",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "replicas": 3
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          }
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 3,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleStatus": "pending",
+        "scaleErrorCode": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "cancel-deployment",
+    "request": "cancelDeployment",
+    "parameters": {
+      "deployment": "dpl_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "canceled",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": "2026-12-01T10:01:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "stream-deployment-events",
+    "request": "streamDeploymentEvents",
+    "parameters": {
+      "deployment": "dpl_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Last-Event-ID": "1"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/event-stream"
+      },
+      "text": "id: 2\ndata: {\"seq\":2,\"at\":\"2026-12-01T10:00:00.000Z\",\"status\":\"applying\",\"message\":\"The deployment is applying.\",\"code\":null,\"detail\":null}\n\n: keepalive\n\nid: 3\ndata: {\"seq\":3,\"at\":\"2026-12-01T10:00:00.000Z\",\"status\":\"failed\",\"message\":\"The app's instances keep exiting (exit code 1).\",\"code\":\"rollout_failed\",\"detail\":\"exit code 1\"}\n\n"
+    }
+  },
+  {
+    "name": "stream-deployment-events-over",
+    "request": "streamDeploymentEvents",
+    "parameters": {
+      "deployment": "dpl_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Last-Event-ID": "3"
+    },
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "stream-logs",
+    "request": "streamLogs",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {
+      "follow": "true",
+      "tail": "100",
+      "instance": [
+        "a1",
+        "b2"
+      ],
+      "minSeverity": "9",
+      "q": "refund"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/event-stream"
+      },
+      "text": "id: c1\ndata: {\"type\":\"line\",\"time\":\"2026-12-01T10:00:00.123456789Z\",\"instance\":\"a1\",\"deploymentId\":\"dpl_1111111111111111111111\",\"run\":0,\"stream\":\"stdout\",\"truncated\":false,\"kind\":\"text\",\"text\":\"refund sent\"}\n\nid: c2\ndata: {\"type\":\"line\",\"time\":\"2026-12-01T10:00:00.000Z\",\"instance\":\"a1\",\"deploymentId\":\"dpl_1111111111111111111111\",\"run\":0,\"stream\":null,\"truncated\":false,\"kind\":\"record\",\"severity\":9,\"level\":\"info\",\"message\":\"refund\",\"record\":{\"body\":\"refund\"}}\n\ndata: {\"type\":\"gap\",\"at\":\"2026-12-01T10:00:00.000Z\",\"instance\":null,\"reason\":\"rate_limited\",\"dropped\":12}\n\ndata: {\"type\":\"live\",\"at\":\"2026-12-01T10:00:00.000Z\"}\n\ndata: {\"type\":\"instance\",\"instance\":\"a1\",\"deploymentId\":\"dpl_1111111111111111111111\",\"state\":\"stopped\",\"run\":0,\"at\":\"2026-12-01T10:00:00.000Z\"}\n\ndata: {\"type\":\"weather\",\"sky\":\"clear\"}\n\ndata: {\"type\":\"end\",\"code\":\"environment_deleted\",\"message\":\"The environment was deleted.\"}\n\n"
+    }
+  },
+  {
+    "name": "stream-logs-until",
+    "request": "streamLogs",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {
+      "follow": "false",
+      "since": "2026-12-01T09:00:00Z",
+      "until": "2026-12-01T10:00:00Z"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/event-stream"
+      },
+      "text": "data: {\"type\":\"end\",\"code\":\"complete\",\"message\":\"That is all.\"}\n\n"
+    }
+  },
+  {
+    "name": "list-variables",
+    "request": "listVariables",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"7\""
+      },
+      "body": {
+        "items": [
+          {
+            "name": "REGION",
+            "secret": false,
+            "value": "eu",
+            "updatedAt": "2026-12-01T10:00:00.000Z",
+            "updatedBy": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            }
+          },
+          {
+            "name": "STRIPE_KEY",
+            "secret": true,
+            "value": null,
+            "updatedAt": "2026-12-01T10:00:00.000Z",
+            "updatedBy": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            }
+          }
+        ],
+        "nextCursor": null,
+        "revision": 7
+      }
+    }
+  },
+  {
+    "name": "list-variables-named",
+    "request": "listVariables",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {
+      "name": "REGION"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"7\""
+      },
+      "body": {
+        "items": [
+          {
+            "name": "REGION",
+            "secret": false,
+            "value": "eu",
+            "updatedAt": "2026-12-01T10:00:00.000Z",
+            "updatedBy": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            }
+          }
+        ],
+        "nextCursor": null,
+        "revision": 7
+      }
+    }
+  },
+  {
+    "name": "set-variables",
+    "request": "writeVariables",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "If-Match": "\"7\""
+    },
+    "body": {
+      "set": {
+        "STRIPE_KEY": {
+          "value": "sk_live",
+          "secret": true
+        },
+        "REGION": {
+          "value": "eu"
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"8\""
+      },
+      "body": {
+        "revision": 8,
+        "configurationChanged": {
+          "variables": [
+            "REGION",
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        }
+      }
+    }
+  },
+  {
+    "name": "unset-variable-erased",
+    "request": "writeVariables",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "unset": [
+        "STRIPE_KEY"
+      ],
+      "eraseRecorded": [
+        "STRIPE_KEY"
+      ]
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"9\""
+      },
+      "body": {
+        "revision": 9,
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        }
+      }
+    }
+  },
+  {
+    "name": "list-needs",
+    "request": "listNeeds",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "need": "databaseAccess",
+            "fields": [
+              "url"
+            ],
+            "updatedAt": "2026-12-01T10:00:00.000Z",
+            "updatedBy": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "get-need",
+    "request": "getNeed",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "need": "Orders.databaseAccess"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "need": "Orders.databaseAccess",
+        "fields": [
+          "url"
+        ],
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "updatedBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        }
+      }
+    }
+  },
+  {
+    "name": "set-need",
+    "request": "setNeed",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "need": "databaseAccess"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "values": {
+        "url": "postgres://db.example.com/shop"
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "need": "databaseAccess",
+        "fields": [
+          "url"
+        ],
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "updatedBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        }
+      }
+    }
+  },
+  {
+    "name": "unset-need",
+    "request": "unsetNeed",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "need": "databaseAccess"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "list-addresses",
+    "request": "listAddresses",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "need": "site",
+            "type": "Telo.PublicUrl",
+            "port": "http",
+            "primary": true,
+            "customDomains": true,
+            "value": "https://shop-production-k3x9q2.apps.example.com",
+            "wanted": {
+              "value": "https://shop.example.com",
+              "error": null
+            },
+            "domains": [
+              {
+                "domain": "shop.example.com",
+                "use": "address",
+                "routing": "routed",
+                "tls": "ready",
+                "error": null
+              }
+            ],
+            "routing": "routed",
+            "tls": "ready",
+            "error": null,
+            "dnsRecord": null,
+            "observedAt": "2026-12-01T10:01:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-addresses-unreachable",
+    "request": "listAddresses",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "need": "site",
+            "type": "Telo.PublicUrl",
+            "port": "http",
+            "primary": true,
+            "customDomains": true,
+            "value": "https://shop-production-k3x9q2.apps.example.com",
+            "wanted": {
+              "value": "https://shop.example.com",
+              "error": null
+            },
+            "domains": [
+              {
+                "domain": "shop.example.com",
+                "use": "address",
+                "routing": "routed",
+                "tls": "failed",
+                "error": {
+                  "code": "public_url_unreachable",
+                  "message": "The address is routed, and it has no valid certificate.",
+                  "detail": null
+                }
+              }
+            ],
+            "routing": "routed",
+            "tls": "failed",
+            "error": {
+              "code": "public_url_unreachable",
+              "message": "The address is routed, and it has no valid certificate.",
+              "detail": "acme: the CA refused the order: no TXT record found at _acme-challenge.shop.example.com (dns)"
+            },
+            "dnsRecord": null,
+            "observedAt": "2026-12-01T10:01:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-addresses-routing-unavailable",
+    "request": "listAddresses",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "need": "tenants",
+            "type": "Telo.PublicHostPattern",
+            "port": "http",
+            "primary": false,
+            "customDomains": false,
+            "value": null,
+            "wanted": {
+              "value": "https://*.tenants--shop-production-k3x9q2.apps.example.com",
+              "error": {
+                "code": "routing_unavailable",
+                "message": "The app declares a public address, and it cannot be routed where this environment runs.",
+                "detail": "no certificate covers *.tenants--shop-production-k3x9q2.apps.example.com"
+              }
+            },
+            "domains": [],
+            "routing": "refused",
+            "tls": "unknown",
+            "error": {
+              "code": "routing_unavailable",
+              "message": "The address cannot be routed where this environment runs.",
+              "detail": "no certificate covers *.tenants--shop-production-k3x9q2.apps.example.com"
+            },
+            "dnsRecord": null,
+            "observedAt": "2026-12-01T10:01:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-addresses-pattern",
+    "request": "listAddresses",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "need": "tenants",
+            "type": "Telo.PublicHostPattern",
+            "port": "http",
+            "primary": false,
+            "customDomains": false,
+            "value": null,
+            "wanted": {
+              "value": "https://*.tenants--shop-production-k3x9q2.apps.example.com",
+              "error": null
+            },
+            "domains": [],
+            "routing": "pending",
+            "tls": "issuing",
+            "error": null,
+            "dnsRecord": {
+              "type": "CNAME",
+              "name": "_acme-challenge.tenants.example.com",
+              "value": "challenge.example.net",
+              "status": "missing",
+              "note": null,
+              "checkedAt": null
+            },
+            "observedAt": "2026-12-01T10:01:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "set-address",
+    "request": "setAddress",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "need": "site"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "domain": "shop.example.com",
+      "extraDomains": [
+        "www.example.com",
+        "*.shop.example.com"
+      ]
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "need": "site",
+        "type": "Telo.PublicUrl",
+        "port": "http",
+        "primary": true,
+        "customDomains": true,
+        "value": "https://shop-production-k3x9q2.apps.example.com",
+        "wanted": {
+          "value": "https://shop.example.com",
+          "error": null
+        },
+        "domains": [
+          {
+            "domain": "shop.example.com",
+            "use": "address",
+            "routing": "routed",
+            "tls": "ready",
+            "error": null
+          }
+        ],
+        "routing": "routed",
+        "tls": "ready",
+        "error": null,
+        "dnsRecord": null,
+        "observedAt": "2026-12-01T10:01:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "list-domains",
+    "request": "listDomains",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "dom_1111111111111111111111",
+            "environmentId": "env_1111111111111111111111",
+            "domain": "shop.example.com",
+            "verified": false,
+            "verifiedAt": null,
+            "challenge": {
+              "type": "TXT",
+              "name": "_telo.shop.example.com",
+              "value": "telo-verify=9k2"
+            },
+            "assignment": {
+              "need": "site",
+              "use": "address"
+            },
+            "lastCheck": {
+              "at": "2026-12-01T10:01:00.000Z",
+              "code": "record_missing"
+            },
+            "recordMissingSince": null,
+            "detachedAt": null,
+            "expiresAt": "2026-12-08T10:00:00.000Z",
+            "createdAt": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "create-domain",
+    "request": "createDomain",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "domain": "shop.example.com"
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "id": "dom_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "domain": "shop.example.com",
+        "verified": false,
+        "verifiedAt": null,
+        "challenge": {
+          "type": "TXT",
+          "name": "_telo.shop.example.com",
+          "value": "telo-verify=9k2"
+        },
+        "assignment": null,
+        "lastCheck": null,
+        "recordMissingSince": null,
+        "detachedAt": null,
+        "expiresAt": "2026-12-08T10:00:00.000Z",
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "create-domain-assigned",
+    "request": "createDomain",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "domain": "shop.example.com",
+      "assign": {
+        "need": "site",
+        "use": "address"
+      }
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "id": "dom_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "domain": "shop.example.com",
+        "verified": false,
+        "verifiedAt": null,
+        "challenge": {
+          "type": "TXT",
+          "name": "_telo.shop.example.com",
+          "value": "telo-verify=9k2"
+        },
+        "assignment": {
+          "need": "site",
+          "use": "address"
+        },
+        "lastCheck": {
+          "at": "2026-12-01T10:01:00.000Z",
+          "code": "record_missing"
+        },
+        "recordMissingSince": null,
+        "detachedAt": null,
+        "expiresAt": "2026-12-08T10:00:00.000Z",
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "create-domain-extra",
+    "request": "createDomain",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "domain": "*.brand.example.com",
+      "assign": {
+        "use": "extra"
+      }
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "id": "dom_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "domain": "*.brand.example.com",
+        "verified": false,
+        "verifiedAt": null,
+        "challenge": {
+          "type": "TXT",
+          "name": "_telo.shop.example.com",
+          "value": "telo-verify=9k2"
+        },
+        "assignment": {
+          "need": "site",
+          "use": "extra"
+        },
+        "lastCheck": {
+          "at": "2026-12-01T10:01:00.000Z",
+          "code": "record_missing"
+        },
+        "recordMissingSince": null,
+        "detachedAt": null,
+        "expiresAt": "2026-12-08T10:00:00.000Z",
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-domain",
+    "request": "getDomain",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "domain": "dom_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dom_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "domain": "shop.example.com",
+        "verified": true,
+        "verifiedAt": "2026-12-01T10:01:00.000Z",
+        "challenge": {
+          "type": "TXT",
+          "name": "_telo.shop.example.com",
+          "value": "telo-verify=9k2"
+        },
+        "assignment": {
+          "need": "site",
+          "use": "address"
+        },
+        "lastCheck": {
+          "at": "2026-12-01T10:01:00.000Z",
+          "code": "verified"
+        },
+        "recordMissingSince": null,
+        "detachedAt": null,
+        "expiresAt": null,
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "delete-domain",
+    "request": "deleteDomain",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "domain": "dom_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "verify-domain",
+    "request": "verifyDomain",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "domain": "dom_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dom_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "domain": "shop.example.com",
+        "verified": false,
+        "verifiedAt": null,
+        "challenge": {
+          "type": "TXT",
+          "name": "_telo.shop.example.com",
+          "value": "telo-verify=9k2"
+        },
+        "assignment": {
+          "need": "site",
+          "use": "address"
+        },
+        "lastCheck": {
+          "at": "2026-12-01T10:01:00.000Z",
+          "code": "record_missing"
+        },
+        "recordMissingSince": null,
+        "detachedAt": null,
+        "expiresAt": "2026-12-08T10:00:00.000Z",
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "connect-domain",
+    "request": "connectDomain",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "domain": "dom_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "records": [
+          {
+            "type": "TXT",
+            "name": "_telo.shop.example.com",
+            "value": "telo-verify=9k2",
+            "note": null
+          },
+          {
+            "type": "CNAME",
+            "name": "shop.example.com",
+            "value": "shop-production-k3x9q2.apps.example.com",
+            "note": null
+          }
+        ],
+        "connect": {
+          "providerName": "Example DNS",
+          "url": "https://dns.example.com/connect"
+        }
+      }
+    }
+  },
+  {
+    "name": "list-volumes",
+    "request": "listVolumes",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "vol_1111111111111111111111",
+            "environmentId": "env_1111111111111111111111",
+            "appId": "app_1111111111111111111111",
+            "need": "data",
+            "access": "single-writer",
+            "sizeGib": 1,
+            "capacityGib": 1,
+            "offering": {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            },
+            "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+            "state": "ready",
+            "detachedAt": null,
+            "detachedFrom": null,
+            "deletesAt": null,
+            "environmentDeletedAt": null,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          },
+          {
+            "id": "vol_1111111111111111111111",
+            "environmentId": "env_1111111111111111111111",
+            "appId": "app_1111111111111111111111",
+            "need": null,
+            "access": "single-writer",
+            "sizeGib": 1,
+            "capacityGib": 1,
+            "offering": {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            },
+            "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+            "state": "ready",
+            "detachedAt": "2026-12-01T10:01:00.000Z",
+            "detachedFrom": "data",
+            "deletesAt": "2026-12-31T10:01:00.000Z",
+            "environmentDeletedAt": null,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "set-volume",
+    "request": "setVolume",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "need": "data"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "sizeGib": 10,
+      "offering": "directory"
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "vol_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "need": "data",
+        "access": "single-writer",
+        "sizeGib": 10,
+        "capacityGib": 1,
+        "offering": {
+          "id": "directory",
+          "name": "Directory",
+          "access": [
+            "single-writer",
+            "shared"
+          ],
+          "defaultFor": [
+            "single-writer",
+            "shared"
+          ],
+          "expandable": true,
+          "guarantee": "single-machine",
+          "performance": "standard"
+        },
+        "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+        "state": "resizing",
+        "detachedAt": null,
+        "detachedFrom": null,
+        "deletesAt": null,
+        "environmentDeletedAt": null,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "delete-volume",
+    "request": "deleteVolume",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "volume": "vol_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "vol_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "need": null,
+        "access": "single-writer",
+        "sizeGib": 1,
+        "capacityGib": 1,
+        "offering": {
+          "id": "directory",
+          "name": "Directory",
+          "access": [
+            "single-writer",
+            "shared"
+          ],
+          "defaultFor": [
+            "single-writer",
+            "shared"
+          ],
+          "expandable": true,
+          "guarantee": "single-machine",
+          "performance": "standard"
+        },
+        "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+        "state": "deleting",
+        "detachedAt": "2026-12-01T10:01:00.000Z",
+        "detachedFrom": "data",
+        "deletesAt": "2026-12-31T10:01:00.000Z",
+        "environmentDeletedAt": null,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "move-volume",
+    "request": "moveVolume",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "volume": "vol_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "need": "files"
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "vol_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "need": "files",
+        "access": "single-writer",
+        "sizeGib": 1,
+        "capacityGib": 1,
+        "offering": {
+          "id": "directory",
+          "name": "Directory",
+          "access": [
+            "single-writer",
+            "shared"
+          ],
+          "defaultFor": [
+            "single-writer",
+            "shared"
+          ],
+          "expandable": true,
+          "guarantee": "single-machine",
+          "performance": "standard"
+        },
+        "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+        "state": "ready",
+        "detachedAt": null,
+        "detachedFrom": null,
+        "deletesAt": null,
+        "environmentDeletedAt": null,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "list-project-volumes",
+    "request": "listProjectVolumes",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {
+      "app": "app_1111111111111111111111"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "vol_1111111111111111111111",
+            "environmentId": "env_1111111111111111111111",
+            "appId": "app_1111111111111111111111",
+            "need": "data",
+            "access": "single-writer",
+            "sizeGib": 1,
+            "capacityGib": 1,
+            "offering": {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            },
+            "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+            "state": "ready",
+            "detachedAt": null,
+            "detachedFrom": null,
+            "deletesAt": null,
+            "environmentDeletedAt": "2026-12-01T10:01:00.000Z",
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "head-archive",
+    "request": "headArchive",
+    "parameters": {
+      "project": "prj_1111111111111111111111",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200
+    }
+  },
+  {
+    "name": "put-archive",
+    "request": "putArchive",
+    "parameters": {
+      "project": "prj_1111111111111111111111",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "query": {},
+    "headers": {
+      "Content-Type": "application/vnd.telo.application-archive.v1.tar+gzip"
+    },
+    "response": {
+      "status": 201
+    }
+  },
+  {
+    "name": "put-archive-held",
+    "request": "putArchive",
+    "parameters": {
+      "project": "prj_1111111111111111111111",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "query": {},
+    "headers": {
+      "Content-Type": "application/vnd.telo.application-archive.v1.tar+gzip"
+    },
+    "response": {
+      "status": 200
+    }
+  },
+  {
+    "name": "get-archive",
+    "request": "getArchive",
+    "parameters": {
+      "project": "prj_1111111111111111111111",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/vnd.telo.application-archive.v1.tar+gzip"
+      }
+    }
+  },
+  {
+    "name": "get-archive-resumed",
+    "request": "getArchive",
+    "parameters": {
+      "project": "prj_1111111111111111111111",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "query": {},
+    "headers": {
+      "Range": "bytes=1048576-"
+    },
+    "response": {
+      "status": 206,
+      "headers": {
+        "Content-Type": "application/vnd.telo.application-archive.v1.tar+gzip",
+        "Content-Range": "bytes 1048576-2097151/2097152"
+      }
+    }
+  },
+  {
+    "name": "list-telo-versions",
+    "request": "listTeloVersions",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "version": "0.150.0",
+            "kernels": [
+              "node"
+            ],
+            "stored": true
+          }
+        ],
+        "nextCursor": null,
+        "minimum": "0.150.0"
+      }
+    }
+  },
+  {
+    "name": "list-targets",
+    "request": "listTargets",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "tgt_1111111111111111111111",
+            "name": "eu-1",
+            "driver": "docker",
+            "settings": {
+              "memoryBudgetMiB": 8192
+            },
+            "facts": {
+              "engine": "28.3"
+            },
+            "credentialsSetAt": null,
+            "grants": [
+              "prepare"
+            ],
+            "update": "automatic",
+            "agent": {
+              "state": "connected",
+              "version": "0.3.0",
+              "generation": 1,
+              "supported": true,
+              "enrolledAt": "2026-12-01T10:00:00.000Z",
+              "lastSeenAt": "2026-12-01T10:01:00.000Z",
+              "enrollmentExpiresAt": null
+            },
+            "status": "ready",
+            "checkedAt": "2026-12-01T10:01:00.000Z",
+            "checks": [
+              {
+                "code": "agent_connected",
+                "status": "pass",
+                "message": "The agent is connected."
+              }
+            ],
+            "capabilities": {
+              "logs": {
+                "status": "available",
+                "code": null,
+                "message": "Output is read."
+              }
+            },
+            "platform": {
+              "os": "linux",
+              "arch": "amd64",
+              "libc": null
+            },
+            "allowedProjectIds": null,
+            "allowedNamespaces": null,
+            "baseDomains": [
+              "apps.example.com"
+            ],
+            "defaultBaseDomain": "apps.example.com",
+            "routingAddresses": [
+              "203.0.113.7"
+            ],
+            "storageOfferings": [
+              {
+                "id": "directory",
+                "name": "Directory",
+                "access": [
+                  "single-writer",
+                  "shared"
+                ],
+                "defaultFor": [
+                  "single-writer",
+                  "shared"
+                ],
+                "expandable": true,
+                "guarantee": "single-machine",
+                "performance": "standard"
+              }
+            ],
+            "capacity": {
+              "cpuMillicores": 4000,
+              "memoryMiB": 8192
+            },
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z",
+            "deletedAt": null,
+            "drain": null,
+            "forwarding": 0
+          }
+        ],
+        "nextCursor": null,
+        "drivers": [
+          {
+            "name": "docker",
+            "label": "Docker",
+            "connection": "agent",
+            "settingsSchema": {
+              "type": "object"
+            },
+            "credentialsSchema": null,
+            "requirements": [
+              "Docker Engine 1.45 or newer on Linux."
+            ],
+            "setup": null
+          },
+          {
+            "name": "k8s-direct",
+            "label": "Kubernetes",
+            "connection": "direct",
+            "settingsSchema": {
+              "type": "object"
+            },
+            "credentialsSchema": {
+              "type": "object"
+            },
+            "requirements": [
+              "Docker Engine 1.45 or newer on Linux."
+            ],
+            "setup": {
+              "manifest": "apiVersion: v1\n",
+              "serviceAccount": {
+                "name": "telo",
+                "namespace": "telo"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "list-targets-drivers",
+    "request": "listTargets",
+    "parameters": {},
+    "query": {
+      "limit": "1"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [],
+        "nextCursor": null,
+        "drivers": [
+          {
+            "name": "docker",
+            "label": "Docker",
+            "connection": "agent",
+            "settingsSchema": {
+              "type": "object"
+            },
+            "credentialsSchema": null,
+            "requirements": [
+              "Docker Engine 1.45 or newer on Linux."
+            ],
+            "setup": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "create-target",
+    "request": "createTarget",
+    "parameters": {},
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "name": "eu-1",
+      "baseDomains": [
+        "eu.example.com"
+      ]
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "tgt_1111111111111111111111",
+        "name": "eu-1",
+        "driver": null,
+        "settings": {},
+        "facts": {},
+        "credentialsSetAt": null,
+        "grants": [
+          "prepare"
+        ],
+        "update": "automatic",
+        "agent": {
+          "state": "awaiting",
+          "version": null,
+          "generation": null,
+          "supported": false,
+          "enrolledAt": null,
+          "lastSeenAt": null,
+          "enrollmentExpiresAt": null
+        },
+        "status": "unverified",
+        "checkedAt": null,
+        "checks": null,
+        "capabilities": {},
+        "platform": null,
+        "allowedProjectIds": null,
+        "allowedNamespaces": null,
+        "baseDomains": [
+          "apps.example.com"
+        ],
+        "defaultBaseDomain": "apps.example.com",
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "storageOfferings": [
+          {
+            "id": "directory",
+            "name": "Directory",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "drain": null,
+        "forwarding": 0
+      }
+    }
+  },
+  {
+    "name": "create-target-direct",
+    "request": "createTarget",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "body": {
+      "name": "cluster",
+      "driver": "k8s-direct",
+      "settings": {
+        "server": "https://k8s.example.com"
+      },
+      "credentials": {
+        "token": "secret"
+      },
+      "allowedProjectIds": [
+        "prj_1111111111111111111111"
+      ]
+    },
+    "response": {
+      "status": 201,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "tgt_1111111111111111111111",
+        "name": "cluster",
+        "driver": "k8s-direct",
+        "settings": {
+          "memoryBudgetMiB": 8192
+        },
+        "facts": {
+          "engine": "28.3"
+        },
+        "credentialsSetAt": "2026-12-01T10:00:00.000Z",
+        "grants": [
+          "prepare"
+        ],
+        "update": "automatic",
+        "agent": null,
+        "status": "ready",
+        "checkedAt": "2026-12-01T10:01:00.000Z",
+        "checks": [
+          {
+            "code": "agent_connected",
+            "status": "pass",
+            "message": "The agent is connected."
+          }
+        ],
+        "capabilities": {
+          "logs": {
+            "status": "available",
+            "code": null,
+            "message": "Output is read."
+          }
+        },
+        "platform": {
+          "os": "linux",
+          "arch": "amd64",
+          "libc": null
+        },
+        "allowedProjectIds": [
+          "prj_1111111111111111111111"
+        ],
+        "allowedNamespaces": [
+          "shop-*"
+        ],
+        "baseDomains": [
+          "apps.example.com"
+        ],
+        "defaultBaseDomain": "apps.example.com",
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "storageOfferings": [
+          {
+            "id": "directory",
+            "name": "Directory",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "drain": null,
+        "forwarding": 0
+      }
+    }
+  },
+  {
+    "name": "get-target",
+    "request": "getTarget",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "tgt_1111111111111111111111",
+        "name": "eu-1",
+        "driver": "docker",
+        "settings": {
+          "memoryBudgetMiB": 8192
+        },
+        "facts": {
+          "engine": "28.3"
+        },
+        "credentialsSetAt": null,
+        "grants": [
+          "prepare"
+        ],
+        "update": "automatic",
+        "agent": {
+          "state": "connected",
+          "version": "0.3.0",
+          "generation": 1,
+          "supported": true,
+          "enrolledAt": "2026-12-01T10:00:00.000Z",
+          "lastSeenAt": "2026-12-01T10:01:00.000Z",
+          "enrollmentExpiresAt": null
+        },
+        "status": "ready",
+        "checkedAt": "2026-12-01T10:01:00.000Z",
+        "checks": [
+          {
+            "code": "agent_connected",
+            "status": "pass",
+            "message": "The agent is connected."
+          }
+        ],
+        "capabilities": {
+          "logs": {
+            "status": "available",
+            "code": null,
+            "message": "Output is read."
+          }
+        },
+        "platform": {
+          "os": "linux",
+          "arch": "amd64",
+          "libc": null
+        },
+        "allowedProjectIds": null,
+        "allowedNamespaces": null,
+        "baseDomains": [
+          "apps.example.com"
+        ],
+        "defaultBaseDomain": "apps.example.com",
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "storageOfferings": [
+          {
+            "id": "directory",
+            "name": "Directory",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "drain": null,
+        "forwarding": 0
+      }
+    }
+  },
+  {
+    "name": "update-target",
+    "request": "updateTarget",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "If-Match": "\"1\""
+    },
+    "body": {
+      "settings": {
+        "memoryBudgetMiB": 4096
+      },
+      "defaultBaseDomain": "apps.example.com",
+      "update": "manual",
+      "grants": [
+        "prepare"
+      ],
+      "allowedProjectIds": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"2\""
+      },
+      "body": {
+        "id": "tgt_1111111111111111111111",
+        "name": "eu-1",
+        "driver": "docker",
+        "settings": {
+          "memoryBudgetMiB": 8192
+        },
+        "facts": {
+          "engine": "28.3"
+        },
+        "credentialsSetAt": null,
+        "grants": [
+          "prepare"
+        ],
+        "update": "manual",
+        "agent": {
+          "state": "connected",
+          "version": "0.3.0",
+          "generation": 1,
+          "supported": true,
+          "enrolledAt": "2026-12-01T10:00:00.000Z",
+          "lastSeenAt": "2026-12-01T10:01:00.000Z",
+          "enrollmentExpiresAt": null
+        },
+        "status": "ready",
+        "checkedAt": "2026-12-01T10:01:00.000Z",
+        "checks": [
+          {
+            "code": "agent_connected",
+            "status": "pass",
+            "message": "The agent is connected."
+          }
+        ],
+        "capabilities": {
+          "logs": {
+            "status": "available",
+            "code": null,
+            "message": "Output is read."
+          }
+        },
+        "platform": {
+          "os": "linux",
+          "arch": "amd64",
+          "libc": null
+        },
+        "allowedProjectIds": null,
+        "allowedNamespaces": null,
+        "baseDomains": [
+          "apps.example.com"
+        ],
+        "defaultBaseDomain": "apps.example.com",
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "storageOfferings": [
+          {
+            "id": "directory",
+            "name": "Directory",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192
+        },
+        "version": 2,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "drain": null,
+        "forwarding": 0
+      }
+    }
+  },
+  {
+    "name": "delete-target",
+    "request": "deleteTarget",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "tgt_1111111111111111111111",
+        "name": "eu-1",
+        "driver": "docker",
+        "settings": {
+          "memoryBudgetMiB": 8192
+        },
+        "facts": {
+          "engine": "28.3"
+        },
+        "credentialsSetAt": null,
+        "grants": [
+          "prepare"
+        ],
+        "update": "automatic",
+        "agent": {
+          "state": "connected",
+          "version": "0.3.0",
+          "generation": 1,
+          "supported": true,
+          "enrolledAt": "2026-12-01T10:00:00.000Z",
+          "lastSeenAt": "2026-12-01T10:01:00.000Z",
+          "enrollmentExpiresAt": null
+        },
+        "status": "ready",
+        "checkedAt": "2026-12-01T10:01:00.000Z",
+        "checks": [
+          {
+            "code": "agent_connected",
+            "status": "pass",
+            "message": "The agent is connected."
+          }
+        ],
+        "capabilities": {
+          "logs": {
+            "status": "available",
+            "code": null,
+            "message": "Output is read."
+          }
+        },
+        "platform": {
+          "os": "linux",
+          "arch": "amd64",
+          "libc": null
+        },
+        "allowedProjectIds": null,
+        "allowedNamespaces": null,
+        "baseDomains": [
+          "apps.example.com"
+        ],
+        "defaultBaseDomain": "apps.example.com",
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "storageOfferings": [
+          {
+            "id": "directory",
+            "name": "Directory",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": "2026-12-01T10:01:00.000Z",
+        "drain": null,
+        "forwarding": 0
+      }
+    }
+  },
+  {
+    "name": "test-target",
+    "request": "testTarget",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 202,
+      "body": {
+        "requestedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "create-enrollment",
+    "request": "createEnrollment",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 201,
+      "body": {
+        "token": "tet_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJjYSI6ImRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQiLCJzZWNyZXQiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIn0",
+        "expiresAt": "2026-12-01T10:01:00.000Z",
+        "commands": [
+          {
+            "driver": "docker",
+            "command": "curl -fsSL https://telo.example.com/agent/v1/deploy-agent.sh -o deploy-agent.sh && sudo sh deploy-agent.sh"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "revoke-agent",
+    "request": "revokeAgent",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "drain-target",
+    "request": "drainTarget",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "toTargetId": "tgt_2222222222222222222222"
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "tgt_1111111111111111111111",
+        "name": "eu-1",
+        "driver": "docker",
+        "settings": {
+          "memoryBudgetMiB": 8192
+        },
+        "facts": {
+          "engine": "28.3"
+        },
+        "credentialsSetAt": null,
+        "grants": [
+          "prepare"
+        ],
+        "update": "automatic",
+        "agent": {
+          "state": "connected",
+          "version": "0.3.0",
+          "generation": 1,
+          "supported": true,
+          "enrolledAt": "2026-12-01T10:00:00.000Z",
+          "lastSeenAt": "2026-12-01T10:01:00.000Z",
+          "enrollmentExpiresAt": null
+        },
+        "status": "ready",
+        "checkedAt": "2026-12-01T10:01:00.000Z",
+        "checks": [
+          {
+            "code": "agent_connected",
+            "status": "pass",
+            "message": "The agent is connected."
+          }
+        ],
+        "capabilities": {
+          "logs": {
+            "status": "available",
+            "code": null,
+            "message": "Output is read."
+          }
+        },
+        "platform": {
+          "os": "linux",
+          "arch": "amd64",
+          "libc": null
+        },
+        "allowedProjectIds": null,
+        "allowedNamespaces": null,
+        "baseDomains": [
+          "apps.example.com"
+        ],
+        "defaultBaseDomain": "apps.example.com",
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "storageOfferings": [
+          {
+            "id": "directory",
+            "name": "Directory",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "drain": {
+          "toTargetId": "tgt_2222222222222222222222",
+          "startedAt": "2026-12-01T10:01:00.000Z",
+          "startedBy": {
+            "type": "token",
+            "id": "tok_1111111111111111111111",
+            "name": "ci"
+          },
+          "remaining": 2,
+          "moving": 1,
+          "blocked": 0
+        },
+        "forwarding": 0
+      }
+    }
+  },
+  {
+    "name": "drain-target-chosen",
+    "request": "drainTarget",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "tgt_1111111111111111111111",
+        "name": "eu-1",
+        "driver": "docker",
+        "settings": {
+          "memoryBudgetMiB": 8192
+        },
+        "facts": {
+          "engine": "28.3"
+        },
+        "credentialsSetAt": null,
+        "grants": [
+          "prepare"
+        ],
+        "update": "automatic",
+        "agent": {
+          "state": "connected",
+          "version": "0.3.0",
+          "generation": 1,
+          "supported": true,
+          "enrolledAt": "2026-12-01T10:00:00.000Z",
+          "lastSeenAt": "2026-12-01T10:01:00.000Z",
+          "enrollmentExpiresAt": null
+        },
+        "status": "ready",
+        "checkedAt": "2026-12-01T10:01:00.000Z",
+        "checks": [
+          {
+            "code": "agent_connected",
+            "status": "pass",
+            "message": "The agent is connected."
+          }
+        ],
+        "capabilities": {
+          "logs": {
+            "status": "available",
+            "code": null,
+            "message": "Output is read."
+          }
+        },
+        "platform": {
+          "os": "linux",
+          "arch": "amd64",
+          "libc": null
+        },
+        "allowedProjectIds": null,
+        "allowedNamespaces": null,
+        "baseDomains": [
+          "apps.example.com"
+        ],
+        "defaultBaseDomain": "apps.example.com",
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "storageOfferings": [
+          {
+            "id": "directory",
+            "name": "Directory",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "drain": {
+          "toTargetId": "tgt_2222222222222222222222",
+          "startedAt": "2026-12-01T10:01:00.000Z",
+          "startedBy": {
+            "type": "token",
+            "id": "tok_1111111111111111111111",
+            "name": "ci"
+          },
+          "remaining": 2,
+          "moving": 1,
+          "blocked": 0
+        },
+        "forwarding": 0
+      }
+    }
+  },
+  {
+    "name": "undrain-target",
+    "request": "undrainTarget",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "tgt_1111111111111111111111",
+        "name": "eu-1",
+        "driver": "docker",
+        "settings": {
+          "memoryBudgetMiB": 8192
+        },
+        "facts": {
+          "engine": "28.3"
+        },
+        "credentialsSetAt": null,
+        "grants": [
+          "prepare"
+        ],
+        "update": "automatic",
+        "agent": {
+          "state": "connected",
+          "version": "0.3.0",
+          "generation": 1,
+          "supported": true,
+          "enrolledAt": "2026-12-01T10:00:00.000Z",
+          "lastSeenAt": "2026-12-01T10:01:00.000Z",
+          "enrollmentExpiresAt": null
+        },
+        "status": "ready",
+        "checkedAt": "2026-12-01T10:01:00.000Z",
+        "checks": [
+          {
+            "code": "agent_connected",
+            "status": "pass",
+            "message": "The agent is connected."
+          }
+        ],
+        "capabilities": {
+          "logs": {
+            "status": "available",
+            "code": null,
+            "message": "Output is read."
+          }
+        },
+        "platform": {
+          "os": "linux",
+          "arch": "amd64",
+          "libc": null
+        },
+        "allowedProjectIds": null,
+        "allowedNamespaces": null,
+        "baseDomains": [
+          "apps.example.com"
+        ],
+        "defaultBaseDomain": "apps.example.com",
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "storageOfferings": [
+          {
+            "id": "directory",
+            "name": "Directory",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "drain": null,
+        "forwarding": 0
+      }
+    }
+  },
+  {
+    "name": "list-target-environments",
+    "request": "listTargetEnvironments",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "environment": {
+              "id": "env_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "appId": "app_1111111111111111111111",
+              "stageId": "stg_1111111111111111111111",
+              "protected": true,
+              "placement": {
+                "kind": "target",
+                "targetId": "tgt_1111111111111111111111",
+                "namespace": null,
+                "name": "eu-1",
+                "provider": null
+              },
+              "limits": {
+                "instances": {
+                  "min": 1,
+                  "max": 20
+                },
+                "cpuMillicores": {
+                  "min": 50,
+                  "max": 8000
+                },
+                "memoryMiB": {
+                  "min": 128,
+                  "max": 16384
+                }
+              },
+              "storage": {
+                "offerings": [
+                  {
+                    "id": "directory",
+                    "name": "Directory",
+                    "access": [
+                      "single-writer",
+                      "shared"
+                    ],
+                    "defaultFor": [
+                      "single-writer",
+                      "shared"
+                    ],
+                    "expandable": true,
+                    "guarantee": "single-machine",
+                    "performance": "standard"
+                  }
+                ],
+                "sizeGib": {
+                  "min": 1,
+                  "max": 1024
+                },
+                "totalGib": null
+              },
+              "label": "shop-production-k3x9q2",
+              "url": "https://shop-production-k3x9q2.apps.example.com",
+              "replicas": 1,
+              "readyReplicas": 1,
+              "cpuMillicores": 1000,
+              "memoryMiB": 512,
+              "timeouts": {
+                "startSeconds": 300,
+                "drainSeconds": 10,
+                "stopSeconds": 60
+              },
+              "suspended": false,
+              "health": "healthy",
+              "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+              "scaleStatus": "applied",
+              "scaleErrorCode": null,
+              "currentDeploymentId": "dpl_1111111111111111111111",
+              "latestDeploymentId": "dpl_1111111111111111111111",
+              "configurationChanged": {
+                "variables": [
+                  "STRIPE_KEY"
+                ],
+                "needs": [],
+                "resources": [],
+                "volumes": []
+              },
+              "deletedAt": null,
+              "restorableUntil": null,
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "project": {
+              "id": "prj_1111111111111111111111",
+              "name": "Acme",
+              "slug": "acme",
+              "defaultStageId": "stg_2222222222222222222222",
+              "role": "admin",
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "app": {
+              "id": "app_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Shop",
+              "slug": "shop",
+              "source": {
+                "type": "workspace",
+                "path": "apps/shop",
+                "name": "Shop"
+              },
+              "deletedAt": null,
+              "restorableUntil": null,
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "stage": {
+              "id": "stg_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Production",
+              "slug": "production",
+              "position": 2,
+              "isDefault": false,
+              "protected": true,
+              "placement": {
+                "kind": "target",
+                "targetId": "tgt_1111111111111111111111",
+                "namespace": null,
+                "name": "eu-1",
+                "provider": null
+              },
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "move": {
+              "status": "moving",
+              "deployment": {
+                "id": "dpl_1111111111111111111111",
+                "trigger": "drain",
+                "status": "preparing",
+                "version": {
+                  "type": "archive",
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "runtime": {
+                  "telo": "0.150.0",
+                  "kernel": "node",
+                  "artifacts": [
+                    {
+                      "type": "image",
+                      "reference": "docker.io/telorun/node:0.150.0-slim",
+                      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    },
+                    {
+                      "type": "binary",
+                      "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+                      "os": "linux",
+                      "arch": "amd64",
+                      "libc": "gnu",
+                      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                    }
+                  ]
+                },
+                "provenance": {
+                  "repository": "https://github.com/acme/shop",
+                  "commit": "4f2c9a1000000000000000000000000000000000",
+                  "path": "apps/shop",
+                  "dirty": false,
+                  "gitIgnoredFiles": 214
+                },
+                "errorCode": null,
+                "createdAt": "2026-12-01T10:00:00.000Z",
+                "finishedAt": null
+              },
+              "error": null
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-forwards",
+    "request": "listForwards",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "environmentId": "env_1111111111111111111111",
+            "project": {
+              "id": "prj_1111111111111111111111",
+              "name": "Acme",
+              "slug": "acme",
+              "defaultStageId": "stg_2222222222222222222222",
+              "role": "admin",
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "app": {
+              "id": "app_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Shop",
+              "slug": "shop",
+              "source": {
+                "type": "workspace",
+                "path": "apps/shop",
+                "name": "Shop"
+              },
+              "deletedAt": null,
+              "restorableUntil": null,
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "stage": {
+              "id": "stg_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Production",
+              "slug": "production",
+              "position": 2,
+              "isDefault": false,
+              "protected": true,
+              "placement": {
+                "kind": "target",
+                "targetId": "tgt_1111111111111111111111",
+                "namespace": null,
+                "name": "eu-1",
+                "provider": null
+              },
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "address": "https://shop.apps.example.com",
+            "record": "*.apps.example.com",
+            "resolvesHere": true,
+            "checkedAt": "2026-12-01T10:01:00.000Z",
+            "error": null
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-base-domains",
+    "request": "listBaseDomains",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "bdm_1111111111111111111111",
+            "domain": "eu.example.com",
+            "verified": true,
+            "verifiedAt": "2026-12-01T10:00:00.000Z",
+            "challenge": null,
+            "lastCheck": null,
+            "targetIds": [
+              "tgt_1111111111111111111111"
+            ],
+            "createdAt": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "create-base-domain",
+    "request": "createBaseDomain",
+    "parameters": {},
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "domain": "eu.example.com"
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "id": "bdm_1111111111111111111111",
+        "domain": "eu.example.com",
+        "verified": false,
+        "verifiedAt": null,
+        "challenge": {
+          "type": "TXT",
+          "name": "_telo.eu.example.com",
+          "value": "telo-verify=9k2"
+        },
+        "lastCheck": null,
+        "targetIds": [],
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-base-domain",
+    "request": "getBaseDomain",
+    "parameters": {
+      "baseDomain": "bdm_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "bdm_1111111111111111111111",
+        "domain": "eu.example.com",
+        "verified": true,
+        "verifiedAt": "2026-12-01T10:00:00.000Z",
+        "challenge": null,
+        "lastCheck": null,
+        "targetIds": [
+          "tgt_1111111111111111111111"
+        ],
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "delete-base-domain",
+    "request": "deleteBaseDomain",
+    "parameters": {
+      "baseDomain": "bdm_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "verify-base-domain",
+    "request": "verifyBaseDomain",
+    "parameters": {
+      "baseDomain": "bdm_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "bdm_1111111111111111111111",
+        "domain": "eu.example.com",
+        "verified": true,
+        "verifiedAt": "2026-12-01T10:00:00.000Z",
+        "challenge": null,
+        "lastCheck": {
+          "at": "2026-12-01T10:01:00.000Z",
+          "code": "dns_unavailable"
+        },
+        "targetIds": [
+          "tgt_1111111111111111111111"
+        ],
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "list-tokens",
+    "request": "listTokens",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "tok_1111111111111111111111",
+            "name": "ci",
+            "role": "deployer",
+            "projects": [
+              "prj_1111111111111111111111"
+            ],
+            "stages": [
+              "stg_2222222222222222222222"
+            ],
+            "createdBy": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            },
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "lastUsedAt": null,
+            "expiresAt": null
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "create-token",
+    "request": "createToken",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "body": {
+      "name": "ci",
+      "role": "deployer",
+      "projects": [
+        "prj_1111111111111111111111"
+      ],
+      "stages": [
+        "stg_2222222222222222222222"
+      ],
+      "expiresAt": "2027-01-01T00:00:00Z"
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "token": "tdt_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJjYSI6ImRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQiLCJzZWNyZXQiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIn0",
+        "record": {
+          "id": "tok_1111111111111111111111",
+          "name": "ci",
+          "role": "deployer",
+          "projects": [
+            "prj_1111111111111111111111"
+          ],
+          "stages": [
+            "stg_2222222222222222222222"
+          ],
+          "createdBy": {
+            "type": "token",
+            "id": "tok_1111111111111111111111",
+            "name": "ci"
+          },
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "lastUsedAt": null,
+          "expiresAt": "2027-01-01T00:00:00Z"
+        }
+      }
+    }
+  },
+  {
+    "name": "revoke-token",
+    "request": "revokeToken",
+    "parameters": {
+      "token": "tok_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "list-trusts",
+    "request": "listTrusts",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "tru_1111111111111111111111",
+            "name": "main",
+            "type": "github",
+            "issuer": "https://token.actions.githubusercontent.com",
+            "claims": {
+              "repository": [
+                "acme/shop"
+              ],
+              "ref": [
+                "refs/heads/main"
+              ]
+            },
+            "role": "deployer",
+            "projects": [
+              "prj_1111111111111111111111"
+            ],
+            "stages": null,
+            "createdBy": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            },
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "lastUsedAt": null
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-trusts-bound",
+    "request": "listTrusts",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "tru_1111111111111111111111",
+            "name": "main",
+            "type": "github",
+            "issuer": "https://token.actions.githubusercontent.com",
+            "claims": {
+              "repository": [
+                "Acme/Shop"
+              ],
+              "ref": [
+                "refs/heads/main"
+              ],
+              "repository_id": [
+                "74"
+              ],
+              "repository_owner_id": [
+                "1"
+              ]
+            },
+            "role": "deployer",
+            "projects": [
+              "prj_1111111111111111111111"
+            ],
+            "stages": null,
+            "createdBy": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            },
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "lastUsedAt": "2026-12-01T10:01:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "create-trust-github",
+    "request": "createTrust",
+    "parameters": {},
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "type": "github",
+      "name": "main",
+      "repository": "acme/shop",
+      "ref": "refs/heads/main",
+      "role": "deployer",
+      "projects": [
+        "prj_1111111111111111111111"
+      ]
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "id": "tru_1111111111111111111111",
+        "name": "main",
+        "type": "github",
+        "issuer": "https://token.actions.githubusercontent.com",
+        "claims": {
+          "repository": [
+            "acme/shop"
+          ],
+          "ref": [
+            "refs/heads/main"
+          ]
+        },
+        "role": "deployer",
+        "projects": [
+          "prj_1111111111111111111111"
+        ],
+        "stages": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "lastUsedAt": null
+      }
+    }
+  },
+  {
+    "name": "create-trust-oidc",
+    "request": "createTrust",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "body": {
+      "type": "oidc",
+      "name": "ci",
+      "issuer": "https://ci.example.com",
+      "claims": {
+        "sub": [
+          "pipeline:acme/shop:main"
+        ]
+      },
+      "jwks": {
+        "keys": []
+      },
+      "role": "deployer",
+      "stages": [
+        "stg_2222222222222222222222"
+      ]
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "id": "tru_1111111111111111111111",
+        "name": "ci",
+        "type": "oidc",
+        "issuer": "https://ci.example.com",
+        "claims": {
+          "sub": [
+            "pipeline:acme/shop:main"
+          ]
+        },
+        "role": "deployer",
+        "projects": null,
+        "stages": [
+          "stg_2222222222222222222222"
+        ],
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "lastUsedAt": null
+      }
+    }
+  },
+  {
+    "name": "delete-trust",
+    "request": "deleteTrust",
+    "parameters": {
+      "trust": "tru_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "list-audit",
+    "request": "listAudit",
+    "parameters": {},
+    "query": {
+      "action": "deployment.created",
+      "actorId": "tok_1111111111111111111111",
+      "since": "2026-12-01T10:00:00.000Z",
+      "until": "2026-12-01T10:01:00.000Z"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "aud_1111111111111111111111",
+            "at": "2026-12-01T10:00:00.000Z",
+            "actor": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            },
+            "action": "deployment.created",
+            "target": {
+              "type": "deployment",
+              "id": "dpl_1111111111111111111111"
+            },
+            "projectId": "prj_1111111111111111111111",
+            "clientAddress": "203.0.113.9",
+            "userAgent": "telo/0.150.0",
+            "metadata": {
+              "trigger": "deploy"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  }
+]

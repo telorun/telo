@@ -30,6 +30,12 @@ import {
 } from "@telorun/release";
 import { TELO_RELEASE_ADAPTERS } from "./telo-adapter.js";
 import {
+  readDeployBlock,
+  readTeloBlock,
+  type DeploySettings,
+  type TeloSettings,
+} from "./workspace-deploy.js";
+import {
   DEFAULT_ENV_FILES,
   ENV_BLOCK_SCHEMA,
   WORKSPACE_BLOCKS,
@@ -61,6 +67,8 @@ export interface WorkspaceConfig {
   readonly release?: ReleaseSettings;
   readonly env?: EnvSettings;
   readonly audit?: AuditSettings;
+  readonly telo?: TeloSettings;
+  readonly deploy?: DeploySettings;
 }
 
 /** A marker diagnostic; `data.nearMiss` names the block an unknown key is a near-miss of. */
@@ -128,11 +136,15 @@ export function readWorkspaceConfig(
   const release = readReleaseBlock(record.release, where, report, new AdapterRegistry(adapters));
   const env = readEnv(record.env, where, report);
   const audit = readAudit(record.audit, report);
+  const telo = readTeloBlock(record.telo, where, report);
+  const deploy = readDeployBlock(record.deploy, where, report);
   return {
     config: {
       ...(release ? { release } : {}),
       ...(env ? { env } : {}),
       ...(audit ? { audit } : {}),
+      ...(telo ? { telo } : {}),
+      ...(deploy ? { deploy } : {}),
     },
     diagnostics,
   };

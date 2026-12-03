@@ -15,6 +15,7 @@ import {
   createArchiveReader,
   ensureStagedEntry,
 } from "../src/bundle/source-staging.js";
+import { parseSourceMirror } from "../src/bundle/source-mirror.js";
 import { makeTarGz } from "../src/bundle/tar.js";
 
 const LIB = Buffer.from("\x7fELF library bytes");
@@ -29,7 +30,7 @@ beforeAll(async () => {
   const archive = await makeTarGz([{ name: "package/lib/libx.so.1", content: LIB }]);
   server = http.createServer((req, res) => {
     requests.push(req.url ?? "");
-    if (req.url === "/lib-1.0.0.tgz") {
+    if (req.url === "/lib-1.0.0.tgz" || req.url?.startsWith("/mirror?")) {
       res.writeHead(200).end(archive);
       return;
     }
@@ -39,6 +40,10 @@ beforeAll(async () => {
     }
     if (req.url === "/redirect-1.0.0.tgz") {
       res.writeHead(302, { location: "http://example.test/lib-1.0.0.tgz" }).end();
+      return;
+    }
+    if (req.url?.startsWith("/away?")) {
+      res.writeHead(302, { location: "https://up.invalid/lib-1.0.0.tgz" }).end();
       return;
     }
     res.writeHead(404).end();
@@ -175,6 +180,32 @@ describe("ensureStagedEntry", () => {
     } finally {
       delete process.env.TELO_EGRESS;
     }
+  });
+
+  describe("through a source mirror", () => {
+    const asked = `?url=${encodeURIComponent("https://up.invalid/lib-1.0.0.tgz")}`;
+    const upstream = (options: { sha256?: string } = {}) => sourceFor({ url: "https://up.invalid/lib-{version}.tgz", ...options });
+    const through = (at: string) => ({ archives: createArchiveReader({ sourceMirror: () => parseSourceMirror(`${base}${at}`) }) });
+
+    it("asks the mirror alone, for the upstream URL", async () => {
+      const source = upstream();
+      expect(await ensureStagedEntry(dir, source, entry(source, "native/libx.so.1"), through("/mirror"))).toEqual({
+        state: "match",
+      });
+      expect(requests).toEqual([`/mirror${asked}`]);
+    });
+
+    it.each([
+      ["a mirror that has none of it", "/gone", {}, ArchiveFetchError, () => `through the source mirror ${base}/gone answered 404`],
+      ["a redirect away from the mirror", "/away", {}, ArchiveFetchError, () => "was redirected to https://up.invalid/lib-1.0.0.tgz, away from the mirror"],
+      ["bytes that are not the pin's", "/mirror", { sha256: "0".repeat(64) }, ArchiveContentError, () => `served by the source mirror ${base}/mirror`],
+    ])("refuses %s, never asking the upstream", async (_label, at, options, kind, message) => {
+      const source = upstream(options);
+      const rejection = ensureStagedEntry(dir, source, entry(source, "native/libx.so.1"), through(at));
+      await expect(rejection).rejects.toBeInstanceOf(kind);
+      await expect(rejection).rejects.toThrow(message());
+      expect(requests).toEqual([`${at}${asked}`]);
+    });
   });
 
   it("reports a failure that is neither a fetch nor the archive's content as neither", async () => {

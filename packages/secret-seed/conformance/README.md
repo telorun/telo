@@ -1,7 +1,7 @@
 # Secret seed conformance vectors
 
 `secret-seed.json` is the executable form of the package README. Every implementation
-(`@telorun/secret-seed` in Node, any later twin) loads it and must agree with each row.
+(`@telorun/secret-seed` in Node, `telorun-secret-seed` in Rust) loads it and must agree with each row.
 
 - `decode` — `{ name, text, bytesHex }` must decode to exactly those 32 bytes, and re-encode to `text`;
   `{ name, text, refused: true }` must be refused.

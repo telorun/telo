@@ -81,5 +81,15 @@ describe("rewrite-pack-links", () => {
     );
     assert.equal(run("--restore").status, 0);
     assert.equal(readFileSync(join(root, "tool", "nodejs", "README.md"), "utf8"), "[a](../../kernel/specs/a.md)\n");
+
+    mkdirSync(join(root, "tool", "conformance"));
+    mkdirSync(join(root, "tool", "nodejs", "conformance"));
+    for (const dir of ["tool", "tool/nodejs"]) writeFileSync(join(root, dir, "conformance", "README.md"), "[r](../LICENSE)\n");
+    writeFileSync(join(root, "tool", "LICENSE"), "");
+    assert.equal(run("--staged-from", "..").status, 0);
+    assert.equal(
+      readFileSync(join(root, "tool", "nodejs", "conformance", "README.md"), "utf8"),
+      "[r](https://github.com/telorun/telo/blob/tool@1.2.3/tool/LICENSE)\n",
+    );
   });
 });

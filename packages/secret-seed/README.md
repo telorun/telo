@@ -1,6 +1,6 @@
 # @telorun/secret-seed
 
-The secret seed: 32 random bytes from which a Telo host derives the generated secrets of the applications it runs. This package is the one implementation of its encoding, its refusals, its file and its derivation; it names no host vocabulary, so each host attaches its own error code to a refusal. This README is the normative spec, and `conformance/` holds the vectors every implementation must meet.
+The secret seed: 32 random bytes from which a Telo host derives the generated secrets of the applications it runs. This package and its Rust twin, the crate `telorun-secret-seed`, are the implementations of its encoding, its refusals, its file and its derivation; they name no host vocabulary, so each host attaches its own error code to a refusal. This README is the normative spec, and `conformance/` holds the vectors every implementation must meet.
 
 ## Encoding
 
@@ -37,3 +37,5 @@ Deleting the file, or supplying a different seed, changes every secret derived f
 - `deriveChildSeed(seed, label)` returns the child seed's 32 bytes.
 - `readOrCreateSecretSeedFile(path)` as above; `SECRET_SEED_FILE_NAME` is `secret-seed`.
 - `refusalSentence(source)` returns the sentences above.
+
+The crate holds the same in Rust's spelling (`decode_secret_seed`, `read_or_create_secret_seed_file`, …). Its `SecretSeedError` prints the sentence, and the file function's error is that refusal or an I/O failure naming the path.

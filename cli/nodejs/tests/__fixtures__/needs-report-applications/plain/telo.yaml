@@ -1,0 +1,2 @@
+kind: Telo.Application
+metadata: { name: Plain, version: 1.0.0 }

@@ -79,6 +79,56 @@ export const AUDIT_BLOCK_SCHEMA: WorkspaceBlockSchema = {
   },
 };
 
+export const TELO_BLOCK_SCHEMA: WorkspaceBlockSchema = {
+  description:
+    "The telo version this workspace's applications are deployed on: `telo: 0.150.0`, or the long form below. Only deploying reads it.",
+  properties: {
+    version: {
+      type: "string",
+      description: "The exact published telo version every application deploys on: a full major.minor.patch, a candidate as 0.150.0-rc.1. Ranges are refused.",
+      examples: ["0.150.0"],
+    },
+    overrides: {
+      type: "mapping",
+      description:
+        "Applications that deploy on another version, keyed by the application's workspace-relative path or an oci:// repository, each valued with an exact version. A path must name a Telo.Application.",
+      examples: ["apps/worker", "oci://ghcr.io/acme/status"],
+    },
+  },
+};
+
+export const DEPLOY_STAGE_KEYS: Readonly<Record<string, WorkspaceKeySchema>> = {
+  controlPlane: {
+    type: "string",
+    description: "Another control plane for this stage. It never inherits the block's project: a deploy there creates or links one.",
+    examples: ["https://console.telo.cloud/acme"],
+  },
+  project: {
+    type: "string",
+    description: "Another project for this stage, on the block's control plane unless the stage names its own.",
+  },
+};
+
+export const DEPLOY_BLOCK_SCHEMA: WorkspaceBlockSchema = {
+  description: "Where `telo deploy` and Studio deploy this workspace's applications.",
+  properties: {
+    controlPlane: {
+      type: "string",
+      description: "The control plane's address: an https URL, which may carry a path (http only for localhost). No query, fragment or credentials.",
+      examples: ["https://console.telo.cloud/acme"],
+    },
+    project: {
+      type: "string",
+      description: "The project's id as the control plane printed it. Absent until the first deploy has created or chosen one.",
+    },
+    stages: {
+      type: "mapping",
+      description:
+        "Stages that differ from the block, each { controlPlane?, project? }. The stages themselves are kept at the control plane; an entry only says where one deploys differently.",
+    },
+  },
+};
+
 /**
  * Every block, and every key in it, is optional — a marker whose whole content
  * is comments is valid, and is what a runner seeds for the cache anchor alone.
@@ -86,7 +136,13 @@ export const AUDIT_BLOCK_SCHEMA: WorkspaceBlockSchema = {
 export function workspaceSchema(
   adapters: readonly EcosystemAdapter[],
 ): Readonly<Record<string, WorkspaceBlockSchema>> {
-  return { release: releaseBlockSchema(adapters), env: ENV_BLOCK_SCHEMA, audit: AUDIT_BLOCK_SCHEMA };
+  return {
+    release: releaseBlockSchema(adapters),
+    env: ENV_BLOCK_SCHEMA,
+    audit: AUDIT_BLOCK_SCHEMA,
+    telo: TELO_BLOCK_SCHEMA,
+    deploy: DEPLOY_BLOCK_SCHEMA,
+  };
 }
 
 /** The marker as a Telo host reads it. */

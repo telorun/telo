@@ -5,6 +5,7 @@ import {
   selectorMatches,
   type ArtifactSelector,
   type ModuleSources,
+  type PlatformTarget,
 } from "@telorun/analyzer";
 import {
   ArchiveContentError,
@@ -219,6 +220,9 @@ export class BundleControllerLoader {
     private readonly preparations: BundlePreparations = new BundlePreparations(),
     /** The kernel's archive reader for staging an addon; none means one per staging. */
     private readonly archives?: ArchiveReader,
+    /** The platform candidates are resolved for: the one this process runs on, except for a
+     *  tree prepared for another. */
+    private readonly platform: () => PlatformTarget = hostPlatformTarget,
   ) {}
 
   /** A current build of `source`, once per load for each externals set. */
@@ -273,7 +277,7 @@ export class BundleControllerLoader {
     purl: string,
     seen: Set<string>,
   ): Promise<Array<{ specifier: string; entryFile: string }>> {
-    const host = hostPlatformTarget();
+    const host = this.platform();
     const out: Array<{ specifier: string; entryFile: string }> = [];
     for (const library of libraries.values()) {
       if (library.selector.format !== format) continue;
@@ -434,7 +438,7 @@ export class BundleControllerLoader {
     // binary per platform, so checking the host first is what keeps a fallthrough
     // from downloading every platform's layer on the way to the right one.
     const selector = selectorFromQualifiers(format, parsed.qualifiers, `controller "${purl}"`);
-    const host = hostPlatformTarget();
+    const host = this.platform();
     if (!selectorMatches(selector, host)) {
       throw new ControllerEnvMissingError(
         `pkg:telo controller "${purl}" targets ${describeSelector(selector)}, which does not ` +

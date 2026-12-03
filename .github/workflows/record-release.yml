@@ -6,7 +6,8 @@ name: Record release
 # changelog and ledger entry of what main holds, deletes the fragments the tag
 # released and resolves the `>=unreleased` floors the release resolved on its branch (`telo
 # release floor` cannot see a `restrictions:` entry), then measures floors (`telo release
-# floor`) on main's tree. Imports stay
+# floor`) on main's tree, and adds the line's signed releases to
+# `signed-releases.json` (`scripts/signed-releases.mjs`). Imports stay
 # relative: main never takes a pin. Its one PR per line, `release-record/release/<x.y>`
 # ("chore(release): record <tag> on main"), is rebuilt by every dispatch and lands
 # by squash.
@@ -70,6 +71,17 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm -r --if-present build
 
+      # A row of `packages/release-signature/signed-releases.json` per signed release of
+      # the recorded line, candidates included, each proven by the signature attached to
+      # its GitHub release: what a key that stops signing is closed over. Publish
+      # dispatches this workflow again once its signing jobs have run.
+      - name: Record the signed releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TAG: ${{ steps.record.outputs.tag }}
+        run: node scripts/signed-releases.mjs --tag "$TAG"
+
       # Computed, never copied: a floor for grammar the release shipped becomes its
       # number, one for main-only grammar stays `>=unreleased`.
       - name: Measure floors
@@ -84,6 +96,6 @@ jobs:
           title: ${{ steps.record.outputs.title }}
           commit-message: ${{ steps.record.outputs.title }}
           body: |
-            Records the published `${{ steps.record.outputs.tag }}` on main: its release units' versions, changelogs and ledger entries, with the fragments it released deleted, then floors measured on main's tree.
+            Records the published `${{ steps.record.outputs.tag }}` on main: its release units' versions, changelogs and ledger entries, with the fragments it released deleted, the line's signed releases added to `packages/release-signature/signed-releases.json`, then floors measured on main's tree.
 
             **Land it with a squash.** A later dispatch of Record release rebuilds this PR from the branch's newest release tag; a conflicting edit on main is fixed by dispatching again, never by hand.

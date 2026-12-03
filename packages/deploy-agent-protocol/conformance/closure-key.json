@@ -1,0 +1,96 @@
+{
+ "format": 1,
+ "rows": [
+  {
+   "name": "an archive",
+   "identity": {
+    "version": {
+     "type": "archive",
+     "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "runtime": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "platform": {
+     "os": "linux",
+     "arch": "amd64",
+     "libc": "gnu",
+     "abi": "telo-10"
+    },
+    "contract": 1
+   },
+   "key": "sha256:accf216f93da8f41e5ce53e5138a48e1482d707c411ddbc1a3fe52e9a7ccef08"
+  },
+  {
+   "name": "the same for another runtime",
+   "identity": {
+    "version": {
+     "type": "archive",
+     "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "runtime": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "platform": {
+     "os": "linux",
+     "arch": "amd64",
+     "libc": "gnu",
+     "abi": "telo-10"
+    },
+    "contract": 1
+   },
+   "key": "sha256:e9540f297d1f032fd765b642ee5eedd1c7e5699b4dfab6234059d66ceff675b4"
+  },
+  {
+   "name": "the same for another platform, without a libc",
+   "identity": {
+    "version": {
+     "type": "archive",
+     "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "runtime": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "platform": {
+     "os": "linux",
+     "arch": "arm64",
+     "libc": null,
+     "abi": "telo-10"
+    },
+    "contract": 1
+   },
+   "key": "sha256:4ea5103fc7fada6c5f91a324ba85f30991a625f6f74667d3173bfa17034e1cdb"
+  },
+  {
+   "name": "the same by another contract generation",
+   "identity": {
+    "version": {
+     "type": "archive",
+     "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "runtime": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "platform": {
+     "os": "linux",
+     "arch": "amd64",
+     "libc": "gnu",
+     "abi": "telo-10"
+    },
+    "contract": 2
+   },
+   "key": "sha256:19ae5a260974817905265fee84274abd5db25974f2fcce9638bcce139e8bf1f5"
+  },
+  {
+   "name": "a published application",
+   "identity": {
+    "version": {
+     "type": "oci",
+     "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "pin": "sha256-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    "runtime": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "platform": {
+     "os": "linux",
+     "arch": "amd64",
+     "libc": "gnu",
+     "abi": "telo-10"
+    },
+    "contract": 1
+   },
+   "key": "sha256:defa4a9cbc1167dabb36f2089130a977098ccadec0dd10ca8a4684f810bd054f"
+  }
+ ]
+}

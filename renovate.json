@@ -74,6 +74,15 @@
       "matchStrings": ["\\n  lucide:\\n    version: (?<currentValue>\\S+)\\n"],
       "datasourceTemplate": "npm",
       "depNameTemplate": "lucide-static"
+    },
+    {
+      "customType": "regex",
+      "description": "The stock images the deploy agent runs: Caddy and lego",
+      "managerFilePatterns": ["/^apps/deploy-agent/upstream-releases\\.json$/"],
+      "matchStrings": [
+        "\"repository\": \"docker\\.io/(?:library/)?(?<depName>[^\"]+)\",\\s+\"tag\": \"(?<currentValue>[^\"]+)\",\\s+\"digest\": \"(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -114,12 +123,25 @@
     {
       "description": "A staged-source update re-pins the staged files, then adds its fragment",
       "matchManagers": ["custom.regex"],
+      "matchFileNames": ["modules/**"],
       "postUpgradeTasks": {
         "commands": [
           "telo release stage --pin --module {{{packageFileDir}}}",
           "node scripts/renovate-release-fragments.mjs --kind {{#if isVulnerabilityAlert}}Security{{else}}Fixed{{/if}} --body 'Updated {{{depName}}} to {{{newVersion}}}.'"
         ],
         "fileFilters": [".changes/pending/*.yaml", "modules/*/telo.yaml"],
+        "executionMode": "update"
+      }
+    },
+    {
+      "description": "A stock image's update pins its platforms, then adds its fragment",
+      "matchFileNames": ["apps/deploy-agent/upstream-releases.json"],
+      "postUpgradeTasks": {
+        "commands": [
+          "node apps/deploy-agent/scripts/pin-upstream-releases.mjs",
+          "node scripts/renovate-release-fragments.mjs --kind {{#if isVulnerabilityAlert}}Security{{else}}Fixed{{/if}} --body 'Updated {{{depName}}} to {{{newVersion}}}.'"
+        ],
+        "fileFilters": [".changes/pending/*.yaml", "apps/deploy-agent/upstream-releases.json"],
         "executionMode": "update"
       }
     }

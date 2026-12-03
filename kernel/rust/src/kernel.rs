@@ -39,7 +39,9 @@ use crate::manifest_sources::local_manifest_cache_source::{
     legacy_manifests_dir_fallback, resolve_cache_root, LocalManifestCacheSource,
 };
 use crate::manifest_sources::oci_source::OciSource;
+use crate::bundle::source_mirror::SourceMirror;
 use crate::module_context::ModuleContext;
+use crate::transports::oci::oci_mirrors::OciMirrors;
 use crate::runtime_registry::ControllerPolicy;
 
 /// The analyzer's manifest loader, the port the load's graph walk reads and
@@ -295,12 +297,17 @@ impl Kernel {
     /// Load the entry manifest as `options` say: with `analyze_only`, refuse what the
     /// static pre-flight refuses and create nothing.
     pub fn load_with(&mut self, path: &str, options: LoadOptions) -> Result<(), KernelError> {
+        OciMirrors::of_process()?;
+        SourceMirror::of_process()?;
         let env = self.env.insert(load_env(path)?);
         if options.analyze_only {
             return Ok(());
         }
         crate::kernel_clock::refuse_clock_start(
             std::env::var_os(crate::kernel_clock::CLOCK_START_HOST_VALUE).as_deref(),
+        )?;
+        crate::kernel_clock::refuse_health_listen(
+            std::env::var_os(crate::kernel_clock::HEALTH_LISTEN_HOST_VALUE).as_deref(),
         )?;
         let root = load_module(env, path, ControllerPolicy::default(), ModuleRole::Root)?;
         self.root = Some(root);

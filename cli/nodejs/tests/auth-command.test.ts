@@ -8,6 +8,9 @@ import yargs from "yargs";
 
 import { authCommand, loginCommand, logoutCommand, runAuthLogin, runAuthLogout, runAuthStatus } from "../src/commands/auth.js";
 import { runSharesList } from "../src/commands/shares.js";
+import { listen, TenRequestHost } from "@telorun/deploy-protocol/fixture-host";
+import { connectControlPlane } from "../src/deploy/control-plane-connection.js";
+import { DeployCredentialsFile } from "../src/deploy/deploy-credentials-file.js";
 import { Output, installOutput } from "../src/output.js";
 import { defaultCliServices, signInCommand, type CliServices } from "../src/share/cli-services.js";
 import { SignInError } from "../src/sign-in/sign-in-error.js";
@@ -110,6 +113,37 @@ describe("telo auth", () => {
     expect(process.exitCode).toBeUndefined();
   });
 
+  it("serves a control plane offering oauth with the Cloud sign-in credentials.json keeps, authorizing nothing new", async () => {
+    const all = services();
+    await runAuthLogin({}, all);
+    const authorized = accounts.authorizations.length + accounts.deviceAuthorizations.length;
+    const proofs: string[] = [];
+    const served = await listen((address) => {
+      const host = new TenRequestHost({ address }, () => ({ authorization: [{ type: "oauth", issuer: accounts.url, clientId: "telo-cli", resource: CLOUD, scopes: ["openid", "offline_access"] }] }));
+      const handle = host.handle.bind(host);
+      // The fixture reads only Bearer deploy tokens: a DPoP-bound access token stands for its admin here.
+      host.handle = async (request: Request) => {
+        const authorization = request.headers.get("authorization") ?? "";
+        if (!authorization.startsWith("DPoP access-")) return handle(request);
+        proofs.push(request.headers.get("dpop") ?? "");
+        const headers = new Headers(request.headers);
+        headers.set("authorization", `Bearer ${host.token}`);
+        return handle(new Request(request.url, { method: request.method, headers }));
+      };
+      return host;
+    });
+    try {
+      const credentials = new DeployCredentialsFile(directory);
+      const controlPlane = await connectControlPlane(served.address, { env: {}, credentials, signIn: all.signIn });
+      expect((await controlPlane.call("getAccess")).body.role).toBe("admin");
+      expect(proofs).toHaveLength(1);
+      expect(accounts.authorizations.length + accounts.deviceAuthorizations.length).toBe(authorized);
+      expect((await credentials.read()).grants).toEqual({});
+    } finally {
+      await served.close();
+    }
+  });
+
   it("names the account by its subject when it has no username", async () => {
     await accounts.close();
     accounts = await FakeAccounts.start({ account: { sub: "usr_bob" } });
@@ -160,7 +194,7 @@ describe("telo auth", () => {
     process.exitCode = undefined;
     captureOutput("json");
     await runAuthStatus(all);
-    expect(json()).toEqual({ ok: false, signedIn: false, issuer: accounts.url, account: null, resources: null, verified: false });
+    expect(json()).toEqual({ ok: false, signedIn: false, issuer: accounts.url, account: null, resources: null, verified: false, controlPlanes: [] });
 
     process.exitCode = undefined;
     captureOutput("text");

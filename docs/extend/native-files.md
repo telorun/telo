@@ -328,7 +328,9 @@ and, for each entry:
 A fetch — by `stage` or by a kernel staging on first use — follows at most ten
 redirects, each vetted before it is requested by the rule `SOURCE_URL_INSECURE`
 applies to the `url` and by `TELO_EGRESS`, and is bounded: five minutes, a
-512 MiB response and 2 GiB decompressed. Every failure names the module and,
+512 MiB response and 2 GiB decompressed. With `TELO_SOURCE_MIRROR` set every fetch
+asks that mirror instead of the `url`, a redirect may not leave it, and the pins
+decide as before (a `--pin` then pins what the mirror served). Every failure names the module and,
 where one applies, the source, the entry path and the URL. Concurrent kernels —
 and `stage` — serialize per archive URL, on a lock under the module's
 `.telo/cache/staging/`, and re-check before fetching, so an archive is fetched once

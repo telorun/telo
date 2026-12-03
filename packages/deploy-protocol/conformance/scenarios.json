@@ -1,0 +1,83 @@
+[
+  {
+    "name": "a-retry-yields-one-deployment",
+    "steps": [
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "type": "oci", "version": "1.0.0" } }, "expect": { "status": 202 }, "save": { "deployment": "/id" } },
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "version": "1.0.0", "type": "oci" } }, "expect": { "status": 202, "body": { "/id": "$deployment" } } },
+      { "request": "listDeployments", "parameters": { "environment": "$environment" }, "expect": { "status": 200, "count": 1 } }
+    ]
+  },
+  {
+    "name": "a-repeat-answers-the-deployment-as-it-is-now",
+    "steps": [
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "type": "oci", "version": "1.0.0" } }, "expect": { "status": 202, "body": { "/status": "queued" } }, "save": { "deployment": "/id" } },
+      { "request": "getDeployment", "parameters": { "deployment": "$deployment" }, "expect": { "status": 200 } },
+      { "request": "getDeployment", "parameters": { "deployment": "$deployment" }, "expect": { "status": 200 } },
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "type": "oci", "version": "1.0.0" } }, "expect": { "status": 202, "body": { "/id": "$deployment", "/status": "healthy" } } }
+    ]
+  },
+  {
+    "name": "a-key-used-for-another-body",
+    "steps": [
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "type": "oci", "version": "1.0.0" } }, "expect": { "status": 202 } },
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "type": "oci", "version": "2.0.0" } }, "expect": { "status": 422, "code": "idempotency_key_reused" } }
+    ]
+  },
+  {
+    "name": "a-key-is-the-paths-own",
+    "steps": [
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "type": "oci", "version": "1.0.0" } }, "expect": { "status": 202 }, "save": { "deployment": "/id" } },
+      { "request": "createDeployment", "parameters": { "environment": "$other" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "type": "oci", "version": "1.0.0" } }, "expect": { "status": 202, "not": { "/id": "$deployment" } } }
+    ]
+  },
+  {
+    "name": "a-refusal-does-not-use-the-key",
+    "steps": [
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "type": "archive", "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000" } }, "expect": { "status": 422, "code": "version_type_unsupported" } },
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "type": "oci", "version": "1.0.0" } }, "expect": { "status": 202 } }
+    ]
+  },
+  {
+    "name": "a-newer-deployment-replaces-a-queued-one",
+    "steps": [
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "type": "oci", "version": "1.0.0" } }, "expect": { "status": 202 }, "save": { "deployment": "/id" } },
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k2" }, "body": { "version": { "type": "oci", "version": "2.0.0" } }, "expect": { "status": 202 } },
+      { "request": "getDeployment", "parameters": { "deployment": "$deployment" }, "expect": { "status": 200, "body": { "/status": "superseded" } } }
+    ]
+  },
+  {
+    "name": "two-writers-of-one-version",
+    "features": ["apps.create"],
+    "steps": [
+      { "request": "updateApp", "parameters": { "app": "$app" }, "body": { "name": "First" }, "expect": { "status": 428, "code": "precondition_required" } },
+      { "request": "updateApp", "parameters": { "app": "$app" }, "headers": { "If-Match": "\"1\"" }, "body": { "name": "First" }, "expect": { "status": 200, "body": { "/version": 2 } } },
+      { "request": "updateApp", "parameters": { "app": "$app" }, "headers": { "If-Match": "\"1\"" }, "body": { "name": "Second" }, "expect": { "status": 412, "code": "version_mismatch" } },
+      { "request": "updateApp", "parameters": { "app": "$app" }, "headers": { "If-Match": "W/\"2\"" }, "body": { "name": "Second" }, "expect": { "status": 200, "body": { "/name": "Second" } } },
+      { "request": "updateApp", "parameters": { "app": "$app" }, "headers": { "If-Match": "*" }, "body": { "name": "Third" }, "expect": { "status": 412, "code": "version_mismatch" } }
+    ]
+  },
+  {
+    "name": "two-writers-of-the-values",
+    "features": ["variables"],
+    "steps": [
+      { "request": "writeVariables", "parameters": { "environment": "$environment" }, "body": { "set": { "A": { "value": "1" } } }, "expect": { "status": 200 }, "save": { "revision": "/revision" } },
+      { "request": "writeVariables", "parameters": { "environment": "$environment" }, "headers": { "If-Match": "\"$revision\"" }, "body": { "set": { "A": { "value": "2" } } }, "expect": { "status": 200 } },
+      { "request": "writeVariables", "parameters": { "environment": "$environment" }, "headers": { "If-Match": "\"$revision\"" }, "body": { "set": { "A": { "value": "3" } } }, "expect": { "status": 412, "code": "version_mismatch" } },
+      { "request": "writeVariables", "parameters": { "environment": "$environment" }, "body": { "set": { "A": { "value": "3" } } }, "expect": { "status": 200 } }
+    ]
+  },
+  {
+    "name": "promoting-what-was-seen",
+    "features": ["promote"],
+    "steps": [
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k1" }, "body": { "version": { "type": "oci", "version": "1.0.0" } }, "expect": { "status": 202 }, "save": { "seen": "/id" } },
+      { "request": "getDeployment", "parameters": { "deployment": "$seen" }, "expect": { "status": 200 } },
+      { "request": "getDeployment", "parameters": { "deployment": "$seen" }, "expect": { "status": 200 } },
+      { "request": "createDeployment", "parameters": { "environment": "$environment" }, "headers": { "Idempotency-Key": "k2" }, "body": { "version": { "type": "oci", "version": "2.0.0" } }, "expect": { "status": 202 }, "save": { "newer": "/id" } },
+      { "request": "getDeployment", "parameters": { "deployment": "$newer" }, "expect": { "status": 200 } },
+      { "request": "getDeployment", "parameters": { "deployment": "$newer" }, "expect": { "status": 200 } },
+      { "request": "promote", "parameters": { "environment": "$other" }, "headers": { "Idempotency-Key": "k3" }, "body": { "sourceEnvironmentId": "$environment", "sourceDeploymentId": "$seen" }, "expect": { "status": 409, "code": "source_deployment_changed", "problem": { "/currentDeploymentId": "$newer" } } },
+      { "request": "promote", "parameters": { "environment": "$other" }, "headers": { "Idempotency-Key": "k3" }, "body": { "sourceEnvironmentId": "$environment", "sourceDeploymentId": "$newer" }, "expect": { "status": 202, "body": { "/sourceDeploymentId": "$newer", "/trigger": "promote" } } }
+    ]
+  }
+]

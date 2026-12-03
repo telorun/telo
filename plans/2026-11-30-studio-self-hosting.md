@@ -53,7 +53,7 @@ The commit is recorded from a clean folder on the desktop, where a dirty one is 
 
 ### Web build
 
-Served by the server image, so Studio and server are one version on one origin. It deploys to that origin only; an environment naming another server is shown disabled with its address.
+Served by the server image, so Studio and server are one version on one origin. Its files are read from the image per request and never held in memory. It deploys to that origin only; an environment naming another server is shown disabled with its address.
 
 Sign-in is one admin password, set on the host with `telo-server password set`. The session is an HttpOnly, SameSite=Strict cookie, and every unsafe request needs a matching `Origin`. No token reaches JavaScript.
 
@@ -65,7 +65,7 @@ The shell owns the servers and their tokens, kept in the OS credential store. Th
 
 The Docker runner joins the Compose file in its own network, with no route to the server's or to any application's. It is reachable only through the server, which forwards `/runner`, upgrades included, after checking the cookie and stripping it. The runner itself does not change.
 
-Pages of a session are served below `TELO_SERVER_RUNNER_DOMAIN` (default `runner.<public host>`). Without a wildcard certificate they are unavailable, and runs still work. `TELO_SERVER_RUNNER_URL` names a runner on another machine. The guide says that the runner and the deploy agent both hold the Docker socket and that sessions trust each other.
+Pages of a session are served below `TELO_SERVER_RUNNER_DOMAIN` (default `runner.<public host>`). Without a wildcard certificate they are unavailable, and runs still work. Behind your own proxy they need a second rule and certificate, `*.<runner domain>`, in that proxy; without it runs still work. The origin check uses the public origin, believed from trusted proxies only. `TELO_SERVER_RUNNER_URL` names a runner on another machine. The guide says that the runner and the deploy agent both hold the Docker socket and that sessions trust each other.
 
 ### Bookkeeping
 

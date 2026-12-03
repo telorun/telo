@@ -1,0 +1,10 @@
+entryPoints:
+  websecure:
+    address: ":443"
+    transport:
+      respondingTimeouts:
+        readTimeout: 0s
+
+providers:
+  file:
+    filename: /etc/traefik/traefik-rule.yaml

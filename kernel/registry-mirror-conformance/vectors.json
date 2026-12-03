@@ -1,0 +1,645 @@
+{
+  "mirrors": {
+    "places": [
+      {
+        "id": "no list",
+        "value": null,
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "https://ghcr.example",
+            "mirror": false,
+            "url": "https://ghcr.example/v2/acme/tool/manifests/1.0.0"
+          }
+        ]
+      },
+      {
+        "id": "an empty list",
+        "value": "",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "https://ghcr.example",
+            "mirror": false,
+            "url": "https://ghcr.example/v2/acme/tool/manifests/1.0.0"
+          }
+        ]
+      },
+      {
+        "id": "a list of whitespace",
+        "value": " \n\t",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "https://ghcr.example",
+            "mirror": false,
+            "url": "https://ghcr.example/v2/acme/tool/manifests/1.0.0"
+          }
+        ]
+      },
+      {
+        "id": "a mirror is asked over https by default, and the registry never without direct",
+        "value": "ghcr.example=mirror.example",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "https://mirror.example",
+            "mirror": true,
+            "url": "https://mirror.example/v2/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          }
+        ]
+      },
+      {
+        "id": "a registry no entry names is asked itself",
+        "value": "ghcr.example=mirror.example",
+        "registry": "other.example",
+        "places": [
+          {
+            "address": "https://other.example",
+            "mirror": false,
+            "url": "https://other.example/v2/acme/tool/manifests/1.0.0"
+          }
+        ]
+      },
+      {
+        "id": "a star matches every registry",
+        "value": "*=http://mirror:5000",
+        "registry": "other.example",
+        "places": [
+          {
+            "address": "http://mirror:5000",
+            "mirror": true,
+            "url": "http://mirror:5000/v2/acme/tool/manifests/1.0.0?ns=other.example"
+          }
+        ]
+      },
+      {
+        "id": "a registry's own entry beats the star, wherever it is written",
+        "value": "*=star.example ghcr.example=own.example",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "https://own.example",
+            "mirror": true,
+            "url": "https://own.example/v2/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          }
+        ]
+      },
+      {
+        "id": "the star serves what no entry names",
+        "value": "ghcr.example=own.example *=star.example",
+        "registry": "other.example",
+        "places": [
+          {
+            "address": "https://star.example",
+            "mirror": true,
+            "url": "https://star.example/v2/acme/tool/manifests/1.0.0?ns=other.example"
+          }
+        ]
+      },
+      {
+        "id": "mirrors are asked in the order they are written",
+        "value": "ghcr.example=b.example,a.example",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "https://b.example",
+            "mirror": true,
+            "url": "https://b.example/v2/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          },
+          {
+            "address": "https://a.example",
+            "mirror": true,
+            "url": "https://a.example/v2/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          }
+        ]
+      },
+      {
+        "id": "direct asks the registry last, with no namespace",
+        "value": "ghcr.example=http://mirror:5000,direct",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "http://mirror:5000",
+            "mirror": true,
+            "url": "http://mirror:5000/v2/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          },
+          {
+            "address": "https://ghcr.example",
+            "mirror": false,
+            "url": "https://ghcr.example/v2/acme/tool/manifests/1.0.0"
+          }
+        ]
+      },
+      {
+        "id": "entries are separated by any whitespace",
+        "value": "a.example=m.example\n\tghcr.example=n.example\r\n",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "https://n.example",
+            "mirror": true,
+            "url": "https://n.example/v2/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          }
+        ]
+      },
+      {
+        "id": "a prefix goes before the repository",
+        "value": "ghcr.example=https://harbor.example/ghcr/proxy",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "https://harbor.example/ghcr/proxy",
+            "mirror": true,
+            "url": "https://harbor.example/v2/ghcr/proxy/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          }
+        ]
+      },
+      {
+        "id": "a trailing slash is no prefix",
+        "value": "ghcr.example=mirror.example/",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "https://mirror.example",
+            "mirror": true,
+            "url": "https://mirror.example/v2/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          }
+        ]
+      },
+      {
+        "id": "a trailing slash after a prefix is dropped",
+        "value": "ghcr.example=mirror.example/ghcr/",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "https://mirror.example/ghcr",
+            "mirror": true,
+            "url": "https://mirror.example/v2/ghcr/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          }
+        ]
+      },
+      {
+        "id": "a registry's port is part of its name and is encoded in ns",
+        "value": "registry.example:5000=mirror.example",
+        "registry": "registry.example:5000",
+        "places": [
+          {
+            "address": "https://mirror.example",
+            "mirror": true,
+            "url": "https://mirror.example/v2/acme/tool/manifests/1.0.0?ns=registry.example%3A5000"
+          }
+        ]
+      },
+      {
+        "id": "a registry without the port is another registry",
+        "value": "registry.example:5000=mirror.example",
+        "registry": "registry.example",
+        "places": [
+          {
+            "address": "https://registry.example",
+            "mirror": false,
+            "url": "https://registry.example/v2/acme/tool/manifests/1.0.0"
+          }
+        ]
+      },
+      {
+        "id": "hosts are compared and sent in lower case",
+        "value": "GHCR.example=MIRROR.example",
+        "registry": "ghcr.EXAMPLE",
+        "places": [
+          {
+            "address": "https://mirror.example",
+            "mirror": true,
+            "url": "https://mirror.example/v2/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          }
+        ]
+      },
+      {
+        "id": "an IPv6 mirror",
+        "value": "ghcr.example=http://[FD00::1]:5000",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "http://[fd00::1]:5000",
+            "mirror": true,
+            "url": "http://[fd00::1]:5000/v2/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          }
+        ]
+      },
+      {
+        "id": "an IPv6 registry",
+        "value": "[fd00::2]:5000=mirror.example",
+        "registry": "[fd00::2]:5000",
+        "places": [
+          {
+            "address": "https://mirror.example",
+            "mirror": true,
+            "url": "https://mirror.example/v2/acme/tool/manifests/1.0.0?ns=%5Bfd00%3A%3A2%5D%3A5000"
+          }
+        ]
+      },
+      {
+        "id": "a container's name may hold an underscore",
+        "value": "ghcr.example=http://my_mirror:5000",
+        "registry": "ghcr.example",
+        "places": [
+          {
+            "address": "http://my_mirror:5000",
+            "mirror": true,
+            "url": "http://my_mirror:5000/v2/acme/tool/manifests/1.0.0?ns=ghcr.example"
+          }
+        ]
+      },
+      {
+        "id": "a registry may be its own mirror",
+        "value": "*=mirror.example registry.example=registry.example",
+        "registry": "registry.example",
+        "places": [
+          {
+            "address": "https://registry.example",
+            "mirror": true,
+            "url": "https://registry.example/v2/acme/tool/manifests/1.0.0?ns=registry.example"
+          }
+        ]
+      }
+    ],
+    "refusals": [
+      {
+        "id": "no equals sign",
+        "value": "mirror.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: entry 1 names no mirror. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "nothing after the equals sign",
+        "value": "ghcr.example=",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 1 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "nothing before the equals sign",
+        "value": "=mirror.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: the registry of entry 1 is neither a host nor \"*\". Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a registry with a scheme",
+        "value": "https://ghcr.example=mirror.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: the registry of entry 1 is neither a host nor \"*\". Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a registry with a path",
+        "value": "ghcr.example/acme=mirror.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: the registry of entry 1 is neither a host nor \"*\". Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a star inside a registry",
+        "value": "*.example=mirror.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: the registry of entry 1 is neither a host nor \"*\". Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a registry written twice",
+        "value": "a.example=m.example A.example=n.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: entry 2 repeats a registry. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "two stars",
+        "value": "*=m.example *=n.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: entry 2 repeats a registry. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "direct alone",
+        "value": "*=m.example ghcr.example=direct",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: entry 2 names no mirror. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "direct before the end",
+        "value": "ghcr.example=direct,mirror.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: entry 1 has \"direct\" before its end. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "an empty mirror",
+        "value": "ghcr.example=a.example,,b.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 2 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a space after a comma",
+        "value": "ghcr.example=a.example, b.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 2 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "another scheme",
+        "value": "ghcr.example=oci://a.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 1 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a scheme in capitals",
+        "value": "ghcr.example=HTTP://a.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 1 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a query",
+        "value": "ghcr.example=a.example/p?x=1",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 1 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a prefix that is no repository path",
+        "value": "ghcr.example=a.example/UPPER",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 1 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a prefix that climbs",
+        "value": "ghcr.example=a.example/p/../q",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 1 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a prefix with an empty segment",
+        "value": "ghcr.example=a.example/p//q",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 1 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a port out of range",
+        "value": "ghcr.example=a.example:65536",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 1 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a port of zero",
+        "value": "ghcr.example=a.example:0",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 1 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a host with no name",
+        "value": "ghcr.example=http://:5000",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 1 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "an IPv6 mirror without brackets",
+        "value": "ghcr.example=fd00::1",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: mirror 1 of entry 1 is not [http://|https://]host[:port][/prefix]. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      },
+      {
+        "id": "a credential is refused without being quoted",
+        "value": "ghcr.example=a.example other.example=https://ada:hunter2@m.example",
+        "message": "Environment variable TELO_OCI_MIRRORS is not a list of registry mirrors: entry 2 holds a credential, and a mirror's credentials are read from the Docker configuration under its own host. Write <registry>=<mirror>,<mirror>[,direct], several entries separated by whitespace, such as \"ghcr.io=mirror.example.com,direct *=http://mirror:5000\"."
+      }
+    ],
+    "fallback": [
+      {
+        "id": "the first place that answers ends the pull",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          200
+        ],
+        "asked": [
+          "http://one:5000"
+        ],
+        "servedBy": "http://one:5000"
+      },
+      {
+        "id": "404 asks the next place",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          404,
+          200
+        ],
+        "asked": [
+          "http://one:5000",
+          "https://two.example"
+        ],
+        "servedBy": "https://two.example"
+      },
+      {
+        "id": "410 asks the next place",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          410,
+          200
+        ],
+        "asked": [
+          "http://one:5000",
+          "https://two.example"
+        ],
+        "servedBy": "https://two.example"
+      },
+      {
+        "id": "the registry itself is asked last",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          404,
+          410,
+          200
+        ],
+        "asked": [
+          "http://one:5000",
+          "https://two.example",
+          "https://ghcr.example"
+        ],
+        "servedBy": "https://ghcr.example"
+      },
+      {
+        "id": "a 404 of the registry ends the pull",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          404,
+          404,
+          404
+        ],
+        "asked": [
+          "http://one:5000",
+          "https://two.example",
+          "https://ghcr.example"
+        ],
+        "failedAt": "https://ghcr.example"
+      },
+      {
+        "id": "without direct the last mirror's 404 ends the pull",
+        "value": "ghcr.example=http://one:5000,https://two.example",
+        "registry": "ghcr.example",
+        "answers": [
+          404,
+          404
+        ],
+        "asked": [
+          "http://one:5000",
+          "https://two.example"
+        ],
+        "failedAt": "https://two.example"
+      },
+      {
+        "id": "401 ends the pull",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          401
+        ],
+        "asked": [
+          "http://one:5000"
+        ],
+        "failedAt": "http://one:5000"
+      },
+      {
+        "id": "403 ends the pull",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          403
+        ],
+        "asked": [
+          "http://one:5000"
+        ],
+        "failedAt": "http://one:5000"
+      },
+      {
+        "id": "429 ends the pull",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          429
+        ],
+        "asked": [
+          "http://one:5000"
+        ],
+        "failedAt": "http://one:5000"
+      },
+      {
+        "id": "500 ends the pull",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          500
+        ],
+        "asked": [
+          "http://one:5000"
+        ],
+        "failedAt": "http://one:5000"
+      },
+      {
+        "id": "503 of a later mirror ends the pull",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          404,
+          503
+        ],
+        "asked": [
+          "http://one:5000",
+          "https://two.example"
+        ],
+        "failedAt": "https://two.example"
+      },
+      {
+        "id": "a mirror that cannot be reached ends the pull",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          "unreachable"
+        ],
+        "asked": [
+          "http://one:5000"
+        ],
+        "failedAt": "http://one:5000"
+      },
+      {
+        "id": "altered bytes end the pull",
+        "value": "ghcr.example=http://one:5000,https://two.example,direct",
+        "registry": "ghcr.example",
+        "answers": [
+          "altered"
+        ],
+        "asked": [
+          "http://one:5000"
+        ],
+        "failedAt": "http://one:5000"
+      }
+    ]
+  },
+  "sources": {
+    "requests": [
+      {
+        "id": "the upstream is one encoded parameter",
+        "value": "http://mirror:5000/sources",
+        "url": "https://up.example/a b/lib-1.0.tgz?x=1&y=2#f",
+        "request": "http://mirror:5000/sources?url=https%3A%2F%2Fup.example%2Fa%20b%2Flib-1.0.tgz%3Fx%3D1%26y%3D2%23f"
+      },
+      {
+        "id": "only the unreserved characters are kept",
+        "value": "https://mirror.example",
+        "url": "https://up.example/!'()*~_-.%41ü",
+        "request": "https://mirror.example?url=https%3A%2F%2Fup.example%2F%21%27%28%29%2A~_-.%2541%C3%BC"
+      },
+      {
+        "id": "the base is kept as it is written",
+        "value": "https://Mirror.example/sources/",
+        "url": "https://up.example/a.tgz",
+        "request": "https://Mirror.example/sources/?url=https%3A%2F%2Fup.example%2Fa.tgz"
+      },
+      {
+        "id": "no mirror asks the upstream",
+        "value": null,
+        "url": "https://up.example/a.tgz",
+        "request": null
+      },
+      {
+        "id": "an empty value is no mirror",
+        "value": "",
+        "url": "https://up.example/a.tgz",
+        "request": null
+      }
+    ],
+    "refusals": [
+      {
+        "id": "no scheme",
+        "value": "mirror.example",
+        "message": "Environment variable TELO_SOURCE_MIRROR is not a base URL: it does not start with \"http://\" or \"https://\". Write http://host[:port][/path] or https://host[:port][/path]."
+      },
+      {
+        "id": "another scheme",
+        "value": "ftp://mirror.example",
+        "message": "Environment variable TELO_SOURCE_MIRROR is not a base URL: it does not start with \"http://\" or \"https://\". Write http://host[:port][/path] or https://host[:port][/path]."
+      },
+      {
+        "id": "no host",
+        "value": "http://",
+        "message": "Environment variable TELO_SOURCE_MIRROR is not a base URL: it names no host. Write http://host[:port][/path] or https://host[:port][/path]."
+      },
+      {
+        "id": "a host that is none",
+        "value": "http://mir ror",
+        "message": "Environment variable TELO_SOURCE_MIRROR is not a base URL: it names no host. Write http://host[:port][/path] or https://host[:port][/path]."
+      },
+      {
+        "id": "a port out of range",
+        "value": "http://mirror:70000/s",
+        "message": "Environment variable TELO_SOURCE_MIRROR is not a base URL: it names no host. Write http://host[:port][/path] or https://host[:port][/path]."
+      },
+      {
+        "id": "a query",
+        "value": "http://mirror/s?x=1",
+        "message": "Environment variable TELO_SOURCE_MIRROR is not a base URL: its path holds a character other than letters, digits and / . _ ~ % -. Write http://host[:port][/path] or https://host[:port][/path]."
+      },
+      {
+        "id": "a fragment",
+        "value": "http://mirror/s#x",
+        "message": "Environment variable TELO_SOURCE_MIRROR is not a base URL: its path holds a character other than letters, digits and / . _ ~ % -. Write http://host[:port][/path] or https://host[:port][/path]."
+      },
+      {
+        "id": "a space",
+        "value": "http://mirror/a b",
+        "message": "Environment variable TELO_SOURCE_MIRROR is not a base URL: its path holds a character other than letters, digits and / . _ ~ % -. Write http://host[:port][/path] or https://host[:port][/path]."
+      },
+      {
+        "id": "a query with no path",
+        "value": "http://mirror?x=1",
+        "message": "Environment variable TELO_SOURCE_MIRROR is not a base URL: it names no host. Write http://host[:port][/path] or https://host[:port][/path]."
+      },
+      {
+        "id": "a credential is refused without being quoted",
+        "value": "https://ada:hunter2@mirror",
+        "message": "Environment variable TELO_SOURCE_MIRROR is not a base URL: it holds a credential. Write http://host[:port][/path] or https://host[:port][/path]."
+      }
+    ]
+  }
+}

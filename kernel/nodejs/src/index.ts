@@ -8,6 +8,7 @@ export { LocalFileSource } from "./manifest-sources/local-file-source.js";
 export {
   LocalManifestCacheSource,
   cachePathForCanonical,
+  isRemoteEntry,
   resolveCacheRoot,
   resolveEntryDir,
   resolveWorkspaceDir,
@@ -19,6 +20,7 @@ export {
   readOriginDigests,
   writeOriginDigests,
 } from "./manifest-sources/origin-digests.js";
+export { platformUserCacheRoot, remoteCacheRoot } from "./user-cache-root.js";
 export { MemorySource } from "./manifest-sources/memory-source.js";
 export { WORKSPACE_FILENAME, findWorkspaceRoot, realPath } from "./workspace-marker.js";
 export type { Transport } from "./transports/transport.js";
@@ -59,6 +61,7 @@ export {
   ArchiveContentError,
   ArchiveFetchError,
   createArchiveReader,
+  describeStagingFailure,
   ensureStagedEntry,
   extractMember,
   type ArchiveReader,
@@ -86,6 +89,11 @@ export {
   type SiblingLibraryMap,
   type ResolvedSiblingLibrary,
 } from "./controller-loaders/sibling-libraries.js";
+export {
+  prepareControllers,
+  type ControllerToPrepare,
+  type PreparedController,
+} from "./controller-loaders/prepare-controllers.js";
 export {
   buildControllerBundle,
   canBuildFromSource,

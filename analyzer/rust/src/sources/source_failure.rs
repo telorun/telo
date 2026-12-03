@@ -30,24 +30,30 @@ impl SourceFailureKind {
 }
 
 /// A source's failure to read what it was asked for: the kind, the canonical URL asked
-/// for (`file://`, `oci://`), and for `Refused` the status the host answered. The
+/// for (`file://`, `oci://`), for `Refused` the status the host answered, and the addresses
+/// the source asked, in order, where they are not the location's own host. The
 /// transport's own text is never part of it. An integrity mismatch is not one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManifestSourceFailure {
     pub kind: SourceFailureKind,
     pub location: String,
     pub status: Option<u16>,
+    pub asked_of: Vec<String>,
 }
 
 impl ManifestSourceFailure {
     pub fn new(kind: SourceFailureKind, location: impl Into<String>) -> Self {
-        Self { kind, location: location.into(), status: None }
+        Self { kind, location: location.into(), status: None, asked_of: Vec::new() }
     }
 
     /// The sentence the failure is reported with, after
     /// `Cannot resolve import '<alias>' → '<source>': `.
     pub fn sentence(&self) -> String {
-        let loc = &self.location;
+        let loc = if self.asked_of.is_empty() {
+            self.location.clone()
+        } else {
+            format!("{} (asked of {})", self.location, self.asked_of.join(", then "))
+        };
         match self.kind {
             SourceFailureKind::NotFound => format!("nothing exists at {loc}."),
             SourceFailureKind::NotAModule => format!("{loc} is not a module: it holds no telo.yaml."),
@@ -84,7 +90,10 @@ pub fn http_source_failure(status: u16, location: impl Into<String>) -> Manifest
     if status == 404 {
         ManifestSourceFailure::new(SourceFailureKind::NotFound, location)
     } else {
-        ManifestSourceFailure { kind: SourceFailureKind::Refused, location: location.into(), status: Some(status) }
+        ManifestSourceFailure {
+            status: Some(status),
+            ..ManifestSourceFailure::new(SourceFailureKind::Refused, location)
+        }
     }
 }
 
@@ -136,6 +145,14 @@ mod tests {
         assert_eq!(
             at(SourceFailureKind::Unreachable),
             "file:///ws/lib cannot be reached: no connection to its host could be made."
+        );
+        let asked = ManifestSourceFailure {
+            asked_of: vec!["http://mirror:5000".into(), "https://r.test".into()],
+            ..ManifestSourceFailure::new(SourceFailureKind::NotFound, "oci://r.test/a@1")
+        };
+        assert_eq!(
+            asked.sentence(),
+            "nothing exists at oci://r.test/a@1 (asked of http://mirror:5000, then https://r.test)."
         );
     }
 

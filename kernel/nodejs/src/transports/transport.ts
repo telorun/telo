@@ -120,6 +120,11 @@ export interface Transport {
    *  malformed ref, or path-traversal in the ref). */
   cacheCoords(ref: string): ManifestCacheCoords | null;
 
+  /** The `telo.yaml` published at `ref`, read where a publish would write it:
+   *  never a cache or a mirror. Failures are `source`'s. Optional: without it
+   *  `source` reads there already. */
+  readPublished?(ref: string): Promise<string>;
+
   /** Resolve a relative import declared by the module `ref` names — the ref it
    *  was requested as. A transport whose artifacts ship modules inside them
    *  answers with that module's ref when the import names one, and with the

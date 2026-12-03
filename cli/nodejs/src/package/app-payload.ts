@@ -28,13 +28,15 @@ export const HELPER_FILE = "telo-desktop-host";
 
 /**
  * None of these can contribute to the analysis key: the stamp IS what the key
- * names, so it cannot name itself, while a compiled validator and a parsed
- * manifest are pure functions of a schema or a text the key already covers.
+ * names, so it cannot name itself, while a compiled validator, a parsed
+ * manifest and an emitted expression module are pure functions of a schema or a
+ * text the key already covers.
  */
 const KEY_EXCLUDED = [
   `${CACHE_PREFIX}/analysis/`,
   `${CACHE_PREFIX}/validators/`,
   `${CACHE_PREFIX}/yaml-parses/`,
+  `${CACHE_PREFIX}/cel/`,
 ];
 
 /** A platform as the payload records it — concrete, because the index is read

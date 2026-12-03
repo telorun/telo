@@ -21,11 +21,21 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { withDirectoryLock } from "../directory-lock.js";
 import { assertPublicEgress } from "../transports/egress-guard.js";
+import { processSourceMirror, type SourceMirror } from "./source-mirror.js";
 import { checkStagedEntry, type StagedEntryState } from "./staged-entry.js";
 import { readTarGz, type BundleEntry } from "./tar.js";
 
 /** Reads the archive at a URL, in the format its source declares, into its entries. */
-export type ArchiveReader = (url: string, format: SourceArchiveFormat) => Promise<BundleEntry[]>;
+export interface ArchiveReader {
+  (url: string, format: SourceArchiveFormat): Promise<BundleEntry[]>;
+  /** The mirror the archives are asked of, when they are not asked of their URL. */
+  readonly sourceMirror?: () => SourceMirror | undefined;
+}
+
+/** How a refusal of an archive's content names the mirror that served it. */
+function servedBy(mirror: SourceMirror | undefined): string {
+  return mirror ? ` (served by the source mirror ${mirror.base})` : "";
+}
 
 /** The archive could not be obtained: the network, the upstream, or the egress
  *  policy refused it. Distinct from an archive that was obtained and does not
@@ -69,7 +79,8 @@ function fetchFailure(url: string, err: unknown, timeoutMs: number): ArchiveFetc
  * One fetch per URL while the reader holds the archive; the caller decides its
  * life. A request is bounded in time, in response size and in decompressed size,
  * may not end at a URL a source could not name, and follows the kernel's egress
- * policy (`TELO_EGRESS`) at every hop. A transient failure is retried
+ * policy (`TELO_EGRESS`) at every hop; with a source mirror it goes to the mirror
+ * alone and no hop may leave it. A transient failure is retried
  * ({@link fetchArchive}); a failed read is never cached, so the next lookup
  * tries again. With `idleReleaseMs` a decoded archive nobody has looked up for
  * that long is dropped, on an unref'd timer that never keeps the process alive.
@@ -83,6 +94,8 @@ export function createArchiveReader(
     idleReleaseMs?: number;
     /** Waits before the second and third attempt. */
     retryDelaysMs?: readonly number[];
+    /** The process's `TELO_SOURCE_MIRROR` unless given. */
+    sourceMirror?: () => SourceMirror | undefined;
   } = {},
 ): ArchiveReader {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -90,6 +103,7 @@ export function createArchiveReader(
   const maxBytes = options.maxBytes ?? MAX_ARCHIVE_BYTES;
   const maxExtractedBytes = options.maxExtractedBytes ?? MAX_EXTRACTED_BYTES;
   const retryDelaysMs = options.retryDelaysMs ?? RETRY_DELAYS_MS;
+  const sourceMirror = options.sourceMirror ?? processSourceMirror;
   type Held = { entries: Promise<BundleEntry[]>; resolved: boolean; timer?: NodeJS.Timeout };
   const cache = new Map<string, Held>();
   // The idle clock runs only once the archive is decoded, never during a fetch.
@@ -102,17 +116,19 @@ export function createArchiveReader(
     }, idleReleaseMs);
     held.timer.unref();
   };
-  return (url, format) => {
+  const reader: ArchiveReader = (url, format) => {
     const key = `${format}\0${url}`;
     let held = cache.get(key);
     if (!held) {
       const entries = (async () => {
-        const bytes = await fetchArchive(url, fetchImpl, timeoutMs, maxBytes, retryDelaysMs);
+        const mirror = sourceMirror();
+        const bytes = await fetchArchive(url, mirror, fetchImpl, timeoutMs, maxBytes, retryDelaysMs);
         try {
           return await readTarGz(bytes, { maxBytes: maxExtractedBytes });
         } catch (err) {
           throw new ArchiveContentError(
-            `the archive ${url} does not read as ${format}: ${err instanceof Error ? err.message : String(err)}`,
+            `the archive ${url} does not read as ${format}: ` +
+              `${err instanceof Error ? err.message : String(err)}${servedBy(mirror)}`,
           );
         }
       })();
@@ -132,6 +148,7 @@ export function createArchiveReader(
     arm(key, held);
     return held.entries;
   };
+  return Object.assign(reader, { sourceMirror });
 }
 
 /** Whether a failed attempt is worth another: a network error, a 5xx or a 429. */
@@ -139,6 +156,7 @@ class TransientFetchFailure extends ArchiveFetchError {}
 
 async function fetchArchive(
   url: string,
+  mirror: SourceMirror | undefined,
   fetchImpl: typeof fetch,
   timeoutMs: number,
   maxBytes: number,
@@ -147,7 +165,7 @@ async function fetchArchive(
   const attempts = retryDelaysMs.length + 1;
   for (let attempt = 1; ; attempt++) {
     try {
-      return await fetchArchiveOnce(url, fetchImpl, timeoutMs, maxBytes);
+      return await fetchArchiveOnce(url, mirror, fetchImpl, timeoutMs, maxBytes);
     } catch (err) {
       if (!(err instanceof TransientFetchFailure)) throw err;
       if (attempt === attempts) {
@@ -160,37 +178,46 @@ async function fetchArchive(
 
 async function fetchArchiveOnce(
   url: string,
+  mirror: SourceMirror | undefined,
   fetchImpl: typeof fetch,
   timeoutMs: number,
   maxBytes: number,
 ): Promise<Buffer> {
-  const tooLarge = () => new ArchiveFetchError(`the archive ${url} is larger than the ${maxBytes}-byte limit`);
+  const asked = mirror ? `${url} through the source mirror ${mirror.base}` : url;
+  const tooLarge = () => new ArchiveFetchError(`the archive ${asked} is larger than the ${maxBytes}-byte limit`);
   const signal = AbortSignal.timeout(timeoutMs);
   // Redirects are followed here rather than by fetch, so each location is vetted
   // before any request goes to it: a redirect may not take the request somewhere
   // the manifest could not have named — a plain-http location above all.
   let response: Response;
-  let current = url;
+  let current = mirror ? mirror.requestFor(url) : url;
   for (let hops = 0; ; hops++) {
     try {
       await assertPublicEgress(current);
     } catch (err) {
       throw new ArchiveFetchError(
-        `the archive request ${current} was refused: ${err instanceof Error ? err.message : String(err)}`,
+        `the archive request ${mirror ? asked : current} was refused: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
     try {
       response = await fetchImpl(current, { signal, redirect: "manual" });
     } catch (err) {
-      throw fetchFailure(url, err, timeoutMs);
+      throw fetchFailure(asked, err, timeoutMs);
     }
     const location = response.headers.get("location");
     if (response.status < 300 || response.status >= 400 || location === null) break;
     await response.body?.cancel();
     if (hops === MAX_REDIRECTS) {
-      throw new ArchiveFetchError(`the archive request ${url} was redirected more than ${MAX_REDIRECTS} times`);
+      throw new ArchiveFetchError(`the archive request ${asked} was redirected more than ${MAX_REDIRECTS} times`);
     }
     const next = new URL(location, current).href;
+    if (mirror) {
+      if (!mirror.holds(next)) {
+        throw new ArchiveFetchError(`the archive request ${asked} was redirected to ${next}, away from the mirror`);
+      }
+      current = next;
+      continue;
+    }
     const refusal = sourceUrlProblem(next);
     if (refusal) {
       throw new ArchiveFetchError(`the archive request ${url} was redirected to ${next}: ${refusal.detail}`);
@@ -199,7 +226,7 @@ async function fetchArchiveOnce(
   }
   if (!response.ok) {
     await response.body?.cancel();
-    const message = `the archive request ${url} answered ${response.status} ${response.statusText}`;
+    const message = `the archive request ${asked} answered ${response.status} ${response.statusText}`;
     throw response.status >= 500 || response.status === 429
       ? new TransientFetchFailure(message)
       : new ArchiveFetchError(message);
@@ -209,7 +236,7 @@ async function fetchArchiveOnce(
     throw tooLarge();
   }
   const reader = response.body?.getReader();
-  if (!reader) throw new ArchiveFetchError(`the archive request ${url} answered with no body`);
+  if (!reader) throw new ArchiveFetchError(`the archive request ${asked} answered with no body`);
   const chunks: Buffer[] = [];
   let total = 0;
   for (;;) {
@@ -217,7 +244,7 @@ async function fetchArchiveOnce(
     try {
       chunk = await reader.read();
     } catch (err) {
-      throw fetchFailure(url, err, timeoutMs);
+      throw fetchFailure(asked, err, timeoutMs);
     }
     if (chunk.done) break;
     total += chunk.value.byteLength;
@@ -313,14 +340,15 @@ async function stageFileEntry(
   const url = resolveSourceUrl(source, entry.upstream);
   const { content, executable } = await extractMember(archives, source, url, entry.member);
   const digest = sha256Hex(content);
+  const served = servedBy(archives.sourceMirror?.());
   if (digest !== entry.pin.sha256) {
     throw new ArchiveContentError(
-      `member '${entry.member}' hashes to sha256 ${digest}, but the pin is ${entry.pin.sha256}`,
+      `member '${entry.member}' hashes to sha256 ${digest}, but the pin is ${entry.pin.sha256}${served}`,
     );
   }
   if (executable !== entry.pin.executable) {
     throw new ArchiveContentError(
-      `member '${entry.member}' is ${executable ? "" : "not "}executable, but the pin says executable: ${entry.pin.executable}`,
+      `member '${entry.member}' is ${executable ? "" : "not "}executable, but the pin says executable: ${entry.pin.executable}${served}`,
     );
   }
   replaceEntry(path.join(dir, entry.path), (temp) => {

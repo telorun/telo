@@ -1,0 +1,8 @@
+units:
+  analyzer: Added
+  packages/ide-support: Added
+body: telo-workspace.yaml can state the telo version its applications deploy on (telo:,
+  an exact version with per-application overrides) and where they deploy (deploy:, a
+  control plane, a project and per-stage differences). Both are validated with
+  positioned messages, offered by editor completion, and resolved by helpers for deploy
+  commands.

@@ -1,0 +1,472 @@
+name: Release the control plane
+
+# The control plane's release, `apps/control-plane@<version>` (the release group
+# `control-plane`: `apps/control-plane` and `apps/deploy-agent`), called by the branch's
+# Publish workflow when the release moved it, once the artifact check passed, from the
+# publication tag. In order:
+#
+#   1. `docker.io/telorun/control-plane` and `docker.io/telorun/deploy-agent`, each built
+#      natively on an amd64 and an arm64 runner with TELO_REQUIRE_RELEASE_ROOTS=1 (an
+#      executable trusting the committed test root keys does not compile), scanned, and
+#      pushed by digest; then one index per image under the tags `image-tags.mjs` names
+#      (`latest` only forward, a candidate under its `-rc.<k>` alone). The pinned Caddy and
+#      lego images are scanned beside them.
+#   2. The release's files (`control-plane-files.mjs`): `control-plane.sh`, `compose.yaml`,
+#      `deploy-agent.sh` and `telo-control-plane` with the version and both image digests in
+#      place, and `THIRD_PARTY_NOTICES`.
+#   3. The signature (`release-signing.mjs`, environment `release-signing`) and the OCI
+#      artifact `ghcr.io/telorun/releases/control-plane:<version>`.
+#   4. The air-gapped bundles `telo-control-plane-<version>-linux-<arch>.tar`: both images,
+#      the pinned upstream ones, the release and one complete telo release.
+#   5. The GitHub release `apps/control-plane@<version>`, a draft until every file is on it
+#      (a candidate's a pre-release, never `latest`), then the telo.sh redirects (finals only,
+#      forward only).
+#
+# No job restores or saves a cache: what these jobs build is what ships.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'The publication tag the release is built from.'
+        type: string
+        required: true
+      units:
+        description: 'JSON array of {key, name, version, ecosystem}: one row per package of every unit the release commit moved (release-units.mjs).'
+        type: string
+        required: true
+      telo:
+        description: 'The telo release the bundles carry, signed; empty → the newest final telo release.'
+        type: string
+        default: ''
+    secrets:
+      DOCKERHUB_USERNAME:
+        description: 'Docker Hub account the telorun/* images are pushed with.'
+        required: false
+      DOCKERHUB_TOKEN:
+        description: 'Access token of that Docker Hub account.'
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        description: 'Cloudflare token that edits the telo.sh redirect rules.'
+        required: false
+      CLOUDFLARE_ZONE_ID:
+        description: 'The Cloudflare zone holding the telo.sh redirect rules.'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  context:
+    name: Determine the release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+      candidate: ${{ steps.release.outputs.candidate }}
+      telo: ${{ steps.telo.outputs.version }}
+      control-plane-tags: ${{ steps.control-plane.outputs.tags }}
+      deploy-agent-tags: ${{ steps.deploy-agent.outputs.tags }}
+      upstream: ${{ steps.upstream.outputs.images }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Read the release
+        id: release
+        env:
+          UNITS: ${{ inputs.units }}
+        run: |
+          version=$(jq -r '[.[] | select(.key == "apps/control-plane" and .ecosystem == "docker")][0].version // ""' <<<"$UNITS")
+          [ -n "$version" ] || { echo "::error::the release did not move apps/control-plane."; exit 1; }
+          agent=$(jq -r '[.[] | select(.key == "apps/deploy-agent" and .ecosystem == "docker")][0].version // ""' <<<"$UNITS")
+          [ "$agent" = "$version" ] || { echo "::error::apps/deploy-agent is $agent and apps/control-plane $version; the release group moves them together."; exit 1; }
+          case "$version" in *-*) candidate=true ;; *) candidate=false ;; esac
+          {
+            echo "version=$version"
+            echo "tag=apps/control-plane@$version"
+            echo "candidate=$candidate"
+          } >> "$GITHUB_OUTPUT"
+
+      # The telo release a bundle carries complete: this run's, or the newest final.
+      - name: Name the telo release
+        id: telo
+        env:
+          GIVEN: ${{ inputs.telo }}
+        run: |
+          version="$GIVEN"
+          if [ -z "$version" ]; then
+            version=$(git tag --list 'v*' | sed -n 's/^v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' | sort -V | tail -n 1)
+          fi
+          [ -n "$version" ] || { echo "::error::no telo release is published for a bundle to carry."; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # `<destination>:<version>` and `:sha-*`, and `:latest` for a final no released version exceeds.
+      - name: Compute the control plane's image tags
+        id: control-plane
+        env:
+          MOVED_UNITS: ${{ inputs.units }}
+        run: node scripts/image-tags.mjs --key apps/control-plane --sha "$(git rev-parse --short HEAD)"
+
+      - name: Compute the deploy agent's image tags
+        id: deploy-agent
+        env:
+          MOVED_UNITS: ${{ inputs.units }}
+        run: node scripts/image-tags.mjs --key apps/deploy-agent --sha "$(git rev-parse --short HEAD)"
+
+      - name: Read the pinned upstream images
+        id: upstream
+        run: |
+          images=$(jq -c '[.images[] | {repository: (.repository | sub("^docker\\.io/"; "")), reference: (.repository + "@" + .digest)}]' apps/deploy-agent/upstream-releases.json)
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+
+  # The images Telo runs unmodified are held to the scan its own images pass.
+  upstream-scan:
+    name: Scan ${{ matrix.image.repository }} (${{ matrix.platform }})
+    needs: context
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # uploads the Trivy findings
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.context.outputs.upstream) }}
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Scan
+        uses: $/.github/actions/scan-pinned-image
+        with:
+          reference: ${{ matrix.image.reference }}
+          platform: ${{ matrix.platform }}
+          repository: ${{ matrix.image.repository }}
+          record: "true"
+
+  # One build per image and architecture, on a runner of that architecture: the C of aws-lc
+  # and SQLite is compiled for the build's own machine.
+  images:
+    name: Build ${{ matrix.image }} (${{ matrix.arch }})
+    needs: context
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      security-events: write # uploads the Trivy findings
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [control-plane, deploy-agent]
+        arch: [amd64, arm64]
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build, scan and push by digest
+        id: build
+        uses: $/.github/actions/build-scan-push-image
+        with:
+          context: .
+          file: apps/${{ matrix.image }}/Dockerfile
+          target: production
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            TELO_REQUIRE_RELEASE_ROOTS=1
+          repository: telorun/${{ matrix.image }}
+          push-by-digest: "true"
+          name: docker.io/telorun/${{ matrix.image }}
+
+      - name: Keep the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::the push answered no digest ($DIGEST)."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/digests"
+          printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/digests/${{ matrix.image }}-${{ matrix.arch }}"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: control-plane-digest-${{ matrix.image }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+
+  # Each image's index over its two platforms, under the release's tags.
+  index:
+    name: Tag the images
+    needs: [context, images]
+    runs-on: ubuntu-latest
+    outputs:
+      control-plane: ${{ steps.index.outputs.control-plane }}
+      deploy-agent: ${{ steps.index.outputs.deploy-agent }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: control-plane-digest-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Make each index and name it
+        id: index
+        env:
+          CONTROL_PLANE_TAGS: ${{ needs.context.outputs.control-plane-tags }}
+          DEPLOY_AGENT_TAGS: ${{ needs.context.outputs.deploy-agent-tags }}
+          VERSION: ${{ needs.context.outputs.version }}
+        run: |
+          set -euo pipefail
+          for image in control-plane deploy-agent; do
+            case "$image" in control-plane) tags="$CONTROL_PLANE_TAGS" ;; *) tags="$DEPLOY_AGENT_TAGS" ;; esac
+            [ -n "$tags" ] || { echo "::error::the release names no tag of telorun/$image."; exit 1; }
+            args=()
+            IFS=',' read -ra named <<< "$tags"
+            for tag in "${named[@]}"; do args+=(--tag "$tag"); done
+            for arch in amd64 arm64; do args+=("docker.io/telorun/$image@$(cat "$RUNNER_TEMP/digests/$image-$arch")"); done
+            docker buildx imagetools create "${args[@]}"
+            digest=$(docker buildx imagetools inspect "docker.io/telorun/$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::telorun/$image:$VERSION answers no index digest."; exit 1; }
+            echo "$image=docker.io/telorun/$image@$digest" >> "$GITHUB_OUTPUT"
+          done
+
+  # The release's files, rendered from the tree with both image digests in place.
+  files:
+    name: Render the release files
+    needs: [context, index]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Render
+        env:
+          VERSION: ${{ needs.context.outputs.version }}
+          CONTROL_PLANE_IMAGE: ${{ needs.index.outputs.control-plane }}
+          DEPLOY_AGENT_IMAGE: ${{ needs.index.outputs.deploy-agent }}
+        run: >-
+          node scripts/control-plane-files.mjs --version "$VERSION"
+          --control-plane-image "$CONTROL_PLANE_IMAGE" --deploy-agent-image "$DEPLOY_AGENT_IMAGE"
+          --out "$RUNNER_TEMP/files"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: control-plane-files
+          path: ${{ runner.temp }}/files/*
+          if-no-files-found: error
+
+  # The signature, and the release as the OCI artifact a control plane fetches. The
+  # environment holds TELO_RELEASE_SIGNING_KEY and admits `release/*` alone; a key that is not
+  # an open entry of the committed keys file signs nothing, and the envelope is verified
+  # before it is written.
+  sign:
+    name: Sign the release
+    needs: [context, index, files, upstream-scan]
+    runs-on: ubuntu-latest
+    environment: release-signing
+    permissions:
+      contents: read
+      packages: write # zizmor: ignore[excessive-permissions] pushes the release artifact to GHCR
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Install and build the signing packages
+        # No dependency's install script runs in a job that publishes.
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @telorun/release-signature --filter @telorun/oci-client run build
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: control-plane-files
+          path: ${{ runner.temp }}/release
+
+      - name: Write the payload
+        env:
+          VERSION: ${{ needs.context.outputs.version }}
+          CONTROL_PLANE_IMAGE: ${{ needs.index.outputs.control-plane }}
+          DEPLOY_AGENT_IMAGE: ${{ needs.index.outputs.deploy-agent }}
+        run: |
+          set -euo pipefail
+          jq -n --arg version "$VERSION" --arg cp "$CONTROL_PLANE_IMAGE" --arg agent "$DEPLOY_AGENT_IMAGE" '[
+            { role: "control-plane", reference: ($cp | sub("@"; ":" + $version + "@")), libc: "musl" },
+            { role: "deploy-agent", reference: ($agent | sub("@"; ":" + $version + "@")), libc: "musl" }
+          ]' > "$RUNNER_TEMP/images.json"
+          node scripts/release-signing.mjs payload --product control-plane --version "$VERSION" \
+            --images "$RUNNER_TEMP/images.json" --upstream apps/deploy-agent/upstream-releases.json \
+            --files "$RUNNER_TEMP/release" --out "$RUNNER_TEMP/payload.json"
+
+      - name: Sign
+        env:
+          TELO_RELEASE_SIGNING_KEY: ${{ secrets.TELO_RELEASE_SIGNING_KEY }}
+        run: node scripts/release-signing.mjs sign --payload "$RUNNER_TEMP/payload.json" --out "$RUNNER_TEMP/release"
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the release artifact
+        run: node scripts/release-artifact.mjs push --dir "$RUNNER_TEMP/release"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: control-plane-release
+          path: ${{ runner.temp }}/release/*
+          if-no-files-found: error
+
+  # One per architecture: both images, the pinned upstream ones, the release and the telo
+  # release, each as its registry and its signature say.
+  bundle:
+    name: Bundle (linux/${{ matrix.arch }})
+    needs: [context, sign]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read # reads the telo release artifact before its package is public
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Install and build the signing packages
+        # No dependency's install script runs in a job that publishes.
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @telorun/release-signature --filter @telorun/oci-client run build
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: control-plane-release
+          path: ${{ runner.temp }}/control-plane
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull the telo release
+        env:
+          TELO: ${{ needs.context.outputs.telo }}
+        run: node scripts/release-artifact.mjs pull --product telo --version "$TELO" --dir "$RUNNER_TEMP/telo"
+
+      - name: Make the bundle
+        env:
+          VERSION: ${{ needs.context.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: >-
+          node scripts/release-bundle.mjs --platform "linux/$ARCH"
+          --out "$RUNNER_TEMP/telo-control-plane-$VERSION-linux-$ARCH.tar"
+          --release "$RUNNER_TEMP/control-plane" --release "$RUNNER_TEMP/telo"
+          --file "THIRD_PARTY_NOTICES=$RUNNER_TEMP/control-plane/THIRD_PARTY_NOTICES"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: control-plane-bundle-${{ matrix.arch }}
+          path: ${{ runner.temp }}/telo-control-plane-*.tar
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish the GitHub release
+    needs: [context, sign, bundle]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # zizmor: ignore[excessive-permissions] creates the release and attaches its files
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: control-plane-{release,bundle-*}
+          path: ${{ runner.temp }}/assets
+          merge-multiple: true
+
+      # A draft until every file is attached, then published: never `latest`, which telo's
+      # own releases hold; a candidate's a pre-release.
+      - name: Create, attach and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.context.outputs.tag }}
+          VERSION: ${{ needs.context.outputs.version }}
+          CANDIDATE: ${{ needs.context.outputs.candidate }}
+        run: |
+          set -euo pipefail
+          node scripts/control-plane-release.mjs notes --version "$VERSION" > "$RUNNER_TEMP/notes.md"
+          prerelease=()
+          [ "$CANDIDATE" = "true" ] && prerelease=(--prerelease)
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --draft --latest=false "${prerelease[@]}" \
+              --title "Control plane $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP"/assets/* --clobber
+          gh release edit "$TAG" --draft=false --latest=false "${prerelease[@]}"
+
+  # `telo.sh/control-plane.sh` and `/compose.yaml` move to this release's files: a final only,
+  # and only forward. `deploy-agent.sh` is served by each control plane.
+  redirect:
+    name: Point telo.sh at this release's files
+    needs: [context, release]
+    if: needs.context.outputs.candidate == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Update the redirect rules
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ZONE: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ needs.context.outputs.version }}
+        run: node scripts/control-plane-release.mjs redirect --version "$VERSION"

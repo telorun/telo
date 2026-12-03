@@ -1,23 +1,24 @@
 ---
 sidebar_label: Overview
 slug: /deploy
-description: How to deploy a Telo manifest — Docker image (recommended), a standalone packaged binary, AWS Lambda for serverless, or the bare telo CLI under a process supervisor.
+description: How to deploy a Telo manifest — telo deploy to machines you host, a Docker image, a standalone packaged binary, AWS Lambda for serverless, or the bare telo CLI under a process supervisor.
 ---
 
 # Deploy
 
-A Telo manifest is a runnable artifact: anything that can execute `telo manifest.yaml` can host your application. Four deployment shapes cover the common cases.
+A Telo manifest is a runnable artifact: anything that can execute `telo manifest.yaml` can host your application. Five deployment shapes cover the common cases.
 
 ## Pick a model
 
 | Model | When it fits | How to package |
 | --- | --- | --- |
+| **`telo deploy`** | Machines of your own, from a laptop or a pipeline: rollouts, rollbacks, stages, domains, certificates and values without writing a Dockerfile or a proxy configuration. | Install a control plane once, then `telo deploy ./apps/shop`. See [Self-hosting](/deploy/self-hosting) and [Deploy from CI](/deploy/from-ci). |
 | **Bare CLI** | VMs, bare metal, dev boxes, CI agents. `telo` invoked under systemd / pm2 / Docker Compose / your supervisor. | `npm install -g @telorun/cli`, then run `telo /path/to/manifest.yaml`. |
 | **Docker image** | Long-running services (HTTP servers, workers, schedulers). Most workloads. | `FROM telorun/node:<ver>-slim` + your manifest. See [Docker image](/deploy/docker). |
 | **Standalone binary** | A machine with nothing installed, a single file to copy, or an image without Node. | `telo package`; see [Packaging an application](/learn/packaging-an-app). |
 | **AWS Lambda** | Event-driven serverless (HTTP, SQS, EventBridge). Scale-to-zero, per-invocation billing. | Lambda-specific bootstrap + zip or container image. See [AWS Lambda](/deploy/lambda). |
 
-The default recommendation is **Docker**: hermetic, reproducible, portable across hosts, and the `telorun/node` image already ships the kernel — your Dockerfile only adds the manifest and its pre-installed controller cache.
+On machines you run yourself, **`telo deploy`** does the steps below for you: it checks and packs the application, prepares its cache once, supplies its needs, and rolls it out behind a proxy with certificates. Where a platform of yours already runs containers, the default is **Docker**: hermetic, reproducible, portable across hosts, and the `telorun/node` image already ships the kernel — your Dockerfile only adds the manifest and its pre-installed controller cache.
 
 **Which kernel runs.** The `telorun/node` image, the npm CLI and the standalone binary all run the Node kernel. The Rust kernel (`kernel/rust`, with its own `telo` binary in `cli/rust`) is deliberately narrow — it hosts `Telo.Invocable` kinds only, and no need types — and is not a production path today.
 
@@ -25,7 +26,7 @@ The default recommendation is **Docker**: hermetic, reproducible, portable acros
 
 ## Shared prep
 
-Every deployment model shares the same preparation steps:
+Every other deployment model shares the same preparation steps:
 
 1. **Author the manifest.** A `Telo.Application` with `targets:` listing what to run, declaring `variables:` / `secrets:` against host env vars — see [Application Environment Variables](/reference/kernel/application-env-variables).
 2. **Warm the cache** with `telo install ./manifest.yaml`. Pre-downloads every controller and every imported module into the `.telo/` cache root, so the production host never touches the network at boot. Run this in your build pipeline, not at deploy time.

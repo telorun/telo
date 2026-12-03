@@ -9,7 +9,7 @@ A repo holding more than one Telo module or application declares itself a
 
 **Its location is what matters most.** The kernel walks up from an entry manifest
 looking for it and anchors the module cache (`.telo/cache`) at the directory that holds
-it, so every app in the repo resolves a shared dependency once into one cache
+it, so every app in your repository resolves a shared dependency once into one cache
 instead of once per app. The same location bounds the walk that collects `.env`
 files, and every path the release system names — a module key, a ledger entry, a
 changelog fragment, a unit's version — is relative to it.
@@ -337,6 +337,75 @@ outside a workspace adds a marker holding only `audit:`; a marker with no `relea
 is valid, and it also anchors the cache and bounds the env walk like any other. An older
 telo warns about the unknown block.
 
+## Deploying: `telo:` and `deploy:`
+
+Two blocks say how the workspace's applications are deployed. Only deploying reads
+them: `telo run`, `telo check` and the editors keep using the telo they run, and a
+mistake in either block is reported by whatever reads that block, never by a run.
+
+```yaml
+# telo-workspace.yaml
+telo:
+  version: 0.150.0                       # every application
+  overrides:                             # except these
+    apps/worker: 0.149.2
+    "oci://ghcr.io/acme/status": 0.149.2
+
+deploy:
+  controlPlane: https://deploy.acme.example
+  project: prj_7Qk2Ab3x
+  stages:                                # only where a stage differs
+    production:
+      controlPlane: https://console.telo.cloud/acme
+      project: prj_9aB4cD5e
+```
+
+`telo: 0.150.0` is the short form of `telo: { version: 0.150.0 }`. A version is an
+exact published one — a full `major.minor.patch`, a candidate as `0.150.0-rc.1` —
+and ranges are refused, because one commit must give one runtime. `overrides` is
+keyed by an application's workspace-relative path or an `oci://` repository
+(`oci://ghcr.io/acme/status`, no tag or digest); the same path written two ways
+(`apps/worker`, `./apps/worker/`) is one key and may appear once, and a path must
+name a `Telo.Application`.
+
+`deploy.controlPlane` is the address of the control plane: an https URL, which may
+carry a path; `http` is accepted for `localhost` only. A query, a fragment or
+credentials are refused, and a trailing slash is not part of the address.
+`project` is the project's id as the control plane printed it, never its name, and
+is absent until the first deploy has chosen or created one. A `project` without a
+`controlPlane` is refused, since an id means nothing without the control plane
+that holds it.
+
+A `stages` entry only says how that stage differs; the stages themselves are kept
+at the control plane, and a stage name is a slug (lowercase letters, digits and
+`-`, starting with a letter). `project` alone in a stage is another project on the
+block's control plane. `controlPlane` alone in a stage never inherits the block's
+project, so a deploy there offers to create one. An entry with neither is refused.
+
+**You rarely write either block.** The first `telo deploy` writes `deploy:` with the
+control plane and the project it created or chose, and `telo:` with the telo it
+deployed on, into the workspace's marker — or a new `telo-workspace.yaml` at the
+repository's root — behind the same confirmation that creates them; `telo
+deploy projects link` writes `deploy:` for an existing project. The stages, their
+default, the apps, targets, domains and values are not in the marker: they are kept
+at the control plane, so a pull request can change which project or telo a command
+uses, never what a credential may reach there.
+
+**Which telo a deployment runs on** is the first of: `--telo`; the application's line
+in `overrides`, else `version`; the telo of the environment's latest deployment, else
+the app's; the running telo, when it is a release. That
+release checks, builds and prepares the application, so one commit gives one runtime
+whoever deploys it, and a redeploy or a rollback repeats the telo of the deployment it
+names. Changing the line changes nothing that runs: each stage takes it at its next
+deploy, and `telo deploy status` lists the stages still behind.
+
+**Where a command looks.** Walking up from the working directory, the nearest
+directory holding either a marker with a `deploy:` block or a `.telo/deploy.json`
+wins — the file `telo deploy projects link` writes outside a workspace, `{ version: 1,
+controlPlane, project }`. With neither, a command uses the only control plane signed
+in to and its only project, or is refused naming them. See
+[Self-hosting](/deploy/self-hosting).
+
 ## What happens when the file is wrong
 
 `telo release` refuses on any error in it. `telo run` is scoped to `env:`: a
@@ -349,7 +418,7 @@ An unrecognized top-level block is a warning, so a marker written for a newer
 telo still runs on an older one; a near-miss of a known block (`relase:`) is an
 error, because its settings would otherwise go silently unapplied.
 
-Three checks need to see the repo rather than just the file, and `telo release`
+Three checks need to see the repository rather than just the file, and `telo release`
 runs them alongside the editor: a `release.units` entry that discovers no
 unit (`WORKSPACE_ENTRY_MATCHES_NOTHING`), one every later entry re-claims or
 every later `!` removes (`WORKSPACE_ENTRY_SHADOWED`), and a marker nested under

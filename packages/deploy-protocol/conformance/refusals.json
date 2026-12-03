@@ -1,0 +1,1413 @@
+{
+  "refusals": [
+    {
+      "name": "validation-failed",
+      "request": "listProjects",
+      "query": {
+        "limit": "0"
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 400,
+          "code": "validation_failed",
+          "errors": [
+            {
+              "pointer": "/query/limit",
+              "code": "out_of_range",
+              "message": "is less than 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "validation-failed-422-1",
+      "request": "setDefaultStage",
+      "parameters": {
+        "project": "prj_1111111111111111111111"
+      },
+      "body": {
+        "stageId": "stg_1111111111111111111111"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "errors": [
+            {
+              "pointer": "/body/stageId",
+              "code": "invalid_value",
+              "message": "A protected stage cannot be the default."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "idempotency-key-required",
+      "request": "restart",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "idempotency key required",
+          "status": 400,
+          "code": "idempotency_key_required"
+        }
+      }
+    },
+    {
+      "name": "unauthorized",
+      "request": "getAccess",
+      "response": {
+        "status": 401,
+        "headers": {
+          "Content-Type": "application/problem+json",
+          "WWW-Authenticate": "Bearer realm=\"telo-deploy\""
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "unauthorized",
+          "status": 401,
+          "code": "unauthorized"
+        }
+      }
+    },
+    {
+      "name": "insufficient-role",
+      "request": "createDeployment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "insufficient role",
+          "status": 403,
+          "code": "insufficient_role",
+          "requiredRole": "admin",
+          "stageId": "stg_1111111111111111111111"
+        }
+      }
+    },
+    {
+      "name": "not-found",
+      "request": "getEnvironment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "not found",
+          "status": 404,
+          "code": "not_found"
+        }
+      }
+    },
+    {
+      "name": "feature-unsupported",
+      "request": "promote",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "feature unsupported",
+          "status": 404,
+          "code": "feature_unsupported",
+          "feature": "promote"
+        }
+      }
+    },
+    {
+      "name": "stage-required",
+      "request": "lookup",
+      "query": {
+        "project": "acme"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "stage required",
+          "status": 422,
+          "code": "stage_required",
+          "stages": [
+            {
+              "id": "stg_2222222222222222222222",
+              "name": "Staging",
+              "slug": "staging"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "slug-taken",
+      "request": "createApp",
+      "parameters": {
+        "project": "prj_1111111111111111111111"
+      },
+      "body": {
+        "name": "Shop",
+        "source": {
+          "type": "workspace",
+          "name": "Shop"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "slug taken",
+          "status": 409,
+          "code": "slug_taken"
+        }
+      }
+    },
+    {
+      "name": "app-source-mismatch",
+      "request": "createApp",
+      "parameters": {
+        "project": "prj_1111111111111111111111"
+      },
+      "body": {
+        "name": "Store",
+        "source": {
+          "type": "workspace",
+          "path": "apps/store",
+          "name": "Store"
+        },
+        "missingPaths": [
+          "apps/shop"
+        ]
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "app source mismatch",
+          "status": 409,
+          "code": "app_source_mismatch",
+          "apps": [
+            {
+              "id": "app_1111111111111111111111",
+              "name": "Shop",
+              "slug": "shop",
+              "source": {
+                "type": "workspace",
+                "path": "apps/shop",
+                "name": "Shop"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "placement-required",
+      "request": "createStage",
+      "parameters": {
+        "project": "prj_1111111111111111111111"
+      },
+      "body": {
+        "name": "Staging"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "placement required",
+          "status": 422,
+          "code": "placement_required"
+        }
+      }
+    },
+    {
+      "name": "placement-required-422-11",
+      "request": "drainTarget",
+      "parameters": {
+        "target": "tgt_1111111111111111111111"
+      },
+      "body": {},
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "placement required",
+          "status": 422,
+          "code": "placement_required"
+        }
+      }
+    },
+    {
+      "name": "environment-suspended",
+      "request": "redeploy",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {},
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "environment suspended",
+          "status": 409,
+          "code": "environment_suspended"
+        }
+      }
+    },
+    {
+      "name": "environment-exists",
+      "request": "createEnvironment",
+      "parameters": {
+        "app": "app_1111111111111111111111"
+      },
+      "body": {
+        "stageId": "stg_1111111111111111111111"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "environment exists",
+          "status": 409,
+          "code": "environment_exists",
+          "environmentIds": [
+            "env_1111111111111111111111"
+          ]
+        }
+      }
+    },
+    {
+      "name": "target-hosts-control-plane",
+      "request": "deleteTarget",
+      "parameters": {
+        "target": "tgt_1111111111111111111111"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "target hosts control plane",
+          "status": 409,
+          "code": "target_hosts_control_plane"
+        }
+      }
+    },
+    {
+      "name": "current-deployment-missing",
+      "request": "restart",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "current deployment missing",
+          "status": 409,
+          "code": "current_deployment_missing"
+        }
+      }
+    },
+    {
+      "name": "rollback-candidate-missing",
+      "request": "rollback",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {},
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "rollback candidate missing",
+          "status": 409,
+          "code": "rollback_candidate_missing"
+        }
+      }
+    },
+    {
+      "name": "promotion-source-invalid",
+      "request": "promote",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "sourceEnvironmentId": "env_1111111111111111111111",
+        "sourceDeploymentId": "dpl_3333333333333333333333"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "promotion source invalid",
+          "status": 422,
+          "code": "promotion_source_invalid"
+        }
+      }
+    },
+    {
+      "name": "source-deployment-changed",
+      "request": "promote",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "sourceEnvironmentId": "env_2222222222222222222222",
+        "sourceDeploymentId": "dpl_3333333333333333333333"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "source deployment changed",
+          "status": 409,
+          "code": "source_deployment_changed",
+          "currentDeploymentId": "dpl_2222222222222222222222"
+        }
+      }
+    },
+    {
+      "name": "deployment-not-cancelable",
+      "request": "cancelDeployment",
+      "parameters": {
+        "deployment": "dpl_1111111111111111111111"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "deployment not cancelable",
+          "status": 409,
+          "code": "deployment_not_cancelable",
+          "deploymentStatus": "applying"
+        }
+      }
+    },
+    {
+      "name": "recorded-value-erased",
+      "request": "rollback",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "deploymentId": "dpl_2222222222222222222222"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "recorded value erased",
+          "status": 409,
+          "code": "recorded_value_erased",
+          "names": [
+            "STRIPE_KEY"
+          ],
+          "redeployDeploymentId": "dpl_2222222222222222222222"
+        }
+      }
+    },
+    {
+      "name": "variable-reserved",
+      "request": "writeVariables",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "body": {
+        "set": {
+          "TELO_HOST_STATE_DIR": {
+            "value": "/x"
+          }
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "variable reserved",
+          "status": 422,
+          "code": "variable_reserved",
+          "errors": [
+            {
+              "pointer": "/body/set/TELO_HOST_STATE_DIR",
+              "code": "variable_reserved",
+              "message": "The host sets it."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "variable-name-invalid",
+      "request": "writeVariables",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "body": {
+        "set": {
+          "NOT-A-NAME": {
+            "value": "x"
+          }
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "variable name invalid",
+          "status": 422,
+          "code": "variable_name_invalid",
+          "errors": [
+            {
+              "pointer": "/body/set/NOT-A-NAME",
+              "code": "variable_name_invalid",
+              "message": "It is no variable's name."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "address-in-use",
+      "request": "createDomain",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "body": {
+        "domain": "shop.example.com"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "address in use",
+          "status": 409,
+          "code": "address_in_use"
+        }
+      }
+    },
+    {
+      "name": "base-domain-in-use",
+      "request": "deleteBaseDomain",
+      "parameters": {
+        "baseDomain": "bdm_1111111111111111111111"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "base domain in use",
+          "status": 409,
+          "code": "base_domain_in_use"
+        }
+      }
+    },
+    {
+      "name": "domain-not-assignable",
+      "request": "setAddress",
+      "parameters": {
+        "environment": "env_1111111111111111111111",
+        "need": "site"
+      },
+      "body": {
+        "domain": "shop.example.com",
+        "extraDomains": []
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "domain not assignable",
+          "status": 422,
+          "code": "domain_not_assignable",
+          "errors": [
+            {
+              "pointer": "/body/domain",
+              "code": "domain_unverified",
+              "message": "The domain is not verified."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "volume-attached",
+      "request": "deleteVolume",
+      "parameters": {
+        "environment": "env_1111111111111111111111",
+        "volume": "vol_1111111111111111111111"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "volume attached",
+          "status": 409,
+          "code": "volume_attached",
+          "need": "data"
+        }
+      }
+    },
+    {
+      "name": "archive-missing",
+      "request": "createDeployment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "archive missing",
+          "status": 409,
+          "code": "archive_missing",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "name": "archive-digest-mismatch",
+      "request": "putArchive",
+      "parameters": {
+        "project": "prj_1111111111111111111111",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "archive digest mismatch",
+          "status": 422,
+          "code": "archive_digest_mismatch",
+          "actualDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      }
+    },
+    {
+      "name": "archive-too-large",
+      "request": "putArchive",
+      "parameters": {
+        "project": "prj_1111111111111111111111",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "response": {
+        "status": 413,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "archive too large",
+          "status": 413,
+          "code": "archive_too_large"
+        }
+      }
+    },
+    {
+      "name": "version-unavailable",
+      "request": "createDeployment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "version": {
+          "type": "oci",
+          "version": "9.9.9"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "version unavailable",
+          "status": 422,
+          "code": "version_unavailable"
+        }
+      }
+    },
+    {
+      "name": "version-type-unsupported",
+      "request": "createDeployment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "version type unsupported",
+          "status": 422,
+          "code": "version_type_unsupported",
+          "versionTypes": [
+            "oci"
+          ]
+        }
+      }
+    },
+    {
+      "name": "telo-version-required",
+      "request": "createDeployment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "telo version required",
+          "status": 422,
+          "code": "telo_version_required"
+        }
+      }
+    },
+    {
+      "name": "telo-version-unsupported",
+      "request": "createDeployment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.1.0"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "telo version unsupported",
+          "status": 422,
+          "code": "telo_version_unsupported",
+          "minimum": "0.150.0"
+        }
+      }
+    },
+    {
+      "name": "release-signature-invalid",
+      "request": "createDeployment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "release signature invalid",
+          "status": 422,
+          "code": "release_signature_invalid"
+        }
+      }
+    },
+    {
+      "name": "release-older",
+      "request": "createDeployment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.149.0"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "release older",
+          "status": 409,
+          "code": "release_older"
+        }
+      }
+    },
+    {
+      "name": "version-mismatch",
+      "request": "updateApp",
+      "parameters": {
+        "app": "app_1111111111111111111111"
+      },
+      "headers": {
+        "If-Match": "\"1\""
+      },
+      "body": {
+        "name": "Store"
+      },
+      "response": {
+        "status": 412,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "version mismatch",
+          "status": 412,
+          "code": "version_mismatch",
+          "currentVersion": 4
+        }
+      }
+    },
+    {
+      "name": "precondition-required",
+      "request": "updateApp",
+      "parameters": {
+        "app": "app_1111111111111111111111"
+      },
+      "body": {
+        "name": "Store"
+      },
+      "response": {
+        "status": 428,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "precondition required",
+          "status": 428,
+          "code": "precondition_required"
+        }
+      }
+    },
+    {
+      "name": "idempotency-key-reused",
+      "request": "redeploy",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "deploymentId": "dpl_2222222222222222222222"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "idempotency key reused",
+          "status": 422,
+          "code": "idempotency_key_reused"
+        }
+      }
+    },
+    {
+      "name": "storage-full",
+      "request": "putArchive",
+      "parameters": {
+        "project": "prj_1111111111111111111111",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "response": {
+        "status": 507,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "storage full",
+          "status": 507,
+          "code": "storage_full"
+        }
+      }
+    },
+    {
+      "name": "rate-limited",
+      "request": "verifyDomain",
+      "parameters": {
+        "environment": "env_1111111111111111111111",
+        "domain": "dom_1111111111111111111111"
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "Content-Type": "application/problem+json",
+          "Retry-After": "5"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "rate limited",
+          "status": 429,
+          "code": "rate_limited"
+        }
+      }
+    },
+    {
+      "name": "overloaded",
+      "request": "putArchive",
+      "parameters": {
+        "project": "prj_1111111111111111111111",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "Content-Type": "application/problem+json",
+          "Retry-After": "5"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "overloaded",
+          "status": 503,
+          "code": "overloaded"
+        }
+      }
+    },
+    {
+      "name": "internal-error",
+      "request": "getAccess",
+      "response": {
+        "status": 500,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "internal error",
+          "status": 500,
+          "code": "internal_error"
+        }
+      }
+    },
+    {
+      "name": "internal-error-503-43",
+      "request": "getAccess",
+      "response": {
+        "status": 503,
+        "headers": {
+          "Content-Type": "application/problem+json",
+          "Retry-After": "5"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "internal error",
+          "status": 503,
+          "code": "internal_error"
+        }
+      }
+    }
+  ],
+  "requests": [
+    {
+      "name": "unknown-member",
+      "definition": "CreateDeployment",
+      "value": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "force": true
+      },
+      "pointer": "/force"
+    },
+    {
+      "name": "no-version",
+      "definition": "CreateDeployment",
+      "value": {},
+      "pointer": "/version"
+    },
+    {
+      "name": "archive-with-a-tag",
+      "definition": "CreateDeployment",
+      "value": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "version": "1.0.0"
+        }
+      },
+      "pointer": "/version/version"
+    },
+    {
+      "name": "version-of-no-type",
+      "definition": "CreateDeployment",
+      "value": {
+        "version": {
+          "type": "tarball",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "pointer": "/version/type"
+    },
+    {
+      "name": "telo-range",
+      "definition": "CreateDeployment",
+      "value": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": ">=0.150.0"
+        }
+      },
+      "pointer": "/runtime/telo"
+    },
+    {
+      "name": "runtime-artifacts",
+      "definition": "CreateDeployment",
+      "value": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        }
+      },
+      "pointer": "/runtime/artifacts"
+    },
+    {
+      "name": "commit-without-ignored-count",
+      "definition": "CreateDeployment",
+      "value": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "provenance": {
+          "commit": "4f2c9a1000000000000000000000000000000000"
+        }
+      },
+      "pointer": "/provenance/gitIgnoredFiles"
+    },
+    {
+      "name": "ignored-count-without-commit",
+      "definition": "CreateDeployment",
+      "value": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "provenance": {
+          "gitIgnoredFiles": 0
+        }
+      },
+      "pointer": "/provenance/commit"
+    },
+    {
+      "name": "ignored-count-negative",
+      "definition": "CreateDeployment",
+      "value": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": -1
+        }
+      },
+      "pointer": "/provenance/gitIgnoredFiles"
+    },
+    {
+      "name": "short-commit",
+      "definition": "CreateDeployment",
+      "value": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "provenance": {
+          "commit": "4f2c9a1",
+          "gitIgnoredFiles": 0
+        }
+      },
+      "pointer": "/provenance/commit"
+    },
+    {
+      "name": "promotion-without-what-was-seen",
+      "definition": "Promote",
+      "value": {
+        "sourceEnvironmentId": "env_2222222222222222222222"
+      },
+      "pointer": "/sourceDeploymentId"
+    },
+    {
+      "name": "empty-change",
+      "definition": "UpdateApp",
+      "value": {},
+      "pointer": ""
+    },
+    {
+      "name": "empty-write",
+      "definition": "WriteVariables",
+      "value": {},
+      "pointer": ""
+    },
+    {
+      "name": "value-not-text",
+      "definition": "WriteVariables",
+      "value": {
+        "set": {
+          "REGION": {
+            "value": 1
+          }
+        }
+      },
+      "pointer": "/set/REGION/value"
+    },
+    {
+      "name": "no-instances",
+      "definition": "Scale",
+      "value": {
+        "replicas": 0
+      },
+      "pointer": "/replicas"
+    },
+    {
+      "name": "id-of-another-shape",
+      "definition": "SetDefaultStage",
+      "value": {
+        "stageId": "production"
+      },
+      "pointer": "/stageId"
+    },
+    {
+      "name": "wildcard-base-domain",
+      "definition": "CreateBaseDomain",
+      "value": {
+        "domain": "*.example.com"
+      },
+      "pointer": "/domain"
+    },
+    {
+      "name": "trust-without-claims",
+      "definition": "CreateTrust",
+      "value": {
+        "type": "oidc",
+        "name": "ci",
+        "issuer": "https://ci.example.com",
+        "claims": {},
+        "role": "deployer"
+      },
+      "pointer": "/claims"
+    },
+    {
+      "name": "trust-of-a-github-claim-map",
+      "definition": "CreateTrust",
+      "value": {
+        "type": "github",
+        "name": "ci",
+        "repository": "acme/shop",
+        "claims": {
+          "sub": [
+            "x"
+          ]
+        },
+        "role": "deployer"
+      },
+      "pointer": "/claims"
+    },
+    {
+      "name": "role-nobody-has",
+      "definition": "CreateToken",
+      "value": {
+        "name": "ci",
+        "role": "owner"
+      },
+      "pointer": "/role"
+    },
+    {
+      "name": "name-ending-in-a-no-break-space",
+      "definition": "CreateProject",
+      "value": {
+        "name": "Acme "
+      },
+      "pointer": "/name"
+    },
+    {
+      "name": "name-in-two-lines",
+      "definition": "CreateProject",
+      "value": {
+        "name": "Acme\nShop"
+      },
+      "pointer": "/name"
+    },
+    {
+      "name": "name-too-long",
+      "definition": "CreateProject",
+      "value": {
+        "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "pointer": "/name"
+    },
+    {
+      "name": "ref-in-two-lines",
+      "definition": "CreateTrust",
+      "value": {
+        "type": "github",
+        "name": "ci",
+        "repository": "acme/shop",
+        "ref": "refs/heads/a b",
+        "role": "deployer"
+      },
+      "pointer": "/ref"
+    },
+    {
+      "name": "expiry-on-no-day",
+      "definition": "CreateToken",
+      "value": {
+        "name": "ci",
+        "role": "deployer",
+        "expiresAt": "2027-02-30T00:00:00Z"
+      },
+      "pointer": "/expiresAt"
+    },
+    {
+      "name": "expiry-without-a-zone",
+      "definition": "CreateToken",
+      "value": {
+        "name": "ci",
+        "role": "deployer",
+        "expiresAt": "2027-02-28T00:00:00"
+      },
+      "pointer": "/expiresAt"
+    },
+    {
+      "name": "project-named-twice",
+      "definition": "CreateToken",
+      "value": {
+        "name": "ci",
+        "role": "deployer",
+        "projects": [
+          "prj_1111111111111111111111",
+          "prj_1111111111111111111111"
+        ]
+      },
+      "pointer": "/projects"
+    },
+    {
+      "name": "instances-in-parts",
+      "definition": "Scale",
+      "value": {
+        "replicas": 1.5
+      },
+      "pointer": "/replicas"
+    }
+  ]
+}
