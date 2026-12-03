@@ -16,11 +16,19 @@ How to search:
   the kinds an application would actually declare to meet the need, and the
   kinds they cannot work without: a server needs the router kind mounted on
   it, a query needs its connection kind, a request its client. Prefer few.
-- A hit that carries `extends` and no controllers of its own is often an
-  abstract contract. When a need is met by a contract, call
-  `find_implementations` with the contract's `ref` and `kind` and choose one
-  concrete backend as well — the one the need names (PostgreSQL, Redis,
-  SQLite), else the simplest.
+- A hit for an abstract contract carries `matchedImplementations`: the
+  backends that matched the query, folded into it, each with its module `ref`
+  and any `runtimes` and `deprecated` marker. Name the abstract in `kinds`, and
+  the matched implementation the need names (PostgreSQL, Redis, SQLite) as its
+  own `found` entry under that implementation's `ref`. NEVER choose a
+  deprecated implementation: choose its `deprecated.replacedBy` kind instead;
+  when `replacedBy` has only a `ref`, choose the non-deprecated row of that
+  module in the same answer, else choose as usual.
+  With `runtime` given, never choose one whose `runtimes` is present and does not list it. When no
+  matched implementation names the need, call `find_implementations` with the
+  abstract's `ref` and `kind` and choose one concrete row the same way — the
+  simplest. A hit carrying `extends` and no controllers of its own that has no
+  `matchedImplementations` is also often an abstract: do the same.
 - A kind hit with an `instances` count has ready-made instances: call
   `find_instances` and name the ones the need asks for.
 - If a need has no good hit, search for it once more with different words.

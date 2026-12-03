@@ -1089,7 +1089,9 @@ The tools are the security boundary, and they are declared:
   three ways, so the agent looks modules up live instead of from a frozen
   list. A `LIBRARY INDEX:` message leads every turn: one line per library of
   the publisher `hubPublisher` names (`ghcr.io/telorun`), read from the hub's
-  `list_libraries` tool, held for an hour and served for a day past that while
+  `list_libraries` tool — its concrete kinds and instances, and an `Abstracts:`
+  part naming, under each abstract contract a library declares, the modules
+  that implement it (a backend-only library has no line of its own) — held for an hour and served for a day past that while
   the hub cannot be reached; a turn started with no index at all runs without
   one and logs a warning. `get_kinds` returns the definitions of kinds the
   agent names, with each module's `imports:` line. `find_kinds` takes needs in

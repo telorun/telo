@@ -350,9 +350,9 @@ steps:
     inputs:
       sql: >-
         DELETE FROM modules
-        WHERE id IN (9501, 9502, 9503)
+        WHERE id IN (9501, 9502, 9503, 9504)
            OR ref IN ('oci://example.test/telo', 'oci://example.test/vocab-user',
-                      'oci://example.test/not-telo')
+                      'oci://example.test/not-telo', 'oci://example.test/plain-library')
   # Registration at another ref: refused, nothing recorded.
   - name: registerElsewhere
     invoke: !ref Registry.registerAndValidate
@@ -389,6 +389,28 @@ steps:
           (9501, 'oci://example.test/telo', 'oci'),
           (9502, 'oci://example.test/vocab-user', 'oci'),
           (9503, 'oci://example.test/not-telo', 'oci')
+  # A non-vocabulary Library with no runtime facts recorded and not portable: a
+  # `runtime` filter drops it, as it drops any row no kernel is recorded for.
+  - name: seedPlainLibrary
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (id, ref, transport, latest_version) VALUES
+          (9504, 'oci://example.test/plain-library', 'oci', '1.0.0')
+  - name: seedPlainVersion
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO module_versions (module_id, version, digest, module_name, description,
+                                     manifest_key, root_kind)
+        VALUES (9504, '1.0.0', 'sha256:plain-library-1.0.0', 'PlainLibrary',
+                'Plain writers.', 'oci/example.test/plain-library/1.0.0/telo.yaml', 'Library')
+  - name: seedPlainKind
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO resource_kinds (module_id, version, name, capability, exported, description)
+        VALUES (9504, '1.0.0', 'Writer', 'Telo.Invocable', TRUE, 'Writes log records somewhere.')
   - name: older
     invoke: !ref ingestOne
     inputs:
@@ -564,6 +586,85 @@ steps:
         libraries:
           - [oci://example.test/telo, true]
           - [oci://example.test/vocab-user, false]
+    invoke: { kind: Assert.Equals }
+  # The vocabulary records no runtime facts and passes every `runtime` filter:
+  # the rows equal the unfiltered answer, and still say no `runtimes`.
+  - name: hitsOnNode
+    invoke: !ref Search.searchResources
+    inputs: { q: write log records somewhere, category: "", runtime: nodejs, limit: 50 }
+  - name: hitsOnRust
+    invoke: !ref Search.searchResources
+    inputs: { q: write log records somewhere, category: "", runtime: rust, limit: 50 }
+  - name: groupedOnNode
+    invoke: !ref Search.searchMany
+    inputs: { queries: [write log records somewhere], category: "", runtime: nodejs, limit: 50 }
+  - name: groupedOnRust
+    invoke: !ref Search.searchMany
+    inputs: { queries: [write log records somewhere], category: "", runtime: rust, limit: 50 }
+  - name: modulesOnNode
+    invoke: !ref Search.searchModules
+    inputs: { q: write log records somewhere, category: "", runtime: nodejs, limit: 20, offset: 0 }
+  - name: modulesOnRust
+    invoke: !ref Search.searchModules
+    inputs: { q: write log records somewhere, category: "", runtime: rust, limit: 20, offset: 0 }
+  - name: modulesUnfiltered
+    invoke: !ref Search.searchModules
+    inputs: { q: write log records somewhere, category: "", runtime: "", limit: 20, offset: 0 }
+  # A kind of a library with no recorded kernel and not portable stays dropped.
+  - name: unclaimedUnfiltered
+    invoke: !ref Search.searchResources
+    inputs: { q: takes a row, category: "", runtime: "", limit: 50 }
+  - name: unclaimedOnNode
+    invoke: !ref Search.searchResources
+    inputs: { q: takes a row, category: "", runtime: nodejs, limit: 50 }
+  - name: unclaimedOnRust
+    invoke: !ref Search.searchResources
+    inputs: { q: takes a row, category: "", runtime: rust, limit: 50 }
+  - name: assertBuiltinPassesRuntime
+    inputs:
+      actual:
+        resources: !cel >-
+          [steps.hitsOnNode.result, steps.hitsOnRust.result].map(r,
+            sort(r.hits.filter(h, h.module.ref == 'oci://example.test/telo' && h.name in ['ConsoleSink', 'FileSink'])
+              .map(h, h.name + ':' + string(h.module.builtin))))
+        sameRowsAsUnfiltered: !cel >-
+          [steps.hitsOnNode.result, steps.hitsOnRust.result].map(r,
+            sort(r.hits.filter(h, h.module.ref == 'oci://example.test/telo').map(h, h.name))
+            == sort(steps.hits.result.hits.filter(h, h.module.ref == 'oci://example.test/telo').map(h, h.name)))
+        grouped: !cel >-
+          [steps.groupedOnNode.result, steps.groupedOnRust.result].map(r,
+            r[0].modules.filter(m, m.ref == 'oci://example.test/telo')
+              .map(m, {'builtin': m.builtin,
+                       'sinks': sort(m.hits.filter(h, h.name in ['ConsoleSink', 'FileSink'])
+                         .map(h, h.name + ':' + string('runtimes' in h))),
+                       'sameAsUnfiltered': sort(m.hits.map(h, h.name))
+                         == sort(steps.grouped.result[0].modules.filter(u, u.ref == m.ref)[0].hits.map(h, h.name))}))
+        modules: !cel >-
+          [steps.modulesOnNode.result, steps.modulesOnRust.result].map(r,
+            r.hits.filter(h, h.module.ref == 'oci://example.test/telo').map(h, h.module.builtin))
+        unclaimed: !cel >-
+          [steps.unclaimedUnfiltered.result, steps.unclaimedOnNode.result, steps.unclaimedOnRust.result].map(r,
+            r.hits.filter(h, h.module.ref == 'oci://example.test/vocab-user' && h.name == 'Shaped').size())
+        # A module of the user's kinds: admitted by the kernel its module records.
+        userModules: !cel >-
+          [steps.modulesOnNode.result, steps.modulesOnRust.result].map(r,
+            r.hits.filter(h, h.module.ref == 'oci://example.test/vocab-user').size())
+        # A non-vocabulary library with no recorded runtime: dropped by both kernels.
+        plainModules: !cel >-
+          [steps.modulesUnfiltered.result, steps.modulesOnNode.result, steps.modulesOnRust.result].map(r,
+            r.hits.filter(h, h.module.ref == 'oci://example.test/plain-library').size())
+      expected:
+        resources:
+          - ["ConsoleSink:true", "FileSink:true"]
+          - ["ConsoleSink:true", "FileSink:true"]
+        sameRowsAsUnfiltered: [true, true]
+        grouped:
+          - - { builtin: true, sinks: ["ConsoleSink:false", "FileSink:false"], sameAsUnfiltered: true }
+          - - { builtin: true, sinks: ["ConsoleSink:false", "FileSink:false"], sameAsUnfiltered: true }
+        modules: [[true], [true]]
+        unclaimed: [1, 0, 0]
+        userModules: [1, 0]
+        plainModules: [1, 0, 0]
     invoke: { kind: Assert.Equals }
   # A need type's runtime reach is the kernels serving need types, so a runtime
   # filter selects it by that, as it would a definition.

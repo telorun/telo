@@ -27,14 +27,29 @@ The ones an agent composes with:
   package, so hits are grouped under the module that owns them — its exact
   location ref + version stated once — and each carries the bare kind suffix
   (e.g. `Bucket` — the prefix is *your* chosen import alias), its capability
-  and description.
+  and description. A backend of a contract in another module is folded into the
+  contract's hit as `matchedImplementations` (`{ name, ref, runtimes?,
+  deprecated? }`) instead of being a hit of its own; the filters (`category`,
+  `publisher`, `runtime`) judge each row alone, and a backend whose contract
+  fails them stays an ordinary hit.
 - **`get_kinds(kinds)`** — the definitions of exactly the kinds named, across
   modules: each module's `imports:` line with its version and integrity pin,
   each kind's `Telo.Definition`, and every shape or parent kind it references.
   This is the agent's source of truth for field shapes, at a fraction of a
   whole manifest's size.
 - **`list_libraries(publisher?)`** — every tracked library in one line each:
-  ref, name, summary, exported kinds and instances.
+  ref, name, summary, exported concrete kinds and instances, and `abstracts`:
+  each abstract contract the library declares, with the modules that implement
+  it. A kind whose nearest abstract is another listed library's is left out of
+  `kinds` and its module named under that abstract, so a library whose every
+  kind is such a backend has no entry of its own.
+- **`find_implementations(ref, kind)`** — every implementation of a contract
+  (an abstract kind, or a concrete one other kinds extend): each exported kind
+  whose `extends` chain reaches it, in any module, never an abstract. Rows carry
+  `runtimes` (omitted when portable) and `deprecated` (set when the kind or its
+  module is) with its `replacedBy`, `{ kind?, ref }`; choose the replacement
+  kind, or a non-deprecated row of the `ref` module when no kind is named,
+  never a deprecated row.
 - **`get_module_manifest(ref, version?)`** — returns the raw `telo.yaml` for a
   tracked module by its location ref (e.g. `oci://ghcr.io/telorun/console` or
   `oci://ghcr.io/acme/telo-s3`). `version` defaults to `latest`. For when the

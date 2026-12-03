@@ -41,6 +41,10 @@ targets:
   - !ref getModule_ReturnsTrackedModuleFacts
   - !ref listModuleVersions_ReturnsPinnedVersions
   - !ref findImplementations_ListsKvStoreBackends
+  - !ref findImplementations_ReachesAnyModuleAndSkipsAbstracts
+  - !ref findImplementations_TakesOnlyRefAndKind
+  - !ref searchResources_FoldsBackendsIntoTheirContract
+  - !ref listLibraries_PlacesBackendsUnderTheirContract
   - !ref findInstances_ListsSeededLanguagePacks
   - !ref findDependents_ListsImportersInOneLine
   - !ref searchResources_StaysWithinAPublisher
@@ -55,6 +59,10 @@ clientInfo: { name: telo-test, version: 1.0.0 }
 ---
 kind: McpClient.ToolsCall
 metadata: { name: mcpToolCall }
+client: !ref hubMcp
+---
+kind: McpClient.ToolsList
+metadata: { name: mcpToolList }
 client: !ref hubMcp
 ---
 kind: Yaml.Parse
@@ -632,6 +640,90 @@ steps:
           steps.parse.result.docs[0].implementations.exists(i,
             i.ref == 'oci://ghcr.io/telorun/kv-store-memory')
       expected: { foundRedis: true, foundMemory: true }
+    invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: findImplementations_ReachesAnyModuleAndSkipsAbstracts }
+steps:
+  - name: call
+    invoke: !ref mcpToolCall
+    inputs:
+      name: find_implementations
+      arguments: { ref: oci://ghcr.io/telorun/api-key, kind: Store }
+  - name: parse
+    invoke: !ref parsePayload
+    inputs:
+      text: !cel "steps.call.result.content[0].?text.orValue('')"
+  - name: assert
+    inputs:
+      actual:
+        refs: !cel "steps.parse.result.docs[0].implementations.map(i, i.ref + ':' + i.kind)"
+      expected: { refs: ["oci://ghcr.io/telorun/api-key-postgres:Store"] }
+    invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: findImplementations_TakesOnlyRefAndKind }
+steps:
+  - name: list
+    invoke: !ref mcpToolList
+    inputs: {}
+  - name: assert
+    inputs:
+      actual: !cel >-
+        steps.list.result.tools.filter(t, t.name == 'find_implementations')
+          .map(t, {'arguments': sort(t.inputSchema.properties.map(k, k)),
+                   'required': sort(t.inputSchema.required),
+                   'closed': t.inputSchema.additionalProperties == false})
+      expected: [{ arguments: [kind, ref], required: [kind, ref], closed: true }]
+    invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: searchResources_FoldsBackendsIntoTheirContract }
+steps:
+  - name: call
+    invoke: !ref mcpToolCall
+    inputs:
+      name: search_resources
+      arguments: { query: redis key value store, limit: 20 }
+  - name: parse
+    invoke: !ref parsePayload
+    inputs:
+      text: !cel "steps.call.result.content[0].?text.orValue('')"
+  - name: assert
+    inputs:
+      actual:
+        contractHit: !cel >-
+          steps.parse.result.docs[0].results[0].modules.exists(m,
+            m.ref == 'oci://ghcr.io/telorun/kv-store' &&
+            m.hits.exists(h, h.name == 'Store' &&
+              h.?matchedImplementations.orValue([]).exists(i, i.ref == 'oci://ghcr.io/telorun/kv-store-redis')))
+        redisNotAlsoAHit: !cel >-
+          !steps.parse.result.docs[0].results[0].modules.exists(m,
+            m.ref == 'oci://ghcr.io/telorun/kv-store-redis' &&
+            m.hits.exists(h, h.?entry.orValue('kind') == 'kind'))
+      expected: { contractHit: true, redisNotAlsoAHit: true }
+    invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: listLibraries_PlacesBackendsUnderTheirContract }
+steps:
+  - name: call
+    invoke: !ref mcpToolCall
+    inputs: { name: list_libraries, arguments: { publisher: ghcr.io/telorun } }
+  - name: parse
+    invoke: !ref parsePayload
+    inputs:
+      text: !cel "steps.call.result.content[0].?text.orValue('')"
+  - name: assert
+    inputs:
+      actual:
+        namesRedis: !cel >-
+          steps.parse.result.docs[0].libraries.filter(l, l.ref == 'oci://ghcr.io/telorun/kv-store')[0]
+            .abstracts.Store.exists(n, n == 'KeyValueStoreRedis')
+        redisHasNoEntry: !cel >-
+          !steps.parse.result.docs[0].libraries.exists(l,
+            l.ref == 'oci://ghcr.io/telorun/kv-store-redis')
+      expected: { namesRedis: true, redisHasNoEntry: true }
     invoke: { kind: Assert.Equals }
 ---
 # find_instances mirrors GET /instances: the seeded language packs each export

@@ -143,10 +143,10 @@ being linearized into a chain.
 
 **Every keyed HTTP read has an MCP twin.** `get_module` mirrors `GET /module`,
 `list_module_versions` mirrors `GET /module/versions`, `find_implementations`
-mirrors `GET /implementations`, `find_instances` mirrors `GET /instances`,
-`list_categories` mirrors `GET /categories`,
-and `suggest_module_refs` mirrors `GET /refs` — same handler, same shape,
-reached as a tool instead of a query string.
+mirrors `GET /implementations` (its rows add `runtimes` and `deprecated`),
+`find_instances` mirrors `GET /instances`, `list_categories` mirrors
+`GET /categories`, and `suggest_module_refs` mirrors `GET /refs` — same
+handler, reached as a tool instead of a query string.
 
 **Three tools are shaped for a caller that pays for every byte it is sent** — a
 model, whose context re-sends each result on every later step — and have no
@@ -198,7 +198,13 @@ HTTP twin.
   every tracked library at its latest version: `ref`, `name`, a `summary` (the
   first sentence of its description, at most 160 characters), `kinds` and
   `instances`, and `builtin: true` on the built-in vocabulary. Applications and
-  deprecated modules are left out.
+  deprecated modules are left out. `abstracts` maps each abstract kind a
+  library exports to the sorted names of the listed libraries holding an
+  implementation of it, and an abstract extending another abstract keeps its
+  own key. `kinds` lists the concrete kinds that do not fold: a kind whose
+  nearest abstract (walking `extends`) is exported by another listed library
+  is left out, and its module is named under that abstract. A library left
+  with no kinds, abstracts or instances has no entry.
 
 **The endpoint also serves three authoring guides as argument-less tools** —
 `guide_build_ui`, `guide_write_integration_tests` and `guide_design_library`,
@@ -290,11 +296,32 @@ judges `category` against the vocabulary of the requested types.
 module whose latest version is recorded as an application. A module with no
 ingested version, or whose root kind is not recorded, stays listed.
 
-**A module hit names its implementations.** `/search/modules` carries
-`implementations: [{ ref, name }]` — the modules whose exported kinds extend any
-of this module's kinds, at their latest version. When every kind a module
-exports is abstract, importing it alone gives nothing to declare; the web card
-marks such a hit "Interface only" and lists these as "Implemented by:".
+**Implementation-of is one relation, derived at query time.** A kind implements
+a contract when its `extends` chain reaches it through any number of stored
+`extends` edges, in any module (the contract's own included), at each module's
+latest version, and it is exported and not abstract. The contract may itself be
+concrete. Nothing is stored for it, so a backend ingested before its contract
+(or the reverse) is found all the same. Four surfaces read this one relation:
+`GET /implementations` and `find_implementations`, the `implementations` of a
+`/search/modules` hit (`[{ ref, name }]`, the distinct other modules holding an
+implementation of any kind the hit's module exports; when every kind it exports
+is abstract the web card marks it "Interface only" and lists these as
+"Implemented by:"), and `list_libraries`' `abstracts`. `find_implementations`
+rows add `runtimes` (omitted when portable or built-in) and `deprecated:
+{ reason, replacedBy? }`, `replacedBy` being `{ kind?, ref }` — present on a kind
+that is deprecated or whose module is (see Deprecation and provenance); the
+route's rows keep their shape.
+
+**`search_resources` folds a backend into its contract (MCP only).** A kind
+whose nearest abstract (walking `extends`) is exported by another module —
+the built-in vocabulary counts — is not a hit of its own: the abstract is,
+carrying `matchedImplementations: [{ name, ref, runtimes?, deprecated? }]`
+ranked, and taking the best rank of itself and its folded kinds. The abstract
+must pass `category`, `publisher` and the entry filter on its own row; `runtime`
+is waived for it (the contract is not loaded; a built-in row passes it anyway). An abstract never folds,
+instances and applications never fold, same-module implementations stay hits,
+and a chain leaving the tracked catalogue before an abstract does not fold.
+`limit` counts hits after folding. `GET /search/resources` does not fold.
 
 **Siblings fold into one hit.** Instances of one kind are siblings — every
 language model of a recognizer — and a broad query matches all of them. So
@@ -455,9 +482,11 @@ lands.
 The built-in vocabulary has **no runtime facts**: `telo module manifest --json`
 reports its `runtime` as `null`, since the runtime itself implements those kinds
 and an absent PURL would otherwise read as portable. Its version rows store no
-`runtimes`, its kinds are neither portable nor claimed by a kernel (so a
-`runtime` filter does not select them), and its `search_resources` hits carry no
-`runtimes`.
+`runtimes`, its kinds are neither portable nor claimed by a kernel, and its
+`search_resources` hits carry no `runtimes`. Every `runtime` filter admits its
+rows regardless, keyed on the version's root kind `Builtins` rather than on empty
+`runtimes`: `/search/resources`, `/search/modules` and `search_resources` answer
+the vocabulary's kinds and module under either kernel.
 
 ### Deprecation and provenance
 
@@ -470,6 +499,18 @@ declaring manifest's own `imports:` map into `{ ref, kind }`, exactly as
 replacement resolving to the built-in vocabulary's ref. A module's replacement is a plain
 module ref, and is optional — a module superseded by a kernel built-in has no
 module to point at, so the reason carries the instruction.
+
+**On the MCP tools a kind is marked deprecated when it or its module is.**
+`find_implementations` rows, `search_resources` kind hits and their
+`matchedImplementations` carry `deprecated: { reason, replacedBy? }` with
+`replacedBy` as `{ kind?, ref }`, from one reader. A kind's own block wins
+whole. Without one, a deprecated module (its latest version) marks every kind it
+exports with its reason and, when it names a replacement module, `replacedBy:
+{ ref }` alone — `kind` absent — the ref stripped of version and pin and
+resolved against the module's ref as an import is; `replacedBy` is omitted
+when nothing names a replacement. The HTTP routes keep their fixed shapes,
+carrying `module.deprecated` beside the kind's own, and `list_libraries` still
+leaves deprecated modules out.
 
 `publisher` is **derived from the ref**, never declared: ownership is a property
 of the host, and a self-asserted field on an open, unauthenticated registry

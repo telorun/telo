@@ -6770,13 +6770,14 @@ textTools:
 toolProviders:
   - provider: !ref workspaceTools
   - provider: !ref discoveryTools
-  # The definitions of kinds the agent can already name. Searching the hub is
-  # `find_kinds`' work: a search answers with far more text than the choice it
-  # leads to, and whatever a tool returns here is re-sent on every later step.
-  # The `guide_…` tools are the hub's authoring guides, fetched only by a turn
+  # The definitions of kinds the agent can already name, and the backends of an
+  # abstract it chose. Searching the hub is `find_kinds`' work: a search answers
+  # with far more text than the choice it leads to, and whatever a tool returns
+  # here is re-sent on every later step; a backend lookup is an exact answer
+  # with no model call behind it. The `guide_…` tools are the hub's authoring guides, fetched only by a turn
   # whose work one of them covers.
   - provider: !ref hubTools
-    include: [get_kinds, guide_build_ui, guide_write_integration_tests, guide_design_library]
+    include: [get_kinds, find_implementations, guide_build_ui, guide_write_integration_tests, guide_design_library]
 # An upload is replayed as a reference, `attachment:<id>`, and read for the model
 # on each call that sends it, from the caller's conversation only.
 resolver:
@@ -6954,6 +6955,8 @@ outputs:
     join(parseJson(steps.list.result.content[0].?text.orValue('')).libraries.map(l,
       '- ' + string(l.name) + ' (' + string(l.ref) + '): ' + string(l.summary)
         + ('kinds' in l ? ' Kinds: ' + join(l.kinds.map(k, string(k)), ', ') + '.' : '')
+        + ('abstracts' in l ? ' Abstracts: ' + join(l.abstracts.map(k, string(k) + ' ('
+            + (size(l.abstracts[k]) > 0 ? 'implemented by ' + join(l.abstracts[k].map(m, string(m)), ', ') : 'no implementation listed') + ')'), '; ') + '.' : '')
         + ('instances' in l ? ' Instances: ' + join(l.instances.map(i, string(i)), ', ') + '.' : '')
         + ('builtin' in l && l.builtin == true ? ' builtin: true — write its kinds as Telo.<Kind> and import nothing.' : '')), '\n')
 ---
@@ -8524,7 +8527,7 @@ steps:
       # rather than moving it.
       messages: !cel >-
         ('libraries' in steps && steps.libraries.result.value.text != ''
-          ? [{'role': 'user', 'content': 'LIBRARY INDEX: every library of the standard library, one line each — its import ref, what it is for, and the kinds and ready-made instances it exports. For a kind named here, call get_kinds with the ref and the kind; for anything else, find_kinds.\n'
+          ? [{'role': 'user', 'content': 'LIBRARY INDEX: every library of the standard library, one line each — its import ref, what it is for, its concrete kinds and ready-made instances, and the abstract contracts it declares, each with the modules that implement it (a module named only under an abstract has no kind of its own listed). For a kind named here, call get_kinds with the ref and the kind; for the backends of an abstract, find_implementations with the ref and kind of the abstract; for anything else, find_kinds.\n'
               + string(steps.libraries.result.value.text)}]
           : [])
         + (size(steps.summary.result.rows) > 0

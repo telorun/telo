@@ -683,11 +683,20 @@ outputs:
 ---
 # One line per library a publisher ships, at its latest version: what it is
 # called, what it is for (the first sentence of its description, cut at 160
-# characters), and the kinds and ready-made instances it exports. The
+# characters), and the kinds, contracts and ready-made instances it exports. The
 # whole of a standard library in a few kilobytes — what a caller reads ONCE to
 # know what exists, so that naming a need costs no search. Applications are left
 # out: nothing here is imported from one. The built-in vocabulary is listed with
 # `builtin: true`, since its kinds are written `Telo.<Kind>` with no import.
+#
+# Every exported kind is placed exactly once. An abstract is a key of
+# `abstracts`, mapped to the sorted names of the listed modules holding an
+# implementation of it (`kind_implementation_ids`, the relation
+# `find_implementations` answers), empty when no listed module does. A kind
+# whose nearest abstract is exported by another listed library folds into that
+# abstract: only its module's name is kept, in the list. Every other kind stays
+# in `kinds`, so a kind of another publisher's contract is still found. A
+# library left with no kinds, abstracts and instances has no entry.
 kind: Telo.Sequence
 metadata: { name: libraryIndex }
 inputType:
@@ -703,34 +712,60 @@ steps:
     invoke: !ref query
     inputs:
       sql: >-
-        SELECT m.ref, COALESCE(mv.module_name, '') AS name,
+        WITH libs AS (
+          SELECT m.id AS module_id, m.ref, mv.version, COALESCE(mv.module_name, '') AS name,
+                 mv.description, mv.root_kind
+          FROM modules m
+          JOIN module_versions mv ON mv.module_id = m.id AND mv.version = m.latest_version
+          WHERE mv.root_kind IS DISTINCT FROM 'Application'
+            AND COALESCE(mv.deprecated_reason, '') = ''
+            AND ($1 = '' OR module_publisher(m.ref, m.transport) = $1)
+        ),
+        placed AS (
+          SELECT l.module_id, rk.name, rk.abstract,
+                 EXISTS (SELECT 1 FROM resource_kinds a
+                         JOIN libs al ON al.module_id = a.module_id AND al.version = a.version
+                         WHERE a.id = n.aid AND a.exported AND a.module_id <> rk.module_id) AS folded
+          FROM libs l
+          JOIN resource_kinds rk
+            ON rk.module_id = l.module_id AND rk.version = l.version AND rk.exported
+          LEFT JOIN LATERAL (SELECT kind_nearest_abstract(rk.id) AS aid) n ON NOT rk.abstract
+        )
+        SELECT l.ref, l.name,
                (SELECT CASE WHEN length(s) > 160 THEN left(s, 159) || '…' ELSE s END
-                FROM (SELECT split_part(regexp_replace(COALESCE(mv.description, ''), '\s+', ' ', 'g'),
+                FROM (SELECT split_part(regexp_replace(COALESCE(l.description, ''), '\s+', ' ', 'g'),
                                         '. ', 1) AS s) first_sentence) AS summary,
-               (SELECT COALESCE(json_agg(rk.name ORDER BY rk.name), '[]'::json)
-                FROM resource_kinds rk
-                WHERE rk.module_id = mv.module_id AND rk.version = mv.version AND rk.exported)
+               (SELECT COALESCE(json_agg(p.name ORDER BY p.name), '[]'::json)
+                FROM placed p
+                WHERE p.module_id = l.module_id AND NOT p.abstract AND NOT p.folded)
                  AS kinds,
+               (SELECT COALESCE(json_object_agg(p.name, p.modules ORDER BY p.name), '{}'::json)
+                FROM (SELECT q.name,
+                             (SELECT COALESCE(json_agg(d.n ORDER BY d.n COLLATE "C"), '[]'::json)
+                              FROM (SELECT DISTINCT il.name AS n
+                                    FROM kind_implementation_ids(l.ref, q.name) AS i(id)
+                                    JOIN resource_kinds ik ON ik.id = i.id
+                                    JOIN libs il ON il.module_id = ik.module_id) d) AS modules
+                      FROM placed q
+                      WHERE q.module_id = l.module_id AND q.abstract) p)
+                 AS abstracts,
                (SELECT COALESCE(json_agg(mr.name ORDER BY mr.name), '[]'::json)
                 FROM module_resources mr
-                WHERE mr.module_id = mv.module_id AND mr.version = mv.version)
+                WHERE mr.module_id = l.module_id AND mr.version = l.version)
                  AS instances,
-               mv.root_kind IS NOT DISTINCT FROM 'Builtins' AS builtin
-        FROM modules m
-        JOIN module_versions mv ON mv.module_id = m.id AND mv.version = m.latest_version
-        WHERE mv.root_kind IS DISTINCT FROM 'Application'
-          AND COALESCE(mv.deprecated_reason, '') = ''
-          AND ($1 = '' OR module_publisher(m.ref, m.transport) = $1)
-        ORDER BY m.ref
+               l.root_kind IS NOT DISTINCT FROM 'Builtins' AS builtin
+        FROM libs l
+        ORDER BY l.ref
       bindings:
         - !cel "inputs.publisher"
 outputs:
   libraries: !cel >-
     steps.rows.result.rows
-      .filter(r, size(r.kinds) > 0 || size(r.instances) > 0)
+      .filter(r, size(r.kinds) > 0 || size(r.abstracts) > 0 || size(r.instances) > 0)
       .map(r, compact({'ref': r.ref, 'name': r.name, 'summary': r.summary,
                        'builtin': r.builtin ? dyn(true) : dyn(null),
                        'kinds': size(r.kinds) == 0 ? dyn(null) : dyn(r.kinds),
+                       'abstracts': size(r.abstracts) == 0 ? dyn(null) : dyn(r.abstracts),
                        'instances': size(r.instances) == 0 ? dyn(null) : dyn(r.instances)}))
 ---
 # THE definition of a module the catalog answers for: one whose latest version's
@@ -1005,9 +1040,16 @@ outputs:
         : {'version': r.version, 'integrity': r.integrity, 'advisories': r.advisories,
            'advisoriesComplete': r.advisoriesComplete})
 ---
-# Every kind that implements a given contract, across module boundaries — the
-# derived grouping axis. A backend is discoverable from the abstract it extends
-# without the abstract's module knowing it exists.
+# Every implementation of a given contract, across module boundaries: an
+# exported kind that is not an abstract and whose `extends` chain reaches the
+# contract, in any module (the contract's own included), read when the query
+# runs through `kind_implementation_ids` — the one definition the module search
+# and the library index read too. A backend is discoverable from the contract
+# without the contract's module knowing it exists.
+#
+# `implementations` is the HTTP route's fixed row shape; `detailed` adds what a
+# model chooses a backend by: the kernels that load the kind (omitted when it is
+# portable or built-in) and its deprecation.
 kind: Telo.Sequence
 metadata: { name: implementations }
 inputType:
@@ -1017,8 +1059,8 @@ outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
-    properties: { implementations: { type: array } }
-    required: [implementations]
+    properties: { implementations: { type: array }, detailed: { type: array } }
+    required: [implementations, detailed]
 steps:
   - name: rows
     invoke: !ref query
@@ -1026,16 +1068,30 @@ steps:
       sql: >-
         SELECT m.ref, rk.version, rk.name AS kind, rk.capability, rk.description,
                (SELECT COALESCE(json_agg(json_build_object('slug', s, 'label', l) ORDER BY s), '[]'::json)
-                FROM unnest(rk.categories, rk.category_labels) AS t(s, l)) AS categories
-        FROM resource_kinds rk
-        JOIN modules m ON m.id = rk.module_id AND m.latest_version = rk.version
-        WHERE rk.extends_ref = $1 AND rk.extends_kind = $2 AND rk.exported
+                FROM unnest(rk.categories, rk.category_labels) AS t(s, l)) AS categories,
+               rk.portable, rk.runtimes,
+               COALESCE(mv.root_kind, '') = 'Builtins' AS builtin,
+               kind_deprecation(rk.id) AS deprecation
+        FROM kind_implementation_ids($1, $2) AS i(id)
+        JOIN resource_kinds rk ON rk.id = i.id
+        JOIN modules m ON m.id = rk.module_id
+        LEFT JOIN module_versions mv ON mv.module_id = rk.module_id AND mv.version = rk.version
         ORDER BY m.ref, rk.name
       bindings:
         - !cel "inputs.ref"
         - !cel "inputs.kind"
 outputs:
-  implementations: !cel "steps.rows.result.rows"
+  implementations: !cel >-
+    steps.rows.result.rows.map(r, {'ref': r.ref, 'version': r.version, 'kind': r.kind,
+                                   'capability': r.capability, 'description': r.description,
+                                   'categories': r.categories})
+  detailed: !cel >-
+    steps.rows.result.rows.map(r, merge(
+      {'ref': r.ref, 'version': r.version, 'kind': r.kind, 'capability': r.capability,
+       'description': r.description, 'categories': r.categories},
+      compact({
+        'runtimes': r.portable || r.builtin ? dyn(null) : dyn(r.runtimes),
+        'deprecated': r.deprecation})))
 ---
 # Every module that imports a given module — the reverse of `imports:`. An
 # importer is listed once, at its latest version: what it imported in an older
