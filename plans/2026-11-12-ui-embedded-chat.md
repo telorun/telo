@@ -1,7 +1,7 @@
 ---
 status: draft
 priority: high
-depends-on: [2026-11-12-auth-visitor.md, 2026-11-12-ui-composable-pages.md]
+depends-on: [2026-11-12-auth-visitor.md]
 packages: [modules/ui, modules/ui-react, modules/ui-embed, modules/conversation, modules/ai-chat, modules/ai-conversation, modules/ai-conversation-sql, examples/chat, apps/authoring-agent, apps/hub, docs]
 refinement: not-started
 ---

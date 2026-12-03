@@ -100,7 +100,16 @@ Then judge, in this order:
    finding whose failure is the reader's time and whose fix is deletion, with the exact text to
    delete. Guides are read whole on every task there, so noise in a `CLAUDE.md` is blocking;
    elsewhere it is non-blocking.
-9. **Overreach.** Only against a stated intent: any edit outside the paths the work was allowed to
+9. **Verbosity.** Code or a comment longer than it needs to be, judged where it stands: a
+   temporary read once, a condition or branch restating another, a check the types already rule
+   out (never one validating input at a boundary), a loop where one expression reads as clearly,
+   a private function that only forwards, a comment saying in several lines what one says. The fix
+   is a shorter version in the same place, given as exact replacement text, that reads at least as
+   clearly. It is never a new or shared helper, an abstraction, code moved to another file, or a
+   change to a boundary, signature or exported surface — and repetition across places is not a
+   finding here. Blocking in the core packages (`analyzer/`, `kernel/`, `sdk/`, `templating/`,
+   `cel/`, both languages); elsewhere non-blocking.
+10. **Overreach.** Only against a stated intent: any edit outside the paths the work was allowed to
    touch, and a change well past its stated size that the intent does not require.
 
 Where a finding rests on behaviour you can run — a manifest that checks clean and fails at boot, a

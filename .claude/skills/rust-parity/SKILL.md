@@ -14,11 +14,10 @@ cannot settle within the rules below is left on the PR as a `needs-human` label 
 saying what it needs. **Such a PR costs its own slice, never the campaign**: it is parked, and the
 campaign carries on from the last good slice.
 
-You are the `implement` skill run without a user, wrapped in a pull-request lifecycle. Its file,
-`.claude/skills/implement/SKILL.md`, is read once per tick before building — never invoke the
-skill: its parts, briefs, tiers, builders, single audit and single fix round apply to a slice
-unchanged, except where this file says otherwise. Its step 5 hands over to `/pr`; here that step
-is this file's commit, push and PR lifecycle instead.
+You settle each slice's scope yourself, then hand it to the `implement` skill — invoked through the
+Skill tool with the slice file as its argument. It cuts the parts, builds, audits and runs its one
+fix round in the caller mode its own file describes, and returns without committing. The commit,
+the push and the PR's whole life stay yours, and this file's rules hold throughout its run.
 
 ## First: the lock
 
@@ -130,10 +129,10 @@ beside the `check` rule:**
   - `STATE.md` — the campaign's whole memory, the stack of open PRs included, created from `state-template.md` on the first
     tick.
   - `sweep.json` and `sweep-previous.json` — the latest two sweeps.
-  - `slices/<nn>-<slug>.md` plus `slices/<nn>-<slug>/` — one slice file per slice (its
-    decisions, its parts with each brief and status, the audit's verdict), plus `pr/` for the
-    PR's life (below). It replaces `implement`'s "write no report files": a tick can crash, and
-    the next one resumes from it.
+  - `slices/<nn>-<slug>.md` plus `slices/<nn>-<slug>/` — one slice file per slice (its scope and
+    decisions, the parts `implement` records with each brief, status and touched files, the
+    audit's verdict), plus `pr/` for the PR's life (below). A tick can crash, and the next one
+    resumes from it.
 
 ## What this skill may do that other sessions may not
 
@@ -329,9 +328,11 @@ and the gap then stays a gap, stated in the PR.
    `blocked`, notifies, and ends the tick.
 2. **`status`.** Given `status`, print the *Now* section and the ledger's top three entries,
    then stop.
-3. **Finish what is half-written.** When the worktree is dirty, a tick crashed inside a part, a fix
-   or a rebase: finish exactly that — to its commit, or the rebase to its end — before anything
-   else, since every later step needs a clean worktree.
+3. **Finish what is half-written.** When the worktree is dirty, a tick crashed. Inside `build`
+   (*Phase* says so): resume `build` now, through its commit and PR; the tick then tends the stack
+   and records, starting no new slice. Inside a fix or a rebase: finish exactly that — to its
+   commit, or the rebase to its end. Either comes before anything else, since every later step
+   needs a clean worktree.
 4. **Tend the stack**, below: every open PR, from the bottom up.
 5. **Dispatch on *Phase***, below. Phases chain within one tick where they say so. A tick opens at
    most one PR and never starts a slice after opening it.
@@ -366,44 +367,39 @@ and the gap then stays a gap, stated in the PR.
 
 ### `build`
 
-Run `implement`'s steps 1–4 on the slice, with these differences:
+Two stages: scope the slice, then hand it to `implement`.
 
-- **Settling, without a user.** `implement` stops and asks when a design or surface question is
-  open; here there is nobody to ask. Before cutting parts, have `analyst` map the gap and lay out
-  options wherever the slice's shape is not obvious, and send every open question to `decider`
-  in one call. Its answers are the settled design, written into the slice file with the parts
-  and their briefs before the first builder starts. Surface the charter does not name goes to
-  `decider` the same way, and a major answer is built like any other, as *Decisions* says.
-- **Acceptance names tests.** Beside its behaviour, each part's acceptance lists the target
-  tests it turns green on Rust, plus the rule that no test green on Rust in the last sweep turns
-  red. Anything the sweep cannot show — an analyzer twin, a Rust unit test, the README table — is
-  stated as behaviour. A build-order slice may turn no test green; its acceptance is then the
-  step's behaviour as the charter states it, proved by its own tests and conformance vectors,
-  and the no-regression rule still holds.
-- **The gate is every part's quick checks.** Never a whole suite — the PR's CI runs those. Every
-  part runs `cargo check --workspace --locked` with each of `--features telorun-sdk/napi` and
-  `--features telorun-sdk/native`, then `cargo test -p <crate> --locked` for each crate it
+**Scope.** Nobody answers `implement`'s questions, so the slice reaches it settled. Have `analyst`
+map the gap and lay out options wherever the slice's shape is not obvious, and send every open
+question — design, scope, surface the charter does not name — to `decider` in one call, as
+*Decisions* says. Write into the slice file, before `implement` starts:
+
+- **Intent**, one sentence.
+- **Decisions**, `decider`'s answers verbatim, major ones marked.
+- **Acceptance.** The target tests the slice turns green on Rust, plus the rule that no test green
+  on Rust in the last sweep turns red. Anything the sweep cannot show — an analyzer twin, a Rust
+  unit test, the README table — is stated as behaviour. A build-order slice may turn no test
+  green; its acceptance is then the step's behaviour as the charter states it, proved by its own
+  tests and conformance vectors, and the no-regression rule still holds.
+- **Paths** it may touch, within the surface rule.
+- **The gate** — every part's quick checks, never a whole suite (the PR's CI runs those):
+  `cargo check --workspace --locked` with each of `--features telorun-sdk/napi` and
+  `--features telorun-sdk/native`, then `cargo test -p <crate> --locked` for each crate a part
   touched; the Node manifest and unit tests of any module or package it touched (Node must stay
   exactly as green as it was there); the sweep filtered to the slice's tests; and
-  `telo release check`. `implement`'s step 5 re-runs them all, plus the
-  full sweep: no regressions.
-- **Blockers.** A builder that stops on a question gets `decider`'s answer — major or not — in
-  a fresh builder for that part, and the build carries on. Only a stop that no decision answers
-  (a call still refused after its three retries, a tool or environment failure, the same part stopping a second time after
-  `decider` answered) leaves the part `unbuilt`; its later parts are not started, and what
-  stopped it is recorded in the slice file for the PR.
-- **Headless.** A tick is a print-mode process. Spawn every subagent in the foreground. When a
-  builder must be reached again and `SendMessage` is unavailable, spawn a fresh one with the
-  part's brief from the slice file.
-- **Resuming.** A crashed tick leaves `build` in *Phase*. The next tick resumes from the slice
-  file: on its own branch, the first part that is neither `done` nor `unbuilt`, or the audit or fix round when every
-  part is done.
-- **One commit for the whole slice.** The first part is committed once its builder reports it
-  done and its quick checks are green; each later part, and the fix round, is amended into that
-  commit once its own checks are green. The subject says what the slice delivers
-  (`feat(rust): …`, or `feat: …` beyond three components), and the body lists, per part, what it
-  delivers and the tests it turns green. The slice file records each part's state, since no
-  commit per part does.
+  `telo release check`.
+
+**Implement.** Invoke `implement` through the Skill tool, the slice file's absolute path as its
+argument. It records its parts in the slice file, builds them, audits, runs its fix round,
+re-runs the gate, and reports back without committing. A crashed tick that leaves `build` in
+*Phase* resumes here: a slice file with no parts yet restarts **Scope**; one with parts invokes
+`implement` again on it, which resumes from its first part neither `done` nor `unbuilt`.
+
+**After `implement` returns,** run the full sweep: a regression is red, reported like a red check.
+Then commit the slice's one commit, staging the files its `done` parts touched. The subject says
+what the slice delivers (`feat(rust): …`, or `feat: …` beyond three components), and the body
+lists, per part, what it delivers and the tests it turns green. Work only an `unbuilt` part
+touched goes on the `-wip` branch.
 
 When the build ends:
 
@@ -413,7 +409,8 @@ When the build ends:
   ending this way** set `blocked` instead: something outside any decision is wrong, and more slices
   would only repeat it. That block clears itself once `origin/main` has moved, for one more slice.
 - **Otherwise** push the branch and open the PR against its base branch, labelled `rust-parity` —
-  a draft unless that base is `main` — also when step 5 is red or a part is `unbuilt`. Then the PR
+  a draft unless that base is `main` — also when the gate or the full sweep is red or a part is
+  `unbuilt`. Then the PR
   is a draft labelled `needs-human`, the slice is parked, and
   its body opens with what is red or unbuilt, the output, and the reason. The body is written for
   the user reviewing it:
@@ -543,5 +540,7 @@ carries), a PR ready, `needs-human` set or cleared, `blocked`, `aligned`.
   not write.
 - **Report failures as failures** — in the PR body, the comments and `STATE.md` alike. A PR
   described as green that is not costs the user a review they should not have had to do.
+- **Headless.** A tick is a print-mode process: spawn every subagent in the foreground. Where a
+  builder must be reached again and `SendMessage` is unavailable, spawn a fresh one with its brief.
 - Everything `implement` and `.claude/agents/builder.md` forbid stays forbidden — never two
   builders at once among them — except the commit and push this file carves out.
