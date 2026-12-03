@@ -9,9 +9,15 @@ export interface Option {
   label: string;
 }
 
+/** One of the five control sizes: a step of the `control-height.<step>` tokens.
+ *  A control puts it as `data-size` on its root parts and on every layer root it draws. */
+export type Size = "xs" | "sm" | "md" | "lg" | "xl";
+
 /** What the renderer says of the element a person focuses; the control
  *  forwards each to that element. */
 export interface Semantics {
+  /** How big the control is drawn. */
+  size: Size;
   /** Set on the focusable element: what a label's `for` points at. */
   id: string;
   /** The accessible name, where no label element names the control. */
@@ -100,6 +106,8 @@ export interface DateRange {
 }
 
 export interface DateRangeInputProps {
+  /** How big the control is drawn. */
+  size: Size;
   /** Set on the group; the two dates carry `<id>-from` and `<id>-to`. */
   id: string;
   /** The group's accessible name. */
@@ -271,6 +279,8 @@ export interface ComboboxProps extends Semantics {
 }
 
 export interface ListboxProps {
+  /** How big the control is drawn. */
+  size: Size;
   /** The list's accessible name. */
   label: string;
   multiple: boolean;
@@ -325,6 +335,8 @@ export interface MenuItem extends Option {
 }
 
 export interface MenuProps {
+  /** How big the menu is drawn: the step of the button it opens from. */
+  size: Size;
   open: boolean;
   /** The things to do, each a key and its finished text. */
   items: MenuItem[];
@@ -357,6 +369,8 @@ export interface NavigationEntry {
 }
 
 export interface NavigationProps {
+  /** How big the navigation and its panels are drawn. */
+  size: Size;
   /** Given, the navigation is a landmark this names; without it, none. */
   label?: string;
   /** In a row, in a column, or in a column of each top-level entry's first
@@ -378,6 +392,8 @@ export interface NavigationProps {
 }
 
 export interface TabsProps {
+  /** How big the tabs are drawn. */
+  size: Size;
   /** The tab list's accessible name. */
   label?: string;
   /** The tabs, in order, each a key and its finished text. */
@@ -413,6 +429,8 @@ export interface ToastItem {
 }
 
 export interface ToasterProps {
+  /** How big the toaster and its toasts are drawn. */
+  size: Size;
   /** The toasts shown, oldest first; empty while none is up. */
   items: ToastItem[];
   /** The edge it sits at, and where along it. */

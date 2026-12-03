@@ -34,7 +34,7 @@ content:
         page: !ref postPage
         pathParams: { id: hello }
         queryParams: { from: list }
-        surface: { kind: Ui.Drawer, size: large, address: { name: post } }
+        surface: { kind: Ui.Drawer, size: lg, address: { name: post } }
 ---
 kind: Ui.Form
 metadata: { name: publish }
@@ -72,18 +72,18 @@ steps:
           href: { path: { value: "/posts/{id}" }, pathParams: { id: { value: hello } }, queryParams: {} }
         - type: openPage
           href: { path: { value: "/posts/{id}" }, pathParams: { id: { value: hello } }, queryParams: {} }
-          surface: { type: dialog, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+          surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
           keepsSurface: true
         - type: openPage
           href: { path: { value: "/posts/{id}" }, pathParams: { id: { value: hello } }, queryParams: {} }
-          surface: { type: dialog, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+          surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
           keepsSurface: false
         - type: openPage
           href: { path: { value: "/posts/{id}" }, pathParams: { id: { value: hello } }, queryParams: { from: { value: list } } }
           surface:
             type: drawer
-            side: end
-            size: large
+            side: null
+            size: lg
             modal: true
             dismiss: { escape: true, outside: true, closeButton: true }
             address: { name: post }
@@ -97,5 +97,5 @@ steps:
       expected:
         - type: openPage
           href: { path: { value: "/posts/{id}" }, pathParams: { id: { expression: result.id, chain: { root: result, path: [id] } } }, queryParams: {} }
-          surface: { type: dialog, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+          surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
           keepsSurface: true

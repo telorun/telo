@@ -1,0 +1,11 @@
+units:
+  modules/ui-react: Added
+body: The controls contract ui_react_controls-6 gains a required size prop (xs, sm, md,
+  lg or xl) on the twenty sized controls and the state data-size on each one's root and
+  on every layer root it draws. The renderer passes every control the step of the form,
+  filters, listing, prompt, chat or pane it draws it in, marks data-size on every button
+  it draws and on the roots of form, filters, listing, chat, navbar, nav-column and
+  badge, and draws a button outside every sized element at the application's buttonSize.
+  The layout contract ui_react_layouts-2 gains size, the listing's step, which the
+  built-in layouts carry on their buttons. A surface's, an aside's and a card layout's
+  data-size is respelled sm, md, lg (and full).

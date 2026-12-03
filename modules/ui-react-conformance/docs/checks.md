@@ -64,8 +64,36 @@ stylesheets and its sets' stylesheets against what was drawn:
    property; a token nothing reads is `token-unread`, since a brand setting it
    would change nothing. A token the renderer's own layer reads — the
    contract's `rendererTokens`: `width.page`, the measure of a contained page,
-   and `space.page`, the page inset — needs no `var()` of the theme's; it
-   still needs a default.
+   `space.page`, the page inset, `width.sm`, `width.md` and `width.lg`, the
+   widths of its surfaces and asides, and `control-height.xs` … `xl`, the
+   units of its measures counted in controls — needs no `var()` of the theme's;
+   it still needs a default.
+6. **A theme sizes everything from tokens.** Over the theme's stylesheets and
+   its control sets' stylesheets, a declaration may hold no absolute length
+   (`px`, `rem`, `pt`, `pc`, `cm`, `mm`, `in`, `Q`) other than `0` and a
+   one-pixel hairline (`1px`, `-1px`, in any property) — box metrics, spacing,
+   gaps, insets, type size, radius, flex and grid tracks, transforms and the
+   theme's own private custom properties — and no colour other than
+   `transparent`, `currentColor` and `inherit`, which is `length-literal` and
+   `color-literal`; a colour function is a literal unless it is written relative
+   to a colour it reads (`rgb(from var(--telo-color-accent) r g b / 50%)`), so
+   `rgb(0 0 0 / var(--alpha))` is one, and so is a CSS system colour (`Canvas`,
+   `CanvasText`, `ButtonFace`, `Highlight`, …), which the viewer's settings
+   choose. The one exemption is a design token's default: the value of a
+   `--telo-*` custom property that is one of the closed token set, in a rule
+   whose selector is `:root` (under a media query too). Any other `--telo-*`
+   declaration — in another rule, or one the token set does not name — is held
+   to the rules like a private property. Percentages, viewport and
+   font-relative units (`em`, `ch`), border and outline widths and offsets,
+   shadows (their colours excepted) and text decoration are not lengths here. A
+   theme derives a step's metrics from `var(--telo-control-height-<step>)`, the
+   type scale and the other tokens, or a `calc()` over them, a surface's or
+   aside's width from `width.sm|md|lg`, and uses `space.*` for gaps, padding,
+   margins and insets alone.
+7. **Every control step is styled.** Each of `xs`, `sm`, `md`, `lg` and `xl`
+   that no rule of the theme or its sets selects through `[data-size="<step>"]`
+   (not under `:not()`) is `size-unstyled`, since a control drawn at it would
+   look like the default.
 
 A stylesheet the parser cannot parse, or a selector the window cannot match, is
 `stylesheet-unparseable`. A scene whose own expectations fail while drawn with
@@ -111,6 +139,9 @@ not load, or lacks a control it implements, is `controls-load-failed`.
 | `property-reserved` | `<part>: <property>`, `<part>[<state>]: <property>`, `[<state>]: <property>` for a reservation naming no part, or `holding <part>: <property>` / `after <part>: <property>` for one in a relation to a part | a rule matching the part — while it carries the state, when one is named — sets a property the renderer's layout depends on |
 | `token-default-missing` | the token's dotted name | neither the theme's `tokens` nor a `:root` rule of its stylesheets gives the token a value |
 | `token-unread` | the token's dotted name | no `var()` of the theme's stylesheets reads the token |
+| `length-literal` | `<property>: <length>` | a declaration outside a design token's default holds an absolute non-zero length other than a one-pixel hairline |
+| `color-literal` | `<property>: <colour>` | a declaration outside a design token's default holds a colour other than `transparent`, `currentColor` and `inherit`, a system colour or a colour function not written relative to a colour |
+| `size-unstyled` | the step (`xs` … `xl`) | no rule of the theme or its sets selects the step through `data-size` |
 | `stylesheet-unparseable` | the stylesheet's absolute path | it does not parse, or one of its selectors cannot be matched |
 | `vector-failed` | `<Control>: <vector>` | the control does not meet that behaviour vector; the message gives each failed step |
 | `scene-failed` | the scene's name | a scene breaks while drawn with the theme's controls |

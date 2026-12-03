@@ -2,6 +2,7 @@ import { Component, useContext, useMemo, type CSSProperties, type ReactNode, typ
 import { fillAttribute, styleAttribute, type Style } from "./bindings.js";
 import { useClockPlace, useClockSite } from "./clock-site.js";
 import { evaluate, holds, readsRoot, rowProperty, type Binding } from "./delegated.js";
+import { StepContext, stepOf } from "./control-size.js";
 import { useTextNode, ValueError } from "./value-error.js";
 import { Displayed, type ButtonSpec } from "./display-button.js";
 import { ChatNode, type ChatNodeSpec } from "./chat/chat-node.js";
@@ -119,10 +120,13 @@ class NodeBoundary extends Component<{ node: SpecNode; children: ReactNode }, No
 /** One node, inside a boundary of its own. */
 export function Node({ node }: { node: SpecNode }): ReactNode {
   const embedded = useContext(EmbeddedContext);
+  // A node's step is its own: what it holds takes none from the node holding it.
   const inside = (
-    <NodeBoundary node={node}>
-      <Drawn node={node} embedded={embedded} />
-    </NodeBoundary>
+    <StepContext.Provider value={stepOf(node)}>
+      <NodeBoundary node={node}>
+        <Drawn node={node} embedded={embedded} />
+      </NodeBoundary>
+    </StepContext.Provider>
   );
   // Only the node itself is embedded: what it draws beneath is not.
   const drawn = <EmbeddedContext.Provider value={false}>{inside}</EmbeddedContext.Provider>;
@@ -210,7 +214,7 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
     }
     case "badge":
       return (
-        <span data-telo-part="badge" data-fill={fill} data-style={style}>
+        <span data-telo-part="badge" data-size={stepOf(node) ?? undefined} data-fill={fill} data-style={style}>
           {textNode(node.text)}
         </span>
       );

@@ -238,7 +238,7 @@ steps:
             surface:
               type: drawer
               side: end
-              size: medium
+              size: md
               modal: true
               dismiss: { escape: true, outside: true, closeButton: true }
               compact:
@@ -251,7 +251,7 @@ steps:
             surface:
               type: drawer
               side: end
-              size: medium
+              size: md
               modal: true
               dismiss: { escape: true, outside: true, closeButton: true }
               address: { name: todo }
@@ -288,7 +288,7 @@ steps:
               to: openPage
               surface: &dialog
                 type: dialog
-                size: medium
+                size: md
                 modal: true
                 dismiss: { escape: true, outside: true, closeButton: true }
             edit:

@@ -187,6 +187,7 @@ steps:
             - { type: link, fill: false, text: { lang: pl, message: [Pomoc] }, to: { type: navigate, href: { path: { value: /help }, pathParams: {}, queryParams: {} } }, button: null }
             - type: menu
               fill: false
+              size: md
               text: { lang: pl, message: [Pomoc] }
               items: [ { type: link, fill: false, text: { lang: pl, message: [Pomoc] }, to: { type: navigate, href: { path: { value: /help }, pathParams: {}, queryParams: {} } }, button: null, style: strong } ]
         english:
@@ -198,6 +199,7 @@ steps:
             - { type: link, fill: false, text: { lang: en, message: [Help] }, to: { type: navigate, href: { path: { value: /help }, pathParams: {}, queryParams: {} } }, button: null }
             - type: menu
               fill: false
+              size: md
               text: { lang: en, message: [Help] }
               items: [ { type: link, fill: false, text: { lang: en, message: [Help] }, to: { type: navigate, href: { path: { value: /help }, pathParams: {}, queryParams: {} } }, button: null, style: strong } ]
         staffHeader:
@@ -205,11 +207,12 @@ steps:
           - { type: link, fill: false, text: { lang: en, message: [Help] }, to: { type: navigate, href: { path: { value: /help }, pathParams: {}, queryParams: {} } }, button: null }
           - type: menu
             fill: false
+            size: md
             text: { lang: en, message: [Help] }
             items:
               - { type: link, fill: false, text: { lang: en, message: [Help] }, to: { type: navigate, href: { path: { value: /help }, pathParams: {}, queryParams: {} } }, button: null, style: strong }
               - { type: link, fill: false, text: { lang: en, message: [Staff] }, to: { type: navigate, href: { path: { value: /staff }, pathParams: {}, queryParams: {} } }, button: null }
-          - { type: badge, fill: false, text: { lang: en, message: [Staff] } }
+          - { type: badge, fill: false, size: md, text: { lang: en, message: [Staff] } }
         etagsDiffer: true
         page:
           lang: pl

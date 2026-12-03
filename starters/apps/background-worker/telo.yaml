@@ -386,6 +386,7 @@ routes:
 kind: Ui.Page
 metadata: { name: queuePage }
 path: /
+width: contained
 title: Queue
 children:
   - { type: text, text: "Enqueue a job", style: title }

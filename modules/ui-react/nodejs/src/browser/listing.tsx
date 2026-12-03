@@ -1,3 +1,4 @@
+import { useStep } from "./control-size.js";
 import { segment } from "./address-wire.js";
 import { resolveBasePath, unresolvedFailure, type BasePath } from "./base-path.js";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type RefCallback } from "react";
@@ -105,10 +106,11 @@ const layoutOf = (type: string): ComponentType<LayoutProps> | undefined =>
 /** The control loading a read's next page: pressed, or under `scroll` when it comes into view. */
 export function LoadMore({ read, scroll }: { read: ReadView; scroll: boolean }) {
   const say = useSay();
+  const step = useStep();
   const end = useEndReached(scroll, read.hasMore && !read.loading && read.failure === undefined, read.loadMore);
   if (!read.hasMore) return null;
   return (
-    <button data-telo-part="load-more" type="button" ref={end} aria-busy={read.loading ? true : undefined} onClick={read.loadMore}>
+    <button data-telo-part="load-more" data-size={step} type="button" ref={end} aria-busy={read.loading ? true : undefined} onClick={read.loadMore}>
       {say("loadMore")}
     </button>
   );
@@ -128,12 +130,14 @@ export function LoadMore({ read, scroll }: { read: ReadView; scroll: boolean }) 
 /** A record's edit button: the place drawing its label, so a label reading the clock is its own. */
 function RowEdit({ press, scope, onPress }: { press: PressSpec; scope: Roots; onPress: (button: HTMLElement | null) => void }) {
   const text = useText();
+  const step = useStep();
   useClockPlace([press.label], scope);
-  return <IconButton part="row-edit" label={text(press.label, undefined, scope)} icon="edit" onClick={onPress} />;
+  return <IconButton size={step} part="row-edit" label={text(press.label, undefined, scope)} icon="edit" onClick={onPress} />;
 }
 
 export function Listing({ node, embedded = false }: { node: SpecNode; embedded?: boolean }) {
   const Icon = useControl("Icon");
+  const step = useStep();
   const host = useHost();
   const say = useSay();
   const store = useHostStore();
@@ -361,6 +365,7 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
           {edits && <RowEdit press={edits} scope={scopeOf(record.row)} onPress={(button) => edit(record, button)} />}
           {node.delete && (
             <IconButton
+              size={step}
               part="row-delete"
               label={say("delete")}
               icon="delete"
@@ -383,7 +388,7 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
   const single = plan.groups === undefined && plan.span === undefined && plan.parent === undefined ? reads.reads[0] : undefined;
   if (unresolved) {
     return (
-      <div ref={anchorRef(node)} data-telo-part="listing" data-state="error" data-fill={fillAttribute(node)} data-style={styleAttribute(node.style)}>
+      <div ref={anchorRef(node)} data-telo-part="listing" data-size={step} data-state="error" data-fill={fillAttribute(node)} data-style={styleAttribute(node.style)}>
         <ErrorNode error={unresolved} />
       </div>
     );
@@ -392,10 +397,10 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
   const showCount = (node.show as { count: boolean }).count;
   const rows = single?.records.length ?? 0;
   return (
-    <div ref={anchorRef(node)} data-telo-part="listing" data-state={state} data-fill={fillAttribute(node)} data-style={styleAttribute(node.style)}>
+    <div ref={anchorRef(node)} data-telo-part="listing" data-size={step} data-state={state} data-fill={fillAttribute(node)} data-style={styleAttribute(node.style)}>
       {creates && (
         <div data-telo-part="listing-toolbar">
-          <button data-telo-part="listing-create" type="button" onClick={(event) => press(creates, extendRoots(rowRoots, { values: {} }, { values: node.schema }), event.currentTarget)}>
+          <button data-telo-part="listing-create" data-size={step} type="button" onClick={(event) => press(creates, extendRoots(rowRoots, { values: {} }, { values: node.schema }), event.currentTarget)}>
             <Icon name="add" />
             {text(creates.label, undefined, extendRoots(rowRoots, { values: {} }, { values: node.schema }))}
           </button>
@@ -432,8 +437,8 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
             )}
             {pager ? (
               <>
-                <IconButton part="pager-prev" label={say("previousPage")} icon="previous" disabled={!pager.hasPrevious} onClick={pager.previous} />
-                <IconButton part="pager-next" label={say("nextPage")} icon="next" disabled={!pager.hasNext} onClick={pager.next} />
+                <IconButton size={step} part="pager-prev" label={say("previousPage")} icon="previous" disabled={!pager.hasPrevious} onClick={pager.previous} />
+                <IconButton size={step} part="pager-next" label={say("nextPage")} icon="next" disabled={!pager.hasNext} onClick={pager.next} />
               </>
             ) : (
               // A layout of the contract draws its own "Load more"; the table's is the listing's.

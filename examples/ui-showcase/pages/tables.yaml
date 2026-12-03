@@ -166,7 +166,7 @@ content:
             - value: !cel "row.title"
             - value: !cel "row.status"
             - value: !cel "row.dueOn"
-        create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: { kind: Ui.Dialog, size: small } } }
+        create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: { kind: Ui.Dialog, size: sm } } }
         edit:
           to:
             kind: Ui.OpenPage
@@ -174,7 +174,7 @@ content:
             pathParams: { id: !cel "row.id" }
             surface:
               kind: Ui.Dialog
-              size: large
+              size: lg
               modal: false
               dismiss: { outside: false }
               address: { name: taskDialog }
@@ -199,13 +199,13 @@ content:
             - value: !cel "row.title"
             - value: !cel "row.status"
             - value: !cel "row.dueOn"
-        create: { to: { kind: Ui.OpenPage, page: !ref createTaskPage, surface: { kind: Ui.Drawer, side: start, size: small } } }
+        create: { to: { kind: Ui.OpenPage, page: !ref createTaskPage, surface: { kind: Ui.Drawer, side: start, size: sm } } }
         edit:
           to:
             kind: Ui.OpenPage
             page: !ref taskPage
             pathParams: { id: !cel "row.id" }
-            surface: { kind: Ui.Drawer, side: end, size: large, dismiss: { closeButton: false } }
+            surface: { kind: Ui.Drawer, side: end, size: lg, dismiss: { closeButton: false } }
         delete: true
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: tables.yaml, anchor: drawerSurfaces } } }
 
@@ -327,7 +327,7 @@ content:
           to:
             kind: Ui.OpenPage
             page: !ref newTaskPage
-            surface: { kind: Ui.Panel, side: start, size: small, dismiss: { escape: false } }
+            surface: { kind: Ui.Panel, side: start, size: sm, dismiss: { escape: false } }
         edit:
           to:
             kind: Ui.OpenPage
@@ -336,7 +336,7 @@ content:
             surface:
               kind: Ui.Panel
               side: end
-              size: large
+              size: lg
               address: { name: taskPanel }
               compact: { kind: Ui.Drawer, side: bottom }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: tables.yaml, anchor: panelSurfaces } } }

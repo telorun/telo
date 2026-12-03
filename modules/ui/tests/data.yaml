@@ -167,7 +167,8 @@ steps:
                 visible: { expression: "data.authorized", chain: { root: data, path: [authorized] } }
               - type: list
                 fill: false
-                rowActionsDisplay: auto
+                rowActionsDisplay: null
+                size: null
                 heading: { text: Files, context: null, lang: und, computed: false }
                 rows: { expression: data.files, chain: { root: data, path: [files] } }
                 row: { type: object, properties: { name: { type: string, title: Name }, url: { type: string, format: uri-reference, title: Link } } }

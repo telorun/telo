@@ -32,7 +32,7 @@ describe("`row` over a record, in the declared representation", () => {
   const layouts: [string, Record<string, unknown>, string][] = [
     ["a table", { type: "table", columns: [{ header: "N", value: sum("row", "id"), labels: [] }], reads: {} }, "table-cell"],
     ["a list", { type: "list", content, reads: {} }, "value"],
-    ["cards", { type: "cards", content, size: "medium", reads: {} }, "value"],
+    ["cards", { type: "cards", content, size: "md", reads: {} }, "value"],
     ["a board", { type: "board", content, move, reads: { groups: statuses } }, "value"],
   ];
 

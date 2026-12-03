@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { Size } from "./ui-react-controls.js";
 
 /** A read that failed, as the renderer reports it. */
 export interface LayoutError {
@@ -74,6 +75,8 @@ export interface LayoutEnd {
  * nothing and holds nothing the renderer holds.
  */
 export interface LayoutProps extends LayoutLevel {
+  /** How big the listing's controls are: the step its buttons and menus are drawn at. */
+  size: Size;
   /** The props not bound to `row`, given once. */
   props: Record<string, unknown>;
   /** Under a `groups` plan, in order; then `hasMore` says whether more groups exist. */

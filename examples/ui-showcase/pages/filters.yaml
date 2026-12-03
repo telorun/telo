@@ -189,7 +189,7 @@ content:
         policy:
           placement:
             kind: Ui.OverlayPlacement
-            surface: { kind: Ui.Dialog, size: small, address: { name: taskFilters } }
+            surface: { kind: Ui.Dialog, size: sm, address: { name: taskFilters } }
             summary: chips
         content: { type: composite, ref: !ref taskList }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: filters.yaml, anchor: filtersInDialog } } }
@@ -213,7 +213,7 @@ content:
           apply: typing
           placement:
             kind: Ui.OverlayPlacement
-            surface: { kind: Ui.Drawer, side: start, size: small, dismiss: { outside: false } }
+            surface: { kind: Ui.Drawer, side: start, size: sm, dismiss: { outside: false } }
         content: { type: composite, ref: !ref taskList }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: filters.yaml, anchor: filtersInDrawer } } }
 

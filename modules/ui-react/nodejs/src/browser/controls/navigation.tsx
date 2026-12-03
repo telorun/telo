@@ -8,6 +8,7 @@ import { refs } from "./shared.js";
 
 /** What every entry of one navigation reads. */
 interface Scope {
+  size: NavigationProps["size"];
   layout: NavigationProps["layout"];
   /** A group opens a panel over the page (a row, a rail), or in place beneath its button (a column). */
   floating: boolean;
@@ -31,7 +32,7 @@ const initial = (label: string) => (Array.from(label.trim())[0] ?? "").toLocaleU
  * place beneath it in a column. Which groups are open and where a link leads
  * are the renderer's; the control reports intents.
  */
-export function Navigation({ label, layout, items, more, open, attributes, onOpenChange, onChange }: NavigationProps) {
+export function Navigation({ size, label, layout, items, more, open, attributes, onOpenChange, onChange }: NavigationProps) {
   const root = useRef<HTMLElement | null>(null);
   const row = useRef<HTMLUListElement | null>(null);
   const fitting = useFitting(root, row, items, layout === "horizontal" && more !== undefined);
@@ -49,6 +50,7 @@ export function Navigation({ label, layout, items, more, open, attributes, onOpe
   }, []);
   const floating = layout !== "vertical";
   const scope: Scope = {
+    size,
     layout,
     floating,
     open,
@@ -89,6 +91,7 @@ export function Navigation({ label, layout, items, more, open, attributes, onOpe
       {...attributes}
       data-telo-part="navigation"
       data-layout={layout}
+      data-size={size}
       aria-label={label}
       ref={refs(root)}
       onKeyDown={floating ? flowTab(root) : undefined}
@@ -230,7 +233,7 @@ function Panel({ id, entries, chain, trigger, scope }: { id: string; entries: Na
     else if (scope.panels.get(depth) === panel.current) scope.panels.delete(depth);
   };
   return createPortal(
-    <div data-telo-part="nav-panel" {...{ [LAYER]: "" }} data-state="open" id={id} ref={refs(register, panel, setFloating)} style={style}>
+    <div data-telo-part="nav-panel" {...{ [LAYER]: "" }} data-state="open" data-size={scope.size} id={id} ref={refs(register, panel, setFloating)} style={style}>
       <ul>
         {entries.map((entry) => (
           <li key={entry.key}>

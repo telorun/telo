@@ -57,7 +57,7 @@ by a React renderer this module ships prebuilt.
   [`ui-react-conformance`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react-conformance/) from its own tests.
 - **Contained or full-width pages.** A page is drawn within the look's measure,
   centred, or across all the room beside the navigation — chosen for the whole
-  application (`pageWidth`) or per page (`width`), the measure and the inset
+  application (`defaults.elements.page.width`, `full` without one) or per page (`width`), the measure and the inset
   design tokens (`width.page`, `space.page`); a layout's header content is inset
   against the application's width, lining up with a contained page drawn with no
   aside beside it, under every theme, or spans the bar (the layout's `width`).

@@ -1,6 +1,7 @@
 {
   "list": {
     "props": {
+      "size": "md",
       "records": [
         {
           "key": "1",
@@ -353,6 +354,7 @@
   },
   "cards": {
     "props": {
+      "size": "md",
       "records": [
         {
           "key": "1",
@@ -424,7 +426,7 @@
       "props": {
         "windowed": false,
         "pageSize": 2,
-        "size": "small"
+        "size": "sm"
       }
     },
     "vectors": [
@@ -439,7 +441,7 @@
                     "part": "cards-layout"
                   },
                   "name": "data-size",
-                  "value": "small"
+                  "value": "sm"
                 }
               ],
               "text": [
@@ -568,6 +570,7 @@
   },
   "board": {
     "props": {
+      "size": "md",
       "records": [
         {
           "key": "1",
@@ -989,6 +992,7 @@
   },
   "calendar": {
     "props": {
+      "size": "md",
       "records": [
         {
           "key": "1",
@@ -1287,6 +1291,7 @@
   },
   "timeline": {
     "props": {
+      "size": "md",
       "records": [
         {
           "key": "1",
@@ -1611,6 +1616,7 @@
   },
   "tree": {
     "props": {
+      "size": "md",
       "records": [
         {
           "key": "1",

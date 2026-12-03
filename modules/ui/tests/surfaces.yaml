@@ -14,7 +14,7 @@ targets:
 ---
 kind: Ui.Dialog
 metadata: { name: wide }
-size: large
+size: lg
 modal: false
 dismiss: { outside: false }
 address: { name: todo }
@@ -30,7 +30,7 @@ metadata: { name: bubble }
 side: top
 align: end
 dismiss: { escape: false }
-compact: { kind: Ui.Dialog, size: small }
+compact: { kind: Ui.Dialog, size: sm }
 ---
 kind: Ui.InlineSurface
 metadata: { name: inRow }
@@ -38,7 +38,7 @@ metadata: { name: inRow }
 kind: Ui.Panel
 metadata: { name: beside }
 side: start
-size: small
+size: sm
 dismiss: { closeButton: false }
 address: { name: todo }
 ---
@@ -102,7 +102,7 @@ steps:
       expected:
         wide:
           type: dialog
-          size: large
+          size: lg
           modal: false
           dismiss: { escape: true, outside: false, closeButton: true }
           address: { name: todo }
@@ -119,14 +119,14 @@ steps:
           dismiss: { escape: false, outside: true }
           compact:
             type: dialog
-            size: small
+            size: sm
             modal: true
             dismiss: { escape: true, outside: true, closeButton: true }
         inRow: { type: inline }
         beside:
           type: panel
           side: start
-          size: small
+          size: sm
           dismiss: { escape: true, closeButton: false }
           address: { name: todo }
         opened:
@@ -134,7 +134,7 @@ steps:
             surface:
               type: panel
               side: start
-              size: small
+              size: sm
               dismiss: { escape: true, closeButton: false }
               address: { name: todo }
             keepsSurface: false
@@ -146,11 +146,11 @@ steps:
               dismiss: { escape: false, outside: true }
               compact:
                 type: dialog
-                size: small
+                size: sm
                 modal: true
                 dismiss: { escape: true, outside: true, closeButton: true }
             keepsSurface: false
           - { type: openPage, surface: { type: inline }, keepsSurface: false }
           - type: openPage
-            surface: { type: dialog, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+            surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             keepsSurface: true

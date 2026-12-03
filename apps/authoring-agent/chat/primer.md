@@ -5138,7 +5138,7 @@ Where to start:
     the `Ui.Aside` shape a layout's `aside` is too: `{ actions?, content }`
     (`actions`: `link` nodes with `button`, drawn under the toggle's bar and kept
     as stacked glyphs in the folded rail) plus `side`,
-    `size` (`small` | `medium` | `large`), a required `label`, `collapse: {
+    `size` (`sm` | `md` | `lg`), a required `label`, `collapse: {
     collapsed?, state: { key, store } }` and `compact` (default a `Ui.Drawer`
     below the breakpoint), `frame` (`flush` default, attached to the content, or
     `framed`) and `toggle` (a `Ui.IconButton`, default, or `Ui.TextButton`) —
@@ -5309,11 +5309,12 @@ Where to start:
     groups — naming pages by `!ref`, never by path, never derived. Every page a
     navigation entry, an address or a `Ui.OpenPage` names must be listed in
     `pages` (`UI_PAGE_UNROUTED`). `notFound:` is the nodes drawn for an unknown
-    path inside the layout. A page's content is `contained` (the look's centred measure,
-    the `width.page` design token, inset by `space.page`) unless
-    `UiReact.App.pageWidth` or the page's own `width` says `full`; the
-    header's content lines up with a contained page unless the layout's `width`
-    (default: the app's `pageWidth`) says `full` —
+    path inside the layout. A page's content is `full` width unless the page's own
+    `width: contained` (the look's centred measure, the `width.page` design
+    token, inset by `space.page`) or the App's `defaults: { elements: { page: {
+    width: contained } } }` says otherwise: write `contained` on a page of
+    text or a form, leave a listing, table, board or dashboard `full`; the
+    header's content follows the layout's `width`, else the same default —
     never a `max-width` or an inline padding on `page`, `main`, `header` or
     `footer` in a stylesheet. A theme's header row rules go through the
     `navbar` part (`[data-telo-part="header"] > [data-telo-part="header-content"] > …`). An entry's `icon:` is a `Ui.FileIcon` (`file`) or a
@@ -5322,6 +5323,32 @@ Where to start:
     share it. The
     `UiReact.App` is listed under the same `Http.Server`'s `mounts` as the API
     it calls.
+  - **Sizes and defaults — change the look in this order and stop at the
+    first that does the job.** (1) The element's own key: `size` (`xs` | `sm` |
+    `md` | `lg` | `xl`, a `Ui.Size`) on a button display (`Ui.TextButton`,
+    `Ui.IconButton`), the `badge`, `menu`, `tabs`, `list` and `markdown` nodes,
+    `Ui.Form`, `Ui.Prompt`, `Ui.Filters`, `Ui.Listing`, `Ui.Chat` and a
+    navigation pane (`CrudUi.Admin` forwards it) — how big what the element
+    draws itself is, never the nodes written inside it; a surface's, aside's
+    or card layout's `size` is its WIDTH (`sm` | `md` | `lg`, `full` on a
+    dialog or drawer). (2) `UiReact.App.defaults` — the same keys for every
+    element of a kind: `defaults: { size: sm }` is a compact screen,
+    `defaults: { elements: { dialog: { size: lg } } }` bigger dialogs;
+    top-level `size` is the control step, `elements` holds one closed entry per
+    element (`button`, `badge`, `menu`, `tabs`, `list`, `markdown`, `form`,
+    `prompt`, `filters`, `listing` — also `rowActionsDisplay`, `show.count` —
+    `chat`, `navigationPane`, `listLayout.frame`, `cardLayout.size`,
+    `dialog.size`, `drawer` / `panel` `side` and `size`, `popover`
+    `side` and `align`, `aside` `side`, `size` and `frame`, `time.relative`,
+    `page.width`), a misspelling refused before the app runs; `pageWidth` is
+    gone (`defaults.elements.page.width`). A "compact screen" or "bigger
+    dialogs" is answered with `defaults`, never a stylesheet. (3) `tokens`
+    (`Ui.DesignTokens`): what a step, colour or corner measures for the brand
+    (`control-height.xs` … `xl`, `font-size.*`, `radius.*`, `color.*`, and
+    `width.sm|md|lg`, 20/26/36rem: what a dialog, drawer, panel or aside of that
+    `size` measures, popovers and toasts reading `width.sm`; a theme must default
+    all three), never to make one kind of element bigger. (4) A stylesheet, only for what no key or
+    token expresses, with tokens and no literal lengths or colours.
   - **A record's screens are pages, never openers.** An edit screen is a
     `Ui.Page` at the item's address holding a `query` node and, in its
     `content`, a `Ui.Form` with `record: { presentation, key: !cel "data.id" }`
@@ -5386,7 +5413,7 @@ Where to start:
         kind: Ui.OpenPage
         page: !ref newTaskPage
         queryParams: { status: !cel "values.status" }
-        surface: { kind: Ui.Dialog, size: small }
+        surface: { kind: Ui.Dialog, size: sm }
     edit:
       to:
         kind: Ui.OpenPage

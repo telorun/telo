@@ -290,6 +290,7 @@ reloadOn: [focus, unauthorized]
 kind: Ui.Page
 metadata: { name: reportsPage }
 path: /
+width: contained
 title: Reports
 children:
   - { type: text, text: Monthly reports, style: title }

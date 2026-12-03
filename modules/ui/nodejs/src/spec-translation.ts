@@ -36,20 +36,34 @@ function atPointer(document: JsonSchema, pointer: string): unknown {
   return at;
 }
 
-export class SpecTranslator<T> {
+/** What a walk does where it reads the value: each hook is optional. */
+export interface SpecWalkHooks {
+  /** The replacement of a text record the schema types. A walk without it leaves records as they are. */
+  readonly record?: (record: TextRecord) => unknown;
+  /** Skip every subtree the schema says holds no text record. */
+  readonly onlyTexts?: boolean;
+  /** An object as the walk reaches it, before its branch is chosen and its members entered. */
+  readonly before?: (value: Record<string, unknown>) => Record<string, unknown>;
+}
+
+/** A walk over a value by `Ui.SpecNode`: only a member the schema declares is entered. */
+export class SpecWalker {
   private readonly reaches = new WeakMap<object, boolean>();
   private readonly bound: unknown;
 
   constructor(
-    private readonly schemas: SpecSchemas,
-    private readonly translate: (record: TextRecord) => T,
+    protected readonly schemas: SpecSchemas,
+    private readonly hooks: SpecWalkHooks,
   ) {
     this.bound = (schemas.root.$defs as JsonSchema | undefined)?.BoundText;
   }
 
-  /** `node`, a `Ui.SpecNode`, with every text it holds translated. */
-  node(node: unknown): unknown {
-    return this.walk(node, { node: this.schemas.root, document: this.schemas.root });
+  /** `value`, read as the shape `Ui.SpecNode` declares at `pointer` (`/$defs/Aside`), the node itself by default. */
+  node(value: unknown, pointer = ""): unknown {
+    const root = this.schemas.root;
+    const at = pointer === "" ? root : atPointer(root, pointer);
+    if (!isObject(at)) throw new Error(`Ui.SpecNode declares no shape at "${pointer}".`);
+    return this.walk(value, { node: at, document: root });
   }
 
   private follow(located: Located): Located | undefined {
@@ -61,6 +75,21 @@ export class SpecTranslator<T> {
     if (!document) return undefined;
     const target = atPointer(document, hash < 0 ? "" : ref.slice(hash + 1));
     return isObject(target) ? { node: target, document } : undefined;
+  }
+
+  /** Whether the schema names the members of an object, so a value there is a spec and not open data. */
+  private declaresShape(located: Located, depth = 0): boolean {
+    const node = located.node;
+    if (isObject(node.properties)) return true;
+    if (depth > 8) return false;
+    return (["anyOf", "oneOf"] as const).some(
+      (key) =>
+        Array.isArray(node[key]) &&
+        node[key].some((branch: JsonSchema) => {
+          const next = isObject(branch) ? this.follow({ node: branch, document: located.document }) : undefined;
+          return next !== undefined && this.declaresShape(next, depth + 1);
+        }),
+    );
   }
 
   /** Whether a text record lies anywhere beneath a schema node. */
@@ -120,16 +149,17 @@ export class SpecTranslator<T> {
     return true;
   }
 
-  private walk(value: unknown, at: Located): unknown {
+  private walk(value: unknown, at: Located, prepared = false): unknown {
     const located = this.follow(at);
     if (!located || value === null || typeof value !== "object") return value;
     const node = located.node;
-    if (isRecordSchema(node)) return isTextRecord(value) ? this.translate(value) : value;
-    if (!this.reachesText(located)) return value;
+    if (isRecordSchema(node)) return isTextRecord(value) && this.hooks.record ? this.hooks.record(value) : value;
+    if (this.hooks.onlyTexts && !this.reachesText(located)) return value;
+    if (!prepared && this.hooks.before && isObject(value) && this.declaresShape(located)) value = this.hooks.before(value);
     for (const key of ["anyOf", "oneOf"] as const) {
       if (!Array.isArray(node[key])) continue;
       const branch = node[key].find((candidate: JsonSchema) => this.matches(value, { node: candidate, document: located.document }));
-      return branch ? this.walk(value, { node: branch, document: located.document }) : value;
+      return branch ? this.walk(value, { node: branch, document: located.document }, true) : value;
     }
     if (Array.isArray(value)) {
       if (!isObject(node.items)) return value;
@@ -147,11 +177,18 @@ export class SpecTranslator<T> {
           : undefined;
       out[key] = schema ? this.walk(member, { node: schema, document: located.document }) : member;
     }
-    if (node === this.bound && isObject(out.text)) {
+    if (node === this.bound && this.hooks.record && isObject(out.text)) {
       const { text, ...rest } = out;
       return { ...text, ...rest };
     }
     return out;
+  }
+}
+
+/** Every text a `Ui.SpecNode` holds, translated; the shape of the node is the schema's. */
+export class SpecTranslator<T> extends SpecWalker {
+  constructor(schemas: SpecSchemas, translate: (record: TextRecord) => T) {
+    super(schemas, { record: translate, onlyTexts: true });
   }
 }
 

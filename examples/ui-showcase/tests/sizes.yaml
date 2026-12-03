@@ -1,0 +1,86 @@
+kind: Telo.Application
+metadata:
+  name: UiShowcaseSizesTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/ui-showcase` on a database of its own and reads its sizes
+    page: every sized element written at each of the five steps comes back with
+    that step, and the sidebar application, whose `defaults` write a page width of its
+    own, serves the same steps.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  # The DIRECTORY each run's database goes in; see `serves-the-showcase.yaml`.
+  dbFile:
+    env: UI_SHOWCASE_TEST_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: HttpClient.Client
+metadata: { name: browser }
+baseUrl: http://127.0.0.1:8160
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    variables:
+      dbFile: !cel "variables.dbFile.joinPath('ui-showcase-sizes-' + uuidv4() + '.db')"
+    ports: { http: 8160 }
+targets:
+  - !ref app
+steps:
+  - name: page
+    invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/sizes" }
+  - name: sidebarPage
+    invoke: { kind: HttpClient.Request, client: !ref browser, url: "/sidebar/_telo/ui/page?path=/sizes" }
+
+  - name: rows
+    value: !cel "steps.page.result.body.children[0].children"
+
+  # Each step's row holds a button, badge, menu and tabs, then a form and a filter bar over a listing.
+  - name: verifySteps
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        title: !cel "steps.page.result.body.title"
+        width: !cel "steps.page.result.body.width"
+        sidebarButtons: !cel "steps.sidebarPage.result.body.children[0].children.filter(n, n.type == 'columns').map(c, c.children[0].button.size)"
+        sidebarWidth: !cel "steps.sidebarPage.result.body.width"
+        nodes: !cel "steps.rows.result.filter(n, n.type == 'columns').map(c, c.children.map(n, n.type))"
+        buttons: !cel "steps.rows.result.filter(n, n.type == 'columns').map(c, c.children[0].button.size)"
+        smallElements: !cel "steps.rows.result.filter(n, n.type == 'columns').map(c, [c.children[1].size, c.children[2].size, c.children[3].size])"
+        forms: !cel "steps.rows.result.filter(n, n.type == 'form').map(f, f.size)"
+        filters: !cel "steps.rows.result.filter(n, n.type == 'filters').map(f, [f.size, f.content.size])"
+      expected:
+        title: { lang: en, message: [Sizes] }
+        width: contained
+        sidebarWidth: contained
+        nodes:
+          - [link, badge, menu, tabs]
+          - [link, badge, menu, tabs]
+          - [link, badge, menu, tabs]
+          - [link, badge, menu, tabs]
+          - [link, badge, menu, tabs]
+        buttons: [xs, sm, md, lg, xl]
+        sidebarButtons: [xs, sm, md, lg, xl]
+        smallElements:
+          - [xs, xs, xs]
+          - [sm, sm, sm]
+          - [md, md, md]
+          - [lg, lg, lg]
+          - [xl, xl, xl]
+        forms: [xs, sm, md, lg, xl]
+        filters:
+          - [xs, xs]
+          - [sm, sm]
+          - [md, md]
+          - [lg, lg]
+          - [xl, xl]

@@ -5,6 +5,7 @@ import type { Operator } from "./collection.js";
 import { pageToday, PRESET_REASONS, RangePanel, shownDays } from "./date-range-control.js";
 import { unavailable } from "./date-range-entry.js";
 import { writeHeldRange, type HeldRange } from "./date-ranges.js";
+import { useStep } from "./control-size.js";
 import { useControl } from "./effective-controls.js";
 import { usePresentChoices, type FacetScope } from "./filter-choices.js";
 import {
@@ -90,6 +91,7 @@ interface Suggestion {
  */
 export function SearchBox(props: SearchBoxProps) {
   const { fields, draft, presets, change, clear } = props;
+  const step = useStep();
   const say = useSay();
   const text = useText();
   const { lang } = useContext(RendererContext);
@@ -334,13 +336,14 @@ export function SearchBox(props: SearchBoxProps) {
           return (
             <span key={barFilterKey(field)} data-telo-part="search-token">
               {label}
-              <button data-telo-part="search-token-remove" type="button" aria-label={say("clear", { label: text(field.label) })} onClick={() => clear([field], "choice")}>
+              <button data-telo-part="search-token-remove" data-size={step} type="button" aria-label={say("clear", { label: text(field.label) })} onClick={() => clear([field], "choice")}>
                 <Icon name="remove" />
               </button>
             </span>
           );
         })}
         <Combobox
+          size={step}
           id={`${props.id}-search`}
           label={say("searchFilter")}
           invalid={reason !== undefined}

@@ -77,13 +77,13 @@ async function drawnRecords(type: string, resource: MovingResource, inputs: Layo
 export const ListLayoutController = layoutController<ContentResource & { frame?: "framed" | "flush" | null }>(
   "ListLayout",
   () => ({}),
-  (resource, inputs, ctx, owner) => drawnRecords("list", resource, inputs, ctx, owner, { frame: resource.frame ?? "framed" }),
+  (resource, inputs, ctx, owner) => drawnRecords("list", resource, inputs, ctx, owner, { frame: resource.frame ?? null }),
 );
 
-export const CardLayoutController = layoutController<ContentResource & { size?: "small" | "medium" | "large" | null }>(
+export const CardLayoutController = layoutController<ContentResource & { size?: "sm" | "md" | "lg" | null }>(
   "CardLayout",
   () => ({}),
-  (resource, inputs, ctx, owner) => drawnRecords("cards", resource, inputs, ctx, owner, { size: resource.size ?? "medium" }),
+  (resource, inputs, ctx, owner) => drawnRecords("cards", resource, inputs, ctx, owner, { size: resource.size ?? null }),
 );
 
 export const BoardLayoutController = layoutController<MovingResource & { groups: GroupingConfig }>(

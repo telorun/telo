@@ -1,3 +1,4 @@
+import { StepContext, useStep } from "./control-size.js";
 import { Fragment, useContext, useId, useRef, useState, type ReactNode } from "react";
 import { clockBindings, useClockOutcomes, useClockPlace } from "./clock-site.js";
 import { evaluate, type Binding } from "./delegated.js";
@@ -279,6 +280,7 @@ interface CallState {
  */
 function EntryControl({ calls, index, row, rowKey, options }: { calls: CallState; index: number; row: Row; rowKey: string; options: ControlOptions }): ReactNode {
   const text = useText();
+  const step = useStep();
   const entry = calls.entries[index];
   const scope = calls.scopeOf(row);
   const answered = calls.answerOf(index, rowKey);
@@ -303,6 +305,7 @@ function EntryControl({ calls, index, row, rowKey, options }: { calls: CallState
         <Reasoned reason={button.reason}>
           <button
             data-telo-part="row-action"
+            data-size={step}
             type="button"
             data-state={button.submitting ? "submitting" : undefined}
             disabled={button.disabled}
@@ -390,7 +393,9 @@ function PressDialog({ entry, busy, failure, onSend, onClose }: PressDialogProps
   const say = useSay();
   const text = useText();
   const id = useId();
+  const held = useStep();
   const { prompt } = entry;
+  const shown = prompt?.size ?? held;
   const entered = useRecordEntry({ schema: prompt?.schema ?? {}, fields: prompt?.fields ?? [], groups: prompt?.groups ?? [], state: UNKEPT });
   // The label and the confirmation are this dialog's: it draws them.
   useClockPlace([entry.label, entry.confirm]);
@@ -412,6 +417,7 @@ function PressDialog({ entry, busy, failure, onSend, onClose }: PressDialogProps
   };
 
   return (
+    <StepContext.Provider value={shown}>
     <Confirmation
       title={entry.confirm === undefined ? label : text(entry.confirm)}
       confirm={entry.label === undefined ? say("save") : label}
@@ -424,6 +430,7 @@ function PressDialog({ entry, busy, failure, onSend, onClose }: PressDialogProps
       {prompt && (
         <form
           data-telo-part="form"
+          data-size={shown ?? undefined}
           autoComplete="off"
           noValidate
           onSubmit={(event) => {
@@ -440,5 +447,6 @@ function PressDialog({ entry, busy, failure, onSend, onClose }: PressDialogProps
         </form>
       )}
     </Confirmation>
+    </StepContext.Provider>
   );
 }

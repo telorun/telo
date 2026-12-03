@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import type { ComboboxEntry, ComboboxGroup, ComboboxProps } from "../../contract/ui-react-controls.js";
+import type { ComboboxEntry, ComboboxGroup, ComboboxProps, Size } from "../../contract/ui-react-controls.js";
 import { LAYER, useLayer } from "./layers.js";
 import { usePlacement } from "./placement.js";
 import { aria, invalidMark, refs } from "./shared.js";
@@ -60,6 +60,7 @@ export function Combobox({
         data-telo-part="search-input"
         data-state={listed ? "open" : "closed"}
         data-invalid={invalidMark(semantics.invalid)}
+        data-size={semantics.size}
         id={id}
         autoComplete="off"
         spellCheck={false}
@@ -83,6 +84,7 @@ export function Combobox({
       {listed && (
         <ComboboxList
           id={listId}
+          size={semantics.size}
           groups={groups}
           active={active}
           highlighted={highlighted}
@@ -99,6 +101,7 @@ export function Combobox({
 
 function ComboboxList({
   id,
+  size,
   groups,
   active,
   highlighted,
@@ -109,6 +112,7 @@ function ComboboxList({
   onPick,
 }: {
   id: string;
+  size: Size;
   groups: ComboboxGroup[];
   active: number;
   highlighted: string;
@@ -141,6 +145,7 @@ function ComboboxList({
       data-telo-part="combobox-content"
       {...{ [LAYER]: "" }}
       data-state="open"
+      data-size={size}
       role="listbox"
       aria-multiselectable={checkable ? true : undefined}
       id={id}

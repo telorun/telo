@@ -1,0 +1,274 @@
+kind: Telo.Application
+metadata:
+  name: UiReactDefaultsTest
+  version: 1.0.0
+  description: |
+    An application's `defaults` fill every member a page, a layout or a node
+    leaves to the application, in each document it serves. With none, with `{}`
+    and with `{ elements: {} }` the documents are the same, every control at
+    `md` and every page and layout `full`; a step written at the top is read
+    below each element's own entry; an entry set to a non-default value reaches
+    every element writing none; an opened page with no surface is served as the
+    dialog, and the cold-load fallback is that dialog; an aside with no
+    `compact` folds into a drawer from its own side. One page and one listing
+    placed in several applications are served at each application's step.
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: fixture }
+    source: ./__fixtures__/defaults/telo.yaml
+    ports: { http: 19370 }
+targets:
+  - !ref fixture
+steps:
+  - name: plainPage
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/plain/_telo/ui/page?path=/" }
+  - name: emptyPage
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/empty/_telo/ui/page?path=/" }
+  - name: elementsPage
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/elements/_telo/ui/page?path=/" }
+  - name: plainApp
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/plain/_telo/ui/app" }
+  - name: plainLayout
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !cel "'http://127.0.0.1:19370/plain/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+  - name: emptyLayout
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !cel "'http://127.0.0.1:19370/empty/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+  - name: elementsLayout
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !cel "'http://127.0.0.1:19370/elements/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+  - name: plainNarrow
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/plain/_telo/ui/page?path=/narrow" }
+  - name: smallPage
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/small/_telo/ui/page?path=/" }
+  - name: customApp
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/custom/_telo/ui/app" }
+  - name: customPage
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/custom/_telo/ui/page?path=/" }
+  - name: customNarrow
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/custom/_telo/ui/page?path=/narrow" }
+  - name: customExtras
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/custom/_telo/ui/page?path=/extras" }
+  - name: plainExtras
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/plain/_telo/ui/page?path=/extras" }
+  - name: sizedPage
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/sized/_telo/ui/page?path=/" }
+  - name: foldingApp
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/folding/_telo/ui/app" }
+  - name: foldingLayout
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !cel "'http://127.0.0.1:19370/folding/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+  - name: foldingPage
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/folding/_telo/ui/page?path=/" }
+  - name: legacyPage
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/legacy/_telo/ui/page?path=/" }
+  - name: customCounted
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/custom/_telo/ui/page?path=/counted" }
+  - name: plainCounted
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/plain/_telo/ui/page?path=/counted" }
+  - name: verifyOmitted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pageEqualToEmpty: !cel "steps.plainPage.result.body == steps.emptyPage.result.body"
+        pageEqualToEmptyElements: !cel "steps.plainPage.result.body == steps.elementsPage.result.body"
+        layoutEqualToEmpty: !cel "steps.plainLayout.result.body == steps.emptyLayout.result.body"
+        layoutEqualToEmptyElements: !cel "steps.plainLayout.result.body == steps.elementsLayout.result.body"
+        pageWidth: !cel "steps.plainPage.result.body.width"
+        layoutWidth: !cel "steps.plainLayout.result.body.width"
+        containedPageWidth: !cel "steps.plainNarrow.result.body.width"
+        fallbackSurface: !cel "steps.plainApp.result.body.fallbackSurface"
+        buttonSize: !cel "steps.plainApp.result.body.buttonSize"
+        button: !cel "steps.plainPage.result.body.children[0].button"
+        badge: !cel "steps.plainPage.result.body.children[1].size"
+        relative: !cel "steps.plainPage.result.body.children[2].relative"
+        surfaces: !cel "slice(steps.plainPage.result.body.children, 3, 8).map(c, c.to.surface)"
+        listing: !cel "steps.plainPage.result.body.children[8].size"
+        listingActions: !cel "steps.plainPage.result.body.children[8].rowActionsDisplay"
+        listingShow: !cel "steps.plainPage.result.body.children[8].show"
+        listFrame: !cel "steps.plainPage.result.body.children[8].layout.frame"
+        cardSize: !cel "steps.plainPage.result.body.children[9].layout.size"
+        form: !cel "steps.plainPage.result.body.children[10].size"
+        aside: !cel "steps.plainLayout.result.body.aside"
+      expected:
+        pageEqualToEmpty: true
+        pageEqualToEmptyElements: true
+        layoutEqualToEmpty: true
+        layoutEqualToEmptyElements: true
+        pageWidth: full
+        layoutWidth: full
+        containedPageWidth: contained
+        fallbackSurface: { type: dialog, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+        buttonSize: md
+        button: { type: text, size: md }
+        badge: md
+        relative: false
+        surfaces:
+          - { type: dialog, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+          - { type: dialog, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+          - { type: drawer, side: end, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+          - { type: panel, side: end, size: md, dismiss: { escape: true, closeButton: true } }
+          - { type: popover, side: bottom, align: start, dismiss: { escape: true, outside: true } }
+        listing: md
+        listingActions: auto
+        listingShow: { count: true }
+        listFrame: framed
+        cardSize: md
+        form: md
+        aside:
+          side: start
+          size: md
+          frame: flush
+          label: { lang: en, message: [Shortcuts] }
+          toggle: { type: icon, icon: null, label: hidden, size: md }
+          collapse: null
+          actions: []
+          content: { type: text, text: { lang: en, message: [Shortcuts] }, fill: false }
+          compact:
+            { type: drawer, side: start, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+  - name: verifySmall
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        button: !cel "steps.smallPage.result.body.children[0].button.size"
+        badge: !cel "steps.smallPage.result.body.children[1].size"
+        listing: !cel "steps.smallPage.result.body.children[8].size"
+        cardListing: !cel "steps.smallPage.result.body.children[9].size"
+        form: !cel "steps.smallPage.result.body.children[10].size"
+        asideToggle: !cel "steps.smallPage.result.body.children[11].aside.toggle.size"
+        dialogWidth: !cel "steps.smallPage.result.body.children[3].to.surface.size"
+        cardWidth: !cel "steps.smallPage.result.body.children[9].layout.size"
+      expected:
+        button: xs
+        badge: sm
+        listing: sm
+        cardListing: sm
+        form: sm
+        asideToggle: xs
+        dialogWidth: md
+        cardWidth: md
+  - name: verifyCustom
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        width: !cel "steps.customPage.result.body.width"
+        narrowWidth: !cel "steps.customNarrow.result.body.width"
+        fallbackSurface: !cel "steps.customApp.result.body.fallbackSurface.size"
+        buttonSize: !cel "steps.customApp.result.body.buttonSize"
+        button: !cel "steps.customPage.result.body.children[0].button.size"
+        badge: !cel "steps.customPage.result.body.children[1].size"
+        relative: !cel "steps.customPage.result.body.children[2].relative"
+        implicitDialogIsWritten: !cel "steps.customPage.result.body.children[3].to.surface == steps.customPage.result.body.children[4].to.surface"
+        surfaces:
+          !cel "slice(steps.customPage.result.body.children, 3, 8).map(c, [c.to.surface.type, has(c.to.surface.side) ? c.to.surface.side : '', has(c.to.surface.size) ? c.to.surface.size : '', has(c.to.surface.align) ? c.to.surface.align : ''])"
+        listLayout: !cel "steps.customPage.result.body.children[8].layout.frame"
+        listing: !cel "steps.customPage.result.body.children[8].size"
+        listingActions: !cel "steps.customPage.result.body.children[8].rowActionsDisplay"
+        listingShow: !cel "steps.customPage.result.body.children[8].show"
+        cardSize: !cel "steps.customPage.result.body.children[9].layout.size"
+        form: !cel "steps.customPage.result.body.children[10].size"
+        aside: !cel "steps.customPage.result.body.children[11].aside.side + ' ' + steps.customPage.result.body.children[11].aside.size + ' ' + steps.customPage.result.body.children[11].aside.frame"
+      expected:
+        width: contained
+        narrowWidth: contained
+        fallbackSurface: lg
+        buttonSize: lg
+        button: lg
+        badge: xs
+        relative: true
+        implicitDialogIsWritten: true
+        surfaces: [[dialog, "", lg, ""], [dialog, "", lg, ""], [drawer, start, lg, ""], [panel, start, sm, ""], [popover, top, "", end]]
+        listLayout: flush
+        listing: lg
+        listingActions: menu
+        listingShow: { count: false }
+        cardSize: lg
+        form: sm
+        aside: end sm framed
+  - name: verifyFolding
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        fallbackSurface: !cel "steps.foldingApp.result.body.fallbackSurface"
+        compact: !cel "steps.foldingLayout.result.body.aside.compact"
+        implicitDialogIsWritten: !cel "steps.foldingPage.result.body.children[3].to.surface == steps.foldingPage.result.body.children[4].to.surface"
+      expected:
+        fallbackSurface: { type: dialog, size: lg, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+        compact: { type: drawer, side: end, size: lg, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+        implicitDialogIsWritten: true
+  - name: verifyLegacy
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.legacyPage.result.body.width"
+      expected: contained
+  # `show.count` decides only what is drawn: the same read, whichever way it is written.
+  - name: verifyCount
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        shown: !cel "steps.plainCounted.result.body.children.map(c, c.show.count)"
+        sameRead: !cel "steps.plainCounted.result.body.children[0].basePath == steps.plainCounted.result.body.children[1].basePath && steps.plainCounted.result.body.children[0].query == steps.plainCounted.result.body.children[1].query && steps.plainCounted.result.body.children[0].layout.reads == steps.plainCounted.result.body.children[1].layout.reads && steps.plainCounted.result.body.children[0].pageSize == steps.plainCounted.result.body.children[1].pageSize"
+        shownWithDefault: !cel "steps.customCounted.result.body.children.map(c, c.show.count)"
+      expected: { shown: [true, false], sameRead: true, shownWithDefault: [false, false] }
+  # Each element of the extras page, read at the application's entry, at the documented step with none, and writing its own.
+  - name: verifyExtras
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        custom: !cel "steps.customExtras.result.body.children.map(c, [c.type, c.type == 'button' ? c.button.size : (c.type == 'list' ? c.size + ' ' + c.rowActionsDisplay : c.size)])"
+        customPrompt: !cel "steps.customExtras.result.body.children[7].action.prompt.size"
+        customFilteredListing: !cel "steps.customExtras.result.body.children[4].content.size"
+        plain: !cel "steps.plainExtras.result.body.children.map(c, [c.type, c.type == 'button' ? c.button.size : (c.type == 'list' ? c.size + ' ' + c.rowActionsDisplay : c.size)])"
+        plainPrompt: !cel "steps.plainExtras.result.body.children[7].action.prompt.size"
+      expected:
+        custom:
+          - [menu, xs]
+          - [tabs, sm]
+          - [markdown, lg]
+          - [list, sm inline]
+          - [filters, sm]
+          - [chat, lg]
+          - [navbar, xs]
+          - [button, lg]
+          - [badge, sm]
+        customPrompt: xs
+        customFilteredListing: lg
+        plain:
+          - [menu, md]
+          - [tabs, md]
+          - [markdown, md]
+          - [list, md auto]
+          - [filters, md]
+          - [chat, md]
+          - [navbar, md]
+          - [button, md]
+          - [badge, sm]
+        plainPrompt: md
+  # A step set at the top is no width: every surface, the aside and the card layout stay at `md`, and every control takes the step.
+  - name: verifySized
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        button: !cel "steps.sizedPage.result.body.children[0].button.size"
+        badge: !cel "steps.sizedPage.result.body.children[1].size"
+        listing: !cel "steps.sizedPage.result.body.children[8].size"
+        form: !cel "steps.sizedPage.result.body.children[10].size"
+        surfaces: !cel "slice(steps.sizedPage.result.body.children, 3, 7).map(c, c.to.surface.size)"
+        cardWidth: !cel "steps.sizedPage.result.body.children[9].layout.size"
+        aside: !cel "steps.sizedPage.result.body.children[11].aside.size"
+        asideCompact: !cel "steps.sizedPage.result.body.children[11].aside.compact.size"
+      expected:
+        button: xl
+        badge: xl
+        listing: xl
+        form: xl
+        surfaces: [md, md, md, md]
+        cardWidth: md
+        aside: md
+        asideCompact: md

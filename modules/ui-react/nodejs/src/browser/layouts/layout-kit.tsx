@@ -13,12 +13,12 @@ import { useEndReached, useWindowedBlock } from "../record-window.js";
  */
 
 /** The control reading the next page of a read: pressed, or under `scroll` when it comes into view. */
-export function LevelEnd({ level, at, scroll, word, onEndReached }: { level: LayoutLevel; at?: LayoutEnd; scroll: boolean; word: string; onEndReached: LayoutProps["onEndReached"] }) {
+export function LevelEnd({ size, level, at, scroll, word, onEndReached }: { size: LayoutProps["size"]; level: LayoutLevel; at?: LayoutEnd; scroll: boolean; word: string; onEndReached: LayoutProps["onEndReached"] }) {
   const reach = () => onEndReached(at);
   const end = useEndReached(scroll, level.hasMore && !level.loading && level.error === undefined, reach);
   if (!level.hasMore) return null;
   return (
-    <button data-telo-part="load-more" type="button" ref={end} aria-busy={level.loading ? true : undefined} onClick={reach}>
+    <button data-telo-part="load-more" data-size={size} type="button" ref={end} aria-busy={level.loading ? true : undefined} onClick={reach}>
       {word}
     </button>
   );
@@ -44,7 +44,7 @@ export function Empty({ props }: { props: LayoutProps }) {
 }
 
 /** The viewer's sort, for a layout with no headers: a button per sortable property, ascending then descending. */
-export function SortControl({ sort, onSortChange }: Pick<LayoutProps, "sort" | "onSortChange">) {
+export function SortControl({ size, sort, onSortChange }: Pick<LayoutProps, "size" | "sort" | "onSortChange">) {
   const Icon = useControl("Icon");
   if (sort.sortable.length === 0) return null;
   return (
@@ -55,6 +55,7 @@ export function SortControl({ sort, onSortChange }: Pick<LayoutProps, "sort" | "
           <button
             key={property}
             data-telo-part="listing-sort-option"
+            data-size={size}
             type="button"
             data-sorted={order}
             aria-pressed={order !== undefined}
@@ -77,12 +78,13 @@ export interface Place {
 }
 
 /** The keyboard path of every move: the places the gesture could drop the record, in a menu. */
-export function MoveMenu({ record, places, word, onMove }: { record: LayoutRecord; places: Place[]; word: string; onMove: LayoutProps["onMove"] }) {
+export function MoveMenu({ size, record, places, word, onMove }: { size: LayoutProps["size"]; record: LayoutRecord; places: Place[]; word: string; onMove: LayoutProps["onMove"] }) {
   const Menu = useControl("Menu");
   const [open, setOpen] = useState(false);
   if (!record.movable || places.length === 0) return null;
   return (
     <Menu
+      size={size}
       open={open}
       items={places.map(({ key, label }) => ({ key, label }))}
       onOpenChange={setOpen}
@@ -91,7 +93,7 @@ export function MoveMenu({ record, places, word, onMove }: { record: LayoutRecor
         if (place) onMove(record.key, place.to);
       }}
     >
-      <button data-telo-part="record-move" type="button">
+      <button data-telo-part="record-move" data-size={size} type="button">
         {word}
       </button>
     </Menu>

@@ -16,6 +16,7 @@ export function Checkbox({ id, name, checked, onChange, required, disabled, ...s
       data-telo-part="checkbox"
       data-state={checked ? "checked" : "unchecked"}
       data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
       id={id}
       name={name}
       value="on"
@@ -38,6 +39,7 @@ export function Switch({ id, part, checked, onChange, required, disabled, ...sem
       data-telo-part={part}
       data-state={checked ? "checked" : "unchecked"}
       data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
       id={id}
       value="on"
       disabled={disabled}
@@ -100,6 +102,7 @@ export function Slider({ id, part, min, max, step, value, valueText, onChange, o
     <span
       data-telo-part={part}
       data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
       data-disabled={disabled ? "" : undefined}
       ref={root}
       onPointerDown={(event) => {
@@ -173,6 +176,7 @@ export function OptionGroup({ id, parts, multiple, options, value, onChange, dis
       aria-disabled={disabled || undefined}
       data-telo-part={parts.root}
       data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
       id={id}
       onKeyDown={onKeyDown}
     >

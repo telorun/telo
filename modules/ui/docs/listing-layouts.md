@@ -209,7 +209,7 @@ A record is one line: its content takes the room and the record's actions (butto
 | Field | | |
 | --- | --- | --- |
 | `content` | derived | the node drawn per record |
-| `frame` | `framed` | `framed` draws the list as a bordered, rounded panel on the surface background; `flush` draws no border, radius or background, the records separated by dividers alone, for a list that sits against an edge — a sidebar's |
+| `frame` | `framed` | the application's [defaults](defaults.md) decide when omitted. `framed` draws the list as a bordered, rounded panel on the surface background; `flush` draws no border, radius or background, the records separated by dividers alone, for a list that sits against an edge — a sidebar's |
 
 ## `Ui.CardLayout`
 
@@ -219,7 +219,7 @@ layout whose content holds an `image` node.
 | Field | | |
 | --- | --- | --- |
 | `content` | derived | the node drawn per record |
-| `size` | `medium` | how wide a card is: `small`, `medium` or `large` |
+| `size` | `md` | how wide a card is: `sm`, `md` or `lg`, its tracks a proportion of the [`width.<step>` token](design-tokens.md#the-width-scale); the application's [defaults](defaults.md) decide when omitted |
 
 ## `Ui.BoardLayout`
 

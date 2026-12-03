@@ -35,7 +35,7 @@ const moveStatus = call("/api/moves", null, { type: "object", properties: { id: 
 const board = (overrides: Record<string, unknown> = {}) =>
   listingNode({ rowStyle: undefined, create: null, edit: null, delete: false, layout: { type: "board", content, move: moveStatus, reads: { groups: statuses } }, ...overrides });
 const cardsOf = (overrides: Record<string, unknown> = {}) =>
-  listingNode({ rowStyle: undefined, create: null, edit: null, delete: false, layout: { type: "cards", content, size: "medium", reads: {} }, ...overrides });
+  listingNode({ rowStyle: undefined, create: null, edit: null, delete: false, layout: { type: "cards", content, size: "md", reads: {} }, ...overrides });
 const show = (children: unknown[], rows: Record<string, unknown>[] = todos, more: Record<string, Record<string, unknown>[]> = {}) =>
   render({ path: "/", loadModule: loadFixtureComponents, required: ["text"], collections: { "/api/todos": rows, ...more }, pages: { "/": { title: "Todos", children: children as never }, ...recordPages() } });
 const lists = (r: Rendered) => r.requests.filter((request) => request.startsWith("GET /api/todos?"));
@@ -127,12 +127,12 @@ describe("a list layout", () => {
 
 describe("a card layout", () => {
   it("as a listing's compact layout keeps an open edit form and what it holds across the breakpoint", async () => {
-    rendered = await show([listingNode({ compact: { type: "cards", content, size: "small", reads: {} } })]);
+    rendered = await show([listingNode({ compact: { type: "cards", content, size: "sm", reads: {} } })]);
     await rendered.click(rendered.parts("row-edit")[0]);
     await rendered.enter(rendered.part("input"), "Still typing");
     await rendered.setNarrow(true);
     expect(rendered.parts("card")).toHaveLength(2);
-    expect(rendered.part("cards-layout").getAttribute("data-size")).toBe("small");
+    expect(rendered.part("cards-layout").getAttribute("data-size")).toBe("sm");
     expect((rendered.part("input") as HTMLInputElement).value).toBe("Still typing");
     expect(lists(rendered)).toHaveLength(1);
   });

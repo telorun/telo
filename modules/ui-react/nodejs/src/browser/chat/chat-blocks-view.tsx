@@ -1,3 +1,4 @@
+import { useButtonStep, useStep } from "../control-size.js";
 import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useControl } from "../effective-controls.js";
 import { useHostStore } from "../host.js";
@@ -74,6 +75,8 @@ const BOX_LINES = 6;
  * of more lines than it holds where nothing is measured, can be read whole in a dialog.
  */
 function ToolText({ text, title }: { text: string; title?: string }) {
+  const buttonStep = useButtonStep();
+  const step = useStep();
   const say = useSay();
   const Dialog = useControl("Dialog");
   const Icon = useControl("Icon");
@@ -91,20 +94,20 @@ function ToolText({ text, title }: { text: string; title?: string }) {
       <div data-telo-part="chat-tool-block">
         <pre data-telo-part="chat-tool-data" tabIndex={0} ref={box}>{text}</pre>
         {cut && (
-          <button data-telo-part="chat-tool-preview" type="button" aria-haspopup="dialog" aria-label={say("chatToolPreview")} title={say("chatToolPreview")} onClick={() => setOpen(true)}>
+          <button data-telo-part="chat-tool-preview" data-size={step} type="button" aria-haspopup="dialog" aria-label={say("chatToolPreview")} title={say("chatToolPreview")} onClick={() => setOpen(true)}>
             <Icon name="maximize" />
           </button>
         )}
       </div>
       {open && (
-        <Dialog open modal labelledBy={titleId} attributes={{ "data-surface": "dialog", "data-size": "large", "data-modal": "true" }} onOpenChange={(next) => next || setOpen(false)}>
+        <Dialog open modal labelledBy={titleId} attributes={{ "data-surface": "dialog", "data-size": "lg", "data-modal": "true" }} onOpenChange={(next) => next || setOpen(false)}>
           <div data-telo-part="surface-header">
             <h2 data-telo-part="surface-title" id={titleId}>{title ?? say("chatToolArguments")}</h2>
           </div>
           <div data-telo-part="surface-body">
             <pre data-telo-part="chat-tool-data" tabIndex={0}>{text}</pre>
           </div>
-          <button data-telo-part="surface-close" type="button" aria-label={say("close")} onClick={() => setOpen(false)}>
+          <button data-telo-part="surface-close" data-size={buttonStep} type="button" aria-label={say("close")} onClick={() => setOpen(false)}>
             <Icon name="close" />
           </button>
         </Dialog>
@@ -140,11 +143,12 @@ function useDisclosure(slot: string, initial: boolean) {
 }
 
 function Reasoning({ slot, text, streaming }: { slot: string; text: string; streaming: boolean }) {
+  const step = useStep();
   const say = useSay();
   const { id, open, toggle } = useDisclosure(slot, streaming);
   return (
     <section data-telo-part="chat-reasoning" data-state={open ? "open" : "closed"}>
-      <button data-telo-part="chat-reasoning-toggle" type="button" aria-expanded={open} aria-controls={id} onClick={toggle}>
+      <button data-telo-part="chat-reasoning-toggle" data-size={step} type="button" aria-expanded={open} aria-controls={id} onClick={toggle}>
         {say(streaming ? "chatThinking" : "chatReasoning")}
       </button>
       {open && (
@@ -157,6 +161,7 @@ function Reasoning({ slot, text, streaming }: { slot: string; text: string; stre
 }
 
 function ToolCard({ block, detail }: { block: Extract<Block, { kind: "tool" }>; detail: boolean }) {
+  const step = useStep();
   const say = useSay();
   const { id, open, toggle } = useDisclosure(`tool:${block.id}`, false);
   const status = block.isError ? "failed" : block.done ? "done" : "running";
@@ -166,7 +171,7 @@ function ToolCard({ block, detail }: { block: Extract<Block, { kind: "tool" }>; 
         <span data-telo-part="chat-tool-name">{say("chatToolCall", { name: block.name ?? "…" })}</span>
         {status !== "done" && <span data-telo-part="chat-tool-status">{say(status === "failed" ? "chatToolFailed" : "chatToolRunning")}</span>}
         {detail && (
-          <button data-telo-part="chat-tool-toggle" type="button" aria-expanded={open} aria-controls={id} onClick={toggle}>
+          <button data-telo-part="chat-tool-toggle" data-size={step} type="button" aria-expanded={open} aria-controls={id} onClick={toggle}>
             {say(open ? "chatHideDetails" : "chatShowDetails")}
           </button>
         )}
@@ -199,6 +204,7 @@ function ApprovalCard({
   detail: boolean;
   onDecide: (id: string, approved: boolean, reason?: string) => void;
 }) {
+  const step = useStep();
   const say = useSay();
   const TextInput = useControl("TextInput");
   const Icon = useControl("Icon");
@@ -215,7 +221,7 @@ function ApprovalCard({
     <section data-telo-part="chat-approval" data-status={status}>
       <div data-telo-part="chat-approval-header">
         {detail ? (
-          <button data-telo-part="chat-approval-toggle" type="button" aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
+          <button data-telo-part="chat-approval-toggle" data-size={step} type="button" aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
             <Icon name={open ? "collapse" : "expand"} />
             <span data-telo-part="chat-approval-title">{title}</span>
           </button>
@@ -239,6 +245,7 @@ function ApprovalCard({
       {!decision && (
         <div data-telo-part="chat-approval-actions">
           <TextInput
+            size={step}
             id={id}
             part="input"
             type="text"
@@ -249,10 +256,10 @@ function ApprovalCard({
             disabled={false}
             onChange={setReason}
           />
-          <button data-telo-part="chat-approve" type="button" onClick={() => onDecide(block.id, true)}>
+          <button data-telo-part="chat-approve" data-size={step} type="button" onClick={() => onDecide(block.id, true)}>
             {say("chatApprove")}
           </button>
-          <button data-telo-part="chat-reject" type="button" onClick={() => onDecide(block.id, false, reason.trim() || undefined)}>
+          <button data-telo-part="chat-reject" data-size={step} type="button" onClick={() => onDecide(block.id, false, reason.trim() || undefined)}>
             {say("chatReject")}
           </button>
         </div>

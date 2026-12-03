@@ -12,11 +12,11 @@ afterEach(() => {
 });
 beforeEach(() => window.sessionStorage.clear());
 
-const drawer = { type: "drawer", side: "start", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } };
+const drawer = { type: "drawer", side: "start", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } };
 const split = (overrides: Record<string, unknown> = {}, asideOverrides: Record<string, unknown> = {}) =>
   wire({
     type: "split",
-    aside: asideOf(listingNode({ create: undefined, edit: undefined, delete: false }), { size: "medium", label: "Filters", compact: drawer, collapse: { collapsed: false, state: null }, ...asideOverrides }),
+    aside: asideOf(listingNode({ create: undefined, edit: undefined, delete: false }), { size: "md", label: "Filters", compact: drawer, collapse: { collapsed: false, state: null }, ...asideOverrides }),
     content: { type: "text", text: "Content" },
     ...overrides,
   });

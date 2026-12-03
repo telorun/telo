@@ -1,3 +1,4 @@
+import { useStep } from "./control-size.js";
 import { anchorRef } from "./node-anchors.js";
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { segment } from "./address-wire.js";
@@ -148,6 +149,7 @@ const writesOf = (spec: FormSpec): [FormWriteName, FormWriteSpec][] => [
 ];
 
 function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSpec; basis: Basis; onGuard: (guard: UnsavedGuard | undefined) => void }) {
+  const step = useStep();
   const host = useHost();
   const store = useHostStore();
   const say = useSay();
@@ -543,7 +545,7 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
           </div>
         )}
         {name === "autosave" && autosave?.state === "error" && (
-          <button data-telo-part="retry" type="button" onClick={() => autosave.retry()}>
+          <button data-telo-part="retry" data-size={step} type="button" onClick={() => autosave.retry()}>
             {say("retry")}
           </button>
         )}
@@ -558,6 +560,7 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
     <form
       ref={anchorRef(node)}
       data-telo-part="form"
+      data-size={step}
       autoComplete="off"
       data-state={state}
       data-dirty={dirty ? "true" : undefined}
@@ -577,7 +580,7 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
       {(submits || opened) && (
         <div data-telo-part="form-actions">
           {opened && (
-            <button data-telo-part="cancel" type="button" disabled={submitting} onClick={opened.close}>
+            <button data-telo-part="cancel" data-size={step} type="button" disabled={submitting} onClick={opened.close}>
               {say("cancel")}
             </button>
           )}
@@ -609,6 +612,7 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
  * this button alone, never the form or its fields.
  */
 function SubmitButton({ submit, roots, disabled }: { submit: SubmitSpec | null; roots: Roots; disabled: boolean }) {
+  const step = useStep();
   const say = useSay();
   const text = useText();
   // The rules, the label and the reason are this button's: it draws them.
@@ -617,7 +621,7 @@ function SubmitButton({ submit, roots, disabled }: { submit: SubmitSpec | null; 
   const reason = disabledBy === undefined ? null : text(disabledBy.message, undefined, roots);
   return (
     <Reasoned reason={reason}>
-      <button data-telo-part="submit" type="submit" disabled={disabled} {...unavailable(reason)}>
+      <button data-telo-part="submit" data-size={step} type="submit" disabled={disabled} {...unavailable(reason)}>
         {submit ? text(submit.label, undefined, roots) : say("save")}
       </button>
     </Reasoned>

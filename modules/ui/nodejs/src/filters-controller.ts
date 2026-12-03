@@ -66,6 +66,7 @@ type FiltersResource = RuntimeResource & {
   presets?: PresetConfig[];
   policy?: PolicyConfig;
   content: AuthoredNode;
+  size?: string | null;
 };
 
 /** A plain filter as a renderer receives it: the `value` entry of a bar. */
@@ -419,6 +420,7 @@ class Filters implements ResourceInstance {
       apply: policy.apply ?? "commit",
       state,
       presets,
+      size: this.resource.size ?? null,
     };
     return filledProvided({ node, assets: content.assets });
   }

@@ -1,3 +1,4 @@
+import { useButtonStep } from "./control-size.js";
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useControl } from "./effective-controls.js";
 import {
@@ -43,6 +44,7 @@ interface Measure {
  * the focus stays inside and returns to where it was.
  */
 export function MediaViewer({ items, index, onIndex, onClose }: { items: readonly MediaItem[]; index: number; onIndex: (index: number) => void; onClose: () => void }) {
+  const buttonStep = useButtonStep();
   const say = useSay();
   const Dialog = useControl("Dialog");
   const Icon = useControl("Icon");
@@ -207,24 +209,24 @@ export function MediaViewer({ items, index, onIndex, onClose }: { items: readonl
         <div data-telo-part="media-viewer-toolbar">
           {total > 1 && (
             <>
-              <button data-telo-part="media-viewer-previous" type="button" aria-label={say("mediaPrevious")} onClick={() => step(-1)}>
+              <button data-telo-part="media-viewer-previous" data-size={buttonStep} type="button" aria-label={say("mediaPrevious")} onClick={() => step(-1)}>
                 <Icon name="previous" />
               </button>
               <span data-telo-part="media-viewer-position" role="status">
                 {say("mediaPosition", { position: index + 1, total })}
               </span>
-              <button data-telo-part="media-viewer-next" type="button" aria-label={say("mediaNext")} onClick={() => step(1)}>
+              <button data-telo-part="media-viewer-next" data-size={buttonStep} type="button" aria-label={say("mediaNext")} onClick={() => step(1)}>
                 <Icon name="next" />
               </button>
             </>
           )}
-          <button data-telo-part="media-viewer-zoom-out" type="button" aria-label={say("mediaZoomOut")} onClick={() => zoomTo(view.scale / ZOOM_STEP)}>
+          <button data-telo-part="media-viewer-zoom-out" data-size={buttonStep} type="button" aria-label={say("mediaZoomOut")} onClick={() => zoomTo(view.scale / ZOOM_STEP)}>
             −
           </button>
-          <button data-telo-part="media-viewer-zoom-reset" type="button" aria-label={say("mediaZoomReset")} onClick={() => update(FITTED)}>
+          <button data-telo-part="media-viewer-zoom-reset" data-size={buttonStep} type="button" aria-label={say("mediaZoomReset")} onClick={() => update(FITTED)}>
             1:1
           </button>
-          <button data-telo-part="media-viewer-zoom-in" type="button" aria-label={say("mediaZoomIn")} onClick={() => zoomTo(view.scale * ZOOM_STEP)}>
+          <button data-telo-part="media-viewer-zoom-in" data-size={buttonStep} type="button" aria-label={say("mediaZoomIn")} onClick={() => zoomTo(view.scale * ZOOM_STEP)}>
             +
           </button>
           <a data-telo-part="media-viewer-download" href={item.src} download={item.name} target="_blank" rel="noopener noreferrer">
@@ -233,7 +235,7 @@ export function MediaViewer({ items, index, onIndex, onClose }: { items: readonl
           </a>
         </div>
       </div>
-      <button data-telo-part="surface-close" type="button" aria-label={say("close")} onClick={onClose}>
+      <button data-telo-part="surface-close" data-size={buttonStep} type="button" aria-label={say("close")} onClick={onClose}>
         <Icon name="close" />
       </button>
     </Dialog>

@@ -1,11 +1,11 @@
 import { cloneElement, useContext, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
-import type { IconName } from "../contract/ui-react-controls.js";
+import type { IconName, Size } from "../contract/ui-react-controls.js";
 import { useControl } from "./effective-controls.js";
 import { Reasoned } from "./reasoned.js";
 import { assetUrl, RendererContext } from "./renderer-context.js";
 
 /** How one button is drawn, as a `ButtonDisplay` crosses the wire. */
-export type ButtonSpec = { type: "text" } | { type: "icon"; icon: { digest: string; name: string } | null; label: "shown" | "hidden" };
+export type ButtonSpec = { type: "text"; size: Size } | { type: "icon"; icon: { digest: string; name: string } | null; label: "shown" | "hidden"; size: Size };
 
 interface DisplayedProps {
   display: ButtonSpec;
@@ -16,7 +16,7 @@ interface DisplayedProps {
   /** Where the button's availability can fail: why it is unavailable now, `null` while it is not, absent where it never is. Shown as the button's tooltip. */
   reason?: string | null;
   /** The element drawn, given what goes inside it: an `a` or a `button` with its own attributes. */
-  children: ReactElement<{ children?: ReactNode; "aria-label"?: string }>;
+  children: ReactElement<{ children?: ReactNode; "aria-label"?: string; "data-size"?: string }>;
 }
 
 /**
@@ -31,7 +31,7 @@ export function Displayed({ display, text, glyph, reason, children }: DisplayedP
   const Tooltip = useControl("Tooltip");
   const [named, setNamed] = useState(false);
   if (display.type === "text") {
-    const drawn = cloneElement(children, { children: text });
+    const drawn = cloneElement(children, { "data-size": display.size, children: text });
     return reason === undefined ? drawn : <Reasoned reason={reason}>{drawn}</Reasoned>;
   }
   const drawn = display.icon ? (
@@ -40,13 +40,13 @@ export function Displayed({ display, text, glyph, reason, children }: DisplayedP
     <Icon name={glyph} />
   );
   if (display.label === "shown") {
-    const shown = cloneElement(children, {}, drawn, text);
+    const shown = cloneElement(children, { "data-size": display.size }, drawn, text);
     return reason === undefined ? shown : <Reasoned reason={reason}>{shown}</Reasoned>;
   }
   // A glyph alone says what it does; while it is unavailable, says why instead.
   return (
     <Tooltip open={named} label={reason ?? text} onOpenChange={setNamed}>
-      {cloneElement(children, { "aria-label": text, children: drawn })}
+      {cloneElement(children, { "aria-label": text, "data-size": display.size, children: drawn })}
     </Tooltip>
   );
 }

@@ -1,6 +1,6 @@
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { CloseReason } from "../../contract/ui-react-controls.js";
+import type { CloseReason, Size } from "../../contract/ui-react-controls.js";
 import { useAlignedPlacement } from "./aligned-placement.js";
 import { LAYER, useLayer } from "./layers.js";
 import { useListFocus } from "./list-navigation.js";
@@ -19,6 +19,7 @@ export const opensList = (event: KeyboardEvent) => event.key === "ArrowDown" || 
  */
 export function FloatingList({
   part,
+  size,
   id,
   trigger,
   role,
@@ -30,6 +31,7 @@ export function FloatingList({
   onEntryKey,
 }: {
   part: "select-content" | "menu";
+  size: Size;
   id: string;
   trigger: HTMLElement | null;
   role: "listbox" | "menu";
@@ -64,6 +66,7 @@ export function FloatingList({
       data-telo-part={part}
       {...{ [LAYER]: "" }}
       data-state="open"
+      data-size={size}
       role={role}
       id={id}
       tabIndex={-1}

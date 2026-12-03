@@ -486,6 +486,7 @@ routes:
 kind: Ui.Page
 metadata: { name: reportsPage }
 path: /
+width: contained
 title: Reports
 children:
   - { type: text, text: "Build a report", style: title }

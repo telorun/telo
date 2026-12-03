@@ -329,6 +329,7 @@ source: !ref notesSource
 kind: Ui.Page
 metadata: { name: newNotePage }
 path: /notes/new
+width: contained
 title: New note
 children:
   - type: composite
@@ -341,6 +342,7 @@ children:
 kind: Ui.Page
 metadata: { name: notePage }
 path: /notes/{id}
+width: contained
 title: Note
 children:
   - type: query

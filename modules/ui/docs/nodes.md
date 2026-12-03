@@ -12,10 +12,10 @@ expression selects nothing.
 | `stack` | `children`, `press?` | its children one under another |
 | `columns` | `children`, `press?` | its children side by side |
 | `text` | `text` | a run of text |
-| `badge` | `text` | a short label |
+| `badge` | `text`, `size?` | a short label |
 | `link` | `text`, `to`, `button?` | a link to a [destination](presses.md), inline or drawn as a button |
-| `menu` | `text`, `items` | a button opening a list of links |
-| `tabs` | `tabs`, `address?` | content under tabs, one tab at a time |
+| `menu` | `text`, `items`, `size?` | a button opening a list of links |
+| `tabs` | `tabs`, `address?`, `size?` | content under tabs, one tab at a time |
 | `image` | `src`, `alt` | an image |
 | `svg` | `markup`, `alt` | SVG markup, drawn as an image |
 | `value` | `value`, `text?`, `to?` | one value of a data scope, presented as its schema says |
@@ -331,6 +331,8 @@ query node in an imported library — is refused when it is first read
 time is drawn as plain text. `relative` belongs to `time` alone: on a `value`
 node it is `SCHEMA_VIOLATION`.
 
+`size` — a [`Ui.Size`](sizes.md) — belongs to the nodes that draw a control: `badge`, `menu`, `tabs`, `list` and `markdown`. On any other node it is `SCHEMA_VIOLATION`. A member the application decides (`size`, a list's or listing's `rowActionsDisplay`, a time's `relative`) is `null` in what `ui` delivers and filled from the application's [defaults](defaults.md) before the page is served.
+
 ## Markdown
 
 A `markdown` node draws Markdown text — CommonMark with tables and task lists,
@@ -627,7 +629,7 @@ carries a table of its own.
 
 A `listing` node always carries `query` (its declared parameters, empty when
 none), `rowActions` (an empty list when the listing declares none),
-`rowActionsDisplay`, `sort` (`{ sortable, initial }`), `show` (`{ count }`),
+`rowActionsDisplay`, `size`, `sort` (`{ sortable, initial }`), `show` (`{ count }`), the last two members left `null` for the application to fill,
 `relations`, `empty`, its `layout`, `create`, `edit` and `press` (its record
 press); a `list` node always carries
 `rowActionsDisplay` and carries `rowActions` when it declares them, and

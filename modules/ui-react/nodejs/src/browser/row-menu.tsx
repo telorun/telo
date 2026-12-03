@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useStep } from "./control-size.js";
 import { useControl } from "./effective-controls.js";
 import { useSay } from "./texts.js";
 
@@ -24,6 +25,7 @@ export function RowMenu({ entries }: { entries: RowMenuEntry[] }) {
   const Menu = useControl("Menu");
   const Icon = useControl("Icon");
   const say = useSay();
+  const step = useStep();
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string>();
   const button = useRef<HTMLButtonElement | null>(null);
@@ -40,12 +42,13 @@ export function RowMenu({ entries }: { entries: RowMenuEntry[] }) {
   const name = say("rowActionsMenu");
   return (
     <Menu
+      size={step}
       open={open}
       items={entries.map(({ key, label, disabled, hint }) => ({ key, label, ...(disabled ? { disabled } : {}), ...(hint !== undefined ? { hint } : {}) }))}
       onOpenChange={setOpen}
       onChange={setChosen}
     >
-      <button data-telo-part="row-menu" type="button" ref={button} aria-label={name} title={name}>
+      <button data-telo-part="row-menu" data-size={step} type="button" ref={button} aria-label={name} title={name}>
         <Icon name="more" />
       </button>
     </Menu>

@@ -3,7 +3,7 @@ import { asideFrame, type AsideConfig, type AsideFrame, type AsideSpec } from ".
 import { mergeAssets, type AssetFile, type SpecNode } from "./composite.js";
 import { RequestNodes } from "./delivered-nodes.js";
 import type { AssetsReading, PaneRequest } from "./pane.js";
-import { resolvedPageWidth, type PageWidth } from "./page-width.js";
+import { resolvedPageWidth, type ApplicationDefaults, type PageWidth } from "./application-defaults.js";
 import { NOTHING } from "./request-failure.js";
 
 type PageLayoutResource = RuntimeResource & {
@@ -16,8 +16,8 @@ type PageLayoutResource = RuntimeResource & {
 /** What a layout is invoked with. */
 export interface PageLayoutInputs {
   request: PaneRequest;
-  /** The application's width, used when the layout declares none. */
-  pageWidth?: PageWidth | null;
+  /** The application's defaults, read for the width the layout declares none of. */
+  defaults?: ApplicationDefaults | null;
 }
 
 /** A layout as delivered for one request. */
@@ -59,13 +59,13 @@ class PageLayout implements PageLayoutInstance {
     private readonly assets: AssetFile[],
   ) {}
 
-  async invoke({ request, pageWidth }: PageLayoutInputs, context?: InvokeContext): Promise<PageLayoutDocument> {
+  async invoke({ request, defaults }: PageLayoutInputs, context?: InvokeContext): Promise<PageLayoutDocument> {
     const [header, aside, footer] = await Promise.all([
       this.header.deliver(request, context),
       this.aside && this.deliveredAside(this.aside, request, context),
       this.footer.deliver(request, context),
     ]);
-    return { width: resolvedPageWidth(this.width, pageWidth), header, ...(aside === undefined ? {} : { aside }), footer };
+    return { width: resolvedPageWidth(this.width, defaults), header, ...(aside === undefined ? {} : { aside }), footer };
   }
 
   private async deliveredAside({ frame, actions, content }: PreparedAside, request: PaneRequest, context?: InvokeContext): Promise<AsideSpec> {

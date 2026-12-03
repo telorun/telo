@@ -95,7 +95,7 @@ export function TimelineLayout(props: LayoutProps) {
           part="timeline-bar"
           record={record}
           drag={props.can.move ? drag : undefined}
-          move={props.can.move && <MoveMenu record={record} places={placesFor(record, lane)} word={props.words.moveTo} onMove={props.onMove} />}
+          move={props.can.move && <MoveMenu size={props.size} record={record} places={placesFor(record, lane)} word={props.words.moveTo} onMove={props.onMove} />}
         />
       </div>
     );
@@ -104,14 +104,15 @@ export function TimelineLayout(props: LayoutProps) {
   return (
     <div data-telo-part="timeline-layout">
       <div data-telo-part="timeline-header">
-        <IconButton part="timeline-prev" label={titleOf(timelineStep(scale, anchor, -1))} icon="previous" onClick={() => show(scale, timelineStep(scale, anchor, -1))} />
+        <IconButton size={props.size} part="timeline-prev" label={titleOf(timelineStep(scale, anchor, -1))} icon="previous" onClick={() => show(scale, timelineStep(scale, anchor, -1))} />
         <h3 data-telo-part="timeline-title">{titleOf(anchor)}</h3>
-        <IconButton part="timeline-next" label={titleOf(timelineStep(scale, anchor, 1))} icon="next" onClick={() => show(scale, timelineStep(scale, anchor, 1))} />
+        <IconButton size={props.size} part="timeline-next" label={titleOf(timelineStep(scale, anchor, 1))} icon="next" onClick={() => show(scale, timelineStep(scale, anchor, 1))} />
         <div role="group">
           {SCALES.map((each) => (
             <button
               key={each}
               data-telo-part="timeline-scale"
+              data-size={props.size}
               type="button"
               aria-pressed={each === scale}
               onClick={() => {
@@ -159,7 +160,7 @@ export function TimelineLayout(props: LayoutProps) {
           {props.groups && <LevelState level={lane.level} />}
         </section>
       ))}
-      {props.groups && <LevelEnd level={props} scroll={false} word={props.words.loadMore} onEndReached={props.onEndReached} />}
+      {props.groups && <LevelEnd size={props.size} level={props} scroll={false} word={props.words.loadMore} onEndReached={props.onEndReached} />}
       <LevelState level={props} />
       <Empty props={props} />
     </div>

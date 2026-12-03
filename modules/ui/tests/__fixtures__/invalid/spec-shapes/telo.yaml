@@ -11,13 +11,13 @@ kind: Echo.TypedSurface
 metadata: { name: overlayCompact }
 spec:
   type: dialog
-  size: medium
+  size: md
   modal: true
   dismiss: { escape: true, outside: true, closeButton: true }
   compact:
     type: drawer
     side: end
-    size: medium
+    size: md
     modal: true
     dismiss: { escape: true, outside: true, closeButton: true }
     address: { name: todo }
@@ -27,7 +27,7 @@ metadata: { name: panelCompact }
 spec:
   type: panel
   side: end
-  size: medium
+  size: md
   dismiss: { escape: true, closeButton: true }
   compact: { type: popover, side: bottom, align: start, dismiss: { escape: true, outside: true } }
 ---
@@ -36,6 +36,7 @@ metadata: { name: listingSurface }
 node:
   type: listing
   fill: false
+  size: null
   schema: {}
   basePath: /api/todos
   key: id
@@ -60,7 +61,7 @@ kind: Echo.TypedPlacement
 metadata: { name: placementSurface }
 spec:
   type: overlay
-  surface: { type: panel, side: end, size: medium, dismiss: { escape: true, closeButton: true } }
+  surface: { type: panel, side: end, size: md, dismiss: { escape: true, closeButton: true } }
   show: all
   controls: direct
   summary: none
@@ -74,6 +75,7 @@ metadata: { name: filtersPlacement }
 node:
   type: filters
   fill: false
+  size: null
   basePath: /api/todos
   fields: []
   content: { type: text, fill: false, text: { set: Ui.Translations, key: loading } }
@@ -87,6 +89,7 @@ metadata: { name: filtersStore }
 node:
   type: filters
   fill: false
+  size: null
   basePath: /api/todos
   fields: []
   content: { type: text, fill: false, text: { set: Ui.Translations, key: loading } }

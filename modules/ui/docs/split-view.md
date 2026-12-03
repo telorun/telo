@@ -13,7 +13,7 @@ which declare their own roots.
     kind: Ui.SplitView
     aside:
       label: Conversations
-      size: small
+      size: sm
       collapse:
         state: { key: conversations, store: { kind: Ui.LocalStore } }
       actions:
@@ -48,8 +48,8 @@ placing page's `params`, a layout's the request.
 
 | Key | | |
 | --- | --- | --- |
-| `side` | `start` | `start` or `end`: the edge of the content the aside sits at |
-| `size` | `medium` | `small`, `medium` or `large`: how wide the aside is, the same three widths [`Ui.Panel`](surfaces.md#uipanel) has |
+| `side` | `start` | `start` or `end`: the edge of the content the aside sits at; omitted, the application's [defaults](defaults.md) decide |
+| `size` | `md` | `sm`, `md` or `lg`: how wide the aside is, the [`width.<step>` token](design-tokens.md#the-width-scale) of that step, the same three widths [`Ui.Panel`](surfaces.md#uipanel) has |
 | `frame` | `flush` | `flush` or `framed`: how the aside is set against the content, [below](#frame) |
 | `toggle` | a glyph of the look's own | a [`Ui.ButtonDisplay`](chat.md#buttons-as-icons) drawing the button that folds the aside away and shows it again, [below](#the-toggle) |
 | `label` | required | a [text](texts.md) with no values: names the aside for assistive technology and is the value of the button showing and hiding it |
@@ -159,12 +159,12 @@ starts from inside the surface — a followed link — closes it.
   "type": "split",
   "aside": {
     "side": "start",
-    "size": "medium",
+    "size": "md",
     "frame": "flush",
     "toggle": { "type": "icon", "icon": null, "label": "hidden" },
     "label": { "text": "Conversations", "context": null, "lang": "en", "computed": false },
     "collapse": { "collapsed": false, "state": { "key": "conversations", "store": { "type": "local" } } },
-    "compact": { "type": "drawer", "side": "start", "size": "medium", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true } },
+    "compact": { "type": "drawer", "side": "start", "size": "md", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true } },
     "actions": [],
     "content": { "type": "stack", "children": [] }
   },

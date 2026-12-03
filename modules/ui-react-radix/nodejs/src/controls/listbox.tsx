@@ -3,12 +3,13 @@ import { atEnd } from "./intents.js";
 
 /** The options read so far, each chosen by a click, Enter or Space; one more
  *  page is asked for at the end of the list. */
-export function Listbox({ label, multiple, options, value, loading, onChange, onEndReached }: ListboxProps) {
+export function Listbox({ size, label, multiple, options, value, loading, onChange, onEndReached }: ListboxProps) {
   const choose = (key: string) =>
     onChange(multiple ? (value.includes(key) ? value.filter((held) => held !== key) : [...value, key]) : [key]);
   return (
     <ul
       data-telo-part="picker-list"
+      data-size={size}
       role="listbox"
       aria-label={label}
       aria-multiselectable={multiple}

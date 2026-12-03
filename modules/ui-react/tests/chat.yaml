@@ -53,25 +53,27 @@ steps:
               - type: command
                 command: { root: chat, path: [exportTranscript] }
                 text: { set: Ui.Translations, key: chatExport }
-                button: { type: text }
+                button: { type: text, size: md }
                 fill: false
             fill: false
         placeholder: { lang: en, message: [Ask anything] }
         starters: [{ prompt: { lang: en, message: [Summarise this] }, onChoose: send }]
         show: { reasoning: true, toolDetail: true, usage: true, copy: true }
         buttons:
-          copy: { type: icon, icon: null, label: hidden }
-          edit: { type: icon, icon: null, label: hidden }
+          copy: { type: icon, icon: null, label: hidden, size: md }
+          edit: { type: icon, icon: null, label: hidden, size: md }
           regenerate:
             type: icon
             icon: { digest: fc4623b15ea93cb24bb023ca34aa2f42773be8b4761bf706f6b5e0171e032e82, name: glyph.svg }
             label: shown
-          attach: { type: text }
-          send: { type: icon, icon: null, label: hidden }
-          stop: { type: text }
+            size: md
+          attach: { type: text, size: md }
+          send: { type: icon, icon: null, label: hidden, size: md }
+          stop: { type: text, size: md }
         composer: { actions: inside }
         conversation: { parameter: conversation }
         invalidates: [{ path: { value: /api/chat/conversations }, pathParams: {}, queryParams: {} }]
+        size: md
         fill: false
   - name: glyphServed
     invoke: { kind: Assert.Equals }

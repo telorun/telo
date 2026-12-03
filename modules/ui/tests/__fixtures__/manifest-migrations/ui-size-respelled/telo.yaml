@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: SizeRespelled }
+requires: { telo: ">=0.133.0" }
+imports: { Ui: ../../../../ }
+---
+kind: Ui.Dialog
+metadata: { name: wide }
+size: large
+---
+kind: Ui.Drawer
+metadata: { name: narrow }
+size: small
+---
+kind: Ui.CardLayout
+metadata: { name: gallery }
+size: medium
+content: { type: text, text: Card }

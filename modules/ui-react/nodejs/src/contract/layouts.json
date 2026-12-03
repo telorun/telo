@@ -17,6 +17,7 @@
     "groups",
     "span",
     "expanded",
+    "size",
     "sort",
     "paging",
     "empty",
@@ -79,6 +80,7 @@
         "groups",
         "span",
         "expanded",
+        "size",
         "sort",
         "paging",
         "empty",
@@ -121,6 +123,20 @@
       },
       "states": [
         {
+          "attribute": "data-size",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ],
+          "on": [
+            "load-more",
+            "listing-sort-option"
+          ]
+        },
+        {
           "attribute": "data-frame",
           "values": [
             "framed",
@@ -149,6 +165,7 @@
         "groups",
         "span",
         "expanded",
+        "size",
         "sort",
         "paging",
         "empty",
@@ -193,12 +210,26 @@
         {
           "attribute": "data-size",
           "values": [
-            "small",
-            "medium",
-            "large"
+            "sm",
+            "md",
+            "lg"
           ],
           "on": [
             "$root"
+          ]
+        },
+        {
+          "attribute": "data-size",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ],
+          "on": [
+            "load-more",
+            "listing-sort-option"
           ]
         }
       ],
@@ -220,6 +251,7 @@
         "groups",
         "span",
         "expanded",
+        "size",
         "sort",
         "paging",
         "empty",
@@ -270,6 +302,23 @@
       },
       "states": [
         {
+          "attribute": "data-size",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ],
+          "on": [
+            "load-more",
+            "record-create",
+            "record-move",
+            "listing-sort-option",
+            "menu"
+          ]
+        },
+        {
           "attribute": "data-state",
           "values": [
             "open",
@@ -310,6 +359,7 @@
         "groups",
         "span",
         "expanded",
+        "size",
         "sort",
         "paging",
         "empty",
@@ -363,6 +413,24 @@
       },
       "states": [
         {
+          "attribute": "data-size",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ],
+          "on": [
+            "calendar-prev",
+            "calendar-next",
+            "calendar-period",
+            "record-create",
+            "record-move",
+            "menu"
+          ]
+        },
+        {
           "attribute": "data-state",
           "values": [
             "open",
@@ -403,6 +471,7 @@
         "groups",
         "span",
         "expanded",
+        "size",
         "sort",
         "paging",
         "empty",
@@ -457,6 +526,24 @@
       },
       "states": [
         {
+          "attribute": "data-size",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ],
+          "on": [
+            "load-more",
+            "timeline-prev",
+            "timeline-next",
+            "timeline-scale",
+            "record-move",
+            "menu"
+          ]
+        },
+        {
           "attribute": "data-state",
           "values": [
             "open",
@@ -497,6 +584,7 @@
         "groups",
         "span",
         "expanded",
+        "size",
         "sort",
         "paging",
         "empty",
@@ -543,6 +631,23 @@
         "onCreate": null
       },
       "states": [
+        {
+          "attribute": "data-size",
+          "values": [
+            "xs",
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ],
+          "on": [
+            "load-more",
+            "tree-toggle",
+            "record-move",
+            "listing-sort-option",
+            "menu"
+          ]
+        },
         {
           "attribute": "data-state",
           "values": [

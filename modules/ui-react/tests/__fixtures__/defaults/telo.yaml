@@ -1,0 +1,269 @@
+# One page, one layout and one pair of opening links, served by applications that differ only in `defaults`.
+kind: Telo.Application
+metadata: { name: UiReactDefaultsFixture, version: 1.0.0 }
+lang: en
+imports:
+  Http: ../../../../http-server
+  Ui: ../../../../ui
+  DataModel: ../../../../data-model
+  UiReact: ../../../
+  Fixture: ../../../../ui/tests/__fixtures__/conversation
+ports: { http: { env: PORT, default: 19370 } }
+targets:
+  - !ref server
+---
+kind: Telo.JsonSchema
+metadata: { name: Todo }
+schema:
+  type: object
+  required: [id, text]
+  properties: { id: { type: integer }, text: { type: string, title: Task } }
+---
+kind: DataModel.Collection
+metadata: { name: todoCollection }
+model: !ref Todo
+key: id
+schemas: { create: !ref Todo, update: !ref Todo }
+query:
+  filters: [{ property: text, operator: contains }]
+  sort: [{ property: text }]
+---
+kind: Ui.CollectionPresentation
+metadata: { name: todoPresentation }
+source: { kind: Ui.CollectionSource, collection: !ref todoCollection, basePath: /api/todos }
+---
+kind: Ui.Mutation
+metadata: { name: refresh }
+inputModel: { kind: Telo.JsonSchema, schema: { type: object } }
+url: /api/refresh
+---
+kind: Ui.Page
+metadata: { name: detail }
+path: /detail
+title: Detail
+children:
+  - { type: text, text: Detail }
+---
+# Every element of a kind that takes defaults, each writing none of them.
+kind: Ui.Page
+metadata: { name: board }
+path: /
+title: Board
+children:
+  - type: button
+    action: { mutation: !ref refresh, inputs: {}, label: Refresh }
+  - { type: badge, text: New }
+  - { type: time, value: !cel "'2026-01-02T03:04:05Z'" }
+  - { type: link, text: Open, to: { kind: Ui.OpenPage, page: !ref detail } }
+  - { type: link, text: Open dialog, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Dialog } } }
+  - { type: link, text: Open drawer, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Drawer } } }
+  - { type: link, text: Open panel, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Panel } } }
+  - { type: link, text: Open popover, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Popover } } }
+  - type: composite
+    ref:
+      kind: Ui.Listing
+      presentation: !ref todoPresentation
+      model: !ref Todo
+      layout: { kind: Ui.ListLayout }
+  - type: composite
+    ref:
+      kind: Ui.Listing
+      presentation: !ref todoPresentation
+      model: !ref Todo
+      layout: { kind: Ui.CardLayout }
+      show: { count: false }
+  - type: composite
+    ref:
+      kind: Ui.Form
+      model: !ref Todo
+      fields: [id, text]
+  - type: composite
+    ref:
+      kind: Ui.SplitView
+      aside: { label: Aside, content: { type: text, text: Aside } }
+      content: { type: text, text: Content }
+---
+# One element of each kind the application's elements entries reach beyond the board's, each writing none of them, and a badge writing its own.
+kind: Ui.Page
+metadata: { name: extras }
+path: /extras
+title: Extras
+children:
+  - type: menu
+    text: Menu
+    items: [{ type: link, text: Detail, to: { kind: Ui.OpenPage, page: !ref detail } }]
+  - type: tabs
+    tabs: [{ text: One, children: [{ type: text, text: One }] }]
+  - { type: markdown, value: !cel "'**bold**'" }
+  - type: list
+    rows: !cel "[{'name': 'a'}]"
+    columns: [{ value: !cel "row.name" }]
+  - type: composite
+    ref:
+      kind: Ui.Filters
+      presentation: !ref todoPresentation
+      content:
+        type: composite
+        ref:
+          kind: Ui.Listing
+          presentation: !ref todoPresentation
+          model: !ref Todo
+          layout: { kind: Ui.ListLayout }
+  - type: composite
+    ref:
+      kind: Ui.Chat
+      source:
+        kind: Ui.ConversationSource
+        basePath: /api/chat
+        conversation: { kind: Fixture.Endpoint, operations: [cancel] }
+  - type: pane
+    ref:
+      kind: Ui.Navbar
+      title: Extras
+      navigation: { items: [{ type: page, page: !ref detail }] }
+  - type: button
+    action:
+      mutation: !ref refresh
+      inputs: {}
+      label: Ask
+      prompt:
+        kind: Ui.Prompt
+        model: { kind: Telo.JsonSchema, schema: { type: object, properties: { note: { type: string, title: Note } } } }
+  - { type: badge, text: Own, size: sm }
+---
+# The same listing twice, the second writing `show.count: false`.
+kind: Ui.Page
+metadata: { name: counted }
+path: /counted
+title: Counted
+children:
+  - type: composite
+    ref:
+      kind: Ui.Listing
+      presentation: !ref todoPresentation
+      model: !ref Todo
+      layout: { kind: Ui.ListLayout }
+  - type: composite
+    ref:
+      kind: Ui.Listing
+      presentation: !ref todoPresentation
+      model: !ref Todo
+      layout: { kind: Ui.ListLayout }
+      show: { count: false }
+---
+kind: Ui.Page
+metadata: { name: narrow }
+path: /narrow
+title: Narrow
+width: contained
+children:
+  - { type: text, text: Narrow }
+---
+kind: Ui.PageLayout
+metadata: { name: chrome }
+aside: { label: Shortcuts, content: { type: text, text: Shortcuts } }
+---
+kind: UiReact.App
+metadata: { name: plain }
+title: Plain
+theme: !ref UiReact.defaultTheme
+layout: !ref chrome
+pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
+---
+kind: UiReact.App
+metadata: { name: emptyDefaults }
+title: Plain
+theme: !ref UiReact.defaultTheme
+layout: !ref chrome
+defaults: {}
+pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
+---
+kind: UiReact.App
+metadata: { name: emptyElements }
+title: Plain
+theme: !ref UiReact.defaultTheme
+layout: !ref chrome
+defaults: { elements: {} }
+pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
+---
+kind: UiReact.App
+metadata: { name: small }
+title: Small
+theme: !ref UiReact.defaultTheme
+layout: !ref chrome
+defaults: { size: sm, elements: { button: { size: xs } } }
+pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
+---
+# Only the top-level step: it is no width, so every surface, aside and card layout stays at `md`.
+kind: UiReact.App
+metadata: { name: sized }
+title: Sized
+theme: !ref UiReact.defaultTheme
+layout: !ref chrome
+defaults: { size: xl }
+pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
+---
+# Every entry set to a value other than its documented default.
+kind: UiReact.App
+metadata: { name: custom }
+title: Custom
+theme: !ref UiReact.defaultTheme
+layout: !ref chrome
+defaults:
+  size: xl
+  elements:
+    listing: { size: lg, rowActionsDisplay: menu, show: { count: false } }
+    list: { size: sm, rowActionsDisplay: inline }
+    listLayout: { frame: flush }
+    cardLayout: { size: lg }
+    dialog: { size: lg }
+    drawer: { side: start, size: lg }
+    panel: { side: start, size: sm }
+    popover: { side: top, align: end }
+    aside: { side: end, size: sm, frame: framed }
+    time: { relative: true }
+    badge: { size: xs }
+    form: { size: sm }
+    page: { width: contained }
+    button: { size: lg }
+    menu: { size: xs }
+    tabs: { size: sm }
+    markdown: { size: lg }
+    prompt: { size: xs }
+    filters: { size: sm }
+    chat: { size: lg }
+    navigationPane: { size: xs }
+pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
+---
+# An aside with no `compact` folds into a drawer from its own side, sized by the drawer entry.
+kind: UiReact.App
+metadata: { name: folding }
+title: Folding
+theme: !ref UiReact.defaultTheme
+layout: !ref chrome
+defaults: { elements: { aside: { side: end }, drawer: { side: start, size: lg }, dialog: { size: lg } } }
+pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
+---
+# Written as before `defaults` existed: migrated when loaded.
+kind: UiReact.App
+metadata: { name: legacy }
+title: Legacy
+theme: !ref UiReact.defaultTheme
+layout: !ref chrome
+pageWidth: contained
+pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  address: 127.0.0.1
+  port: !cel "ports.http"
+mounts:
+  - { path: /plain, mount: !ref plain }
+  - { path: /empty, mount: !ref emptyDefaults }
+  - { path: /elements, mount: !ref emptyElements }
+  - { path: /small, mount: !ref small }
+  - { path: /custom, mount: !ref custom }
+  - { path: /sized, mount: !ref sized }
+  - { path: /folding, mount: !ref folding }
+  - { path: /legacy, mount: !ref legacy }

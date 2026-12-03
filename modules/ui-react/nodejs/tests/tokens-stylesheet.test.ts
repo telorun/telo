@@ -9,7 +9,7 @@ describe("a design token set's stylesheet", () => {
     const served: string[] = [];
     const css = tokensStylesheet(
       {
-        tokens: { "color.accent-text": "#fff", "radius.md": "6px" },
+        tokens: { "color.accent-text": "#fff", "radius.md": "6px", "control-height.md": "2rem", "color.scrim": "rgb(0 0 0 / 40%)" },
         fonts: {
           "font.body": { family: "Test Sans", faces: { normal: TTF, boldItalic: TTF } },
           "font.mono": { family: "Menlo", faces: {} },
@@ -30,6 +30,8 @@ describe("a design token set's stylesheet", () => {
         "  :root {",
         "    --telo-color-accent-text: #fff;",
         "    --telo-radius-md: 6px;",
+        "    --telo-control-height-md: 2rem;",
+        "    --telo-color-scrim: rgb(0 0 0 / 40%);",
         '    --telo-font-body: "Test Sans";',
         '    --telo-font-mono: "Menlo";',
         "  }",

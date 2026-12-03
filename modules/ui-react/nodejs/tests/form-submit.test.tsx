@@ -222,7 +222,7 @@ describe("a form's onSubmit", () => {
   });
 
   it("closes the drawer it is opened in, then lands where onSuccess goes, from a submit and from a record form alike", async () => {
-    const drawer = { type: "drawer", side: "end", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } };
+    const drawer = { type: "drawer", side: "end", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } };
     const pages = (form: unknown) => ({
       "/": { title: "Home", children: [{ type: "link", text: "Open", to: openPageAt(address("/new"), drawer, false) }] },
       "/new": { title: "New", children: [form] },

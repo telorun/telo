@@ -14,9 +14,9 @@ export function isSurface(candidate: unknown): candidate is SurfaceInstance {
 /** What a surface kind may be declared with. A member holding nothing is one
  *  left out. */
 export interface SurfaceConfig {
-  size?: string;
-  side?: string;
-  align?: string;
+  size?: string | null;
+  side?: string | null;
+  align?: string | null;
   modal?: boolean;
   dismiss?: Record<string, boolean | undefined>;
   address?: { name: string };
@@ -25,29 +25,30 @@ export interface SurfaceConfig {
 
 export type SurfaceResource = RuntimeResource & SurfaceConfig;
 
-/** Every way of closing is on unless switched off. */
+/** Every way of closing is on unless switched off. A member the application
+ *  decides (`size`, `side`, `align`) is `null` until its defaults fill it. */
 const switches = (declared: SurfaceConfig["dismiss"], names: string[]) =>
   Object.fromEntries(names.map((name) => [name, declared?.[name] ?? true]));
 
 export const dialogSpec = (config: SurfaceConfig = {}): SurfaceSpec => ({
   type: "dialog",
-  size: config.size ?? "medium",
+  size: config.size ?? null,
   modal: config.modal ?? true,
   dismiss: switches(config.dismiss, ["escape", "outside", "closeButton"]),
 });
 
 export const drawerSpec = (config: SurfaceConfig = {}): SurfaceSpec => ({
   type: "drawer",
-  side: config.side ?? "end",
-  size: config.size ?? "medium",
+  side: config.side ?? null,
+  size: config.size ?? null,
   modal: config.modal ?? true,
   dismiss: switches(config.dismiss, ["escape", "outside", "closeButton"]),
 });
 
 export const popoverSpec = (config: SurfaceConfig = {}): SurfaceSpec => ({
   type: "popover",
-  side: config.side ?? "bottom",
-  align: config.align ?? "start",
+  side: config.side ?? null,
+  align: config.align ?? null,
   dismiss: switches(config.dismiss, ["escape", "outside"]),
 });
 
@@ -55,8 +56,8 @@ export const inlineSpec = (): SurfaceSpec => ({ type: "inline" });
 
 export const panelSpec = (config: SurfaceConfig = {}): SurfaceSpec => ({
   type: "panel",
-  side: config.side ?? "end",
-  size: config.size ?? "medium",
+  side: config.side ?? null,
+  size: config.size ?? null,
   dismiss: switches(config.dismiss, ["escape", "closeButton"]),
 });
 

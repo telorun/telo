@@ -172,7 +172,7 @@ steps:
           hash: { expression: data.plan.latestRevision.hash, chain: { root: data, path: [plan, latestRevision, hash] } }
           author: { expression: prompt.author, chain: { root: prompt, path: [author] } }
         prompted: [author]
-        button: { type: text }
+        button: { type: text, size: null }
         label: { text: Approve, context: null, lang: und, computed: false }
   - name: referencedActionIs
     invoke: { kind: Assert.Equals }

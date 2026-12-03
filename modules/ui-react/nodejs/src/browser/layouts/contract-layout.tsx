@@ -1,3 +1,4 @@
+import { useStep } from "../control-size.js";
 import { useContext, useMemo, type ComponentType, type ReactNode } from "react";
 import type { LayoutGroup, LayoutLevel, LayoutProps, LayoutRecord } from "../../contract/ui-react-layouts.js";
 import { clockBindings, outcomeKey, useClockSite } from "../clock-site.js";
@@ -56,6 +57,7 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
   const destinations = useDestinationContext();
   const detailOf = useContext(DetailContext);
   const { lang } = useContext(RendererContext);
+  const step = useStep();
   const say = useSay();
   const text = useText();
   const plan = spec.reads;
@@ -210,6 +212,7 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
   const failed = drawing.reads.find((read) => read.failure)?.failure;
   const props: LayoutProps = {
     ...top,
+    size: step,
     ...(drawing.state === "loading" ? { loading: true } : {}),
     ...(top.error === undefined && failed ? { error: { code: failed.code, message: failed.message } } : {}),
     props: fixed,

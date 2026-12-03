@@ -2,7 +2,7 @@
 
 Data files a renderer's tests read, so every renderer answers what `ui`
 answers. Each is one JSON object, `{ description, rows }`, every row carrying a
-`name` and the case's inputs and expected outcome. All sixteen ship with the
+`name` and the case's inputs and expected outcome. All seventeen ship with the
 module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `rows`;
 `date-ranges.json` has `presets` beside its `rows`, and `listing-reads.json`
 `bars`.
@@ -24,6 +24,7 @@ module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `
 | `integer-binding.json` | how a root's JSON numbers are put in the representation its schema declares before an expression reads them |
 | `enablement.json` | which rule's message an enablement shows, an erroring or null rule counting as failing, and the wire form of one rule or a list |
 | `clock.json` | the cadence of the `clock` root: ticks, batching, redraw only on a changed result, deferral under hidden content, and the server-offset estimate |
+| `defaults.json` | the chains by which an application's defaults fill a control step, a page width and every other member an element leaves out |
 | `date-ranges.json` | a date range preset resolved against the server's clock in the delivered zone, what makes a preset unavailable, week numbers, stepping, the first instant of a day, and how a held range is written and read back |
 
 ## `listing-reads.json`
@@ -409,6 +410,13 @@ hold) over `roots`, and the `enabled` answer with the `message` shown when not.
 A rule holds only when its expression evaluates to `true`; the first failing
 rule's message is shown. A row with `authored` and `wire` pins the normalization:
 one rule written alone, or a list, is always a list on the wire.
+
+## `defaults.json`
+
+A row is `chain: size` with the `element`, its `own` step, the `holder`'s step
+and the application's `defaults`, or `chain: member` with the `element`, the
+`member` (a key path inside its entry), its `own` value and `defaults`; `result`
+is the value the chain ends at. A null is omitted; a written `false` is kept.
 
 ## `clock.json`
 

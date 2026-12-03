@@ -41,6 +41,7 @@ export function Select({
         {...aria({ ...semantics, required })}
         data-telo-part={part}
         data-invalid={invalidMark(semantics.invalid)}
+        data-size={semantics.size}
         id={id}
       >
         <SelectPrimitive.Value placeholder={placeholder} />
@@ -51,6 +52,7 @@ export function Select({
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content
           data-telo-part="select-content"
+          data-size={semantics.size}
           ref={ref}
           position="popper"
           sideOffset={4}
@@ -104,6 +106,7 @@ export function MultiSelect({
         {...aria({ ...semantics, required })}
         data-telo-part={part}
         data-invalid={invalidMark(semantics.invalid)}
+        data-size={semantics.size}
         data-placeholder={chosen.length === 0 ? "" : undefined}
         id={id}
         disabled={disabled}
@@ -114,6 +117,7 @@ export function MultiSelect({
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           data-telo-part="select-content"
+          data-size={semantics.size}
           ref={ref}
           align="start"
           sideOffset={4}

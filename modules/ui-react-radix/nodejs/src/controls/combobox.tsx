@@ -70,6 +70,7 @@ export function Combobox({
         data-telo-part="search-input"
         data-state={listed ? "open" : "closed"}
         data-invalid={invalidMark(semantics.invalid)}
+        data-size={semantics.size}
         id={id}
         autoComplete="off"
         spellCheck={false}
@@ -95,6 +96,7 @@ export function Combobox({
         <PopoverPrimitive.Portal>
           <PopoverPrimitive.Content
             data-telo-part="combobox-content"
+            data-size={semantics.size}
             ref={ref}
             id={listId}
             role="listbox"

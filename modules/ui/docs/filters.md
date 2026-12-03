@@ -7,6 +7,7 @@ page when that changes.
 | Field | | |
 | --- | --- | --- |
 | `presentation` | required | the [`Ui.CollectionPresentation`](collection-presentation.md) filtered, `!ref` or inline: its collection declares what the list accepts and the shape of a record |
+| `size` | optional | the control step of every control of the bar: a [`Ui.Size`](sizes.md); omitted, the application's [defaults](defaults.md) decide |
 | `search` | see [below](#search) | a text search over the properties the collection declares — `{ pinned?, default? }` |
 | `fields` | every filter the collection accepts | the filters, in order: a property and operator, or a [filter kind](filter-kinds.md) — [below](#fields) |
 | `presets` | none | named sets of values — [below](#presets) |

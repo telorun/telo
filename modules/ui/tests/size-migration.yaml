@@ -1,0 +1,21 @@
+kind: Telo.Application
+metadata:
+  name: UiSizeMigrationTest
+  version: 1.0.0
+  description: |
+    A surface, aside or card layout written with the old width words (`small`,
+    `medium`, `large`) loads, with one warning per declaration saying it was
+    respelled `sm`, `md` or `lg`.
+targets:
+  - !ref sizeRespelled
+imports: { Assert: ../../assert }
+---
+kind: Assert.Manifest
+metadata: { name: sizeRespelled }
+source: ./__fixtures__/manifest-migrations/ui-size-respelled/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_SIZE_RESPELLED }
+    - { code: UI_SIZE_RESPELLED }
+    - { code: UI_SIZE_RESPELLED }

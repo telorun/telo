@@ -25,6 +25,7 @@ type ListingResource = RuntimeResource & {
   sort?: { by?: { property: string; direction?: string | null } | null; choosable?: boolean | null } | null;
   show?: { count?: boolean | null } | null;
   rowActionsDisplay?: string | null;
+  size?: string | null;
   rowStyle?: StyleRule | null;
   create?: { to: unknown; label?: unknown } | null;
   edit?: { to: unknown; label?: unknown } | null;
@@ -133,18 +134,19 @@ class Listing implements ResourceInstance {
         sortable: choosable ? collection.query.sort.map((sort) => sort.property) : [],
         initial: by ? `${by.direction === "descending" ? "-" : ""}${by.property}` : null,
       },
-      show: { count: resource.show?.count !== false },
+      show: { count: resource.show?.count ?? null },
       ...(resource.rowStyle ? { rowStyle: resource.rowStyle } : {}),
       create,
       edit,
       delete: deleted,
       rowActions,
-      rowActionsDisplay: resource.rowActionsDisplay ?? "auto",
+      rowActionsDisplay: resource.rowActionsDisplay ?? null,
       relations,
       empty: written?.node ?? { type: "text", text: uiText("noRows") },
       layout: layout.spec!,
       ...(compact ? { compact: compact.spec! } : {}),
       press,
+      size: resource.size ?? null,
       ...reloadEveryOf(resource.reloadEvery),
     };
     return filledProvided({ node, assets: mergeAssets(...assets) });

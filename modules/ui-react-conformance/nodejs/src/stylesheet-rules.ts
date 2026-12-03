@@ -1,4 +1,6 @@
 import * as csstree from "css-tree/dist/csstree.esm";
+import { literalsOf, type LiteralValue } from "./literal-values.js";
+import { stepsSelected } from "./size-steps.js";
 import type { Atrule, CssNode, List, ListItem, Rule, Selector, SelectorList } from "css-tree";
 
 /** One style rule of a stylesheet, its nesting resolved. */
@@ -10,6 +12,12 @@ export interface StyleRule {
   matched: string;
   /** Every property the rule declares, lower case; custom properties as written. */
   properties: string[];
+  /** The control steps its selectors name through `[data-size]`. */
+  sizeSteps: Set<string>;
+  /** Whether every selector of the rule is `:root`, the one place a token's default is declared. */
+  root: boolean;
+  /** The literal lengths and colours its declarations hold, by property. */
+  literals: { property: string; literal: LiteralValue }[];
 }
 
 /** What a stylesheet says that the style checks read. */
@@ -86,12 +94,16 @@ export function readStylesheet(text: string): StylesheetResult {
     const full = selectors.map((selector) => (parents === null ? selector : nestedIn(selector, parents)));
     const written = full.map((selector) => csstree.generate(selector)).join(", ");
     const properties: string[] = [];
+    const literals: StyleRule["literals"] = [];
     for (const child of rule.block.children) {
       if (child.type !== "Declaration") continue;
-      properties.push(child.property.startsWith("--") ? child.property : child.property.toLowerCase());
+      const property = child.property.startsWith("--") ? child.property : child.property.toLowerCase();
+      properties.push(property);
+      for (const literal of literalsOf(child)) literals.push({ property, literal });
     }
     if (properties.length > 0) {
-      reading.rules.push({ written, matched: full.map((selector) => csstree.generate(stripped(selector))).join(", "), properties });
+      const sizeSteps = new Set(full.flatMap((selector) => [...stepsSelected(selector)]));
+      reading.rules.push({ written, matched: full.map((selector) => csstree.generate(stripped(selector))).join(", "), properties, sizeSteps, root: parents === null && full.every(isRoot), literals });
     }
     if (parents === null && !conditional && full.some(isRoot)) {
       for (const property of properties) if (property.startsWith("--")) reading.rootDeclarations.add(property);

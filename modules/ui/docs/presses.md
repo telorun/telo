@@ -183,7 +183,7 @@ browser.
 {
   "type": "openPage",
   "href": { "path": { "value": "/posts/{id}" }, "pathParams": { "id": { "root": "row", "path": ["id"] } }, "queryParams": {} },
-  "surface": { "type": "drawer", "side": "end", "size": "medium", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true }, "address": { "name": "post" } },
+  "surface": { "type": "drawer", "side": "end", "size": "md", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true }, "address": { "name": "post" } },
   "keepsSurface": false
 }
 ```
@@ -207,7 +207,7 @@ listing's `label` is always filled.
   "to": {
     "type": "openPage",
     "href": { "path": { "value": "/posts/{id}" }, "pathParams": { "id": { "root": "row", "path": ["id"] } }, "queryParams": {} },
-    "surface": { "type": "drawer", "side": "end", "size": "medium", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true }, "address": { "name": "post" } },
+    "surface": { "type": "drawer", "side": "end", "size": "md", "modal": true, "dismiss": { "escape": true, "outside": true, "closeButton": true }, "address": { "name": "post" } },
     "keepsSurface": false
   },
   "label": {

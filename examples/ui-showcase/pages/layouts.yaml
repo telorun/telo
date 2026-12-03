@@ -21,7 +21,7 @@ content:
         paging: scroll
         layout:
           kind: Ui.CardLayout
-          size: small
+          size: sm
           content:
             type: stack
             children:

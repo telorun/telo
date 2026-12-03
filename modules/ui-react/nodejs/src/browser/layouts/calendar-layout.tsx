@@ -66,14 +66,15 @@ export function CalendarLayout(props: LayoutProps) {
   return (
     <div data-telo-part="calendar-layout">
       <div data-telo-part="calendar-header">
-        <IconButton part="calendar-prev" label={titleOf(calendarStep(view, anchor, -1))} icon="previous" onClick={() => show(view, calendarStep(view, anchor, -1))} />
+        <IconButton size={props.size} part="calendar-prev" label={titleOf(calendarStep(view, anchor, -1))} icon="previous" onClick={() => show(view, calendarStep(view, anchor, -1))} />
         <h3 data-telo-part="calendar-title">{titleOf(anchor)}</h3>
-        <IconButton part="calendar-next" label={titleOf(calendarStep(view, anchor, 1))} icon="next" onClick={() => show(view, calendarStep(view, anchor, 1))} />
+        <IconButton size={props.size} part="calendar-next" label={titleOf(calendarStep(view, anchor, 1))} icon="next" onClick={() => show(view, calendarStep(view, anchor, 1))} />
         <div role="group">
           {VIEWS.map((each) => (
             <button
               key={each}
               data-telo-part="calendar-period"
+              data-size={props.size}
               type="button"
               aria-pressed={each === view}
               onClick={() => {
@@ -111,7 +112,7 @@ export function CalendarLayout(props: LayoutProps) {
               : {})}
           >
             <span data-telo-part="calendar-day-label">{label.day(day)}</span>
-            {props.can.create && <IconButton part="record-create" label={props.words.newRecord} icon="add" onClick={() => props.onCreate({ [start]: written(day, format) })} />}
+            {props.can.create && <IconButton size={props.size} part="record-create" label={props.words.newRecord} icon="add" onClick={() => props.onCreate({ [start]: written(day, format) })} />}
             <div role="list">
               {on(day).map((record) => (
                 <RecordEntry
@@ -120,7 +121,7 @@ export function CalendarLayout(props: LayoutProps) {
                   // An event over several days opens its inline form on the first of them shown.
                   record={day === Math.max(dayOf(record.row[start]) as number, first) ? record : { ...record, detail: undefined }}
                   drag={props.can.move ? drag : undefined}
-                  move={props.can.move && <MoveMenu record={record} places={placesFor(record)} word={props.words.moveTo} onMove={props.onMove} />}
+                  move={props.can.move && <MoveMenu size={props.size} record={record} places={placesFor(record)} word={props.words.moveTo} onMove={props.onMove} />}
                 />
               ))}
             </div>

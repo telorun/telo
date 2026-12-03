@@ -512,54 +512,74 @@ no terms of the contract.
 
 | Control | Attribute | Values | On |
 | --- | --- | --- | --- |
+| `TextInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `TextInput` | `data-invalid` | `true` | its root |
+| `NumberInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `NumberInput` | `data-invalid` | `true` | its root |
+| `TextArea` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `TextArea` | `data-invalid` | `true` | its root |
+| `DateInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `DateInput` | `data-invalid` | `true` | its root |
+| `DateTimeInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `DateTimeInput` | `data-invalid` | `true` | its root |
+| `TimeInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `TimeInput` | `data-invalid` | `true` | its root |
+| `TagsInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `TagsInput` | `data-invalid` | `true` | its root |
+| `DateRangeInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `DateRangeInput` | `data-invalid` | `true` | its root |
 | `RangeCalendar` | `data-state` | `on`, `off` | `range-calendar-day` |
 | `RangeCalendar` | `data-edge` | `start`, `end`, `both` | `range-calendar-day` |
 | `RangeCalendar` | `data-today` | `true` | `range-calendar-day` |
+| `Checkbox` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `Checkbox` | `data-state` | `checked`, `unchecked` | its root |
 | `Checkbox` | `data-invalid` | `true` | its root |
+| `Switch` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `Switch` | `data-state` | `checked`, `unchecked` | its root |
 | `Switch` | `data-invalid` | `true` | its root |
+| `Slider` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `Slider` | `data-invalid` | `true` | its root |
+| `OptionGroup` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `OptionGroup` | `data-invalid` | `true` | its root |
 | `OptionGroup` | `data-state` | `on`, `off` | its `option` part |
+| `Select` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root, `select-content` |
 | `Select` | `data-state` | `open`, `closed` | its root, `select-content` |
 | `Select` | `data-placeholder` | present | its root |
 | `Select` | `data-invalid` | `true` | its root |
 | `Select` | `data-state` | `checked`, `unchecked` | `select-item` |
 | `Select` | `data-highlighted` | present | `select-item` |
+| `MultiSelect` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root, `select-content` |
 | `MultiSelect` | `data-state` | `open`, `closed` | its root, `select-content` |
 | `MultiSelect` | `data-placeholder` | present | its root |
 | `MultiSelect` | `data-invalid` | `true` | its root |
 | `MultiSelect` | `data-state` | `checked`, `unchecked` | `select-item` |
 | `MultiSelect` | `data-highlighted` | present | `select-item` |
+| `Combobox` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root, `combobox-content` |
 | `Combobox` | `data-state` | `open`, `closed` | its root, `combobox-content` |
 | `Combobox` | `data-invalid` | `true` | its root |
 | `Combobox` | `data-state` | `checked`, `unchecked` | `combobox-item` |
 | `Combobox` | `data-highlighted` | present | `combobox-item` |
+| `Listbox` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `Listbox` | `data-state` | `idle`, `loading` | its root |
 | `Listbox` | `data-state` | `on`, `off` | `picker-option` |
 | `Dialog` | `data-state` | `open`, `closed` | its root, `surface-overlay` |
 | `Drawer` | `data-state` | `open`, `closed` | its root, `surface-overlay` |
 | `Popover` | `data-state` | `open`, `closed` | its root |
 | `Confirmation` | `data-state` | `open`, `closed` | its root, `surface-overlay` |
+| `Menu` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `Menu` | `data-state` | `open`, `closed` | its root |
 | `Menu` | `data-highlighted` | present | `menu-item` |
 | `Menu` | `data-state` | `delayed-open`, `instant-open`, `closed` | `tooltip` |
 | `Tooltip` | `data-state` | `closed`, `delayed-open`, `instant-open` | its root |
+| `Toaster` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `Toaster` | `data-state` | `open`, `closed` | `toast` |
 | `Toaster` | `data-tone` | `info`, `success`, `warning`, `danger` | `toast` |
+| `Navigation` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root, `nav-panel` |
 | `Navigation` | `data-layout` | `horizontal`, `vertical`, `rail` | its root |
 | `Navigation` | `data-state` | `open`, `closed` | `nav-toggle` |
 | `Navigation` | `data-state` | `open`, `closed` | `nav-panel` |
 | `Navigation` | `data-current` | `page`, `true` | `nav-item`, `nav-toggle` |
+| `Tabs` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `Tabs` | `data-state` | `active`, `inactive` | `tab` |
 | `Tabs` | `data-state` | `active` | `tab-panel` |
 | `Tabs` | `data-fill` | `true` | its root, `tab-panel` |
@@ -580,9 +600,15 @@ export interface Option {
   label: string;
 }
 
+/** One of the five control sizes: a step of the `control-height.<step>` tokens.
+ *  A control puts it as `data-size` on its root parts and on every layer root it draws. */
+export type Size = "xs" | "sm" | "md" | "lg" | "xl";
+
 /** What the renderer says of the element a person focuses; the control
  *  forwards each to that element. */
 export interface Semantics {
+  /** How big the control is drawn. */
+  size: Size;
   /** Set on the focusable element: what a label's `for` points at. */
   id: string;
   /** The accessible name, where no label element names the control. */
@@ -671,6 +697,8 @@ export interface DateRange {
 }
 
 export interface DateRangeInputProps {
+  /** How big the control is drawn. */
+  size: Size;
   /** Set on the group; the two dates carry `<id>-from` and `<id>-to`. */
   id: string;
   /** The group's accessible name. */
@@ -842,6 +870,8 @@ export interface ComboboxProps extends Semantics {
 }
 
 export interface ListboxProps {
+  /** How big the control is drawn. */
+  size: Size;
   /** The list's accessible name. */
   label: string;
   multiple: boolean;
@@ -896,6 +926,8 @@ export interface MenuItem extends Option {
 }
 
 export interface MenuProps {
+  /** How big the menu is drawn: the step of the button it opens from. */
+  size: Size;
   open: boolean;
   /** The things to do, each a key and its finished text. */
   items: MenuItem[];
@@ -928,6 +960,8 @@ export interface NavigationEntry {
 }
 
 export interface NavigationProps {
+  /** How big the navigation and its panels are drawn. */
+  size: Size;
   /** Given, the navigation is a landmark this names; without it, none. */
   label?: string;
   /** In a row, in a column, or in a column of each top-level entry's first
@@ -949,6 +983,8 @@ export interface NavigationProps {
 }
 
 export interface TabsProps {
+  /** How big the tabs are drawn. */
+  size: Size;
   /** The tab list's accessible name. */
   label?: string;
   /** The tabs, in order, each a key and its finished text. */
@@ -984,6 +1020,8 @@ export interface ToastItem {
 }
 
 export interface ToasterProps {
+  /** How big the toaster and its toasts are drawn. */
+  size: Size;
   /** The toasts shown, oldest first; empty while none is up. */
   items: ToastItem[];
   /** The edge it sits at, and where along it. */
@@ -1241,3 +1279,11 @@ one hosts `ui_react_controls-6` alone.
   the states `data-edge` and `data-today`;
 - three intents, `onMonthChange`, `onPick` and `onPickWeek`, and a month's
   value form `YYYY-MM`.
+- a required `size` prop (`xs`, `sm`, `md`, `lg` or `xl`) on the twenty controls
+  that have a size — every entry, choice, picker and list control, `Menu`,
+  `Toaster`, `Navigation` and `Tabs`, but no overlay, `Tooltip` or `Icon` — and
+  the state `data-size` it is carried on, on the root and on every layer root
+  the control draws (`select-content`, `combobox-content`, `menu`, `nav-panel`,
+  `toaster`). A control draws every length that depends on it from that
+  attribute and draws no size of its own; a set declaring `ui_react_controls-5`
+  is refused.

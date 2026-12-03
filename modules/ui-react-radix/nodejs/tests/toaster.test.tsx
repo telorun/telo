@@ -73,6 +73,7 @@ async function page(): Promise<Page> {
             null,
             createElement("button", { id: "page" }, "Page"),
             createElement(Toaster, {
+              size: "md",
               items: [toast(() => state.pressed.push("undo"))],
               side: "bottom",
               align: "end",

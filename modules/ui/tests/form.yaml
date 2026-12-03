@@ -308,6 +308,7 @@ steps:
           type: form
           id: UiFormTest/generate
           fill: false
+          size: null
           schema:
             type: object
             required: [month]
@@ -371,7 +372,8 @@ steps:
               children:
                 - type: list
                   fill: false
-                  rowActionsDisplay: auto
+                  rowActionsDisplay: null
+                  size: null
                   heading: { text: Files, context: null, lang: und, computed: false }
                   rows: { expression: result.files, chain: { root: result, path: [files] } }
                   row: { type: object, properties: { name: { type: string, title: File }, url: { type: string, format: uri-reference } } }
@@ -483,6 +485,7 @@ steps:
                 type: object
                 properties: { status: { type: string }, reason: { type: string, title: Reason } }
               groups: []
+              size: null
               fields:
                 - { type: input, property: status, label: { text: status, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
                 - { type: input, property: reason, label: { text: Reason, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }

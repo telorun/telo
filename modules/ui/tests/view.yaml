@@ -75,11 +75,12 @@ steps:
           style: [strong]
           children:
             - { type: text, fill: false, text: { text: Title, context: null, lang: und, computed: false }, style: heading }
-            - { type: badge, fill: false, text: { text: New, context: null, lang: und, computed: false }, style: [accent, strong] }
-            - { type: badge, fill: false, text: { text: Open, context: state, lang: und, computed: false } }
+            - { type: badge, fill: false, size: null, text: { text: New, context: null, lang: und, computed: false }, style: [accent, strong] }
+            - { type: badge, fill: false, size: null, text: { text: Open, context: state, lang: und, computed: false } }
             - { type: link, fill: false, text: { text: Docs, context: null, lang: und, computed: false }, to: { type: navigate, href: { path: { value: /docs }, pathParams: {}, queryParams: {} } }, button: null }
             - type: menu
               fill: false
+              size: null
               text: { text: Language, context: null, lang: und, computed: false }
               style: muted
               items:

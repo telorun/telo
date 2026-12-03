@@ -70,7 +70,7 @@ steps:
           - [/api/posts, calendar]
           - [/api/milestones, timeline]
           - [/api/employees, tree]
-        cards: [scroll, small, list, {}]
+        cards: [scroll, sm, list, {}]
         board:
           - status
           - all
@@ -81,7 +81,7 @@ steps:
         boardCreate:
           type: openPage
           href: { path: { value: /records/posts/new }, pathParams: {}, queryParams: { status: { expression: values.status, chain: { root: values, path: [status] } } } }
-          surface: { type: dialog, modal: true, size: medium, dismiss: { escape: true, outside: true, closeButton: true } }
+          surface: { type: dialog, modal: true, size: md, dismiss: { escape: true, outside: true, closeButton: true } }
           keepsSurface: true
         calendar: [month, { start: publishedOn, format: date }]
         timeline: [month, { start: startsOn, end: endsOn, format: date }, status, [planned, active, done]]

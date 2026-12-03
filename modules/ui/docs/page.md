@@ -28,7 +28,7 @@ children:
 | `path` | required | the page's address under the application's mount; a `{name}` segment is a [variable](#path-variables) |
 | `title` | | a text with no values: the document title while the page is shown, and what a [navigation](navigation.md) entry naming the page says unless it gives its own `text`. No heading is drawn for it — a page draws its heading as a node, `{ type: text, style: title }`. Omitted, the document is titled by the application alone, and an entry naming the page must give its own `text` |
 | `query` | | the query parameters the page's own nodes read, as [`Ui.QueryParameters`](conditions.md#query-parameters) |
-| `width` | | how wide its content is drawn, a `Ui.PageWidth`: `contained` or `full`; omitted, the application's — see [Width](#width) |
+| `width` | | how wide its content is drawn, a `Ui.PageWidth`: `contained` or `full`; omitted, the application's, else `full` — see [Width](#width) |
 | `children` | required | the page's [nodes](nodes.md), top to bottom |
 
 - `path` is `/` followed by anything other than `/` or `\`, with no control
@@ -128,7 +128,7 @@ request, and one that is not valid is replaced by an `error` node
 invoked per request instead, and one inside a composite once, with the
 composite (see [panes](pane.md)).
 
-Invoked with `{ request: { headers, ip?, lang? }, pageWidth? }`, the page answers
+Invoked with `{ request: { headers, ip?, lang? }, defaults? }`, the page answers
 `{ path, title, query, width, children }`: `title` the record of its text,
 the document title,
 `query` the declared parameters (`{}` with none), `width` as under
@@ -161,13 +161,14 @@ an author writes one names: `contained` — no wider than the look's page
 measure, the `width.page` [design token](design-tokens.md), centred — or
 `full`, all the room the page has. Anything else is `SCHEMA_VIOLATION`.
 
-The page fills its own `width`: the one it declares, else the `pageWidth` it
-is invoked with — the application's — else `contained`. It always answers
+The page fills its own `width`: the one it declares, else the `defaults` it
+is invoked with — the application's `elements.page.width`, see
+[the application's defaults](defaults.md) — else `full`. It always answers
 one, so a renderer draws what the document says and holds no default of its
 own; one page listed by two applications is drawn at each one's width.
 
 That chain — the value written where it applies, else the application's
-`pageWidth`, else `contained` — is read in one place: `@telorun/ui` exports it
+`elements.page.width`, else `full` — is read in one place: `@telorun/ui` exports it
 as `resolvedPageWidth`, which a renderer uses for any other `Ui.PageWidth` it
 resolves (a [layout's](page-layout.md) width, say), so no renderer restates the
 default.

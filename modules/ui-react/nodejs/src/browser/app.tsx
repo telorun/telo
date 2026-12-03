@@ -7,6 +7,7 @@ import { HostContext, HostStore } from "./host.js";
 import { anchorMove } from "./link-address.js";
 import { matchPage } from "./page-route.js";
 import { ErrorNode, Loading, Nodes, type SpecNode } from "./nodes.js";
+import type { SurfaceSpec } from "./surface.js";
 import { openedLocation, OpenedPageSurface, useOpenedPage, type SearchedDocument } from "./opened-page.js";
 import { MutationRunner, MutationRunnerContext } from "./mutation-call.js";
 import { FormRecords, FormRecordsContext } from "./form-records.js";
@@ -44,6 +45,10 @@ interface AppDocument {
   controls: ControlsField;
   /** The viewport width below which every compact surface applies, a CSS length. */
   compactBelow: string;
+  /** The dialog a cold-loaded opened page falls back on, resolved against the application's defaults. */
+  fallbackSurface: SurfaceSpec;
+  /** The step of a button outside every sized element (a surface's close button, a toast's action). */
+  buttonSize: "xs" | "sm" | "md" | "lg" | "xl";
   /** Where the application's toaster sits; bottom and end when not given. */
   toaster?: ToasterPlacement;
 }
@@ -117,7 +122,7 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
   const asking = useSyncExternalStore(store.subscribe, store.asking);
   const [app, setApp] = useState<AppDocument>();
   const compact = useCompact(app?.compactBelow);
-  const base = useEnvironment(loadModule, prefix, compact, app?.pages, app?.lang, app?.timeZone);
+  const base = useEnvironment(loadModule, prefix, compact, app?.pages, app?.lang, app?.timeZone, app?.buttonSize);
   // `locale` is fixed for the life of the application document: what every site reading it sees while it is drawn.
   setLocale({ lang: app?.lang, timeZone: app?.timeZone });
   // The controls the application draws with, once its theme's sets are loaded.
@@ -376,7 +381,7 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
           </main>
         </LayoutFrame>
         {pages.opened && app && (
-          <OpenedPageSurface opened={pages.opened} pages={app.pages} inside={pages.inside} accept={accept} refreshes={refreshes} onClose={pages.close} closeOf={pages.closeOf} />
+          <OpenedPageSurface opened={pages.opened} fallback={app.fallbackSurface} pages={app.pages} inside={pages.inside} accept={accept} refreshes={refreshes} onClose={pages.close} closeOf={pages.closeOf} />
         )}
         {app && <ToasterHost placement={app.toaster ?? DEFAULT_TOASTER} runner={runner} />}
       </PageHostContext.Provider>
@@ -405,6 +410,7 @@ function useEnvironment(
   declared: AppDocument["pages"] | undefined,
   lang: string | undefined,
   timeZone: string | undefined,
+  buttonSize: RendererEnvironment["buttonSize"] | undefined,
 ): RendererEnvironment {
   return useMemo(
     () => ({
@@ -414,8 +420,9 @@ function useEnvironment(
       pages: (declared ?? []).map((page) => page.path),
       lang: lang ?? "und",
       timeZone,
+      buttonSize: buttonSize ?? "md",
     }),
-    [prefix, loadModule, compact, declared, lang, timeZone],
+    [prefix, loadModule, compact, declared, lang, timeZone, buttonSize],
   );
 }
 

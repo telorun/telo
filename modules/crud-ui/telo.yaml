@@ -119,6 +119,10 @@ schema:
         properties:
           row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: delegated }
           query: { x-telo-context-eval: delegated, type: object, properties: {}, additionalProperties: false }
+    size:
+      title: Size
+      description: How big the listing and its filter bar draw everything. Omitted, the application's.
+      $ref: "telo://UiKit/Size"
     paging:
       title: Paging
       description: >-
@@ -170,6 +174,7 @@ resources:
     presentation: !ref presentation
     model: !cel "self.source.collection.schemas.list"
     paging: !cel "self.paging"
+    size: !cel "self.size"
     create: !cel "self.create"
     edit: !cel "self.edit"
     delete: true
@@ -180,5 +185,6 @@ resources:
     metadata: { name: filters }
     presentation: !ref presentation
     policy: !cel "self.filters"
+    size: !cel "self.size"
     content: { type: composite, ref: !ref listing }
 provide: !ref filters

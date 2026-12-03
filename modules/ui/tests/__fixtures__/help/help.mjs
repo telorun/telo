@@ -17,7 +17,7 @@ export const Links = {
             fill: false,
             children: [
               { type: "text", text: resource.heading, style: "subheading", fill: false },
-              { type: "navigation-column", navigation: { items }, state: null, fill: false },
+              { type: "navigation-column", navigation: { items }, state: null, size: null, fill: false },
             ],
           },
         };

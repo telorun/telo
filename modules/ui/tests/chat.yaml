@@ -79,6 +79,7 @@ steps:
       actual: !cel "steps.plain.result.node"
       expected:
         type: chat
+        size: null
         spec:
           attachments:
             accepts: [{ type: image, mediaTypes: [image/png], maxBytes: 1048576 }]
@@ -93,19 +94,19 @@ steps:
               - type: command
                 command: { root: chat, path: [exportTranscript] }
                 text: { set: Ui.Translations, key: chatExport }
-                button: { type: text }
+                button: { type: text, size: null }
                 fill: false
             fill: false
         placeholder: null
         starters: []
         show: { reasoning: true, toolDetail: true, usage: true, copy: true }
         buttons:
-          copy: { type: icon, icon: null, label: hidden }
-          edit: { type: icon, icon: null, label: hidden }
-          regenerate: { type: icon, icon: null, label: hidden }
-          attach: { type: text }
-          send: { type: text }
-          stop: { type: text }
+          copy: { type: icon, icon: null, label: hidden, size: null }
+          edit: { type: icon, icon: null, label: hidden, size: null }
+          regenerate: { type: icon, icon: null, label: hidden, size: null }
+          attach: { type: text, size: null }
+          send: { type: text, size: null }
+          stop: { type: text, size: null }
         composer: { actions: inside }
         conversation: null
         invalidates: []
@@ -116,6 +117,7 @@ steps:
       actual: !cel "steps.written.result.node"
       expected:
         type: chat
+        size: null
         spec:
           attachments:
             accepts: [{ type: image, mediaTypes: [image/png], maxBytes: 1048576 }]
@@ -130,7 +132,7 @@ steps:
               - type: command
                 command: { root: chat, path: [stop] }
                 text: { text: Stop, context: null, lang: en, computed: false }
-                button: { type: icon, icon: null, label: hidden }
+                button: { type: icon, icon: null, label: hidden, size: null }
                 fill: false
             fill: false
         placeholder: { text: Ask anything, context: null, lang: en, computed: false }
@@ -140,12 +142,12 @@ steps:
           - { prompt: { text: Say hi, context: null, lang: en, computed: false }, onChoose: send }
         show: { reasoning: true, toolDetail: true, usage: false, copy: true }
         buttons:
-          copy: { type: icon, icon: null, label: hidden }
-          edit: { type: icon, icon: null, label: hidden }
-          regenerate: { type: icon, icon: null, label: hidden }
-          attach: { type: text }
-          send: { type: text }
-          stop: { type: text }
+          copy: { type: icon, icon: null, label: hidden, size: null }
+          edit: { type: icon, icon: null, label: hidden, size: null }
+          regenerate: { type: icon, icon: null, label: hidden, size: null }
+          attach: { type: text, size: null }
+          send: { type: text, size: null }
+          stop: { type: text, size: null }
         composer: { actions: inside }
         conversation: { parameter: conversation }
         invalidates:
@@ -161,15 +163,16 @@ steps:
       expected:
         - []
         - { reasoning: true, toolDetail: true, usage: true, copy: false }
-        - copy: { type: icon, icon: null, label: hidden }
-          edit: { type: icon, icon: null, label: hidden }
+        - copy: { type: icon, icon: null, label: hidden, size: null }
+          edit: { type: icon, icon: null, label: hidden, size: null }
           regenerate:
             type: icon
             icon: { digest: 276ad3aee0a8ee2c8486148005b736534b2a9fea0abe52ccf5e0e7d0b97ae8b2, name: mark.svg }
             label: shown
-          attach: { type: text }
-          send: { type: text }
-          stop: { type: text }
+            size: null
+          attach: { type: text, size: null }
+          send: { type: text, size: null }
+          stop: { type: text, size: null }
         - { actions: outside }
   - name: iconedAssets
     invoke: { kind: Assert.Equals }

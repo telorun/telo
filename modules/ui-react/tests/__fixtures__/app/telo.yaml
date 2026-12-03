@@ -158,7 +158,7 @@ layout:
         props:
           done: !cel "row.isDone"
 create:
-  to: { kind: Ui.OpenPage, page: !ref newTodoPage, surface: { kind: Ui.Dialog, size: small } }
+  to: { kind: Ui.OpenPage, page: !ref newTodoPage, surface: { kind: Ui.Dialog, size: sm } }
 edit:
   to:
     kind: Ui.OpenPage
@@ -235,7 +235,7 @@ stylesheets:
   - !module-path ./ui.css
 compactBelow: 48rem
 toaster: { side: top, align: center }
-pageWidth: full
+defaults: { elements: { page: { width: full } } }
 pages:
   - kind: Ui.Page
     path: /
@@ -380,7 +380,7 @@ kind: UiReact.App
 metadata: { name: wide }
 title: Wide
 theme: !ref UiReact.defaultTheme
-pageWidth: full
+defaults: { elements: { page: { width: full } } }
 notFound:
   - { type: text, text: Nothing here, style: title }
 pages:

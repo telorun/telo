@@ -1,3 +1,4 @@
+import { useStep } from "../control-size.js";
 import { anchorRef } from "../node-anchors.js";
 import { resolveRefresh, segment, type AddressWire } from "../address-wire.js";
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from "react";
@@ -95,6 +96,7 @@ function MessageView({
   onSwitch: (leaf: string) => void;
   onDecide: Decide;
 }) {
+  const step = useStep();
   const say = useSay();
   const Icon = useControl("Icon");
   const { copy } = useContext(ShowContext);
@@ -152,11 +154,11 @@ function MessageView({
         )}
         {branching && siblings.count > 1 && (
           <span data-telo-part="chat-branches">
-            <button data-telo-part="chat-branch-previous" type="button" disabled={siblings.previous === null || busy} aria-label={say("chatBranchPrevious")} onClick={() => onSwitch(siblings.previous as string)}>
+            <button data-telo-part="chat-branch-previous" data-size={step} type="button" disabled={siblings.previous === null || busy} aria-label={say("chatBranchPrevious")} onClick={() => onSwitch(siblings.previous as string)}>
               <Icon name="previous" />
             </button>
             <span data-telo-part="chat-branch-position">{say("chatBranchPosition", { position: siblings.position, total: siblings.count })}</span>
-            <button data-telo-part="chat-branch-next" type="button" disabled={siblings.next === null || busy} aria-label={say("chatBranchNext")} onClick={() => onSwitch(siblings.next as string)}>
+            <button data-telo-part="chat-branch-next" data-size={step} type="button" disabled={siblings.next === null || busy} aria-label={say("chatBranchNext")} onClick={() => onSwitch(siblings.next as string)}>
               <Icon name="next" />
             </button>
           </span>
@@ -180,6 +182,7 @@ const withParameter = (location: { path: string; search: string; hash: string },
 
 /** The chat: the transcript with the message box under it, following the page's address when it names a parameter. */
 export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embedded?: boolean }) {
+  const step = useStep();
   const say = useSay();
   const host = useHost();
   const store = useHostStore();
@@ -377,7 +380,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
       <ButtonsContext.Provider value={node.buttons}>
       <BasePathContext.Provider value={node.basePath}>
       <ViewerContext.Provider value={setViewing}>
-      <section ref={anchorRef(node)} data-telo-part="chat" data-state={state} data-embedded={embedded ? "true" : undefined} data-fill={fillAttribute(node)} data-style={styleAttribute(node.style)}>
+      <section ref={anchorRef(node)} data-telo-part="chat" data-size={step} data-state={state} data-embedded={embedded ? "true" : undefined} data-fill={fillAttribute(node)} data-style={styleAttribute(node.style)}>
         <div data-telo-part="chat-main">
           {node.header.length > 0 && (
             <header data-telo-part="chat-header">
@@ -482,7 +485,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
             {phase === "dropped" && (
               <div data-telo-part="chat-reconnecting" role="alert">
                 {say("chatReconnectFailed")}
-                <button data-telo-part="chat-retry" type="button" onClick={session.retry}>
+                <button data-telo-part="chat-retry" data-size={step} type="button" onClick={session.retry}>
                   {say("chatRetry")}
                 </button>
               </div>
@@ -491,7 +494,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
               <p data-telo-part="chat-turn-note">
                 {say(noteKey)}
                 {note === "limit" && phase === "idle" && (
-                  <button data-telo-part="chat-continue" type="button" onClick={() => send(say("chatContinue"), [], [])}>
+                  <button data-telo-part="chat-continue" data-size={step} type="button" onClick={() => send(say("chatContinue"), [], [])}>
                     {say("chatContinue")}
                   </button>
                 )}
@@ -500,7 +503,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
             {failure && (
               <>
                 <ErrorNode error={{ type: "error", code: failure.code, message: failure.message }} />
-                <button data-telo-part="chat-retry" type="button" onClick={session.retry}>
+                <button data-telo-part="chat-retry" data-size={step} type="button" onClick={session.retry}>
                   {say("chatRetry")}
                 </button>
               </>

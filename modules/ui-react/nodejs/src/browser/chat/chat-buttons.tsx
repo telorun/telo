@@ -6,7 +6,7 @@ export type ButtonKey = "copy" | "edit" | "regenerate" | "attach" | "send" | "st
 
 export type ChatButtons = Record<ButtonKey, ButtonSpec>;
 
-const TEXT: ButtonSpec = { type: "text" };
+const TEXT: ButtonSpec = { type: "text", size: "md" };
 
 export const ButtonsContext = createContext<ChatButtons>({
   copy: TEXT,

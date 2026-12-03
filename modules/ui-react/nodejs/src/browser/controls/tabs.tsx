@@ -6,7 +6,7 @@ import type { TabsProps } from "../../contract/ui-react-controls.js";
  * arrow keys, Home and End move the focus among the tabs, and Enter, Space or
  * a press chooses one. Only the chosen tab's panel is drawn.
  */
-export function Tabs({ label, tabs, value, fill, onChange, children }: TabsProps) {
+export function Tabs({ size, label, tabs, value, fill, onChange, children }: TabsProps) {
   const base = useId();
   const list = useRef<HTMLDivElement | null>(null);
   const chosen = tabs.findIndex((tab) => tab.key === value);
@@ -29,7 +29,7 @@ export function Tabs({ label, tabs, value, fill, onChange, children }: TabsProps
     own[to].focus();
   };
   return (
-    <div data-telo-part="tabs" data-fill={fill ? "true" : undefined}>
+    <div data-telo-part="tabs" data-fill={fill ? "true" : undefined} data-size={size}>
       <div data-telo-part="tab-list" role="tablist" aria-label={label} ref={list} onKeyDown={move}>
         {tabs.map((tab, index) => (
           <button

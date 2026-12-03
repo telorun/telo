@@ -24,7 +24,7 @@ metadata: { name: todos }
 model: !ref Todo
 presentation: !ref todosPresentation
 create:
-  to: { kind: Ui.OpenPage, page: !ref newTodoPage, surface: { kind: Ui.Dialog, size: small } }
+  to: { kind: Ui.OpenPage, page: !ref newTodoPage, surface: { kind: Ui.Dialog, size: sm } }
 edit:
   to:
     kind: Ui.OpenPage
@@ -62,7 +62,7 @@ that names it.
 
 | Field | | |
 | --- | --- | --- |
-| `size` | `medium` | `small`, `medium`, `large` or `full` |
+| `size` | `md` | `sm`, `md`, `lg` or `full`; a step measures its [`width.<step>` token](design-tokens.md#the-width-scale), `full` is the viewport; the application's [`defaults`](defaults.md) decide when omitted |
 | `modal` | `true` | whether the page behind it is blocked while it is open |
 | `dismiss.escape` | `true` | the Escape key closes it |
 | `dismiss.outside` | `true` | a click outside it closes it |
@@ -80,7 +80,7 @@ in, which a written dialog does not.
 | Field | | |
 | --- | --- | --- |
 | `side` | `end` | the edge it slides in from: `start`, `end`, `top` or `bottom` |
-| `size` | `medium` | `small`, `medium`, `large` or `full` |
+| `size` | `md` | `sm`, `md`, `lg` or `full`; a step measures its [`width.<step>` token](design-tokens.md#the-width-scale), `full` is the viewport; the application's [`defaults`](defaults.md) decide when omitted |
 | `modal` | `true` | as a dialog's |
 | `dismiss.escape`, `dismiss.outside`, `dismiss.closeButton` | `true` | as a dialog's |
 | `address` | | [`{ name }`](#address) |
@@ -116,7 +116,7 @@ listing, after the node elsewhere. It has no address.
 | Field | | |
 | --- | --- | --- |
 | `side` | `end` | the edge it sits at: `start` or `end` |
-| `size` | `medium` | `small`, `medium` or `large` |
+| `size` | `md` | `sm`, `md` or `lg`; a step measures its [`width.<step>` token](design-tokens.md#the-width-scale); the application's [`defaults`](defaults.md) decide when omitted |
 | `dismiss.escape` | `true` | the Escape key closes it |
 | `dismiss.closeButton` | `true` | it shows a close button |
 | `address` | | [`{ name }`](#address) |
@@ -291,22 +291,24 @@ unsaved input and only then.
 ## What a renderer receives
 
 A surface provides a `Ui.SurfaceSpec`: its kind as `type` — `dialog`, `drawer`,
-`popover`, `inline`, `panel` — with **every member that kind has**,
-declared or defaulted, plus `address` and `compact` when declared. A renderer
-reads no default of its own. `compact` is a `dialog` or `drawer` spec with
+`popover`, `inline`, `panel` — with **every member that kind has**, plus
+`address` and `compact` when declared. `modal` and `dismiss` are filled by `ui`;
+a `size`, `side` or `align` the surface does not write is `null`, which the
+application fills from its [`defaults`](defaults.md) before the document is
+served — so a renderer reads no default of its own. `compact` is a `dialog` or `drawer` spec with
 neither `address` nor `compact`.
 
 ```json
 {
   "type": "panel",
   "side": "end",
-  "size": "medium",
+  "size": "md",
   "dismiss": { "escape": true, "closeButton": true },
   "address": { "name": "todo" },
   "compact": {
     "type": "drawer",
     "side": "bottom",
-    "size": "medium",
+    "size": "md",
     "modal": true,
     "dismiss": { "escape": true, "outside": true, "closeButton": true }
   }

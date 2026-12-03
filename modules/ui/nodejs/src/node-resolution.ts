@@ -133,7 +133,7 @@ export async function resolveNode(
     const delivered = deliveredTabs(tabs);
     if (delivered === undefined) return undefined;
     const { when, ...own } = withoutAbsent(node);
-    return { node: { ...own, tabs: delivered, fill: node.fill === true } as SpecNode, assets: mergeAssets(...assets) };
+    return { node: { ...own, tabs: delivered, size: node.size ?? null, fill: node.fill === true } as SpecNode, assets: mergeAssets(...assets) };
   }
   const lists = nodeLists(node);
   if (lists.length === 0) {
@@ -186,7 +186,7 @@ export function placed(provided: SpecNode, placement: { style?: unknown; visible
  */
 export async function withLinkButtons(node: AuthoredNode, ctx: ResourceContext, where: string): Promise<{ node: AuthoredNode; assets: AssetFile[] }> {
   const drawnByText = node.type === "command" || node.type === "button";
-  if (drawnByText && node.button == null) return { node: { ...node, button: { type: "text" } }, assets: [] };
+  if (drawnByText && node.button == null) return { node: { ...node, button: { type: "text", size: null } }, assets: [] };
   if ((node.type === "link" || drawnByText) && node.button != null) {
     const owner = `the ${node.type} node at ${where}`;
     const drawn = await buttonSpec(await providedButton(node.button, ctx, () => `'button' of ${owner}`), owner, "button.icon");
@@ -285,6 +285,7 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
   if (own.type === "tabs" && Array.isArray(own.tabs)) {
     return {
       ...own,
+      size: own.size ?? null,
       tabs: (own.tabs as AuthoredTab[]).map((tab, index) =>
         Array.isArray(tab.children)
           ? { ...tab, children: tab.children.map((child, at) => presented(child, roots, reader, `${where}.tabs[${index}].children[${at}]`)) }
@@ -317,9 +318,11 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
     return own;
   }
   if (own.type === "link") return { ...own, button: own.button ?? null };
+  if (own.type === "badge") return { ...own, size: own.size ?? null };
   if (own.type === "menu" && Array.isArray(own.items)) {
     return {
       ...own,
+      size: own.size ?? null,
       items: (own.items as AuthoredNode[]).map((item, index) => presented(item, roots, reader, `${where}.items[${index}]`)),
     };
   }
@@ -334,7 +337,7 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
   }
   if (own.type === "time") {
     const present = timePresentation(shapeOf(chainOf(own.value as Binding), roots, reader, `${where}.value`), chainOf(own.value as Binding), `${where}.value`);
-    return { ...own, relative: own.relative === true, ...(present ? { present } : {}) };
+    return { ...own, relative: own.relative ?? null, ...(present ? { present } : {}) };
   }
   if (own.type === "list") {
     const rows = shapeOf(chainOf(own.rows as Binding), roots, reader, `${where}.rows`);
@@ -350,7 +353,7 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
         ...(time ? { type: "time" } : {}),
         header: columnHeader(header as TextRecord | null | undefined, chain, target),
         value,
-        ...(time ? { relative: relative === true, ...(timeZone != null ? { timeZone } : {}) } : { labels: shapeLabels(target) }),
+        ...(time ? { relative: relative ?? null, ...(timeZone != null ? { timeZone } : {}) } : { labels: shapeLabels(target) }),
         ...(present ? { present } : {}),
         ...(to != null ? { to } : {}),
         ...(visible != null ? { visible } : {}),
@@ -358,15 +361,16 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
       };
     });
     const rowSchema = mergedSchema(row, reader);
-    return withPendingActions({ ...own, ...(rowSchema ? { row: rowSchema } : {}), columns, rowActionsDisplay: own.rowActionsDisplay ?? "auto" }, reader, where);
+    return withPendingActions({ ...own, ...(rowSchema ? { row: rowSchema } : {}), columns, rowActionsDisplay: own.rowActionsDisplay ?? null, size: own.size ?? null }, reader, where);
   }
   if (own.type === "markdown" && own.annotations !== null && typeof own.annotations === "object") {
     const annotations = own.annotations as Record<string, unknown>;
     const rows = shapeOf(chainOf(annotations.rows as Binding), roots, reader, `${where}.annotations.rows`);
     const rowSchema = mergedSchema(rows && itemsOf(rows, reader, `${where}.annotations.rows`), reader);
-    return withPendingActions({ ...own, annotations: { ...annotations, ...(rowSchema ? { row: rowSchema } : {}) } }, reader, where);
+    return withPendingActions({ ...own, size: own.size ?? null, annotations: { ...annotations, ...(rowSchema ? { row: rowSchema } : {}) } }, reader, where);
   }
-  if (own.type === "button" || own.type === "markdown") return withPendingActions(own, reader, where);
+  if (own.type === "markdown") return withPendingActions({ ...own, size: own.size ?? null }, reader, where);
+  if (own.type === "button") return withPendingActions(own, reader, where);
   return own;
 }
 

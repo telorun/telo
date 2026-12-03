@@ -63,9 +63,16 @@ const presentation = (basePath: string, collection: Schema = facts()) => ({
 const displayDefaults = { show: "all", controls: "direct", summary: "none" };
 
 describe("a default the manifest declares", () => {
-  it.each(["Dialog", "Drawer", "Popover", "InlineSurface", "Panel"] as const)("is what %s provides for a member left out", async (kind) => {
+  const applicationDecided = {
+    Dialog: { size: null },
+    Drawer: { side: null, size: null },
+    Popover: { side: null, align: null },
+    InlineSurface: {},
+    Panel: { side: null, size: null },
+  };
+  it.each(Object.keys(applicationDecided) as (keyof typeof applicationDecided)[])("is what %s provides for a member left out", async (kind) => {
     const { type, ...members } = await provided(surfaces[`${kind}Controller`]);
-    expect(members).toEqual(defaultsOf(declared(kind)));
+    expect(members).toEqual({ ...defaultsOf(declared(kind)), ...applicationDecided[kind] });
   });
 
   it.each(["AbovePlacement", "CollapsiblePlacement"] as const)("is what %s provides for a member left out", async (kind) => {
@@ -196,12 +203,17 @@ describe("a default the manifest declares", () => {
 
   it("is what an aside carries for a member left out, in a split view as in a layout", async () => {
     const empty = { type: "stack", children: [] };
-    const { side, size, frame, collapse } = defaultsOf(declared("Aside"));
+    const { collapse } = defaultsOf(declared("Aside"));
     const written = { label: "Filters", content: empty, collapse: {} };
     const filled = (await asideFrame(written, ctx, "the owner", "aside")).frame;
-    expect({ side: filled.side, size: filled.size, frame: filled.frame, collapse: filled.collapse }).toEqual({ side, size, frame, collapse: { ...collapse, state: null } });
-    expect(filled.toggle).toEqual({ type: "icon", icon: null, label: "hidden" });
-    expect(filled.compact).toEqual({ ...(await provided(surfaces.DrawerController)), side });
+    expect({ side: filled.side, size: filled.size, frame: filled.frame, collapse: filled.collapse }).toEqual({
+      side: null,
+      size: null,
+      frame: null,
+      collapse: { ...collapse, state: null },
+    });
+    expect(filled.toggle).toEqual({ type: "icon", icon: null, label: "hidden", size: null });
+    expect(filled.compact).toBeNull();
     const { node } = await provided(SplitViewController, { aside: written, content: empty });
     expect(node.aside).toEqual({ ...filled, actions: [], content: { ...empty, press: null, fill: false } });
   });
@@ -214,14 +226,9 @@ describe("a default the manifest declares", () => {
       paging: undefined,
       delete: undefined,
     });
-    const { pageSize, paging, delete: remove, rowActionsDisplay, show, sort } = defaultsOf(declared("Listing"));
-    expect({ pageSize: node.pageSize, paging: node.paging, delete: node.delete, rowActionsDisplay: node.rowActionsDisplay, show: node.show }).toEqual({
-      pageSize,
-      paging,
-      delete: remove,
-      rowActionsDisplay,
-      show,
-    });
+    const { pageSize, paging, delete: remove, sort } = defaultsOf(declared("Listing"));
+    expect({ pageSize: node.pageSize, paging: node.paging, delete: node.delete }).toEqual({ pageSize, paging, delete: remove });
+    expect({ rowActionsDisplay: node.rowActionsDisplay, show: node.show, size: node.size }).toEqual({ rowActionsDisplay: null, show: { count: null }, size: null });
     expect(node.sort).toEqual({ sortable: [], initial: null });
     expect(sort.choosable).toBe(true);
     expect(sort.by).toEqual({ direction: "ascending" });
@@ -254,8 +261,7 @@ describe("a default the manifest declares", () => {
     const calendar = await spec(CalendarLayoutController, { span: { start: "on", end: undefined }, period: undefined });
     const timeline = await spec(TimelineLayoutController, { span: { start: "on" }, groups: undefined, scale: undefined });
     const board = await spec(BoardLayoutController, { groups: { property: "status", values: undefined } });
-    expect({ frame: list.frame }).toEqual(defaultsOf(declared("ListLayout")));
-    expect({ size: cards.size }).toEqual(defaultsOf(declared("CardLayout")));
+    expect({ frame: list.frame, size: cards.size }).toEqual({ frame: null, size: null });
     expect({ period: calendar.period }).toEqual(defaultsOf(declared("CalendarLayout")));
     expect({ scale: timeline.scale }).toEqual(defaultsOf(declared("TimelineLayout")));
     expect({ values: board.reads.groups.values }).toEqual(defaultsOf(declared("Grouping")));
@@ -289,7 +295,7 @@ describe("a default the manifest declares", () => {
     const overlay = await provided(navigation.OverlayNavigationController);
     const { type, ...drawer } = overlay.surface;
     expect([overlay.type, type]).toEqual(["overlay", "drawer"]);
-    expect(drawer).toEqual({ ...defaultsOf(declared("Drawer")), side: "start" });
+    expect(drawer).toEqual({ ...defaultsOf(declared("Drawer")), side: "start", size: null });
     expect(await provided(navigation.HeaderNavigationController)).toEqual({ type: "header", compact: overlay });
   });
 

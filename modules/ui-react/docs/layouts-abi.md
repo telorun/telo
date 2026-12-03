@@ -36,6 +36,7 @@ record and delivered on it as `record.props`, every other once, as `props`.
 | `groups` | under `groups`: each group, in order |
 | `span` | under `span`: the period shown, `{ from, to }`; `null` until `onPeriodChange` names one |
 | `expanded` | under `parent`: the keys of the records whose children are read |
+| `size` | the listing's step — `xs`, `sm`, `md`, `lg` or `xl` — which a layout carries as `data-size` on every button part it draws and gives to the `Menu` it opens, a layout drawing no button leaving it unread |
 | `sort` | the viewer's sort, `value` — the order the listing starts in until another is chosen — and each property it may be by with its title, `sortable`; none when the listing's order is fixed |
 | `paging` | `more` — `onEndReached` when the viewer asks — or `scroll` — once the end is in view |
 | `empty` | the listing's `empty` node, drawn where the records would be when the reads answer none |
@@ -219,6 +220,7 @@ contract `ui_react_controls-6` are separate generations, unchanged by this one.
 
 ```ts
 import type { ReactNode } from "react";
+import type { Size } from "./ui-react-controls.js";
 
 /** A read that failed, as the renderer reports it. */
 export interface LayoutError {
@@ -294,6 +296,8 @@ export interface LayoutEnd {
  * nothing and holds nothing the renderer holds.
  */
 export interface LayoutProps extends LayoutLevel {
+  /** How big the listing's controls are: the step its buttons and menus are drawn at. */
+  size: Size;
   /** The props not bound to `row`, given once. */
   props: Record<string, unknown>;
   /** Under a `groups` plan, in order; then `hasMore` says whether more groups exist. */
@@ -354,7 +358,8 @@ built-ins meet every vector inside the renderer's own texts, in a happy-dom wind
 - `selected`, which reports the press for every layout, a component's included;
 - `onOpen`, which runs the press where the listing has one, and `can.open`,
   which holds for a press;
-- one interpreter term, the `firstChild` of an expectation.
+- one interpreter term, the `firstChild` of an expectation;
+- `size`, the listing's step, which the built-in layouts carry as `data-size` on their buttons and the cards layout's own `data-size` is respelled `sm`, `md` or `lg`.
 
 For the life of `ui_react_layouts-2` a prop or a member is added only where a
 component ignoring it still meets the contract, and the supplied specifiers

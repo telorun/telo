@@ -1,0 +1,16 @@
+units:
+  modules/ui-react: Added
+  modules/ui-react-radix: Added
+body: "The default theme and the Radix theme, and the renderer's own mechanics
+  stylesheets, read only tokens: a control step's lengths are derived from
+  `--telo-control-height-<step>` (`md` keeps the look, `2rem` entries and buttons;
+  commands, row actions and the pager are drawn at their resolved step too), all five
+  steps are styled through `data-size`, the modal backdrop is `color.scrim`, and a bar
+  is one control and two medium spaces tall. A dialog, side drawer, panel and aside of
+  step `sm`, `md` or `lg` measures the new `width.sm`, `width.md` and `width.lg` tokens
+  (a popover, confirmation and toaster the `sm` one), a measure counted in controls (a
+  menu's minimum width, the chat's height) is a multiple of the control height of the
+  step in force, and only page composition reads `width.page` and `space.page`.
+  Breaking: a theme must give `width.sm`, `width.md` and `width.lg` defaults and no
+  longer reads `width.page` for a dialog, menu or drawer; a theme of another module with
+  literal lengths or colours fails `CheckTheme`."

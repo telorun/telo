@@ -219,7 +219,7 @@ steps:
           surface:
             type: drawer
             side: bottom
-            size: medium
+            size: null
             modal: true
             dismiss: { escape: true, outside: true, closeButton: true }
             address: { name: filters }

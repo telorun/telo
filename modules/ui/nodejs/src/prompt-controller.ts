@@ -22,6 +22,7 @@ type PromptResource = RuntimeResource & {
   model: unknown;
   fields?: unknown[] | null;
   groups?: GroupConfig[] | null;
+  size?: string | null;
 };
 
 export async function create(resource: PromptResource, ctx: ResourceContext): Promise<ResourceInstance & PromptInstance> {
@@ -30,7 +31,7 @@ export async function create(resource: PromptResource, ctx: ResourceContext): Pr
     async provide() {
       const schema = modelSchema(resource.model, ctx, owner);
       const { fields, groups } = await enteredFields(schema, resource.fields, resource.groups, ctx, owner, "model");
-      return { schema, fields, groups };
+      return { schema, fields, groups, size: resource.size ?? null };
     },
   };
 }

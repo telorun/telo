@@ -128,6 +128,7 @@ source: !ref todosSource
 kind: Ui.Page
 metadata: { name: newTodoPage }
 path: /todos/new
+width: contained
 title: New todo
 children:
   - type: composite
@@ -141,6 +142,7 @@ children:
 kind: Ui.Page
 metadata: { name: todoPage }
 path: /todos/{id}
+width: contained
 title: Todo
 children:
   - type: query

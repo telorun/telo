@@ -122,7 +122,7 @@ content:
           - kind: Ui.PickerField
             property: leadEmail
             group: project
-            surface: { kind: Ui.Dialog, size: small }
+            surface: { kind: Ui.Dialog, size: sm }
             options:
               kind: Ui.CollectionOptions
               model: !ref Person

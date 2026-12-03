@@ -166,6 +166,7 @@ form makes one submit write and what follows it is one list. See
 | Field | | |
 | --- | --- | --- |
 | `model` | required | the shape of what is entered |
+| `size` | optional | the control step of every field and action: a [`Ui.Size`](sizes.md); omitted, the application's [defaults](defaults.md) decide |
 | `fields` | every enterable property | the fields, top to bottom: a property name, or a [field kind](field-kinds.md) |
 | `groups` | none | labelled sections the fields name by `group` |
 

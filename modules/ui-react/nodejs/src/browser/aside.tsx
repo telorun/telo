@@ -12,7 +12,7 @@ import { useSay, useText, type WireText } from "./texts.js";
 /** The `Aside` shape of the wire: what a split view and a page layout both hold. */
 export interface AsideSpec {
   side: "start" | "end";
-  size: "small" | "medium" | "large";
+  size: "sm" | "md" | "lg";
   frame: "framed" | "flush";
   toggle: ButtonSpec;
   label: WireText;

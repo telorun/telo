@@ -42,7 +42,7 @@ const reducedMotion = () => typeof window.matchMedia === "function" && window.ma
  * gives the focus back where F8 took it from, and Escape dismisses the toast
  * holding the focus. Each toast is announced once as it arrives.
  */
-export function Toaster({ items, side, align, label, dismissLabel, onDismiss, onPauseChange }: ToasterProps) {
+export function Toaster({ size, items, side, align, label, dismissLabel, onDismiss, onPauseChange }: ToasterProps) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const latest = useRef({ onDismiss, onPauseChange });
   latest.current = { onDismiss, onPauseChange };
@@ -150,6 +150,7 @@ export function Toaster({ items, side, align, label, dismissLabel, onDismiss, on
       {...{ [LAYER]: "" }}
       data-side={side}
       data-align={align}
+      data-size={size}
       role="region"
       aria-label={label}
       tabIndex={-1}

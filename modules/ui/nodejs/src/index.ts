@@ -65,7 +65,23 @@ export { isPage, type PageDocument, type PageInputs, type PageInstance, type Pag
 export { isPageLayout, type PageLayoutDocument, type PageLayoutInputs, type PageLayoutInstance } from "./page-layout.js";
 export { isPane, paneAssets, type AssetsReading, type PaneAnswer, type PaneInputs, type PaneInstance, type PaneRequest } from "./pane.js";
 export { asideFrame, keptState, type AsideConfig, type AsideFrame, type AsideSpec, type KeptState } from "./aside.js";
-export { resolvedPageWidth, type PageWidth } from "./page-width.js";
+// The one reader of the application's defaults: every size chain, the page width chain, every other
+// member's chain and the pass replacing what a controller left `null`.
+export {
+  DEFAULT_PAGE_WIDTH,
+  DEFAULT_SIZE,
+  ELEMENT_DEFAULTS,
+  SIZED_ELEMENTS,
+  fallbackSurface,
+  resolved as resolvedDocument,
+  resolvedMember,
+  resolvedPageWidth,
+  resolvedSize,
+  type ApplicationDefaults,
+  type PageWidth,
+  type SizeStep,
+  type SizedElement,
+} from "./application-defaults.js";
 // A page path's variables, and the key two paths routing the same addresses share.
 export { pagePathVariables, pageRouteKey } from "./page-path.js";
 // What a navigation pane of any module draws its tree with: prepared once,

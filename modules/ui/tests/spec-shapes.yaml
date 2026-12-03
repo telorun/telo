@@ -37,7 +37,7 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "Echo.TypedNode/listingSurface: /node/sort must be object"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedNode/listingSurface: /node/create/to/surface/size must be equal to one of the allowed values (small | medium | large | full)"
+      message: "Echo.TypedNode/listingSurface: /node/create/to/surface/size must be equal to one of the allowed values (sm | md | lg | full | )"
     - code: SCHEMA_VIOLATION
       message: "Echo.TypedNode/listingSurface: /node is missing required property 'edit'"
     - code: SCHEMA_VIOLATION
@@ -63,13 +63,13 @@ steps:
             kind: Echo.AnySurface
             spec:
               type: dialog
-              size: medium
+              size: md
               modal: true
               dismiss: { escape: true, outside: true, closeButton: true }
               compact:
                 type: drawer
                 side: end
-                size: medium
+                size: md
                 modal: true
                 dismiss: { escape: true, outside: true, closeButton: true }
                 address: { name: todo }
@@ -88,7 +88,7 @@ steps:
             spec:
               type: panel
               side: end
-              size: medium
+              size: md
               dismiss: { escape: true, closeButton: true }
               compact: { type: popover, side: bottom, align: start, dismiss: { escape: true, outside: true } }
       - name: panelCompactAccepted
@@ -106,6 +106,7 @@ steps:
             node:
               type: listing
               fill: false
+              size: null
               press: null
               schema: {}
               basePath: /api/todos
@@ -115,9 +116,9 @@ steps:
               pageSize: 25
               paging: pages
               sort: { sortable: [], initial: null }
-              show: { count: true }
+              show: { count: null }
               rowActions: []
-              rowActionsDisplay: auto
+              rowActionsDisplay: null
               relations: {}
               empty: { type: text, fill: false, text: { set: Ui.Translations, key: noRows } }
               layout: { type: table, columns: [], reads: {} }
@@ -144,7 +145,7 @@ steps:
             kind: Echo.AnyPlacement
             spec:
               type: overlay
-              surface: { type: panel, side: end, size: medium, dismiss: { escape: true, closeButton: true } }
+              surface: { type: panel, side: end, size: md, dismiss: { escape: true, closeButton: true } }
               show: all
               controls: direct
               summary: none
@@ -176,6 +177,7 @@ steps:
             node:
               type: filters
               fill: false
+              size: null
               basePath: /api/todos
               fields: []
               content: { type: text, fill: false, text: { set: Ui.Translations, key: loading } }
@@ -198,6 +200,7 @@ steps:
             node:
               type: filters
               fill: false
+              size: null
               basePath: /api/todos
               fields: []
               content: { type: text, fill: false, text: { set: Ui.Translations, key: loading } }
@@ -213,12 +216,12 @@ steps:
   - name: markdown
     invoke:
       kind: Probe.Read
-      source: { kind: Echo.AnyNode, node: { type: markdown, fill: false, value: { value: "# Heading" } } }
+      source: { kind: Echo.AnyNode, node: { type: markdown, fill: false, size: null, value: { value: "# Heading" } } }
   - name: markdownIs
     invoke: { kind: Assert.Equals }
     inputs:
       actual: !cel "steps.markdown.result.node"
-      expected: { type: markdown, fill: false, value: { value: "# Heading" } }
+      expected: { type: markdown, fill: false, size: null, value: { value: "# Heading" } }
   - name: call
     invoke:
       kind: Probe.Read
@@ -227,7 +230,7 @@ steps:
         node:
           type: button
           fill: false
-          button: { type: text }
+          button: { type: text, size: null }
           action:
             mutation:
               id: Test/archive
@@ -252,4 +255,4 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual: !cel "[steps.overlayCompactRefusal.result, steps.panelCompactRefusal.result, steps.listingSurfaceRefusal.result, steps.placementSurfaceRefusal.result, steps.placementCompactRefusal.result, steps.filtersPlacementRefusal.result, steps.filtersStoreRefusal.result]"
-      expected: ["ERR_OUTPUT_INVALID Error: /compact must NOT have additional properties ('address' is not allowed)", "ERR_OUTPUT_INVALID Error: /type must be equal to one of the allowed values (dialog | drawer | popover); /compact/type must be equal to one of the allowed values (dialog | drawer)", "ERR_OUTPUT_INVALID Error: /node/create/to/surface/size must be equal to one of the allowed values (small | medium | large | full)", "ERR_OUTPUT_INVALID Error: /surface/type must be equal to one of the allowed values (dialog | drawer | popover)", "ERR_OUTPUT_INVALID Error: /compact/type must be equal to one of the allowed values (collapsible | overlay)", "ERR_OUTPUT_INVALID Error: /node/placement/type must be equal to one of the allowed values (above | aside | collapsible | overlay | searchBox)", "ERR_OUTPUT_INVALID Error: /node/state/store/type must be equal to one of the allowed values (memory | local | session)"]
+      expected: ["ERR_OUTPUT_INVALID Error: /compact must NOT have additional properties ('address' is not allowed)", "ERR_OUTPUT_INVALID Error: /type must be equal to one of the allowed values (dialog | drawer | popover); /compact/type must be equal to one of the allowed values (dialog | drawer)", "ERR_OUTPUT_INVALID Error: /node/create/to/surface/size must be equal to one of the allowed values (sm | md | lg | full | )", "ERR_OUTPUT_INVALID Error: /surface/type must be equal to one of the allowed values (dialog | drawer | popover)", "ERR_OUTPUT_INVALID Error: /compact/type must be equal to one of the allowed values (collapsible | overlay)", "ERR_OUTPUT_INVALID Error: /node/placement/type must be equal to one of the allowed values (above | aside | collapsible | overlay | searchBox)", "ERR_OUTPUT_INVALID Error: /node/state/store/type must be equal to one of the allowed values (memory | local | session)"]

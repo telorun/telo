@@ -122,7 +122,7 @@ fields:
     maximumLength: { unit: year, count: 1 }
     warnLongerThan: { unit: quarter, count: 1 }
     weekNumbers: true
-    surface: { kind: Ui.Dialog, size: small }
+    surface: { kind: Ui.Dialog, size: sm }
   - { kind: Ui.InputField, property: secret, control: auto }
   - { kind: Stars.Rating, property: stars }
 state: { key: task, address: true }
@@ -178,7 +178,7 @@ steps:
             label: { text: watchers, context: null, lang: und, computed: false }
             group: who
             options: *people
-            surface: { type: dialog, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+            surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             description: null
             labels: []
           - type: dateRange
@@ -199,7 +199,7 @@ steps:
             maximumLength: { unit: year, count: 1 }
             warnLongerThan: { unit: quarter, count: 1 }
             weekNumbers: true
-            surface: { type: dialog, size: small, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+            surface: { type: dialog, size: sm, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             description: null
             labels: []
           - { type: input, property: secret, label: { text: secret, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }

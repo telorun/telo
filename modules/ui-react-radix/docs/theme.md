@@ -32,12 +32,15 @@ of the text around it, and a pressed node or record ringed in the text colour wh
 keyboard focus. It holds:
 
 - `tokens` — the design tokens' light values, a `Ui.DesignTokens` set, a
-  contained page's measure (`width.page`) `72rem` and the page inset
-  (`space.page`) `1.5rem` among them;
+  contained page's measure (`width.page`) `72rem`, the page inset
+  (`space.page`) `1.5rem`, the width scale of surfaces and asides (`width.sm`,
+  `width.md`, `width.lg`: `20rem`, `26rem`, `36rem`) and the five control heights (`control-height.xs` …
+  `xl`, `md` being `2rem`) among them;
 - `stylesheets` — one stylesheet, `themes/radix-theme.css`, styling every part
   of [the styling contract](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/), giving the
   typeface tokens and every dark-scheme value, and declaring no reserved
-  property;
+  property, holding no literal length or colour outside a token's value and
+  styling all five control steps through `data-size`;
 - `controls` — `Radix.controls`.
 
 On a narrow screen (`data-compact="true"` on the `app` part) the stylesheet
@@ -56,6 +59,8 @@ tokens only.
 [`ui_react_controls-6`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/) in one browser
 entry, `@telorun/ui-react-radix`, which leaves only `react`,
 `react/jsx-runtime` and `react-dom` to the page:
+
+Every control that has a size takes it as the required `size` prop and carries it as `data-size` on its root and on each layer root it draws (`select-content`, `combobox-content`, `menu`, `nav-panel`, `toaster`), so a stylesheet draws each step from that attribute alone.
 
 | Control | Drawn with |
 | --- | --- |

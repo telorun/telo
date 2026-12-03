@@ -94,7 +94,7 @@ steps:
         - to:
             type: openPage
             href: { path: { value: "/posts/{id}" }, pathParams: { id: { value: hello } }, queryParams: {} }
-            surface: { type: dialog, size: medium, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
+            surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             keepsSurface: true
           label: { text: Read Hello, context: null, lang: und, computed: false }
         - null
@@ -124,8 +124,8 @@ steps:
             href: { path: { value: "/posts/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} }
             surface:
               type: drawer
-              side: end
-              size: medium
+              side: null
+              size: null
               modal: true
               dismiss: { escape: true, outside: true, closeButton: true }
               address: { name: post }

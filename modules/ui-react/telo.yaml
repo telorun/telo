@@ -27,6 +27,13 @@ restrictions:
       `x-telo-eval: accessor-template`, which the telo carrying the delegated-field
       change refuses when the kind registers.
 imports: { Ui: ../ui, SseCodec: ../sse-codec }
+migrations:
+  UI_PAGE_WIDTH_MOVED:
+    reason: The application's `pageWidth` is now `defaults.elements.page.width`; run `telo migrate`
+    rules:
+      - rewrite: Self.App
+        match: { type: object, required: [pageWidth] }
+        move: { /pageWidth: /defaults/elements/page/width }
 exports:
   kinds: [App, Theme, Controls]
   resources: [defaultTheme]
@@ -186,15 +193,14 @@ schema:
       properties:
         side: { type: string, enum: [top, bottom], default: bottom }
         align: { type: string, enum: [start, center, end], default: end }
-    pageWidth:
-      title: Page width
+    defaults:
+      title: Defaults
       description: >-
-        How wide every page's content is drawn when the page declares no
-        `width` of its own: `contained` within the look's page measure (the
-        `width.page` design token), centred, or `full` across all the room
-        beside the navigation.
-      $ref: "telo://Ui/PageWidth"
-      default: contained
+        The application's values for the presentation members an element omits:
+        the control `size` of every sized element, and per element its sides,
+        widths, frames and page width. Omitted, every member takes its
+        documented default.
+      $ref: "telo://Ui/Defaults"
     layout:
       title: Layout
       description: >-

@@ -53,7 +53,7 @@ const done = (more: Record<string, unknown> = {}) => filterField("isDone", "eq",
 const status = (more: Record<string, unknown> = {}) => filterField("status", "in", more);
 const task = (more: Record<string, unknown> = {}) => filterField("text", "contains", more);
 const kept = (state: Record<string, unknown>) => ({ state: { key: "todos", address: false, store: { type: "memory" }, fields: Object.keys(todoSchema.properties), ...state } });
-const panel = (name: string) => ({ type: "panel", side: "end", size: "medium", dismiss: { escape: true, closeButton: true }, address: { name } });
+const panel = (name: string) => ({ type: "panel", side: "end", size: "md", dismiss: { escape: true, closeButton: true }, address: { name } });
 const overlay = (surface: Record<string, unknown> = {}, more: Record<string, unknown> = {}) => ({ type: "overlay", ...display, ...more, surface: { ...dialogSurface, ...surface } });
 const above = (more: Record<string, unknown> = {}) => ({ type: "above", ...display, ...more });
 const titles = (r: Rendered) => r.parts("surface-title").map((title) => title.textContent);
@@ -138,7 +138,7 @@ describe("a filter bar", () => {
 
   it.each([
     ["dialog", dialogSurface],
-    ["drawer", { type: "drawer", side: "end", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } }],
+    ["drawer", { type: "drawer", side: "end", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } }],
     ["popover", { type: "popover", side: "bottom", align: "start", dismiss: { escape: true, outside: true } }],
   ])("opens its controls in a %s that Done closes, pinned ones staying on the page", async (type, surface) => {
     rendered = await show({ placement: { type: "overlay", ...display, surface }, fields: [task({ pinned: true }), done({ control: "toggle" })] });
@@ -187,7 +187,7 @@ describe("a filter bar", () => {
   });
 
   it("honours the compact surface of its overlay below the application's breakpoint", async () => {
-    const bar = { placement: overlay({ compact: { type: "drawer", side: "bottom", size: "medium", modal: true, dismiss: { escape: true, outside: true, closeButton: true } } }) };
+    const bar = { placement: overlay({ compact: { type: "drawer", side: "bottom", size: "md", modal: true, dismiss: { escape: true, outside: true, closeButton: true } } }) };
     rendered = await show(bar, { narrow: true });
     await rendered.click(rendered.part("filters-toggle"));
     expect([rendered.part("surface").getAttribute("data-surface"), rendered.part("surface").getAttribute("data-side")]).toEqual(["drawer", "bottom"]);

@@ -26,14 +26,14 @@ kind: Ui.SplitView
 metadata: { name: written }
 aside:
   side: end
-  size: large
+  size: lg
   frame: framed
   toggle: { kind: Ui.TextButton }
   label: Conversations
   collapse:
     collapsed: true
     state: { key: conversations, store: { kind: Ui.SessionStore } }
-  compact: { kind: Ui.Dialog, size: small }
+  compact: { kind: Ui.Dialog, size: sm }
   actions:
     - { type: link, text: New, to: { kind: Ui.Navigate, href: /new }, button: { kind: Ui.TextButton } }
   content: { type: stack, children: [{ type: text, text: Aside }] }
@@ -54,18 +54,13 @@ steps:
         type: split
         fill: false
         aside:
-          side: start
-          size: medium
-          frame: flush
-          toggle: { type: icon, icon: null, label: hidden }
+          side: null
+          size: null
+          frame: null
+          toggle: { type: icon, icon: null, label: hidden, size: null }
           label: { text: Filters, context: null, lang: en, computed: false }
           collapse: null
-          compact:
-            type: drawer
-            side: start
-            size: medium
-            modal: true
-            dismiss: { escape: true, outside: true, closeButton: true }
+          compact: null
           actions: []
           content: { type: text, fill: false, text: { text: Aside, context: null, lang: en, computed: false } }
         content: { type: text, fill: false, text: { text: Content, context: null, lang: en, computed: false } }
@@ -78,14 +73,14 @@ steps:
         fill: false
         aside:
           side: end
-          size: large
+          size: lg
           frame: framed
-          toggle: { type: text }
+          toggle: { type: text, size: null }
           label: { text: Conversations, context: null, lang: en, computed: false }
           collapse: { collapsed: true, state: { key: conversations, store: { type: session } } }
           compact:
             type: dialog
-            size: small
+            size: sm
             modal: true
             dismiss: { escape: true, outside: true, closeButton: true }
           actions:
@@ -93,7 +88,7 @@ steps:
               fill: false
               text: { text: New, context: null, lang: en, computed: false }
               to: { type: navigate, href: { path: { value: /new }, pathParams: {}, queryParams: {} } }
-              button: { type: text }
+              button: { type: text, size: null }
           content:
             type: stack
             fill: false

@@ -15,7 +15,7 @@ export function TagsInput({ id, parts, type, values, removeLabels, onChange, dis
     if (added.length > 0) onChange([...values, ...added]);
   };
   return (
-    <div data-telo-part={parts.root} data-invalid={invalidMark(semantics.invalid)}>
+    <div data-telo-part={parts.root} data-invalid={invalidMark(semantics.invalid)} data-size={semantics.size}>
       {values.map((value, index) => (
         <span key={value} data-telo-part={parts.tag}>
           {value}

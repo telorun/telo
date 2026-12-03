@@ -1,3 +1,4 @@
+import { useStep } from "../control-size.js";
 import { useClockPlace } from "../clock-site.js";
 import { useEffect, useId, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useControl } from "../effective-controls.js";
@@ -43,6 +44,7 @@ export interface ComposerProps {
  * endpoint's spec offers attachments.
  */
 export function Composer({ api, drafts, conversation, spec, placeholder, starters, running, canStop, empty, actions, onSend, onStop }: ComposerProps) {
+  const step = useStep();
   const say = useSay();
   const text = useText();
   useClockPlace([placeholder, starters]);
@@ -112,7 +114,7 @@ export function Composer({ api, drafts, conversation, spec, placeholder, starter
       {empty && starters.length > 0 && (
         <div data-telo-part="chat-starters" role="group" aria-label={say("chatStarters")}>
           {starters.map((starter, index) => (
-            <button key={index} data-telo-part="chat-starter" type="button" disabled={running} onClick={() => choose(starter)}>
+            <button key={index} data-telo-part="chat-starter" data-size={step} type="button" disabled={running} onClick={() => choose(starter)}>
               {text(starter.prompt)}
             </button>
           ))}
@@ -127,6 +129,7 @@ export function Composer({ api, drafts, conversation, spec, placeholder, starter
           </span>
         )}
         <TextArea
+          size={step}
           id={id}
           name="chatMessage"
           label={say("chatMessage")}

@@ -1,4 +1,5 @@
 import { createContext } from "react";
+import type { Size } from "../contract/ui-react-controls.js";
 import { addressReads, resolveRefresh, resolveRequest, type AddressWire } from "./address-wire.js";
 import { readsRoot, type Binding } from "./delegated.js";
 import { documentRoots, extendRoots, type Roots } from "./scope.js";
@@ -34,6 +35,8 @@ export interface MutationSpec {
 
 /** What a call asks before it runs: the shape of the entries and the fields entering them. */
 export interface PromptSpec {
+  /** The prompt's own step; null where the press's holder decides. */
+  size: Size | null;
   schema: JsonSchema;
   fields: Field[];
   groups: Group[];

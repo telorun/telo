@@ -7,6 +7,7 @@ import { MultiSelectList, SelectList } from "./choice-lists.js";
 import { DateRangeControl, pageToday } from "./date-range-control.js";
 import { daysOf, presetNames, type PresetsSpec, type RangeEntrySpec } from "./date-range-entry.js";
 import { isDay, rangeLongerThan, readKeptRange, type DayRange, type HeldRange, type LengthUnit, type RangeLength, type RequiredEnds } from "./date-ranges.js";
+import { useStep } from "./control-size.js";
 import { useControls } from "./effective-controls.js";
 import { optionKey, useChosenOptions, useOptionPages, type OptionSourceSpec } from "./option-source.js";
 import { Picker } from "./picker.js";
@@ -403,6 +404,7 @@ const TYPED = ["number", "date", "datetime-local", "time"] as const;
 
 /** A choice from what a source offers: a list, or options side by side. */
 function Choice({ semantics, field, schema, roots, value, onChange }: ControlProps) {
+  const step = useStep();
   useClockPlace([field.label]);
   const text = useText();
   const say = useSay();
@@ -424,7 +426,7 @@ function Choice({ semantics, field, schema, roots, value, onChange }: ControlPro
       <>
         <OptionGroup {...semantics} label={text(field.label)} parts={{ root: "options", option: "option" }} multiple={many} options={options} value={keys} onChange={set} />
         {pages.more && (
-          <button data-telo-part="options-more" type="button" disabled={pages.loading} onClick={pages.next}>
+          <button data-telo-part="options-more" data-size={step} type="button" disabled={pages.loading} onClick={pages.next}>
             {say("more")}
           </button>
         )}
@@ -599,6 +601,7 @@ function FieldControl({ id, schema, field, values, roots, errors, onChange, onCo
   const longer = range && range.from !== "" && range.to !== "" && field.warnLongerThan && rangeLongerThan({ from: range.from, to: range.to }, field.warnLongerThan);
   const described = field.description != null;
   const semantics: Semantics = {
+    size: useStep(),
     id: controlId,
     describedBy: [described && `${controlId}-description`, error !== undefined && `${controlId}-error`].filter(Boolean).join(" ") || undefined,
     invalid: error !== undefined,

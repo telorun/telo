@@ -24,7 +24,8 @@ layout. How records are drawn is [the layout's](listing-layouts.md).
 | `press` | what `edit`'s `to` says | [what pressing a record does](#pressing-a-record): a [`Ui.Press`](presses.md#presses), `{ to, label }`, over `row`, `query` and `params` |
 | `delete` | `false` | whether each record offers a [confirmed delete](#delete): `false`, `true`, or `{ onSuccess?, onFailure? }` |
 | `rowActions` | none | [operations each record offers](#row-actions): a [`Ui.MutationCall`](mutation.md#uimutationcall) each |
-| `rowActionsDisplay` | `auto` | [how the actions, edit and delete are drawn](#how-the-actions-are-drawn): `auto`, `inline` or `menu` |
+| `rowActionsDisplay` | `auto` | [how the actions, edit and delete are drawn](#how-the-actions-are-drawn): `auto`, `inline` or `menu`; omitted, the application's [defaults](defaults.md) decide |
+| `size` | `md` | the control step of the toolbar, sort, pager, row actions, delete, empty state and create button, and of the layout's controls: a [`Ui.Size`](sizes.md); omitted, the application's [defaults](defaults.md) decide |
 | `empty` | the text `noRows`, "No rows." | a [node](nodes.md) drawn where the records would be when the reads answer none |
 | `layout` | a table | how the records are drawn: [a layout kind](listing-layouts.md), `!ref` or inline |
 | `compact` | none | the layout drawn below the application's breakpoint; same kinds as `layout` |
@@ -58,7 +59,7 @@ kinds as `layout`, which carry no `compact` of their own:
 
 ```yaml
 layout: { kind: Ui.BoardLayout, groups: { property: status } }
-compact: { kind: Ui.CardLayout, size: small }
+compact: { kind: Ui.CardLayout, size: sm }
 ```
 
 Crossing the breakpoint swaps the layout and keeps the listing's state: the
@@ -177,7 +178,7 @@ omitted.
 
 ```yaml
 create:
-  to: { kind: Ui.OpenPage, page: !ref newPostPage, surface: { kind: Ui.Dialog, size: small } }
+  to: { kind: Ui.OpenPage, page: !ref newPostPage, surface: { kind: Ui.Dialog, size: sm } }
 edit:
   to:
     kind: Ui.OpenPage

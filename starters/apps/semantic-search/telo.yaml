@@ -462,6 +462,7 @@ routes:
 kind: Ui.Page
 metadata: { name: askPage }
 path: /
+width: contained
 title: Ask
 children:
   - { type: text, text: "Ask your documents", style: title }
@@ -495,6 +496,7 @@ children:
 kind: Ui.Page
 metadata: { name: searchPage }
 path: /search
+width: contained
 title: Search
 children:
   - { type: text, text: "Search by meaning", style: title }
@@ -522,6 +524,7 @@ children:
 kind: Ui.Page
 metadata: { name: documentsPage }
 path: /documents
+width: contained
 title: Add a document
 children:
   - { type: text, text: "Add a document", style: title }

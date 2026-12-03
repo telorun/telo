@@ -115,7 +115,7 @@ steps:
         transcript: !cel "steps.entries.result.body.rows.map(r, {'role': r.role, 'parts': r.parts})"
         listed: !cel "steps.conversations.result.body.total"
       expected:
-        split: { type: split, side: start, size: small, aside: listing, content: chat }
+        split: { type: split, side: start, size: sm, aside: listing, content: chat }
         newConversation: { path: { value: / }, pathParams: {}, queryParams: {} }
         listing: /api/chat/conversations
         listingRow:

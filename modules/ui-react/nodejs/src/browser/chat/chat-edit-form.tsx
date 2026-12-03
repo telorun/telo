@@ -1,3 +1,4 @@
+import { useStep } from "../control-size.js";
 import { useEffect, useId, useState } from "react";
 import { useControl } from "../effective-controls.js";
 import { useSay } from "../texts.js";
@@ -40,6 +41,7 @@ export function EditForm({
   onCancel: () => void;
   onSubmit: (message: string, attachments: string[], files: SentFile[]) => void;
 }) {
+  const step = useStep();
   const say = useSay();
   const TextArea = useControl("TextArea");
   const id = useId();
@@ -65,14 +67,14 @@ export function EditForm({
 
   return (
     <div data-telo-part="chat-edit-form" onPaste={paste} {...dropping}>
-      <TextArea id={id} label={say("chatEditMessage")} value={message} onChange={setMessage} invalid={false} required={false} disabled={false} />
+      <TextArea size={step} id={id} label={say("chatEditMessage")} value={message} onChange={setMessage} invalid={false} required={false} disabled={false} />
       {files.length > 0 && <AttachmentChips files={files} onRemove={remove} />}
       {problems.length > 0 && <AttachmentRefusals problems={problems} />}
       {offer && <ChatButton which="attach" part="chat-attach" text={say("chatAttach")} onClick={pick} />}
-      <button data-telo-part="cancel" type="button" onClick={onCancel}>
+      <button data-telo-part="cancel" data-size={step} type="button" onClick={onCancel}>
         {say("cancel")}
       </button>
-      <button data-telo-part="submit" type="button" disabled={!sendable} onClick={submit}>
+      <button data-telo-part="submit" data-size={step} type="button" disabled={!sendable} onClick={submit}>
         {say("chatResend")}
       </button>
       {dragging && <DropNotice />}

@@ -47,13 +47,13 @@ describe("a destination opening a page", () => {
   });
 
   it("is a menu item opening the page, current while it is open", async () => {
-    const menu = { type: "menu", text: "Help", items: [{ type: "link", text: "Ada", to: openPageAt(address("/authors/ada"), { ...dialogSurface, size: "small" }, false) }] };
+    const menu = { type: "menu", text: "Help", items: [{ type: "link", text: "Ada", to: openPageAt(address("/authors/ada"), { ...dialogSurface, size: "sm" }, false) }] };
     rendered = await render({ path: "/", pages: { ...pages, "/": { title: "Home", children: [menu] } } });
     await rendered.click(rendered.part("nav-toggle"));
     const item = rendered.parts("nav-item").find((each) => each.textContent === "Ada") as HTMLElement;
     expect(item.getAttribute("href")).toBe("/authors/ada");
     await rendered.click(item);
     expect(opened()).toMatchObject({ title: "Author", text: "The author page" });
-    expect(opened()?.surface.getAttribute("data-size")).toBe("small");
+    expect(opened()?.surface.getAttribute("data-size")).toBe("sm");
   });
 });

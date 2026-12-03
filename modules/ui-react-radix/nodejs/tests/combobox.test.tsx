@@ -15,6 +15,7 @@ afterEach(() => {
 });
 
 const props: ComboboxProps = {
+  size: "md",
   id: "search",
   invalid: false,
   required: false,

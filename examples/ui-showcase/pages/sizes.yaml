@@ -1,0 +1,306 @@
+# Sizes: every sized element drawn at each of the five steps — a button, a
+# badge, a menu, tabs, a form with a select and inputs, a filter bar over a
+# listing. A step's height is what the brand's `control-height.<step>` token
+# says, so a theme's tokens move every row. Every application places this view
+# on its `/sizes` page.
+kind: Ui.View
+metadata: { name: sizesPage }
+content:
+  type: stack
+  children:
+    - { type: text, text: Control sizes, style: heading }
+    - type: text
+      style: muted
+      text: >-
+        Five steps, `xs` to `xl`, written as `size` on the element: on a button display, the badge, menu and tabs
+        nodes, a form, a filter bar and a listing. A form, a filter bar or a listing sizes everything it draws
+        itself; the nodes written inside it keep their own. An element writing none takes the application's
+        `defaults`.
+    - { type: text, text: Application defaults, style: heading }
+    - type: text
+      style: muted
+      text: >-
+        An application sets the step of every element that writes none with the application's `defaults.size`, and the
+        step of one kind alone with `defaults.elements.<element>.size`. The `/sidebar` application writes
+        `defaults.elements.page.width` of `full`, and the other three write `contained`. The elements below write
+        their own step, so they look the same in every application.
+
+    # ---- Step xs ----
+    - { type: text, text: "Step xs", style: heading }
+    - type: composite
+      ref:
+        kind: Ui.View
+        content:
+          type: columns
+          children:
+            - { type: link, text: A button, to: { kind: Ui.Navigate, href: /sizes }, button: { kind: Ui.TextButton, size: xs } }
+            - { type: badge, text: A badge, size: xs }
+            - type: menu
+              text: A menu
+              size: xs
+              items:
+                - { type: link, text: Sizes, to: { kind: Ui.Navigate, href: /sizes } }
+                - { type: link, text: Overview, to: { kind: Ui.Navigate, href: / } }
+            - type: tabs
+              size: xs
+              tabs:
+                - text: First
+                  children: [{ type: text, text: The first tab. }]
+                - text: Second
+                  children: [{ type: text, text: The second tab. }]
+    - type: composite
+      ref:
+        kind: Ui.Form
+        model: !ref Request
+        record: { presentation: !ref requestsPresentation }
+        size: xs
+        fields:
+          - { kind: Ui.InputField, property: title, control: auto }
+          - { kind: Ui.InputField, property: kind, control: select }
+          - { kind: Ui.InputField, property: seats, control: auto }
+    - type: composite
+      ref:
+        kind: Ui.Filters
+        presentation: !ref tasksPresentation
+        size: xs
+        fields:
+          - { property: title, operator: contains }
+          - { property: status, operator: in, control: options }
+        content:
+          type: composite
+          ref:
+            kind: Ui.Listing
+            presentation: !ref tasksPresentation
+            model: !ref Task
+            size: xs
+            pageSize: 3
+            layout:
+              kind: Ui.TableLayout
+              columns:
+                - value: !cel "row.title"
+                - value: !cel "row.status"
+    # ---- Step sm ----
+    - { type: text, text: "Step sm", style: heading }
+    - type: composite
+      ref:
+        kind: Ui.View
+        content:
+          type: columns
+          children:
+            - { type: link, text: A button, to: { kind: Ui.Navigate, href: /sizes }, button: { kind: Ui.TextButton, size: sm } }
+            - { type: badge, text: A badge, size: sm }
+            - type: menu
+              text: A menu
+              size: sm
+              items:
+                - { type: link, text: Sizes, to: { kind: Ui.Navigate, href: /sizes } }
+                - { type: link, text: Overview, to: { kind: Ui.Navigate, href: / } }
+            - type: tabs
+              size: sm
+              tabs:
+                - text: First
+                  children: [{ type: text, text: The first tab. }]
+                - text: Second
+                  children: [{ type: text, text: The second tab. }]
+    - type: composite
+      ref:
+        kind: Ui.Form
+        model: !ref Request
+        record: { presentation: !ref requestsPresentation }
+        size: sm
+        fields:
+          - { kind: Ui.InputField, property: title, control: auto }
+          - { kind: Ui.InputField, property: kind, control: select }
+          - { kind: Ui.InputField, property: seats, control: auto }
+    - type: composite
+      ref:
+        kind: Ui.Filters
+        presentation: !ref tasksPresentation
+        size: sm
+        fields:
+          - { property: title, operator: contains }
+          - { property: status, operator: in, control: options }
+        content:
+          type: composite
+          ref:
+            kind: Ui.Listing
+            presentation: !ref tasksPresentation
+            model: !ref Task
+            size: sm
+            pageSize: 3
+            layout:
+              kind: Ui.TableLayout
+              columns:
+                - value: !cel "row.title"
+                - value: !cel "row.status"
+    # ---- Step md ----
+    - { type: text, text: "Step md", style: heading }
+    - type: composite
+      ref:
+        kind: Ui.View
+        content:
+          type: columns
+          children:
+            - { type: link, text: A button, to: { kind: Ui.Navigate, href: /sizes }, button: { kind: Ui.TextButton, size: md } }
+            - { type: badge, text: A badge, size: md }
+            - type: menu
+              text: A menu
+              size: md
+              items:
+                - { type: link, text: Sizes, to: { kind: Ui.Navigate, href: /sizes } }
+                - { type: link, text: Overview, to: { kind: Ui.Navigate, href: / } }
+            - type: tabs
+              size: md
+              tabs:
+                - text: First
+                  children: [{ type: text, text: The first tab. }]
+                - text: Second
+                  children: [{ type: text, text: The second tab. }]
+    - type: composite
+      ref:
+        kind: Ui.Form
+        model: !ref Request
+        record: { presentation: !ref requestsPresentation }
+        size: md
+        fields:
+          - { kind: Ui.InputField, property: title, control: auto }
+          - { kind: Ui.InputField, property: kind, control: select }
+          - { kind: Ui.InputField, property: seats, control: auto }
+    - type: composite
+      ref:
+        kind: Ui.Filters
+        presentation: !ref tasksPresentation
+        size: md
+        fields:
+          - { property: title, operator: contains }
+          - { property: status, operator: in, control: options }
+        content:
+          type: composite
+          ref:
+            kind: Ui.Listing
+            presentation: !ref tasksPresentation
+            model: !ref Task
+            size: md
+            pageSize: 3
+            layout:
+              kind: Ui.TableLayout
+              columns:
+                - value: !cel "row.title"
+                - value: !cel "row.status"
+    # ---- Step lg ----
+    - { type: text, text: "Step lg", style: heading }
+    - type: composite
+      ref:
+        kind: Ui.View
+        content:
+          type: columns
+          children:
+            - { type: link, text: A button, to: { kind: Ui.Navigate, href: /sizes }, button: { kind: Ui.TextButton, size: lg } }
+            - { type: badge, text: A badge, size: lg }
+            - type: menu
+              text: A menu
+              size: lg
+              items:
+                - { type: link, text: Sizes, to: { kind: Ui.Navigate, href: /sizes } }
+                - { type: link, text: Overview, to: { kind: Ui.Navigate, href: / } }
+            - type: tabs
+              size: lg
+              tabs:
+                - text: First
+                  children: [{ type: text, text: The first tab. }]
+                - text: Second
+                  children: [{ type: text, text: The second tab. }]
+    - type: composite
+      ref:
+        kind: Ui.Form
+        model: !ref Request
+        record: { presentation: !ref requestsPresentation }
+        size: lg
+        fields:
+          - { kind: Ui.InputField, property: title, control: auto }
+          - { kind: Ui.InputField, property: kind, control: select }
+          - { kind: Ui.InputField, property: seats, control: auto }
+    - type: composite
+      ref:
+        kind: Ui.Filters
+        presentation: !ref tasksPresentation
+        size: lg
+        fields:
+          - { property: title, operator: contains }
+          - { property: status, operator: in, control: options }
+        content:
+          type: composite
+          ref:
+            kind: Ui.Listing
+            presentation: !ref tasksPresentation
+            model: !ref Task
+            size: lg
+            pageSize: 3
+            layout:
+              kind: Ui.TableLayout
+              columns:
+                - value: !cel "row.title"
+                - value: !cel "row.status"
+    # ---- Step xl ----
+    - { type: text, text: "Step xl", style: heading }
+    - type: composite
+      ref:
+        kind: Ui.View
+        content:
+          type: columns
+          children:
+            - { type: link, text: A button, to: { kind: Ui.Navigate, href: /sizes }, button: { kind: Ui.TextButton, size: xl } }
+            - { type: badge, text: A badge, size: xl }
+            - type: menu
+              text: A menu
+              size: xl
+              items:
+                - { type: link, text: Sizes, to: { kind: Ui.Navigate, href: /sizes } }
+                - { type: link, text: Overview, to: { kind: Ui.Navigate, href: / } }
+            - type: tabs
+              size: xl
+              tabs:
+                - text: First
+                  children: [{ type: text, text: The first tab. }]
+                - text: Second
+                  children: [{ type: text, text: The second tab. }]
+    - type: composite
+      ref:
+        kind: Ui.Form
+        model: !ref Request
+        record: { presentation: !ref requestsPresentation }
+        size: xl
+        fields:
+          - { kind: Ui.InputField, property: title, control: auto }
+          - { kind: Ui.InputField, property: kind, control: select }
+          - { kind: Ui.InputField, property: seats, control: auto }
+    - type: composite
+      ref:
+        kind: Ui.Filters
+        presentation: !ref tasksPresentation
+        size: xl
+        fields:
+          - { property: title, operator: contains }
+          - { property: status, operator: in, control: options }
+        content:
+          type: composite
+          ref:
+            kind: Ui.Listing
+            presentation: !ref tasksPresentation
+            model: !ref Task
+            size: xl
+            pageSize: 3
+            layout:
+              kind: Ui.TableLayout
+              columns:
+                - value: !cel "row.title"
+                - value: !cel "row.status"
+---
+# The page every application lists at /sizes, placing the view.
+kind: Ui.Page
+metadata: { name: sizesScreen }
+path: /sizes
+title: Sizes
+width: contained
+children:
+  - { type: composite, ref: !ref sizesPage }

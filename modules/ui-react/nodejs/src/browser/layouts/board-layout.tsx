@@ -27,27 +27,27 @@ export function BoardLayout(props: LayoutProps) {
       as="li"
       record={record}
       drag={props.can.move ? drag : undefined}
-      move={props.can.move && <MoveMenu record={record} places={placesFor(group)} word={props.words.moveTo} onMove={props.onMove} />}
+      move={props.can.move && <MoveMenu size={props.size} record={record} places={placesFor(group)} word={props.words.moveTo} onMove={props.onMove} />}
     />
   );
   return (
     <>
-      <SortControl sort={props.sort} onSortChange={props.onSortChange} />
+      <SortControl size={props.size} sort={props.sort} onSortChange={props.onSortChange} />
       <div data-telo-part="board-layout">
         {groups.map((group, index) => (
           <section key={index} data-telo-part="board-column" aria-label={group.label} {...(props.can.move ? drag.target(moveInto(group)) : {})}>
             <div data-telo-part="board-heading">
               <span>{group.heading}</span>
               {props.can.create && (
-                <IconButton part="record-create" label={props.words.newRecord} icon="add" onClick={() => props.onCreate({ [property]: group.value })} />
+                <IconButton size={props.size} part="record-create" label={props.words.newRecord} icon="add" onClick={() => props.onCreate({ [property]: group.value })} />
               )}
             </div>
             <ol data-telo-part="board-cards">{group.records.map(card(group))}</ol>
             <LevelState level={group} />
-            <LevelEnd level={group} at={{ group: group.value }} scroll={false} word={props.words.loadMore} onEndReached={props.onEndReached} />
+            <LevelEnd size={props.size} level={group} at={{ group: group.value }} scroll={false} word={props.words.loadMore} onEndReached={props.onEndReached} />
           </section>
         ))}
-        <LevelEnd level={props} scroll={false} word={props.words.loadMore} onEndReached={props.onEndReached} />
+        <LevelEnd size={props.size} level={props} scroll={false} word={props.words.loadMore} onEndReached={props.onEndReached} />
       </div>
       <LevelState level={props} />
       <Empty props={props} />

@@ -1,6 +1,6 @@
 {
   "TextInput": {
-    "props": { "id": "control", "part": "input", "type": "text", "value": "", "invalid": false, "required": false, "disabled": false },
+    "props": { "size": "md", "id": "control", "part": "input", "type": "text", "value": "", "invalid": false, "required": false, "disabled": false },
     "vectors": [
       {
         "name": "reports what is typed, and forwards its name, its description and its conditions",
@@ -32,11 +32,26 @@
         "name": "is disabled where the renderer says so",
         "props": { "disabled": true },
         "steps": [{ "expect": { "present": [{ "part": "input" }] } }]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
   "NumberInput": {
-    "props": { "id": "control", "part": "input", "integer": false, "value": "", "invalid": false, "required": false, "disabled": false },
+    "props": { "size": "md", "id": "control", "part": "input", "integer": false, "value": "", "invalid": false, "required": false, "disabled": false },
     "vectors": [
       {
         "name": "reports a number as the text typed",
@@ -53,11 +68,26 @@
           { "key": "Enter", "on": { "id": "control" } },
           { "expect": { "intents": [["onCommit"]], "present": [{ "part": "filter-input" }] } }
         ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
   "TextArea": {
-    "props": { "id": "control", "value": "", "invalid": false, "required": false, "disabled": false },
+    "props": { "size": "md", "id": "control", "value": "", "invalid": false, "required": false, "disabled": false },
     "vectors": [
       {
         "name": "reports text of several lines",
@@ -66,11 +96,26 @@
           { "fill": { "id": "control" }, "value": "One\nTwo" },
           { "expect": { "intents": [["onChange", "One\nTwo"]], "present": [{ "part": "textarea" }] } }
         ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "textarea" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "textarea" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "textarea" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "textarea" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "textarea" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
   "DateInput": {
-    "props": { "id": "control", "part": "input", "lang": "en", "value": "", "invalid": false, "required": false, "disabled": false },
+    "props": { "size": "md", "id": "control", "part": "input", "lang": "en", "value": "", "invalid": false, "required": false, "disabled": false },
     "vectors": [
       {
         "name": "reports a day as YYYY-MM-DD",
@@ -88,11 +133,26 @@
           { "blur": { "id": "control" } },
           { "expect": { "intents": [["onCommit"]] } }
         ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
   "DateTimeInput": {
-    "props": { "id": "control", "lang": "en", "value": "", "invalid": false, "required": false, "disabled": false },
+    "props": { "size": "md", "id": "control", "lang": "en", "value": "", "invalid": false, "required": false, "disabled": false },
     "vectors": [
       {
         "name": "reports a day and a time as YYYY-MM-DDTHH:mm",
@@ -100,17 +160,47 @@
           { "fill": { "id": "control" }, "value": "2026-01-05T10:30" },
           { "expect": { "intents": [["onChange", "2026-01-05T10:30"]], "present": [{ "part": "input" }] } }
         ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
   "TimeInput": {
-    "props": { "id": "control", "lang": "en", "value": "", "invalid": false, "required": false, "disabled": false },
+    "props": { "size": "md", "id": "control", "lang": "en", "value": "", "invalid": false, "required": false, "disabled": false },
     "vectors": [
       {
         "name": "reports a time as HH:mm",
         "steps": [
           { "fill": { "id": "control" }, "value": "10:30" },
           { "expect": { "intents": [["onChange", "10:30"]], "present": [{ "part": "input" }] } }
+        ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "input" }, "name": "data-size", "value": "xl" }] } }
         ]
       }
     ]
@@ -129,7 +219,7 @@
     "vectors": [
       {
         "name": "adds what is typed on Enter, the values a comma separates, each once",
-        "props": { "values": ["a"], "removeLabels": ["Remove a"] },
+        "props": { "size": "md", "values": ["a"], "removeLabels": ["Remove a"] },
         "steps": [
           { "fill": { "id": "control" }, "value": "b, a, c" },
           { "key": "Enter", "on": { "id": "control" } },
@@ -166,6 +256,21 @@
             }
           }
         ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "tags" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "tags" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "tags" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "tags" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "tags" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
@@ -198,10 +303,25 @@
       },
       {
         "name": "reports each day typed with the other as it holds",
-        "props": { "value": { "from": "", "to": "2026-01-31" } },
+        "props": { "size": "md", "value": { "from": "", "to": "2026-01-31" } },
         "steps": [
           { "fill": { "part": "date-range-from" }, "value": "2026-01-01" },
           { "expect": { "intents": [["onChange", { "from": "2026-01-01", "to": "2026-01-31" }]] } }
+        ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "date-range" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "date-range" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "date-range" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "date-range" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "date-range" }, "name": "data-size", "value": "xl" }] } }
         ]
       }
     ]
@@ -1013,7 +1133,7 @@
     ]
   },
   "Checkbox": {
-    "props": { "id": "control", "checked": false, "invalid": false, "required": false, "disabled": false },
+    "props": { "size": "md", "id": "control", "checked": false, "invalid": false, "required": false, "disabled": false },
     "vectors": [
       {
         "name": "reports the opposite of what it holds when pressed, and shows what it holds",
@@ -1032,11 +1152,26 @@
           { "key": " ", "on": { "id": "control" } },
           { "expect": { "intents": [["onChange", false]] } }
         ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "checkbox" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "checkbox" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "checkbox" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "checkbox" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "checkbox" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
   "Switch": {
-    "props": { "id": "control", "part": "switch", "checked": false, "invalid": false, "required": false, "disabled": false },
+    "props": { "size": "md", "id": "control", "part": "switch", "checked": false, "invalid": false, "required": false, "disabled": false },
     "vectors": [
       {
         "name": "reports the opposite of what it holds when pressed",
@@ -1044,6 +1179,21 @@
         "steps": [
           { "click": { "part": "filter-toggle" } },
           { "expect": { "intents": [["onChange", true]], "attributes": [{ "of": { "part": "filter-toggle" }, "name": "data-state", "value": "checked" }] } }
+        ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "switch" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "switch" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "switch" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "switch" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "switch" }, "name": "data-size", "value": "xl" }] } }
         ]
       }
     ]
@@ -1074,8 +1224,23 @@
       },
       {
         "name": "reads out its position as the renderer words it",
-        "props": { "part": "filter-slider", "valueText": "Any" },
+        "props": { "size": "md", "part": "filter-slider", "valueText": "Any" },
         "steps": [{ "expect": { "attributes": [{ "of": { "id": "control" }, "name": "aria-valuetext", "value": "Any" }], "present": [{ "part": "filter-slider" }] } }]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "slider" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "slider" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "slider" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "slider" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "slider" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
@@ -1109,7 +1274,7 @@
       },
       {
         "name": "chooses at most one, and nothing when the chosen one is pressed again",
-        "props": { "multiple": false, "parts": { "root": "filters-presets", "option": "filters-preset" } },
+        "props": { "size": "md", "multiple": false, "parts": { "root": "filters-presets", "option": "filters-preset" } },
         "steps": [
           { "click": { "part": "filters-preset", "text": "A" } },
           { "expect": { "intents": [["onChange", ["a"]]] } },
@@ -1117,6 +1282,21 @@
           { "expect": { "intents": [["onChange", ["c"]]] } },
           { "click": { "part": "filters-preset", "text": "C" } },
           { "expect": { "intents": [["onChange", []]] } }
+        ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "options" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "options" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "options" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "options" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "options" }, "name": "data-size", "value": "xl" }] } }
         ]
       }
     ]
@@ -1142,7 +1322,7 @@
     "vectors": [
       {
         "name": "asks to open from the keyboard, and draws its list outside the application",
-        "props": { "describedBy": "hint", "invalid": true },
+        "props": { "size": "md", "describedBy": "hint", "invalid": true },
         "steps": [
           { "focus": { "id": "control" } },
           { "key": "ArrowDown", "on": { "id": "control" } },
@@ -1204,6 +1384,22 @@
           { "props": { "value": "done" } },
           { "expect": { "text": [{ "of": { "id": "control" }, "value": "Done" }], "attributes": [{ "of": { "id": "control" }, "name": "data-placeholder", "value": null }] } }
         ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part and the layer it draws",
+        "props": { "open": true },
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "select" }, "name": "data-size", "value": "xs" }, { "of": { "part": "select-content" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "select" }, "name": "data-size", "value": "sm" }, { "of": { "part": "select-content" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "select" }, "name": "data-size", "value": "md" }, { "of": { "part": "select-content" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "select" }, "name": "data-size", "value": "lg" }, { "of": { "part": "select-content" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "select" }, "name": "data-size", "value": "xl" }, { "of": { "part": "select-content" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
@@ -1235,7 +1431,7 @@
       },
       {
         "name": "reports each choice in the options' order, staying open",
-        "props": { "open": true },
+        "props": { "size": "md", "open": true },
         "steps": [
           { "click": { "part": "select-item", "text": "Done" } },
           { "expect": { "intents": [["onChange", ["done"]]], "present": [{ "part": "select-content" }] } },
@@ -1267,6 +1463,22 @@
           { "expect": { "text": [{ "of": { "id": "control" }, "value": "Any" }], "attributes": [{ "of": { "id": "control" }, "name": "data-placeholder", "value": "" }] } },
           { "props": { "value": ["open", "done"] } },
           { "expect": { "text": [{ "of": { "id": "control" }, "value": "Open, Done" }], "attributes": [{ "of": { "id": "control" }, "name": "data-placeholder", "value": null }] } }
+        ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part and the layer it draws",
+        "props": { "open": true },
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "filter-select" }, "name": "data-size", "value": "xs" }, { "of": { "part": "select-content" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "filter-select" }, "name": "data-size", "value": "sm" }, { "of": { "part": "select-content" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "filter-select" }, "name": "data-size", "value": "md" }, { "of": { "part": "select-content" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "filter-select" }, "name": "data-size", "value": "lg" }, { "of": { "part": "select-content" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "filter-select" }, "name": "data-size", "value": "xl" }, { "of": { "part": "select-content" }, "name": "data-size", "value": "xl" }] } }
         ]
       }
     ]
@@ -1304,7 +1516,7 @@
     "vectors": [
       {
         "name": "reports what is typed and asks to open, the focus staying in the box",
-        "props": { "describedBy": "hint", "invalid": true },
+        "props": { "size": "md", "describedBy": "hint", "invalid": true },
         "steps": [
           { "focus": { "id": "control" } },
           { "fill": { "id": "control" }, "value": "ba" },
@@ -1477,6 +1689,22 @@
             }
           }
         ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part and the layer it draws",
+        "props": { "open": true },
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "search-input" }, "name": "data-size", "value": "xs" }, { "of": { "part": "combobox-content" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "search-input" }, "name": "data-size", "value": "sm" }, { "of": { "part": "combobox-content" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "search-input" }, "name": "data-size", "value": "md" }, { "of": { "part": "combobox-content" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "search-input" }, "name": "data-size", "value": "lg" }, { "of": { "part": "combobox-content" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "search-input" }, "name": "data-size", "value": "xl" }, { "of": { "part": "combobox-content" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
@@ -1506,7 +1734,7 @@
       },
       {
         "name": "chooses any number, each on and off on its own",
-        "props": { "multiple": true, "value": ["p1"] },
+        "props": { "size": "md", "multiple": true, "value": ["p1"] },
         "steps": [
           { "expect": { "attributes": [{ "of": { "part": "picker-option", "index": 0 }, "name": "data-state", "value": "on" }] } },
           { "click": { "part": "picker-option", "index": 1 } },
@@ -1523,6 +1751,21 @@
           { "scroll": { "part": "picker-list" } },
           { "expect": { "intents": [["onEndReached"]] } }
         ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "picker-list" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "picker-list" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "picker-list" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "picker-list" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "picker-list" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
@@ -1531,7 +1774,7 @@
       "open": true,
       "modal": true,
       "labelledBy": "title",
-      "attributes": { "data-surface": "dialog", "data-size": "medium", "data-modal": "true" },
+      "attributes": { "data-surface": "dialog", "data-size": "md", "data-modal": "true" },
       "children": [
         { "element": "h2", "attributes": { "id": "title" }, "text": "Edit" },
         { "element": "input", "attributes": { "id": "first", "aria-label": "First" } },
@@ -1588,7 +1831,7 @@
       },
       {
         "name": "leaves the page uncovered when it is not modal",
-        "props": { "modal": false, "attributes": { "data-surface": "dialog", "data-size": "medium", "data-modal": "false" } },
+        "props": { "modal": false, "attributes": { "data-surface": "dialog", "data-size": "md", "data-modal": "false" } },
         "steps": [{ "expect": { "absent": [{ "part": "surface-overlay" }], "present": [{ "part": "surface" }] } }]
       }
     ]
@@ -1599,7 +1842,7 @@
       "modal": true,
       "side": "end",
       "labelledBy": "title",
-      "attributes": { "data-surface": "drawer", "data-side": "end", "data-size": "large", "data-modal": "true" },
+      "attributes": { "data-surface": "drawer", "data-side": "end", "data-size": "lg", "data-modal": "true" },
       "children": [
         { "element": "h2", "attributes": { "id": "title" }, "text": "Edit" },
         { "element": "input", "attributes": { "id": "first", "aria-label": "First" } },
@@ -1780,7 +2023,7 @@
       },
       {
         "name": "reports the entry chosen, then asks to close",
-        "props": { "open": true },
+        "props": { "size": "md", "open": true },
         "steps": [
           { "click": { "part": "menu-item", "text": "Priority" } },
           { "expect": { "intents": [["onChange", "priority"], ["onOpenChange", false, "close"]], "absent": [{ "part": "menu" }] } }
@@ -1905,6 +2148,22 @@
         "steps": [
           { "key": "Escape" },
           { "expect": { "intents": [["onOpenChange", false, "escape"]], "present": [{ "part": "menu" }] } }
+        ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "props": { "open": true },
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "menu" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "menu" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "menu" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "menu" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "menu" }, "name": "data-size", "value": "xl" }] } }
         ]
       }
     ]
@@ -2571,6 +2830,21 @@
             }
           }
         ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "toaster" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "toaster" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "toaster" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "toaster" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "toaster" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
@@ -2595,7 +2869,7 @@
     "vectors": [
       {
         "name": "is a landmark named by its label, its entries links and its groups buttons that disclose them, naming no entries while closed",
-        "props": { "label": "Site" },
+        "props": { "size": "md", "label": "Site" },
         "steps": [
           {
             "expect": {
@@ -2966,6 +3240,22 @@
             }
           }
         ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part and the layer it draws",
+        "props": { "open": ["docs"] },
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "navigation" }, "name": "data-size", "value": "xs" }, { "of": { "part": "nav-panel" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "navigation" }, "name": "data-size", "value": "sm" }, { "of": { "part": "nav-panel" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "navigation" }, "name": "data-size", "value": "md" }, { "of": { "part": "nav-panel" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "navigation" }, "name": "data-size", "value": "lg" }, { "of": { "part": "nav-panel" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "navigation" }, "name": "data-size", "value": "xl" }, { "of": { "part": "nav-panel" }, "name": "data-size", "value": "xl" }] } }
+        ]
       }
     ]
   },
@@ -2993,7 +3283,7 @@
               ]
             }
           },
-          { "props": { "fill": true } },
+          { "props": { "size": "md", "fill": true } },
           {
             "expect": {
               "attributes": [
@@ -3058,6 +3348,21 @@
           { "focus": { "part": "tab", "text": "One" } },
           { "key": "Tab" },
           { "expect": { "focus": { "part": "tab-panel" } } }
+        ]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "tabs" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "tabs" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "tabs" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "tabs" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "tabs" }, "name": "data-size", "value": "xl" }] } }
         ]
       }
     ]

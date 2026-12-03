@@ -1,0 +1,13 @@
+units:
+  modules/ui-react: Added
+body: "UiReact.App takes defaults, the application's values for every presentation
+  member an element leaves out (a control size, a dialog's width, a drawer's side, a
+  listing's row actions, the page width), and serves every page, layout, node, opened
+  page and pane with each filled from it; the application document gains
+  fallbackSurface, the dialog a cold-loaded opened page falls back on, and buttonSize.
+  Breaking: pageWidth moved to defaults.elements.page.width (the UI_PAGE_WIDTH_MOVED
+  migration rewrites it, telo migrate writes it), and a page or layout declaring no
+  width is now full rather than contained; a page of text or a form writes width:
+  contained, or its application sets defaults.elements.page.width: contained. A theme's
+  design tokens gain control-height, font-size.xs, radius.xs/xl/full and color.scrim,
+  projected as --telo-* custom properties."

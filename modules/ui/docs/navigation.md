@@ -123,6 +123,7 @@ menu button or a tab bar — with nodes before and after it.
 | `start` | optional | nodes before the title, such as a logo |
 | `end` | optional | nodes after the navigation, such as a sign-in link or a language switch |
 | `navigation` | required | the tree |
+| `size` | optional | the control step of everything the bar draws, a [`Ui.Size`](sizes.md); omitted, the application's [defaults](defaults.md) decide |
 | `placement` | optional | how the tree is drawn — a [`Ui.NavigationPlacement`](#placements) |
 
 `start` and `end` read `request` like the tree, and bind no page variables and
@@ -139,6 +140,7 @@ plain column.
 | Field | | |
 | --- | --- | --- |
 | `navigation` | required | the tree |
+| `size` | optional | the control step of everything the column draws, a [`Ui.Size`](sizes.md); omitted, the application's [defaults](defaults.md) decide |
 | `state` | optional | `{ key, store }`: keeps the open groups between visits under `key` in a [`Ui.StateStore`](state-store.md#stores); columns naming one key share them. Left out, they are kept in memory only |
 
 The groups open in a rail's flyouts are never kept.
