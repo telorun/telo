@@ -24,11 +24,15 @@ command: /usr/local/bin/some-mcp-server
 args: ["--stdio", "--cwd", "/srv"]
 env:                                # optional; merged into child's process.env
   MCP_LOG_LEVEL: debug
+  MCP_TOKEN: !cel "secrets.mcpToken"   # compile-time CEL is accepted
 clientInfo:
   name: my-client
   version: 1.0.0
 shutdownGraceMs: 5000               # optional, default 5000
 ```
+
+`command`, `args`, `env`, `clientInfo` and `shutdownGraceMs` take compile-time CEL,
+so a secret reaches the child's environment without a wrapper script.
 
 The MCP protocol version is negotiated by the SDK during the initialize
 handshake; there is no manifest-level override.

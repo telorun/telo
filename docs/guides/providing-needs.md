@@ -613,6 +613,62 @@ through the origin, so the app's own redirect address works.
 - The host cannot tell a genuine return from a forged one. The app's own `state`
   or PKCE check is the protection.
 
+#### A signed-in web app in a window
+
+Wrap the web app you already have. The wrapper starts it with `App.Instance`,
+hands it the port the host supplies, and shows it in a `Desktop.Window`; the web
+app is unchanged and still runs on its own with `telo run`. This one wraps an
+app in `./web` that signs in through an OIDC-style provider.
+
+```yaml
+kind: Telo.Application
+metadata: { name: NotesDesktop, version: 1.0.0 }
+imports:
+  App: oci://ghcr.io/telorun/app@<version>
+  Desktop: oci://ghcr.io/telorun/desktop@<version>
+ports: { http: { env: PORT, default: 53817 } }
+needs:
+  desktopHost:
+    kind: Telo.DesktopHost
+    parameters:
+      identifier: com.acme.notes
+      productName: Notes
+      icon: !module-path icon.png
+      port: http
+      callbackPaths: [/auth/callback]
+targets:
+  - !ref web
+  - !ref mainWindow
+---
+kind: App.Instance
+metadata: { name: web }
+source: ./web
+ports: { http: !cel "ports.http" }
+---
+kind: Desktop.Window
+metadata: { name: mainWindow }
+host: !ref desktopHost
+title: Notes
+size: { width: 960, height: 640 }
+```
+
+- **The window's navigation to the provider opens in the system browser.** When
+  the provider sends the browser back to `/auth/callback`, a path named in
+  `callbackPaths`, the host shows the return page there and replays the request
+  in the window, which ends signed in. A provider answering with `form_post` is
+  handled the same way.
+- **The redirect address is `http://127.0.0.1:53817/auth/callback`.** A provider
+  that matches the redirect address exactly needs a fixed port, which is why the
+  root port declares `default: 53817`. An app that does not need that leaves the
+  default out and lets the host remember a port.
+- **The wrapper passes the port down, not the other way round.** The host
+  supplies the root's `http` port, and `ports: { http: !cel "ports.http" }` gives
+  the same number to the child, so the window's origin and the web app's
+  listener are one address.
+- **The wrapper checks clean on its own.** `Assert.Manifest` with `expect: {}`
+  over the wrapper's `source` is enough to pin that; how the host returns a
+  sign-in is the host's to test.
+
 Spec: `kernel/specs/desktop-host.md` §5.
 
 ## Deployed with `telo deploy`

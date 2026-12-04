@@ -1,0 +1,59 @@
+kind: Telo.Application
+metadata:
+  name: JobQueueRunsAJobTest
+  version: 1.0.0
+  description: >-
+    Adds a job to `examples/job-queue` and watches it be picked up and finish in one attempt.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Timer: ../../../modules/timer
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: JOB_QUEUE_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 8881 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('job-queue-runs-a-job')" } }
+targets:
+  - !ref app
+steps:
+  - name: add
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8881/api/jobs" }
+    # Five seconds of running, so a sample every 500ms sees it even on a loaded machine.
+    inputs: { body: { jobType: report, seconds: 5, failFirst: 0 } }
+  - { name: seen, value: { n: 0, status: "", attempts: "", sawRunning: false } }
+  - name: awaitDone
+    while: !cel "steps.seen.result.status != 'done' && steps.seen.result.n < 40"
+    do:
+      - name: wait
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 500ms, value: {} }
+      - name: read
+        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8881/api/jobs" }
+      - name: seen
+        value:
+          n: !cel "steps.seen.result.n + 1"
+          status: !cel "steps.read.result.body.jobs.filter(j, j.id == steps.add.result.body.id).map(j, j.status).join('')"
+          attempts: !cel "steps.read.result.body.jobs.filter(j, j.id == steps.add.result.body.id).map(j, string(j.attempts)).join('')"
+          sawRunning: !cel "steps.seen.result.sawRunning || steps.read.result.body.jobs.exists(j, j.id == steps.add.result.body.id && j.status == 'running')"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        added: !cel "steps.add.result.status"
+        status: !cel "steps.seen.result.status"
+        attempts: !cel "steps.seen.result.attempts"
+        sawRunning: !cel "steps.seen.result.sawRunning"
+      expected: { added: 202, status: done, attempts: "1", sawRunning: true }

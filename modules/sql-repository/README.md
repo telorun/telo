@@ -62,6 +62,8 @@ inputs:
     status: active
 ```
 
+A complete feedback API, with the table, the routes and the validation, is in [A REST API over one table](./docs/rest-api-over-a-table.md).
+
 ## When to Use It
 
 `SqlRepository.*` is designed for straightforward CRUD. When you need joins, aggregates, `OR` groups, `LIKE` predicates, paging, or anything beyond strict equality, drop down to [`Sql.Selection`](https://hub.telo.run/module/oci/ghcr.io/telorun/sql/) or `Sql.Query` directly. A `SqlRepository.Delete` without filters would generate invalid SQL (`DELETE FROM users WHERE`) — make sure every invocation supplies at least one filter.

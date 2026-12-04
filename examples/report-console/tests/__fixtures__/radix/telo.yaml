@@ -7,20 +7,17 @@ metadata:
   version: 1.0.0
   categories: [ UI, Transport ]
   description: |
-    A data-driven report console with no hand-written frontend, in English and
-    Polish. A sign-in gate reads who is signed in; a form picks a timesheet and
-    an upload folder from a searchable file list, a period with presets, the
-    projects of the chosen sheet, columns and output options; the answer is
-    drawn as headings with plural counts, warning boxes and a results list whose
-    rows draft an e-mail or upload the report. A second page lists a sheet's
-    projects in a table listing. The backend is a set of stub routes over fixture data.
+    A data-driven report console in English and Polish, with no hand-written
+    frontend. Sign in, pick a timesheet and upload folder from a searchable file
+    list, choose a period, projects and columns, and read the generated report
+    with warnings and per-project actions to draft an e-mail or upload. A second
+    page lists a sheet's projects. The backend is stub routes over fixture data.
 # 0.129.0: the `translations:` block and ui's shipped translations.
-requires: { telo: ">=0.129.0" }
+requires: { telo: ">=0.133.0" }
 lang: en
 imports:
   Http: ../../../../../modules/http-server
   HttpDispatch: ../../../../../modules/http-dispatch
-  Run: ../../../../../modules/run
   DataModel: ../../../../../modules/data-model
   Ui: ../../../../../modules/ui
   UiReact: ../../../../../modules/ui-react
@@ -718,7 +715,7 @@ mounts:
     mount: !ref consoleApi
     guard:
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         inputType:
           kind: Telo.JsonSchema
           schema:

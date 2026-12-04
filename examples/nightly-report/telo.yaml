@@ -2,80 +2,87 @@ kind: Telo.Application
 metadata:
   name: NightlyReport
   version: 1.0.0
-  categories: [ Scheduling, Data, Storage ]
+  categories: [Scheduling, Data, Storage]
   description: |
-    The job every service ends up with: read yesterday's rows, roll them up, write
-    a file, say what happened. Here it is a schedule, a query, a group-by and a
-    file write — four resources, no script.
+    Generate a report on a schedule and read it afterwards: roll up yesterday's orders by region, write the result to a file, and keep every generated report to look back at. A control room lists the reports and the latest rollup, and a Run now button builds one on demand.
 
-    `Collection.GroupBy` does the aggregation over the result set in CEL, so the
-    shape of the report is visible in the manifest instead of buried in SQL or in
-    a JavaScript reduce. The same rollup would work over rows from an HTTP API or
-    a CSV — it is not a database feature.
-
-    Runs once at boot so you see output immediately, then on `REPORT_CRON`
-    (default 03:00 daily). To watch it tick:
-        REPORT_CRON='*/10 * * * * *' telo ./examples/nightly-report
-    The report lands in ./reports/orders.csv.
-# 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
-requires: { telo: ">=0.133.0" }
+    The rollup is a group-by over the query's rows, written in the manifest rather than in SQL or a script, so the same shape works over rows from an HTTP API or a CSV file.
+lang: en
+requires:
+  # 0.133.0: `Telo.OpenUrl`.
+  telo: ">=0.133.0"
 imports:
   Http: ../../modules/http-server
+  Ui: ../../modules/ui
+  UiReact: ../../modules/ui-react
   Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Collection: ../../modules/collection
   Schedule: ../../modules/scheduler
   Fs: ../../modules/fs
-  Console: ../../modules/console
 targets:
   - !ref migrate
-  - !ref buildReport
+  - name: firstReport
+    invoke: !ref buildReport
+    inputs: { trigger: boot }
   - !ref nightly
   - !ref server
-  - name: openDocs
-    invoke: !ref openDocs
+  - name: openUi
+    invoke: !ref openUi
     inputs:
-      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: tcp, default: 8044 } }
-needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+needs:
+  site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
+  state: { kind: Telo.DurableDirectory }
 variables: { reportCron: { env: REPORT_CRON, type: string, default: "0 3 * * *" } }
 ---
+# Orders and the reports built from them share one file in the state directory, so reports survive a restart.
 kind: SQLite.Connection
 metadata: { name: db }
-file: ":memory:"
----
-kind: SQLite.Table
-metadata: { name: orders }
-table: orders
-columns:
-  id: { type: integer, primaryKey: true, identity: always }
-  region: { type: text, nullable: false }
-  status: { type: text, nullable: false }
-  total_cents: { type: integer, nullable: false }
+file: !cel "resources.state.path.joinPath('nightly-report.db')"
 ---
 kind: SQLite.Schema
 metadata: { name: migrate }
 connection: !ref db
 tables:
-  - !ref orders
-# Seed rows are data, not shape, so they stay imperative — they run after the
-# reconciliation pass, once the table exists.
+  - kind: SQLite.Table
+    table: orders
+    columns:
+      id: { type: integer, primaryKey: true, identity: always }
+      region: { type: text, nullable: false }
+      status: { type: text, nullable: false }
+      total_cents: { type: integer, nullable: false }
+  - kind: SQLite.Table
+    table: reports
+    columns:
+      id: { type: integer, primaryKey: true, identity: always }
+      generated_at: { type: text, nullable: false }
+      trigger: { type: text, nullable: false }
+      regions: { type: integer, nullable: false }
+      bytes: { type: integer, nullable: false }
+      csv: { type: text, nullable: false }
+# Seed rows are data, not shape, so they run once, after the table exists.
 migrations:
   0001_seed_orders:
     statements: ["INSERT INTO orders (region, status, total_cents) VALUES ('emea', 'paid', 12000)", "INSERT INTO orders (region, status, total_cents) VALUES ('emea', 'paid', 4500)", "INSERT INTO orders (region, status, total_cents) VALUES ('emea', 'refunded', 4500)", "INSERT INTO orders (region, status, total_cents) VALUES ('amer', 'paid', 99000)", "INSERT INTO orders (region, status, total_cents) VALUES ('amer', 'pending', 2500)", "INSERT INTO orders (region, status, total_cents) VALUES ('apac', 'paid', 30500)"]
 ---
+kind: Sql.Query
+metadata: { name: query }
+connection: !ref db
+---
+# The job: read the rows, roll them up, write the file, remember the report. The schedule, the first run at boot and the button all call it.
 kind: Telo.Sequence
 metadata: { name: buildReport }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [trigger], properties: { trigger: { type: string } } }
 steps:
   - name: orders
-    invoke:
-      kind: Sql.Query
-      connection: !ref db
+    invoke: !ref query
     inputs: { sql: "SELECT region, status, total_cents FROM orders", bindings: [] }
 
-  # The rollup. `key:` names the group, `aggregate:` reduces each group's rows —
-  # both plain CEL over the records, so the report's shape is readable here
-  # rather than encoded in a GROUP BY.
+  # `key:` names the group, `aggregate:` reduces each group's rows. Both are plain CEL over the records.
   - name: rollup
     invoke:
       kind: Collection.GroupBy
@@ -92,65 +99,212 @@ steps:
     inputs:
       orders: !cel "steps.orders.result.rows"
 
-  - name: write
-    invoke: { kind: Fs.FileWrite }
-    inputs:
-      path: ./reports/orders.csv
-      createParents: true
-      content: !cel >-
+  - name: csv
+    value:
+      text: !cel >-
         'region,orders,paid_cents,refunded_cents\n' +
         steps.rollup.result.rows
           .map(r, r.region + ',' + string(r.orders) + ',' + string(r.paidCents) + ',' + string(r.refundedCents))
           .join('\n') + '\n'
-  - name: report
-    invoke: !ref Console.writeLine
+  - name: write
+    invoke: { kind: Fs.FileWrite }
     inputs:
-      output: !cel >-
-        '{green ✔} wrote ./reports/orders.csv — ' +
-        string(size(steps.rollup.result.rows)) + ' regions, ' +
-        string(steps.write.result.bytesWritten) + ' bytes'
+      path: !cel "resources.state.path.joinPath('reports').joinPath('latest.csv')"
+      createParents: true
+      content: !cel "steps.csv.result.text"
+  - name: remember
+    invoke:
+      kind: Sql.Command
+      connection: !ref db
+    inputs:
+      sql: "INSERT INTO reports (generated_at, trigger, regions, bytes, csv) VALUES (strftime('%Y-%m-%d %H:%M:%S', 'now'), ?, ?, ?, ?)"
+      bindings:
+        - !cel "inputs.trigger"
+        - !cel "size(steps.rollup.result.rows)"
+        - !cel "steps.write.result.bytesWritten"
+        - !cel "steps.csv.result.text"
 outputs:
-  rows: !cel "steps.rollup.result.rows"
-  bytesWritten: !cel "steps.write.result.bytesWritten"
----
-# The schedule holds the application open on its own, so the server is here for
-# what it adds rather than to keep the process alive: the report on demand
-# instead of only on the hour.
-kind: Http.Server
-metadata: { name: server }
-listen:
-  port: !cel "ports.http"
-openapi: { info: { title: Nightly report, version: 1.0.0 } }
-mounts:
-  - path: /
-    mount: !ref reportRoutes
-  - { path: /docs, mount: { kind: Http.Reference } }
----
-kind: Http.Api
-metadata: { name: reportRoutes }
-routes:
-  - request: { path: /report, method: GET }
-    handler: !ref buildReport
-    inputs: {}
-    returns:
-      - status: 200
-        content:
-          application/json:
-            body: !cel "result.rows"
-    catches:
-      - when: !cel "error.code == 'ERR_FILE_TOO_LARGE'"
-        status: 500
-        content:
-          application/json:
-            body:
-              error: !cel "error.code"
-              message: !cel "error.message"
+  trigger: !cel "inputs.trigger"
+  regions: !cel "size(steps.rollup.result.rows)"
+  bytes: !cel "steps.write.result.bytesWritten"
 ---
 kind: Schedule.Cron
 metadata: { name: nightly }
 cron: !cel "variables.reportCron"
 timezone: UTC
 invoke: !ref buildReport
+inputs: { trigger: schedule }
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  port: !cel "ports.http"
+openapi: { info: { title: Nightly report, version: 1.0.0 } }
+mounts:
+  - { path: /api, mount: !ref routes }
+  - { path: /docs, mount: { kind: Http.Reference } }
+  - path: /
+    mount:
+      kind: UiReact.App
+      title: Nightly report
+      theme: !ref UiReact.defaultTheme
+      pages:
+        - kind: Ui.Page
+          path: /
+          title: Reports
+          width: contained
+          children:
+            - { type: text, text: Reports, style: title }
+            - { type: text, text: "A report is built at boot, on the REPORT_CRON schedule (03:00 daily), and whenever you press the button. Each one rolls the orders up by region.", style: muted }
+            - type: button
+              action:
+                mutation:
+                  kind: Ui.Mutation
+                  inputModel:
+                    kind: Telo.JsonSchema
+                    schema: { type: object, additionalProperties: false, properties: {} }
+                  outputModel:
+                    kind: Telo.JsonSchema
+                    schema:
+                      type: object
+                      required: [regions, bytes]
+                      properties: { regions: { type: integer }, bytes: { type: integer } }
+                  url: /api/reports
+                  invalidates: [/api/reports]
+                inputs: {}
+                label: Run now
+                result:
+                  type: text
+                  text: { text: "Built a report of {$regions} regions ({$bytes} bytes).", values: { regions: !cel "result.regions", bytes: !cel "result.bytes" } }
+            - type: query
+              query:
+                kind: Ui.Query
+                model:
+                  kind: Telo.JsonSchema
+                  schema:
+                    type: object
+                    required: [count, latestAt, latestRows, reports]
+                    properties:
+                      count: { type: integer }
+                      latestAt: { type: string }
+                      latestRows:
+                        type: array
+                        items:
+                          type: object
+                          required: [region, orders, paidCents, refundedCents]
+                          properties:
+                            region: { type: string, title: Region }
+                            orders: { type: integer, title: Orders }
+                            paidCents: { type: integer, title: Paid (cents) }
+                            refundedCents: { type: integer, title: Refunded (cents) }
+                      reports:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, generatedAt, trigger, regions, bytes]
+                          properties:
+                            id: { type: integer, title: Report }
+                            generatedAt: { type: string, title: Generated }
+                            trigger: { type: string, title: Triggered by }
+                            regions: { type: integer, title: Regions }
+                            bytes: { type: integer, title: Bytes }
+                reloadOn: [focus]
+                reloadEvery: 5s
+                url: /api/reports
+              content:
+                - type: columns
+                  children:
+                    - { type: text, text: { text: "Reports: {$n}", values: { n: !cel "data.count" } }, style: strong }
+                    - { type: text, text: { text: "Latest: {$at}", values: { at: !cel "data.latestAt" } }, style: strong }
+                - { type: text, text: Latest report, style: title }
+                - type: list
+                  rows: !cel "data.latestRows"
+                  columns:
+                    - header: Region
+                      value: !cel "row.region"
+                    - header: Orders
+                      value: !cel "string(row.orders)"
+                    - header: Paid (cents)
+                      value: !cel "string(row.paidCents)"
+                    - header: Refunded (cents)
+                      value: !cel "string(row.refundedCents)"
+                - { type: text, text: Generated reports, style: title }
+                - type: list
+                  rows: !cel "data.reports"
+                  columns:
+                    - header: Report
+                      value: !cel "string(row.id)"
+                    - header: Generated
+                      value: !cel "row.generatedAt"
+                    - header: Triggered by
+                      value: !cel "row.trigger"
+                    - header: Regions
+                      value: !cel "string(row.regions)"
+                    - header: Bytes
+                      value: !cel "string(row.bytes)"
+---
+kind: Http.Api
+metadata: { name: routes }
+# A database or a state directory that cannot be used is the server's problem, not the caller's.
+catches:
+  - status: 503
+    content:
+      application/json:
+        body: { error: !cel "error.code", message: !cel "error.message" }
+routes:
+  - request: { path: /reports, method: GET }
+    # What the page reads: the history, and the latest report's rows parsed back from its stored CSV.
+    handler:
+      kind: Telo.Sequence
+      steps:
+        - name: count
+          invoke: !ref query
+          inputs: { sql: "SELECT COUNT(*) AS n FROM reports", bindings: [] }
+        - name: history
+          invoke: !ref query
+          inputs:
+            sql: "SELECT id, generated_at, trigger, regions, bytes FROM reports ORDER BY id DESC LIMIT 20"
+            bindings: []
+        - name: latest
+          invoke: !ref query
+          inputs: { sql: "SELECT generated_at, csv FROM reports ORDER BY id DESC LIMIT 1", bindings: [] }
+      outputs:
+        count: !cel "steps.count.result.rows[0].n"
+        latestAt: !cel "size(steps.latest.result.rows) > 0 ? steps.latest.result.rows[0].generated_at : ''"
+        latestRows: !cel >-
+          size(steps.latest.result.rows) == 0 ? [] :
+          steps.latest.result.rows[0].csv.split('\n')
+            .filter(l, l != '' && !l.startsWith('region,'))
+            .map(l, {
+              'region': l.split(',')[0],
+              'orders': int(l.split(',')[1]),
+              'paidCents': int(l.split(',')[2]),
+              'refundedCents': int(l.split(',')[3])
+            })
+        reports: !cel "steps.history.result.rows.map(r, {'id': r.id, 'generatedAt': r.generated_at, 'trigger': r.trigger, 'regions': r.regions, 'bytes': r.bytes})"
+    inputs: {}
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+
+  - request: { path: /reports, method: POST }
+    handler:
+      kind: Telo.Sequence
+      steps:
+        - name: build
+          invoke: !ref buildReport
+          inputs: { trigger: manual }
+      outputs:
+        regions: !cel "steps.build.result.regions"
+        bytes: !cel "steps.build.result.bytes"
+    inputs: {}
+    returns:
+      - status: 201
+        content:
+          application/json:
+            body: !cel "result"
 ---
 kind: Telo.OpenUrl
-metadata: { name: openDocs }
+metadata: { name: openUi }

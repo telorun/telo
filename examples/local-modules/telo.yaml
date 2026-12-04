@@ -4,29 +4,13 @@ metadata:
   version: 1.0.0
   categories: [ Compute ]
   description: |
-    Two modules written beside the app and imported by relative path, racing
-    each other on the same proof-of-work search. `pow-ts/` is TypeScript:
-    bundled from source on load, nothing to install, edit and rerun. `pow-rust/`
-    is Rust: compiled to native code by `cargo build --release` on first load,
-    and several times faster on CPU-bound work. Both take the same inputs and
-    find the same nonce, so the time is the only difference. Their kinds are
-    used and checked exactly like the standard library's, and publishing either
-    later changes only its import's `source:`.
-
-    Each call does all of its work at once. Values cross between Node and Rust
-    at every call, so Rust pays off on large units of work, not on many tiny
-    calls.
-
-    Run it from a checkout, with `cargo` installed:
-
-        telo run ./examples/local-modules
-        telo run ./examples/local-modules "any text" --difficulty 22
+    Write modules beside your app and import them by relative path: the same
+    proof-of-work search in TypeScript, bundled from source with nothing to
+    install, and in Rust, compiled on first load. Both find the same nonce and
+    report their time, so you can see what native code buys on CPU-bound work.
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.128.0" }
-imports:
-  PowTs: ./pow-ts
-  PowRust: ./pow-rust
-  Console: ../../modules/console
+imports: { PowTs: ./pow-ts, PowRust: ./pow-rust, Console: ../../modules/console }
 variables:
   text:
     type: string

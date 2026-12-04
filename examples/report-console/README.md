@@ -1,35 +1,28 @@
-# Report console — a data-driven screen in two languages
+# I want a screen that turns a timesheet into a monthly report, in two languages
 
-A monthly report console declared in one manifest, with no hand-written
-frontend, served in English or Polish by the browser's language. Its backend is
-a set of stub routes answering fixture data, so it runs with no Google account
-and no timesheet service; a real backend replaces `stub-api.yaml` and nothing
-else.
+## What you'll see
 
-| File | Holds |
-| --- | --- |
-| `telo.yaml` | the application: the shapes the screen and the routes share, the pages, the server |
-| `stub-api.yaml` | the routes the screen calls, over fixture functions |
-| `polish.yaml` | the Polish translations of the console's own texts (ui's come from `Ui.polishTranslations`) |
-| `console.css` | the dark-blue table header, over the renderer's part names |
+A report console declared in one manifest, with no hand-written frontend, served in English or Polish by the browser's language. A sign-in gate offers **Connect Google**; once connected, a form picks a timesheet and an upload folder from a searchable Drive listing, a period with presets, the sheet's projects, columns and output options. The answer is drawn as a heading with a plural count, notices and danger boxes, and a list of files whose rows offer **Draft e-mail** and **Upload**. A second page lists a sheet's projects as a table with a confirmed **Remind** on every row. The backend is a set of stub routes over fixture data, so it needs no Google account and no timesheet service.
 
-## Run
+## Run it
 
 ```sh
-pnpm run telo ./examples/report-console/telo.yaml
+telo run ./examples/report-console
 ```
 
-Then open <http://127.0.0.1:8140>, with the browser's language set to Polish
-to see it translated. Override the port with the `PORT` env var. **Connect
-Google** goes to a consent stand-in that grants at once;
-`/api/auth/consent?outcome=denied` and `?outcome=expired` answer as a refused
-or lapsed consent would.
+Telo opens <http://127.0.0.1:8140>; set `PORT` to change it and set the browser's language to Polish to see it translated. **Connect Google** goes to a consent stand-in that grants at once; `/api/auth/consent?outcome=denied` and `?outcome=expired` answer as a refused or lapsed consent would.
 
-This example imports `http-server`, `data-model`, `ui` and `ui-react` from
-this workspace by relative path, so it runs from a checkout; a release tag pins
-them to `oci://` refs. Its other import is pinned.
+## Try this
 
-## What the screen does
+1. Open the console signed out and see the banner with **Connect Google**; connect, and the report form replaces it. A refused or lapsed consent comes back as `?signin=denied` or `failure: expired` and draws its own notice. [The routes test](tests/answers-every-route.yaml) walks the sign-in; [the screen test](tests/serves-the-console.yaml) reads the gate's conditions.
+2. Call any route under `/api` without a session: it answers `401 { code: UNAUTHORIZED }`. [Routes test](tests/answers-every-route.yaml).
+3. Pick a timesheet from the Drive listing, search it as you type, and see the sheet's projects offered. [Routes test](tests/answers-every-route.yaml) for the listing and projects; [screen test](tests/serves-the-console.yaml) for the pickers and the form's conditions.
+4. Generate a report: a billing report adds amount and currency columns, an hours report does not, and an empty one draws its empty state. [Screen test](tests/serves-the-console.yaml) reads the answer's nodes; [routes test](tests/answers-every-route.yaml) calls generate.
+5. Ask for a closed sheet (409), an unknown one (404), a period that ends before it starts (400), or no columns: each is refused with a coded problem the screen draws as `HTTP <status> · <code>`. [Routes test](tests/answers-every-route.yaml).
+6. Draft an e-mail, upload the report to a folder, and remind a project: each row action answers. [Routes test](tests/answers-every-route.yaml).
+7. Switch the browser to Polish and read every text translated, plural headings included. [Screen test](tests/serves-the-console.yaml) reads the application document in both languages.
+
+## How it works
 
 ```
 Http.Server (:8140)
@@ -40,58 +33,18 @@ Http.Server (:8140)
                  └── /projects  Projects: a listing of one sheet's projects
 ```
 
-- **Sign-in gate.** A `query` node over `/api/auth` draws the banner with
-  **Connect Google** or the console, by `data.authorized`; the Projects page
-  draws the same named query, one read for both. It reads again when
-  the window regains focus and whenever a request inside it answers 401, so an
-  ended session swaps the form for the banner while the form keeps what was
-  entered. A refused consent comes back as `?signin=denied` (a declared query
-  parameter) and a lapsed one as `failure: expired` in the check's answer; each
-  draws its own notice.
-- **The form** is a `Ui.Form` whose `onSubmit` runs a `Ui.Mutation` posting to `/api/generate`:
-  - the timesheet and the upload folder are pickers over the Drive listing,
-    searched as you type, each choice linked to its file and a sheet showing
-    its owner as a hint; both are remembered in the browser (`state`) and labelled again from
-    the Drive when the page opens;
-  - everything but the source section stays hidden until a sheet is chosen;
-  - the period is a date range with presets, starting at last month, warning
-    past one month; the API refuses one that ends before it starts;
-  - the projects are the chosen sheet's — changing the sheet reads them again
-    and keeps only the chosen ones it still has; none chosen means all;
-  - columns are a fixed-order list with defaults, the hours format a pair of
-    options, merging and a chart two switches, each with its hint;
-  - the button stays disabled, saying why, until a column is chosen, and a new
-    sheet, period, project choice or columns clear the last answer.
-- **The answer** is drawn as node trees over `result`: a heading with a plural
-  count, a notice of skipped projects, two empty states, three danger boxes
-  shown only when they hold something, the merged file and the chart when
-  produced, and the files list. Its amount and currency columns appear on a
-  billing report only — one whose columns include an amount. Each row offers
-  **Draft e-mail**, disabled for a project with no address, whose draft link
-  replaces the button, and **Upload**, which sends the folder chosen at the
-  press and the period the report was generated for, one press at a time.
-  A refusal is drawn as `HTTP <status> · <code>` and its message.
-- **The projects page** is a `Ui.Listing` drawn as a table over
-  `/api/projects`, filtered by the page address's `sheet` (the report links to
-  it), with a confirmed **Remind** on every row that has an address.
-- **The Drive and the projects** are each a `DataModel.Collection` — the
-  record shape and the filters its list route accepts — read through one
-  `Ui.CollectionSource` naming its URL, which both pickers of Drive files and
-  the projects choice and listing share.
+Follow one report. The **sign-in gate** is a `query` node over `/api/auth` that draws the banner or the console by `data.authorized`; the Projects page draws the same named query, so there is one read for both. It reads again when the window regains focus and whenever a request inside it answers 401, so an ended session swaps the form for the banner while the form keeps what was entered. The `Ui.Form`'s `onSubmit` runs a `Ui.Mutation` posting to `/api/generate`:
 
-## Translation
+- the timesheet and upload folder are pickers over the Drive listing, each choice linked to its file and remembered in the browser (`state`), labelled again from the Drive when the page opens;
+- the period is a date range with presets, starting at last month; the API refuses one that ends before it starts;
+- the projects are the chosen sheet's: changing the sheet reads them again and keeps only the chosen ones it still has; none chosen means all;
+- the button stays disabled, saying why, until a column is chosen, and a new sheet, period, project choice or columns clear the last answer.
 
-Every text is written in English (`lang: en`). `polish.yaml` holds one
-`Telo.TextTranslations` with the Polish for each of them — page and node texts, the
-models' titles, descriptions and option labels, and plural headings in Polish's
-four forms. What the renderer draws on its own is `ui`'s, translated by the
-shipped `Ui.polishTranslations`. The application lists both in its
-`translations:` block, and the server negotiates
-each request's language from `Accept-Language`, so the application serves its
-documents in it; `telo check` warns about a catalog entry that matches no
-text.
+The route answers from fixture functions in `stub-api.yaml`, a `Telo.Value` per route. The **answer** is node trees over `result`: a heading with a plural count, a notice of skipped projects, empty states, danger boxes shown only when they hold something, the merged file and chart when produced, and the files list. Amount and currency columns appear on a billing report only. **Upload** sends the folder chosen at the press and the period the report was generated for, one press at a time; a refusal is drawn from the problem's status and code.
 
-## Routes
+The Drive and the projects are each a `DataModel.Collection`, the record shape and the filters its list route accepts, read through one `Ui.CollectionSource` naming its URL, which both pickers and the projects listing share. The projects page is a `Ui.Listing` over `/api/projects`, filtered by the page address's `sheet`.
+
+Every text is written in English (`lang: en`). `polish.yaml` holds one `Telo.TextTranslations` with the Polish for each, including plural headings in Polish's four forms; what the renderer draws on its own is `Ui.polishTranslations`. The application lists both under `translations:`, and the server negotiates each request's language from `Accept-Language`. `console.css` restyles the table header over the renderer's part names. A real backend replaces `stub-api.yaml` and nothing else.
 
 | Method | Path | Answers |
 | --- | --- | --- |
@@ -107,14 +60,11 @@ text.
 | `POST` | `/api/upload` | 201 `{ link, target }`; 404 for an unknown folder |
 | `POST` | `/api/projects/remind` | `{ sentTo }` |
 
-Every route under `/api` but the sign-in ones answers
-`401 { code: UNAUTHORIZED, message }` without a session.
+Every route under `/api` but the sign-in ones answers `401 { code: UNAUTHORIZED, message }` without a session.
 
-## Tests
+## Change it
 
-`tests/serves-the-console.yaml` reads the application and page documents in
-both languages; `tests/answers-every-route.yaml` calls every route above.
-
-```sh
-pnpm run telo ./examples/test-suite.yaml --include 'report-console/tests/*.yaml'
-```
+- Replace `stub-api.yaml` with routes calling a real timesheet service; the screen does not change.
+- Add a third language by writing another `Telo.TextTranslations` and listing it under `translations:`.
+- Swap `UiReact.defaultTheme` for the Radix theme, as `tests/radix-theme.yaml` does, and see nothing the screen sends or checks differ.
+- Add a column option to the form and see the answer follow it.

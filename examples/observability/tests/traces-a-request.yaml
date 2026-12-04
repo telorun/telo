@@ -1,0 +1,50 @@
+kind: Telo.Application
+metadata:
+  name: ObservabilityTracesARequestTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/observability` with no collector, calls the working route and
+    reads the child's terminal output: the log line and the spans of the request
+    all carry one trace id.
+imports:
+  App: ../../../modules/app
+  Channel: ../../../modules/channel
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 8847 }
+  - kind: Channel.ReadUntil
+    metadata: { name: read }
+    channel: !ref app
+    timeout: 30s
+targets:
+  - !ref app
+steps:
+  - name: call
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8847/v1/orders", method: GET }
+  - name: logLine
+    invoke: !ref read
+    inputs: { until: '"attributes":{"count":2}}' }
+  - name: spans
+    invoke: !ref read
+    inputs: { until: '"http.route":"/v1/orders","telo.span.duration_ms"' }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.call.result.status"
+        # The trace id on the log line, counted in the output that follows it:
+        # the log call's span, the handler's span and the request's span.
+        spansWithTheTraceId: !cel >-
+          size(steps.spans.result.text.split(
+            steps.logLine.result.text.split('\n')[size(steps.logLine.result.text.split('\n')) - 1]
+              .split('"trace_id":"')[1].split('"')[0])) - 1
+      expected: { status: 200, spansWithTheTraceId: 3 }

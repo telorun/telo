@@ -7,6 +7,17 @@ Applies to `examples/` and `starters/`.
 - **Showcase an API**: an example serving an HTTP API has a UI, an `Http.Reference` mount at `/docs` on a server declaring `openapi:`, or both (a mount on a guarded server declares `authentication: { anonymous: allow }`).
 - **Open the page**: an example serving a UI or API docs opens it with a `Telo.OpenUrl` boot target after the server starts, and requires `telo: ">=0.133.0"` or later.
 
+## Examples catalog
+
+An example is a runnable **scenario** named after what a person does (`job-queue`, never `queue-demo`) with one headline lesson; one feature in isolation is a guide section or module doc, a skeleton to copy is a starter. A scenario you cannot watch gets a page: a control room for background work (re-reading its store every 5 seconds with `reloadEvery`, correct for any number of app copies), `/docs` for a plain API, terminal output for a one-shot program. It runs standalone on SQLite; another backend is a "Change it" exercise.
+
+- **`examples/examples.json` is the table of contents**: an ordered `tracks` list of `{ id, title, description, examples }`, `examples` being directory names in reading order. Every directory holding a `telo.yaml` is listed exactly once. Titles and summaries are never repeated there: the title is the README H1, the summary the first paragraph of `metadata.description`. The published index (`pages/lib/generate-examples-index.ts`) renders one section per track and fails the site build on a disagreement; the rule is `scripts/example-catalog.mjs`, shared with the check.
+- **README shape**: one H1 ("I want to…"), then exactly the H2s `What you'll see`, `Run it`, `Try this`, `How it works`, `Change it`, in that order. "Try this" is numbered steps, each linking the test under `tests/` that pins it.
+- **`tests/live/`** holds a test that needs a real remote service; only `test-suite-live.yaml` runs it (`examples/test-suite.yaml` excludes it). Every example still has a test outside `tests/live/`, pointing a remote API's base URL at a stand-in.
+- **Current surface only**: `telo check` reports no `DEPRECATED_*` diagnostic and applies no migration.
+
+`pnpm run check:examples [<name> …]` enforces all of it (names narrow the README, test and surface rules to those examples; the catalog rule always reads the whole directory) and runs in CI whenever a diff reaches `examples/`. Its unit tests are `scripts/tests/check-examples.test.mjs`.
+
 ## Tests
 
 An example or starter is tested from its own `tests/` beside its `telo.yaml`, run by `examples/test-suite.yaml` / `starters/test-suite.yaml`. They import the working copy's modules by relative path (`pnpm run imports -- --as=relative --check` keeps it so).

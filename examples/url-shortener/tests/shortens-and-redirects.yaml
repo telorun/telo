@@ -96,3 +96,19 @@ steps:
         listStatus: !cel "steps.listed.result.status"
         listed: !cel "size(steps.listed.result.body.filter(row, row.code == steps.link.result.code))"
       expected: { unknown: 404, listStatus: 200, listed: 1 }
+
+  # The web form posts only the URL; the code is generated.
+  - name: shorten
+    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8085/ui/api/shorten, method: POST }
+    inputs: { body: { url: https://telo.run/examples } }
+  - name: refusedUrl
+    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8085/ui/api/shorten, method: POST }
+    inputs: { body: { url: not-a-url } }
+  - name: verifyForm
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.shorten.result.status"
+        shortUrl: !cel "steps.shorten.result.body.shortUrl.startsWith('http://localhost:8085/')"
+        refused: !cel "steps.refusedUrl.result.status"
+      expected: { status: 201, shortUrl: true, refused: 400 }

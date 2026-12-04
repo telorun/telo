@@ -8,12 +8,16 @@ metadata:
     listing of conversations beside the chat that follows the page's address,
     the chat offers the uploads the model accepts with each type's tighter bound,
     a sent message is answered part by part over the event stream and stored as a
-    transcript, and the conversation is listed as the collection contract asks. The stand-in checks the key the example's client sends.
+    transcript, and the conversation is listed as the collection contract asks. The
+    stand-ins also stand for the hub's MCP endpoint, reached through the example's
+    `HUB_MCP_URL`, and check the key the example's client sends and that the model is
+    offered the example's own tools and the hub's, in one set.
 imports:
   App: ../../../modules/app
   Server: ../../../modules/http-server
   HttpClient: ../../../modules/http-client
   Assert: ../../../modules/assert
+  Mcp: ../../../modules/mcp-server
 variables:
   # The DIRECTORY each run's state goes in, anchored at the working directory;
   # a run keeps its own subdirectory, since a chat's database outlives the test.
@@ -38,7 +42,19 @@ with:
               type: object
               required: [x-api-key]
               properties: { x-api-key: { type: string, const: test-key } }
-            body: { type: object, additionalProperties: true }
+            # The title model's request (32 tokens) carries no tools; the chat model's must
+            # carry the example's own and the hub's, in one set.
+            body:
+              type: object
+              if: { required: [max_tokens], properties: { max_tokens: { const: 32 } } }
+              else:
+                required: [tools]
+                properties:
+                  tools:
+                    type: array
+                    allOf:
+                      - contains: { type: object, required: [name], properties: { name: { const: get_weather } } }
+                      - contains: { type: object, required: [name], properties: { name: { const: hub_ping } } }
         handler: { kind: Telo.Sequence, steps: [] }
         returns:
           - status: 200
@@ -66,17 +82,38 @@ with:
 
                   event: message_stop
                   data: {"type":"message_stop"}
+  - kind: Telo.Value
+    metadata: { name: PingImpl }
+    inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: {} } }
+    value: { pong: true }
+  - kind: Mcp.Tools
+    metadata: { name: HubTools }
+    entries:
+      - name: ping
+        description: Stand-in for a hub tool.
+        argumentsSchema: { type: object, properties: {}, additionalProperties: false }
+        handler: !ref PingImpl
+        inputs: {}
+        result:
+          content:
+            - { type: text, text: pong }
+  - kind: Mcp.HttpEndpoint
+    metadata: { name: hub }
+    serverInfo: { name: stand-in-hub, version: 1.0.0 }
+    tools: [!ref HubTools]
   - kind: Server.Server
     metadata: { name: stub }
     listen: { address: 127.0.0.1, port: 8162 }
     mounts:
       - { path: /v1, mount: !ref anthropic }
+      - { path: /mcp, mount: !ref hub }
   - kind: App.Instance
     metadata: { name: chat }
     source: ../telo.yaml
     variables:
       stateDir: !cel "variables.stateRoot.joinPath('chat-' + uuidv4())"
       anthropicUrl: http://127.0.0.1:8162/v1
+      hubMcpUrl: http://127.0.0.1:8162/mcp
     secrets: { anthropicApiKey: test-key }
     ports: { http: 8161 }
 targets: [!ref stub, !ref chat]

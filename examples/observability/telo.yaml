@@ -1,0 +1,81 @@
+kind: Telo.Application
+metadata:
+  name: Observability
+  version: 1.0.0
+  categories: [Observability, Transport]
+  description: |
+    See what an HTTP API does while it serves requests: every request writes structured log lines and a trace of spans that share one trace id, printed in the terminal. One route succeeds and one is declined, so you can read a healthy trace and a failed one. Point a variable at an OpenTelemetry collector to export the same traces there.
+requires: { telo: ">=0.133.0" }
+imports: { Http: ../../modules/http-server, Log: ../../modules/log, Otlp: ../../modules/otlp }
+variables: { otlpEndpoint: { env: OTLP_ENDPOINT, type: string, default: "" } }
+# Logs go to stdout so a test can read them from the child; `auto` prints JSON when piped.
+logging:
+  sinks:
+    - { kind: Telo.ConsoleSink, destination: stdout }
+tracing:
+  sinks:
+    - { kind: Telo.LogTraceSink }
+    - sink:
+        kind: Otlp.TraceSink
+        endpoint: !interpolate "${{ variables.otlpEndpoint }}/v1/traces"
+        resourceAttributes: { service.name: observability-example }
+      when: !cel "variables.otlpEndpoint != ''"
+targets:
+  - !ref server
+  - name: openDocs
+    invoke: !ref openDocs
+    inputs:
+      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"
+ports: { http: { env: PORT, protocol: tcp, default: 8846 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+openapi: { info: { title: Observability server, version: 1.0.0 } }
+mounts:
+  - { path: /v1, mount: !ref api }
+  - { path: /docs, mount: { kind: Http.Reference } }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /orders, method: GET }
+    # Each step is a span of the request's trace; the log record carries the same trace id.
+    handler:
+      kind: Telo.Sequence
+      steps:
+        - name: note
+          invoke: !ref Log.emit
+          inputs: { level: info, message: Listing orders, attributes: { count: 2 } }
+      outputs: { orders: [order-1, order-2] }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orders]
+              properties: { orders: { type: array, items: { type: string } } }
+            body: !cel "result"
+  - request: { path: /payments, method: GET }
+    handler:
+      kind: Telo.Sequence
+      steps:
+        - name: note
+          invoke: !ref Log.emit
+          inputs: { level: warn, message: Taking a payment, attributes: { amount: 40 } }
+        - name: charge
+          throw: { code: ERR_PAYMENT_DECLINED, message: The card was declined }
+    returns:
+      - status: 200
+        content: { application/json: { body: !cel "result" } }
+    catches:
+      - when: !cel "error.code == 'ERR_PAYMENT_DECLINED'"
+        status: 402
+        content:
+          application/json:
+            body: { code: !cel "error.code", message: !cel "error.message" }
+---
+kind: Telo.OpenUrl
+metadata: { name: openDocs }

@@ -2,35 +2,13 @@ kind: Telo.Application
 metadata:
   name: StreamingExport
   version: 1.0.0
-  categories: [ Streaming, Data, Transport ]
+  categories: [Streaming, Data, Transport]
   description: |
-    Data in as a file upload, data out as a stream — and the wire format on the
-    way out is a routing decision, not a handler decision.
+    Load a CSV of accounts through a multipart file upload and download the stored rows as a stream in the format you ask for, NDJSON or server-sent events. A page lists the rows and links the download; the wire format is chosen by the route, not the handler.
 
-    `POST /import` takes a multipart upload. The route declares its body as a
-    stream of bytes, which is what a multipart body is: parsing it as text would
-    corrupt any binary part, and the decoder is an ordinary resource rather than
-    a parser configured on the server.
-
-    `GET /export` returns the stored rows in whichever format the caller asked
-    for. The handler produces a stream of records and knows nothing about NDJSON
-    or SSE; the route lists an encoder per media type and `Accept` picks one.
-    `mode: stream` pipes the handler's stream through that encoder straight to
-    the socket, so the response is written as it is produced rather than
-    assembled in memory first — and a third format is one more line under
-    `content:`, not another handler.
-
-    Run, then:
-        printf 'ada,pro\ngrace,free\nlin,enterprise\n' > /tmp/accounts.csv
-        curl -s -XPOST localhost:8080/import -F file=@/tmp/accounts.csv
-        curl -s localhost:8080/export -H 'accept: application/x-ndjson'
-        curl -s localhost:8080/export -H 'accept: text/event-stream'
-        curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/export \
-          -H 'accept: image/png'                                  # 406
+    The import route declares its body as a stream of bytes, which is what a multipart body is, and the decoder is an ordinary resource. The export handler produces a stream of records and knows nothing about NDJSON or SSE: the route lists an encoder per media type, `Accept` picks one, and `mode: stream` writes the response as it is produced.
+lang: en
 requires:
-  # 0.98.0: the database file is a host path, and 0.97.0 refuses the
-  # expression at the in-repo sqlite's `file`.
-  # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
@@ -43,25 +21,23 @@ imports:
   Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Run: ../../modules/run
+  Ui: ../../modules/ui
+  UiReact: ../../modules/ui-react
 targets:
   - !ref migrate
   - !ref server
-  - name: openDocs
-    invoke: !ref openDocs
+  - name: openUi
+    invoke: !ref openUi
     inputs:
-      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: tcp, default: 8080 } }
-needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
-variables:
-  dbFile:
-    env: DB_FILE
-    type: string
-    x-telo-type: { name: Telo.HostPath, entry: file }
-    default: accounts.db
+needs:
+  site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
+  state: { kind: Telo.DurableDirectory }
 ---
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "variables.dbFile"
+file: !cel "resources.state.path.joinPath('accounts.db')"
 ---
 kind: SQLite.Table
 metadata: { name: accounts }
@@ -174,7 +150,7 @@ steps:
 outputs:
   imported: !cel "size(steps.lines.result)"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: splitLines }
 inputType:
   kind: Telo.JsonSchema
@@ -230,12 +206,59 @@ listen:
   port: !cel "ports.http"
 openapi: { info: { title: Streaming export, version: 1.0.0 } }
 mounts:
-  - path: /
-    mount: !ref routes
+  - { path: /api, mount: !ref routes }
   - { path: /docs, mount: { kind: Http.Reference } }
+  - path: /
+    mount:
+      kind: UiReact.App
+      title: Streaming export
+      theme: !ref UiReact.defaultTheme
+      pages:
+        - kind: Ui.Page
+          path: /
+          title: Accounts
+          width: contained
+          children:
+            - { type: text, text: Import, style: title }
+            - { type: text, text: "Send a CSV of name,plan lines as a multipart upload to POST /api/import. The README shows the curl command.", style: muted }
+            - { type: text, text: Rows, style: title }
+            - type: query
+              query:
+                kind: Ui.Query
+                model:
+                  kind: Telo.JsonSchema
+                  schema:
+                    type: object
+                    required: [accounts]
+                    properties:
+                      accounts:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, plan]
+                          properties: { name: { type: string, title: Name }, plan: { type: string, title: Plan } }
+                reloadOn: [focus]
+                reloadEvery: 5s
+                url: /api/accounts
+              content:
+                - type: list
+                  rows: !cel "data.accounts"
+                  columns:
+                    - header: Name
+                      value: !cel "row.name"
+                    - header: Plan
+                      value: !cel "row.plan"
+            - { type: text, text: Export, style: title }
+            - { type: link, text: Download the rows as NDJSON, to: { kind: Ui.Navigate, href: /api/export } }
 ---
 kind: Http.Api
 metadata: { name: routes }
+# A database that cannot be reached is the server's problem, not the caller's.
+catches:
+  - status: 503
+    content:
+      application/problem+json:
+        body: { code: !cel "error.code", detail: !cel "error.message" }
 routes:
   - request:
       path: /import
@@ -259,17 +282,13 @@ routes:
       - when: !cel "error.code == 'ERR_MULTIPART_MALFORMED'"
         status: 400
         content:
-          application/json:
-            body:
-              error: !cel "error.code"
-              message: !cel "error.message"
+          application/problem+json:
+            body: { code: !cel "error.code", detail: !cel "error.message" }
       - when: !cel "error.code == 'ERR_MULTIPART_LIMIT_EXCEEDED'"
         status: 413
         content:
-          application/json:
-            body:
-              error: !cel "error.code"
-              message: !cel "error.message"
+          application/problem+json:
+            body: { code: !cel "error.code", detail: !cel "error.message" }
 
   - request: { path: /export, method: GET }
     handler: !ref exportRows
@@ -285,6 +304,17 @@ routes:
             encoder: !ref ndjson
           text/event-stream:
             encoder: !ref sse
+
+  # The same rows as one JSON document, for the page.
+  - request: { path: /accounts, method: GET }
+    handler: !ref query
+    inputs: { sql: "SELECT name, plan FROM accounts ORDER BY name", bindings: [] }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body:
+              accounts: !cel "result.rows"
 ---
 kind: Telo.OpenUrl
-metadata: { name: openDocs }
+metadata: { name: openUi }

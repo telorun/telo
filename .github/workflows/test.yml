@@ -175,7 +175,21 @@ jobs:
       - name: Check example manifests
         run: >-
           pnpm run check examples/*/telo.yaml examples/*/*/telo.yaml
-          examples/schema-evolution/v1.yaml examples/templated-api/library.yaml
+          examples/schema-evolution/v1.yaml
+
+      # The catalog, each README's shape, each "Try this" step's test and the current
+      # surface (no deprecated kind, no applied migration). It reads the built CLI, so it
+      # follows the workspace build above. A pull request runs it when its diff reaches
+      # the examples or the check itself; a push always does.
+      - name: Check the examples
+        env:
+          BASE: ${{ steps.gates.outputs.base }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet "$BASE"...HEAD -- examples scripts/check-examples.mjs scripts/example-catalog.mjs; then
+            echo "The diff reaches no example."
+            exit 0
+          fi
+          pnpm run check:examples
 
       # A starter is copied VERBATIM by users, so it is the last thing that
       # should be checked by nothing — and it was: the only invocation lived in
@@ -1323,7 +1337,7 @@ jobs:
         shell: bash
         run: >-
           pnpm run check examples/*/telo.yaml examples/*/*/telo.yaml
-          examples/schema-evolution/v1.yaml examples/templated-api/library.yaml
+          examples/schema-evolution/v1.yaml
 
       - name: Check starter and blueprint manifests
         if: needs.select.outputs.platform_suites == 'true'
@@ -1545,7 +1559,7 @@ jobs:
         if: needs.select.outputs.platform_suites == 'true'
         run: >-
           pnpm run check examples/*/telo.yaml examples/*/*/telo.yaml
-          examples/schema-evolution/v1.yaml examples/templated-api/library.yaml
+          examples/schema-evolution/v1.yaml
 
       - name: Check starter and blueprint manifests
         if: needs.select.outputs.platform_suites == 'true'

@@ -1,0 +1,56 @@
+kind: Telo.Application
+metadata:
+  name: HelloCli
+  version: 1.0.0
+  categories: [Configuration]
+  description: |
+    Command-line program that greets people by name and asks you a question.
+    Takes a positional name, repeatable and boolean flags with short aliases
+    and environment fallbacks, prints its usage with --help, and prompts for
+    an answer at the terminal. Every input has a default, so it runs with
+    nothing set up.
+variables:
+  name:
+    type: string
+    minLength: 1
+    description: Who to greet.
+    arg: { position: 0 }
+    env: GREET_NAME
+    default: world
+    examples: [Ada]
+  also:
+    type: array
+    items: { type: string, minLength: 1 }
+    description: Someone else to greet as well.
+    arg: { flag: also, short: a }
+    default: []
+    examples: [[Grace, Linus]]
+  greeting:
+    type: string
+    minLength: 1
+    description: The word to greet with.
+    arg: { flag: greeting, short: g }
+    default: Hello
+  shout:
+    type: boolean
+    description: Greet in capitals.
+    arg: shout
+    env: GREET_SHOUT
+    default: false
+    examples: [true]
+imports: { Console: ../../modules/console }
+targets:
+  - name: greet
+    invoke: !ref Console.writeLine
+    inputs:
+      output: !cel |
+        ([variables.name] + variables.also)
+          .map(who, variables.shout ? upper(variables.greeting + ", " + who + "!") : variables.greeting + ", " + who + "!")
+          .join("\n")
+  - name: ask
+    invoke: !ref Console.readLine
+    inputs: { prompt: "Favourite language? " }
+  - name: reply
+    invoke: !ref Console.writeLine
+    inputs:
+      output: !interpolate "${{ steps.ask.result.value != '' ? steps.ask.result.value : 'Telo' }} it is."

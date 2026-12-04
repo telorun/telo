@@ -1,29 +1,13 @@
-# Draw-shapes agent — an HTTP API where an AI vision agent draws shapes on an image.
-#
-#   POST /v1/drawings  { "prompt": "a red square top-left and a blue circle box centered" }
-#   → 201 { "url": "/drawings/<id>.png", "summary": "..." }
-#
-# The same route backs a page on `/`: a prompt box, and the summary with a link to the
-# drawing once the agent has converged.
-#
-# How it works: the handler mints a document id, then invokes one Ai.Agent. The agent
-# has a single tool, `draw`, that renders rectangles onto a blank 1024×768 canvas,
-# saves the PNG under the document id in the drawings directory, and returns the
-# rendered image straight back to the model as an image tool result. The model looks
-# at what it drew, adjusts, and redraws until the layout matches the request — the
-# visual feedback loop that the multimodal tool-result support makes possible. The
-# drawings directory is also served at `/drawings`, so once the agent converges the
-# handler returns that link. The model only ever passes the document id and the shape
-# list; the bytes never ride through it.
-#
-# Run it (needs a vision-capable OpenAI model and nothing else):
-#   OPENAI_API_KEY=sk-...  pnpm run telo ./examples/draw-shapes-agent
 kind: Telo.Application
 metadata:
   name: DrawShapesAgent
   categories: [ AI, Transport, UI ]
   version: 1.0.0
-  description: HTTP API and a web page where an AI vision agent draws shapes on a canvas and returns a link to the saved picture.
+  description: >-
+    Describe a layout in words and have an AI vision agent draw it: it renders
+    rectangles on a canvas, looks at the picture, has an independent reviewer
+    check it against the request and redraws until it matches. A page and an
+    HTTP route return the summary and a link to the saved image.
 lang: en
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.133.0" }
@@ -34,7 +18,6 @@ imports:
   HttpClient: ../../modules/http-client
   Image: ../../modules/image
   Fs: ../../modules/fs
-  Run: ../../modules/run
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
 targets:
@@ -47,6 +30,7 @@ ports: { http: { env: PORT, default: 8080 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   modelId: { env: MODEL, type: string, default: gpt-5.2 }
+  openaiBaseUrl: { env: OPENAI_BASE_URL, type: string, default: "https://api.openai.com/v1" }
   drawingsDir:
     env: DRAWINGS_DIR
     type: string
@@ -63,7 +47,7 @@ token: !cel "secrets.openaiApiKey"
 ---
 kind: HttpClient.Client
 metadata: { name: openaiClient }
-baseUrl: https://api.openai.com/v1
+baseUrl: !cel "variables.openaiBaseUrl"
 credential: !ref openaiKey
 ---
 kind: HttpClient.Request
@@ -74,6 +58,8 @@ kind: OpenAI.ChatModel
 metadata: { name: visionModel }
 model: !cel "variables.modelId"
 request: !ref openaiRequest
+# Without `accepts` the model takes text only, and the rendered PNG would be refused.
+accepts: [{ type: image, mediaTypes: [image/png] }]
 options: { temperature: 0.2 }
 ---
 # Blank canvas seed — regenerated deterministically on every draw, so the field set
@@ -94,7 +80,7 @@ cwd: !cel "variables.drawingsDir"
 # The unique object key for one request. uuidv4() (a CEL function) supplies the
 # randomness; the value only shapes it into a file name, captured as a step result so
 # the handler can hand the SAME id to the agent and later link to it.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: makeId }
 inputType:
   kind: Telo.JsonSchema
@@ -233,11 +219,7 @@ tools:
               height: { type: number, description: "Box height in pixels." }
               label: { type: string, description: "Optional caption drawn at the box corner." }
               color: { type: string, description: "Optional CSS color for this box." }
-    # Hand the rendered PNG back to the model as an image content part. Written
-    # in the inline form because `Ai.Tools.result` is declared `type: string` in
-    # ai@0.13.0 while the runtime has always accepted content parts; the `!cel`
-    # form is type-checked against that schema and would be rejected. The schema
-    # is fixed in `modules/ai` — switch this to `!cel` once ai republishes.
+    # The rendered PNG goes back to the model as an image content part.
     result: !cel "{'type': 'image', 'data': result.image, 'mediaType': result.mediaType}"
   - tool: !ref validateTool
     name: validate

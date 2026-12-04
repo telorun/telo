@@ -4,46 +4,10 @@ metadata:
   version: 2.0.0
   categories: [ Storage, Data ]
   description: |
-    The second release of an app, and what the database does about it.
-
-    `v1.yaml` beside this file is release 1. Run that first, then this one
-    against the same file, and three kinds of change happen without a migration
-    being written for any of them:
-
-      · `email` becomes `contactEmail` — declared with `renamedFrom:`, applied
-        as expand-contract. The new column is added, the values are COPIED, and
-        the old one is kept as a tombstone, so release 1 keeps working while
-        both are deployed. A native RENAME would break it mid-rollout.
-      · `signup_notes` is simply gone from the declaration. It is recorded as
-        removed and left in place, because dropping a column loses data: it is
-        reclaimed later, once `reclaim:` says enough releases and enough time
-        have passed.
-      · `plan` gains a declared enum. SQLite has no named types, so the values
-        become a CHECK on the column — and the same declaration on PostgreSQL
-        creates a real type. What the manifest states is the constraint, not the
-        DDL that expresses it.
-
-    Nothing is discovered by diffing the database: the schema keeps a ledger of
-    what it declared last time, which is what tells a REMOVAL apart from an
-    object it never owned.
-
-        telo ./examples/schema-evolution/v1.yaml    # release 1, seeds two rows
-        telo ./examples/schema-evolution            # release 2: renames, tombstones
-        telo ./examples/schema-evolution            # again: nothing left to do
-
-    Every boot prints the schema's observed state — what it tombstoned, revived
-    or reclaimed. To watch a tombstone actually age out, bump this manifest's
-    `metadata.version` twice (to 3.0.0, then 4.0.0) and run again: on the second
-    of those the removals have outlived `afterVersions: 2` and are dropped,
-    printed under `reclaimed`. Delete `schema-evolution.db` to start over.
-
-    `reclaim.afterDuration` is `1ms` here so four releases in one afternoon can
-    actually reclaim something. A deployment wants something like `30d`: the
-    window exists so that a rollback is still possible while an object is only
-    tombstoned. Setting it to `0ms` disables the time backstop entirely, and
-    `telo check` warns about that — a declared rule on the kind, not a special
-    case. Try it and see the warning; this manifest does not ship with one,
-    because it is meant to be copied.
+    Ship a new release of an app without writing a database migration: a
+    renamed column is copied across, a removed column is kept until its grace
+    window passes, and a new enum becomes a constraint, all applied from the
+    declaration. Run release 1 first, then this release against the same file.
 requires:
   # A host-path variable declaring `entry:` needs 0.121.0.
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.

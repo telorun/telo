@@ -1,0 +1,66 @@
+kind: Telo.Application
+metadata:
+  name: ApprovalSmallExpenseTest
+  version: 1.0.0
+  description: >-
+    Submits an expense under the threshold to `examples/approval-workflow` and
+    checks that the rule approves it and it is paid once.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Timer: ../../../modules/timer
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: APPROVAL_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 8871 }
+    variables: { paymentTime: 500ms }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('approval-small-expense')" } }
+targets:
+  - !ref app
+steps:
+  - { name: who, value: !cel "'small-' + uuidv4()" }
+  - name: submit
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8871/api/expenses" }
+    inputs: { body: { employee: !cel "steps.who.result", amountCents: 4000, reason: pens } }
+  - { name: seen, value: { n: 0, status: "", steps: "" } }
+  - name: awaitPaid
+    while: !cel "steps.seen.result.status != 'completed' && steps.seen.result.n < 40"
+    do:
+      - name: wait
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 500ms, value: {} }
+      - name: read
+        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8871/api/expenses" }
+      - name: seen
+        value:
+          n: !cel "steps.seen.result.n + 1"
+          status: !cel "steps.read.result.body.expenses.filter(e, e.employee == steps.who.result).map(e, e.status).join('')"
+          steps: !cel "steps.read.result.body.expenses.filter(e, e.employee == steps.who.result).map(e, e.steps).join('')"
+  - name: payments
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8871/api/payments" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        submit: { status: !cel "steps.submit.result.status", runId: !cel "steps.submit.result.body.runId.startsWith('expense:')" }
+        status: !cel "steps.seen.result.status"
+        steps: !cel "steps.seen.result.steps"
+        paymentRows: !cel "steps.payments.result.body.payments.filter(p, p.run == steps.submit.result.body.runId).size()"
+      expected:
+        submit: { status: 202, runId: true }
+        status: completed
+        steps: received → approved by the rule → paying → paid 4000 cents
+        paymentRows: 1

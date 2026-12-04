@@ -1,0 +1,49 @@
+kind: Telo.Application
+metadata:
+  name: HelloCliAnswersTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/hello-cli` with no input set, so every default applies, and
+    answers its question the way a person would: wait for the prompt, type, read
+    the reply, then close the input.
+imports:
+  App: ../../../modules/app
+  Channel: ../../../modules/channel
+  Assert: ../../../modules/assert
+targets:
+  - !ref app
+  - !ref test
+---
+kind: App.Instance
+metadata: { name: app }
+source: ../telo.yaml
+awaitStart: false
+---
+kind: Channel.ReadUntil
+metadata: { name: read }
+channel: !ref app
+timeout: "60s"
+---
+kind: Channel.SendLine
+metadata: { name: send }
+channel: !ref app
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: greeting
+    invoke: !ref read
+    inputs: { until: "Favourite language? " }
+  - name: answer
+    invoke: !ref send
+    inputs: { text: Rust }
+  - name: reply
+    invoke: !ref read
+    inputs: { until: "\n" }
+  - name: close
+    invoke: { kind: Channel.End, channel: !ref app }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.greeting.result.text, steps.reply.result.text]"
+      expected: ["Hello, world!\nFavourite language? ", "Rust it is.\n"]

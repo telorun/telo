@@ -1,0 +1,48 @@
+kind: Telo.Application
+metadata:
+  name: MoneyTransferOverdraftTest
+  version: 1.0.0
+  description: >-
+    Asks `examples/money-transfer` to move more than ada holds. The transfer is refused with a problem the page can show, and both balances are exactly what they were, which is what shows the check ran inside the transaction.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: MONEY_TRANSFER_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 8903 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('money-transfer-overdraft')" } }
+targets:
+  - !ref app
+steps:
+  - name: before
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8903/api/accounts" }
+  - name: overdraw
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8903/api/transfers" }
+    inputs: { body: { from: 1, to: 2, amountCents: 999999999 } }
+  - name: after
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8903/api/accounts" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.overdraw.result.status"
+        code: !cel "steps.overdraw.result.body.code"
+        balances: !cel "steps.after.result.body.rows"
+      expected:
+        status: 409
+        code: ERR_INSUFFICIENT_FUNDS
+        balances: !cel "steps.before.result.body.rows"

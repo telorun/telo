@@ -53,7 +53,7 @@ export function TerminalView({ terminal, inputDisabled }: TerminalViewProps) {
 
     term.open(host);
     // Canvas renderer is a meaningful perf win for large scrollback writes
-    // (chat-console's streaming completions). It must be loaded after
+    // (streaming completions). It must be loaded after
     // `term.open(host)` because it draws onto the terminal's backing
     // element. If the platform refuses to give us a 2D context (rare —
     // headless test envs, very old GPUs), fall back to the DOM renderer

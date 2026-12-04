@@ -1,0 +1,87 @@
+kind: Telo.Application
+metadata:
+  name: ExclusiveWorkerTwoCopiesTest
+  version: 1.0.0
+  description: >-
+    Runs two copies of `examples/exclusive-worker` on different ports over one
+    database, as a reader does in two terminals. While one copy works, both
+    control rooms name it as the holder and "Run now" on the other copy is refused
+    with that holder; afterwards no two runs in the log overlap.
+
+    The copies start one at a time, in nested scopes: booting both at once has them
+    migrate the same SQLite file in the same instant, which fails with "database
+    is locked" and says nothing about the lease.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Timer: ../../../modules/timer
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: EXCLUSIVE_WORKER_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: copyA }
+    source: ../telo.yaml
+    ports: { http: 8452 }
+    variables: { instanceId: a, tickEvery: 500ms, workSeconds: 4 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('exclusive-worker-two-copies')" } }
+targets:
+  - !ref copyA
+steps:
+  - { name: settle, invoke: { kind: Timer.Delay }, inputs: { duration: 400ms, value: {} } }
+  - name: withSecondCopy
+    invoke: !ref secondCopy
+---
+kind: Telo.Sequence
+metadata: { name: secondCopy }
+with:
+  - kind: App.Instance
+    metadata: { name: copyB }
+    source: ../telo.yaml
+    ports: { http: 8453 }
+    variables: { instanceId: b, tickEvery: 500ms, workSeconds: 4 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('exclusive-worker-two-copies')" } }
+targets:
+  - !ref copyB
+steps:
+  - name: before
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8453/api/board" }
+  # One copy is inside a run: a run takes longer than this wait.
+  - { name: letARun, invoke: { kind: Timer.Delay }, inputs: { duration: 1s, value: {} } }
+  - name: boardA
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8452/api/board" }
+  - name: boardB
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8453/api/board" }
+  - name: runNowOnB
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8453/api/tick" }
+    inputs: { body: {} }
+  - name: verifyWhileWorking
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        agree: !cel "steps.boardA.result.body.holder == steps.boardB.result.body.holder"
+        someoneHolds: !cel "steps.boardA.result.body.holder != ''"
+        refusedOnB: !cel "!steps.runNowOnB.result.body.acquired"
+        refusedNamesHolder: !cel "steps.runNowOnB.result.body.holder == steps.boardA.result.body.holder"
+      expected: { agree: true, someoneHolds: true, refusedOnB: true, refusedNamesHolder: true }
+
+  # Let several runs go by, with both copies ticking.
+  - { name: letRunsPass, invoke: { kind: Timer.Delay }, inputs: { duration: 10s, value: {} } }
+  - name: after
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8453/api/board" }
+  - name: verifyNoOverlap
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        overlaps: !cel "steps.after.result.body.overlaps"
+        moreRuns: !cel "steps.after.result.body.total - steps.before.result.body.total >= 2"
+      expected: { overlaps: 0, moreRuns: true }

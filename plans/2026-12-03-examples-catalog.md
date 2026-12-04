@@ -1,9 +1,10 @@
 ---
-status: draft
+status: in-progress
 priority: medium
 depends-on: []
-packages: [examples, pages, docs, modules/sql-repository, modules/pdfmake, modules/ai, .github]
+packages: [examples, pages, docs, scripts, modules/sql-repository, modules/pdfmake, modules/ai, modules/mcp-client, cli, apps/studio, .github]
 refinement: not-started
+tracking: feat/examples-catalog
 ---
 
 # Examples as a guided catalog
@@ -197,7 +198,7 @@ That is 28 examples. Broadcast gets no example yet. An honest one needs more tha
   - `nightly-report`: generated reports and a "Run now" button.
   - `order-webhook`: buttons that send a signed order and replay it; the received-orders list shows it once.
   - `money-transfer`: balances, a transfer form, and an overdraft refused with the balances unchanged.
-  - `streaming-export`: an import upload and an export download, with the rows in between.
+  - `streaming-export`: an import upload and an export download, with the rows in between. The upload control is a generic file field (`Ui.FileField`, a `Ui.Mutation` sending `multipart/form-data` when its input model declares a byte-stream property), built as its own feature first; until it ships the page lists the rows, links the download and says to import with `curl`. This is the plan's only remaining work.
 - **Renames:** `sign-in` (was `notes-web`, already the OIDC sign-in and sessions scenario with its stand-in provider) and `ui-gallery` (was `ui-showcase`, headline "every screen node, in every theme and language", its eleven tests pinning "Try this").
 - **New tests:** `semantic-search` and `api-integration` each gain a stand-in test, so the normal suite covers them with no key.
 - **Every kept example:**

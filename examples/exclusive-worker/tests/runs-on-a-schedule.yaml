@@ -1,0 +1,57 @@
+kind: Telo.Application
+metadata:
+  name: ExclusiveWorkerScheduleTest
+  version: 1.0.0
+  description: >-
+    Runs one copy of `examples/exclusive-worker` and reads its control room: the
+    schedule takes the lease, runs the work, and the log names the copy that did it.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Timer: ../../../modules/timer
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: EXCLUSIVE_WORKER_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: copy }
+    source: ../telo.yaml
+    ports: { http: 8451 }
+    variables: { instanceId: solo, tickEvery: 500ms, workSeconds: 1 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('exclusive-worker-schedule')" } }
+targets:
+  - !ref copy
+steps:
+  - { name: seen, value: { n: 0, done: false } }
+  - name: awaitRun
+    while: !cel "!steps.seen.result.done && steps.seen.result.n < 40"
+    do:
+      - name: wait
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 250ms, value: {} }
+      - name: read
+        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8451/api/board" }
+      - name: seen
+        value:
+          n: !cel "steps.seen.result.n + 1"
+          done: !cel "steps.read.result.body.runs.exists(r, r.workedBy == 'solo' && r.status == 'done')"
+  - name: board
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8451/api/board" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        done: !cel "steps.seen.result.done"
+        me: !cel "steps.board.result.body.me"
+        overlaps: !cel "steps.board.result.body.overlaps"
+        latestWorkedBy: !cel "steps.board.result.body.runs[0].workedBy"
+      expected: { done: true, me: solo, overlaps: 0, latestWorkedBy: solo }

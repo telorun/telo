@@ -1,0 +1,49 @@
+kind: Telo.Application
+metadata:
+  name: ObservabilityRecordsAnErrorTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/observability` with no collector, calls the failing route and
+    reads the child's terminal output: the declined payment is recorded as the
+    error on the handler's span and on the request's span, under one trace id.
+imports:
+  App: ../../../modules/app
+  Channel: ../../../modules/channel
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 8848 }
+  - kind: Channel.ReadUntil
+    metadata: { name: read }
+    channel: !ref app
+    timeout: 30s
+targets:
+  - !ref app
+steps:
+  - name: call
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8848/v1/payments", method: GET }
+  - name: logLine
+    invoke: !ref read
+    inputs: { until: '"attributes":{"amount":40}}' }
+  - name: spans
+    invoke: !ref read
+    inputs: { until: '"http.route":"/v1/payments","telo.span.duration_ms"' }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.call.result.status"
+        spansWithTheTraceId: !cel >-
+          size(steps.spans.result.text.split(
+            steps.logLine.result.text.split('\n')[size(steps.logLine.result.text.split('\n')) - 1]
+              .split('"trace_id":"')[1].split('"')[0])) - 1
+        spansWithTheError: !cel "size(steps.spans.result.text.split('\"error.type\":\"ERR_PAYMENT_DECLINED\"')) - 1"
+      expected: { status: 402, spansWithTheTraceId: 3, spansWithTheError: 2 }

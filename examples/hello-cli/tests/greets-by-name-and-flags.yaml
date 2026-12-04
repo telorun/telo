@@ -1,0 +1,50 @@
+kind: Telo.Application
+metadata:
+  name: HelloCliGreetsTest
+  version: 1.0.0
+  description: >-
+    Starts `examples/hello-cli` with a name, a repeated flag, a greeting and the
+    shout switch supplied by name, and checks the greeting lines it prints.
+imports:
+  App: ../../../modules/app
+  Channel: ../../../modules/channel
+  Assert: ../../../modules/assert
+targets:
+  - !ref app
+  - !ref test
+---
+kind: App.Instance
+metadata: { name: app }
+source: ../telo.yaml
+# It blocks on its question, so its targets never finish dispatching.
+awaitStart: false
+variables:
+  name: Ada
+  also: [Grace, Linus]
+  greeting: Hi
+  shout: true
+---
+kind: Channel.ReadUntil
+metadata: { name: read }
+channel: !ref app
+timeout: "60s"
+---
+kind: Channel.SendLine
+metadata: { name: send }
+channel: !ref app
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: printed
+    invoke: !ref read
+    inputs: { until: "HI, LINUS!\n" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.printed.result.text"
+      expected: "HI, ADA!\nHI, GRACE!\nHI, LINUS!\n"
+  # Let the program finish: it is still waiting at its question.
+  - name: skipQuestion
+    invoke: !ref send
+    inputs: { text: "" }

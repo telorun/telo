@@ -17,20 +17,13 @@ variables:
     items: { type: string }
     arg: include
     description: Glob pattern selecting the test manifests to run, relative to this file.
-    default:
-    - "*/tests/*.yaml"
+    default: ["*/tests/*.yaml"]
   exclude:
     type: array
     items: { type: string }
     arg: exclude
     description: Glob pattern excluding test manifests, relative to this file.
-    default:
-    - "**/__fixtures__/**"
-    # The two REPL examples drive a real model, which costs money and minutes on
-    # every run. They are a suite of their own — `examples/test-suite-live.yaml` —
-    # so this one stays free to run on every change.
-    - "agent-console/**"
-    - "chat-console/**"
+    default: ["**/__fixtures__/**"]
   filter:
     type: string
     arg: { position: 0 }
@@ -42,8 +35,7 @@ variables:
     arg: concurrency
     description: How many tests run at once.
     default: 3
-imports:
-  Test: ../modules/test
+imports: { Test: ../modules/test }
 targets:
   - !ref runAll
 ---

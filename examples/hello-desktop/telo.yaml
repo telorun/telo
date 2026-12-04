@@ -3,12 +3,10 @@ metadata:
   name: HelloDesktop
   version: 1.0.0
   description: |
-    The `hello-web` app in a desktop shell: a window, a hidden settings window and a
-    tray icon with a menu. The web app is unchanged; this wrapper only supplies its
-    port and opens windows on it.
-
-    Run: telo run ./examples/hello-desktop
-    Package: telo package ./examples/hello-desktop
+    A two-page web app in a native desktop window: a main window, a hidden
+    settings window and a tray icon whose menu opens either, logs a status line
+    and quits. The web app is unchanged; the desktop shell only supplies its port
+    and opens windows on it. Packages into a desktop application.
 lang: en
 imports:
   App: ../../modules/app

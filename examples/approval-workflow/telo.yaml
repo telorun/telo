@@ -2,49 +2,11 @@ kind: Telo.Application
 metadata:
   name: ApprovalWorkflow
   version: 1.0.0
-  categories: [ Reliability, Coordination, Transport, UI ]
+  categories: [Reliability, Coordination, Data, UI]
   description: |
-    An expense that needs a manager's approval before it is paid — so the work
-    stops for as long as a human takes, and the process is free to go away while
-    it waits.
-
-    `Durable.Await` is the whole difference between this and a job queue. The
-    run records where it stopped and stops executing: no connection is held, no
-    timer, no process. When a delivery arrives on the token it handed out, the
-    run is picked up and REPLAYS — every step that already finished returns its
-    record instead of running again — and continues at the wait. That is why
-    "waiting for two days" costs nothing here and why the app can be restarted
-    mid-approval.
-
-    A small web UI sits on top: submit an expense on `/`, and its page shows
-    the run's status and offers the approval while the run is parked. The same
-    thing over the API (mounted under `/api`), which is also the restart demo:
-
-        telo ./examples/approval-workflow &
-        curl -s -XPOST localhost:8081/api/expenses -H 'content-type: application/json' \
-          -d '{"employee":"ada","amountCents":250000,"reason":"conference"}'
-        # → {"runId":"expense:...","token":"approve:...","status":"running"}
-
-        curl -s localhost:8081/api/expenses/expense:ada:1        # parked, waiting
-        kill %1                                              # stop the app entirely
-        telo ./examples/approval-workflow &                  # start it again
-
-        curl -s -XPOST localhost:8081/api/approvals -H 'content-type: application/json' \
-          -d '{"token":"approve:expense:ada:1","approvedBy":"grace","note":"ok"}'
-        curl -s localhost:8081/api/expenses/expense:ada:1        # completed, and paid once
-
-    Two supporting pieces make that work. `DurableLocal.Resumer` polls for runs
-    whose process died and continues them, claiming each one first so two
-    replicas never take the same run. And a small expense skips the wait
-    entirely — the branch is a decision the run RECORDS, so a resume cannot
-    re-derive it differently and hand a recorded result to work it never
-    described.
-
-    The modules of this workspace are imported by relative path; a release tag
-    pins them to `oci://` refs.
+    Pay an expense exactly once, even when the app is stopped or crashes while the work waits for a manager's approval or is half way through paying. A control room lists each expense run with its steps, how many steps came back from the record after a restart, and an Approve button for any run waiting on a person.
 lang: en
 requires:
-  # A host-path variable declaring `entry:` needs 0.121.0.
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
@@ -55,9 +17,12 @@ imports:
   Http: ../../modules/http-server
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
-  Console: ../../modules/console
+  Sql: ../../modules/sql
+  SQLite: ../../modules/sqlite
+  Run: ../../modules/run
   Timer: ../../modules/timer
 targets:
+  - !ref migrate
   - !ref server
   - name: openUi
     invoke: !ref openUi
@@ -65,34 +30,92 @@ targets:
       url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
   - !ref resumer
 ports: { http: { env: PORT, protocol: tcp, default: 8081 } }
-needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+needs:
+  site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
+  state: { kind: Telo.DurableDirectory }
 variables:
   autoApproveBelowCents:
     env: AUTO_APPROVE_BELOW_CENTS
     type: integer
     default: 10000
-    description: Expenses under this amount are paid without a human in the loop.
-  journalDir:
-    env: JOURNAL_DIR
+    description: Expenses under this amount are approved by the rule, without a person.
+  paymentTime:
+    env: PAYMENT_TIME
     type: string
-    x-telo-type: { name: Telo.HostPath, entry: directory }
-    default: .telo/expenses
-    description: Where runs are recorded, resolved against the working directory.
+    x-telo-type: Telo.Duration
+    default: 4s
+    description: How long the stand-in payment step takes, slow on purpose so there is time to stop the app during it.
 ---
-# Where runs are recorded: one append-only file per run, flushed as each record
-# is written. It is newline-delimited JSON and meant to be read — open it while a
-# run is parked and the wait is the last line.
+# One append-only file per run in the app's durable directory, flushed as each
+# record is written. It is newline-delimited JSON: open it while a run waits and
+# the wait is the last line.
 kind: Journal.Journal
 metadata: { name: expenses }
-directory: !cel "variables.journalDir"
+directory: !cel "resources.state.path.joinPath('journal')"
 ---
-kind: Console.WriteLine
-metadata: { name: say }
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "resources.state.path.joinPath('expenses.db')"
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables:
+  # The runs the control room lists, written when an expense is submitted.
+  - kind: SQLite.Table
+    table: expenses
+    columns:
+      run: { type: text, primaryKey: true }
+      employee: { type: text, nullable: false }
+      amount_cents: { type: integer, nullable: false }
+      reason: { type: text, nullable: false }
+      submitted_at: { type: text, nullable: false }
+  # What the stand-in payment step has paid. One row per run: `run` is unique, so
+  # a second payment for a run cannot be written.
+  - kind: SQLite.Table
+    table: payments
+    columns:
+      id: { type: integer, primaryKey: true, identity: always }
+      run: { type: text, nullable: false, unique: true }
+      amount_cents: { type: integer, nullable: false }
+      paid_at: { type: text, nullable: false }
+  # Written by the body's steps as they execute. A step that came back from the
+  # record does not execute, so it writes nothing a second time.
+  - kind: SQLite.Table
+    table: step_log
+    columns:
+      id: { type: integer, primaryKey: true, identity: always }
+      run: { type: text, nullable: false }
+      step: { type: text, nullable: false }
+      detail: { type: text, nullable: false }
+      ran_at: { type: text, nullable: false }
+---
+kind: Sql.Command
+metadata: { name: exec }
+connection: !ref db
+---
+kind: Sql.Query
+metadata: { name: query }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: recordStep }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [run, step, detail]
+    properties: { run: { type: string }, step: { type: string }, detail: { type: string } }
+steps:
+  - name: write
+    invoke: !ref exec
+    inputs:
+      sql: !sql "INSERT INTO step_log (run, step, detail, ran_at) VALUES (${{ inputs.run }}, ${{ inputs.step }}, ${{ inputs.detail }}, strftime('%H:%M:%S', 'now'))"
+outputs: { recorded: true }
 ---
 # The wait. `outputType` is what a delivery must carry, so the steps reading
-# `steps.approval.result.approvedBy` are type-checked — and the delivering route
-# is checked against the same declaration, at the only moment anything can look
-# at the value.
+# `steps.waitForManager.result.approvedBy` are type-checked, and so is the
+# route that delivers.
 kind: Durable.Await
 metadata: { name: awaitApproval }
 token: !cel "'approve:' + inputs.expense"
@@ -100,120 +123,83 @@ outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
-    required: [ approvedBy ]
+    required: [approvedBy]
     additionalProperties: false
     properties: { approvedBy: { type: string }, note: { type: string } }
 ---
-kind: Telo.Sequence
-metadata: { name: payOut }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      expense: { type: string }
-      amountCents: { type: integer }
-      approvedBy: { type: string }
-steps:
-  - name: announce
-    invoke: !ref say
-    inputs:
-      output: !cel >-
-        '  {yellow paying} ' + inputs.expense + ' (' +
-        string(inputs.amountCents) + ' cents), approved by ' + inputs.approvedBy
-  - name: work
-    invoke: { kind: Timer.Delay }
-    inputs: { duration: "500ms", value: {} }
-  - name: done
-    invoke: !ref say
-    inputs: { output: "  {green ✓ paid}  ← the one you do not want to happen twice" }
-outputs: { paid: true }
----
-# THE DURABLE BODY. `runId` is derived from the expense, so submitting the same
-# expense twice attaches to the live run rather than starting a second one.
+# THE DURABLE BODY. `runId` is the submission id minted when the expense was
+# submitted; starting it again with the same id attaches to that run.
 kind: Local.Workflow
 metadata: { name: expenseRun }
 journal: !ref expenses
 runId: !cel "inputs.expense"
 onConflict: attach
-# What the run is STARTED with, recorded once. The body reads these on the first
-# pass and on every replay, so a resume in another process sees exactly the
-# values the run began with rather than whatever a caller sends later.
+# What the run is STARTED with, recorded once, so a resume in another process
+# reads the values the run began with.
 inputs:
   expense: !cel "inputs.expense"
   amountCents: !cel "inputs.amountCents"
-  reason: !cel "inputs.reason"
 steps:
   - name: received
-    invoke: !ref say
-    inputs:
-      output: !cel "'{bold ' + inputs.expense + '} received — ' + string(inputs.amountCents) + ' cents'"
+    invoke: !ref recordStep
+    inputs: { run: !cel "inputs.expense", step: received, detail: "" }
 
-  # The branch is recorded, not re-derived: a resume must reach the same
-  # decision it reached the first time, or it would hand a recorded result to
-  # work it never described.
+  # The branch is recorded, not re-derived: a resume reaches the decision the
+  # first pass reached.
   - name: approval
     if: !cel "inputs.amountCents >= variables.autoApproveBelowCents"
     then:
       - name: waitForManager
         invoke: !ref awaitApproval
+        inputs: { expense: !cel "inputs.expense" }
+      - name: approvedByPerson
+        invoke: !ref recordStep
         inputs:
-          expense: !cel "inputs.expense"
+          run: !cel "inputs.expense"
+          step: approved
+          detail: !cel "'by ' + steps.waitForManager.result.approvedBy"
     else:
-      - name: autoApprove
-        invoke: !ref say
-        inputs: { output: "  {dim under the threshold — no approval needed}" }
+      - name: approvedByRule
+        invoke: !ref recordStep
+        inputs: { run: !cel "inputs.expense", step: approved, detail: by the rule }
 
   - name: pay
-    invoke: !ref payOut
+    # The stand-in payment: slow, then one row. The delay is where you stop the
+    # app. The write is idempotent on the run, so a resume that repeats the step
+    # after the row committed (the journal is a file, outside this transaction)
+    # cannot pay twice.
+    invoke:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          properties: { expense: { type: string }, amountCents: { type: integer } }
+      steps:
+        - name: announce
+          invoke: !ref recordStep
+          inputs: { run: !cel "inputs.expense", step: paying, detail: "" }
+        - name: work
+          invoke: { kind: Timer.Delay }
+          inputs: { duration: !cel "variables.paymentTime", value: {} }
+        - name: pay
+          invoke: !ref exec
+          inputs:
+            sql: !sql "INSERT INTO payments (run, amount_cents, paid_at) VALUES (${{ inputs.expense }}, ${{ inputs.amountCents }}, strftime('%H:%M:%S', 'now')) ON CONFLICT(run) DO NOTHING"
+        - name: done
+          invoke: !ref recordStep
+          inputs: { run: !cel "inputs.expense", step: paid, detail: !cel "string(inputs.amountCents) + ' cents'" }
+      outputs: { paid: true }
     inputs:
       expense: !cel "inputs.expense"
       amountCents: !cel "inputs.amountCents"
-      # A branch contributes its OWN step names, not the `if:` step's — and only
-      # the branch that ran has a result, so the read is guarded.
-      approvedBy: !cel >-
-        has(steps.waitForManager)
-          ? steps.waitForManager.result.approvedBy
-          : 'policy'
 ---
-# Picks up runs whose process died and continues them. Without it, a run parked
-# when the app was killed would stay parked until something asked for it.
+# Continues runs whose process died. Without it a run parked when the app was
+# stopped would stay parked until something asked for it.
 kind: Local.Resumer
 metadata: { name: resumer }
 workflow: !ref expenseRun
-interval: "2s"
----
-# Submitting an expense STARTS the run and answers immediately: the body is
-# dispatched detached, so the caller gets a run id back before the first step
-# has run. That is what lets an HTTP request start work that outlives its
-# response — and it is why this route reports where the run went, never what it
-# produced.
-kind: Telo.Sequence
-metadata: { name: submitExpense }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    required: [ employee, amountCents, reason ]
-    additionalProperties: false
-    properties:
-      employee: { type: string }
-      amountCents: { type: integer }
-      reason: { type: string }
-steps:
-  - name: start
-    invoke: !ref expenseRun
-    inputs:
-      expense: !cel "'expense:' + inputs.employee + ':' + string(inputs.amountCents)"
-      amountCents: !cel "inputs.amountCents"
-      reason: !cel "inputs.reason"
-outputs:
-  runId: !cel "steps.start.result.runId"
-  status: !cel "steps.start.result.status"
-  # The address the approver must quote. It is derived the same way the wait
-  # derives it, which is what lets it be handed out before the run has reached
-  # the wait.
-  token: !cel "'approve:expense:' + inputs.employee + ':' + string(inputs.amountCents)"
+interval: 2s
 ---
 kind: Http.Server
 metadata: { name: server }
@@ -223,7 +209,23 @@ openapi: { info: { title: Expense approvals, version: 1.0.0 } }
 mounts:
   - { path: /api, mount: !ref routes }
   - { path: /docs, mount: { kind: Http.Reference } }
-  - { path: /, mount: !ref ui }
+  - path: /
+    mount:
+      kind: UiReact.App
+      title: Expense approvals
+      theme: !ref UiReact.defaultTheme
+      pages: [!ref controlRoomPage, !ref newExpensePage]
+      layout:
+        kind: Ui.PageLayout
+        header:
+          - type: pane
+            ref:
+              kind: Ui.Navbar
+              title: Expense approvals
+              navigation:
+                items:
+                  - { type: page, page: !ref controlRoomPage }
+                  - { type: page, page: !ref newExpensePage }
 ---
 kind: Http.Api
 metadata: { name: routes }
@@ -235,12 +237,43 @@ routes:
         body:
           type: object
           additionalProperties: false
-          required: [ employee, amountCents, reason ]
+          required: [employee, amountCents, reason]
           properties:
             employee: { type: string, minLength: 1 }
             amountCents: { type: integer, minimum: 1 }
             reason: { type: string, minLength: 1 }
-    handler: !ref submitExpense
+    # Starts the run and answers at once: the body is dispatched detached, so the
+    # caller gets a run id before the first step has run.
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [employee, amountCents, reason]
+          additionalProperties: false
+          properties:
+            employee: { type: string }
+            amountCents: { type: integer }
+            reason: { type: string }
+      steps:
+        # Each submission is its own run, so two expenses of the same amount by one
+        # employee are two payments.
+        - { name: submission, value: !cel "'expense:' + uuidv4()" }
+        - name: list
+          invoke: !ref exec
+          inputs:
+            sql: !sql "INSERT INTO expenses (run, employee, amount_cents, reason, submitted_at) VALUES (${{ steps.submission.result }}, ${{ inputs.employee }}, ${{ inputs.amountCents }}, ${{ inputs.reason }}, strftime('%H:%M:%S', 'now'))"
+        - name: start
+          invoke: !ref expenseRun
+          inputs:
+            expense: !cel "steps.submission.result"
+            amountCents: !cel "inputs.amountCents"
+      outputs:
+        runId: !cel "steps.start.result.runId"
+        status: !cel "steps.start.result.status"
+        # The address an approval quotes, derived as the wait derives it.
+        token: !cel "'approve:' + steps.submission.result"
     inputs:
       employee: !cel "request.body.employee"
       amountCents: !cel "request.body.amountCents"
@@ -251,45 +284,52 @@ routes:
           application/json:
             body: !cel "result"
 
-  # The delivering side. Naming the `await:` is what checks the payload against
-  # the shape that wait declared — a delivered value enters the record without
-  # being dispatched, so this is the only moment anything can look at it.
-  - request:
-      path: /approvals
-      method: POST
-      schema:
-        body:
-          type: object
-          additionalProperties: false
-          required: [ token, approvedBy ]
-          properties:
-            token: { type: string, minLength: 1 }
-            approvedBy: { type: string, minLength: 1 }
-            note: { type: string }
-    handler: !ref approve
-    inputs:
-      token: !cel "request.body.token"
-      approvedBy: !cel "request.body.approvedBy"
-      # Guarded: `note` is optional in the request schema, and reading an absent
-      # key is an error rather than an empty string.
-      note: !cel "has(request.body.note) ? request.body.note : ''"
+  - request: { path: /expenses, method: GET }
+    # What the control room reads: every run, where it is, the steps it has taken,
+    # and how many came back from the record when it was resumed.
+    handler:
+      kind: Telo.Sequence
+      steps:
+        - name: rows
+          invoke: !ref query
+          inputs:
+            sql: "SELECT run, employee, amount_cents, reason FROM expenses ORDER BY rowid DESC LIMIT 20"
+            bindings: []
+        - name: runs
+          invoke:
+            kind: Run.Projection
+            collection: !cel "inputs.rows"
+            steps:
+              - name: status
+                invoke: !ref runStatus
+                inputs: { run: !cel "item.run" }
+              - name: outcome
+                invoke: { kind: Local.Result, journal: !ref expenses }
+                inputs: { run: !cel "item.run" }
+              - name: taken
+                invoke: !ref query
+                inputs:
+                  sql: !sql "SELECT step, detail FROM step_log WHERE run = ${{ item.run }} ORDER BY id"
+            outputs:
+              run: !cel "item.run"
+              employee: !cel "item.employee"
+              amountCents: !cel "item.amount_cents"
+              reason: !cel "item.reason"
+              status: !cel "steps.status.result.status"
+              token: !cel "'approve:' + item.run"
+              steps: !cel >-
+                steps.taken.result.rows.map(r, r.detail == '' ? r.step : r.step + ' ' + r.detail).join(' → ')
+              fromRecord: !cel "has(steps.outcome.result.replayedSteps) ? steps.outcome.result.replayedSteps : 0"
+          inputs:
+            rows: !cel "steps.rows.result.rows"
+      outputs:
+        expenses: !cel "steps.runs.result"
+    inputs: {}
     returns:
-      # A token nobody is waiting on is an ordinary answer, not a failure: it is
-      # what a stale approval link looks like.
       - status: 200
         content:
           application/json:
             body: !cel "result"
-    # The payload is checked against the shape the named await declared, so a
-    # malformed approval is the caller's error rather than a broken run.
-    catches:
-      - when: !cel "error.code == 'ERR_DURABLE_PAYLOAD_INVALID'"
-        status: 400
-        content:
-          application/json:
-            body:
-              error: !cel "error.code"
-              message: !cel "error.message"
 
   - request:
       path: /expenses/{runId}
@@ -305,40 +345,69 @@ routes:
           application/json:
             body: !cel "result"
 
-  # The same status as the one row the screen draws, with the token an approval
-  # quotes so a row action can send it.
-  - request:
-      path: /expenses/{runId}/screen
-      method: GET
-      schema:
-        params: { type: object, required: [runId], properties: { runId: { type: string } } }
-    handler: !ref runStatus
-    inputs:
-      run: !cel "request.params.runId"
+  - request: { path: /payments, method: GET }
+    handler:
+      kind: Telo.Sequence
+      steps:
+        - name: rows
+          invoke: !ref query
+          inputs:
+            sql: "SELECT run, amount_cents AS amountCents, paid_at AS paidAt FROM payments ORDER BY id DESC LIMIT 20"
+            bindings: []
+      outputs:
+        payments: !cel "steps.rows.result.rows"
+    inputs: {}
     returns:
       - status: 200
         content:
           application/json:
+            body: !cel "result"
+
+  # The delivering side. Naming the `await:` checks the payload against the
+  # shape that wait declared, the only moment anything can look at it.
+  - request:
+      path: /approvals
+      method: POST
+      schema:
+        body:
+          type: object
+          additionalProperties: false
+          required: [token, approvedBy]
+          properties:
+            token: { type: string, minLength: 1 }
+            approvedBy: { type: string, minLength: 1 }
+            note: { type: string }
+    handler:
+      kind: Local.Deliver
+      journal: !ref expenses
+      await: !ref awaitApproval
+      token: !cel "inputs.token"
+      payload:
+        approvedBy: !cel "inputs.approvedBy"
+        note: !cel "has(inputs.note) ? inputs.note : ''"
+    inputs:
+      token: !cel "request.body.token"
+      approvedBy: !cel "request.body.approvedBy"
+      note: !cel "has(request.body.note) ? request.body.note : ''"
+    returns:
+      # A token nobody is waiting on is an ordinary answer: a stale approval.
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+    catches:
+      - when: !cel "error.code == 'ERR_DURABLE_PAYLOAD_INVALID'"
+        status: 400
+        content:
+          application/json:
             body:
-              expenses:
-                - run: !cel "result.run"
-                  status: !cel "result.status"
-                  token: !cel "'approve:' + result.run"
----
-kind: Local.Deliver
-metadata: { name: approve }
-journal: !ref expenses
-await: !ref awaitApproval
-token: !cel "inputs.token"
-payload:
-  approvedBy: !cel "inputs.approvedBy"
-  note: !cel "has(inputs.note) ? inputs.note : ''"
+              error: !cel "error.code"
+              message: !cel "error.message"
 ---
 kind: Local.Status
 metadata: { name: runStatus }
 journal: !ref expenses
 ---
-# What an expense is submitted with; the route's body schema says the same.
 kind: Telo.JsonSchema
 metadata: { name: NewExpense }
 schema:
@@ -350,98 +419,71 @@ schema:
     amountCents: { type: integer, title: Amount (cents), minimum: 1 }
     reason: { type: string, title: Reason, minLength: 1 }
 ---
-kind: Telo.JsonSchema
-metadata: { name: Submitted }
-schema:
-  type: object
-  required: [runId, status, token]
-  properties: { runId: { type: string }, status: { type: string }, token: { type: string } }
----
-# What the screen route answers: the run, where it is, and the token an approval quotes.
-kind: Telo.JsonSchema
-metadata: { name: ExpenseScreen }
-schema:
-  type: object
-  required: [expenses]
-  properties:
-    expenses:
-      type: array
-      items:
-        type: object
-        required: [run, status, token]
-        properties:
-          run: { type: string, title: Expense }
-          status: { type: string, title: Status }
-          token: { type: string }
----
-kind: Telo.JsonSchema
-metadata: { name: Approval }
-schema:
-  type: object
-  required: [token]
-  additionalProperties: false
-  properties:
-    token: { type: string }
-    # Optional here because the row dialog asks for it; the route refuses an empty one.
-    approvedBy: { type: string, title: Approved by }
-    note: { type: string, title: Note }
----
-kind: Telo.JsonSchema
-metadata: { name: Delivered }
-schema: { type: object, required: [delivered], properties: { delivered: { type: boolean } } }
----
 kind: Ui.Page
-metadata: { name: submitPage }
+metadata: { name: controlRoomPage }
 path: /
-title: New expense
+title: Control room
 width: contained
 children:
-  - { type: text, text: Submit an expense, style: title }
-  - { type: text, text: "Under the threshold it is paid at once; above it the run waits for a manager.", style: muted }
-  # Submitting starts the run and moves to its page.
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref NewExpense
-      onSubmit:
-        mutation:
-          kind: Ui.Mutation
-          inputModel: !ref NewExpense
-          outputModel: !ref Submitted
-          url: /api/expenses
-        inputs: { employee: !cel "values.employee", amountCents: !cel "values.amountCents", reason: !cel "values.reason" }
-        label: Submit expense
-      onSuccess:
-        - { kind: Ui.Navigate, href: { path: /expense, queryParams: { run: !cel "result.runId" } } }
----
-kind: Ui.Page
-metadata: { name: expensePage }
-path: /expense
-title: Expense
-width: contained
-children:
-  - { type: text, text: Where the expense stands, style: title }
+  - { type: text, text: Expense runs, style: title }
+  - { type: text, text: "A large expense parks on its approval and holds nothing while it waits. After a restart, 'from the record' counts the steps a run did not run again.", style: muted }
   - type: query
     query:
       kind: Ui.Query
-      model: !ref ExpenseScreen
-      query: { run: { type: string } }
+      model:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [expenses]
+          properties:
+            expenses:
+              type: array
+              items:
+                type: object
+                required: [run, employee, amountCents, reason, status, token, steps, fromRecord]
+                properties:
+                  run: { type: string }
+                  employee: { type: string, title: Employee }
+                  amountCents: { type: integer, title: Cents }
+                  reason: { type: string }
+                  status: { type: string, title: Status }
+                  token: { type: string }
+                  steps: { type: string, title: Steps }
+                  fromRecord: { type: integer, title: From the record }
       reloadOn: [focus]
-      url: { path: "/api/expenses/{run}/screen", pathParams: { run: !cel "query.run" } }
+      reloadEvery: 5s
+      url: /api/expenses
     content:
       - type: list
         rows: !cel "data.expenses"
         columns:
           - header: Expense
-            value: !cel "row.run"
+            value: !cel "row.employee + ': ' + row.reason"
+          - header: Cents
+            value: !cel "string(row.amountCents)"
           - header: Status
             value: !cel "row.status"
+          - header: Steps
+            value: !cel "row.steps"
+          - header: From the record
+            value: !cel "string(row.fromRecord)"
         rowActions:
-          # Offered on the run's row only while it is parked on the wait.
+          # Offered on a run's row only while it is parked on the wait.
           - mutation:
               kind: Ui.Mutation
-              inputModel: !ref Approval
-              outputModel: !ref Delivered
+              inputModel:
+                kind: Telo.JsonSchema
+                schema:
+                  type: object
+                  required: [token]
+                  additionalProperties: false
+                  properties:
+                    token: { type: string }
+                    approvedBy: { type: string, title: Approved by }
+                    note: { type: string, title: Note }
+              outputModel:
+                kind: Telo.JsonSchema
+                schema: { type: object, required: [delivered], properties: { delivered: { type: boolean } } }
               url: /api/approvals
             inputs: { token: !cel "row.token", approvedBy: !cel "prompt.approvedBy", note: !cel "prompt.note" }
             label: Approve
@@ -463,25 +505,66 @@ children:
             enabled:
               condition: !cel "row.status == 'parked'"
               message: Waiting for the run to reach its approval step.
-    failure:
-      - { type: text, text: Open an expense by submitting one., style: muted }
+  - { type: text, text: Payments made, style: title }
+  - type: query
+    query:
+      kind: Ui.Query
+      model:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [payments]
+          properties:
+            payments:
+              type: array
+              items:
+                type: object
+                required: [run, amountCents, paidAt]
+                properties:
+                  run: { type: string, title: Expense }
+                  amountCents: { type: integer, title: Cents }
+                  paidAt: { type: string, title: Paid at }
+      reloadOn: [focus]
+      reloadEvery: 5s
+      url: /api/payments
+    content:
+      - type: list
+        rows: !cel "data.payments"
+        columns:
+          - header: Expense
+            value: !cel "row.run"
+          - header: Cents
+            value: !cel "string(row.amountCents)"
+          - header: Paid at
+            value: !cel "row.paidAt"
 ---
-kind: UiReact.App
-metadata: { name: ui }
-title: Expense approvals
-theme: !ref UiReact.defaultTheme
-pages: [!ref submitPage, !ref expensePage]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Expense approvals
-        navigation:
-          items:
-            - { type: page, page: !ref submitPage }
-            - { type: page, page: !ref expensePage }
+kind: Ui.Page
+metadata: { name: newExpensePage }
+path: /new
+title: New expense
+width: contained
+children:
+  - { type: text, text: Submit an expense, style: title }
+  - { type: text, text: "Under the threshold the rule approves it and it is paid at once; above it the run waits for a person.", style: muted }
+  - type: composite
+    ref:
+      kind: Ui.Form
+      model: !ref NewExpense
+      onSubmit:
+        mutation:
+          kind: Ui.Mutation
+          inputModel: !ref NewExpense
+          outputModel:
+            kind: Telo.JsonSchema
+            schema:
+              type: object
+              required: [runId, status, token]
+              properties: { runId: { type: string }, status: { type: string }, token: { type: string } }
+          url: /api/expenses
+        inputs: { employee: !cel "values.employee", amountCents: !cel "values.amountCents", reason: !cel "values.reason" }
+        label: Submit expense
+      onSuccess:
+        - { kind: Ui.Navigate, href: { path: / } }
 ---
 kind: Telo.OpenUrl
 metadata: { name: openUi }

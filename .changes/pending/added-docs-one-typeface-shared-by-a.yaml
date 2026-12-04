@@ -1,0 +1,3 @@
+units:
+  modules/pdfmake: Added
+body: "Docs: one typeface shared by a chart and the PDF page it is drawn into."

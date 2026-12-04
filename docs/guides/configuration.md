@@ -229,6 +229,73 @@ That is the whole configuration boundary: one place binds the host, and
 everything below it is passed values. See
 [Libraries](/learn/libraries).
 
+## Following a value from the host to a handler
+
+The three blocks are the only way a value gets in, so a handler never reads the
+environment: it is handed what the manifest declares. This API reports the
+upstream it is configured for and a masked hint of its key, which lets you
+confirm both values arrived without ever echoing the secret.
+
+```yaml
+kind: Telo.Application
+metadata:
+  name: ConfigurableApi
+  version: 1.0.0
+imports:
+  Http: oci://ghcr.io/telorun/http-server@<version>
+targets:
+  - !ref server
+ports:
+  http: { env: PORT, default: 4444 }
+variables:
+  apiBaseUrl: { env: API_BASE_URL, type: string, default: https://api.example.com }
+secrets:
+  apiKey: { env: API_KEY, type: string, default: sk_test_demo_value }
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  port: !cel "ports.http"
+mounts:
+  - path: /v1
+    mount: !ref api
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /charge, method: POST }
+    handler:
+      kind: Telo.Value
+      value:
+        upstream: !cel "variables.apiBaseUrl"
+        keyHint: !cel "slice(secrets.apiKey, 0, 4) + '…' + slice(secrets.apiKey, size(secrets.apiKey) - 4, size(secrets.apiKey))"
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body:
+              ok: true
+              upstream: !cel "result.upstream"
+              keyHint: !cel "result.keyHint"
+```
+
+```bash
+API_BASE_URL=https://api.example.test API_KEY=sk_test_0000000000001234 telo run ./telo.yaml
+curl -X POST http://localhost:4444/v1/charge
+# {"ok":true,"upstream":"https://api.example.test","keyHint":"sk_t…1234"}
+```
+
+- **Both entries have a `default:`**, so the application runs as it is on demo
+  values; a real deployment sets the two variables, or puts them in a local
+  environment file as [described below](#local-development).
+- **Shaping a value is the handler's job, in CEL.** The mask is a CEL
+  expression over the secret inside a `Telo.Value`, which returns a value the
+  `returns:` block then reads as `result`. There is no script to write, and
+  `telo check` types the expression against the declared `string`.
+- **The test of configuration is that what you hand in comes back**: set the
+  variables, call the route, and compare. The secret stays hinted rather than
+  echoed, and being a `secrets:` entry it is redacted from logs as well.
+
 ## Local development
 
 The CLI loads `.env` and `.env.local` automatically, so you rarely export

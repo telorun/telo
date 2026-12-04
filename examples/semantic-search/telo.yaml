@@ -4,31 +4,11 @@ metadata:
   version: 1.0.0
   categories: [ AI, Storage ]
   description: |
-    Retrieval-augmented answering, as six resources: embed the documents at
-    boot, embed the question at request time, take the nearest passages, and
-    hand them to the model as context.
-
-    The two halves of retrieval are deliberately separate kinds.
-    `Embedding.Passage` embeds what you INDEX and `Embedding.Query` embeds what
-    you ASK — same model, different wrapping, because providers score a question
-    against a document better when each is told which it is. And
-    `VectorStore.Match` takes a vector rather than text: it never embeds, so the
-    index does not depend on an embedding provider and swapping one is a
-    one-resource change.
-
-    `VectorStoreMemory.Store` keeps the index in the process, so this runs with
-    nothing but an API key. Point the same `VectorStore.Record` / `Match` pair
-    at `vector-store-pgvector` and the manifest above them is unchanged.
-
-    Run with the OpenAI key in a sibling `.env.local` file:
-        OPENAI_API_KEY=sk-...
-    Then ask it something:
-        curl -s 'localhost:8079/ask?q=how+do+i+roll+back+a+bad+release'
-        curl -s 'localhost:8079/search?q=database+migrations'
-
-    `/search` returns the retrieved passages and their scores — worth looking at
-    before `/ask`, because a wrong answer is usually wrong retrieval rather than
-    a wrong model.
+    Answer questions from your own documents: embed the documents at boot, embed
+    the question per request, take the nearest passages and hand them to the
+    model as context. A search route returns the retrieved passages and scores,
+    and an ask route returns the answer with its sources, so a wrong answer can
+    be traced to wrong retrieval.
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.133.0" }
 imports:
@@ -39,7 +19,6 @@ imports:
   Embedding: ../../modules/embedding
   VectorStore: ../../modules/vector-store
   VectorStoreMemory: ../../modules/vector-store-memory
-  Run: ../../modules/run
   Console: ../../modules/console
 targets:
   - !ref indexCorpus
@@ -50,6 +29,8 @@ targets:
       url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"
 ports: { http: { env: PORT, protocol: tcp, default: 8079 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+variables:
+  openaiBaseUrl: { env: OPENAI_BASE_URL, type: string, default: "https://api.openai.com/v1" }
 secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string } }
 ---
 # The account: base URL and credential on the client, so neither model kind
@@ -60,7 +41,7 @@ token: !cel "secrets.openaiApiKey"
 ---
 kind: HttpClient.Client
 metadata: { name: openaiClient }
-baseUrl: https://api.openai.com/v1
+baseUrl: !cel "variables.openaiBaseUrl"
 credential: !ref openaiKey
 ---
 kind: HttpClient.Request
@@ -88,7 +69,7 @@ dimensions: 512
 ---
 # The corpus. Real deployments read this from a database, a bucket or a crawl —
 # it is inline here so the example needs no fixtures.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: corpus }
 value:
   - id: releases

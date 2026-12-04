@@ -133,17 +133,16 @@ jobs:
             apps/hub/.telo.debug.jsonl
             apps/hub-web/.telo.debug.jsonl
 
-  # The two interactive examples — `agent-console` and `chat-console` — driven
-  # through real conversations against a real model. They are here rather than in
-  # the module suite because they cost tokens and minutes on every run. What they
-  # cover is not coverable any other way — a REPL's second turn exists only
-  # because its first was answered.
+  # The examples' `tests/live/` tests — today `chat`'s — driven against a real
+  # model and the live hub. They are here rather than in the module suite because
+  # they cost tokens and minutes on every run, and a turn that calls a tool of a
+  # remote service is not coverable by a stand-in.
   live-examples:
     name: Live example conversations
     runs-on: ubuntu-latest
 
     env:
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
     steps:
       - name: Checkout code
@@ -165,19 +164,16 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Gated on the two examples' own dependency graphs rather than skipped
+      # Gated on the live tests' own dependency graphs rather than skipped
       # by a workflow-level `paths:` filter: a job that never starts never
       # reports, and a required check that never reports blocks the merge it
       # was meant to guard. This job always runs and always reports; what it
       # skips is the expensive part.
       #
       # `telo changed` walks the same relative-`imports:` edges `telo release`
-      # propagates a version bump along, so a change to a local sibling either
-      # example imports is caught the same way release would attribute it —
-      # without building anything. Neither example currently imports one
-      # relatively (both pin published `oci://` modules), so today this is
-      # equivalent to globbing each example's own directory, but it stops
-      # being a silent gap the day one of them starts to.
+      # propagates a version bump along, so a change to a module `chat` imports
+      # by relative path is caught the same way release would attribute it —
+      # without building anything.
       - name: Decide whether a live example changed
         id: changed
         shell: bash
@@ -185,6 +181,13 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
+          # The key is optional: without it (a fork, or a repository that never
+          # set the secret) the job passes and runs nothing.
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "run=false" >> $GITHUB_OUTPUT
+            echo "No ANTHROPIC_API_KEY secret — skipping the live suite." >> $GITHUB_STEP_SUMMARY
+            exit 0
+          fi
           if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "run=true" >> $GITHUB_OUTPUT
             exit 0
@@ -195,12 +198,12 @@ jobs:
           # "nothing changed" turns a broken gate into a silently disabled test
           # — the one outcome worse than paying for a run.
           affected=$(pnpm run --silent telo changed \
-               examples/agent-console/telo.yaml examples/chat-console/telo.yaml \
+               examples/chat/telo.yaml examples/chat/tests/live/uses-a-hub-tool.yaml \
                examples/test-suite-live.yaml .github/workflows/e2e.yml \
                --base "origin/$BASE_REF" -o json | jq '.affected | length') || true
           if [ "$affected" = "0" ]; then
             echo "run=false" >> $GITHUB_OUTPUT
-            echo "No agent-console/chat-console changes — skipping the live suite." >> $GITHUB_STEP_SUMMARY
+            echo "No live example changes — skipping the live suite." >> $GITHUB_STEP_SUMMARY
           else
             echo "run=true" >> $GITHUB_OUTPUT
           fi

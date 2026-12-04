@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata:
+  name: MoneyTransferBalancesTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/money-transfer` and reads the ledger the page shows: ada and grace each hold an account, and the page itself is served at the root.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: MONEY_TRANSFER_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 8901 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('money-transfer-balances')" } }
+targets:
+  - !ref app
+steps:
+  - name: accounts
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8901/api/accounts" }
+  - name: page
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8901/" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.accounts.result.status"
+        owners: !cel "steps.accounts.result.body.rows.map(a, a.owner)"
+        page: !cel "steps.page.result.status"
+      expected: { status: 200, owners: [ada, grace], page: 200 }

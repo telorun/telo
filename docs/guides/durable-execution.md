@@ -4,15 +4,16 @@ description: "Make a body of steps survive process death: record progress as it 
 
 # Durable execution
 
-Some work must not be done twice and must not be lost: charging a card, sending
+Some work must not be done twice and must not be lost: paying an expense, sending
 an order to a warehouse, provisioning an account across three systems. A
 `Telo.Sequence` gives you the steps; what it does not give you is an answer to
 "what happens if the process dies between step two and step three?". Durable
 execution is that answer, and in Telo it is the **same step grammar** with a
 record kept beside it.
 
-This guide builds an order-fulfilment run, kills it, and watches it continue.
-The finished manifest is [`examples/durable-orders`](/examples).
+This guide builds an expense run that is approved and then paid, stops it, and
+watches it continue. The runnable version, with a control room that shows each
+run's steps, is [`examples/approval-workflow`](/examples).
 
 ## 1. What is recorded, and when
 
@@ -23,9 +24,9 @@ when it is dispatched. That single rule is what makes recovery correct:
   record;
 - a step that was interrupted has no record, so it runs again.
 
-Recording on dispatch would mark the charge done the instant it was *attempted*,
+Recording on dispatch would mark the payment done the instant it was *attempted*,
 and a crash one line later would skip it forever. Recording on completion means
-an interrupted charge is retried, which is what you wanted.
+an interrupted payment is retried, which is what you wanted.
 
 More than results are recorded. A step's resolved inputs, every branch predicate,
 every loop condition and every pure `value:` step are written too. They are read
@@ -42,51 +43,51 @@ Three resources: something to record into, the body, and a way to start it.
 ```yaml
 kind: Telo.Application
 metadata:
-  name: Orders
+  name: Expenses
   version: 1.0.0
 imports:
   Durable: oci://ghcr.io/telorun/durable@<version>
   Local: oci://ghcr.io/telorun/durable-local@<version>
   Journal: oci://ghcr.io/telorun/durable-journal-file@<version>
 variables:
-  orderId:
-    env: ORDER_ID
+  expenseId:
+    env: EXPENSE_ID
     type: string
 targets:
-  - invoke: !ref fulfil
+  - invoke: !ref payExpense
     inputs:
-      order: !cel "variables.orderId"
+      expense: !cel "variables.expenseId"
 ---
 # Where the run is recorded: one append-only file per run, flushed as each
 # record is written, so a kill -9 loses nothing that had already finished.
 kind: Journal.Journal
-metadata: { name: orders }
-directory: ./.telo/orders
+metadata: { name: expenses }
+directory: ./.telo/expenses
 ---
 kind: Local.Workflow
-metadata: { name: fulfil }
-journal: !ref orders
-# Derived from the order, so submitting the same order again CONTINUES the
+metadata: { name: payExpense }
+journal: !ref expenses
+# Derived from the expense, so submitting the same expense again CONTINUES the
 # existing run rather than starting a second one — an idempotent start.
-runId: !cel "'order:' + inputs.order"
+runId: !cel "'expense:' + inputs.expense"
 onConflict: attach
 inputs:
-  order: !cel "inputs.order"
+  expense: !cel "inputs.expense"
 steps:
-  - name: reserve
-    invoke: !ref reserveStock
-    inputs: { order: !cel "inputs.order" }
-  - name: charge
-    invoke: !ref chargeCard
-    inputs: { order: !cel "inputs.order" }
-  - name: ship
-    invoke: !ref shipOrder
+  - name: register
+    invoke: !ref registerExpense
+    inputs: { expense: !cel "inputs.expense" }
+  - name: pay
+    invoke: !ref payOut
+    inputs: { expense: !cel "inputs.expense" }
+  - name: receipt
+    invoke: !ref sendReceipt
     inputs:
-      order: !cel "inputs.order"
-      paymentRef: !cel "steps.charge.result.ref"
+      expense: !cel "inputs.expense"
+      paymentRef: !cel "steps.pay.result.ref"
 ```
 
-`reserveStock`, `chargeCard` and `shipOrder` are ordinary invocables — a
+`registerExpense`, `payOut` and `sendReceipt` are ordinary invocables — a
 `Telo.Sequence`, an `Http.Request`, a `Sql.Command` — declared exactly as they
 would be anywhere else. Nothing about them knows it is inside a durable run.
 
@@ -104,18 +105,18 @@ Three things to notice:
   recorded — `{ runId, started: true, status: "running" }` — and the body keeps
   going. Section 4 says why, and how to read the outcome.
 
-Run it, and hard-kill it while it is charging:
+Run it, and hard-kill it while it is paying:
 
 ```bash
-ORDER_ID=A-1 telo ./orders.yaml &
+EXPENSE_ID=E-1 telo ./expenses.yaml &
 sleep 5 && kill -9 %1
-cat .telo/orders/*.ndjson        # one line per completed step
-ORDER_ID=A-1 telo ./orders.yaml  # continues: reserve is not re-run
+cat .telo/expenses/*.ndjson        # one line per completed step
+EXPENSE_ID=E-1 telo ./expenses.yaml  # continues: register is not re-run
 ```
 
-The record shows `reserve` with its result and `charge` without one. The second
-run does not print anything about reserving stock — that step's result came back
-from the file — and resumes at the charge.
+The record shows `register` with its result and `pay` without one. The second
+run does not register the expense again — that step's result came back from the
+file — and resumes at the payment, so exactly one payment is made.
 
 **Ctrl-C does not interrupt a durable run**, and that is deliberate: the run must
 outlive whatever triggered it, so it does not inherit the caller's cancellation.
@@ -128,17 +129,17 @@ feature exists for — and `Local.Cancel` for a decision to call it off.
 A retry policy lives on the step, the same `retry:` every step body accepts:
 
 ```yaml
-  - name: charge
-    invoke: !ref chargeCard
-    inputs: { order: !cel "inputs.order" }
+  - name: pay
+    invoke: !ref payOut
+    inputs: { expense: !cel "inputs.expense" }
     retry:
       attempts: 3
       initialDelay: 500
-      nonRetryable: [ERR_PAYMENT_DECLINED, ERR_CARD_EXPIRED]
+      nonRetryable: [ERR_PAYMENT_DECLINED, ERR_ACCOUNT_CLOSED]
 ```
 
-`nonRetryable` is what stops a terminal failure spending the budget. For a card
-charge, three more attempts are three more chances to double-charge, not merely
+`nonRetryable` is what stops a terminal failure spending the budget. For a
+payment, three more attempts are three more chances to double-charge, not merely
 wasted time. Each attempt is one dispatch; only the attempt that completes is
 recorded.
 
@@ -161,7 +162,7 @@ kind: Durable.Await
 metadata: { name: approval }
 # The address a delivery must carry. Written here because the email that
 # carries the link is sent BEFORE the wait starts; omit it and one is minted.
-token: !cel "'approve:' + inputs.order"
+token: !cel "'approve:' + inputs.expense"
 # What the delivery carries — per instance, so the steps reading this result
 # type-check against a real shape.
 outputType:
@@ -185,7 +186,7 @@ the shape it declared:
 ```yaml
 kind: Local.Deliver
 metadata: { name: approve }
-journal: !ref orders
+journal: !ref expenses
 await: !ref approval
 token: !cel "inputs.token"
 payload:
@@ -199,7 +200,7 @@ lets a delivery land in a process that will never execute the body:
 ```yaml
 kind: Local.Resumer
 metadata: { name: resumer }
-workflow: !ref fulfil
+workflow: !ref payExpense
 interval: 5s
 ```
 
@@ -216,7 +217,7 @@ Two things follow from "a start does not wait":
   ```yaml
   kind: Local.Result
   metadata: { name: outcome }
-  journal: !ref orders
+  journal: !ref expenses
   wait: 30s
   ```
 
@@ -239,10 +240,10 @@ rather than one per step:
 ```yaml
 kind: Durable.Idempotent
 metadata: { name: notifyAtMostTwice }
-reason: the mail is keyed on the order id, so a re-send replaces the queued copy
+reason: the receipt mail is keyed on the expense id, so a re-send replaces the queued copy
 steps:
   - name: send
-    invoke: !ref notifyCustomer
+    invoke: !ref sendReceiptMail
 ```
 
 `reason:` is required, and required as prose. Whatever reports on this region
@@ -280,9 +281,9 @@ imports:
   Journal: oci://ghcr.io/telorun/durable-journal-postgres@<version>
 ---
 kind: Journal.Journal
-metadata: { name: orders }
+metadata: { name: expenses }
 connection: !ref db
-table: orders           # tables orders_runs and orders_entries; default telo_durable
+table: expenses         # tables expenses_runs and expenses_entries; default telo_durable
 ```
 
 What changes:
@@ -327,8 +328,9 @@ reported before a run is ever started:
 
 ## See also
 
-- [`examples/durable-orders`](/examples) — the runnable version of this guide,
-  with the kill-and-continue demo scripted.
+- [`examples/approval-workflow`](/examples) — the runnable version of this
+  guide: approve or pay an expense, stop the app while it waits or pays, and
+  watch the run continue.
 - [Composing behaviour](/learn/composing-behaviour) — the step grammar this
   records.
 - [Execution zones](/extend/execution-zones) — the mechanism behind

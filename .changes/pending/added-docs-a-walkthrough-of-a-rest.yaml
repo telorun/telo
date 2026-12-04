@@ -1,0 +1,4 @@
+units:
+  modules/sql-repository: Added
+body: "Docs: a walkthrough of a REST API over one table, with repository kinds as route
+  handlers."

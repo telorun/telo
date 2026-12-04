@@ -1,0 +1,4 @@
+units:
+  modules/ai: Added
+body: "Docs: a console application that generates an image from a typed description and
+  saves it, reporting a refusal instead of failing."

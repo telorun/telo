@@ -626,7 +626,7 @@ importers:
         specifier: ^5.0.0
         version: 5.9.3
 
-  examples/ui-showcase/components/nodejs:
+  examples/ui-gallery/components/nodejs:
     dependencies:
       yaml:
         specifier: 2.8.3

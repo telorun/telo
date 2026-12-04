@@ -1,0 +1,361 @@
+kind: Telo.Application
+metadata:
+  name: JobQueue
+  version: 1.0.0
+  categories: [Reliability, Data, UI]
+  description: |
+    Post background jobs and watch a durable queue run them: each job waits its time, fails as often as you ask, is retried with backoff, and lands as done or failed. A control room shows live counts and every job's status, attempts and last error, with Cancel for a queued job and Requeue for a failed one.
+lang: en
+requires:
+  # 0.133.0: `Telo.OpenUrl`.
+  telo: ">=0.133.0"
+imports:
+  Queue: ../../modules/queue
+  QueueSqlite: ../../modules/queue-sqlite
+  Http: ../../modules/http-server
+  Ui: ../../modules/ui
+  UiReact: ../../modules/ui-react
+  SQLite: ../../modules/sqlite
+  Timer: ../../modules/timer
+targets:
+  - !ref migrate
+  - !ref worker
+  - !ref server
+  - name: openUi
+    invoke: !ref openUi
+    inputs:
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+ports: { http: { env: PORT, protocol: tcp, default: 8082 } }
+needs:
+  site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
+  state: { kind: Telo.DurableDirectory }
+---
+# The database lives in the app's state directory, so queued jobs survive a restart.
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "resources.state.path.joinPath('jobs.db')"
+---
+kind: QueueSqlite.Table
+metadata: { name: jobTable }
+table: queue_jobs
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref jobTable]
+---
+kind: Telo.JsonSchema
+metadata: { name: Job }
+schema:
+  type: object
+  additionalProperties: false
+  required: [jobType, seconds, failFirst]
+  properties:
+    jobType: { type: string, title: Job type, enum: [report, export, email], default: report }
+    seconds: { type: integer, title: Seconds it takes, minimum: 0, maximum: 60, default: 2 }
+    failFirst: { type: integer, title: Times it fails first, minimum: 0, maximum: 10, default: 0 }
+---
+# The queue's durable identity is `name`, never the resource name.
+kind: QueueSqlite.Queue
+metadata: { name: jobs }
+connection: !ref db
+schema: !ref migrate
+table: !ref jobTable
+name: jobs
+retention: 168h
+messageType: !ref Job
+---
+kind: Queue.List
+metadata: { name: listJobs }
+queue: !ref jobs
+---
+# Four attempts in all: the first try and three retries, waiting 1s, 2s, then 4s.
+kind: Queue.Worker
+metadata: { name: worker }
+queue: !ref jobs
+concurrency: 1
+timeout: 2m
+shutdownGrace: 2s
+# The handler: wait the requested time, then fail while the attempt number is within the requested count.
+invoke:
+  kind: Telo.Sequence
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      required: [seconds, failFirst, attempt]
+      properties: { seconds: { type: integer }, failFirst: { type: integer }, attempt: { type: integer } }
+  steps:
+    - name: work
+      invoke: { kind: Timer.Delay }
+      inputs: { duration: !cel "duration(string(inputs.seconds) + 's')", value: {} }
+    - name: maybeFail
+      if: !cel "inputs.attempt <= inputs.failFirst"
+      then:
+        - name: fail
+          throw:
+            code: ERR_JOB_FAILED
+            message: !interpolate "Attempt ${{ inputs.attempt }} was set to fail"
+  outputs: { done: true }
+inputs:
+  seconds: !cel "message.seconds"
+  failFirst: !cel "message.failFirst"
+  attempt: !cel "delivery.attempt"
+retry: { attempts: 3, initialDelay: 1s, factor: 2, maxDelay: 4s, jitter: none }
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  port: !cel "ports.http"
+openapi: { info: { title: Job queue, version: 1.0.0 } }
+mounts:
+  - { path: /api, mount: !ref routes }
+  - { path: /docs, mount: { kind: Http.Reference } }
+  - path: /
+    mount:
+      kind: UiReact.App
+      title: Job queue
+      theme: !ref UiReact.defaultTheme
+      pages:
+        - kind: Ui.Page
+          path: /
+          title: Control room
+          width: contained
+          children:
+            - { type: text, text: Add a job, style: title }
+            - { type: text, text: "A worker takes one job at a time. A job that fails is retried after 1s, 2s and 4s, then lands in failed.", style: muted }
+            - type: composite
+              ref:
+                kind: Ui.Form
+                model: !ref Job
+                onSubmit:
+                  mutation:
+                    kind: Ui.Mutation
+                    inputModel: !ref Job
+                    outputModel:
+                      kind: Telo.JsonSchema
+                      schema: { type: object, required: [id], properties: { id: { type: string } } }
+                    url: /api/jobs
+                    invalidates: [/api/jobs]
+                  inputs: { jobType: !cel "values.jobType", seconds: !cel "values.seconds", failFirst: !cel "values.failFirst" }
+                  label: Add job
+            - { type: text, text: Jobs, style: title }
+            - type: query
+              query:
+                kind: Ui.Query
+                model:
+                  kind: Telo.JsonSchema
+                  schema:
+                    type: object
+                    required: [counts, jobs]
+                    properties:
+                      counts:
+                        type: object
+                        required: [queued, running, done, failed]
+                        properties:
+                          queued: { type: integer }
+                          running: { type: integer }
+                          done: { type: integer }
+                          failed: { type: integer }
+                      jobs:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, status, attempts, lastError]
+                          properties:
+                            id: { type: string, title: Job }
+                            status: { type: string, title: Status }
+                            attempts: { type: integer, title: Attempts }
+                            lastError: { type: string, title: Last error }
+                reloadOn: [focus]
+                reloadEvery: 5s
+                url: /api/jobs
+              content:
+                - type: columns
+                  children:
+                    - { type: text, text: { text: "Queued: {$n}", values: { n: !cel "data.counts.queued" } }, style: strong }
+                    - { type: text, text: { text: "Running: {$n}", values: { n: !cel "data.counts.running" } }, style: strong }
+                    - { type: text, text: { text: "Done: {$n}", values: { n: !cel "data.counts.done" } }, style: strong }
+                    - { type: text, text: { text: "Failed: {$n}", values: { n: !cel "data.counts.failed" } }, style: strong }
+                - type: list
+                  rows: !cel "data.jobs"
+                  columns:
+                    - header: Job
+                      value: !cel "row.id"
+                    - header: Status
+                      value: !cel "row.status"
+                    - header: Attempts
+                      value: !cel "string(row.attempts)"
+                    - header: Last error
+                      value: !cel "row.lastError"
+                  rowActions:
+                    - mutation:
+                        kind: Ui.Mutation
+                        inputModel: !ref JobRef
+                        outputModel:
+                          kind: Telo.JsonSchema
+                          schema:
+                            type: object
+                            required: [id, cancelled, state]
+                            properties: { id: { type: string }, cancelled: { type: boolean }, state: { type: string } }
+                        url: /api/jobs/cancel
+                        invalidates: [/api/jobs]
+                      inputs: { id: !cel "row.id" }
+                      label: Cancel
+                      enabled:
+                        condition: !cel "row.status == 'queued'"
+                        message: Only a queued job can be cancelled.
+                    - mutation:
+                        kind: Ui.Mutation
+                        inputModel: !ref JobRef
+                        outputModel:
+                          kind: Telo.JsonSchema
+                          schema:
+                            type: object
+                            required: [id, requeued, state]
+                            properties: { id: { type: string }, requeued: { type: boolean }, state: { type: string } }
+                        url: /api/jobs/requeue
+                        invalidates: [/api/jobs]
+                      inputs: { id: !cel "row.id" }
+                      label: Requeue
+                      enabled:
+                        condition: !cel "row.status == 'failed'"
+                        message: Only a failed job can be requeued.
+---
+kind: Http.Api
+metadata: { name: routes }
+# A queue whose storage cannot be reached, or answers wrongly, is the server's problem, not the caller's.
+catches:
+  - status: 503
+    content:
+      application/json:
+        body: { error: !cel "error.code", message: !cel "error.message" }
+routes:
+  - request:
+      path: /jobs
+      method: POST
+      schema:
+        body:
+          type: object
+          additionalProperties: false
+          required: [jobType, seconds, failFirst]
+          properties:
+            jobType: { type: string, enum: [report, export, email] }
+            seconds: { type: integer, minimum: 0, maximum: 60 }
+            failFirst: { type: integer, minimum: 0, maximum: 10 }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [jobType, seconds, failFirst]
+          properties: { jobType: { type: string }, seconds: { type: integer }, failFirst: { type: integer } }
+      steps:
+        - name: enqueue
+          invoke:
+            kind: Queue.Enqueue
+            queue: !ref jobs
+          inputs:
+            id: !cel "inputs.jobType + '-' + uuidv4()"
+            message: { jobType: !cel "inputs.jobType", seconds: !cel "inputs.seconds", failFirst: !cel "inputs.failFirst" }
+      outputs:
+        id: !cel "steps.enqueue.result.id"
+    inputs:
+      jobType: !cel "request.body.jobType"
+      seconds: !cel "request.body.seconds"
+      failFirst: !cel "request.body.failFirst"
+    returns:
+      - status: 202
+        content:
+          application/json:
+            body: !cel "result"
+
+  - request: { path: /jobs, method: GET }
+    # What the page reads: the queue's own counts, and the jobs of each state in turn.
+    handler:
+      kind: Telo.Sequence
+      steps:
+        - name: stats
+          invoke: { kind: Queue.Stats, queue: !ref jobs }
+          inputs: {}
+        - name: running
+          invoke: !ref listJobs
+          inputs: { state: running, limit: 100 }
+        - name: pending
+          invoke: !ref listJobs
+          inputs: { state: pending, limit: 100 }
+        - name: scheduled
+          invoke: !ref listJobs
+          inputs: { state: scheduled, limit: 100 }
+        - name: dead
+          invoke: !ref listJobs
+          inputs: { state: dead, limit: 100 }
+        - name: completed
+          invoke: !ref listJobs
+          inputs: { state: completed, limit: 100 }
+        - name: cancelled
+          invoke: !ref listJobs
+          inputs: { state: cancelled, limit: 100 }
+      outputs:
+        counts:
+          queued: !cel "steps.stats.result.pending + steps.stats.result.scheduled"
+          running: !cel "steps.stats.result.running"
+          done: !cel "size(steps.completed.result.messages)"
+          failed: !cel "steps.stats.result.dead"
+        jobs: !cel >-
+          steps.running.result.messages.map(m, {'id': m.id, 'status': 'running', 'attempts': m.attempts, 'lastError': has(m.lastError) && m.lastError != null ? m.lastError.message : ''})
+          + steps.pending.result.messages.map(m, {'id': m.id, 'status': 'queued', 'attempts': m.attempts, 'lastError': has(m.lastError) && m.lastError != null ? m.lastError.message : ''})
+          + steps.scheduled.result.messages.map(m, {'id': m.id, 'status': 'queued', 'attempts': m.attempts, 'lastError': has(m.lastError) && m.lastError != null ? m.lastError.message : ''})
+          + steps.dead.result.messages.map(m, {'id': m.id, 'status': 'failed', 'attempts': m.attempts, 'lastError': has(m.lastError) && m.lastError != null ? m.lastError.message : ''})
+          + steps.completed.result.messages.map(m, {'id': m.id, 'status': 'done', 'attempts': m.attempts, 'lastError': has(m.lastError) && m.lastError != null ? m.lastError.message : ''})
+          + steps.cancelled.result.messages.map(m, {'id': m.id, 'status': 'cancelled', 'attempts': m.attempts, 'lastError': has(m.lastError) && m.lastError != null ? m.lastError.message : ''})
+    inputs: {}
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+
+  - request:
+      path: /jobs/cancel
+      method: POST
+      schema:
+        body:
+          type: object
+          additionalProperties: false
+          required: [id]
+          properties: { id: { type: string, minLength: 1 } }
+    handler: { kind: Queue.Cancel, queue: !ref jobs }
+    inputs:
+      id: !cel "request.body.id"
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+
+  - request:
+      path: /jobs/requeue
+      method: POST
+      schema:
+        body:
+          type: object
+          additionalProperties: false
+          required: [id]
+          properties: { id: { type: string, minLength: 1 } }
+    handler: { kind: Queue.Requeue, queue: !ref jobs }
+    inputs:
+      id: !cel "request.body.id"
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+---
+kind: Telo.JsonSchema
+metadata: { name: JobRef }
+schema: { type: object, required: [id], additionalProperties: false, properties: { id: { type: string } } }
+---
+kind: Telo.OpenUrl
+metadata: { name: openUi }

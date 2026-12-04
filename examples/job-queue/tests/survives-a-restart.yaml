@@ -1,0 +1,114 @@
+kind: Telo.Application
+metadata:
+  name: JobQueueRestartTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/job-queue` twice over one durable directory. The first run is
+    stopped with a job queued behind a slow one; the second finds both jobs in the
+    database and runs them.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Timer: ../../../modules/timer
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: JOB_QUEUE_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+# The first process: a slow job holds the worker, a second job waits behind it, then the app stops.
+kind: Telo.Sequence
+metadata: { name: firstProcess }
+with:
+  - kind: App.Instance
+    metadata: { name: first }
+    source: ../telo.yaml
+    ports: { http: 8885 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('job-queue-restart')" } }
+targets:
+  - !ref first
+steps:
+  - name: slow
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8885/api/jobs" }
+    inputs: { body: { jobType: report, seconds: 4, failFirst: 0 } }
+  - name: waiting
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8885/api/jobs" }
+    inputs: { body: { jobType: export, seconds: 0, failFirst: 0 } }
+  - { name: seen, value: { n: 0, slow: "", waiting: "" } }
+  - name: awaitRunning
+    while: !cel "steps.seen.result.slow != 'running' && steps.seen.result.n < 40"
+    do:
+      - name: wait
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 250ms, value: {} }
+      - name: read
+        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8885/api/jobs" }
+      - name: seen
+        value:
+          n: !cel "steps.seen.result.n + 1"
+          slow: !cel "steps.read.result.body.jobs.filter(j, j.id == steps.slow.result.body.id).map(j, j.status).join('')"
+          waiting: !cel "steps.read.result.body.jobs.filter(j, j.id == steps.waiting.result.body.id).map(j, j.status).join('')"
+outputs:
+  slowId: !cel "steps.slow.result.body.id"
+  waitingId: !cel "steps.waiting.result.body.id"
+  slow: !cel "steps.seen.result.slow"
+  waiting: !cel "steps.seen.result.waiting"
+---
+# The second process: the same database. Both jobs are still there and both run.
+kind: Telo.Sequence
+metadata: { name: secondProcess }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [slowId, waitingId]
+    properties: { slowId: { type: string }, waitingId: { type: string } }
+with:
+  - kind: App.Instance
+    metadata: { name: second }
+    source: ../telo.yaml
+    ports: { http: 8885 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('job-queue-restart')" } }
+targets:
+  - !ref second
+steps:
+  - { name: seen, value: { n: 0, slow: "", waiting: "" } }
+  - name: awaitDone
+    while: !cel "steps.seen.result.waiting != 'done' && steps.seen.result.n < 60"
+    do:
+      - name: wait
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 500ms, value: {} }
+      - name: read
+        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8885/api/jobs" }
+      - name: seen
+        value:
+          n: !cel "steps.seen.result.n + 1"
+          slow: !cel "steps.read.result.body.jobs.filter(j, j.id == inputs.slowId).map(j, j.status).join('')"
+          waiting: !cel "steps.read.result.body.jobs.filter(j, j.id == inputs.waitingId).map(j, j.status).join('')"
+outputs:
+  slow: !cel "steps.seen.result.slow"
+  waiting: !cel "steps.seen.result.waiting"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: first
+    invoke: !ref firstProcess
+    inputs: {}
+  - name: second
+    invoke: !ref secondProcess
+    inputs: { slowId: !cel "steps.first.result.slowId", waitingId: !cel "steps.first.result.waitingId" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        stoppedWhile: { slow: !cel "steps.first.result.slow", waiting: !cel "steps.first.result.waiting" }
+        afterRestart: { waiting: !cel "steps.second.result.waiting" }
+      expected:
+        stoppedWhile: { slow: running, waiting: queued }
+        afterRestart: { waiting: done }

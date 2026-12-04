@@ -147,7 +147,7 @@ routes:
     inputs:
       cookie: !cel "'cookie' in request.headers ? request.headers['cookie'] : ''"
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, required: [cookie], properties: { cookie: { type: string } } }
@@ -165,7 +165,7 @@ routes:
       path: /connect
       schema: { body: { type: object, additionalProperties: false, properties: {} } }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       outputType: !ref ConsentLink
       value: { url: /api/auth/consent }
     returns:
@@ -185,7 +185,7 @@ routes:
     inputs:
       outcome: !cel "request.query.outcome"
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, required: [outcome], properties: { outcome: { type: string } } }
@@ -203,7 +203,7 @@ routes:
       method: POST
       path: /signout
       schema: { body: { type: object, additionalProperties: false, properties: {} } }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 200
         cookies: [{ cookie: !ref sessionCookie, maxAge: 0s }]
@@ -216,7 +216,7 @@ metadata: { name: consoleApi }
 routes:
   - request: { method: GET, path: /auth/user }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       outputType: !ref Account
       value: { email: ada.nowak@example.com }
     returns:
@@ -242,7 +242,7 @@ routes:
             id.in: { type: array, items: { type: string } }
     inputs: !cel "request.query"
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema:
@@ -281,7 +281,7 @@ routes:
             id.in: { type: array, items: { type: string } }
     inputs: !cel "request.query"
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema:
@@ -355,7 +355,7 @@ routes:
               throw: { code: PERIOD_REVERSED, displayMessage: "The period must not start after it ends." }
         - name: report
           invoke:
-            kind: Run.Value
+            kind: Telo.Value
             inputType: !ref ReportRequest
             bindings:
               month: !cel "string(slice(inputs.period.from, 0, 7))"
@@ -427,7 +427,7 @@ routes:
             project: { type: string }
     inputs: !cel "request.body"
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       inputType: !ref DraftRequest
       outputType: !ref DraftAnswer
       value:
@@ -491,7 +491,7 @@ routes:
             sheet: { type: string }
     inputs: !cel "request.body"
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       inputType: !ref RemindRequest
       outputType: !ref RemindAnswer
       value: { sentTo: !cel "inputs.email" }

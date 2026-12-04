@@ -5,7 +5,7 @@
 //
 // `telo upgrade` already does the work for one manifest; what's missing is knowing WHICH files to
 // hand it. Discovery can't be a glob of `*/telo.yaml`: an example may ship several runnable
-// manifests under one directory (`examples/aws/lambda/{direct,sqs,http-api,multi-kind}.yaml`), and
+// manifests under one directory (`<dir>/{one,two}.yaml`), and
 // `telo upgrade <dir>` only ever resolves `<dir>/telo.yaml`. So we walk for files instead, and
 // select on content — a file with a top-level `imports:` block is a module doc by definition,
 // since a partial file may not carry one.

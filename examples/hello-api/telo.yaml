@@ -3,15 +3,12 @@ metadata:
   name: HelloApiExample
   version: 1.0.0
   description: |
-    Simplest possible HTTP API: a single `GET /v1/hello?name=…` route backed
-    by a typed `Run.Value`. Shows how `Http.Server` mounts an `Http.Api`, how
-    the request schema feeds a CEL expression on `inputs`, and how the
-    handler's output flows into the response body via `result.*`.
-
-    Run, then:
-        curl 'http://localhost:8845/v1/hello?name=World'
+    A minimal HTTP API: one greeting route that takes a name in the query string
+    and returns JSON, with generated API documentation to browse and try it from.
+    Shows how a request schema feeds a handler's inputs, and how the handler's
+    result shapes the response body, with no code written.
 requires: { telo: ">=0.133.0" }
-imports: { Http: ../../modules/http-server, Run: ../../modules/run }
+imports: { Http: ../../modules/http-server }
 targets:
   - !ref exampleServer
   - name: openDocs
@@ -55,7 +52,7 @@ routes:
               greeting: !interpolate "${{ result.message }}!"
               nice: "WOW"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: sayHello }
 inputType:
   kind: Telo.JsonSchema

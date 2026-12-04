@@ -4,20 +4,14 @@ metadata:
   version: 1.0.0
   categories: [AI, UI]
   description: |
-    A chat over Claude with image and PDF uploads and tools, in a browser. The
-    assistant can look up the weather, Wikipedia, exchange rates and the time
-    anywhere, and save notes after you approve each one; a small model names each
-    new conversation. The page draws its
-    upload button from what the model accepts, conversations and the turn journal
-    and uploaded files live in one state directory, and a turn keeps running when
-    the page is closed: reopening the conversation reads it back and follows the
-    turn that is still going.
+    A chat over Claude in a browser, with image and PDF uploads. The assistant
+    looks up the weather, Wikipedia, exchange rates and the time, searches the
+    Telo hub for modules and resource kinds, and saves notes after you approve
+    each one. Conversations, the turn journal and uploaded files live in one state
+    directory, and a turn keeps running when the page is closed.
 
-    Run with the Anthropic key in the environment (or in a sibling `.env.local`
-    file, which the CLI loads from the manifest's directory):
+    Run with the Anthropic key in the environment:
         ANTHROPIC_API_KEY=sk-ant-...
-    and the page opens in the browser on a host that has one, else open
-    http://localhost:8080.
 requires: { telo: ">=0.133.0" }
 lang: en
 imports:
@@ -25,6 +19,8 @@ imports:
   HttpClient: ../../modules/http-client
   Ai: ../../modules/ai
   Anthropic: ../../modules/anthropic
+  AiMcp: ../../modules/ai-mcp
+  Mcp: ../../modules/mcp-client
   AiConversationSql: ../../modules/ai-conversation-sql
   # Not `AiChat`: an alias equal to the module's own name makes its private kinds
   # unreachable until that analyzer defect is fixed.
@@ -60,6 +56,12 @@ variables:
   titleModel: { env: TITLE_MODEL, type: string, default: claude-haiku-5-5 }
   # Anthropic's API, or a gateway in front of it.
   anthropicUrl: { env: ANTHROPIC_BASE_URL, type: string, default: "https://api.anthropic.com/v1" }
+  # The Telo hub's MCP endpoint, whose tools the assistant gets beside its own.
+  hubMcpUrl:
+    env: HUB_MCP_URL
+    type: string
+    x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
+    default: https://telo.sh/mcp
 secrets: { anthropicApiKey: { env: ANTHROPIC_API_KEY, type: string } }
 ---
 # Anthropic's API with the key, shared by the chat model and the title model.
@@ -106,6 +108,8 @@ agent:
     - Format answers in Markdown: short paragraphs, bullet lists, and a table when
       comparing values. Cite the Wikipedia link when you used it.
     - Save a note only when the user asks for one.
+    - For questions about Telo modules, resource kinds or examples, use the `hub_`
+      tools: they search the Telo hub. Never guess a module's name or fields.
   maxSteps: 8
   toolProviders:
     - provider:
@@ -236,6 +240,14 @@ agent:
               createParents: true
               maxBytes: 65536
             result: !cel "'Saved ' + string(result.bytesWritten) + ' bytes.'"
+    # Discovered from the hub when a turn starts; the agent never learns they are MCP.
+    - provider:
+        kind: AiMcp.ToolProvider
+        client:
+          kind: Mcp.HttpClient
+          url: !cel "variables.hubMcpUrl"
+          clientInfo: { name: chat, version: 1.0.0 }
+      prefix: hub_
   model:
     kind: Anthropic.MessagesModelStream
     model: !cel "variables.model"

@@ -1,0 +1,122 @@
+kind: Telo.Application
+metadata:
+  name: ApprovalStopDuringPaymentTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/approval-workflow` twice over one durable directory. The first
+    run is stopped while the stand-in payment is in flight; the second continues the
+    run and ends with exactly one payment row for the expense.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Timer: ../../../modules/timer
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: APPROVAL_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+# The first process: submits a small expense and is stopped once it is paying.
+kind: Telo.Sequence
+metadata: { name: firstProcess }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [employee], properties: { employee: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: first }
+    source: ../telo.yaml
+    ports: { http: 8874 }
+    # Longer than the 5s a stopping app waits for background work, so the stop
+    # abandons the payment mid-flight.
+    variables: { paymentTime: 8s }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('approval-stop-during-payment')" } }
+targets:
+  - !ref first
+steps:
+  - name: submit
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8874/api/expenses" }
+    inputs: { body: { employee: !cel "inputs.employee", amountCents: 500, reason: pens } }
+  - { name: paying, value: { n: 0, steps: "" } }
+  - name: awaitPaying
+    while: !cel "!steps.paying.result.steps.endsWith('paying') && steps.paying.result.n < 40"
+    do:
+      - name: wait
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 250ms, value: {} }
+      - name: read
+        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8874/api/expenses" }
+      - name: paying
+        value:
+          n: !cel "steps.paying.result.n + 1"
+          steps: !cel "steps.read.result.body.expenses.filter(e, e.employee == inputs.employee).map(e, e.steps).join('')"
+outputs:
+  steps: !cel "steps.paying.result.steps"
+  runId: !cel "steps.submit.result.body.runId"
+---
+# The second process: the same durable directory, the same run, nothing submitted.
+kind: Telo.Sequence
+metadata: { name: secondProcess }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [employee, runId]
+    properties: { employee: { type: string }, runId: { type: string } }
+with:
+  - kind: App.Instance
+    metadata: { name: second }
+    source: ../telo.yaml
+    ports: { http: 8874 }
+    variables: { paymentTime: 1s }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('approval-stop-during-payment')" } }
+targets:
+  - !ref second
+steps:
+  - { name: done, value: { n: 0, status: "" } }
+  - name: awaitDone
+    while: !cel "steps.done.result.status != 'completed' && steps.done.result.n < 60"
+    do:
+      - name: wait
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 500ms, value: {} }
+      - name: read
+        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8874/api/expenses" }
+      - name: done
+        value:
+          n: !cel "steps.done.result.n + 1"
+          status: !cel "steps.read.result.body.expenses.filter(e, e.employee == inputs.employee).map(e, e.status).join('')"
+  - name: payments
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8874/api/payments" }
+  - name: expense
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8874/api/expenses" }
+outputs:
+  status: !cel "steps.done.result.status"
+  payments: !cel "steps.payments.result.body.payments.filter(p, p.run == inputs.runId).size()"
+  fromRecord: !cel "steps.expense.result.body.expenses.filter(e, e.employee == inputs.employee).map(e, e.fromRecord)[0]"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: who, value: !cel "'pay-' + uuidv4()" }
+  - name: first
+    invoke: !ref firstProcess
+    inputs: { employee: !cel "steps.who.result" }
+  - name: second
+    invoke: !ref secondProcess
+    inputs: { employee: !cel "steps.who.result", runId: !cel "steps.first.result.runId" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        stoppedWhile: !cel "steps.first.result.steps"
+        status: !cel "steps.second.result.status"
+        paymentRows: !cel "steps.second.result.payments"
+      expected:
+        stoppedWhile: received → approved by the rule → paying
+        status: completed
+        paymentRows: 1

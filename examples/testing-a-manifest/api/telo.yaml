@@ -8,12 +8,8 @@ metadata:
     the rule's result onto a response. Exported as an instance, so the
     application mounts it on a port and an integration test mounts it on a
     throwaway server — the route is written once.
-imports:
-  Cart: ../cart
-  Http: ../../../modules/http-server
-exports:
-  resources:
-    - cartApi
+imports: { Cart: ../cart, Http: ../../../modules/http-server }
+exports: { resources: [cartApi] }
 ---
 kind: Http.Api
 metadata: { name: cartApi }

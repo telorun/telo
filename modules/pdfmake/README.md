@@ -85,6 +85,8 @@ content:
 A row carrying `style: totalsRow` renders as the totals row — the styling
 travels in the data, which is what replaces pdfmake's row callbacks.
 
+A runnable report that draws a chart into a PDF with one shared typeface is in [One typeface for a chart and its page](./docs/shared-typeface.md).
+
 ## Where this is not a mirror
 
 pdfmake takes **functions** for table layout, page backgrounds, headers, footers

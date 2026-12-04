@@ -24,7 +24,7 @@ metadata:
     (b) TS unit tests on the markup module. Neither exists yet.
 
     Visual ANSI rendering on a real TTY is not automated either; verify
-    by running examples/chat-console.yaml interactively.
+    by running a streaming console app interactively.
 imports: { Console: ../, Stream: ../../stream, Assert: ../../assert }
 targets:
   - !ref testWriteLine

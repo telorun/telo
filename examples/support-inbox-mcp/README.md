@@ -1,6 +1,6 @@
-# Support inbox — one app, a REST API, an MCP server and a web page
+# I want to let an assistant work my support inbox
 
-Three front doors onto the same two handlers:
+`support-inbox-mcp` is one app with three front doors onto the same two handlers: a REST API, an MCP server an assistant can call, and a web page where a person works the inbox.
 
 ```
 Http.Server (:8066)
@@ -10,30 +10,29 @@ Http.Server (:8066)
                                  (the page calls the /api routes)
 ```
 
-`searchTickets` and `closeTicket` are declared once. The HTTP route describes
-them for a browser (`request.query` → SQL bindings → JSON body); the MCP tool
-entry describes them for a model (`argumentsSchema` → `inputs:` → a rendered
-`content` block). Neither surface is a wrapper around the other, and there is no
-second process to deploy or keep in step.
+## What you'll see
+
+A page at http://localhost:8066/ listing the tickets in a table, each open one with a Close button, and the API reference at `/docs`. An MCP client pointed at `http://localhost:8066/mcp` sees two tools, `search_tickets` and `close_ticket`, and the instructions telling it how to use them.
 
 ## Run it
 
 ```sh
-telo ./examples/support-inbox-mcp
-
-curl -s 'localhost:8066/api/tickets?q=login'
+telo run ./examples/support-inbox-mcp
 ```
 
-Open http://localhost:8066/ for the inbox: the tickets in a table, each open one with a Close button.
+Nothing else is needed: the tickets live in a SQLite file, seeded with three rows.
 
-## Talk to it as an MCP client
+## Try this
+
+1. Search over HTTP: `curl -s 'localhost:8066/api/tickets?q=login'` returns tickets 1 and 3. [Test](tests/serves-tickets-over-http-and-mcp.yaml)
+2. Ask the MCP endpoint what it offers with a `tools/list` call. It answers with `search_tickets` and `close_ticket`. [Test](tests/serves-tickets-over-http-and-mcp.yaml)
+3. Call `search_tickets` with `{"query":"login"}`. The same two tickets come back rendered as text lines for a model. [Test](tests/serves-tickets-over-http-and-mcp.yaml)
+4. Press Close on ticket 2 in the page. It calls the route the assistant's tool also uses, and the inbox then shows `open, closed, open`. [Test](tests/serves-tickets-over-http-and-mcp.yaml)
+5. Call `close_ticket` with an id that does not exist. The result sets `isError: true` and says so, instead of failing the call. [Test](tests/serves-tickets-over-http-and-mcp.yaml)
+
+The MCP calls are plain JSON-RPC over HTTP:
 
 ```sh
-curl -s -XPOST localhost:8066/mcp \
-  -H 'content-type: application/json' \
-  -H 'accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-
 curl -s -XPOST localhost:8066/mcp \
   -H 'content-type: application/json' \
   -H 'accept: application/json, text/event-stream' \
@@ -41,20 +40,18 @@ curl -s -XPOST localhost:8066/mcp \
        "params":{"name":"search_tickets","arguments":{"query":"login"}}}'
 ```
 
-Any MCP client works — point Claude Desktop, Cursor, or your own agent at
-`http://localhost:8066/mcp`. The `instructions:` block on `Mcp.HttpEndpoint` is
-handed to the client on `initialize`, so the model is told how to use the tools
-before it calls one.
+## How it works
 
-## Notes worth stealing
+`searchTickets` and `closeTicket` are declared once. The HTTP route describes them for a browser (`request.query` becomes SQL bindings, the rows become a JSON body); the MCP tool entry describes them for a model (`argumentsSchema` becomes `inputs:`, the rows become a rendered `content` block). Neither surface wraps the other, and there is no second process to deploy or keep in step. The page is a `UiReact.App` drawn from the `/api` routes.
 
-- **A miss is not an error.** `close_ticket` on an unknown id sets
-  `isError: true` in the tool result rather than throwing: the model reads the
-  message and picks another id. Throwing is for the caller, `isError` is for the
-  model. `catches:` is there when you do want a JSON-RPC error.
-- **Tool descriptions are the interface.** `description` and `argumentsSchema`
-  are the only things the model sees. `"The ticket id, as returned by
-  search_tickets"` is what stops it inventing ids.
-- **Stateless by default.** `Mcp.HttpEndpoint` mints no session unless
-  `stateful: true`, so a tools-only server scales horizontally with no sticky
-  routing.
+Notes worth stealing:
+
+- **A miss is not an error.** `close_ticket` on an unknown id sets `isError: true` in the tool result rather than throwing: the model reads the message and picks another id. Throwing is for the caller, `isError` is for the model. `catches:` is there when you do want a JSON-RPC error.
+- **Tool descriptions are the interface.** `description` and `argumentsSchema` are the only things the model sees. "The ticket id, as returned by search_tickets" is what stops it inventing ids. The `instructions:` block on `Mcp.HttpEndpoint` is handed to the client on `initialize`.
+- **Stateless by default.** `Mcp.HttpEndpoint` mints no session unless `stateful: true`, so a tools-only server scales horizontally with no sticky routing.
+
+## Change it
+
+- Point Claude Desktop, Cursor or your own agent at `http://localhost:8066/mcp` and ask it to close the login tickets.
+- Add a third tool, `reopen_ticket`, over a second `Telo.Sequence`.
+- Set `PORT` and `DB_FILE` to run a second copy beside the first.

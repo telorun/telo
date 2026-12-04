@@ -4,6 +4,7 @@ import {
   isRetryable,
   retryAfterMs,
   retryBackoffMs,
+  toPlainJson,
   type InvokeStepRetry,
   type CancellationToken,
   type ControllerContext,
@@ -36,7 +37,7 @@ interface ClientInfo {
 interface HttpClientManifest {
   kind: string;
   metadata: { name: string };
-  url: string;
+  url: unknown;
   headers?: Record<string, string>;
   sessionProvider?: unknown;
   clientInfo?: ClientInfo;
@@ -89,6 +90,8 @@ export class McpHttpClient {
   private handshakePromise: Promise<string | null> | null = null;
   private readonly clientInfo: ClientInfo;
   private readonly protocolVersion: string;
+  /** The endpoint as text: a `Telo.Url` value is decoded, never a string. */
+  private readonly url: string;
   /** Mode discriminator (external vs self-handshake): whether a
    *  `sessionProvider` was configured at all. Captured as a plain presence
    *  check so it stays correct whether the slot still holds the unresolved ref
@@ -104,6 +107,7 @@ export class McpHttpClient {
     private readonly manifest: HttpClientManifest,
     private readonly ctx: ResourceContext,
   ) {
+    this.url = toPlainJson(manifest.url) as string;
     this.clientInfo = manifest.clientInfo ?? DEFAULT_CLIENT_INFO;
     this.protocolVersion = manifest.protocolVersion ?? DEFAULT_PROTOCOL_VERSION;
     // Capture provider presence + best-effort name from the unresolved ref now —
@@ -121,14 +125,8 @@ export class McpHttpClient {
     // Config validation only — no network I/O. The handshake fires lazily on
     // first invoke() (self-handshake mode) or never (external provider mode) —
     // so the session it may open is what this effect's inverse terminates.
-    if (!this.manifest.url) {
+    if (!this.url) {
       throw transportError("Mcp.HttpClient requires a `url` field");
-    }
-    try {
-      // Validate URL shape up-front so a typo throws at boot, not on first call.
-      new URL(this.manifest.url);
-    } catch {
-      throw transportError(`Mcp.HttpClient: invalid URL '${this.manifest.url}'`);
     }
     return ctx.effect("mcp session", async () => ({
       result: undefined,
@@ -247,7 +245,7 @@ export class McpHttpClient {
         if (isInvokeErrorWithCode(retryErr, "ERR_MCP_SESSION_INVALID")) {
           throw sessionInvalidError(
             "Mcp.HttpClient: session rejected after re-handshake; giving up",
-            { url: this.manifest.url },
+            { url: this.url },
           );
         }
         throw retryErr;
@@ -267,7 +265,7 @@ export class McpHttpClient {
     const request = this.buildRequest(inputs);
     try {
       const { result } = await postJsonRpc(
-        this.manifest.url,
+        this.url,
         this.manifest.headers ?? {},
         sessionId,
         request,
@@ -286,7 +284,7 @@ export class McpHttpClient {
       method: "notifications/cancelled",
       params: { requestId, ...(reason !== undefined ? { reason } : {}) },
     };
-    postJsonRpc(this.manifest.url, this.manifest.headers ?? {}, sessionId, note).catch(
+    postJsonRpc(this.url, this.manifest.headers ?? {}, sessionId, note).catch(
       (err: unknown) => {
         this.ctx.log.warn(
           "Could not tell the MCP server a request was cancelled",
@@ -373,7 +371,7 @@ export class McpHttpClient {
       },
     };
     const { responseSessionId } = await postJsonRpc(
-      this.manifest.url,
+      this.url,
       this.manifest.headers ?? {},
       null,
       initializeReq,
@@ -384,7 +382,7 @@ export class McpHttpClient {
       method: "notifications/initialized",
     };
     await postJsonRpc(
-      this.manifest.url,
+      this.url,
       this.manifest.headers ?? {},
       responseSessionId,
       initializedNote,
@@ -406,7 +404,7 @@ export class McpHttpClient {
 
   snapshot(): Record<string, unknown> {
     return {
-      url: this.manifest.url,
+      url: this.url,
       sessionProviderName: this.sessionProviderName,
       protocolVersion: this.protocolVersion,
     };
@@ -423,7 +421,7 @@ export class McpHttpClient {
     if (this.hasSessionProvider || !sessionId) return;
     try {
       await fetchOrThrow(
-        this.manifest.url,
+        this.url,
         {
           method: "DELETE",
           headers: { "Mcp-Session-Id": sessionId, ...(this.manifest.headers ?? {}) },

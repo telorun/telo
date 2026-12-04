@@ -7,8 +7,7 @@ metadata:
     kinds in YAML alone and posts through both to a receiver it stands up itself,
     so what it prints is the round trip: a kind declared, instantiated and
     delivered.
-imports:
-  Assert: ../../../modules/assert
+imports: { Assert: ../../../modules/assert }
 targets:
   - !ref test
 ---

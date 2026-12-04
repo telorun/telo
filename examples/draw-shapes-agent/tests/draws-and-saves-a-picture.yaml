@@ -1,0 +1,134 @@
+kind: Telo.Application
+metadata:
+  name: DrawShapesAgentExampleTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/draw-shapes-agent` against a stand-in for OpenAI's API, reached
+    through the example's `OPENAI_BASE_URL`. The stand-in plays the model's side of
+    the loop: a request carrying tools is answered with a `draw` call, then a
+    `validate` call, then a summary, and a request with no tools (the reviewer)
+    with PASS. The drawing request then returns a link, the saved picture is
+    served at it, and the page offers the prompt form.
+imports:
+  App: ../../../modules/app
+  Server: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  # The DIRECTORY each run's drawings go in; a run keeps its own subdirectory.
+  stateRoot:
+    env: DRAW_SHAPES_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: openai }
+    routes:
+      - request:
+          method: POST
+          path: /chat/completions
+          schema:
+            body:
+              type: object
+              required: [messages]
+              properties:
+                messages: { type: array, items: { type: object, additionalProperties: true } }
+                tools: { type: array }
+        handler: { kind: Telo.Sequence, steps: [] }
+        returns:
+          # The reviewer is the only caller without tools.
+          - status: 200
+            when: !cel "!has(request.body.tools)"
+            content:
+              application/json:
+                body:
+                  choices: [{ message: { content: PASS }, finish_reason: stop }]
+                  usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+          - status: 200
+            when: !cel "request.body.messages.filter(m, m.role == 'tool').size() == 0"
+            content:
+              application/json:
+                body:
+                  choices:
+                    - finish_reason: tool_calls
+                      message:
+                        role: assistant
+                        content: null
+                        tool_calls:
+                          - id: call_draw
+                            type: function
+                            function:
+                              name: draw
+                              arguments: !cel >-
+                                '{"documentId":"' + trimSuffix(request.body.messages.filter(m, m.role == 'user')[0].content.split(' ')[2], '.') +
+                                '","shapes":[{"x":100,"y":100,"width":300,"height":300,"label":"red square","color":"#DC2626"}]}'
+                  usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+          - status: 200
+            when: !cel "request.body.messages.filter(m, m.role == 'tool').size() == 1"
+            content:
+              application/json:
+                body:
+                  choices:
+                    - finish_reason: tool_calls
+                      message:
+                        role: assistant
+                        content: null
+                        tool_calls:
+                          - id: call_validate
+                            type: function
+                            function:
+                              name: validate
+                              arguments: '{"request":"a red square","shapes":[{"x":100,"y":100,"width":300,"height":300,"label":"red square","color":"#DC2626"}]}'
+                  usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+          - status: 200
+            content:
+              application/json:
+                body:
+                  choices: [{ message: { content: Drew one red square. }, finish_reason: stop }]
+                  usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+  - kind: Server.Server
+    metadata: { name: stub }
+    listen: { address: 127.0.0.1, port: 8333 }
+    mounts:
+      - { path: /v1, mount: !ref openai }
+  - kind: App.Instance
+    metadata: { name: draw }
+    source: ../telo.yaml
+    variables:
+      openaiBaseUrl: "http://127.0.0.1:8333/v1"
+      drawingsDir: !cel "variables.stateRoot.joinPath('drawings-example')"
+    secrets: { openaiApiKey: test-key }
+    ports: { http: 8334 }
+targets: [!ref stub, !ref draw]
+steps:
+  - name: page
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: "http://127.0.0.1:8334/_telo/ui/page", query: { path: / } }
+  - name: drawn
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8334/v1/drawings" }
+    inputs: { body: { prompt: a red square top-left } }
+  - name: picture
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:8334${{ steps.drawn.result.body.url }}" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        page: !cel "steps.page.result.body.children.map(c, c.type)"
+        status: !cel "steps.drawn.result.status"
+        link: !cel "steps.drawn.result.body.url.startsWith('/drawings/') && steps.drawn.result.body.url.endsWith('.png')"
+        summary: !cel "steps.drawn.result.body.summary"
+        served: !cel "steps.picture.result.status"
+        servedAs: !cel "steps.picture.result.headers['content-type']"
+      expected:
+        page: [text, text, form]
+        status: 201
+        link: true
+        summary: Drew one red square.
+        served: 200
+        servedAs: image/png
