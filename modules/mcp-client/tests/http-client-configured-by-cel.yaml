@@ -1,0 +1,89 @@
+kind: Telo.Application
+metadata:
+  name: McpClientHttpConfiguredByCelTest
+  version: 1.0.0
+  description: >-
+    An `Mcp.HttpClient` whose `url` comes from a variable and whose `headers` come
+    from a secret connects to the endpoint at that address.
+imports:
+  Mcp: ../../mcp-server
+  McpClient: ../
+  Http: ../../http-server
+  Assert: ../../assert
+variables:
+  endpoint:
+    env: MCP_CLIENT_TEST_ENDPOINT
+    type: string
+    x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
+    default: http://127.0.0.1:8958/mcp
+secrets: { token: { env: MCP_CLIENT_TEST_TOKEN, type: string, default: s3cret } }
+targets: [!ref test]
+---
+kind: Telo.Value
+metadata: { name: whoamiImpl }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: {} } }
+value: { who: ok }
+---
+kind: Mcp.Tools
+metadata: { name: WhoamiTools }
+entries:
+  - name: whoami
+    description: Synthetic tool.
+    argumentsSchema: { type: object, properties: {}, additionalProperties: false }
+    handler: !ref whoamiImpl
+    inputs: {}
+    result:
+      content:
+        - { type: text, text: ok }
+---
+kind: Mcp.HttpEndpoint
+metadata: { name: endpointUnderTest }
+serverInfo: { name: telo-test-cel, version: 1.0.0 }
+tools: [!ref WhoamiTools]
+---
+kind: McpClient.HttpClient
+metadata: { name: clientUnderTest }
+url: !cel "variables.endpoint"
+headers: { authorization: !interpolate "Bearer ${{ secrets.token }}" }
+clientInfo: { name: telo-test, version: 1.0.0 }
+---
+kind: McpClient.ToolsList
+metadata: { name: listTools }
+client: !ref clientUnderTest
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 8958 }
+    mounts:
+      # Answers 401 unless the header the client's secret builds is present.
+      - path: /mcp
+        mount: !ref endpointUnderTest
+        guard:
+          invoke:
+            kind: Telo.Sequence
+            inputType:
+              kind: Telo.JsonSchema
+              schema: { type: object, required: [authorization], properties: { authorization: { type: string } } }
+            steps:
+              - name: check
+                if: !cel "inputs.authorization != 'Bearer ' + secrets.token"
+                then:
+                  - { name: refuse, throw: { code: UNAUTHORIZED, displayMessage: Missing or wrong token. } }
+          inputs:
+            authorization: !cel "'authorization' in request.headers ? request.headers['authorization'] : ''"
+          catches:
+            - when: !cel "error.code == 'UNAUTHORIZED'"
+              status: 401
+              content: { application/problem+json: {} }
+targets: [!ref server]
+steps:
+  - name: list
+    invoke: !ref listTools
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.list.result.tools.map(t, t.name)"
+      expected: [whoami]

@@ -11,6 +11,12 @@ imports:
   App: ../../../modules/app
   HttpClient: ../../../modules/http-client
   Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: STREAMING_EXPORT_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
 targets:
   - !ref test
 ---
@@ -20,26 +26,27 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8080 }
+    ports: { http: 8912 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('streaming-export-export')" } }
 targets:
   - !ref app
 steps:
   - name: ndjson
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8080/export
+      url: http://127.0.0.1:8912/api/export
       method: GET
       headers: { accept: application/x-ndjson }
   - name: sse
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8080/export
+      url: http://127.0.0.1:8912/api/export
       method: GET
       headers: { accept: text/event-stream }
   - name: unsupported
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8080/export
+      url: http://127.0.0.1:8912/api/export
       method: GET
       headers: { accept: image/png }
 

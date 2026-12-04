@@ -1,0 +1,64 @@
+{
+  "tracks": [
+    {
+      "id": "start",
+      "title": "Start",
+      "description": "The smallest programs that run: a greeting, a command-line tool, an API, a web page and a desktop window.",
+      "examples": ["hello-world", "hello-cli", "hello-api", "hello-web", "hello-desktop"]
+    },
+    {
+      "id": "build-an-app",
+      "title": "Build an app",
+      "description": "Complete applications with a database, an API and screens, from a task list to a reporting console.",
+      "examples": ["todo-app", "url-shortener", "report-console"]
+    },
+    {
+      "id": "data",
+      "title": "Data and streams",
+      "description": "Moving data safely: transactional transfers between accounts and streaming imports and exports.",
+      "examples": ["money-transfer", "streaming-export"]
+    },
+    {
+      "id": "background-work",
+      "title": "Background work",
+      "description": "Work that happens without a request: queues, schedules, leases and durable workflows, each with a page to watch it.",
+      "examples": ["job-queue", "nightly-report", "exclusive-worker", "approval-workflow"]
+    },
+    {
+      "id": "integrations",
+      "title": "Integrations",
+      "description": "Talking to other systems: calling a remote API, receiving signed webhooks and serving tools over MCP.",
+      "examples": ["api-integration", "order-webhook", "support-inbox-mcp"]
+    },
+    {
+      "id": "ai",
+      "title": "AI",
+      "description": "Language-model applications: a chat with tools, semantic search over documents and an agent that draws.",
+      "examples": ["chat", "semantic-search", "draw-shapes-agent"]
+    },
+    {
+      "id": "security",
+      "title": "Security",
+      "description": "Who is calling: sign-in with sessions, and an API guarded by tokens and keys.",
+      "examples": ["sign-in", "api-key-microservice"]
+    },
+    {
+      "id": "operate",
+      "title": "Operate",
+      "description": "Running an application well: logs and traces, tests for a manifest, and changing a schema over time.",
+      "examples": ["observability", "testing-a-manifest", "schema-evolution"]
+    },
+    {
+      "id": "extend",
+      "title": "Extend",
+      "description": "Growing Telo itself: writing your own resource kind and splitting an application into local modules.",
+      "examples": ["custom-kind", "local-modules"]
+    },
+    {
+      "id": "gallery",
+      "title": "Gallery",
+      "description": "Every screen component in every theme and language.",
+      "examples": ["ui-gallery"]
+    }
+  ]
+}

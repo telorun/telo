@@ -13,6 +13,8 @@ imports:
   Run: ../../../modules/run
   App: ../../../modules/app
   Timer: ../../../modules/timer
+  Sql: ../../../modules/sql
+  SQLite: ../../../modules/sqlite
   Assert: ../../../modules/assert
 variables:
   # Anchored at the working directory, as the example's own `dbFile` is: a value
@@ -46,6 +48,10 @@ source: ../telo.yaml
 variables:
   dbFile: !cel "variables.dbFile"
 ---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
 kind: Run.Loop
 metadata: { name: awaitReleases }
 condition: !cel >-
@@ -61,6 +67,17 @@ metadata: { name: test }
 steps:
   - name: awaitExits
     invoke: !ref awaitReleases
+  - name: rows
+    invoke:
+      kind: Sql.Query
+      connection: !ref db
+    inputs: { sql: "SELECT id, contactEmail, plan FROM accounts ORDER BY id", bindings: [] }
+  # The removed column is still in the table: tombstoned, not dropped.
+  - name: kept
+    invoke:
+      kind: Sql.Query
+      connection: !ref db
+    inputs: { sql: "SELECT id, signup_notes FROM accounts ORDER BY id", bindings: [] }
   - name: verifyEachRelease
     invoke: { kind: Assert.Equals }
     inputs:
@@ -68,4 +85,15 @@ steps:
         releaseOne: !cel "resources.releaseOne.status.exitCode"
         releaseTwo: !cel "resources.releaseTwo.status.exitCode"
         releaseTwoAgain: !cel "resources.releaseTwoAgain.status.exitCode"
-      expected: { releaseOne: 0, releaseTwo: 0, releaseTwoAgain: 0 }
+        rows: !cel "steps.rows.result.rows"
+        kept: !cel "steps.kept.result.rows"
+      expected:
+        releaseOne: 0
+        releaseTwo: 0
+        releaseTwoAgain: 0
+        rows:
+          - { id: 1, contactEmail: ada@example.com, plan: pro }
+          - { id: 2, contactEmail: grace@example.com, plan: free }
+        kept:
+          - { id: 1, signup_notes: came from the beta list }
+          - { id: 2, signup_notes: null }

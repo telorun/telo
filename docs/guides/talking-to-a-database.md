@@ -393,5 +393,6 @@ manifest is written against is not the same thing as the driver behind it.
   connection gives each test a fresh database with no cleanup.
 - **The full field reference** for every kind here is on the
   [hub](https://hub.telo.run), read from the published manifest.
-- **Working examples** — `feedback-api-repo` (repository handlers), `todo-app`
-  (generated CRUD), and `url-shortener` in the [examples](/examples) index.
+- **Working examples** — the `sql-repository` module's "A REST API over one table"
+  walkthrough on the [hub](https://hub.telo.run) (repository handlers), and `todo-app`
+  (generated CRUD) and `url-shortener` in the [examples](/examples) index.

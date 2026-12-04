@@ -1,0 +1,21 @@
+{
+  "name": "@telorun/ui-gallery-components",
+  "version": "1.0.2",
+  "license": "MIT",
+  "private": true,
+  "description": "Type-check only package for the ui-gallery example's browser components, written against the ui_react-1 ABI. Never published; the kernel builds the browser entry from source.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "yaml": "^2.8.3"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "typescript": "^5.0.0"
+  }
+}

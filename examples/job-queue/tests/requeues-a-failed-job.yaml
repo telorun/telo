@@ -1,0 +1,66 @@
+kind: Telo.Application
+metadata:
+  name: JobQueueRequeueTest
+  version: 1.0.0
+  description: >-
+    Adds a job to `examples/job-queue` that fails more often than the retry policy
+    allows, checks that it lands in failed, then requeues it.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Timer: ../../../modules/timer
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: JOB_QUEUE_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 8883 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('job-queue-requeue')" } }
+targets:
+  - !ref app
+steps:
+  - name: add
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8883/api/jobs" }
+    inputs: { body: { jobType: email, seconds: 0, failFirst: 10 } }
+  - { name: seen, value: { n: 0, status: "", attempts: "", lastError: "" } }
+  - name: awaitFailed
+    while: !cel "steps.seen.result.status != 'failed' && steps.seen.result.n < 60"
+    do:
+      - name: wait
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 500ms, value: {} }
+      - name: read
+        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8883/api/jobs" }
+      - name: seen
+        value:
+          n: !cel "steps.seen.result.n + 1"
+          status: !cel "steps.read.result.body.jobs.filter(j, j.id == steps.add.result.body.id).map(j, j.status).join('')"
+          attempts: !cel "steps.read.result.body.jobs.filter(j, j.id == steps.add.result.body.id).map(j, string(j.attempts)).join('')"
+          lastError: !cel "steps.read.result.body.jobs.filter(j, j.id == steps.add.result.body.id).map(j, j.lastError).join('')"
+  - name: requeue
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8883/api/jobs/requeue" }
+    inputs: { body: { id: !cel "steps.add.result.body.id" } }
+  - name: after
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8883/api/jobs" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        failed: { status: !cel "steps.seen.result.status", attempts: !cel "steps.seen.result.attempts", lastError: !cel "steps.seen.result.lastError" }
+        requeue: { status: !cel "steps.requeue.result.status", requeued: !cel "steps.requeue.result.body.requeued" }
+        notFailedAnyMore: !cel "steps.after.result.body.jobs.filter(j, j.id == steps.add.result.body.id).map(j, string(j.status != 'failed')).join('')"
+      expected:
+        failed: { status: failed, attempts: "4", lastError: Attempt 4 was set to fail }
+        requeue: { status: 200, requeued: true }
+        notFailedAnyMore: "true"

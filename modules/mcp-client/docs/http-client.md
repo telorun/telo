@@ -36,7 +36,7 @@ entire HTTP transport lifecycle:
 ```yaml
 kind: McpClient.HttpClient
 metadata: { name: <Name> }
-url: <string>                          # MCP endpoint URL
+url: https://mcp.example.com/mcp       # http(s) endpoint; may be !cel
 headers:                               # optional, static headers (see below)
   authorization: !interpolate "Bearer ${{ secrets.MCP_TOKEN }}"
 sessionProvider: <ProviderName>        # optional; switches to external mode
@@ -84,6 +84,15 @@ nothing to reconnect.
 External-mode sessions are minted outside the client's process (Redis, Vault,
 SQL row, OIDC) so the client can't refresh them transparently. See
 [Session Providers](./session-providers.md) for the abstract contract.
+
+## `url:` and compile-time CEL
+
+`url:` is an http or https address, written literally or computed with `!cel`
+from `variables`, `secrets` and `resources` — for instance
+`url: !cel "variables.endpoint"` with a variable typed `Telo.Url`. An address of
+another scheme, or one that is not a URL, is refused by `telo check` (`URL_INVALID`)
+and at boot. `headers`, `clientInfo` and `protocolVersion` take compile-time CEL
+too.
 
 ## Static `headers:`
 

@@ -1,0 +1,150 @@
+kind: Telo.Application
+metadata:
+  name: ApiIntegrationExampleTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/api-integration` twice over one grants file, against a stand-in
+    provider reached through the example's endpoint variables. The first run
+    signs in with the device grant and calls the API; the second reads the stored
+    grant, signs in with nothing and calls the API again. The stand-in answers
+    only the token the grant produced, so a call that reaches it authenticated
+    proves the credential sits on the client.
+imports:
+  App: ../../../modules/app
+  Channel: ../../../modules/channel
+  Server: ../../../modules/http-server
+  Assert: ../../../modules/assert
+variables:
+  # The DIRECTORY the grants files go in; each run keeps its own file.
+  stateRoot:
+    env: API_INTEGRATION_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: firstRun }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [run], properties: { run: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: first }
+    source: ../telo.yaml
+    awaitStart: false
+    variables:
+      issuer: http://127.0.0.1:8330
+      apiBaseUrl: http://127.0.0.1:8330
+      authorizationEndpoint: http://127.0.0.1:8330/authorize
+      tokenEndpoint: http://127.0.0.1:8330/token
+      deviceAuthorizationEndpoint: http://127.0.0.1:8330/device
+      grantsFile: !cel "variables.stateRoot.joinPath('grants-' + inputs.run + '.db')"
+    secrets: { clientId: test-client }
+  - kind: Channel.ReadUntil
+    metadata: { name: read }
+    channel: !ref first
+    timeout: "60s"
+targets: [!ref first]
+steps:
+  - name: output
+    invoke: !ref read
+    inputs: { until: "authenticated as octocat" }
+outputs:
+  text: !cel "steps.output.result.text"
+---
+kind: Telo.Sequence
+metadata: { name: secondRun }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [run], properties: { run: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: second }
+    source: ../telo.yaml
+    awaitStart: false
+    variables:
+      issuer: http://127.0.0.1:8330
+      apiBaseUrl: http://127.0.0.1:8330
+      authorizationEndpoint: http://127.0.0.1:8330/authorize
+      tokenEndpoint: http://127.0.0.1:8330/token
+      deviceAuthorizationEndpoint: http://127.0.0.1:8330/device
+      grantsFile: !cel "variables.stateRoot.joinPath('grants-' + inputs.run + '.db')"
+    secrets: { clientId: test-client }
+  - kind: Channel.ReadUntil
+    metadata: { name: read }
+    channel: !ref second
+    timeout: "60s"
+targets: [!ref second]
+steps:
+  - name: output
+    invoke: !ref read
+    inputs: { until: "authenticated as octocat" }
+outputs:
+  text: !cel "steps.output.result.text"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: provider }
+    routes:
+      - request: { method: POST, path: /device, schema: { body: { type: string } } }
+        handler: { kind: Telo.Sequence, steps: [] }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  device_code: approve
+                  user_code: WDJB-MJHT
+                  verification_uri: http://127.0.0.1:8330/activate
+                  expires_in: 30
+                  interval: 1
+      - request: { method: POST, path: /token, schema: { body: { type: string } } }
+        handler: { kind: Telo.Sequence, steps: [] }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body: { access_token: at-device, token_type: Bearer, expires_in: 3600, scope: "read:user" }
+      - request:
+          method: GET
+          path: /user
+          schema: { headers: { type: object, properties: { authorization: { type: string } } } }
+        handler: { kind: Telo.Sequence, steps: [] }
+        returns:
+          - status: 200
+            when: !cel "'authorization' in request.headers && request.headers['authorization'] == 'Bearer at-device'"
+            content: { application/vnd.github+json: { body: { login: octocat } } }
+          - status: 401
+            content: { application/vnd.github+json: { body: { message: Bad credentials } } }
+  - kind: Server.Server
+    metadata: { name: stub }
+    listen: { address: 127.0.0.1, port: 8330 }
+    contentTypeParsers:
+      - { contentType: application/x-www-form-urlencoded }
+    mounts:
+      - { path: /, mount: !ref provider }
+targets: [!ref stub]
+steps:
+  - { name: run, value: !cel "uuidv4()" }
+  - name: first
+    invoke: !ref firstRun
+    inputs: { run: !cel "steps.run.result" }
+  - name: second
+    invoke: !ref secondRun
+    inputs: { run: !cel "steps.run.result" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        firstAsksToSignIn: !cel "steps.first.result.text.contains('http://127.0.0.1:8330/activate') && steps.first.result.text.contains('WDJB-MJHT')"
+        firstSignsIn: !cel "steps.first.result.text.contains('signed in')"
+        secondSignsInAgain: !cel "steps.second.result.text.contains('WDJB-MJHT')"
+        secondReuses: !cel "steps.second.result.text.contains('reusing the stored grant')"
+      expected:
+        firstAsksToSignIn: true
+        firstSignsIn: true
+        secondSignsInAgain: false
+        secondReuses: true

@@ -80,6 +80,7 @@ The model and its client are the only provider-specific documents. Providers in 
 - [`Ai.ToolProvider` / `Ai.Tools`](docs/ai-tool-provider.md) — the tool contract and the static-list provider.
 - [`Ai.ImageModel`](docs/ai-image-model.md) — image provider contract and implementation walkthrough.
 - [`Ai.Image`](docs/ai-image.md) — buffered generation and editing, intents, refusals.
+- [Image console](docs/image-console.md) — a terminal app that draws what you describe and saves the file, reporting a refusal instead of failing.
 
 ## Provider Contract
 

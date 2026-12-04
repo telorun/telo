@@ -7,6 +7,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseAllDocuments } from "yaml";
 
+import {
+  catalogProblems,
+  catalogShapeProblems,
+  type Catalog,
+} from "../../scripts/example-catalog.mjs";
+
 // Links point at the tag being built (TELO_SITE_TAG, see docusaurus.config.ts).
 const SITE_TAG = process.env.TELO_SITE_TAG || "main";
 const GITHUB_RAW_BASE = `https://raw.githubusercontent.com/telorun/telo/${
@@ -34,23 +40,15 @@ interface ExampleEntry {
   /** Arguments appended to the `telo <url>` line: every `arg:` entry that
    *  declares `examples:`. */
   argTokens: string[];
-  /** `metadata.categories`, the author-declared grouping facet. The first entry
-   * is the one the example is filed under — an example touches several domains
-   * but should appear once. */
+  /** `metadata.categories`, shown as the example's labels. */
   categories: string[];
+  /** The README's H1, else `metadata.name` while the example has no README. */
+  title: string;
   /** The example's own `tests/*.yaml`, each an application of its own. */
   tests: ExampleEntry[];
   /** `README.md` beside the entry point, when the example has a walkthrough. */
   readme: string | null;
 }
-
-/** Examples shown first, in this order, regardless of category. Reading order,
- * not a category: a newcomer wants "the smallest thing that runs" and then "a
- * real app" before grouping by domain is useful to them. Directory names. */
-const FEATURED = ["hello-world", "todo-app", "money-transfer", "support-inbox-mcp"];
-
-/** Heading for examples whose manifest declares no `metadata.categories`. */
-const UNCATEGORIZED = "More examples";
 
 function readExampleMetadata(absPath: string): ExampleEntry | null {
   const raw = fs.readFileSync(absPath, "utf8");
@@ -85,6 +83,7 @@ function readExampleMetadata(absPath: string): ExampleEntry | null {
         synopsis,
         argTokens,
         categories,
+        title: name,
         tests: [],
         readme: null,
       };
@@ -228,7 +227,7 @@ function formatEnvPrefix(bindings: ReadonlyArray<EnvBinding>): string {
   return bindings.map((b) => `${b.envKey}=${shellQuote(b.value)}`).join(" ") + " ";
 }
 
-/** Flat scan: every `*.yaml` directly inside `dir` (used for aws/lambda). */
+/** Flat scan: every `*.yaml` directly inside `dir` (an example's `tests/`). */
 function scanDirectory(dir: string): ExampleEntry[] {
   if (!fs.existsSync(dir)) return [];
   const entries: ExampleEntry[] = [];
@@ -241,24 +240,45 @@ function scanDirectory(dir: string): ExampleEntry[] {
   return entries;
 }
 
-/** Each example is its own directory with a `telo.yaml` entry point
- * (`examples/<name>/telo.yaml`). Scan the immediate subdirectories and read
- * each one's `telo.yaml`. */
-function scanExampleDirectories(root: string): ExampleEntry[] {
+/** The example directories: every immediate subdirectory holding a `telo.yaml`. */
+function exampleDirectoryNames(root: string): string[] {
   if (!fs.existsSync(root)) return [];
-  const entries: ExampleEntry[] = [];
-  for (const name of fs.readdirSync(root).sort()) {
-    const dir = path.join(root, name);
-    const manifest = path.join(dir, "telo.yaml");
-    if (!fs.statSync(dir).isDirectory() || !fs.existsSync(manifest)) continue;
-    const entry = readExampleMetadata(manifest);
-    if (!entry) continue;
-    entry.tests = scanDirectory(path.join(dir, "tests"));
-    const readme = path.join(dir, "README.md");
-    entry.readme = fs.existsSync(readme) ? readme : null;
-    entries.push(entry);
+  return fs
+    .readdirSync(root)
+    .sort()
+    .filter(
+      (name) =>
+        fs.statSync(path.join(root, name)).isDirectory() &&
+        fs.existsSync(path.join(root, name, "telo.yaml")),
+    );
+}
+
+/** The first `# ` heading outside a fence. */
+function readmeTitle(readme: string): string | null {
+  let fence = false;
+  for (const line of fs.readFileSync(readme, "utf8").split("\n")) {
+    if (/^\s{0,3}(`{3,}|~{3,})/.test(line)) fence = !fence;
+    else if (!fence) {
+      const match = /^# +(.+?)\s*$/.exec(line);
+      if (match) return match[1];
+    }
   }
-  return entries;
+  return null;
+}
+
+function readExample(root: string, name: string): ExampleEntry {
+  const dir = path.join(root, name);
+  const entry = readExampleMetadata(path.join(dir, "telo.yaml"));
+  if (!entry) {
+    throw new Error(`examples/${name}/telo.yaml holds no Telo.Application or Telo.Library`);
+  }
+  entry.tests = scanDirectory(path.join(dir, "tests"));
+  const readme = path.join(dir, "README.md");
+  if (fs.existsSync(readme)) {
+    entry.readme = readme;
+    entry.title = readmeTitle(readme) ?? entry.title;
+  }
+  return entry;
 }
 
 /**
@@ -350,9 +370,12 @@ function renderEntry(entry: ExampleEntry, examplesRoot: string): string {
   const sourceUrl = `${GITHUB_RAW_BASE}/${rel}`;
   const blobUrl = `${GITHUB_BLOB_BASE}/${rel}`;
   const studioUrl = `${STUDIO_BASE}/?open=${encodeURIComponent(sourceUrl)}`;
-  const lines = [`### ${entry.name}`, ""];
+  const lines = [`### ${entry.title}`, ""];
+  if (entry.categories.length > 0) {
+    lines.push(`Labels: ${entry.categories.map((c) => `\`${c}\``).join(" · ")}`, "");
+  }
   if (entry.description) {
-    lines.push(fenceIndentedBlocks(entry.description), "");
+    lines.push(fenceIndentedBlocks(firstParagraph(entry.description)), "");
   }
   lines.push(...renderCommand(entry, rel, sourceUrl));
   const links = [
@@ -369,7 +392,17 @@ function renderEntry(entry: ExampleEntry, examplesRoot: string): string {
 }
 
 export function generateExamplesIndex(examplesRoot: string, outFile: string): void {
-  const topLevel = scanExampleDirectories(examplesRoot);
+  const catalog: Catalog = JSON.parse(
+    fs.readFileSync(path.join(examplesRoot, "examples.json"), "utf8"),
+  );
+  const shape = catalogShapeProblems(catalog);
+  const problems =
+    shape.length > 0
+      ? shape
+      : catalogProblems({ catalog, directories: exampleDirectoryNames(examplesRoot) });
+  if (problems.length > 0) {
+    throw new Error(`examples/examples.json disagrees with the examples:\n  ${problems.join("\n  ")}`);
+  }
 
   const sections: string[] = [
     "---",
@@ -378,58 +411,17 @@ export function generateExamplesIndex(examplesRoot: string, outFile: string): vo
     "",
     "# Examples",
     "",
-    "Runnable Telo manifests showing common patterns. Each example is a complete",
-    "application. To run an example, install [`@telorun/cli`](/learn/telo-cli),",
+    "Runnable Telo applications, grouped into tracks. Start with the first track and",
+    "read on in order. To run an example, install [`@telorun/cli`](/learn/telo-cli),",
     "and run `telo <file-url>` to execute it. Most examples carry their own tests,",
     "listed beneath the example with the same one-line command.",
     "",
   ];
 
-  const featured = FEATURED.map((dir) =>
-    topLevel.find((e) => path.basename(path.dirname(e.file)) === dir),
-  ).filter((e): e is ExampleEntry => e !== undefined);
-
-  if (featured.length) {
-    sections.push("## Start here", "");
-    for (const entry of featured) {
-      sections.push(renderEntry(entry, examplesRoot));
-    }
-  }
-
-  // Everything else is filed under its first declared category, so each example
-  // appears exactly once even though most touch several domains.
-  const byCategory = new Map<string, ExampleEntry[]>();
-  for (const entry of topLevel) {
-    if (featured.includes(entry)) continue;
-    const category = entry.categories[0] ?? UNCATEGORIZED;
-    const bucket = byCategory.get(category);
-    if (bucket) bucket.push(entry);
-    else byCategory.set(category, [entry]);
-  }
-
-  // Alphabetical, except the no-category bucket, which trails.
-  const categories = [...byCategory.keys()]
-    .filter((c) => c !== UNCATEGORIZED)
-    .sort((a, b) => a.localeCompare(b));
-  if (byCategory.has(UNCATEGORIZED)) categories.push(UNCATEGORIZED);
-
-  for (const category of categories) {
-    sections.push(`## ${category}`, "");
-    for (const entry of byCategory.get(category)!) {
-      sections.push(renderEntry(entry, examplesRoot));
-    }
-  }
-
-  const awsLambdaDir = path.join(examplesRoot, "aws", "lambda");
-  const awsLambdaEntries = scanDirectory(awsLambdaDir);
-  if (awsLambdaEntries.length) {
-    sections.push("## AWS Lambda", "");
-    sections.push(
-      `Lambda-specific recipes. See the [AWS Lambda example README](${GITHUB_BLOB_BASE}/aws/lambda/README.md) for the deployment walkthrough.`,
-      "",
-    );
-    for (const entry of awsLambdaEntries) {
-      sections.push(renderEntry(entry, examplesRoot));
+  for (const track of catalog.tracks) {
+    sections.push(`## ${track.title}`, "", track.description, "");
+    for (const name of track.examples) {
+      sections.push(renderEntry(readExample(examplesRoot, name), examplesRoot));
     }
   }
 

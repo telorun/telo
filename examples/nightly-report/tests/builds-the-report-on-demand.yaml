@@ -1,17 +1,21 @@
 kind: Telo.Application
 metadata:
-  name: NightlyReportExampleTest
+  name: NightlyReportOnDemandTest
   version: 1.0.0
   description: >-
-    Runs `examples/nightly-report` and asks for the report over HTTP. The example
-    wires one report resource to two triggers — a cron schedule and a route — and
-    the route is the half a test can reach without waiting for a clock. The cron is
-    set to a date the test will never see, so what comes back is this request's
-    work and nothing else.
+    Runs `examples/nightly-report` with a daily cron at a time the test will not reach. The
+    report built at boot is already listed; pressing Run now adds one more,
+    triggered manually, and the latest rollup is the seeded orders grouped by region.
 imports:
   App: ../../../modules/app
   HttpClient: ../../../modules/http-client
   Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: NIGHTLY_REPORT_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
 targets:
   - !ref test
 ---
@@ -22,16 +26,33 @@ with:
     metadata: { name: app }
     source: ../telo.yaml
     ports: { http: 8044 }
-    variables: { reportCron: "0 3 1 1 *" }
+    variables: { reportCron: "7 4 * * *" }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('nightly-report-on-demand')" } }
 targets:
   - !ref app
 steps:
-  - name: report
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8044/report, method: GET }
+  - name: before
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8044/api/reports" }
+  - name: runNow
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8044/api/reports" }
+    inputs: { body: {} }
+  - name: after
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8044/api/reports" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        status: !cel "steps.report.result.status"
-        rows: !cel "size(steps.report.result.body) > 0"
-      expected: { status: 200, rows: true }
+        bootReportListed: !cel "steps.before.result.body.reports.exists(r, r.trigger == 'boot')"
+        runNow: !cel "steps.runNow.result.body"
+        oneMore: !cel "steps.after.result.body.count - steps.before.result.body.count"
+        newest: !cel "steps.after.result.body.reports[0].trigger"
+        latestRows: !cel "steps.after.result.body.latestRows"
+      expected:
+        bootReportListed: true
+        runNow: { regions: 3, bytes: 88 }
+        oneMore: 1
+        newest: manual
+        latestRows:
+          - { region: amer, orders: 2, paidCents: 99000, refundedCents: 0 }
+          - { region: apac, orders: 1, paidCents: 30500, refundedCents: 0 }
+          - { region: emea, orders: 3, paidCents: 16500, refundedCents: 4500 }

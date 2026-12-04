@@ -4,22 +4,10 @@ metadata:
   version: 1.0.0
   categories: [ AI, Transport, Storage, UI ]
   description: |
-    A support-ticket service with three front doors onto the same handlers: a REST
-    API for your app, an MCP endpoint so an assistant (Claude Desktop, Cursor, any
-    MCP client) can search and close tickets itself, and a declared web page where
-    a person sees the inbox and closes tickets.
-
-    The two surfaces share the resources, not just the database — `searchTickets`
-    and `closeTicket` are each declared once and referenced by both the HTTP route
-    and the MCP tool entry, and the page calls the same routes. Exposing an existing app to a model is a mount and a
-    tool bundle, not a second service to keep in sync.
-
-    Run, then:
-        curl -s 'localhost:8066/api/tickets?q=login'
-        # point an MCP client at http://localhost:8066/mcp, or:
-        curl -s -XPOST localhost:8066/mcp -H 'content-type: application/json' \
-          -H 'accept: application/json, text/event-stream' \
-          -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+    Let an assistant search and close support tickets through an MCP endpoint
+    while a REST API serves your app and a web page serves a person, all over
+    the same two handlers declared once. Exposing an existing app to a model is
+    a mount and a tool bundle, not a second service to keep in sync.
 lang: en
 requires:
   # A host-path variable declaring `entry:` needs 0.121.0.

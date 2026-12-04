@@ -125,10 +125,17 @@ never yours.
     which files. Re-run what the conflicted files' tests cover before pushing.
   - **Any other conflict:** `git rebase --abort`, then stop and report the files and the two
     sides. Never pick a side to get past it.
-- **Run the release gate before every push**, after the branch is up to date:
-  `node ./cli/nodejs/bin/telo.mjs release check --base origin/main` — against `origin/main` for a
-  stacked branch too, since that is what CI compares with. It must exit 0. It reads committed
-  state, so run it after the commit, and again after each amend.
+- **Run the release gate before a push that could change its verdict**, after the branch is up to
+  date: `node ./cli/nodejs/bin/telo.mjs release check --base origin/main` — against `origin/main`
+  for a stacked branch too, since that is what CI compares with. It must exit 0. It reads
+  committed state, so run it after the commit. It judges only what released units ship, so it
+  runs:
+  - before the first push;
+  - again only when what changed since its last pass — the amend's own files
+    (`git diff --name-only <commit it passed on> HEAD`) and whatever a rebase brought in — reaches
+    beyond the paths no unit ships: `.github/`, `examples/`, `plans/`, `.claude/` and `CLAUDE.md`
+    files. A change confined to those cannot change the verdict: skip the gate and push. Anything
+    else re-runs it, since a unit also ships sources it inlines from outside its own directory.
   - **A changed released unit with no fragment** (`CHANGELOG_ENTRY_REQUESTED`) is fixed inside the
     change: write one with `telo release add --unit <path> --kind <Kind> --body "…"` — never by
     hand — naming every unit the work changed. Fold the fix into the commit

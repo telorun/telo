@@ -4,18 +4,11 @@ metadata:
   version: 1.0.0
   categories: [ Transport, Performance, Reliability ]
   description: |
-    A URL shortener exercising the cache, rate-limit, run (Detach), sql, and
-    http-server modules end to end. A thin root that owns the shared schema
-    and HTTP server and wires two libraries:
-
-      redirect/  GET /{code} (cache read-through, rate-limit, detached click
-                 recording) and the link creation behind POST /links
-                 {code,url} → {code,shortUrl}
-      admin/     GET /admin/links, GET /admin/links/{code}
-
-    Zero external infra: a shared SQLite file + in-process CacheMemory.Store.
-    Short links point at the `site` need's address, or at the server's local one
-    when nothing supplies it.
+    A URL shortener with a web form and a JSON API: paste a long address, get a
+    short link that redirects to it. Redirects are served from a cache, creation
+    is rate-limited per client, clicks are recorded without slowing the redirect,
+    and an admin route lists the links. Runs on a SQLite file with no other
+    infrastructure.
 requires:
   # 0.118.0: `site` is a `Telo.PublicUrl` need, a kind an older analyzer does not
   # declare.
@@ -148,7 +141,7 @@ schema:
   type: object
   required: [url]
   additionalProperties: false
-  properties: { url: { type: string, title: URL to shorten, pattern: "^https?://[^\\s]+$" } }
+  properties: { url: { type: string, title: URL to shorten, description: "An http:// or https:// address.", pattern: "^https?://[^\\s]+$" } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: ShortenAnswer }

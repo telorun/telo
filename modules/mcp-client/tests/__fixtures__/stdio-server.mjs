@@ -6,7 +6,7 @@
 //
 // Protocol: newline-delimited JSON-RPC 2.0 over stdin/stdout. Supports just
 // what the stdio tests need: initialize, notifications/initialized,
-// notifications/cancelled, tools/list, tools/call (echo; wait_for_cancel, which
+// notifications/cancelled, tools/list, tools/call (echo; env_value, a variable of the process; wait_for_cancel, which
 // never answers; cancelled_count, how many of those the client cancelled),
 // prompts/list and prompts/get (greet, rendering its `who` argument). Started
 // with `--malformed-prompt-list`, prompts/list answers `{ items: [] }`.
@@ -62,6 +62,11 @@ function handle(message) {
               required: ["message"],
             },
           },
+          {
+            name: "env_value",
+            description: "Return an environment variable of this process.",
+            inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+          },
         ],
       },
     });
@@ -73,6 +78,10 @@ function handle(message) {
     const args = params?.arguments ?? {};
     if (name === "wait_for_cancel") {
       waiting.add(id);
+      return;
+    }
+    if (name === "env_value") {
+      write({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: String(process.env[args.name] ?? "") }] } });
       return;
     }
     if (name === "cancelled_count") {

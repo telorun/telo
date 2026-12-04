@@ -547,7 +547,7 @@ jobs:
       - name: Check example manifests
         run: >-
           pnpm run check examples/*/telo.yaml examples/*/*/telo.yaml
-          examples/schema-evolution/v1.yaml examples/templated-api/library.yaml
+          examples/schema-evolution/v1.yaml
 
       - name: Check starter and blueprint manifests
         run: pnpm run check starters/apps/*/telo.yaml starters/libs/*/telo.yaml blueprints/*/telo.yaml

@@ -111,16 +111,15 @@ schema:
   properties:
     url:
       title: URL
-      description: MCP endpoint URL (Streamable HTTP). The transport POSTs JSON-RPC to this URL.
-      type: string
+      description: The MCP endpoint, an http or https address the client POSTs JSON-RPC to.
+      x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
+      x-telo-eval: compile
     headers:
       title: Headers
-      description: |
-        Static headers applied to every request. Evaluated once at controller init
-        and fixed for the life of the client. Dynamic / rotating headers (refreshing
-        bearer tokens) need a future `headerProvider:` slot (not in v1).
+      description: Static headers sent with every request, fixed for the life of the client.
       type: object
       additionalProperties: { type: string }
+      x-telo-eval: compile
     sessionProvider:
       title: Session Provider
       description: |
@@ -135,6 +134,7 @@ schema:
     clientInfo:
       title: Client Info
       description: Identity advertised to MCP servers during initialize. Used in self-handshake mode only.
+      x-telo-eval: compile
       type: object
       additionalProperties: false
       properties: { name: { type: string }, version: { type: string } }
@@ -147,6 +147,7 @@ schema:
         auto-track the @modelcontextprotocol/sdk dependency. Override only
         when targeting a server that requires a different protocol revision.
       type: string
+      x-telo-eval: compile
     retry:
       title: Retry
       description: >-
@@ -185,31 +186,31 @@ schema:
       title: Command
       description: Executable to spawn (absolute path or a name resolvable on PATH).
       type: string
+      x-telo-eval: compile
     args:
       title: Arguments
       description: Argv to pass to the child process.
       type: array
       items: { type: string }
+      x-telo-eval: compile
     env:
       title: Environment
-      description: |
-        Extra environment variables merged into the child's environment on top
-        of process.env. Not exposed via snapshot() — the user-supplied map can
-        carry secrets.
+      description: Extra environment variables merged over the process's own; never exposed in the snapshot, since they can carry secrets.
       type: object
       additionalProperties: { type: string }
+      x-telo-eval: compile
     clientInfo:
       title: Client Info
       description: Identity advertised to MCP servers during initialize.
+      x-telo-eval: compile
       type: object
       additionalProperties: false
       properties: { name: { type: string }, version: { type: string } }
       required: [name, version]
     shutdownGraceMs:
       title: Shutdown grace period
-      description: |
-        Milliseconds to wait for a clean child exit after SIGTERM before sending
-        SIGKILL on teardown.
+      description: Milliseconds to wait for a clean child exit after the stop signal before killing it on teardown.
+      x-telo-eval: compile
       type: integer
       minimum: 0
       default: 5000

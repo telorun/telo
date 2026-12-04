@@ -7,21 +7,17 @@ metadata:
     Cart pricing, as a rule and nothing else: no transport, no storage, no
     server. Exported as an instance, so an application and a test dispatch the
     same resource rather than two copies of one expression.
-imports:
-  Run: ../../../modules/run
 variables:
   discountThresholdCents:
     type: integer
     default: 10000
     description: Subtotal at or above which the order discount applies.
-exports:
-  resources:
-    - priceCart
+exports: { resources: [priceCart] }
 ---
 # The rule under test. `bindings:` name the intermediate values, so the
 # arithmetic reads as three named steps rather than one nested expression — and
 # a test asserts the whole shape at once.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: priceCart }
 inputType:
   kind: Telo.JsonSchema

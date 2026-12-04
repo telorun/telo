@@ -1,0 +1,97 @@
+kind: Telo.Application
+metadata:
+  name: ExclusiveWorkerTakeoverTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/exclusive-worker` twice over one database. The first copy is
+    stopped in the middle of a run, still holding the lease; a second copy, a
+    different one, takes the lease over once its time-to-live has passed and does
+    the next run.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Timer: ../../../modules/timer
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: EXCLUSIVE_WORKER_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+# The first copy works until it is stopped mid-run.
+kind: Telo.Sequence
+metadata: { name: firstCopy }
+with:
+  - kind: App.Instance
+    metadata: { name: first }
+    source: ../telo.yaml
+    ports: { http: 8454 }
+    variables: { instanceId: a, tickEvery: 500ms, workSeconds: 8, leaseSeconds: 8 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('exclusive-worker-takeover')" } }
+targets:
+  - !ref first
+steps:
+  - { name: seen, value: { n: 0, holder: "" } }
+  - name: awaitHolder
+    while: !cel "steps.seen.result.holder != 'a' && steps.seen.result.n < 40"
+    do:
+      - name: wait
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 250ms, value: {} }
+      - name: read
+        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8454/api/board" }
+      - name: seen
+        value:
+          n: !cel "steps.seen.result.n + 1"
+          holder: !cel "steps.read.result.body.holder"
+outputs:
+  holder: !cel "steps.seen.result.holder"
+---
+# The second copy finds a lease it did not take, and waits it out.
+kind: Telo.Sequence
+metadata: { name: secondCopy }
+with:
+  - kind: App.Instance
+    metadata: { name: second }
+    source: ../telo.yaml
+    ports: { http: 8455 }
+    variables: { instanceId: b, tickEvery: 500ms, workSeconds: 1, leaseSeconds: 8 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('exclusive-worker-takeover')" } }
+targets:
+  - !ref second
+steps:
+  - name: start
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8455/api/board" }
+  - { name: seen, value: { n: 0, doneByB: false } }
+  - name: awaitTakeover
+    while: !cel "!steps.seen.result.doneByB && steps.seen.result.n < 100"
+    do:
+      - name: wait
+        invoke: { kind: Timer.Delay }
+        inputs: { duration: 250ms, value: {} }
+      - name: read
+        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8455/api/board" }
+      - name: seen
+        value:
+          n: !cel "steps.seen.result.n + 1"
+          doneByB: !cel "steps.read.result.body.runs.exists(r, r.id > steps.start.result.body.runs[0].id && r.workedBy == 'b' && r.status == 'done')"
+outputs:
+  doneByB: !cel "steps.seen.result.doneByB"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: first
+    invoke: !ref firstCopy
+    inputs: {}
+  - name: second
+    invoke: !ref secondCopy
+    inputs: {}
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { workedWhenStopped: !cel "steps.first.result.holder", takenOverByB: !cel "steps.second.result.doneByB" }
+      expected: { workedWhenStopped: a, takenOverByB: true }

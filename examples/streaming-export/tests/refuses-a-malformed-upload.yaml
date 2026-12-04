@@ -1,0 +1,44 @@
+kind: Telo.Application
+metadata:
+  name: StreamingExportMalformedTest
+  version: 1.0.0
+  description: >-
+    Posts a body that is not multipart to the import route of `examples/streaming-export`. The route answers 400 with the problem shape a page reads, a `code` and a `detail`.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Multipart: ../../../modules/multipart
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: STREAMING_EXPORT_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 8913 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('streaming-export-malformed')" } }
+targets:
+  - !ref app
+steps:
+  - name: upload
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8913/api/import" }
+    inputs:
+      headers: { content-type: "multipart/form-data; boundary=nothing-here" }
+      body: not a multipart body
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.upload.result.status"
+        code: !cel "steps.upload.result.body.code"
+        hasDetail: !cel "size(steps.upload.result.body.detail) > 0"
+      expected: { status: 400, code: ERR_MULTIPART_MALFORMED, hasDetail: true }

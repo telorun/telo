@@ -75,6 +75,7 @@ The `method` set is closed — `tools/call`, `tools/list`, `prompts/list`, `prom
 
 - [`Mcp.HttpClient`](docs/http-client.md) — Streamable HTTP transport, handshake, session cache.
 - [`Mcp.StdioClient`](docs/stdio-client.md) — child-process spawn, env, shutdown grace.
+- Both clients take compile-time CEL in their connection fields (the endpoint, headers, command, arguments and environment); `Mcp.HttpClient`'s `url` must be an http(s) address.
 - [`Mcp.ToolsCall`](docs/tools-call.md) — request/response shape, error mapping.
 - [`Mcp.ToolsList`](docs/tools-list.md) — listing the tools an MCP server advertises.
 - [Session providers](docs/session-providers.md) — externally-managed MCP session IDs.

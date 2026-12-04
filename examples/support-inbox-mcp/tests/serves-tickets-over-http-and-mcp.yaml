@@ -46,8 +46,8 @@ steps:
   - name: verifyMatchedSomething
     invoke: { kind: Assert.Equals }
     inputs:
-      actual: !cel "size(steps.search.result.body) > 0"
-      expected: true
+      actual: !cel "steps.search.result.body.map(t, t.id)"
+      expected: [1, 3]
 
   - name: tools
     invoke:
@@ -55,12 +55,46 @@ steps:
       url: http://127.0.0.1:8066/mcp
       method: POST
       headers: { accept: "application/json, text/event-stream" }
-    inputs: { body: { jsonrpc: "2.0", id: 1, method: tools/list } }
-  - name: verifyToolsListed
+    inputs: { body: { jsonrpc: "2.0", id: 1, method: tools/list }, responseType: text }
+  - name: found
+    invoke:
+      kind: HttpClient.Request
+      url: http://127.0.0.1:8066/mcp
+      method: POST
+      headers: { accept: "application/json, text/event-stream" }
+    inputs:
+      body:
+        jsonrpc: "2.0"
+        id: 2
+        method: tools/call
+        params: { name: search_tickets, arguments: { query: login } }
+      responseType: text
+  - name: missed
+    invoke:
+      kind: HttpClient.Request
+      url: http://127.0.0.1:8066/mcp
+      method: POST
+      headers: { accept: "application/json, text/event-stream" }
+    inputs:
+      body:
+        jsonrpc: "2.0"
+        id: 3
+        method: tools/call
+        params: { name: close_ticket, arguments: { id: 999 } }
+      responseType: text
+  - name: verifyMcp
     invoke: { kind: Assert.Equals }
     inputs:
-      actual: !cel "steps.tools.result.status"
-      expected: 200
+      actual:
+        status: !cel "steps.tools.result.status"
+        tools: !cel "steps.tools.result.body.contains('\"name\":\"search_tickets\"') && steps.tools.result.body.contains('\"name\":\"close_ticket\"')"
+        found: !cel "steps.found.result.body.contains('#1 [open] Cannot log in\\\\n#3 [open] Login is slow')"
+        missIsError: !cel "steps.missed.result.body.contains('\"isError\":true')"
+      expected:
+        status: 200
+        tools: true
+        found: true
+        missIsError: true
 
   # The third door: a page reads the inbox as an object and closes a ticket
   # through the same `closeTicket` the assistant calls.

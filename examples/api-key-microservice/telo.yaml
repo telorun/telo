@@ -4,20 +4,11 @@ metadata:
   version: 1.0.0
   categories: [Security, Transport]
   description: |
-    A small orders microservice with no login of its own: callers present either
-    an access token signed by an external issuer, checked against that issuer's
-    published keys, or an API key this service issues and revokes itself. Reads
-    and writes need their own scopes, and an admin mount issues and revokes API
-    keys and revokes a token by its id.
-
-    It starts a stand-in issuer (`issuer.yaml`) itself, so there is a token to call
-    it with from the first run; set `JWKS_URL` to verify against a real issuer's
-    keys instead:
-
-        pnpm run telo examples/api-key-microservice/telo.yaml
-        curl -s localhost:9100/token -H 'content-type: application/json' \
-          -d '{"subject":"alice","audience":"http://localhost:8080/api","scope":"orders:read"}'
-        curl -s localhost:8080/api/orders -H "Authorization: Bearer $TOKEN"
+    A small orders microservice with no login of its own. Callers present either
+    an access token signed by an external issuer and checked against its published
+    keys, or an API key the service issues and revokes itself. Reads and writes
+    need their own scopes, and an admin mount issues and revokes keys and revokes
+    a token by its id.
 requires:
   # 0.130.0: `request.principal` typed per route and the mount `authentication:`.
   # 0.133.0: `Telo.OpenUrl`.

@@ -2,102 +2,59 @@ kind: Telo.Application
 metadata:
   name: ExclusiveWorker
   version: 1.0.0
-  categories: [ Coordination, Reliability, Scheduling ]
+  categories: [Coordination, Reliability, Scheduling]
   description: |
-    Three replicas draining one queue, and no job processed twice.
+    Run periodic work that must never overlap, however many copies of the app are running. Every copy ticks on a schedule and asks for one shared lease; the holder does the run and the others skip it. A control room shows the current lease holder and a log of which copy did each run.
 
-    Each replica arms the same schedule, and each tick asks for the same lease
-    before touching the queue. One replica is inside the work at a time; the
-    others are told who holds it and skip. Nothing is elected and no coordinator
-    is deployed — exclusion is a resource (`Lease.Critical`) wrapped around a
-    body that knows nothing about it, and the STORE decides how far the
-    exclusion reaches: `kv-store-sql` on a shared database excludes across
-    processes and machines, `kv-store-memory` only within one.
-
-    What the lease is protecting is a read-then-write gap. The worker claims
-    pending jobs, does the work, and only then marks them done — so two replicas
-    running it at once would both see the same pending rows and both process
-    them. The `worked_by` column is the proof: every job is stamped exactly
-    once, however many replicas are running.
-
-    Run three replicas, each in its own terminal:
-        INSTANCE_ID=a PORT=8051 telo ./examples/exclusive-worker
-        INSTANCE_ID=b PORT=8052 telo ./examples/exclusive-worker
-        INSTANCE_ID=c PORT=8053 telo ./examples/exclusive-worker
-    Then watch the queue drain and who did what:
-        curl -s localhost:8051/status
-
-    Kill whichever replica is working. Within `LEASE_TTL` another one takes over
-    — a lease expires on its own, so a holder that dies frees it rather than
-    wedging the queue.
+    The lease lives in the database, so a second copy on another port over the same file sees the same claim. It is time-bounded: a copy that dies stops holding it and another takes over once the time-to-live passes.
+lang: en
 requires:
-  # A host-path variable declaring `entry:` needs 0.121.0.
-  # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
   Http: ../../modules/http-server
+  Ui: ../../modules/ui
+  UiReact: ../../modules/ui-react
   Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   KvStoreSql: ../../modules/kv-store-sql
   Lease: ../../modules/lease
   Schedule: ../../modules/scheduler
   Timer: ../../modules/timer
-  Console: ../../modules/console
 targets:
   - !ref migrate
   - !ref worker
   - !ref server
-  - name: openDocs
-    invoke: !ref openDocs
+  - name: openUi
+    invoke: !ref openUi
     inputs:
-      url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: tcp, default: 8051 } }
-needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+needs:
+  site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
+  state: { kind: Telo.DurableDirectory }
 variables:
   instanceId: { env: INSTANCE_ID, type: string, default: a }
-  tickEvery: { env: TICK_EVERY, type: string, default: "500ms" }
-  leaseTtl: { env: LEASE_TTL, type: string, default: "10s" }
-  dbFile:
-    env: DB_FILE
-    type: string
-    x-telo-type: { name: Telo.HostPath, entry: file }
-    default: ./exclusive-worker.db
+  tickEvery: { env: TICK_EVERY, type: string, default: 2s }
+  workSeconds: { env: WORK_SECONDS, type: integer, minimum: 1, default: 3 }
+  leaseSeconds: { env: LEASE_SECONDS, type: integer, minimum: 2, default: 10 }
 ---
-# One file, shared by every replica — that is what makes the lease mean
-# anything. Point this at Postgres and the same manifest coordinates across
-# machines.
+# One file in the state directory, shared by every copy started in the same workspace: that is what makes the lease mean anything.
 kind: SQLite.Connection
 metadata: { name: db }
-file: !cel "variables.dbFile"
----
-kind: SQLite.Table
-metadata: { name: jobs }
-table: jobs
-columns:
-  id: { type: integer, primaryKey: true, identity: always }
-  payload: { type: text, nullable: false }
-  status: { type: text, nullable: false, default: pending }
-  worked_by: { type: text }
-  worked_at: { type: text }
+file: !cel "resources.state.path.joinPath('exclusive-worker.db')"
 ---
 kind: SQLite.Schema
 metadata: { name: migrate }
 connection: !ref db
 tables:
-  - !ref jobs
-# Seed rows are data, not shape, so they stay imperative — they run after the
-# reconciliation pass, once the table exists.
-migrations:
-  0001_seed_jobs:
-    statements: ["INSERT OR IGNORE INTO jobs (id, payload) VALUES (1, 'invoice-1001'), (2, 'invoice-1002'), (3, 'invoice-1003'), (4, 'invoice-1004'), (5, 'invoice-1005'), (6, 'invoice-1006'), (7, 'invoice-1007'), (8, 'invoice-1008'), (9, 'invoice-1009'), (10, 'invoice-1010'), (11, 'invoice-1011'), (12, 'invoice-1012')"]
----
-# The lease lives in the database, so a second process sees the same claim. This
-# one line is what decides how far exclusion reaches.
-kind: KvStoreSql.Store
-metadata: { name: leases }
-connection: !ref db
-table: telo_leases
+  - kind: SQLite.Table
+    table: runs
+    columns:
+      id: { type: integer, primaryKey: true, identity: always }
+      worked_by: { type: text, nullable: false }
+      started_at: { type: text, nullable: false }
+      finished_at: { type: text }
 ---
 kind: Sql.Command
 metadata: { name: exec }
@@ -107,91 +64,50 @@ kind: Sql.Query
 metadata: { name: query }
 connection: !ref db
 ---
-# The work. Read, work, then write — the gap between the read and the write is
-# exactly what two replicas must not be inside at once. Nothing here mentions a
-# lease, which is what lets the same body run unguarded in a single-replica
-# deployment.
-kind: Telo.Sequence
-metadata: { name: drainQueue }
-steps:
-  - name: claim
-    invoke: !ref query
-    inputs:
-      sql: "SELECT id, payload FROM jobs WHERE status = 'pending' ORDER BY id LIMIT 3"
-      bindings: []
-  - name: work
-    if: !cel "size(steps.claim.result.rows) > 0"
-    then:
-      # Stands in for the real work — an upstream call, a render, a payment.
-      # It is what makes the critical section long enough to collide.
-      - name: takeTime
-        invoke: { kind: Timer.Delay }
-        inputs: { duration: "600ms", value: {} }
-      - name: markDone
-        invoke: !ref exec
-        inputs:
-          sql: "UPDATE jobs SET status = 'done', worked_by = ?, worked_at = datetime('now') WHERE id IN (SELECT id FROM jobs WHERE status = 'pending' ORDER BY id LIMIT 3)"
-          bindings:
-            - !cel "variables.instanceId"
-      - name: say
-        invoke: !ref Console.writeLine
-        inputs:
-          output: !cel >-
-            '{green ✔} ' + variables.instanceId + ' processed ' +
-            steps.claim.result.rows.map(r, r.payload).join(', ')
----
-# `ttl` is the safety valve: a holder that dies stops renewing and the lease
-# frees on its own. Set it above the body's worst case, or a slow run loses the
-# lease while it is still working.
-kind: Lease.Critical
-metadata: { name: drainOnce }
-store: !ref leases
-ttl: !cel "duration(variables.leaseTtl)"
-invoke: !ref drainQueue
----
-# What every replica fires. Losing is not an error: `acquired: false` with the
-# current holder is the normal outcome for every replica but one.
+# What every copy fires. Losing is not an error: `acquired: false` with the holder is the normal outcome for every copy but one.
 kind: Telo.Sequence
 metadata: { name: tick }
 steps:
   - name: attempt
-    invoke: !ref drainOnce
+    # `ttl` is the safety valve: a holder that dies stops renewing and the lease frees on its own. Keep it above the work's time.
+    invoke:
+      kind: Lease.Critical
+      # The lease is a row in the same database. This one line decides how far exclusion reaches.
+      store:
+        kind: KvStoreSql.Store
+        connection: !ref db
+        table: telo_leases
+      ttl: !cel "duration(string(variables.leaseSeconds) + 's')"
+      # The periodic work: record the start, take the time a real run takes, record the end. It knows nothing about the lease.
+      invoke:
+        kind: Telo.Sequence
+        steps:
+          - name: begin
+            invoke: !ref query
+            inputs:
+              sql: "INSERT INTO runs (worked_by, started_at) VALUES (?, strftime('%Y-%m-%d %H:%M:%f', 'now')) RETURNING id"
+              bindings: [!cel "variables.instanceId"]
+          - name: work
+            invoke: { kind: Timer.Delay }
+            inputs: { duration: !cel "duration(string(variables.workSeconds) + 's')", value: {} }
+          - name: finish
+            invoke: !ref exec
+            inputs:
+              sql: "UPDATE runs SET finished_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?"
+              bindings: [!cel "steps.begin.result.rows[0].id"]
+        outputs: { done: true }
     inputs:
-      key: drain-queue
+      key: periodic-run
       holder: !cel "variables.instanceId"
       inputs: {}
-  - name: report
-    if: !cel "!steps.attempt.result.acquired"
-    then:
-      - name: skipped
-        invoke: !ref Console.writeLine
-        inputs:
-          output: !cel >-
-            '{dim ' + variables.instanceId + ' skipped — held by ' +
-            string(steps.attempt.result.holder) + '}'
+outputs:
+  acquired: !cel "steps.attempt.result.acquired"
+  holder: !cel "steps.attempt.result.acquired ? variables.instanceId : string(steps.attempt.result.holder)"
 ---
 kind: Schedule.Interval
 metadata: { name: worker }
 every: !cel "duration(variables.tickEvery)"
 invoke: !ref tick
----
-kind: Telo.Sequence
-metadata: { name: status }
-steps:
-  - name: perWorker
-    invoke: !ref query
-    inputs:
-      sql: "SELECT worked_by, COUNT(*) AS jobs FROM jobs WHERE status = 'done' GROUP BY worked_by ORDER BY jobs DESC"
-      bindings: []
-  - name: remaining
-    invoke: !ref query
-    inputs:
-      sql: "SELECT COUNT(*) AS pending FROM jobs WHERE status = 'pending'"
-      bindings: []
-outputs:
-  me: !cel "variables.instanceId"
-  pending: !cel "steps.remaining.result.rows[0].pending"
-  processedBy: !cel "steps.perWorker.result.rows"
 ---
 kind: Http.Server
 metadata: { name: server }
@@ -199,15 +115,151 @@ listen:
   port: !cel "ports.http"
 openapi: { info: { title: Exclusive worker, version: 1.0.0 } }
 mounts:
-  - path: /
-    mount: !ref statusRoutes
+  - { path: /api, mount: !ref routes }
   - { path: /docs, mount: { kind: Http.Reference } }
+  - path: /
+    mount:
+      kind: UiReact.App
+      title: Exclusive worker
+      theme: !ref UiReact.defaultTheme
+      pages:
+        - kind: Ui.Page
+          path: /
+          title: Control room
+          width: contained
+          children:
+            - { type: text, text: Periodic work, style: title }
+            - { type: text, text: "Every copy of the app asks for one lease on every tick. The copy that gets it does the run; the others are told who holds it and skip. Start a second copy on another port to see it.", style: muted }
+            - type: button
+              action:
+                mutation:
+                  kind: Ui.Mutation
+                  inputModel:
+                    kind: Telo.JsonSchema
+                    schema: { type: object, additionalProperties: false, properties: {} }
+                  outputModel:
+                    kind: Telo.JsonSchema
+                    schema:
+                      type: object
+                      required: [acquired, holder]
+                      properties: { acquired: { type: boolean }, holder: { type: string } }
+                  url: /api/tick
+                  invalidates: [/api/board]
+                inputs: {}
+                label: Run now on this copy
+                result:
+                  type: text
+                  text: { text: "Acquired: {$acquired}. Holder: {$holder}.", values: { acquired: !cel "string(result.acquired)", holder: !cel "result.holder" } }
+            - type: query
+              query:
+                kind: Ui.Query
+                model:
+                  kind: Telo.JsonSchema
+                  schema:
+                    type: object
+                    required: [me, holder, total, overlaps, perCopy, runs]
+                    properties:
+                      me: { type: string }
+                      holder: { type: string }
+                      total: { type: integer }
+                      overlaps: { type: integer }
+                      perCopy:
+                        type: array
+                        items:
+                          type: object
+                          required: [copy, runs]
+                          properties: { copy: { type: string, title: Copy }, runs: { type: integer, title: Runs } }
+                      runs:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, workedBy, startedAt, finishedAt, status]
+                          properties:
+                            id: { type: integer, title: Run }
+                            workedBy: { type: string, title: Worked by }
+                            startedAt: { type: string, title: Started }
+                            finishedAt: { type: string, title: Finished }
+                            status: { type: string, title: Status }
+                reloadOn: [focus]
+                reloadEvery: 5s
+                url: /api/board
+              content:
+                - type: columns
+                  children:
+                    - { type: text, text: { text: "This copy: {$me}", values: { me: !cel "data.me" } }, style: strong }
+                    - { type: text, text: { text: "Lease holder: {$holder}", values: { holder: !cel "data.holder == '' ? 'nobody' : data.holder" } }, style: strong }
+                    - { type: text, text: { text: "Runs: {$n}", values: { n: !cel "data.total" } }, style: strong }
+                    - { type: text, text: { text: "Overlapping runs: {$n}", values: { n: !cel "data.overlaps" } }, style: strong }
+                - { type: text, text: Runs per copy, style: title }
+                - type: list
+                  rows: !cel "data.perCopy"
+                  columns:
+                    - header: Copy
+                      value: !cel "row.copy"
+                    - header: Runs
+                      value: !cel "string(row.runs)"
+                - { type: text, text: Last runs, style: title }
+                - type: list
+                  rows: !cel "data.runs"
+                  columns:
+                    - header: Run
+                      value: !cel "string(row.id)"
+                    - header: Worked by
+                      value: !cel "row.workedBy"
+                    - header: Started
+                      value: !cel "row.startedAt"
+                    - header: Finished
+                      value: !cel "row.finishedAt"
+                    - header: Status
+                      value: !cel "row.status"
 ---
 kind: Http.Api
-metadata: { name: statusRoutes }
+metadata: { name: routes }
+# A database that cannot be reached is the server's problem, not the caller's.
+catches:
+  - status: 503
+    content:
+      application/json:
+        body: { error: !cel "error.code", message: !cel "error.message" }
 routes:
-  - request: { path: /status, method: GET }
-    handler: !ref status
+  - request: { path: /board, method: GET }
+    # What the page reads. The holder is whoever has a run in progress, since the lease is held exactly while the work runs. A run still open after the lease time was abandoned by a copy that died.
+    handler:
+      kind: Telo.Sequence
+      steps:
+        - name: recent
+          invoke: !ref query
+          inputs:
+            sql: "SELECT id, worked_by, started_at, COALESCE(finished_at, '') AS finished_at, CASE WHEN finished_at IS NOT NULL THEN 'done' WHEN started_at > strftime('%Y-%m-%d %H:%M:%f', 'now', ?) THEN 'working' ELSE 'abandoned' END AS status FROM runs ORDER BY id DESC LIMIT 20"
+            bindings: [!cel "'-' + string(variables.leaseSeconds) + ' seconds'"]
+        - name: total
+          invoke: !ref query
+          inputs: { sql: "SELECT COUNT(*) AS n FROM runs", bindings: [] }
+        - name: overlaps
+          invoke: !ref query
+          inputs:
+            sql: "SELECT COUNT(*) AS n FROM runs a JOIN runs b ON a.id < b.id AND b.started_at < a.finished_at AND a.started_at < b.finished_at"
+            bindings: []
+        - name: perCopy
+          invoke: !ref query
+          inputs: { sql: "SELECT worked_by, COUNT(*) AS runs FROM runs GROUP BY worked_by ORDER BY worked_by", bindings: [] }
+      outputs:
+        me: !cel "variables.instanceId"
+        holder: !cel "steps.recent.result.rows.filter(r, r.status == 'working').map(r, r.worked_by).join('')"
+        total: !cel "steps.total.result.rows[0].n"
+        overlaps: !cel "steps.overlaps.result.rows[0].n"
+        perCopy: !cel "steps.perCopy.result.rows.map(r, {'copy': r.worked_by, 'runs': r.runs})"
+        runs: !cel "steps.recent.result.rows.map(r, {'id': r.id, 'workedBy': r.worked_by, 'startedAt': r.started_at, 'finishedAt': r.finished_at, 'status': r.status})"
+    inputs: {}
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+
+  # The same attempt the schedule makes, asked for now by a person.
+  - request: { path: /tick, method: POST }
+    handler: !ref tick
     inputs: {}
     returns:
       - status: 200
@@ -216,4 +268,4 @@ routes:
             body: !cel "result"
 ---
 kind: Telo.OpenUrl
-metadata: { name: openDocs }
+metadata: { name: openUi }

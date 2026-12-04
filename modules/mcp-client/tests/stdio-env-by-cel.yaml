@@ -1,0 +1,31 @@
+kind: Telo.Application
+metadata:
+  name: McpClientStdioEnvByCelTest
+  version: 1.0.0
+  description: An `Mcp.StdioClient` whose `env` value comes from a secret hands it to the child process.
+imports: { McpClient: ../, Assert: ../../assert }
+secrets: { token: { env: MCP_CLIENT_TEST_TOKEN, type: string, default: s3cret } }
+targets: [!ref test]
+---
+kind: McpClient.StdioClient
+metadata: { name: localMcp }
+command: node
+args: [./__fixtures__/stdio-server.mjs]
+env: { MCP_CLIENT_FIXTURE_TOKEN: !cel "secrets.token" }
+clientInfo: { name: telo-test, version: 1.0.0 }
+---
+kind: McpClient.ToolsCall
+metadata: { name: callTool }
+client: !ref localMcp
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: read
+    invoke: !ref callTool
+    inputs: { name: env_value, arguments: { name: MCP_CLIENT_FIXTURE_TOKEN } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.content[0].?text.orValue('')"
+      expected: s3cret

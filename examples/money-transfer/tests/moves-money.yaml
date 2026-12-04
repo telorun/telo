@@ -1,0 +1,46 @@
+kind: Telo.Application
+metadata:
+  name: MoneyTransferMovesTest
+  version: 1.0.0
+  description: >-
+    Transfers 2,500 cents from ada to grace on `examples/money-transfer` and checks the debit and the credit both landed. Each run gets its own state directory, so the seeded ledger is never drained by earlier runs, and balances are compared as a change.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: MONEY_TRANSFER_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 8902 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('money-transfer-moves-' + uuidv4())" } }
+targets:
+  - !ref app
+steps:
+  - name: before
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8902/api/accounts" }
+  - name: transfer
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8902/api/transfers" }
+    inputs: { body: { from: 1, to: 2, amountCents: 2500 } }
+  - name: after
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8902/api/accounts" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.transfer.result.status"
+        body: !cel "steps.transfer.result.body"
+        adaChange: !cel "steps.after.result.body.rows[0].balanceCents - steps.before.result.body.rows[0].balanceCents"
+        graceChange: !cel "steps.after.result.body.rows[1].balanceCents - steps.before.result.body.rows[1].balanceCents"
+      expected: { status: 200, body: { ok: true, movedCents: 2500 }, adaChange: -2500, graceChange: 2500 }

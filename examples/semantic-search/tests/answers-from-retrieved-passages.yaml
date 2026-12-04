@@ -1,0 +1,118 @@
+kind: Telo.Application
+metadata:
+  name: SemanticSearchExampleTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/semantic-search` against a stand-in for OpenAI's API, reached
+    through the example's `OPENAI_BASE_URL`. The stand-in embeds a text onto four
+    topic axes by keyword and answers with the context it was given, so a search
+    returns the passage on the question's topic first, and an answer carries that
+    passage in its prompt and names it as a source. It also answers only the
+    example's key.
+imports:
+  App: ../../../modules/app
+  Server: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: openai }
+    routes:
+      - request:
+          method: POST
+          path: /embeddings
+          schema:
+            headers: { type: object, properties: { authorization: { type: string } } }
+            body:
+              type: object
+              required: [input]
+              properties: { input: { type: array, items: { type: string } } }
+        handler: { kind: Telo.Sequence, steps: [] }
+        returns:
+          - status: 200
+            when: !cel "'authorization' in request.headers && request.headers['authorization'] == 'Bearer test-key'"
+            content:
+              application/json:
+                body:
+                  data: !cel >-
+                    request.body.input.map(t,
+                      {
+                        'embedding': range(512).map(i,
+                          i == 0 ? (lower(t).contains('release') || lower(t).contains('roll') ? 1.0 : 0.0) :
+                          i == 1 ? (lower(t).contains('migrat') ? 1.0 : 0.0) :
+                          i == 2 ? (lower(t).contains('escalat') ? 1.0 : 0.0) :
+                          i == 3 ? (lower(t).contains('backup') ? 1.0 : 0.0) : 0.0)
+                      })
+                  usage: { prompt_tokens: 1, total_tokens: 1 }
+          - status: 401
+            content:
+              application/json:
+                body: { error: { type: invalid_request_error, code: invalid_api_key, message: Incorrect API key } }
+      - request:
+          method: POST
+          path: /chat/completions
+          schema:
+            headers: { type: object, properties: { authorization: { type: string } } }
+            body:
+              type: object
+              required: [messages]
+              properties: { messages: { type: array, items: { type: object, additionalProperties: true } } }
+        handler: { kind: Telo.Sequence, steps: [] }
+        returns:
+          - status: 200
+            when: !cel "'authorization' in request.headers && request.headers['authorization'] == 'Bearer test-key'"
+            content:
+              application/json:
+                body:
+                  choices:
+                    - message:
+                        content: !cel "'Answer from: ' + string(request.body.messages[size(request.body.messages) - 1].content)"
+                      finish_reason: stop
+                  usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+          - status: 401
+            content:
+              application/json:
+                body: { error: { type: invalid_request_error, code: invalid_api_key, message: Incorrect API key } }
+  - kind: Server.Server
+    metadata: { name: stub }
+    listen: { address: 127.0.0.1, port: 8331 }
+    mounts:
+      - { path: /v1, mount: !ref openai }
+  - kind: App.Instance
+    metadata: { name: search }
+    source: ../telo.yaml
+    variables: { openaiBaseUrl: "http://127.0.0.1:8331/v1" }
+    secrets: { openaiApiKey: test-key }
+    ports: { http: 8332 }
+targets: [!ref stub, !ref search]
+steps:
+  - name: retrieved
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: "http://127.0.0.1:8332/search", query: { q: how do i roll back a bad release } }
+  - name: otherTopic
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: "http://127.0.0.1:8332/search", query: { q: database migrations } }
+  - name: answered
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: "http://127.0.0.1:8332/ask", query: { q: how do i roll back a bad release } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        rollbackFirst: !cel "steps.retrieved.result.body[0].id"
+        rollbackScore: !cel "steps.retrieved.result.body[0].score"
+        migrationsFirst: !cel "steps.otherTopic.result.body[0].id"
+        status: !cel "steps.answered.result.status"
+        promptCarriesPassage: !cel "steps.answered.result.body.answer.contains('redeploy the previous tag') && steps.answered.result.body.answer.contains('Question: how do i roll back a bad release')"
+        source: !cel "steps.answered.result.body.sources[0].id"
+      expected:
+        rollbackFirst: releases
+        rollbackScore: 1.0
+        migrationsFirst: migrations
+        status: 200
+        promptCarriesPassage: true
+        source: releases

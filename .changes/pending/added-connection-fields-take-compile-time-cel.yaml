@@ -1,0 +1,7 @@
+units:
+  modules/mcp-client: Added
+body: "Connection fields take compile-time CEL: `Mcp.HttpClient` `url`, `headers`,
+  `clientInfo` and `protocolVersion`, and `Mcp.StdioClient` `command`, `args`, `env`,
+  `clientInfo` and `shutdownGraceMs`. `Mcp.HttpClient` `url` is now a `Telo.Url` limited
+  to http and https, so a malformed or non-http(s) `url` literal is a check error
+  (`URL_INVALID`) instead of a failure at boot."

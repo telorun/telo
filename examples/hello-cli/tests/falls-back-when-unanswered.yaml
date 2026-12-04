@@ -1,0 +1,46 @@
+kind: Telo.Application
+metadata:
+  name: HelloCliUnansweredTest
+  version: 1.0.0
+  description: >-
+    Presses enter at the question of `examples/hello-cli` without typing an
+    answer, and checks that it falls back to its default.
+imports:
+  App: ../../../modules/app
+  Channel: ../../../modules/channel
+  Assert: ../../../modules/assert
+targets:
+  - !ref app
+  - !ref test
+---
+kind: App.Instance
+metadata: { name: app }
+source: ../telo.yaml
+awaitStart: false
+---
+kind: Channel.ReadUntil
+metadata: { name: read }
+channel: !ref app
+timeout: "60s"
+---
+kind: Channel.SendLine
+metadata: { name: send }
+channel: !ref app
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: prompt
+    invoke: !ref read
+    inputs: { until: "Favourite language? " }
+  - name: enter
+    invoke: !ref send
+    inputs: { text: "" }
+  - name: reply
+    invoke: !ref read
+    inputs: { until: "\n" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.reply.result.text"
+      expected: "Telo it is.\n"

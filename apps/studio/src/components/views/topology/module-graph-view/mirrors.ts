@@ -3,8 +3,8 @@ import type { GraphEdge, GraphNode, ModuleGraph } from "@telorun/analyzer";
 /**
  * A resource many things call is drawn ONCE and mirrored everywhere else.
  *
- * A shared utility absorbs the picture: in `durable-orders` a `Console.WriteLine`
- * named `say` takes 11 of the module's 22 lines and a `Timer.Delay` takes 4 —
+ * A shared utility absorbs the picture: in a durable workflow app a `Console.WriteLine`
+ * named `say` took 11 of the module's 22 lines and a `Timer.Delay` took 4 —
  * two boxes holding two thirds of the edges, every line crossing the whole
  * canvas to reach them. Seven other shipped apps have nothing above three, so
  * this is one shape going wrong rather than general clutter, and the fix has to

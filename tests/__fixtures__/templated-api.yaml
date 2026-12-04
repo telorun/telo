@@ -7,7 +7,7 @@ imports:
   Run: ../../modules/run
 exports:
   # `helloApi` is a resource instance (`kind: Http.Api`), not a kind — it belongs in
-  # `resources:`, as its non-fixture twin (examples/templated-api/library.yaml) has it.
+  # `resources:`.
   # Under `kinds:` it declared a gate exporting zero real kinds.
   resources:
     - helloApi

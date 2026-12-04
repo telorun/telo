@@ -128,12 +128,238 @@ listener.
 
 ## Worked examples
 
-Runnable manifests, one per source:
+One manifest per source. Each is a complete `Telo.Application`; package and run
+one as described above. The handlers are declared inline in the slot that uses
+them, since nothing else refers to them.
 
-- [`direct.yaml`](../../examples/aws/lambda/direct.yaml) — `Lambda.Direct`, the minimal setup.
-- [`http-api.yaml`](../../examples/aws/lambda/http-api.yaml) — two routes, CORS, and a `catches:` block rendering a structured 400.
-- [`sqs.yaml`](../../examples/aws/lambda/sqs.yaml) — per-message retry reporting via `partialBatchResponse`.
-- [`multi-kind.yaml`](../../examples/aws/lambda/multi-kind.yaml) — all three sources on one artifact.
+### `Lambda.Direct` — the minimal setup
+
+Synchronous SDK invokes, Step Functions tasks, EventBridge Scheduler events, or
+any catch-all trigger. The raw event is mapped into the handler's inputs with
+CEL.
+
+```yaml
+kind: Telo.Application
+metadata: { name: LambdaDirectExample, version: 1.0.0 }
+imports:
+  Lambda: oci://ghcr.io/telorun/aws/lambda@0.12.0#sha256-m6AEJNfJguLIFgbZuNmO06pdUathLclu3dMHpgqXreQ
+targets:
+  - !ref main
+---
+kind: Lambda.Direct
+metadata: { name: greetDirect }
+handler:
+  kind: Telo.Value
+  inputType:
+    kind: Telo.JsonSchema
+    schema: { type: object, properties: { name: { type: string } } }
+  value:
+    message: !cel "'Hello, ' + inputs.name + '!'"
+inputs:
+  name: !cel "event.name"
+---
+kind: Lambda.Function
+metadata: { name: main }
+handlers:
+  - !ref greetDirect
+```
+
+### `Lambda.HttpApi` — routes, CORS and a structured 400
+
+Two routes behind an API Gateway HTTP API v2 trigger. A thrown `ORDER_INVALID`
+becomes a 400 with a structured body through the route's `catches:` block.
+
+```yaml
+kind: Telo.Application
+metadata: { name: LambdaHttpApiExample, version: 1.0.0 }
+requires: { telo: ">=0.128.0" }
+imports:
+  Lambda: oci://ghcr.io/telorun/aws/lambda@0.12.0#sha256-m6AEJNfJguLIFgbZuNmO06pdUathLclu3dMHpgqXreQ
+targets:
+  - !ref main
+---
+kind: Lambda.HttpApi
+metadata: { name: web }
+cors: { origin: "*", methods: [GET, POST], allowedHeaders: [Content-Type] }
+routes:
+  - request: { method: GET, path: "/users/{id}" }
+    handler:
+      kind: Telo.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, properties: { id: { type: string } } }
+      value:
+        message: !cel "'Hello, user ' + inputs.id + '!'"
+    inputs:
+      id: !cel "request.params.id"
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+  - request: { method: POST, path: "/orders" }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [body]
+          properties:
+            body:
+              type: object
+              properties: { sku: { type: string }, quantity: { type: integer } }
+      steps:
+        - name: complete
+          if: !cel "!has(inputs.body.sku) || !has(inputs.body.quantity)"
+          then:
+            - name: incomplete
+              throw: { code: ORDER_INVALID, displayMessage: An order needs a sku and a quantity. }
+      outputs:
+        orderId: !cel "'ord_' + uuidv4()"
+        sku: !cel "inputs.body.sku"
+        quantity: !cel "inputs.body.quantity"
+    inputs:
+      body: !cel "request.body"
+    returns:
+      - status: 201
+        content:
+          application/json:
+            body: !cel "result"
+    catches:
+      - when: !cel "error.code == 'ORDER_INVALID'"
+        status: 400
+        content:
+          application/json:
+            body:
+              error:
+                code: !cel "error.code"
+                message: !cel "error.message"
+---
+kind: Lambda.Function
+metadata: { name: main }
+handlers:
+  - !ref web
+```
+
+### `Lambda.Sqs` — per-message retry reporting
+
+With `partialBatchResponse: true` the handler answers `batchItemFailures`, so
+AWS retries only the messages that failed. A message fails here when its body
+has no `sku` key. `queue` and `batchSize` are informational: your AWS template
+wires the event-source mapping, and the runtime does not consult them.
+
+```yaml
+kind: Telo.Application
+metadata: { name: LambdaSqsExample, version: 1.0.0 }
+imports:
+  Lambda: oci://ghcr.io/telorun/aws/lambda@0.12.0#sha256-m6AEJNfJguLIFgbZuNmO06pdUathLclu3dMHpgqXreQ
+targets:
+  - !ref main
+---
+kind: Lambda.Sqs
+metadata: { name: orders }
+queue:
+  queueName: orders
+  queueArn: arn:aws:sqs:us-east-1:000000000000:orders
+batchSize: 10
+partialBatchResponse: true
+handler:
+  kind: Telo.Value
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      required: [records]
+      properties:
+        records:
+          type: array
+          items:
+            type: object
+            properties: { messageId: { type: string }, body: { type: string } }
+  outputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      properties:
+        batchItemFailures:
+          type: array
+          items: { type: object, properties: { itemIdentifier: { type: string } } }
+  value:
+    batchItemFailures: !cel >-
+      inputs.records
+        .filter(r, !r.body.matches('"sku"\\s*:'))
+        .map(r, {'itemIdentifier': r.messageId})
+inputs:
+  records: !cel "event.Records"
+---
+kind: Lambda.Function
+metadata: { name: main }
+handlers:
+  - !ref orders
+```
+
+### One function, three sources
+
+One artifact (one ARN, one IAM role) serving API Gateway, an SQS event-source
+mapping and direct invokes. Telo matches each incoming event against the
+registered handlers by its shape and dispatches it; on the AWS side, bind API
+Gateway and the SQS mapping to this function's ARN.
+
+```yaml
+kind: Telo.Application
+metadata: { name: LambdaMultiKindExample, version: 1.0.0 }
+imports:
+  Lambda: oci://ghcr.io/telorun/aws/lambda@0.12.0#sha256-m6AEJNfJguLIFgbZuNmO06pdUathLclu3dMHpgqXreQ
+targets:
+  - !ref main
+---
+kind: Lambda.HttpApi
+metadata: { name: web }
+routes:
+  - request: { method: GET, path: "/health" }
+    handler:
+      kind: Telo.Value
+      value: { status: ok }
+    inputs: {}
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+---
+kind: Lambda.Sqs
+metadata: { name: eventQueue }
+queue: { queueName: app-events }
+handler:
+  kind: Telo.Value
+  inputType:
+    kind: Telo.JsonSchema
+    schema: { type: object, required: [records], properties: { records: { type: array } } }
+  value:
+    batchItemFailures: []
+inputs:
+  records: !cel "event.Records"
+---
+kind: Lambda.Direct
+metadata: { name: admin }
+handler:
+  kind: Telo.Value
+  inputType:
+    kind: Telo.JsonSchema
+    schema: { type: object, properties: { caller: { type: string } } }
+  value:
+    pong: !cel "'caller' in inputs && inputs.caller != null ? inputs.caller : 'anonymous'"
+inputs:
+  caller: !cel "event.caller"
+---
+kind: Lambda.Function
+metadata: { name: main }
+handlers:
+  - !ref web
+  - !ref eventQueue
+  - !ref admin
+```
 
 ## See also
 

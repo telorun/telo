@@ -8,12 +8,8 @@ metadata:
     a webhook URL, or send a message to a Slack incoming webhook. Declared
     entirely in the manifest — the kinds are built from an HTTP request, with no
     controller code to write, load or publish.
-imports:
-  Http: ../../../modules/http-client
-exports:
-  kinds:
-    - Webhook
-    - Slack
+imports: { Http: ../../../modules/http-client }
+exports: { kinds: [Webhook, Slack] }
 ---
 # A new kind, defined with nothing but YAML. `resources:` is the body it stands
 # up per instance, `invoke:` names which of them runs, and `inputs:` / `result:`
@@ -39,31 +35,23 @@ schema:
       title: Headers
       description: Headers sent with every notification (a static auth token, say).
       type: object
-      additionalProperties:
-        type: string
+      additionalProperties: { type: string }
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
     required: [ payload ]
-    properties:
-      payload:
-        type: object
-        additionalProperties: true
+    properties: { payload: { type: object, additionalProperties: true } }
 outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
     required: [ status ]
-    properties:
-      status: { type: integer }
+    properties: { status: { type: integer } }
 resources:
-  - kind: Http.Request
-    metadata:
-      name: post
-    throwOnHttpError: true
+  - { kind: Http.Request, metadata: { name: post }, throwOnHttpError: true }
 invoke: !ref post
 inputs:
   url: !cel "self.url"
@@ -102,8 +90,7 @@ inputType:
     type: object
     additionalProperties: false
     required: [ text ]
-    properties:
-      text: { type: string }
+    properties: { text: { type: string } }
 inputs:
   payload:
     text: !cel "inputs.text"

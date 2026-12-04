@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata:
+  name: McpClientUrlMustBeHttpTest
+  version: 1.0.0
+  description: An `Mcp.HttpClient` url that is not an http(s) address is refused at check, and the run refuses to start on it.
+imports: { Assert: ../../assert }
+targets: [!ref nonHttpUrl]
+---
+kind: Assert.Manifest
+metadata: { name: nonHttpUrl }
+source: ./__fixtures__/non-http-url/telo.yaml
+expect:
+  errors:
+    - { code: URL_INVALID, message: "its scheme must be one of http, https" }
+  runFails: "/url is not a Telo.Url: its scheme must be one of http, https"

@@ -167,6 +167,91 @@ exports:
 Re-export is transitive to any depth, and every hop resolves to the **same
 instance** — not a copy.
 
+### One router, mounted twice
+
+An exported instance is one resource, so an importer can mount it in as many
+places as it likes without copying the route definition. A library holds a router
+and the handler behind it:
+
+```yaml
+# library.yaml
+kind: Telo.Library
+metadata: { name: HelloRoutes, version: 1.0.0 }
+imports:
+  Http: oci://ghcr.io/telorun/http-server@<version>
+exports:
+  resources:
+    - helloApi
+---
+kind: Http.Api
+metadata: { name: helloApi }
+routes:
+  - request:
+      path: /hello
+      method: GET
+      schema:
+        query: { type: object, properties: { name: { type: string } }, required: [name] }
+    handler:
+      kind: Telo.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, properties: { name: { type: string } } }
+      value:
+        message: !cel "'Hello ' + inputs.name + '!'"
+    inputs:
+      name: !cel "request.query.name"
+    returns:
+      - status: 200
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { greeting: { type: string } }
+              required: [greeting]
+              additionalProperties: false
+            body:
+              greeting: !cel "result.message"
+```
+
+The application imports the file and mounts `Hello.helloApi` under two paths of
+one server:
+
+```yaml
+kind: Telo.Application
+metadata: { name: HelloApp, version: 1.0.0 }
+imports:
+  Http: oci://ghcr.io/telorun/http-server@<version>
+  Hello: ./library.yaml
+ports: { http: { env: PORT, default: 8845 } }
+targets:
+  - !ref server
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  port: !cel "ports.http"
+mounts:
+  - path: /v1
+    mount: !ref Hello.helloApi
+  - path: /v2
+    mount: !ref Hello.helloApi
+```
+
+```bash
+curl 'http://localhost:8845/v1/hello?name=World'   # {"greeting":"Hello World!"}
+curl 'http://localhost:8845/v2/hello?name=World'   # the same, from the second mount
+```
+
+- **The library imports what it uses.** `Http` inside `library.yaml` is the
+  library's own import, separate from the application's; the application needs
+  its own only because it declares a server.
+- **The route is declared once.** Both mounts serve the same `helloApi`, so a
+  change to the route reaches `/v1` and `/v2` together, and a mount that stops
+  answering is the thing worth asserting in a test of the application.
+- **The handler stays inside.** The importer sees `helloApi` and nothing else;
+  the handler is declared inline in the route, so it is not exported and cannot
+  be mounted or invoked on its own.
+
 ## Which one do I want?
 
 | Situation | Use |

@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata:
+  name: MoneyTransferBrokenTest
+  version: 1.0.0
+  description: >-
+    `examples/money-transfer/broken.yaml` calls a transaction-bound statement from outside
+    its transaction. The static check refuses it before anything runs.
+imports: { Assert: ../../../modules/assert }
+targets:
+  - !ref check
+---
+kind: Assert.Manifest
+metadata: { name: check }
+source: ../broken.yaml
+expect:
+  errors:
+    - { code: ZONE_REQUIREMENT_UNSATISFIED, message: moveMoney }

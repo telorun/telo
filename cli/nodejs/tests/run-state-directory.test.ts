@@ -9,9 +9,9 @@ describe("the state directory of a plain telo run", () => {
   beforeEach(() => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "telo-state-")));
     fs.writeFileSync(path.join(root, "telo-workspace.yaml"), "{}\n");
-    fs.mkdirSync(path.join(root, "examples", "durable-orders"), { recursive: true });
+    fs.mkdirSync(path.join(root, "examples", "approval-workflow"), { recursive: true });
     fs.writeFileSync(path.join(root, "telo.yaml"), "");
-    fs.writeFileSync(path.join(root, "examples", "durable-orders", "telo.yaml"), "");
+    fs.writeFileSync(path.join(root, "examples", "approval-workflow", "telo.yaml"), "");
   });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -24,8 +24,8 @@ describe("the state directory of a plain telo run", () => {
   });
 
   it("is .telo/state/<app dir relative to it>/_ for one below it, named by file or directory", () => {
-    const expected = path.join(root, ".telo", "state", "examples", "durable-orders", "_");
-    const dir = path.join(root, "examples", "durable-orders");
+    const expected = path.join(root, ".telo", "state", "examples", "approval-workflow", "_");
+    const dir = path.join(root, "examples", "approval-workflow");
     expect(defaultRunStateDirectory({ entry: dir, packaged: false, cwd })).toBe(expected);
     expect(defaultRunStateDirectory({ entry: path.join(dir, "telo.yaml"), packaged: false, cwd })).toBe(expected);
   });

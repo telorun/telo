@@ -4,16 +4,10 @@ metadata:
   version: 1.0.0
   categories: [ Transport ]
   description: |
-    Telo's kind library is not a closed set. `notify/` is a `Telo.Library` that
-    defines two new kinds in YAML alone — `Notify.Webhook`, built from an HTTP
-    request, and `Notify.Slack`, which `extends` it and narrows the schema to a
-    single `webhookUrl` — and this app imports them and uses them like any
-    built-in. No controller code, no npm package, no publish step.
-
-    To keep the demo self-contained, the "Slack" it posts to is a throwaway
-    `Http.Server` scoped to the run with `with:`, so it starts before the first
-    notification and is torn down after the last one — which is also why the app
-    exits on its own instead of hanging on a listening port.
+    Define your own resource kinds in YAML alone and use them like built-in
+    ones: a webhook notifier and a Slack notifier built on it, with no
+    controller code, package or publish step. The app posts through both to a
+    receiver it starts itself, prints what arrived and exits.
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.128.0" }
 imports:

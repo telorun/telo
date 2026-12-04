@@ -207,9 +207,15 @@ async fn a_source_is_asked_again_and_served_where_it_cannot_be() {
         (first.status, &first.bytes[..], first.headers["content-type"].to_str().unwrap()),
         (200, LAYER, "application/gzip")
     );
+    // The row, not the blob: a blob is written before the row naming it commits.
     eventually("the file is kept", || {
-        let blobs = support::files(&running.state.join("blobs/mirror"));
-        async move { blobs == 1 }
+        let host = running.host.clone();
+        async move {
+            let held: Result<bool, telo_control_plane::error::Failure> = telo_control_plane::in_read!(&host.store, tx => {
+                tx.exists("SELECT 1 AS found FROM mirror_entries WHERE blob_key <> ''", telo_control_plane::values![]).await
+            });
+            held.unwrap()
+        }
     })
     .await;
     // Unchanged, it is not sent again.

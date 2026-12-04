@@ -8,9 +8,7 @@ metadata:
     required number of leading zero bits, and reports how long the search took.
     Written in Rust beside the app that imports it and compiled to optimized
     native code from its crate when the app loads.
-exports:
-  kinds:
-    - Mine
+exports: { kinds: [Mine] }
 ---
 # `local_path` is the crate the kernel builds with `cargo build --release` on
 # first load; `#mine` is the entry it exports.
@@ -23,11 +21,8 @@ metadata:
     nonce, the hash in hex and the search time in milliseconds; each extra bit
     doubles the expected work.
 capability: Telo.Invocable
-controllers:
-  - pkg:cargo/local-modules-pow?local_path=./rust#mine
-schema:
-  type: object
-  additionalProperties: false
+controllers: [pkg:cargo/local-modules-pow?local_path=./rust#mine]
+schema: { type: object, additionalProperties: false }
 inputType:
   kind: Telo.JsonSchema
   schema:

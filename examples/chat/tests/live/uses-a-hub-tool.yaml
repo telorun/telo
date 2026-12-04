@@ -1,0 +1,57 @@
+kind: Telo.Application
+metadata:
+  name: ChatLiveTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/chat` against the real model and the public Telo hub: a question
+    about Telo modules makes the model call one of the hub's tools, and the turn ends
+    with an answer. Needs `ANTHROPIC_API_KEY` and the network, so only the live
+    suite runs it.
+imports:
+  App: ../../../../modules/app
+  HttpClient: ../../../../modules/http-client
+  Assert: ../../../../modules/assert
+variables:
+  stateRoot:
+    env: CHAT_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+secrets: { anthropicApiKey: { env: ANTHROPIC_API_KEY, type: string } }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: chat }
+    source: ../../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('chat-live-' + uuidv4())"
+    secrets: { anthropicApiKey: !cel "secrets.anthropicApiKey" }
+    ports: { http: 8171 }
+targets: [!ref chat]
+steps:
+  - name: started
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8171/api/chat/turns" }
+    inputs:
+      headers: { content-type: application/json }
+      body:
+        message: Use the Telo hub to find a module that serves HTTP, then tell me its name.
+        attachments: []
+  - name: events
+    invoke: { kind: HttpClient.Request, timeout: 150000 }
+    inputs:
+      url: !interpolate "http://127.0.0.1:8171/api/chat/turns/${{ steps.started.result.body.turn }}/events"
+      responseType: text
+  - name: entries
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:8171/api/chat/conversations/${{ steps.started.result.body.conversation }}/entries" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        calledHubTool: !cel "steps.entries.result.body.rows.exists(r, has(r.toolCalls) && r.toolCalls.exists(c, c.name.startsWith('hub_')))"
+        ended: !cel "steps.events.result.body.contains('\"reason\":\"stop\"')"
+        answered: !cel "steps.entries.result.body.rows[0].role == 'assistant' && steps.entries.result.body.rows[0].parts.exists(p, p.type == 'text' && size(p.text) > 0)"
+      expected: { calledHubTool: true, ended: true, answered: true }

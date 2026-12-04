@@ -1,0 +1,67 @@
+kind: Telo.Application
+metadata:
+  name: OrderWebhookControlRoomTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/order-webhook` and presses what the page presses. A signed
+    order is accepted as fresh, replaying it is answered `replayed`, and the
+    received-orders list holds it once while the sent list holds both deliveries.
+    A forged order is refused with 401 and creates nothing.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: ORDER_WEBHOOK_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 8098 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('order-webhook-control-room')" } }
+targets:
+  - !ref app
+steps:
+  - name: send
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8098/api/send" }
+    inputs: { body: {} }
+  - name: afterSend
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8098/api/board" }
+  - name: replay
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8098/api/replay" }
+    inputs: { body: { orderId: !cel "steps.afterSend.result.body.orders[0].orderId" } }
+  - name: afterReplay
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8098/api/board" }
+  - name: forge
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8098/api/forge" }
+    inputs: { body: {} }
+  - name: afterForge
+    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8098/api/board" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        send: !cel "steps.send.result.body"
+        replay: !cel "steps.replay.result.body"
+        forge: !cel "steps.forge.result.body"
+        ordersWithThatId: !cel "steps.afterReplay.result.body.orders.filter(o, o.orderId == steps.afterSend.result.body.orders[0].orderId).size()"
+        ordersAfterReplay: !cel "steps.afterReplay.result.body.counts.orders - steps.afterSend.result.body.counts.orders"
+        deliveriesOfThatOrder: !cel "steps.afterReplay.result.body.sent.filter(s, s.orderId == steps.afterSend.result.body.orders[0].orderId).map(s, s.state)"
+        ordersAfterForge: !cel "steps.afterForge.result.body.counts.orders - steps.afterReplay.result.body.counts.orders"
+      expected:
+        send: { status: 202, state: fresh }
+        replay: { status: 202, state: replayed }
+        forge: { status: 401, state: refused }
+        ordersWithThatId: 1
+        ordersAfterReplay: 0
+        deliveriesOfThatOrder: [replayed, fresh]
+        ordersAfterForge: 0

@@ -4,37 +4,10 @@ metadata:
   version: 1.0.0
   categories: [ Transport, Security ]
   description: |
-    Calling somebody else's API as a user, from a machine with no browser on it.
-
-    The device grant is the flow for exactly that: this prints a short code and a
-    URL, you approve on your phone or laptop, and the grant is stored. The
-    redirect flow would need a callback address the provider can reach, which a
-    terminal, a container and a CI job all lack.
-
-    The point worth copying is where the token is NOT. No step here reads an
-    access token or sets an Authorization header: the credential sits on the
-    HTTP client, so every request through that client is authenticated, and the
-    401-refresh-and-retry lives in the request controller rather than in this
-    manifest. Swap the device grant for client credentials and nothing below the
-    client changes.
-
-    The grant is stored in SQLite, so the second run does not sign in again — it
-    reads the stored grant, refreshes it if the access token has expired, and
-    goes straight to the call.
-
-    Defaults are GitHub, which publishes no discovery document, so its three
-    endpoints are given explicitly; a provider that publishes one needs only
-    `issuer:` and discovers the rest. Create an OAuth app (Settings → Developer
-    settings → OAuth Apps) with device flow enabled, then:
-
-        OAUTH_CLIENT_ID=Ov23li... telo ./examples/api-integration
-        # → open the URL, type the code, and it prints who you are
-        OAUTH_CLIENT_ID=Ov23li... telo ./examples/api-integration
-        # → second run: no sign-in, straight to the call
-
-    A `404 without a device_code` from the start step means GitHub does not know
-    that client id, or the app has device flow switched off — it answers 404
-    rather than naming either.
+    Call somebody else's API as a user from a machine with no browser: the device
+    grant prints a short code and a URL, you approve on your phone, and the grant
+    is stored in SQLite so the next run signs in with nothing. No step reads a
+    token or sets an Authorization header; the credential sits on the HTTP client.
 requires:
   # A host-path variable declaring `entry:` needs 0.121.0.
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
@@ -58,6 +31,9 @@ secrets:
 variables:
   issuer: { env: OAUTH_ISSUER, type: string, default: https://github.com }
   apiBaseUrl: { env: API_BASE_URL, type: string, default: https://api.github.com }
+  authorizationEndpoint: { env: OAUTH_AUTHORIZATION_ENDPOINT, type: string, default: https://github.com/login/oauth/authorize }
+  tokenEndpoint: { env: OAUTH_TOKEN_ENDPOINT, type: string, default: https://github.com/login/oauth/access_token }
+  deviceAuthorizationEndpoint: { env: OAUTH_DEVICE_ENDPOINT, type: string, default: https://github.com/login/device/code }
   scopes: { env: OAUTH_SCOPES, type: array, default: [read:user] }
   grantsFile:
     env: GRANTS_FILE
@@ -86,9 +62,9 @@ table: oauth_grants
 kind: OAuth.AuthorizationServer
 metadata: { name: provider }
 issuer: !cel "variables.issuer"
-authorizationEndpoint: https://github.com/login/oauth/authorize
-tokenEndpoint: https://github.com/login/oauth/access_token
-deviceAuthorizationEndpoint: https://github.com/login/device/code
+authorizationEndpoint: !cel "variables.authorizationEndpoint"
+tokenEndpoint: !cel "variables.tokenEndpoint"
+deviceAuthorizationEndpoint: !cel "variables.deviceAuthorizationEndpoint"
 ---
 # The app's identity. No client secret: a device-flow app is a public client and
 # cannot keep one.
@@ -97,6 +73,7 @@ metadata: { name: client }
 authorizationServer: !ref provider
 clientId: !cel "secrets.clientId"
 scopes: !cel "variables.scopes"
+tokenEndpointAuthMethod: none
 ---
 # The pairing of a client with the store holding its grants. `key` names which
 # grant — one per user, per tenant, per anything you keep separate.

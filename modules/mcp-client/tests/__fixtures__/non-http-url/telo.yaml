@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: NonHttpUrl, version: 1.0.0 }
+imports: { McpClient: ../../../, Assert: ../../../../assert }
+targets: [!ref test]
+---
+kind: McpClient.HttpClient
+metadata: { name: remote }
+url: ftp://mcp.example.com/mcp
+---
+kind: McpClient.ToolsList
+metadata: { name: listTools }
+client: !ref remote
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: list
+    invoke: !ref listTools
