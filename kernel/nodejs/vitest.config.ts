@@ -15,5 +15,7 @@ export default defineConfig({
   test: {
     exclude: ["**/node_modules/**", "**/dist/**", "tests/integration/**"],
     setupFiles: ["tests/no-union-backstop.setup.ts"],
+    // A kernel boot takes ~1s alone and passed 5s on a Windows runner shared with every package's suite.
+    testTimeout: 30_000,
   },
 });

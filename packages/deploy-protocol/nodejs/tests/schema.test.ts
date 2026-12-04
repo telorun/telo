@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 import { EventStreamDecoder } from "../src/event-stream.js";
@@ -46,7 +47,7 @@ describe("deploy-protocol-schema.json", () => {
   });
 
   it("is what the generated files and the README's tables hold", () => {
-    execFileSync(process.execPath, [new URL("../../scripts/render.mjs", import.meta.url).pathname, "--check"]);
+    execFileSync(process.execPath, [fileURLToPath(new URL("../../scripts/render.mjs", import.meta.url)), "--check"]);
   });
 });
 

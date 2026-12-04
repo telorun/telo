@@ -336,7 +336,7 @@ refuse("read-gzip-reaching-before-its-start", { raw: b64(gzReachingBeforeItsStar
 
 // Bounds: caller-supplied so the hostile inputs stay small.
 const zeros = (n) => Buffer.alloc(n);
-refuse("bound-unpacked-content-bomb", rawApp([manifestEntry, ...Array.from({ length: 40 }, (_, i) => entry(`app/z${String(i).padStart(2, "0")}`, zeros(1 << 20)))]), large("too-much-content"), { bounds: { maxUnpackedBytes: 16 << 20 } });
+refuse("bound-unpacked-content-bomb", rawApp([manifestEntry, ...Array.from({ length: 40 }, (_, i) => entry(`app/z${String(i).padStart(2, "0")}`, zeros(1 << 16)))]), large("too-much-content"), { bounds: { maxUnpackedBytes: 1 << 20 } });
 refuse("bound-single-entry-over-content-bound", rawApp([manifestEntry, entry("app/ubig", zeros(8 << 20))]), large("too-much-content"), { bounds: { maxUnpackedBytes: 1 << 20 } });
 refuse("bound-entries", rawApp([manifestEntry, entry("app/ua", "a"), entry("app/ub", "b")]), large("too-many-entries"), { bounds: { maxEntries: 3 } });
 refuse("bound-directories", rawApp([manifestEntry, entry("app/x/y/z/w", "a")]), large("too-many-entries"), { bounds: { maxEntries: 3 } });

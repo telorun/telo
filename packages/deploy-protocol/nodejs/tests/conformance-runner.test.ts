@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { runConformance } from "../src/conformance/index.js";
@@ -70,7 +71,7 @@ describe("the conformance runner", () => {
 
 describe("telo-deploy-conformance", () => {
   it("refuses to start without a token", async () => {
-    const bin = new URL("../bin/telo-deploy-conformance.mjs", import.meta.url).pathname;
+    const bin = fileURLToPath(new URL("../bin/telo-deploy-conformance.mjs", import.meta.url));
     const { TELO_DEPLOY_TOKEN: unset, ...env } = process.env;
     await expect(promisify(execFile)(process.execPath, [bin, address], { env })).rejects.toMatchObject({ code: 2 });
   });
