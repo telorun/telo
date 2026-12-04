@@ -27,18 +27,20 @@
  *
  * Browser-safe.
  */
+import type { FunctionReader } from "./module-function-index.js";
 import type { CelType } from "@telorun/cel";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { ModuleCallDispatch } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import type { DeclaredDefinition } from "./declared-definition.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionLookup } from "./definition-registry.js";
 import type { LibraryDeclarations } from "./library-declarations.js";
 import type { InputNarrowing } from "./kernel-globals.js";
 import type { ReferentReads, ReferrerReads } from "./read-place.js";
 import type { AnalysisDiagnostic } from "./types.js";
-import type { ShapeAwareValidator } from "./validate-value-schema.js";
+import { declared, isDeclaredJudgement, type Judgement } from "./schema-comparison.js";
+import { liftedReaderExtent, withinReaderExtent } from "./reader-extent.js";
 
 type Keys = readonly (string | number)[];
 
@@ -48,6 +50,9 @@ export type OwnGroup =
   | SchemaGroup
   | "nested"
   | "templateTargets"
+  | "templateSplices"
+  | "templateEntries"
+  | "templateForwards"
   | "contracts"
   | "unboundCalls"
   | "referenceOutputs"
@@ -109,6 +114,10 @@ export interface RelationRegion {
   readonly identity: DeclarationIdentity;
   /** The region root's projected keys in its declaration. */
   readonly at: Keys;
+  /** Whether the place at `keys` of the holder lies at or beneath the root, by
+   *  its projected keys: a template body entry drawn out of another stands
+   *  where it is written in that entry. */
+  holds(keys: Keys): boolean;
   /** The value at a place at or beneath the root; undefined elsewhere. */
   valueAt(keys: Keys): unknown;
   /** The manifest holding the region: the declaration's `kind` and `metadata`,
@@ -120,7 +129,7 @@ export interface RelationRegion {
 /** What a reader's structural walk reads beside a region: the registries,
  *  whose kinds never vary. */
 export interface RelationReaderScope {
-  readonly defs: DefinitionRegistry;
+  readonly defs: DefinitionLookup;
   readonly aliases: AliasResolver;
   readonly aliasesByModule: Map<string, AliasResolver>;
   readonly rootModules: ReadonlySet<string>;
@@ -130,6 +139,9 @@ export interface RelationReaderScope {
   /** The names a CEL call's receiver may be in the module `identity` is
    *  declared in. */
   moduleNames(identity: DeclarationIdentity): ReadonlySet<string>;
+  /** Every name a declaration of `module` bears in some configuration, as
+   *  written. */
+  namesIn(module: string | undefined): readonly string[];
 }
 
 /** One relation the group judges: its anchor's projected keys, and the places
@@ -137,6 +149,8 @@ export interface RelationReaderScope {
 export interface RelationInstance {
   readonly anchor: Keys;
   readonly related?: readonly Keys[];
+  /** Names its rule reads by presence, found where the reader found it. */
+  readonly present?: readonly string[];
 }
 
 /**
@@ -190,6 +204,9 @@ export interface RelationReads {
   /** The named shapes it names, by the name written: each read as which
    *  declaration answers the name, never by its content. */
   readonly shapes?: readonly string[];
+  /** Names it reads by presence — which declaration answers each, never its
+   *  content: what a suggestion is chosen among. */
+  readonly present?: readonly string[];
   /** What it reads depending on what its declared places hold. */
   readonly dependent?: DependentRead;
   /** For each read of every other declaration of its declaration's module:
@@ -229,12 +246,11 @@ export interface RelationFacts {
 /** The door a relation's rule asks: the registries, the named requests, and
  *  the declared read places by place. */
 export interface RelationDoor {
-  readonly defs: DefinitionRegistry;
+  readonly defs: DefinitionLookup;
   readonly aliases: AliasResolver;
   readonly aliasesByModule: Map<string, AliasResolver>;
   readonly rootModules: ReadonlySet<string>;
   readonly libraries: LibraryDeclarations | undefined;
-  readonly validator: ShapeAwareValidator;
   readonly requests: DeclarationRequests;
   /** Which definition the declaration `identity` names is judged against. */
   declared(identity: DeclarationIdentity): DeclaredDefinition;
@@ -255,6 +271,9 @@ export interface RelationDoor {
   /** The declaration holding the anchor, as the instance reads it: its
    *  identity and the places it declared, in the scope it is declared in. */
   subject(): ResourceManifest;
+  /** The analysis's function index, as this door reads it: each callee's
+   *  class selected where the door's witness holds. */
+  readonly callables: FunctionReader;
   /** The functions an expression written in `caller`'s module may call,
    *  resolved on the first call. */
   functions(caller: ResourceManifest): ModuleCallDispatch;
@@ -301,7 +320,9 @@ export interface RelationReader {
   instances(region: RelationRegion, scope: RelationReaderScope): readonly RelationInstance[];
   /** Read off the instance's region, its anchor's value as normalized. */
   reads(instance: RelationInstance, region: RelationRegion, scope: RelationReaderScope): RelationReads;
-  judge(instance: RelationInstance, input: RelationRuleInput): readonly RelationFinding[];
+  /** What the instance finds, or the comparisons it declares and how its
+   *  findings are phrased from their verdicts. */
+  judge(instance: RelationInstance, input: RelationRuleInput): Judgement<readonly RelationFinding[]>;
 }
 
 /** One reader per relational group. */
@@ -327,6 +348,103 @@ const holdsNoDeclaration: [DeclarationFields<RelationRuleInput> | DeclarationFie
   ? true
   : false = true;
 void holdsNoDeclaration;
+
+/** The members through which a value could be validated or a schema compiled. */
+type ValidationMember =
+  | "validate"
+  | "validateWithRefs"
+  | "validateAtPointer"
+  | "validateResourceConfig"
+  | "schemaCompileError"
+  | "withStandInCompiler";
+
+/** The fields of `T` holding something that validates. */
+type ValidationFields<T> = {
+  [K in keyof T]-?: unknown extends T[K] ? never : [Extract<keyof NonNullable<T[K]>, ValidationMember>] extends [never] ? never : K;
+}[keyof T];
+
+/** A rule's input, its door and a reader's scope hold nothing that validates —
+ *  a reader declares its comparisons: adding one fails compilation here. */
+const holdsNoValidation: [
+  | ValidationFields<RelationRuleInput>
+  | ValidationFields<RelationDoor>
+  | ValidationFields<RelationReaderScope>
+  | Extract<keyof RelationDoor | keyof RelationReaderScope, ValidationMember>,
+] extends [never]
+  ? true
+  : false = true;
+void holdsNoValidation;
+
+/** The reader groups the guard exempts: none, every reader declaring its
+ *  comparisons and reads. */
+export const UNGUARDED_READER_GROUPS: ReadonlySet<RelationalGroup> = new Set<RelationalGroup>([]);
+
+/** `body`'s function members, each answering outside the reader's extent: a
+ *  door's or a scope's answer is the driver's work. */
+function lifted<T extends object>(body: T): T {
+  const out = {} as T;
+  for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(body))) {
+    if (descriptor.get) {
+      const get = descriptor.get;
+      Object.defineProperty(out, key, { enumerable: true, get: () => liftedReaderExtent(() => get.call(body)) });
+    } else if (typeof descriptor.value === "function") {
+      const fn = descriptor.value as (...args: unknown[]) => unknown;
+      Object.defineProperty(out, key, { enumerable: true, value: (...args: unknown[]) => liftedReaderExtent(() => fn.apply(body, args)) });
+    } else {
+      Object.defineProperty(out, key, { enumerable: true, value: descriptor.value });
+    }
+  }
+  return out;
+}
+
+function guardedReads(reads: RelationReads | DependentReads, within: <T>(body: () => T) => T): any {
+  const dependent = reads.dependent;
+  if (!dependent) return reads;
+  return {
+    ...reads,
+    dependent: (place: (keys: Keys) => unknown) =>
+      guardedReads(
+        within(() => dependent((keys) => liftedReaderExtent(() => place(keys)))),
+        within,
+      ),
+  };
+}
+
+function guardedJudgement<R>(judgement: Judgement<R>, within: <T>(body: () => T) => T): Judgement<R> {
+  if (!isDeclaredJudgement(judgement)) return judgement;
+  return declared(
+    judgement.comparisons,
+    (verdicts, answers) => guardedJudgement(within(() => judgement.phrase(verdicts, answers)), within),
+    judgement.reads,
+  );
+}
+
+/**
+ * Every reader of `table` guarded: while one of its methods — `instances`,
+ * `reads`, `judge`, a dependent read or a phrase — runs, every validation entry
+ * point and every schema comparison raises an internal error, and the door
+ * and scope it is handed answer
+ * outside that extent. Applied where the table is built, so no driver can
+ * omit it; the {@link UNGUARDED_READER_GROUPS} alone are exempt.
+ */
+export function guardedReaders(table: RelationReaderTable): RelationReaderTable {
+  const out = {} as Record<RelationalGroup, RelationReader>;
+  for (const [group, reader] of Object.entries(table) as [RelationalGroup, RelationReader][]) {
+    if (UNGUARDED_READER_GROUPS.has(group)) {
+      out[group] = reader;
+      continue;
+    }
+    const within = <T>(body: () => T): T => withinReaderExtent(group, body);
+    out[group] = {
+      ...(reader.carves === false ? { carves: false as const } : {}),
+      instances: (region, scope) => within(() => reader.instances(region, lifted(scope))),
+      reads: (instance, region, scope) => guardedReads(within(() => reader.reads(instance, region, lifted(scope))), within),
+      judge: (instance, input) =>
+        guardedJudgement(within(() => reader.judge(instance, { ...input, door: lifted(input.door) })), within),
+    };
+  }
+  return out as RelationReaderTable;
+}
 
 /** The identity of a relation site: its group and its anchor's written place. */
 export function relationSiteId(group: string, kind: unknown, name: unknown, filePath: unknown, path: string): string {

@@ -297,7 +297,75 @@ export class SchemaValidator {
     this.ajv = createValidatorAjv("primary");
   }
 
+  /** Set on a validator {@link withShapes} derived: the validator every other
+   *  schema is read from, and the shapes answered ahead of it. */
+  private base:
+    | { parent: SchemaValidator; shapes: (id: string) => object | undefined; adopted: WeakMap<object, object> }
+    | undefined;
+  private readonly reachesOwnMemo = new WeakMap<object, boolean>();
+
+  /**
+   * A validator answering each named shape `shapes` holds ahead of this one's
+   * copy under the same id, and every other schema from this one: a module
+   * instance's running configuration, where one canonical id may hold a content
+   * of its own — a library imported twice under different inputs holds one
+   * shape two ways in one process. A schema reaching none of `shapes` is
+   * compiled by this validator, so only what differs is compiled again.
+   */
+  withShapes(shapes: (id: string) => object | undefined): SchemaValidator {
+    const derived = new SchemaValidator();
+    derived.base = { parent: this, shapes, adopted: new WeakMap() };
+    derived.cacheDir = this.cacheDir;
+    derived.cacheWritable = this.cacheWritable;
+    derived.log = this.log;
+    return derived;
+  }
+
+  /** The schema registered under `name`: a derived validator's own shape
+   *  first — its hoisted fragments carried, as a registered shape carries
+   *  them — then its parent's. */
+  private rawSchema(name: string): object | undefined {
+    const base = this.base;
+    if (!base) return this.rawSchemas.get(name);
+    const own = base.shapes(name);
+    if (!own) return base.parent.rawSchema(name);
+    let adopted = base.adopted.get(own);
+    if (!adopted) {
+      adopted = withReachedFragmentDefs(own as Record<string, any>, (id) => this.rawSchema(id) as Record<string, any> | undefined);
+      base.adopted.set(own, adopted);
+    }
+    return adopted;
+  }
+
+  /** Whether `schema` reaches, by `$ref`, a shape this derived validator
+   *  answers itself. */
+  private reachesOwn(schema: object): boolean {
+    const base = this.base;
+    if (!base) return false;
+    const known = this.reachesOwnMemo.get(schema);
+    if (known !== undefined) return known;
+    const seen = new Set<string>();
+    const visit = (node: unknown): boolean => {
+      if (Array.isArray(node)) return node.some(visit);
+      if (!node || typeof node !== "object") return false;
+      for (const [key, value] of Object.entries(node)) {
+        if (key === "$ref" && typeof value === "string") {
+          const name = value.split("#")[0];
+          if (!name || seen.has(name)) continue;
+          seen.add(name);
+          if (base.shapes(name)) return true;
+          if (visit(this.rawSchema(name))) return true;
+        } else if (visit(value)) return true;
+      }
+      return false;
+    };
+    const reaches = visit(schema);
+    this.reachesOwnMemo.set(schema, reaches);
+    return reaches;
+  }
+
   addSchema(name: string, schema: object): void {
+    if (this.base) return this.base.parent.addSchema(name, schema);
     registerOnce(this.ajv, name, schema);
     if (this.failurePath) {
       registerOnce(this.failurePath.filling, name, schema);
@@ -380,7 +448,7 @@ export class SchemaValidator {
   }
 
   getSchema(name: string): object | undefined {
-    return this.rawSchemas.get(name);
+    return this.rawSchema(name);
   }
 
   /** `schema` compiled on a mirror of the primary instance, a reference only
@@ -402,8 +470,12 @@ export class SchemaValidator {
   }
 
   /** The document the primary instance resolves `id` to, read and never
-   *  compiled. */
+   *  compiled; for a derived validator, else the one it would register. */
   private primaryDocument(id: string): object | undefined {
+    return this.registeredDocument(id) ?? (this.base ? this.rawSchema(id) : undefined);
+  }
+
+  private registeredDocument(id: string): object | undefined {
     const tables = this.ajv as unknown as {
       schemas: Record<string, unknown>;
       refs: Record<string, unknown>;
@@ -414,15 +486,20 @@ export class SchemaValidator {
     return schema && typeof schema === "object" ? (schema as object) : undefined;
   }
 
+  private primaryHolds(id: string): boolean {
+    return this.registeredDocument(id) !== undefined;
+  }
+
   /** `callNames` are the names the module declaring the rules resolves CEL calls
    *  through (see `type-rule-condition.ts`). */
   addTypeRules(name: string, rules: TypeRule[], callNames: ReadonlySet<string>): void {
+    if (this.base) return this.base.parent.addTypeRules(name, rules, callNames);
     stampRuleCallNames(rules, callNames);
     this.typeRules.set(name, rules);
   }
 
   getTypeRules(name: string): TypeRule[] | undefined {
-    return this.typeRules.get(name);
+    return this.base ? this.base.parent.getTypeRules(name) : this.typeRules.get(name);
   }
 
   /** Enable the on-disk validator cache rooted at `dir`. Compiled AJV
@@ -454,6 +531,9 @@ export class SchemaValidator {
    *  `ownValues` names the values the validated value holds that are validated on
    *  their own, each counted as a leaf of its depth (`own-value-positions.ts`). */
   compile(schema: any, options?: { persist?: boolean; ownValues?: OwnValuePositions }): DataValidator {
+    if (this.base && !(schema && typeof schema === "object" && this.reachesOwn(schema))) {
+      return this.base.parent.compile(schema, options);
+    }
     const shared = this.compileShared(schema, options);
     const ownValues = options?.ownValues;
     if (!ownValues) return shared;
@@ -467,13 +547,21 @@ export class SchemaValidator {
     }
 
     const sanitized = this.canonicalSchema(schema);
+    const referenced = this.referencedSchemas(sanitized);
+    // A derived validator registers what it reaches as it first compiles it.
+    if (this.base) {
+      for (const [name, target] of referenced) if (!this.primaryHolds(name)) this.ajv.addSchema(target, name);
+    }
 
     const hash = createHash("sha256")
       .update(
         JSON.stringify({
           runtime: VALIDATOR_RUNTIME_TAG,
           schema: sanitized,
-          referenced: this.referencedSchemas(sanitized),
+          // Keyed by the content compiled: an entry keyed by a later
+          // registration's content is never read.
+          references: "compiled",
+          referenced,
         }),
       )
       .digest("hex")
@@ -500,7 +588,7 @@ export class SchemaValidator {
     // A default at a slot whose value type is held as an instance is filled first,
     // decoded as its literal would be: AJV would write the raw text the assertion refuses.
     const external = (id: string) =>
-      (this.rawSchemas.get(id) ?? (id === ManifestRootSchema.$id ? ManifestRootSchema : undefined)) as
+      (this.rawSchema(id) ?? (id === ManifestRootSchema.$id ? ManifestRootSchema : undefined)) as
         | Record<string, any>
         | undefined;
     // An `if` is judged on the failure path's instance, which applies no default.
@@ -554,7 +642,8 @@ export class SchemaValidator {
 
   /** Every registered shape `schema` reaches by `$ref`, transitively, by name:
    *  a compiled validator inlines them, so the cache key must cover their
-   *  content and not only the reference's text. */
+   *  content and not only the reference's text — the content the instance
+   *  compiles against, which keeps the first of two registrations under one id. */
   private referencedSchemas(schema: object): [string, object][] {
     const reached = new Map<string, object>();
     const visit = (node: unknown): void => {
@@ -563,7 +652,8 @@ export class SchemaValidator {
       for (const [key, value] of Object.entries(node)) {
         if (key === "$ref" && typeof value === "string") {
           const name = value.split("#")[0];
-          const target = name ? this.rawSchemas.get(name) : undefined;
+          const raw = name ? this.rawSchema(name) : undefined;
+          const target = raw && (this.registeredDocument(name) ?? raw);
           if (target && !reached.has(name)) {
             reached.set(name, target);
             visit(target);
@@ -612,7 +702,7 @@ export class SchemaValidator {
 
     // A pointer `$ref` based in this schema compiles a named shape it reaches
     // against this document, so the shapes' hoisted fragments are carried here.
-    const injected = withReachedFragmentDefs(withImplicit, (id) => this.rawSchemas.get(id) as Record<string, any> | undefined);
+    const injected = withReachedFragmentDefs(withImplicit, (id) => this.rawSchema(id) as Record<string, any> | undefined);
 
     // Canonicalize tagged carriers (an `!interpolate` in a `description`, a
     // `!cel` tag, …) to their bare source text so AJV can

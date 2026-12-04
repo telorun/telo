@@ -1,0 +1,31 @@
+# Class: a relation sub-verdict filling a default. A step's inputs are held to
+# a contract whose member names a shape that varies under `variables.flag1`;
+# only the class the flag selects when true declares a default for the member
+# it requires, so the inputs omitting it are refused where the flag is false.
+kind: Telo.Application
+metadata: { name: RelationDefaultShapeChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref run]
+---
+kind: Telo.JsonSchema
+metadata: { name: Options }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, required: [mode], properties: { mode: { type: string, default: fast } } }
+  else: { type: object, required: [mode], properties: { mode: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Contract }
+schema: { type: object, properties: { opts: { $ref: "telo://Self/Options" } } }
+---
+kind: Telo.Value
+metadata: { name: target }
+inputType: !ref Contract
+value: 1
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: called
+    invoke: !ref target
+    inputs: { opts: {} }

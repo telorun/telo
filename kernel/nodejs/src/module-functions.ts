@@ -197,7 +197,9 @@ export interface FunctionResolutionHost {
   getDefinition(kind: string): ResourceDefinition | undefined;
   /** A kind resolved in the module that declared the document it is read off. */
   readonly resolveDef: DefResolver;
-  readonly shapes: ShapeLookup;
+  /** The named shapes as the module instance that declared `declaration` holds
+   *  them — the root's where none is known. */
+  shapesOf(declaration: ResourceManifest | undefined): ShapeLookup;
   /** The `lang:` of the module one of whose files is `source`; `null` when it
    *  declares none. */
   moduleLang(source: string | undefined): string | null;
@@ -356,7 +358,7 @@ function resolveModuleFunction(
     return {
       holder,
       params,
-      call: callableEntry(qualified, instance, params, host.shapes, {
+      call: callableEntry(qualified, instance, params, host.shapesOf(manifest), {
         lang: host.moduleLang(module.source),
       }),
     };

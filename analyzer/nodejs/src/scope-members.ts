@@ -57,7 +57,15 @@ const heldScopes = new WeakMap<object, readonly DeclaredScope[]>();
  *  forward view, or what one extracted — and the member's scope. */
 const placed = new WeakMap<object, ScopeSite>();
 const TOKEN_PREFIX = "telo-scope-member:";
-let nextToken = 0;
+
+/** A member's stamp, derived from where it is written — its holder's own
+ *  `source` and name, the scope's field and its position — so it is the same in
+ *  every analysis of the same text and unique among one analysis's members. */
+function memberToken(holder: ResourceManifest, scope: DeclaredScope, index: number): string {
+  const meta = holder.metadata as { source?: unknown; name?: unknown };
+  const source = typeof meta.source === "string" ? meta.source : "";
+  return `${TOKEN_PREFIX}${source}#${String(meta.name)}:${scope.path}[${index}]`;
+}
 
 /** The scope member `manifest` is, when it is one. */
 export function scopeMemberOf(manifest: unknown): ScopeMember | undefined {
@@ -228,9 +236,9 @@ export function collectScopeMembers(
     heldScopes.set(holder, scopes);
     for (const scope of scopes) {
       const site: ScopeSite = { holder: holderAddress, field: scope.path };
-      for (const entry of scope.declarations) {
+      for (const [index, entry] of scope.declarations.entries()) {
         if (!isScopeMember(entry) || members.has(entry)) continue;
-        const token = `${TOKEN_PREFIX}${nextToken++}`;
+        const token = memberToken(holder, scope, index);
         stampAsMember(entry, holder, token);
         const member: ScopeMember = {
           declaration: entry,

@@ -47,14 +47,8 @@ import {
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import type { LibraryDeclarations } from "./library-declarations.js";
-import {
-  createAjv,
-  finishedValidation,
-  schemaNestingExceededSentence,
-  withinValueDepth,
-  type SchemaValidationOutcome,
-  type ValidationUnfinished,
-} from "./schema-validation.js";
+import { schemaNestingExceededSentence, type ValidationUnfinished } from "./schema-validation.js";
+import type { ConditionJudge } from "./schema-comparison.js";
 import { isInjectedDeclaration, readSuppliedResources } from "./resource-input.js";
 import { isResolvedReference, type ReferenceBinding } from "./resolved-reference.js";
 import type { ScopeSite } from "./scope-address.js";
@@ -521,13 +515,15 @@ export interface ProjectOptions {
   /** The kind's `schema:`, read for the `default:` of a modifier an entry
    *  omits. Without it an omitted modifier reads as absent. */
   readonly kindSchema?: unknown;
+  /** How a conditional deciding a modifier's default judges the entry. */
+  readonly conditions: ConditionJudge;
 }
 
 /** One projection run: the fixed inputs, and the entries on the current path. */
 interface ProjectionRun {
   readonly projection: SchemaProjection;
   readonly map: SchemaMap;
-  readonly options?: ProjectOptions;
+  readonly options: ProjectOptions;
   /** Where each modifier's `default:` is declared, from the entry schema. */
   readonly defaultSites: Readonly<Record<string, readonly ModifierDefaultSite[]>>;
   readonly ancestors: Set<object>;
@@ -598,51 +594,39 @@ export function modifierDefaultSites(
   return sites;
 }
 
-type ConditionCheck = ((entry: unknown) => SchemaValidationOutcome<unknown>) | { readonly error: string };
-const compiledConditions = new WeakMap<object, ConditionCheck>();
-let conditionAjv: ReturnType<typeof createAjv> | undefined;
-
-/**
- * A conditional's `if`, compiled as JSON Schema — or why it cannot be. Evaluated
- * against the entry AS WRITTEN: a computed value is not a literal, so it matches
- * no `const` and the entry lands in the branch that does not rely on it.
- */
-export function compileDefaultCondition(condition: unknown): ConditionCheck {
-  if (typeof condition === "boolean") return () => finishedValidation(condition ? [] : [false]);
-  if (!isObject(condition)) return { error: "an 'if' is a JSON Schema: an object or a boolean" };
-  const cached = compiledConditions.get(condition);
-  if (cached) return cached;
-  let check: ConditionCheck;
-  try {
-    const validate = (conditionAjv ??= createAjv()).compile(condition);
-    check = (entry) => withinValueDepth(entry, () => finishedValidation(validate(entry) === true ? [] : [validate.errors]));
-  } catch (error) {
-    check = { error: error instanceof Error ? error.message : String(error) };
-  }
-  compiledConditions.set(condition, check);
-  return check;
-}
-
 /** The default declared for `field` that applies to this entry, or undefined —
- *  none declared, declared ambiguously (reported by the strict half), or decided
- *  by a conditional whose validation could not finish (reported through
- *  `unfinished`). */
+ *  none declared, declared ambiguously (reported by the strict half), a
+ *  conditional whose `if` does not compile, or one whose judgement could not
+ *  finish (reported through `unfinished`). The `if` is judged by `conditions`,
+ *  against the entry AS WRITTEN: a computed value is not a literal, so it
+ *  matches no `const` and the entry lands in the branch that does not rely on
+ *  it. */
 function applicableDefault(
   sites: readonly ModifierDefaultSite[] | undefined,
   entry: unknown,
+  conditions: ConditionJudge,
   unfinished: (outcome: ValidationUnfinished) => void,
 ): unknown {
   if (!sites || sites.length !== 1) return undefined;
   const [site] = sites;
   if (site.kind === "field") return site.value;
-  const check = compileDefaultCondition(site.condition);
-  if (typeof check !== "function") return undefined;
-  const outcome = check(entry);
-  if (!outcome.finished) {
-    unfinished(outcome);
-    return undefined;
+  const verdict = conditions({
+    kind: "value",
+    value: entry,
+    schema: site.condition as Record<string, any> | boolean,
+    shapes: "none",
+  });
+  switch (verdict.verdict) {
+    case "accepts":
+      return site.then?.value;
+    case "refuses":
+      return site.else?.value;
+    case "unfinished":
+      unfinished(verdict.unfinished);
+      return undefined;
+    case "uncompiled":
+      return undefined;
   }
-  return (outcome.issues.length === 0 ? site.then : site.else)?.value;
 }
 
 function modifierDefaultSitesOf(
@@ -727,7 +711,7 @@ function projectEntry(
   const modifier = (field: string): unknown =>
     entry[field] !== undefined
       ? entry[field]
-      : applicableDefault(run.defaultSites[field], entry, (unfinished) =>
+      : applicableDefault(run.defaultSites[field], entry, options.conditions, (unfinished) =>
           options?.failures?.push({
             reason: "condition-unfinished",
             pointer: failureAnchor(entryPointer, projection, options),
@@ -768,7 +752,7 @@ export function projectEntries(
   manifest: unknown,
   projection: SchemaProjection,
   map: SchemaMap,
-  options?: ProjectOptions,
+  options: ProjectOptions,
 ): Record<string, unknown> | undefined {
   const entries = navigate(manifest, projection.entries);
   if (entries === undefined) return undefined;
@@ -776,7 +760,7 @@ export function projectEntries(
     projection,
     map,
     options,
-    defaultSites: modifierDefaultSitesOf(projection, options?.kindSchema),
+    defaultSites: modifierDefaultSitesOf(projection, options.kindSchema),
     ancestors: new Set(),
     declaration: isObject(manifest) ? manifest : undefined,
   });
@@ -902,6 +886,9 @@ export interface ProjectionScope {
    *  copy — so a selector landing on a computed value is recognised whether or
    *  not it has been evaluated yet. */
   authored?(declaration: Record<string, any>): Record<string, any>;
+  /** How a conditional deciding a modifier's default judges an entry: the
+   *  validation module's no-shapes judge, or a check declaring the condition. */
+  readonly conditions: ConditionJudge;
 }
 
 /** How the flattened list is read past its own manifests: which module an alias
@@ -950,6 +937,7 @@ const scopeModuleOf = (manifest: Record<string, any> | undefined): string | unde
 export function projectionScopeOf(
   declarations: DeclarationRequests,
   resolveDefinition: (kind: string, declaration?: Record<string, any>) => Record<string, any> | undefined,
+  conditions: ConditionJudge,
   modules?: ProjectionModules,
 ): ProjectionScope {
   const libraries = modules?.libraries;
@@ -964,6 +952,7 @@ export function projectionScopeOf(
 
   const scope: ProjectionScope = {
     resolveDefinition,
+    conditions,
     ...(modules?.effectiveKind ? { effectiveKind: (definition) => modules.effectiveKind!(definition) } : {}),
     referenceSlots: (declaration, holder) =>
       modules?.referenceSlots(declaration, scopeModuleOf(declaration) ?? scopeModuleOf(holder)),
@@ -1623,6 +1612,7 @@ function projectDeclaration(
           pointer,
           failures,
           kindSchema,
+          conditions: run.scope.conditions,
         })
       : undefined;
   if (projected) return projected;

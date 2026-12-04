@@ -3,28 +3,22 @@ import { localRefName } from "./ref-sentinel-target.js";
 import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
 import { isEntryOwned } from "./entry-ownership.js";
 import { nearestName } from "./nearest-name.js";
-import { isKindDocument } from "./kind-declaration.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { inheritedCapability, type DefResolver } from "./extends-resolution.js";
-import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
-import type { StandIns } from "./stand-in-findings.js";
-import { forEachStep, stepBodiesOf } from "./step-bodies.js";
 import { templateTargetProblems } from "./template-targets.js";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { accessorFields, accessorProblems, readsOnlySelf } from "./accessor-binding.js";
 import { kindCelEvalSites } from "./eval-paths.js";
-import type { AliasResolver, ModuleScopes } from "./alias-resolver.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
-import { isRefSourceSpelling, refSentinelTarget } from "./ref-sentinel-target.js";
-import { isValueAtSlot } from "./reference-field-map.js";
+import type { AliasResolver } from "./alias-resolver.js";
+import type { DefinitionLookup, DefinitionRegistry } from "./definition-registry.js";
+import type { OwnValuePositions } from "./value-depth.js";
+import type { SchemaIssue } from "./schema-error-report.js";
+import type { ValidationUnfinished } from "./schema-validation.js";
+import { isRefSourceSpelling } from "./ref-sentinel-target.js";
 import { ownValuePositions } from "./own-value-positions.js";
-import { templateBodies } from "./template-body.js";
 import { quotingIssue } from "./quoted-place.js";
 import { parseKeys } from "./template-expansion.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
-import { computedRefSlots, refSlotComputedReason } from "./ref-slot-computed.js";
-import type { CallableSlotContext } from "./callable-slot.js";
-import { callableSlotContextOf, referentKindErrors } from "./validate-references.js";
 import {
   DiagnosticSeverity,
   DiagnosticTag,
@@ -33,28 +27,6 @@ import {
 } from "./types.js";
 
 const SOURCE = "telo-analyzer";
-
-/** What a template body's bare `!ref` reaches beyond its siblings. */
-export interface TemplateBodyReach {
-  /** Where `!ref <target>` in a body of `module` names no sibling present
-   *  (`siblings`) and no resource of the module, each with the name it
-   *  suggests from `candidates` — the entries the author wrote — and the
-   *  module's resources; none where `suggest` is false. */
-  unknown(
-    module: string | undefined,
-    target: string,
-    siblings: readonly string[],
-    candidates: readonly string[],
-    suggest: boolean,
-  ): readonly { readonly suggestion: string | undefined; readonly held: unknown }[];
-  /** The resources of `module` named `target`, each with where it holds —
-   *  what a body's bare `!ref` reaches when no sibling bears the name. */
-  referents(module: string | undefined, target: string): readonly { readonly manifest: ResourceManifest; readonly held: unknown }[];
-  /** What a function standing in for a callable abstract is judged with. */
-  callableSlots(): CallableSlotContext;
-  /** Told each finding it gives rise to, with where it holds. */
-  placed?(diagnostic: AnalysisDiagnostic, held: unknown): void;
-}
 
 /** The four slots a `Telo.Definition` names its dispatch target in.
  *
@@ -88,13 +60,17 @@ const DISPATCH_SLOTS = ["invoke", "run", "provide", "mount"] as const;
  *  - a dispatch slot is `!ref <entry>` naming an entry
  *    (`TEMPLATE_DISPATCH_UNKNOWN`); the legacy spellings are deprecated rather
  *    than refused, since published artifacts carry them. What the target's
- *    CAPABILITY is stays unchecked — see `DISPATCH_SLOTS`;
- *  - a reference slot INSIDE an entry follows the rule every other slot does —
- *    `!ref` or an inline declaration, never `{ kind, name }` or a bare string
- *    (`INVALID_REFERENCE_FORM`) — and a bare `!ref` names a sibling or a
- *    resource of the defining module (`TEMPLATE_REF_UNKNOWN`). Slots are found
- *    through the nested kind's own reference reach, resolved in the DEFINING module's
- *    alias scope, since that is where the body's kinds are written.
+ *    CAPABILITY is stays unchecked — see `DISPATCH_SLOTS`.
+ *
+ * A reference INSIDE an entry — at a reference slot of the entry's kind, a
+ * step's `invoke:`, an expression at or above a slot — is judged by the
+ * generic relation readers, the entry a subject inside its definition
+ * ({@link templateRefUnknownMessage} and its siblings below phrase what they
+ * find). What
+ * an entry's kind's schema says of the entry itself — its schema and its
+ * accessor fields — is the `templateEntries` relation reader's
+ * ({@link templateEntryChecks}), judged inside a key, since that schema may
+ * reach a named shape some configuration varies.
  *
  * Entry-module-scoped by default, like every other declaration check: a
  * published dependency's template body is not the consumer's to fix. An
@@ -107,13 +83,6 @@ export function validateTemplateBody(
   aliases: AliasResolver,
   aliasesByModule: Map<string, AliasResolver>,
   rootModules: ReadonlySet<string>,
-  /** The loop bindings in scope at a path of a definition's expanded body: a
-   *  bare `<binding>.value.<path>` there forwards what the consumer wrote, as a
-   *  bare `self.<path>` does. */
-  bindingsAt?: (definition: ResourceManifest, path: string) => readonly string[],
-  /** What a body's bare `!ref` reaches beyond its siblings; by default the
-   *  resources `manifests` declares. */
-  reach?: TemplateBodyReach,
   /** The entries a definition's body declares as written — every way of
    *  deciding it — which its messages list; by default those it holds. */
   writtenOf?: (definition: ResourceManifest) => readonly string[] | undefined,
@@ -121,35 +90,6 @@ export function validateTemplateBody(
   reads?: (definition: ResourceManifest) => boolean,
 ): AnalysisDiagnostic[] {
   const out: AnalysisDiagnostic[] = [];
-  const scopes: ModuleScopes = { aliasesByModule, rootModules };
-
-  // A definition forwarded from an imported library is that library's to fix.
-  // Every named instance, by declaring module — what a body's bare `!ref` may
-  // reach beside its siblings. A manifest with no stamp belongs to the entry.
-  const instancesByModule = new Map<string | undefined, Map<string, ResourceManifest>>();
-  for (const m of manifests) {
-    const name = m.metadata?.name;
-    if (typeof name !== "string") continue;
-    if (m.kind === "Telo.Import") continue;
-    if (isKindDocument(m)) continue;
-    if (m.kind === "Telo.Library" || m.kind === "Telo.Application") continue;
-    const mod = (m.metadata as { module?: string } | undefined)?.module;
-    let byName = instancesByModule.get(mod);
-    if (!byName) instancesByModule.set(mod, (byName = new Map()));
-    if (!byName.has(name)) byName.set(name, m);
-  }
-  const bodyReach: TemplateBodyReach = reach ?? {
-    unknown: (module, target, siblings, candidates, suggest) => {
-      const instances = instancesByModule.get(module) ?? new Map<string, ResourceManifest>();
-      if (siblings.includes(target) || instances.has(target)) return [];
-      return [{ suggestion: suggest ? nearestName(target, [...new Set([...candidates, ...instances.keys()])]) : undefined, held: true }];
-    },
-    referents: (module, target) => {
-      const manifest = instancesByModule.get(module)?.get(target);
-      return manifest ? [{ manifest, held: true }] : [];
-    },
-    callableSlots: callableSlotContextOf(manifests, registry, aliases, aliasesByModule),
-  };
 
   for (const m of manifests) {
     if (m.kind !== "Telo.Definition") continue;
@@ -175,7 +115,6 @@ export function validateTemplateBody(
           ...(fix ? { fix } : {}),
         },
       });
-    const subject = label;
 
     /** A spelling the kernel still READS. Warning-grade because refusing it
      *  would break every app pinning a version that carries it, and tagged so an
@@ -230,36 +169,9 @@ export function validateTemplateBody(
       );
     });
 
-    // Siblings PLUS the declaring module's own resources, because that is what
-    // the runtime resolves at a reference slot: a body's `!ref` is stamped
-    // `{kind, name}` with an empty kind for a non-sibling, and Phase-5 injection
-    // dispatches by NAME and recovers the kind from the instance it finds — so
-    // `client: !ref moduleClient` in a body reaches the module-level client and
-    // works. (A step's `invoke:` is a different path that does NOT: see the
-    // `resources` note in `validate-template-body`'s own tests.)
     // What a message lists and suggests: the names the author wrote, in
     // every way of deciding the body — never the ones this reading holds.
     const written = (writtenOf?.(m) ?? siblings).filter((name) => !extracted.has(name));
-    /** `TEMPLATE_REF_UNKNOWN` for `!ref <target>` written at `quoted` on the
-     *  entry named `self`. A target the body declares elsewhere is named as
-     *  one, absent where the reference is. */
-    const unknownRef = (target: string, path: string, quoted: string, self: unknown): void => {
-      const declared = written.includes(target);
-      const listed = written.filter((s) => s !== self && s !== target).join(", ") || "(none)";
-      const message = declared
-        ? `${quoted} names the 'resources:' entry '${target}', which this body declares but not in these ` +
-          `configurations, and no resource of this module. Siblings: ${listed}.`
-        : `${quoted} names no sibling 'resources:' entry and no resource of this module. Siblings: ${listed}.`;
-      for (const { suggestion, held } of bodyReach.unknown(meta?.module, target, siblings, written, !declared)) {
-        report(
-          "TEMPLATE_REF_UNKNOWN",
-          path,
-          message + (suggestion ? ` Did you mean '${suggestion}'?` : ""),
-          suggestion ? { replacement: suggestion } : undefined,
-        );
-        bodyReach.placed?.(out[out.length - 1]!, held);
-      }
-    };
 
     // --- dispatch slots ---
     for (const slot of DISPATCH_SLOTS) {
@@ -308,180 +220,129 @@ export function validateTemplateBody(
         problem.suggestion ? { replacement: problem.suggestion } : undefined,
       );
     }
-
-    // --- reference slots inside each entry ---
-    for (const body of templateBodies(m, registry, aliases, scopes)) {
-      const kind = body.manifest.kind;
-      const entryName = body.manifest.metadata?.name;
-      // An extracted entry's name is generated; the diagnostic's anchor already
-      // points at the declaration the author wrote.
-      const label =
-        typeof entryName === "string" && extracted.has(entryName)
-          ? `the inline ${kind}`
-          : `the ${kind} entry '${entryName ?? body.prefix}'`;
-      // A step's dispatch target is resolved at dispatch, outside the reach,
-      // so its `!ref` is checked here: a typo would otherwise first fail on the
-      // call that reaches it.
-      if (body.definition) {
-        const kindSchema = registry.effectiveSchemaOf(body.definition) as Record<string, any> | undefined;
-        for (const steps of kindSchema ? stepBodiesOf(body.manifest as Record<string, unknown>, kindSchema) : []) {
-          forEachStep(steps, kindSchema!, (step, stepPath) => {
-            const value = step[steps.invokeField];
-            if (!isRefSentinel(value)) return;
-            const target = refSentinelTarget(value);
-            if (!target || (target.alias && target.alias !== "Self")) return;
-            if (anyDynamic) return;
-            unknownRef(
-              target.name,
-              `${body.prefix}.${stepPath}.${steps.invokeField}`,
-              `'${stepPath}.${steps.invokeField}: !ref ${value.source}' on ${label}`,
-              body.manifest.metadata?.name,
-            );
-          });
-        }
-      }
-
-      // Each entry is a resource of its kind, validated as the kernel validates it
-      // when the template creates it.
-      if (body.definition) {
-        const schema = entrySchemaFor(body.definition, registry);
-        if (Object.keys(schema).length > 0) {
-          const standIns: StandIns = new Map();
-          const outcome = registry.validateResourceConfig(
-            substituteDecodedCelFields(body.manifest, schema, undefined, {
-              standIns,
-              external: (ref) => registry.schemaForId(ref),
-            }),
-            schema,
-            standIns,
-            ownValuePositions(body.manifest, schema, registry.referenceSites(body.manifest, aliases, aliasesByModule)),
-          );
-          if (!outcome.finished) {
-            out.push({
-              severity: DiagnosticSeverity.Error,
-              code: SCHEMA_NESTING_EXCEEDED,
-              source: SOURCE,
-              message: schemaNestingExceededMessage(subject, label, outcome),
-              data: { resource: resourceRef, filePath, path: body.prefix },
-            });
-          }
-          for (const issue of outcome.finished ? outcome.issues : []) {
-            // The pointer is the entry's own, quoted from where it was written.
-            const path = issue.path ? `${body.prefix}.${issue.path}` : body.prefix;
-            const quoted = quotingIssue(`${subject}: ${label}: `, issue, path, "", parseKeys(body.prefix).length);
-            out.push({
-              severity: DiagnosticSeverity.Error,
-              code: "SCHEMA_VIOLATION",
-              source: SOURCE,
-              message: quoted.message,
-              data: {
-                resource: resourceRef,
-                filePath,
-                path,
-                ...(quoted.quotedPlace ? { quotedPlace: quoted.quotedPlace } : {}),
-              },
-            });
-          }
-        }
-      }
-      const view = {
-        ...body.manifest,
-        metadata: { ...(body.manifest.metadata ?? {}), module: meta?.module },
-      } as ResourceManifest;
-      // An expression at or ABOVE a slot leaves no value at the slot, so it is
-      // found among the positions leading to one — at every depth of the data.
-      // A body is expanded whole at the template's init(), so every position
-      // counts; the predicate is what the resource-level half narrows.
-      for (const slot of computedRefSlots(
-        registry.referencePositions(view, aliases, aliasesByModule, body.manifest),
-      )) {
-        if (
-          slot.tag === "cel" &&
-          isBindingForward(slot.source, bindingsAt?.(m, `${body.prefix}.${slot.path}`) ?? [])
-        ) {
-          continue;
-        }
-        report(
-          "REF_SLOT_COMPUTED",
-          `${body.prefix}.${slot.path}`,
-          refSlotComputedReason(slot, { at: `on ${label}`, forwardable: true }),
-        );
-      }
-      // An accessor field of the entry holds a `!path` or a literal. An
-      // expression reading only `self` is a literal by then: the body is
-      // expanded against `self` before the entry is created.
-      if (body.definition) {
-        const sites = kindCelEvalSites(body.definition, registry, registry.shapeLookup);
-        for (const field of accessorFields(body.manifest as Record<string, unknown>, sites)) {
-          for (const problem of accessorProblems(field, readsOnlySelf)) {
-            report(
-              "ACCESSOR_NOT_PLAIN_CHAIN",
-              `${body.prefix}.${problem.path}`,
-              `On ${label}, ${problem.message}`,
-              problem.fix,
-            );
-          }
-        }
-      }
-      for (const site of registry.referenceSites(view, aliases, aliasesByModule, body.manifest)) {
-        if (site.refs.length === 0) continue;
-        const value = site.data;
-        if (value == null) continue;
-        const path = `${body.prefix}.${site.path}`;
-        if (isTaggedSentinel(value)) {
-          const target = refSentinelTarget(value);
-          if (!target) continue;
-          const { alias, name: refName } = target;
-          if (alias && alias !== "Self") continue;
-          unknownRef(refName, path, `'${site.path}: !ref ${value.source}' on ${label}`, body.manifest.metadata?.name);
-          // The kind it names, as for a top-level reference: a sibling first,
-          // then a resource of the defining module — the kernel's order.
-          const sibling = entries.find(
-            (entry) =>
-              (entry as { metadata?: { name?: unknown } } | undefined)?.metadata?.name === refName &&
-              typeof (entry as { kind?: unknown }).kind === "string",
-          ) as ResourceManifest | undefined;
-          const referents = sibling
-            ? [{ manifest: sibling, held: undefined }]
-            : target.indexes.length > 0 || siblings.includes(refName) || anyDynamic
-              ? []
-              : bodyReach.referents(meta?.module, refName);
-          for (const { manifest: referent, held } of referents) {
-            const kindErrors = referentKindErrors(
-              referent,
-              value.source,
-              [...new Set(site.refs.flatMap((ref) => ref.slot.kinds))],
-              registry,
-              moduleAliasScope(sibling ? meta : referent.metadata, aliases, aliasesByModule),
-              bodyReach.callableSlots,
-            );
-            if (kindErrors.length === 0) continue;
-            report("REFERENCE_KIND_MISMATCH", path, `reference at '${site.path}' on ${label} → ${kindErrors.join("; ")}`);
-            if (held !== undefined) bodyReach.placed?.(out[out.length - 1]!, held);
-          }
-          continue;
-        }
-        // A value whose branch could not finish validating is `validateReferenceForms`'s.
-        if (isValueAtSlot(value, site.refs, registry) !== "refuses") continue;
-        if (typeof value === "string") {
-          report(
-            "INVALID_REFERENCE_FORM",
-            path,
-            `string reference at '${site.path}' on the ${kind} entry → '${value}' is not ` +
-              `supported; write it as '!ref ${value}'`,
-            isRefSourceSpelling(value) ? { replacement: value, tag: "ref" } : undefined,
-          );
-          continue;
-        }
-        // An object at the slot is an inline declaration (extracted into a
-        // sibling entry by now) or a resolved reference; the removed
-        // `{ kind, name }` form is refused on the raw body, before extraction,
-        // by `validateReferenceForms`.
-      }
-    }
   }
 
   return out;
+}
+
+/** How a message names the body entry `entry`, written at `prefix`: an
+ *  extracted one by its kind, its name being generated. */
+export function templateEntryLabel(entry: ResourceManifest, prefix: string): string {
+  const metadata = entry.metadata as { name?: unknown; xTeloOrigin?: unknown } | undefined;
+  return typeof metadata?.name === "string" && metadata.xTeloOrigin
+    ? `the inline ${entry.kind}`
+    : `the ${entry.kind} entry '${(metadata?.name as string | undefined) ?? prefix}'`;
+}
+
+/**
+ * `TEMPLATE_REF_UNKNOWN`'s text for `!ref <target>`, quoted as `quoted`, on the
+ * entry named `self` of a body whose entries are `written` — every way of
+ * deciding it. A target the body declares elsewhere is named as one, absent
+ * where the reference is, and is offered no suggestion.
+ */
+export function templateRefUnknownMessage(
+  quoted: string,
+  target: string,
+  written: readonly string[],
+  self: unknown,
+): { readonly message: string; readonly suggests: boolean } {
+  const declared = written.includes(target);
+  const listed = written.filter((s) => s !== self && s !== target).join(", ") || "(none)";
+  return {
+    message: declared
+      ? `${quoted} names the 'resources:' entry '${target}', which this body declares but not in these ` +
+        `configurations, and no resource of this module. Siblings: ${listed}.`
+      : `${quoted} names no sibling 'resources:' entry and no resource of this module. Siblings: ${listed}.`,
+    suggests: !declared,
+  };
+}
+
+/** `REFERENCE_KIND_MISMATCH`'s text at a body entry's slot written at `path`
+ *  of the entry `label` names. */
+export function bodyReferenceKindMessage(path: string, label: string, errors: readonly string[]): string {
+  return `reference at '${path}' on ${label} → ${errors.join("; ")}`;
+}
+
+/** `INVALID_REFERENCE_FORM`'s text for the string `value` at a body entry's
+ *  slot written at `path`, on an entry of `kind`. */
+export function bodyStringReferenceMessage(path: string, kind: string, value: string): string {
+  return `string reference at '${path}' on the ${kind} entry → '${value}' is not supported; write it as '!ref ${value}'`;
+}
+
+/** The repair a string at a reference slot offers: the same text as a `!ref`. */
+export function stringReferenceFix(value: string): DiagnosticFix | undefined {
+  return isRefSourceSpelling(value) ? { replacement: value, tag: "ref" } : undefined;
+}
+
+/** What a body entry's own kind holds it to: the schema the kernel validates
+ *  it against when the template creates it, its own values beside. */
+export interface TemplateEntryValidation {
+  readonly schema: Record<string, any>;
+  readonly ownValues: OwnValuePositions;
+}
+
+/**
+ * What the kind of the body entry `entry`, written at `prefix` of the
+ * definition labelled `subject`, says of it: the validation it is held to, how
+ * that validation's outcome is phrased, and the problems of its accessor
+ * fields — an expression reading only `self` being a literal there, the body
+ * expanded against `self` before the entry is created.
+ */
+export function templateEntryChecks(
+  subject: string,
+  entry: ResourceManifest,
+  prefix: string,
+  definition: ResourceDefinition,
+  registry: DefinitionLookup,
+  aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver>,
+): {
+  readonly validation: TemplateEntryValidation | undefined;
+  phrase(outcome: { readonly unfinished: ValidationUnfinished } | { readonly issues: readonly SchemaIssue[] }): EntryFinding[];
+  readonly accessors: readonly EntryFinding[];
+} {
+  const label = templateEntryLabel(entry, prefix);
+  const schema = entrySchemaFor(definition, registry);
+  const validation =
+    Object.keys(schema).length > 0
+      ? { schema, ownValues: ownValuePositions(entry, schema, registry.referenceSites(entry, aliases, aliasesByModule)) }
+      : undefined;
+  const sites = kindCelEvalSites(definition, registry, registry.shapeLookup);
+  const accessors: EntryFinding[] = [];
+  for (const field of accessorFields(entry as Record<string, unknown>, sites)) {
+    for (const problem of accessorProblems(field, readsOnlySelf)) {
+      accessors.push({
+        code: "ACCESSOR_NOT_PLAIN_CHAIN",
+        path: `${prefix}.${problem.path}`,
+        message: `${subject}: On ${label}, ${problem.message}`,
+        ...(problem.fix ? { fix: problem.fix } : {}),
+      });
+    }
+  }
+  return {
+    validation,
+    phrase: (outcome) => {
+      if ("unfinished" in outcome) {
+        return [{ code: SCHEMA_NESTING_EXCEEDED, path: prefix, message: schemaNestingExceededMessage(subject, label, outcome.unfinished) }];
+      }
+      return outcome.issues.map((issue) => {
+        // The pointer is the entry's own, quoted from where it was written.
+        const path = issue.path ? `${prefix}.${issue.path}` : prefix;
+        const quoted = quotingIssue(`${subject}: ${label}: `, issue, path, "", parseKeys(prefix).length);
+        return { code: "SCHEMA_VIOLATION", path, message: quoted.message, ...(quoted.quotedPlace ? { quotedPlace: quoted.quotedPlace } : {}) };
+      });
+    },
+    accessors,
+  };
+}
+
+/** One finding about a body entry, at its place in the definition. */
+export interface EntryFinding {
+  readonly code: string;
+  readonly path: string;
+  readonly message: string;
+  readonly fix?: DiagnosticFix;
+  readonly quotedPlace?: ReturnType<typeof quotingIssue>["quotedPlace"];
 }
 
 /** An entry kind's author-facing schema with `kind` / `metadata` admitted.
@@ -490,7 +351,7 @@ export function validateTemplateBody(
 const entrySchemas = new WeakMap<object, Record<string, any>>();
 function entrySchemaFor(
   definition: ResourceDefinition,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
 ): Record<string, any> {
   const author = (registry.effectiveSchemaOf(definition) ?? {}) as Record<string, any>;
   if (author.additionalProperties !== false) return author;

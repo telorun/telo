@@ -1,0 +1,6 @@
+units:
+  analyzer: Fixed
+body: "telo check reports a finding inside a declaration drawn out of another at a slot
+  a varying named shape declares, under the inner shape's class as well as the outer
+  slot's: a nested inline declaration whose own slot only one class declares was read on
+  one side only."

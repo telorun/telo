@@ -1,9 +1,10 @@
-import { RuntimeError } from "@telorun/sdk";
+import { canonicalTypeSchemaId, RuntimeError } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { resolveLibraryScope } from "../src/controllers/module/library-scope.js";
 import type { BuiltinControllerContext } from "../src/internal-context.js";
 import { Kernel } from "../src/kernel.js";
 import { MemorySource } from "../src/manifest-sources/memory-source.js";
+import { importChoices } from "../src/running-configuration.js";
 
 /** An import's view of a kernel whose load never reached the library — the
  *  path a programmatic load takes. */
@@ -115,6 +116,50 @@ steps:
       expect.stringContaining("Telo.Import/Inner: 'metadata.module' is written by the loader"),
       expect.stringContaining("Telo.Sequence/seq: 'steps[0].invoke.then.metadata.module' is written by the loader"),
     ]);
+  });
+
+  it("decides a shape its kinds read from a library it imports through its own import's binding", async () => {
+    const memory = new MemorySource();
+    memory.set(
+      "shapes",
+      `kind: Telo.Library
+metadata: { name: Shapes }
+variables: { whole: { type: boolean } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Price }
+schema: !if
+  if: !cel "variables.whole"
+  then: { type: integer }
+  else: { type: string }
+`,
+    );
+    memory.set(
+      "priced",
+      `kind: Telo.Library
+metadata: { name: Priced }
+variables: { flag: { type: boolean } }
+imports:
+  Two: { source: memory://shapes, variables: { whole: !cel "variables.flag" } }
+---
+kind: Telo.Definition
+metadata: { name: Tag }
+capability: Telo.Type
+schema: { type: object, properties: { price: { $ref: "telo://Two/Price" } } }
+`,
+    );
+    const kernel = new Kernel({ sources: [memory], env: {} });
+
+    const scope = await resolveLibraryScope("memory://priced", "Priced", outOfGraphContext(kernel));
+    const choices = importChoices(scope.choiceDocumentsAt([]), scope.registry, scope.targetsAt([]));
+    const price = (flag: boolean) =>
+      scope.registry
+        .forConfiguration(choices.expand({ variables: { flag }, secrets: {} }))
+        .varyingShape(canonicalTypeSchemaId("Shapes", "Price"));
+
+    expect([...choices.inputNames.variables]).toEqual(["flag"]);
+    expect(price(true)).toEqual({ type: "integer" });
+    expect(price(false)).toEqual({ type: "string" });
   });
 
   it("holds the library's other errors beside its stamps", async () => {

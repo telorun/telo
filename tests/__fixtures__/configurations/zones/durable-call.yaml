@@ -1,0 +1,33 @@
+# An idempotent region calling a function whose body reaches a
+# non-deterministic leaf only where flag1 holds — `uuidv7()` where flag2
+# holds, `uuidv4()` where it does not.
+kind: Telo.Application
+metadata: { name: DurableCallChoice }
+imports: { Z: ./kinds }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  flag2: { env: FLAG_2, type: boolean, default: false }
+targets:
+  - invoke: !ref safe
+---
+kind: Telo.Function
+metadata: { name: clock }
+returns: { schema: { type: string } }
+body: !if
+  if: !cel "variables.flag2"
+  then: !cel "uuidv7()"
+  else: !cel "uuidv4()"
+---
+kind: Telo.Function
+metadata: { name: stamp }
+returns: { schema: { type: string } }
+body: !if
+  if: !cel "variables.flag1"
+  then: !cel "Self.clock()"
+  else: fixed
+---
+kind: Z.Pure
+metadata: { name: safe }
+steps:
+  - name: stamp
+    value: !cel "Self.stamp()"

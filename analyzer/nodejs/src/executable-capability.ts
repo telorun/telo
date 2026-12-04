@@ -5,11 +5,11 @@
  *
  * Browser-safe: no Node built-ins.
  */
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 
 /** Does this capability name `Telo.Executable` or extend it, transitively?
  *  Derived from the abstract hierarchy at call time, never from a name list. */
-export function capabilityExtendsExecutable(capability: string, defs: DefinitionRegistry): boolean {
+export function capabilityExtendsExecutable(capability: string, defs: DefinitionLookup): boolean {
   let current: string | undefined = capability;
   const seen = new Set<string>();
   while (current && !seen.has(current)) {

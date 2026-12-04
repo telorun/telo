@@ -1,0 +1,40 @@
+# Class: a relation sub-verdict beneath a schema carve. A reference slot's
+# inputs are held to a contract whose member is a tuple `items` around a named shape
+# that varies under `variables.flag1`: the first item does not fit the shape where the flag is false.
+kind: Telo.Application
+metadata: { name: RelationCarveTupleItemsSlotChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Inner }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: string }
+  else: { type: integer }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema: { type: array, items: [{ $ref: "telo://Self/Inner" }] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Contract }
+schema: { type: object, properties: { v: { $ref: "telo://Self/Outer" } } }
+---
+kind: Telo.Value
+metadata: { name: target }
+inputType: !ref Contract
+value: 1
+---
+kind: Telo.Definition
+metadata: { name: Caller }
+capability: Telo.Runnable
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs } }
+    inputs: { type: object, default: {} }
+---
+kind: Self.Caller
+metadata: { name: caller }
+handler: !ref target
+inputs: { v: [text] }

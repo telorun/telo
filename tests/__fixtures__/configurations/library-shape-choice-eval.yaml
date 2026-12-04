@@ -1,0 +1,11 @@
+# A literal binding selecting the class that leaves the note's text unevaluated:
+# the expression written there is never evaluated.
+kind: Telo.Application
+metadata: { name: LibraryShapeChoiceEval }
+imports: { Lib: { source: ./library-shape-choice-lib, variables: { whole: false } } }
+targets:
+  - invoke: !ref noted
+---
+kind: Lib.Noted
+metadata: { name: noted }
+note: { text: !cel "'a' + 'b'" }

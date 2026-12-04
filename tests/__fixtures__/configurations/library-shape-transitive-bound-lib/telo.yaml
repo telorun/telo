@@ -1,0 +1,16 @@
+# A library whose kind reads a shape of the library it imports, binding that
+# library's `whole` input to its own `flag1`.
+kind: Telo.Library
+metadata: { name: LibraryShapeTransitiveBoundLib }
+variables: { flag1: { type: boolean } }
+imports:
+  Two: { source: ../library-shape-transitive-shape-lib, variables: { whole: !cel "variables.flag1" } }
+exports: { kinds: [Priced] }
+---
+kind: Telo.Definition
+metadata: { name: Priced }
+capability: Telo.Invocable
+schema: { type: object, properties: { price: { $ref: "telo://Two/Price" } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: v }, value: !cel "string(self.price.amount)" }
+invoke: !ref v

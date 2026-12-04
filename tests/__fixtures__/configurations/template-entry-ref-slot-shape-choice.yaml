@@ -1,0 +1,43 @@
+# A template body entry references a sibling through a slot its kind declares
+# beneath `Target`, a shape varying under `variables.flag1` between naming the
+# sibling's kind and another: the reference misfits only where it names the
+# other.
+kind: Telo.Application
+metadata: { name: TemplateEntryRefSlotShapeChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.Definition
+metadata: { name: Source }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Sink }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Target }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, properties: { target: { x-telo-ref: { kind: Self.Source, use: dependency } } } }
+  else: { type: object, properties: { target: { x-telo-ref: { kind: Self.Sink, use: dependency } } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: { link: { $ref: "telo://Self/Target" } } }
+---
+kind: Telo.Definition
+metadata: { name: Pair }
+capability: Telo.Provider
+schema: { type: object, properties: { name: { type: string } } }
+resources:
+  - { kind: Self.Source, metadata: { name: source } }
+  - kind: Self.Holder
+    metadata: { name: holder }
+    link: { target: !ref source }
+provide: !ref holder

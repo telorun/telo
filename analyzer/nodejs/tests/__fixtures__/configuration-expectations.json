@@ -384,6 +384,34 @@
   ],
   "tests/__fixtures__/check-run-agreement/need-supply-choice/supply-off.yaml": [],
   "tests/__fixtures__/check-run-agreement/need-supply-choice/supply-on.yaml": [],
+  "tests/__fixtures__/check-run-agreement/own-fill-boundary-choice.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/own-fill-boundary-choice.yaml",
+      "path": "opts.mode",
+      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/check-run-agreement/own-fill-shape-choice.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/own-fill-shape-choice.yaml",
+      "path": "opts.mode",
+      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/check-run-agreement/template-init/both-lib/telo.yaml": [],
   "tests/__fixtures__/check-run-agreement/template-init/crossing-lib/telo.yaml": [],
   "tests/__fixtures__/check-run-agreement/template-init/lib/telo.yaml": [
@@ -776,6 +804,42 @@
       "configurations": [
         {
           "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/callable-instances-lib/telo.yaml": [],
+  "tests/__fixtures__/configurations/callable-instances.yaml": [
+    {
+      "code": "CEL_TYPE_ERROR",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-instances.yaml",
+      "path": "value",
+      "message": "Telo.Value/second: !cel: no \"+\" is declared over string, int"
+    }
+  ],
+  "tests/__fixtures__/configurations/callable-returns-choice.yaml": [
+    {
+      "code": "CEL_TYPE_ERROR",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-returns-choice.yaml",
+      "path": "value",
+      "message": "Telo.Value/total: !cel: no \"+\" is declared over string, int (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "CEL_TYPE_ERROR",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-returns-choice.yaml",
+      "path": "value",
+      "message": "Telo.Value/sum: !cel: no \"+\" is declared over string, int (when variables.flag2 is false)",
+      "configurations": [
+        {
+          "variables.flag2": false
         }
       ]
     }
@@ -1607,6 +1671,32 @@
       "message": "Self.Pair/closedPair: `Self.Pair` body entry `holder`, field `target`: the Self.Holder entry 'holder' at 'target': required by ForwardedReferrerRule.Target — references a closed target"
     }
   ],
+  "tests/__fixtures__/configurations/function-signature-nested-ref-choice.yaml": [
+    {
+      "code": "CEL_TYPE_ERROR",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/function-signature-nested-ref-choice.yaml",
+      "path": "value",
+      "message": "Telo.Value/total: !cel: string holds no members (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "FUNCTION_ARGUMENT_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/function-signature-nested-ref-choice.yaml",
+      "path": "value",
+      "message": "Telo.Value/pay: CEL at 'value' calls 'Self.charge' passing 'variables.cfg' for parameter 'p', whose declared shape disagrees with it: /m: type mismatch — source is 'object', target expects 'string'. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/function-signature-shape-choice.yaml": [
     {
       "code": "CEL_TYPE_ERROR",
@@ -2048,6 +2138,7 @@
     }
   ],
   "tests/__fixtures__/configurations/library-body-defect.yaml": [],
+  "tests/__fixtures__/configurations/library-eval-class-lib/telo.yaml": [],
   "tests/__fixtures__/configurations/library-need-supply-choice.yaml": [
     {
       "code": "UNUSED_DECLARATION",
@@ -2069,6 +2160,74 @@
       ]
     }
   ],
+  "tests/__fixtures__/configurations/library-shape-choice-bound.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/library-shape-choice-bound.yaml",
+      "path": "price.amount",
+      "message": "Lib.Priced/priced: /price/amount must be string (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/library-shape-choice-eval.yaml": [
+    {
+      "code": "CEL_IN_NON_EVAL_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/library-shape-choice-eval.yaml",
+      "path": "note.text",
+      "message": "Lib.Noted/noted: CEL at 'note.text' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag."
+    }
+  ],
+  "tests/__fixtures__/configurations/library-shape-choice-half-lib/telo.yaml": [
+    {
+      "code": "CEL_TYPE_ERROR",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/library-shape-choice-half-lib/telo.yaml",
+      "path": "resources[0].value",
+      "message": "Telo.Definition/Halved: !cel: no \"/\" is declared over string, int (when variables.whole is false)",
+      "configurations": [
+        {
+          "variables.whole": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/library-shape-choice-instances.yaml": [],
+  "tests/__fixtures__/configurations/library-shape-choice-lib/telo.yaml": [],
+  "tests/__fixtures__/configurations/library-shape-choice.yaml": [],
+  "tests/__fixtures__/configurations/library-shape-transitive-bound-lib/telo.yaml": [],
+  "tests/__fixtures__/configurations/library-shape-transitive-bound.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/library-shape-transitive-bound.yaml",
+      "path": "price.amount",
+      "message": "One.Priced/priced: /price/amount must be string (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/library-shape-transitive-instances.yaml": [],
+  "tests/__fixtures__/configurations/library-shape-transitive-lib/telo.yaml": [],
+  "tests/__fixtures__/configurations/library-shape-transitive-misfit.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/library-shape-transitive-misfit.yaml",
+      "path": "price.amount",
+      "message": "One.Priced/priced: /price/amount must be string"
+    }
+  ],
+  "tests/__fixtures__/configurations/library-shape-transitive-shape-lib/telo.yaml": [],
+  "tests/__fixtures__/configurations/library-shape-transitive.yaml": [],
   "tests/__fixtures__/configurations/logging-sinks-choice.yaml": [
     {
       "code": "LOG_SINK_ON_FULL_UNSUPPORTED",
@@ -2522,6 +2681,87 @@
       ]
     }
   ],
+  "tests/__fixtures__/configurations/own-fill-composite.yaml": [],
+  "tests/__fixtures__/configurations/own-fill-defaulted.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/own-fill-defaulted.yaml",
+      "path": "opts.mode",
+      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/own-fill-no-split.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/own-fill-no-split.yaml",
+      "path": "opts.mode",
+      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast)"
+    }
+  ],
+  "tests/__fixtures__/configurations/own-fill-order.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/own-fill-order.yaml",
+      "path": "opts.mode",
+      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/own-fill-shape-choice.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/own-fill-shape-choice.yaml",
+      "path": "opts.mode",
+      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/own-nested-eval-shape-choice.yaml": [
+    {
+      "code": "CEL_IN_NON_EVAL_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/own-nested-eval-shape-choice.yaml",
+      "path": "s.inner.v",
+      "message": "OwnNestedEvalShapeChoice.Holder/holder: CEL at 's.inner.v' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/own-reach-shape-choice.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/own-reach-shape-choice.yaml",
+      "path": "s.next.y",
+      "message": "OwnReachShapeChoice.Holder/holder: /s/next/y must be integer (when variables.flag1 is true and variables.flag2 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true,
+          "variables.flag2": true
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/presence.yaml": [
     {
       "code": "DEPRECATED_KIND",
@@ -2795,6 +3035,339 @@
       ]
     }
   ],
+  "tests/__fixtures__/configurations/relation-carve-any-of-slot-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-any-of-slot-choice.yaml",
+      "path": "inputs.v",
+      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v matches no alternative — expected a integer, or a boolean (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-any-of-step-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-any-of-step-choice.yaml",
+      "path": "steps[0].inputs.v",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.v' do not satisfy target's declared inputType: /v matches no alternative — expected a integer, or a boolean (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-contains-slot-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-contains-slot-choice.yaml",
+      "path": "inputs.v",
+      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must contain at least 1 valid item(s) (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-contains-slot-choice.yaml",
+      "path": "inputs.v[0]",
+      "message": "Self.Caller/caller: inputs at 'inputs.v[0]' do not satisfy target's declared inputType: /v/0 must be integer (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-contains-step-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-contains-step-choice.yaml",
+      "path": "steps[0].inputs.v",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.v' do not satisfy target's declared inputType: /v must contain at least 1 valid item(s) (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-contains-step-choice.yaml",
+      "path": "steps[0].inputs.v[0]",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.v[0]' do not satisfy target's declared inputType: /v/0 must be integer (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-dependencies-slot-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-dependencies-slot-choice.yaml",
+      "path": "inputs.v",
+      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v is missing required property 'b' (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-dependencies-step-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-dependencies-step-choice.yaml",
+      "path": "steps[0].inputs.v",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.v' do not satisfy target's declared inputType: /v is missing required property 'b' (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-if-then-else-slot-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-if-then-else-slot-choice.yaml",
+      "path": "inputs.v",
+      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must NOT have more than 2 characters (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-if-then-else-slot-choice.yaml",
+      "path": "inputs.v",
+      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must match \"then\" schema (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-if-then-else-step-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-if-then-else-step-choice.yaml",
+      "path": "steps[0].inputs.v",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.v' do not satisfy target's declared inputType: /v must NOT have more than 2 characters (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-if-then-else-step-choice.yaml",
+      "path": "steps[0].inputs.v",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.v' do not satisfy target's declared inputType: /v must match \"then\" schema (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-not-slot-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-not-slot-choice.yaml",
+      "path": "inputs.v",
+      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v matches a shape that is not allowed here (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-not-step-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-not-step-choice.yaml",
+      "path": "steps[0].inputs.v",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.v' do not satisfy target's declared inputType: /v matches a shape that is not allowed here (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-one-of-slot-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-one-of-slot-choice.yaml",
+      "path": "inputs.v",
+      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must match exactly one schema in oneOf (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-one-of-step-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-one-of-step-choice.yaml",
+      "path": "steps[0].inputs.v",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.v' do not satisfy target's declared inputType: /v must match exactly one schema in oneOf (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-tuple-items-slot-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-tuple-items-slot-choice.yaml",
+      "path": "inputs.v[0]",
+      "message": "Self.Caller/caller: inputs at 'inputs.v[0]' do not satisfy target's declared inputType: /v/0 must be integer (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-carve-tuple-items-step-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-carve-tuple-items-step-choice.yaml",
+      "path": "steps[0].inputs.v[0]",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.v[0]' do not satisfy target's declared inputType: /v/0 must be integer (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-default-shape-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-default-shape-choice.yaml",
+      "path": "steps[0].inputs.opts",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.opts' do not satisfy target's declared inputType: /opts is missing required property 'mode' (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-fill-composite.yaml": [],
+  "tests/__fixtures__/configurations/relation-fill-no-split.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-fill-no-split.yaml",
+      "path": "steps[0].inputs.opts",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.opts' do not satisfy target's declared inputType: /opts/mode must be equal to one of the allowed values (fast)"
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-fill-order.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-fill-order.yaml",
+      "path": "steps[0].inputs.opts",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.opts' do not satisfy target's declared inputType: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-fill-shape-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-fill-shape-choice.yaml",
+      "path": "steps[0].inputs.opts",
+      "message": "Telo.Sequence/run: inputs at 'steps[0].inputs.opts' do not satisfy target's declared inputType: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-nesting-shape-choice.yaml": [
+    {
+      "code": "SCHEMA_NESTING_EXCEEDED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-nesting-shape-choice.yaml",
+      "path": "steps[0].inputs",
+      "message": "Telo.Sequence/run: the inputs at 'steps[0].inputs' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply."
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-output-nested-shape-choice.yaml": [
+    {
+      "code": "REFERENCE_OUTPUT_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-output-nested-shape-choice.yaml",
+      "path": "source",
+      "message": "Self.Reader/reader: at 'source', Self.Producer 'price' does not return what this slot reads from it. The slot requires an output of {\"type\":\"object\",\"required\":[\"amount\"],\"properties\":{\"amount\":{\"type\":\"integer\"}}}; its declared output contract disagrees: /amount: type mismatch — the target's output is 'string', this slot expects 'integer'. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/relation-output-union-shape-choice.yaml": [
+    {
+      "code": "REFERENCE_OUTPUT_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/relation-output-union-shape-choice.yaml",
+      "path": "source",
+      "message": "Self.Reader/reader: at 'source', Self.Producer 'price' does not return what this slot reads from it. The slot requires an output of {\"type\":\"object\",\"required\":[\"amount\"],\"properties\":{\"amount\":{\"type\":\"integer\"}}}; its declared output contract disagrees: /amount: no alternative matches — /amount: type mismatch — the target's output is 'string', this slot expects 'integer'; /amount: type mismatch — the target's output is 'boolean', this slot expects 'integer'. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/requirements/body-choice.yaml": [],
   "tests/__fixtures__/configurations/requirements/keyed-lib/telo.yaml": [],
   "tests/__fixtures__/configurations/requirements/kinds.yaml": [],
@@ -2948,6 +3521,44 @@
       "file": "tests/__fixtures__/configurations/rule-anchor-view-choice.yaml",
       "path": "",
       "message": "Self.Wrapped/wrapped: `Self.Wrapped` body entry `gate`: The gate is closed. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/rule-callable-choice.yaml": [
+    {
+      "code": "RESOURCE_RULE_INVALID",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/rule-callable-choice.yaml",
+      "path": "schema.x-telo-resource-rules[0]",
+      "message": "Rule 'STORE_SIZED' on kind 'Self.Store' failed to evaluate: unbound function 'Self.isSized' — nothing is bound under that name here. Guard an optional field with `in` or `.?`. This is a defect in the rule, not in the manifest it ran against (first seen at Self.Store/store). Reported once for this rule, however many resources it fails on. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "FUNCTION_UNRESOLVED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/rule-callable-choice.yaml",
+      "path": "schema.x-telo-resource-rules[0].condition",
+      "message": "Telo.Definition/Store: CEL at 'schema.x-telo-resource-rules[0].condition' calls 'Self.isSized', which names no function this module can reach. A CEL function is a resource declared with capability 'Telo.Callable' in the module 'Self' names; an imported one must also be listed in that library's 'exports.resources'. Here, this module declares no resource named 'isSized'. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "RESOURCE_RULE_INVALID",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/rule-callable-choice.yaml",
+      "path": "schema.x-telo-resource-rules[0].condition",
+      "message": "Rule condition calls 'Self.isSized', which reaches no function this module can call. A rule is evaluated at telo check, so every call it makes must reach a function written in CEL. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3712,6 +4323,87 @@
       ]
     }
   ],
+  "tests/__fixtures__/configurations/shape-inline-slot-nested-choice.yaml": [
+    {
+      "code": "REFERENCE_KIND_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/shape-inline-slot-nested-choice.yaml",
+      "path": "handler.child.target",
+      "message": "ShapeInlineSlotNestedChoice.Route/route: reference at 'handler.child.target' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' (known implementations: Telo.Target, ShapeInlineSlotNestedChoice.Route) (when variables.flag1 is true and variables.flag2 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true,
+          "variables.flag2": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/shape-inline-slot-nested-content.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/shape-inline-slot-nested-content.yaml",
+      "path": "handler.label",
+      "message": "ShapeInlineSlotNestedContent.Route/route: /handler/label must be string (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/shape-inline-slot-nested-content.yaml",
+      "path": "handler.child.size",
+      "message": "ShapeInlineSlotNestedContent.Route/route: /handler/child/size must be boolean (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/shape-inline-slot-nested-content.yaml",
+      "path": "handler.child.size",
+      "message": "ShapeInlineSlotNestedContent.Route/route: /handler/child/size must be object (when variables.flag1 is true and variables.flag2 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true,
+          "variables.flag2": true
+        }
+      ]
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/shape-inline-slot-nested-content.yaml",
+      "path": "handler.child.size",
+      "message": "ShapeInlineSlotNestedContent.Route/route: /handler/child/size must be string (when variables.flag1 is true and variables.flag2 is false)",
+      "configurations": [
+        {
+          "variables.flag1": true,
+          "variables.flag2": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/shape-inline-slot-referrer-rule.yaml": [
+    {
+      "code": "REFERRER_RULE_UNEXERCISED",
+      "severity": 3,
+      "file": "tests/__fixtures__/configurations/shape-inline-slot-referrer-rule.yaml",
+      "path": "schema.x-telo-referrer-rules[0]",
+      "message": "Referrer rule 'READER_TABLE' never ran: nothing of kind 'ShapeInlineSlotReferrerRule.Reader' references a resource of this kind, so nothing has proven the condition. A 'referrer' naming a kind no manifest uses disables the rule in silence. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/shape-inline-slot-schema-choice.yaml": [
     {
       "code": "SCHEMA_VIOLATION",
@@ -3722,6 +4414,46 @@
       "configurations": [
         {
           "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/shape-inline-slot-scope-members.yaml": [
+    {
+      "code": "DUPLICATE_RESOURCE_NAME",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/shape-inline-slot-scope-members.yaml",
+      "path": "handler.with[1].metadata.name",
+      "message": "Telo.Value/same: resource Telo.Value/same collides with resource Telo.Value/same declared earlier — the kernel registers both under 'same' in the 'with' scope of the inline Telo.Sequence, so opening that scope fails. Rename one of them. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/shape-inline-slot-two-choices.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/shape-inline-slot-two-choices.yaml",
+      "path": "first",
+      "message": "ShapeInlineSlotTwoChoices.Route/route: /first must be string (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/shape-inline-slot-two-choices.yaml",
+      "path": "second",
+      "message": "ShapeInlineSlotTwoChoices.Route/route: /second must NOT have additional properties ('valeu' is not allowed) (when variables.flag2 is true)",
+      "configurations": [
+        {
+          "variables.flag2": true
         }
       ]
     }
@@ -4332,6 +5064,147 @@
       "message": "Telo.Definition/Wrapper: 'store: !ref missing' on the Kinds.Holder entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: store. (when variables.x is false and self.mode is b; or when variables.x is true and self.mode is a)"
     }
   ],
+  "tests/__fixtures__/configurations/template-entry-inline-ref-choice.yaml": [
+    {
+      "code": "TEMPLATE_REF_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/template-entry-inline-ref-choice.yaml",
+      "path": "resources[0].reader.source",
+      "message": "Telo.Definition/Pair: 'source: !ref optionalSource' on the inline Self.Reader names no sibling 'resources:' entry and no resource of this module. Siblings: holder. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/template-entry-ref-reach-choice.yaml": [
+    {
+      "code": "TEMPLATE_REF_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/template-entry-ref-reach-choice.yaml",
+      "path": "resources[1].source",
+      "message": "Telo.Definition/Pair: 'source: !ref optionalSource' on the Self.Holder entry 'holder' names no sibling 'resources:' entry and no resource of this module. Siblings: shadowed. (when variables.flag1 is false and variables.flag2 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false,
+          "variables.flag2": false
+        }
+      ]
+    },
+    {
+      "code": "TEMPLATE_REF_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/template-entry-ref-reach-choice.yaml",
+      "path": "resources[1].source",
+      "message": "Telo.Definition/Pair: 'source: !ref optionalSource' on the Self.Holder entry 'holder' names no sibling 'resources:' entry and no resource of this module. Siblings: shadowed. Did you mean 'optionalSorce'? (when variables.flag1 is false and variables.flag2 is true)",
+      "configurations": [
+        {
+          "variables.flag1": false,
+          "variables.flag2": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/template-entry-ref-slot-shape-choice.yaml": [
+    {
+      "code": "REFERENCE_KIND_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/template-entry-ref-slot-shape-choice.yaml",
+      "path": "resources[1].link.target",
+      "message": "Telo.Definition/Pair: reference at 'link.target' on the Self.Holder entry 'holder' → 'Self.Source' (resolved: 'TemplateEntryRefSlotShapeChoice.Source') does not match required 'TemplateEntryRefSlotShapeChoice.Sink' (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/template-entry-rule-shape-choice.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/template-entry-rule-shape-choice.yaml",
+      "path": "resources[0].state",
+      "message": "Telo.Definition/Pair: the Self.Target entry 'shut': /state must be equal to one of the allowed values (open | closed) (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "REFERRER_RULE_VIOLATED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/template-entry-rule-shape-choice.yaml",
+      "path": "resources[1].target",
+      "message": "Telo.Definition/Pair: the Self.Holder entry 'holder' at 'target': required by Self.Target — references a target that is not open"
+    }
+  ],
+  "tests/__fixtures__/configurations/template-forward-shape-choice.yaml": [
+    {
+      "code": "TEMPLATE_FORWARD_INCOMPATIBLE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/template-forward-shape-choice.yaml",
+      "path": "schema.properties.amount",
+      "message": "Telo.Definition/Priced: 'amount' is forwarded by '!cel \"self.amount\"' into the Self.Table entry 'table' at 'amount', but the schema declared for it here is not assignable to that field's: /: type mismatch — source is 'string', target expects 'boolean'. A consumer's value is checked against the entry's field, so a declaration disagreeing with it describes values the entry refuses: align it with the entry's field. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "TEMPLATE_FORWARD_INCOMPATIBLE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/template-forward-shape-choice.yaml",
+      "path": "schema.properties.amount",
+      "message": "Telo.Definition/Priced: 'amount' is forwarded by '!cel \"self.amount\"' into the Self.Table entry 'table' at 'amount', but the schema declared for it here is not assignable to that field's: /: type mismatch — source is 'string', target expects 'integer'. A consumer's value is checked against the entry's field, so a declaration disagreeing with it describes values the entry refuses: align it with the entry's field. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/template-splice-shape-choice.yaml": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/template-splice-shape-choice.yaml",
+      "path": "resources[0].columns.....emit",
+      "message": "Telo.Definition/Prices: the value a '...' splice emits fits no value the mapping takes at any key — /amount must be boolean (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/template-splice-shape-choice.yaml",
+      "path": "resources[0].columns.....emit",
+      "message": "Telo.Definition/Prices: the value a '...' splice emits fits no value the mapping takes at any key — /amount must be integer (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/template-splice-shape-choice.yaml",
+      "path": "resources[0].columns.....emit",
+      "message": "Telo.Definition/Counts: the value a '...' splice emits fits no value the mapping takes at any key — /amount must be boolean (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/text-choice.yaml": [
     {
       "code": "MESSAGE_TRANSLATION_MISSING",
@@ -4689,6 +5562,34 @@
       "configurations": [
         {
           "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/zones/durable-call.yaml": [
+    {
+      "code": "DURABLE_NONDETERMINISM",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/zones/durable-call.yaml",
+      "path": "steps[0].value",
+      "message": "'Self.stamp → Self.clock → uuidv4()' is evaluated inside a region declared idempotent by Z.Pure 'safe' — \"re-running the body is a no-op\". A region with that claim re-runs on a resume with its earlier effects intact, so an expression that produces a different value each time makes the re-run something other than a no-op and the claim false. Pin the value once for the region instead of computing it per pass. A native function counts as deterministic only where its kind declares `deterministic: true`. (when variables.flag2 is false and variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag2": false,
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "DURABLE_NONDETERMINISM",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/zones/durable-call.yaml",
+      "path": "steps[0].value",
+      "message": "'Self.stamp → Self.clock → uuidv7()' is evaluated inside a region declared idempotent by Z.Pure 'safe' — \"re-running the body is a no-op\". A region with that claim re-runs on a resume with its earlier effects intact, so an expression that produces a different value each time makes the re-run something other than a no-op and the claim false. Pin the value once for the region instead of computing it per pass. A native function counts as deterministic only where its kind declares `deterministic: true`. (when variables.flag2 is true and variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag2": true,
+          "variables.flag1": true
         }
       ]
     }

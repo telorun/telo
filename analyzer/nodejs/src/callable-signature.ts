@@ -317,7 +317,7 @@ export function argumentRecordSchema(
 }
 
 /** What `x-telo-returns-from` reads: the field declaring the result — a type
- *  it names by its identity, a named shape whole. */
+ *  it names by its identity, a named shape as its own class. */
 export const returnsFromReads: ReadReporter = ({ value }) => {
   const keys = fieldPlace([], value);
   return keys ? [{ kind: "reference", keys, transitive: false, reads: READS_IDENTITY }] : [];

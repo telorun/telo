@@ -20,6 +20,8 @@ import { carveReadingSchema, carveSummaryAt, currentCarveContext, isRecordingCar
 import type { OwnValuePositions } from "./value-depth.js";
 import type { DefinitionAncestry } from "./definition-ancestry.js";
 import type { DefinitionKindMap } from "./definition-kind-map.js";
+import { reportVaryingShapeCopyRead } from "./definition-reference-reach.js";
+import { assertValidationAllowed } from "./reader-extent.js";
 /** What `ajv.compile` hands back: a predicate carrying its own `errors`. */
 type CompiledValidator = ((data: unknown) => boolean) & { errors?: any[] | null };
 
@@ -221,7 +223,7 @@ export class DefinitionSchemaStore {
 
   /** The announced or registered shape at `id`: the open layer's first. */
   namedShapeFor(id: string): Record<string, any> | undefined {
-    return this.layer?.shapes.get(id) ?? this.namedShapes.get(id);
+    return this.layer?.shapes.get(id) ?? this.answered(id, this.namedShapes.get(id));
   }
 
   /**
@@ -284,6 +286,27 @@ export class DefinitionSchemaStore {
       layer.store = { ajv, compiled: new WeakMap() };
     }
     return layer.store;
+  }
+
+  /** Whether `id` is a shape some configuration varies, while one is withheld. */
+  isWithheldShape(id: string): boolean {
+    return this.withheld.has(id);
+  }
+
+  /** The open named-shape layer, by identity: a reading cached while it is
+   *  open answers within it alone. */
+  get shapeLayerIdentity(): object | undefined {
+    return this.layer;
+  }
+
+  /** `found`, the content a read of `id` gave: inside a run whose layer
+   *  holds no answer for a shape some configuration varies, a read the
+   *  counter names. */
+  private answered<T>(id: string, found: T): T {
+    if (found !== undefined && this.layer && this.withheld.has(id) && !this.layer.registered.has(id) && !this.layer.shapes.has(id)) {
+      reportVaryingShapeCopyRead(id);
+    }
+    return found;
   }
 
   /** A read outside every run of a shape some configuration varies. */
@@ -440,7 +463,7 @@ export class DefinitionSchemaStore {
     let entry = this.ajv.schemas[id] ?? this.ajv.refs[id];
     while (typeof entry === "string") entry = this.ajv.schemas[entry] ?? this.ajv.refs[entry];
     const schema = entry ? entry.schema : this.ajv.getSchema(id)?.schema;
-    return schema && typeof schema === "object" ? (schema as Record<string, any>) : undefined;
+    return this.answered(id, schema && typeof schema === "object" ? (schema as Record<string, any>) : undefined);
   }
 
   /**
@@ -458,6 +481,7 @@ export class DefinitionSchemaStore {
    * one, and it is the same one `schemaCompileError` reports through.
    */
   validateWithRefs(data: unknown, schema: Record<string, any>, standIns?: StandIns): SchemaValidationOutcome<string> {
+    assertValidationAllowed("a value validated through the registry");
     const judged = this.judgedValidation(data, schema, standIns);
     if (!judged.finished) return judged;
     return finishedValidation((withEnumValues(explainFormatErrors(judged.issues, data), data) ?? []).map(formatSingleError));
@@ -484,6 +508,7 @@ export class DefinitionSchemaStore {
      *  its depth (`own-value-positions.ts`). */
     ownValues?: OwnValuePositions,
   ): SchemaValidationOutcome {
+    assertValidationAllowed("a value validated through the registry");
     // A carve focus being recorded reads the judgement of a valid value too.
     const judged = this.judgedValidation(data, schema, standIns, true, ownValues);
     return judged.finished ? finishedValidation(schemaIssues(judged.issues, data)) : judged;
@@ -565,6 +590,7 @@ export class DefinitionSchemaStore {
    *  `validateWithRefs` would swallow the failure and silently skip every
    *  resource of that kind. */
   schemaCompileError(schema: Record<string, any>): string | undefined {
+    assertValidationAllowed("a schema compiled through the registry");
     try {
       this.compileResolvingKinds(() => this.ajv.compile(schemaWithTagsAsText(this.withFragments(schema)) as object));
       return undefined;
@@ -587,6 +613,7 @@ export class DefinitionSchemaStore {
     standIns: ReadonlyMap<string, Record<string, any>>,
     body: (compile: (schema: Record<string, any>, as?: string) => string | undefined) => T,
   ): T {
+    assertValidationAllowed("a stand-in compiler");
     const ajv = takeBlankAjv("stand-in", () => createAjv("analysis"));
     let open = true;
     try {

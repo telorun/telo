@@ -3,12 +3,37 @@ import { celTypeOfValueType, valueTypeOf } from "@telorun/sdk";
 import { isDeclaredDocument } from "./referenced-shape.js";
 import { manifestFragmentRef, withSchemaFragments, X_TELO_FRAGMENT } from "./manifest-schemas.js";
 import { REFERENCE_KEYS } from "./schema-compat.js";
-import { resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
+import { resolveSchemaReference, schemaReferenceParts, type NamedShapeLookup } from "./schema-reference.js";
 
 type Schema = Record<string, any>;
 
 /** Keywords that say nothing about a node's type. */
 const ANNOTATION_KEYS: ReadonlySet<string> = new Set(["title", "description", "$comment", "examples", "default"]);
+
+/** A named shape's node as a resolver handed it to the engine. */
+export interface HandedShapeNode {
+  readonly id: string;
+  /** The node's pointer within the shape. */
+  readonly pointer: string;
+  /** Where a node built around the shape holds it (`/allOf/<n>`): a pointer
+   *  outside it reads what was written beside the reference. */
+  readonly under?: string;
+  /** Any of the shape's schemas, read as the resolver reads the one it handed. */
+  readonly canonical: (schema: Schema) => Schema;
+}
+
+const handedShapeNodes = new WeakMap<object, HandedShapeNode>();
+
+/** The named shape `document` — the document of a check's schema dependency —
+ *  was handed as, when a resolver handed it as one. */
+export function handedShapeNodeOf(document: object): HandedShapeNode | undefined {
+  return handedShapeNodes.get(document);
+}
+
+/** A shape's pointer read as JSON Pointer. */
+function pointerOf(fragment: string): string {
+  return fragment.replace(/^#/, "");
+}
 
 /**
  * The one resolver every binding the analyzer hands the CEL engine is read
@@ -42,6 +67,9 @@ export function celSchemaResolver(
     const shape = shapes?.(id);
     const read = shape && canonical ? canonical(id, shape) : shape;
     answered.set(id, read);
+    if (read && typeof read === "object" && !handedShapeNodes.has(read)) {
+      handedShapeNodes.set(read, { id, pointer: "", canonical: (schema) => (canonical ? canonical(id, schema) : schema) });
+    }
     return read;
   };
   // A node handed back inside a node built here keeps the document it was
@@ -55,13 +83,18 @@ export function celSchemaResolver(
     if (typeof ref === "string" && !ref.startsWith("#")) {
       const target = resolveSchemaReference(ref, root as Schema | undefined, lookup);
       if (!target) return undefined;
+      const shape = handedShapeNodes.get(target.document);
+      const at = shape && pointerOf(schemaReferenceParts(ref).pointer);
+      if (shape && at && !handedShapeNodes.has(target.node)) handedShapeNodes.set(target.node, { ...shape, pointer: at });
       const beside = Object.entries(schema).filter(
         ([key]) => !REFERENCE_KEYS.has(key) && !ANNOTATION_KEYS.has(key) && !key.startsWith("x-"),
       );
       if (beside.length === 0) return { document: { node: target.node, root: target.document } };
       rootOf.set(target.node, target.document);
       const allOf = Array.isArray(schema.allOf) ? [...schema.allOf, target.node] : [target.node];
-      return { document: { node: { ...Object.fromEntries(beside), allOf } } };
+      const built = { ...Object.fromEntries(beside), allOf };
+      if (shape) handedShapeNodes.set(built, { ...shape, pointer: at ?? "", under: `/allOf/${allOf.length - 1}` });
+      return { document: { node: built } };
     }
     const fragment = cutFragmentReference(schema, root as Schema | undefined);
     if (fragment) return { document: { node: fragment, root: fragment } };

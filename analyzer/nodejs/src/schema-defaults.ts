@@ -31,7 +31,8 @@
  * `additionalItems` and `items`. So the first of two parts declaring a default
  * for one member fills it, and an `if` sees the value as filled when the
  * validator evaluates it: after `$ref` and `allOf`, before the node's own
- * `properties` defaults.
+ * `properties` defaults. A node the caller names ({@link SchemaDefaultsOptions.reaches},
+ * a boundary's stand-in) is written into right after its `$ref`.
  *
  * **How `if` is judged.** By a validation that fills nothing (the validator
  * evaluates `if` as a composite rule), asked through {@link SchemaDefaultsOptions.decide},
@@ -89,6 +90,14 @@ export interface SchemaDefaultsOptions {
   readonly decide?: (part: SchemaPart, value: unknown, keys: readonly Key[]) => SchemaIfVerdict;
   /** What a member a `held` verdict would fill holds: a leaf to this reader. */
   readonly held?: unknown;
+  /** Nodes where the caller writes into the value as the walk reaches them,
+   *  right after the node's `$ref` and before its `allOf` and its own
+   *  defaults: `at` says whether `part` is one, `reach` answers the value the
+   *  walk goes on with, the value standing at `keys` of the instance. */
+  readonly reaches?: {
+    at(part: SchemaPart): boolean;
+    reach(part: SchemaPart, value: unknown, keys: readonly Key[]): unknown;
+  };
 }
 
 export interface SchemaDefaults {
@@ -143,7 +152,7 @@ interface Visit {
 }
 
 export function schemaDefaults(schema: Record<string, any>, options: SchemaDefaultsOptions = {}): SchemaDefaults {
-  const { external, admits = () => true, inPlace = false, other, copied, decide } = options;
+  const { external, admits = () => true, inPlace = false, other, copied, decide, reaches } = options;
   const holds = "held" in options;
   const held = options.held;
   const leaf = (value: unknown): boolean =>
@@ -231,6 +240,10 @@ export function schemaDefaults(schema: Record<string, any>, options: SchemaDefau
         reached = answered;
         continue;
       }
+      if (reaches?.at(next)) {
+        reached = true;
+        continue;
+      }
       pending.push(...sameValue(next));
       for (const child of memberParts(next)) {
         if (fillsHere(child)) reached = true;
@@ -290,6 +303,13 @@ export function schemaDefaults(schema: Record<string, any>, options: SchemaDefau
 
     const target = referenced(part);
     if (target) same(target);
+    if (reaches?.at(part)) {
+      const next = reaches.reach(part, out, at.keys);
+      if (next !== out) {
+        out = next as Record<Key, unknown>;
+        owned = true;
+      }
+    }
     for (const m of Array.isArray(part.schema.allOf) ? part.schema.allOf : []) {
       const p = sub(m, part);
       if (p) same(p);

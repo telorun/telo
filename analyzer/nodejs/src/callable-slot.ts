@@ -14,7 +14,7 @@
  * Browser-safe: no Node built-ins.
  */
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
-import { renderChain, type CallableFlagsIndex } from "./callable-flags.js";
+import { renderChain } from "./callable-flags.js";
 import {
   isCallableKind,
   readParams,
@@ -22,19 +22,20 @@ import {
   requiresDeterminism,
   signatureDeclarer,
 } from "./callable-signature.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import type { DefResolver } from "./extends-resolution.js";
-import type { ModuleFunctionIndex } from "./module-function-index.js";
+import type { FunctionReader } from "./module-function-index.js";
+import { mapJudgement, type Judgement } from "./schema-comparison.js";
 import { signatureMismatches } from "./signature-substitution.js";
 import { describeSignatureMismatch } from "./validate-invocation-contract.js";
 
 export interface CallableSlotContext {
   /** The analyzed manifests — where a kind's twin with its `!ref`s resolved is. */
   readonly resources: readonly ResourceManifest[];
-  readonly registry: DefinitionRegistry;
+  readonly registry: DefinitionLookup;
   readonly resolveDef: DefResolver;
-  readonly functions: ModuleFunctionIndex;
-  readonly flags: CallableFlagsIndex;
+  /** The analysis's function index, as the slot's reader reads it. */
+  readonly functions: FunctionReader;
 }
 
 export type CallableSlotVerdict =
@@ -52,7 +53,7 @@ export function callableSlotVerdict(
   label: string,
   targetKinds: readonly string[],
   ctx: CallableSlotContext,
-): CallableSlotVerdict | undefined {
+): Judgement<CallableSlotVerdict | undefined> {
   const targets = targetKinds
     .map((kind) => ctx.registry.resolve(ctx.registry.resolveRef(kind) ?? kind))
     .filter(
@@ -62,9 +63,11 @@ export function callableSlotVerdict(
   if (targets.length === 0 || !ctx.functions.isFunction(referent)) return undefined;
 
   const own = ctx.functions.signatureOf(referent) as unknown as Record<string, unknown>;
-  const resolveRef = (ref: string) => ctx.registry.schemaForId(ref);
-  const reasons: string[] = [];
-  for (const target of targets) {
+  // Each target in turn, the first one the function stands in for satisfying
+  // the slot: a later target's signature is never compared.
+  const from = (index: number, reasons: readonly string[]): Judgement<CallableSlotVerdict> => {
+    const target = targets[index];
+    if (!target) return { satisfied: false, reasons };
     const targetName = `${target.metadata?.module}.${target.metadata?.name}`;
     const required = {
       params: readParams(analyzedTwin(ctx, signatureDeclarer(target, ctx.resolveDef, "params"))),
@@ -72,28 +75,25 @@ export function callableSlotVerdict(
         analyzedTwin(ctx, signatureDeclarer(target, ctx.resolveDef, "returns")),
       ),
     };
-    const failures = signatureMismatches(
-      own,
-      required,
-      { params: true, returns: true },
-      resolveRef,
-    ).map((mismatch) => describeSignatureMismatch(mismatch, targetName).text);
-    if (requiresDeterminism(target, ctx.resolveDef)) {
-      const flags = ctx.flags.ofResource(referent, label);
-      if (!flags.deterministic) {
-        failures.push(
-          `'${targetName}' requires a deterministic function, and '${label}' is not ` +
-            `(${renderChain(flags.nondeterministicVia)}).`,
-        );
+    return mapJudgement(signatureMismatches(own, required, { params: true, returns: true }), (mismatches) => {
+      const failures = mismatches.map((mismatch) => describeSignatureMismatch(mismatch, targetName).text);
+      if (requiresDeterminism(target, ctx.resolveDef)) {
+        const flags = ctx.functions.flags.ofResource(referent, label);
+        if (!flags.deterministic) {
+          failures.push(
+            `'${targetName}' requires a deterministic function, and '${label}' is not ` +
+              `(${renderChain(flags.nondeterministicVia)}).`,
+          );
+        }
       }
-    }
-    if (failures.length === 0) return { satisfied: true };
-    reasons.push(
-      `'${label}' does not extend '${targetName}', and cannot stand in for it: ` +
-        failures.join(" "),
-    );
-  }
-  return { satisfied: false, reasons };
+      if (failures.length === 0) return { satisfied: true };
+      return from(index + 1, [
+        ...reasons,
+        `'${label}' does not extend '${targetName}', and cannot stand in for it: ` + failures.join(" "),
+      ]);
+    });
+  };
+  return from(0, []);
 }
 
 /** The analyzed manifest declaring the same kind as `def`, whose signature

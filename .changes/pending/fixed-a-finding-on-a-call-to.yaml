@@ -1,0 +1,6 @@
+units:
+  analyzer: Fixed
+body: A finding on a call to a module function that reaches nothing now records the
+  place it quotes, so a host moving the finding moves the quoted place with it, and a
+  duplicate name inside a scope of an inline declaration names the declaration as "the
+  inline <Kind>" rather than the name an extraction generated.

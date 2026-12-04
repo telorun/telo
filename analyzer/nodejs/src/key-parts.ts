@@ -54,6 +54,7 @@ import {
   memberIdentity,
   optionAt,
   placeByUnionKeys,
+  positionsOf,
   regionMappings,
   regionSkeleton,
   scopeMemberPlaces,
@@ -606,6 +607,42 @@ export class KeyParts {
   /** Whether `definition` is a template definition whose body is lifted. */
   lifted(definition: ResourceManifest): boolean {
     return this.definitions.has(definition);
+  }
+
+  /**
+   * The declarations normalization draws out of `projected` — a declaration
+   * projected at `witness` — and the scope members it collects, by their keys
+   * in it, each with where it is one: read through the conditioned reach, so
+   * one drawn out at a slot a varying named shape declares holds where a side
+   * drawing it out is taken, a member where a scope declaring it is, beneath
+   * where its holder holds — never decided at the witness.
+   */
+  nestedAt(projected: ResourceManifest, witness: World): { keys: readonly (string | number)[]; via: "extraction" | "scope"; condition: Condition }[] {
+    const { space } = this.input.union;
+    const normalized = this.normalizeOverClasses(witness, [], [projected], () => undefined);
+    const memberOf = new Map(normalized.collected.analysed.map((member) => [member.declaration as object, member] as const));
+    const manifests = [...normalized.list, ...memberOf.keys()] as ResourceManifest[];
+    const held = new Map<object, Condition>();
+    const conditionOf = (m: ResourceManifest): Condition => {
+      const known = held.get(m);
+      if (known !== undefined) return known;
+      const member = memberOf.get(m);
+      let condition = normalized.presence.get(m) ?? TRUE;
+      if (member) {
+        const site = normalized.sites.get(member.holder)?.find((s) => s.keys.length === member.scope.keys.length && isAtOrAbove(s.keys, member.scope.keys));
+        const holding = (site as Partial<ConditionedReachSite<Condition>> | undefined)?.holding;
+        const scoped = holding ? holding.scopes.reduce<Condition>((any, each) => space.or(any, each), FALSE) : TRUE;
+        condition = space.and(conditionOf(member.holder), scoped);
+      }
+      held.set(m, condition);
+      return condition;
+    };
+    const out: { keys: readonly (string | number)[]; via: "extraction" | "scope"; condition: Condition }[] = [];
+    for (const [m, keys] of positionsOf(manifests)) {
+      if (keys.length === 0 || typeof m.metadata?.name !== "string") continue;
+      out.push({ keys, via: memberOf.has(m) ? "scope" : "extraction", condition: conditionOf(m) });
+    }
+    return out;
   }
 
   /** `definition`'s body as `witness` decides it — its reading projected at the

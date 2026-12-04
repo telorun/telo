@@ -1,5 +1,5 @@
 import type { FindingOrder } from "./finding-order.js";
-import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
+import { judgeWithoutShapes, SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { listRequests } from "./declaration-requests.js";
 import { isRefSentinel } from "@telorun/templating";
@@ -10,15 +10,16 @@ import { isSchemaFromSite, schemaFromIsKindDecidable, schemaFromSites, type Sche
 import type { DerivedSlotContext } from "./derived-slots.js";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
 import {
-  satisfiesSiteValue,
+  siteValuePlan,
+  valueBranchOutcomeOf,
   type RefFieldEntry,
 } from "./reference-field-map.js";
-import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
-import type { StandIns } from "./stand-in-findings.js";
+import { declared, issuesOf, mapJudgement, unfinishedOf, type Judgement, type ValueComparison } from "./schema-comparison.js";
+import { judgedBy } from "./schema-judge.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic, type AnalysisContext } from "./types.js";
 import type { AliasResolver } from "./alias-resolver.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionLookup, DefinitionRegistry } from "./definition-registry.js";
 import { isModuleKind } from "./module-kinds.js";
 import { inheritedCapability } from "./extends-resolution.js";
 import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
@@ -43,11 +44,11 @@ import { scopeMembers } from "./scope-declarations.js";
 import { outOfReachNames, scopeMemberOf } from "./scope-members.js";
 import { isStandInDeclaration } from "./choice-expansion.js";
 import { isForwardedDeclaration, isForwardedExport } from "./forwarded-declaration.js";
-import { CallableFlagsIndex } from "./callable-flags.js";
 import { callableSlotVerdict, type CallableSlotContext } from "./callable-slot.js";
 import { moduleCallNamesByModule } from "./module-call-names.js";
-import { ModuleFunctionIndex } from "./module-function-index.js";
+import { ModuleFunctionIndex, plainCallables, type FunctionReader } from "./module-function-index.js";
 import { withQuotedPath } from "./quoted-place.js";
+import { isGeneratedDeclaration } from "./generated-name.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -196,7 +197,7 @@ export function duplicateNameDiagnostic(
       `${describeNamed(first, name)} declared earlier — ` +
       (dupScope
         ? `the kernel registers both under '${name}' in the '${dupScope.site.field}' scope ` +
-          `of ${dupScope.holder.kind}/${dupScope.holder.metadata?.name as string}, so opening ` +
+          `of ${isGeneratedDeclaration(dupScope.holder) ? `the inline ${dupScope.holder.kind}` : `${dupScope.holder.kind}/${dupScope.holder.metadata?.name as string}`}, so opening ` +
           `that scope fails. `
         : `the kernel registers both under '${name}' in one namespace, so boot fails with ` +
           `ERR_DUPLICATE_RESOURCE. `) +
@@ -232,7 +233,7 @@ export function duplicateNameDiagnostic(
 export function kindSatisfies(
   resolved: string,
   targetKind: string,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   /** The referent is a kind-only stand-in for a `resources:` entry rather than a
    *  resource anything instantiates, so identity satisfies an abstract slot. */
   isDeclaration = false,
@@ -290,7 +291,7 @@ function valuePhrase(branch: Record<string, any>): string {
 function acceptedAtSlot(
   entry: RefFieldEntry,
   inline: boolean,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   scope: AliasResolver,
 ): string {
   const spell = (canonical: string): string => {
@@ -324,7 +325,7 @@ function acceptedAtSlot(
 function checkKind(
   kind: string,
   entry: Pick<RefFieldEntry, "refs">,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   aliases: AliasResolver,
   /** See {@link kindSatisfies}: the referent is a `resources:` stand-in. */
   isDeclaration = false,
@@ -386,11 +387,11 @@ function callableKindVerdict(
   label: string,
   refs: readonly string[],
   callableSlots: () => CallableSlotContext,
-): string[] {
+): Judgement<string[]> {
   if (kindErrors.length === 0 || !referent) return kindErrors;
-  const verdict = callableSlotVerdict(referent, label, refs, callableSlots());
-  if (!verdict) return kindErrors;
-  return verdict.satisfied ? [] : [...verdict.reasons];
+  return mapJudgement(callableSlotVerdict(referent, label, refs, callableSlots()), (verdict) =>
+    !verdict ? kindErrors : verdict.satisfied ? [] : [...verdict.reasons],
+  );
 }
 
 /** What makes a function stand in for a callable abstract at a slot, built on
@@ -400,35 +401,32 @@ export function callableSlotContextOf(
   registry: DefinitionRegistry,
   aliases: AliasResolver,
   aliasesByModule: Map<string, AliasResolver> | undefined,
-  shared?: { readonly functions: ModuleFunctionIndex; readonly flags: CallableFlagsIndex },
+  shared?: FunctionReader,
 ): () => CallableSlotContext {
   let callableSlots: CallableSlotContext | undefined;
   return () => {
     if (!callableSlots) {
-      let functions = shared?.functions;
-      let flags = shared?.flags;
-      if (!functions || !flags) {
+      let functions = shared;
+      if (!functions) {
         const rootModules = new Set<string>();
         for (const r of resources) {
           if (isModuleKind(r.kind) && typeof r.metadata?.name === "string") {
             rootModules.add(r.metadata.name);
           }
         }
-        functions = new ModuleFunctionIndex(
-          listRequests(resources as ResourceManifest[]),
-          registry,
+        functions = new ModuleFunctionIndex(plainCallables(listRequests(resources as ResourceManifest[])), {
+          defs: registry,
           aliases,
-          aliasesByModule ?? new Map(),
+          aliasesByModule: aliasesByModule ?? new Map(),
           rootModules,
-        );
-        flags = new CallableFlagsIndex(functions, moduleCallNamesByModule(resources as ResourceManifest[]));
+          moduleCallNames: moduleCallNamesByModule(resources as ResourceManifest[]),
+        }).plain();
       }
       callableSlots = {
         resources: resources as ResourceManifest[],
         registry,
         resolveDef: (kind) => registry.resolve(kind) ?? registry.resolve(aliases.resolveKind(kind) ?? kind),
         functions,
-        flags,
       };
     }
     return callableSlots;
@@ -448,7 +446,7 @@ export function referentKindErrors(
   registry: DefinitionRegistry,
   scope: AliasResolver,
   callableSlots: () => CallableSlotContext,
-): string[] {
+): Judgement<string[]> {
   if (typeof referent.kind !== "string") return [];
   return callableKindVerdict(
     checkKind(referent.kind, { refs: [...refs] }, registry, scope, isInjectedDeclaration(referent)),
@@ -479,9 +477,9 @@ export function referentKindErrors(
 export function validateReferences(
   resources: ResourceManifest[],
   context: AnalysisContext,
-  /** The analysis's own function index and flags, when the caller built them —
-   *  one per analysis rather than one per pass. */
-  shared?: { readonly functions: ModuleFunctionIndex; readonly flags: CallableFlagsIndex },
+  /** The analysis's own function index, as its reader reads it, when the
+   *  caller built it — one per analysis rather than one per pass. */
+  shared?: FunctionReader,
   /** The name collisions are judged elsewhere, once over every configuration. */
   duplicatesJudged = false,
   order?: FindingOrder,
@@ -586,7 +584,7 @@ export function validateReferences(
     {
       onResourceEnter: (e) => readComputedRefSlots(e.source as ResourceManifest, e.definition),
       onRef: (e) => {
-        diagnostics.push(...referenceSiteDiagnostics(e.source, e, computedRefSlotPaths.has(e.concretePath), siteScope));
+        diagnostics.push(...judgedBy(referenceSiteDiagnostics(e.source, e, computedRefSlotPaths.has(e.concretePath), siteScope), registry));
       },
       onScope: (e) => {
         const r = e.source;
@@ -622,6 +620,7 @@ export function validateReferences(
     aliasesByModule: aliasesByModule ?? new Map(),
     rootModules: new Set<string>(),
     types: listRequests(resources as ResourceManifest[]),
+    conditions: judgeWithoutShapes,
     // In the reading resource's scope, as the kernel resolves it: a bare
     // name same module first, an alias through that module's import.
     resolveTarget: (ref: Record<string, any>, path?: string) => {
@@ -654,7 +653,7 @@ export function validateReferences(
         }
       },
       onSchemaFrom: (e) => {
-        const found = schemaFromSiteDiagnostics(e.source, e, registry, schemaFromContext(e.source));
+        const found = judgedBy(schemaFromSiteDiagnostics(e.source, e, registry, schemaFromContext(e.source)), registry);
         for (const failure of found.failures) reportFailure(e.source, failure);
         diagnostics.push(...found.diagnostics);
       },
@@ -713,7 +712,7 @@ export function loadedModulesOf(resources: Iterable<ResourceManifest>): Set<stri
 
 /** What judging one reference site reads beside the site. */
 export interface ReferenceSiteScope {
-  readonly registry: DefinitionRegistry;
+  readonly registry: DefinitionLookup;
   readonly aliases: AliasResolver;
   readonly aliasesByModule: Map<string, AliasResolver> | undefined;
   moduleLoaded(module: string): boolean;
@@ -745,8 +744,8 @@ export function referenceSiteDiagnostics(
   site: ReferenceSite,
   computed: boolean,
   scope: ReferenceSiteScope,
-): AnalysisDiagnostic[] {
-  const { registry, aliases, aliasesByModule } = scope;
+): Judgement<AnalysisDiagnostic[]> {
+  const { registry, aliases } = scope;
   const resourceLabel = `${r.kind}/${r.metadata!.name as string}`;
   const resourceData = { kind: r.kind, name: r.metadata!.name as string };
   const filePath = (r.metadata as { source?: string } | undefined)?.source;
@@ -757,7 +756,7 @@ export function referenceSiteDiagnostics(
       concretePath,
     );
 
-  const kindVerdict = (kindErrors: string[], referent: ResourceManifest | undefined, label: string): string[] =>
+  const kindVerdict = (kindErrors: string[], referent: ResourceManifest | undefined, label: string): Judgement<string[]> =>
     callableKindVerdict(kindErrors, referent, label, entry.refs, scope.callableSlots);
 
   // `!ref <name>` left unresolved by Phase 2.5.
@@ -797,14 +796,13 @@ export function referenceSiteDiagnostics(
       return [found("UNRESOLVED_REFERENCE", `${resourceLabel}: reference at '${concretePath}' → resource '${localName}' not found`)];
     }
     if (isStandInDeclaration(target)) return [];
-    const kindErrors = kindVerdict(
-      checkKind(target.kind as string, entry, registry, aliases, isInjectedDeclaration(target)),
-      target,
-      refName,
+    return mapJudgement(
+      kindVerdict(checkKind(target.kind as string, entry, registry, aliases, isInjectedDeclaration(target)), target, refName),
+      (kindErrors) =>
+        kindErrors.length > 0
+          ? [found("REFERENCE_KIND_MISMATCH", `${resourceLabel}: reference at '${concretePath}' → ${kindErrors.join("; ")}`)]
+          : [],
     );
-    return kindErrors.length > 0
-      ? [found("REFERENCE_KIND_MISMATCH", `${resourceLabel}: reference at '${concretePath}' → ${kindErrors.join("; ")}`)]
-      : [];
   }
 
   // Bare strings are no longer a reference shape — `validateReferenceForms`
@@ -818,7 +816,25 @@ export function referenceSiteDiagnostics(
   // below and be refused as a value the slot does not take.
   // A value whose branch could not finish validating is `validateReferenceForms`'s
   // one finding at the slot.
-  if (satisfiesSiteValue(val, site.refs, registry) !== "refuses") return [];
+  return declared([siteValuePlan(val, site.refs)], ([verdict]) =>
+    valueBranchOutcomeOf(verdict!) !== "refuses" ? [] : referenceObjectDiagnostics(r, site, computed, scope, refVal, found, kindVerdict),
+  );
+}
+
+/** {@link referenceSiteDiagnostics} for an object that is no value the slot
+ *  takes. */
+function referenceObjectDiagnostics(
+  r: ResourceManifest,
+  site: ReferenceSite,
+  computed: boolean,
+  scope: ReferenceSiteScope,
+  refVal: Record<string, unknown>,
+  found: (code: string, message: string) => AnalysisDiagnostic,
+  kindVerdict: (kindErrors: string[], referent: ResourceManifest | undefined, label: string) => Judgement<string[]>,
+): Judgement<AnalysisDiagnostic[]> {
+  const { registry, aliases, aliasesByModule } = scope;
+  const resourceLabel = `${r.kind}/${r.metadata!.name as string}`;
+  const { concretePath, entry, within } = site;
 
   // Inline resources are extracted by Phase 2 normalization.
   if (isInlineDeclaration(refVal)) return [];
@@ -864,28 +880,30 @@ export function referenceSiteDiagnostics(
           { resolve: scope.resolveLocal, inModule: (name, module, path) => scope.exportedIn(name, module!, path) },
           scope.boundIn,
         );
-  const out: AnalysisDiagnostic[] = [];
   // 2. Kind check. Whether the referent is a library input's stand-in is read
   // off what the name resolves to here, unless the reference is bound.
   const injected = lookup?.by === "bound" ? referent : scope.resolveLocal(refVal.name, moduleOfManifest(r), within);
-  const kindErrors = kindVerdict(
+  const kindJudgement = kindVerdict(
     checkKind(refVal.kind, entry, registry, aliases, isInjectedDeclaration(injected)),
     referent,
     lookup?.by === "bound" || refVal.alias === undefined || refVal.alias === "Self" ? refVal.name : `${refVal.alias}.${refVal.name}`,
   );
-  if (kindErrors.length > 0) {
-    out.push(found("REFERENCE_KIND_MISMATCH", `${resourceLabel}: reference at '${concretePath}' → ${kindErrors.join("; ")}`));
-  }
 
   // 3. Resolution check — resource with this name must exist. A cross-module
   // reference into a module this analysis did not load (a partial context), or
   // through an alias reaching none, is resolvable.
   const exists =
     lookup === undefined || (lookup.by === "imported" && !scope.moduleLoaded(lookup.module)) || referent !== undefined;
-  if (!exists) {
-    out.push(found("UNRESOLVED_REFERENCE", `${resourceLabel}: reference at '${concretePath}' → resource '${refVal.name}' not found`));
-  }
-  return out;
+  return mapJudgement(kindJudgement, (kindErrors) => {
+    const out: AnalysisDiagnostic[] = [];
+    if (kindErrors.length > 0) {
+      out.push(found("REFERENCE_KIND_MISMATCH", `${resourceLabel}: reference at '${concretePath}' → ${kindErrors.join("; ")}`));
+    }
+    if (!exists) {
+      out.push(found("UNRESOLVED_REFERENCE", `${resourceLabel}: reference at '${concretePath}' → resource '${refVal.name}' not found`));
+    }
+    return out;
+  });
 }
 
 /** `SCOPE_ENTRY_NOT_INLINE` at each scope entry of `r` written as a reference. */
@@ -936,7 +954,7 @@ export function schemaFromFailureDiagnostic(r: ResourceManifest, failure: Schema
  */
 export function schemaFromDeclaredFailures(
   r: ResourceManifest,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   aliases: AliasResolver,
   aliasesByModule: Map<string, AliasResolver> | undefined,
   ctx: DerivedSlotContext,
@@ -970,52 +988,75 @@ export function schemaFromDeclaredFailures(
 export function schemaFromSiteDiagnostics(
   r: ResourceManifest,
   e: Pick<SchemaFromSiteEvent, "fieldPath" | "concretePath" | "value" | "holder" | "entry">,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   ctx: DerivedSlotContext,
-): { failures: SchemaFromFailure[]; diagnostics: AnalysisDiagnostic[] } {
+): Judgement<{ failures: SchemaFromFailure[]; diagnostics: AnalysisDiagnostic[] }> {
   const resourceLabel = `${r.kind}/${r.metadata!.name as string}`;
   const resourceData = { kind: r.kind, name: r.metadata!.name as string };
   const filePath = (r.metadata as { source?: string } | undefined)?.source;
   const kindDecidable = schemaFromIsKindDecidable(e.entry.schemaFrom);
-  const failures: SchemaFromFailure[] = [];
-  const diagnostics: AnalysisDiagnostic[] = [];
   const sites = schemaFromSites(
     r as Record<string, any>,
     { fieldPath: e.fieldPath, path: e.concretePath, value: e.value, holder: e.holder },
     e.entry.schemaFrom,
     ctx,
   );
-  for (const site of sites) {
-    if (!isSchemaFromSite(site)) {
-      // A kind-decided failure is the declared half's.
-      if (!kindDecidable) failures.push(site);
-      continue;
-    }
-    // An enumerated derived slot: the kernel decodes it at creation.
-    const standIns: StandIns = new Map();
-    const substituted = substituteDecodedCelFields(site.value, site.schema, undefined, {
-      standIns,
-      external: (ref) => registry.schemaForId(ref),
-    });
-    const outcome = registry.validateResourceConfig(substituted, site.schema, standIns);
-    if (!outcome.finished) {
-      diagnostics.push(
-        withQuotedPath(
-          {
-            severity: DiagnosticSeverity.Error,
-            code: SCHEMA_NESTING_EXCEEDED,
-            source: SOURCE,
-            message: schemaNestingExceededMessage(resourceLabel, `'${site.path}'`, outcome),
-            data: { resource: resourceData, filePath, path: site.path },
-          },
-          site.path,
-        ),
-      );
-      continue;
-    }
-    const issues = outcome.issues;
-    if (site.form !== "anchored") {
-      const against = site.form === "instance" ? site.source : `schema from '${site.source}'`;
+  const judged = sites.filter(isSchemaFromSite);
+  // An enumerated derived slot: the kernel decodes it at creation.
+  const comparisons: ValueComparison[] = judged.map((site) => ({
+    kind: "value",
+    value: site.value,
+    schema: site.schema,
+    substitute: { decode: true },
+  }));
+  return declared(comparisons, (verdicts) => {
+    const failures: SchemaFromFailure[] = [];
+    const diagnostics: AnalysisDiagnostic[] = [];
+    for (const site of sites) {
+      if (!isSchemaFromSite(site)) {
+        // A kind-decided failure is the declared half's.
+        if (!kindDecidable) failures.push(site);
+        continue;
+      }
+      const verdict = verdicts[judged.indexOf(site)]!;
+      const unfinished = unfinishedOf(verdict);
+      if (unfinished) {
+        diagnostics.push(
+          withQuotedPath(
+            {
+              severity: DiagnosticSeverity.Error,
+              code: SCHEMA_NESTING_EXCEEDED,
+              source: SOURCE,
+              message: schemaNestingExceededMessage(resourceLabel, `'${site.path}'`, unfinished),
+              data: { resource: resourceData, filePath, path: site.path },
+            },
+            site.path,
+          ),
+        );
+        continue;
+      }
+      const issues = issuesOf(verdict);
+      if (site.form !== "anchored") {
+        const against = site.form === "instance" ? site.source : `schema from '${site.source}'`;
+        for (const issue of issues) {
+          diagnostics.push(
+            withQuotedPath(
+              {
+                severity: DiagnosticSeverity.Error,
+                code: valueTypeRefusalCode(issue) ?? "DEPENDENT_SCHEMA_MISMATCH",
+                source: SOURCE,
+                message: `${resourceLabel}: '${site.path}' does not match ${against}: ${issue.message}`,
+                data: { resource: resourceData, filePath, path: site.path },
+              },
+              site.path,
+            ),
+          );
+        }
+        continue;
+      }
+      // Anchored at the offending node INSIDE the value, not at the slot: a
+      // `returns:` list is an array of entries, and reporting every issue on the
+      // `returns:` line puts them all on one line and none on the entry.
       for (const issue of issues) {
         diagnostics.push(
           withQuotedPath(
@@ -1023,43 +1064,25 @@ export function schemaFromSiteDiagnostics(
               severity: DiagnosticSeverity.Error,
               code: valueTypeRefusalCode(issue) ?? "DEPENDENT_SCHEMA_MISMATCH",
               source: SOURCE,
-              message: `${resourceLabel}: '${site.path}' does not match ${against}: ${issue.message}`,
-              data: { resource: resourceData, filePath, path: site.path },
+              message: `${resourceLabel}: '${site.path}' does not match schema from '${site.source}': ${issue.message}`,
+              data: {
+                resource: resourceData,
+                filePath,
+                // An index-first sub-path (`[0].content`) joins with no dot.
+                path: !issue.path
+                  ? site.path
+                  : issue.path.startsWith("[")
+                    ? `${site.path}${issue.path}`
+                    : `${site.path}.${issue.path}`,
+              },
             },
             site.path,
           ),
         );
       }
-      continue;
     }
-    // Anchored at the offending node INSIDE the value, not at the slot: a
-    // `returns:` list is an array of entries, and reporting every issue on the
-    // `returns:` line puts them all on one line and none on the entry.
-    for (const issue of issues) {
-      diagnostics.push(
-        withQuotedPath(
-          {
-            severity: DiagnosticSeverity.Error,
-            code: valueTypeRefusalCode(issue) ?? "DEPENDENT_SCHEMA_MISMATCH",
-            source: SOURCE,
-            message: `${resourceLabel}: '${site.path}' does not match schema from '${site.source}': ${issue.message}`,
-            data: {
-              resource: resourceData,
-              filePath,
-              // An index-first sub-path (`[0].content`) joins with no dot.
-              path: !issue.path
-                ? site.path
-                : issue.path.startsWith("[")
-                  ? `${site.path}${issue.path}`
-                  : `${site.path}.${issue.path}`,
-            },
-          },
-          site.path,
-        ),
-      );
-    }
-  }
-  return { failures, diagnostics };
+    return { failures, diagnostics };
+  });
 }
 
 /** The positions `REF_SLOT_COMPUTED` claims in `r` — an expression at or above
@@ -1068,7 +1091,7 @@ export function schemaFromSiteDiagnostics(
 export function computedReferencePaths(
   r: ResourceManifest,
   definition: ResourceDefinition | undefined,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   aliases: AliasResolver,
   aliasesByModule: Map<string, AliasResolver> | undefined,
 ): ReadonlySet<string> {

@@ -62,15 +62,22 @@ interface DecidedReach {
 
 let varyingCopyRead: ((id: string) => void) | undefined;
 
-/** Observe, until the returned function is called, every read of a registry
- *  copy of a named shape some configuration varies — announced, registered in
- *  a layer, or with every option kept — by a reach while one is decided over
- *  the varying shapes' classes (`withDecidedReach`). */
+/** Observe, until the returned function is called, every read of a named
+ *  shape some configuration varies that the named-shape reader did not answer:
+ *  one read by id in a run whose layer holds no answer for it, and a reading
+ *  cached in one layer served in another ({@link reportVaryingShapeCopyRead}).
+ *  A reach decided over the varying shapes' classes (`withDecidedReach`) reads
+ *  none: it answers each through its classes. */
 export function observeVaryingShapeCopyReads(listener: (id: string) => void): () => void {
   varyingCopyRead = listener;
   return () => {
     if (varyingCopyRead === listener) varyingCopyRead = undefined;
   };
+}
+
+/** Report a read of the varying named shape `id` the reader did not answer. */
+export function reportVaryingShapeCopyRead(id: string): void {
+  varyingCopyRead?.(id);
 }
 
 /** A resource's concrete sites as last enumerated, with what they were read over. */
@@ -155,10 +162,11 @@ export class DefinitionReferenceReach {
     ]);
     const shapes: ShapeResolver = (ref, document) => {
       const id = shapeId(ref, modules.get(document), scopes.get(document));
-      const shape = id === undefined ? undefined : (configured?.(id) ?? this.schemas.namedShapeFor(id));
-      // A reach decided over varying shapes reads each through its classes:
-      // a copy of one asked for here is a read the counter names.
-      if (id !== undefined && !configured && this.decided?.varying.classesOf(id)) varyingCopyRead?.(id);
+      // A reach decided over varying shapes reads each through its classes; a
+      // read no class covers — a sibling slot's declaration read beside a slot —
+      // is answered as a kind's positions are, never by a copy.
+      const decided = id !== undefined && !configured && this.decided?.varying.classesOf(id) ? this.decided : undefined;
+      const shape = id === undefined ? undefined : decided ? decided.lookup(id) : (configured?.(id) ?? this.schemas.namedShapeFor(id));
       if (shape && !modules.has(shape)) {
         const module = parseCanonicalTypeSchemaId(id)!.moduleName;
         modules.set(shape, module);

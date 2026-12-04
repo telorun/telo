@@ -720,8 +720,12 @@ export function reportReferrerRules(
   findings: readonly ReferrerRuleFinding[],
   /** Whether the DECLARING definition is one of the entry's own modules. */
   declarationIsOurs: boolean,
+  /** How a message names a referrer, where not as `<kind>/<name>`. */
+  named?: (manifest: ResourceManifest) => string | undefined,
 ): ReferrerRuleDiagnostic[] {
   const declaringKind = manifest.kind;
+  const referrerOf = (referrer: { readonly kind: string; readonly manifest: ResourceManifest }): string =>
+    named?.(referrer.manifest) ?? `${referrer.kind}/${nameOf(referrer.manifest)}`;
   const out: ReferrerRuleDiagnostic[] = [];
 
   for (const finding of findings) {
@@ -730,7 +734,7 @@ export function reportReferrerRules(
         code: "REFERRER_RULE_VIOLATED",
         severity: finding.rule.severity,
         message:
-          `${finding.referrer.kind}/${nameOf(finding.referrer.manifest)} at ` +
+          `${referrerOf(finding.referrer)} at ` +
           `'${finding.referrer.path}': required by ${declaringKind} — ${finding.message}`,
         manifest: finding.referrer.manifest,
         path: finding.referrer.path,
@@ -743,7 +747,7 @@ export function reportReferrerRules(
         code: "REFERRER_RULE_SKIPPED",
         severity: "information",
         message:
-          `${finding.referrer.kind}/${nameOf(finding.referrer.manifest)}: rule ` +
+          `${referrerOf(finding.referrer)}: rule ` +
           `'${finding.rule.code}' from ${declaringKind} did not run at ` +
           `'${finding.referrer.path}' — the value holds ${finding.dynamic.what} at ` +
           `'${finding.dynamic.path}', which is not known until the resource is created. ` +
@@ -762,7 +766,7 @@ export function reportReferrerRules(
         code: "REFERRER_RULE_SKIPPED",
         severity: "information",
         message:
-          `${finding.referrer.kind}/${nameOf(finding.referrer.manifest)}: rule ` +
+          `${referrerOf(finding.referrer)}: rule ` +
           `'${finding.rule.code}' from ${declaringKind} did not run at ` +
           `'${finding.referrer.path}' — ${bindingFailureReason(finding.failure)}` +
           " Reported rather than dropped: a check whose coverage varies invisibly reads as passing.",
@@ -788,7 +792,7 @@ export function reportReferrerRules(
         `Referrer rule '${finding.rule.code}' on kind '${declaringKind}' ${because} ` +
         "This is a defect in the rule, not in the manifest it ran against" +
         (finding.referrer
-          ? ` (first seen at ${finding.referrer.kind}/${nameOf(finding.referrer.manifest)} at ` +
+          ? ` (first seen at ${referrerOf(finding.referrer)} at ` +
             `'${finding.referrer.path}')`
           : "") +
         (declarationIsOurs ? "." : " — it is declared by a module this workspace does not own.") +

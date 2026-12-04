@@ -9,7 +9,7 @@
  * (`anyOf`, `oneOf`, `not`, `if` / `then` / `else`, `dependentSchemas` /
  * `dependencies`, `contains`, tuple `items` / `prefixItems`) — a schema carve,
  * read by its verdict's summary there — or it stands at a member-wise
- * position, read as an empty stand-in beside its own sub-verdict.
+ * position, read as a stand-in holding its fill beside its own sub-verdict.
  *
  * Browser-safe.
  */

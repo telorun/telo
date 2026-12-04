@@ -26,7 +26,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
 import { isRefSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import { isEntryOwned } from "./entry-ownership.js";
 import { DATA_KEYWORDS, NAME_MAP_KEYWORDS } from "./manifest-schemas.js";
 import { isModuleKind } from "./module-kinds.js";
@@ -43,6 +43,7 @@ import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { withQuotedPath } from "./quoted-place.js";
 
 const SOURCE = "telo-analyzer";
+const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
 type Keys = readonly (string | number)[];
 
 // A callable's signature is schema-bearing too: `params[].schema` and
@@ -69,7 +70,7 @@ export interface NamedShapeReferenceSite {
 
 /** What a site's judge reads of the declarations. */
 export interface NamedShapeReferenceScope {
-  readonly defs: DefinitionRegistry;
+  readonly defs: DefinitionLookup;
   readonly aliases: AliasResolver;
   readonly aliasesByModule: Map<string, AliasResolver>;
   /** The declaration `name` resolves to read in `module`, inside `within`. */
@@ -166,7 +167,9 @@ export function namedShapeReferenceSites(
     }
     // A signature's resolved `!ref` is rewritten outright to the canonical id
     // in a reading that resolved it; the site is the same.
-    const canonical = form === "signatureRef" ? canonicalRefNode(value) : undefined;
+    // A node written as a `$ref` is already the schemaRef site beside it.
+    const canonical =
+      form === "signatureRef" && !(isObject(value) && authoredSchemaRef(value) !== undefined) ? canonicalRefNode(value) : undefined;
     if (canonical) {
       out.push({ keys, form, name: canonical.typeName, path });
       return;

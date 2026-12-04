@@ -1,0 +1,7 @@
+units:
+  analyzer: Fixed
+body: "A resource or referrer rule reading a member through a value written as an
+  expression (`self.storage.engine` where `storage: !cel \"self.storage\"`) is now
+  skipped as not known until creation, where before it read the expression's own fields
+  and could report a violation no configuration makes — at a template body entry
+  forwarding `self`, a rule failing at the definition for every consumer."

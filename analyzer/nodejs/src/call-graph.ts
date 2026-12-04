@@ -37,13 +37,19 @@
  * inside `x-telo-scope` arrays become nodes of their own and their slots are
  * walked, so a `with:`-scoped resource's references are part of the one model.
  *
+ * **Two halves.** A declaration's outgoing references, unresolved, are a fact
+ * of the declaration ({@link declarationReferences}), walked once per
+ * declaration object and registry — the only entry to the step recursion. One
+ * linking rule ({@link linkReference}) decides what each reaches. The graph
+ * links the facts; a key reads them and builds no graph.
+ *
  * Browser-safe: no Node built-ins.
  */
 import { emittedStepIdentity, stepLabel, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import type { AliasResolver } from "./alias-resolver.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import {
   enclosingOf,
   propertySchemas,
@@ -80,7 +86,7 @@ import {
 import { isModuleKind } from "./module-kinds.js";
 import { scopeAddress, type ScopeAddress, type ScopeSite } from "./scope-address.js";
 import { declaredScopes, scopeMembers, type DeclaredScope } from "./scope-declarations.js";
-import { isScopeMemberDeclaration } from "./scope-members.js";
+import { isScopeMemberDeclaration, scopeMemberOf } from "./scope-members.js";
 import { pointerToPath } from "./resource-rule.js";
 import {
   instancesOf,
@@ -98,8 +104,9 @@ import {
   scopeSiteAtPath,
   ScopedNameResolver,
   type DeclarationReading,
-  type ReferenceLookup,
   type ReferenceName,
+  type ReferenceResolver,
+  type ScopedResolution,
 } from "./scoped-name-resolver.js";
 
 export interface ResourceGraphNode {
@@ -504,26 +511,129 @@ function isPlainRefValue(value: Record<string, unknown>): boolean {
   return isResolvedReference(value);
 }
 
-interface StepWalkContext {
-  owner: ResourceGraphNode;
-  rootSchema: Record<string, any>;
-  itemSchema: Record<string, any> | undefined;
-  /** Field-map-style prefix for slots on a step of this list (`steps[]`). */
-  slotPrefix: string;
-  nodes: Map<string, CallGraphNode>;
-  order: StepGraphNode[];
-  /** The node a step's target reaches: `written` is the value as the step holds
-   *  it, so a reference through an import alias is read through that alias. */
-  resolveName: (name: string, written: unknown) => ResourceGraphNode | undefined;
-  /** The scope the names this list's steps write read in. */
-  within?: ScopeSite;
-  edges: CallGraphEdge[];
-  /** The edges a bound reference placed, which no scope re-resolves. */
-  boundEdges: Set<CallGraphEdge>;
-  /** `${ownerId}\0${concretePath}` → the edge a step slot emitted, so the
-   *  field-map walk can stamp `injected` on sites it also reaches
-   *  (`Telo.Application.targets`). */
-  stepEdgesByPath: Map<string, CallGraphEdge>;
+type CallGraphBuild = (
+  resources: ResourceManifest[],
+  registry: DefinitionLookup,
+  options: BuildCallGraphOptions,
+  graph: CallGraph,
+) => void;
+
+let buildObserver: CallGraphBuild | undefined;
+
+/** Observe every call graph built, with what it was built over, until the
+ *  returned function is called. */
+export function observeCallGraphBuilds(listener: CallGraphBuild): () => void {
+  buildObserver = listener;
+  return () => {
+    if (buildObserver === listener) buildObserver = undefined;
+  };
+}
+
+/**
+ * A step as the declaration's references walk finds it: a step node of the
+ * call graph before the graph names its owner.
+ */
+export interface StepFact {
+  /** Concrete path within the holder (`steps[0].do[1]`). */
+  readonly path: string;
+  readonly array: string;
+  /** The path of the step this one nests in, when it nests. */
+  readonly parent?: string;
+  readonly index: number;
+  readonly step: Record<string, unknown>;
+  readonly name?: string;
+  readonly emitted?: string;
+  readonly variant?: string;
+  readonly variantLabel?: string;
+  readonly predicate?: string;
+  readonly predicateField?: string;
+  readonly refSlots?: NonNullable<StepGraphNode["refSlots"]>;
+}
+
+/**
+ * A place a declaration references another declaration at, UNRESOLVED: what is
+ * written there, what the slot there does with it and takes, and the scope a
+ * bare name written there reads in. What it reaches is the linking rule's
+ * ({@link linkReference}).
+ */
+export interface ReferencePlace {
+  readonly path: string;
+  /** Field-map path of the slot. */
+  readonly slot: string;
+  readonly slotKeys?: Pattern;
+  /** The target as written: `<name>`, or `<Alias>.<name>` through an import. */
+  readonly toName: string;
+  /** The value written at the place. */
+  readonly written: unknown;
+  /** The import alias the reference is written through, `Self` excluded. */
+  readonly alias?: string;
+  /** The kinds the slot accepts; none where no slot is declared. */
+  readonly kinds: readonly string[];
+  readonly use: RefUse[];
+  readonly unresolved?: RefUseCases;
+  readonly unresolvedReason?: "dynamic" | "absent" | "unmatched";
+  readonly useBy?: string;
+  readonly inputs?: string;
+  readonly callsCoReferrers?: CoReferrerCall;
+  /** The scope a bare name written here reads in; a step's is its holder's. */
+  readonly within?: ScopeSite;
+  /** Found by the value-tree scan rather than the reach. */
+  readonly nested?: boolean;
+}
+
+/** A place one of the holder's steps writes, at that step's slot. */
+export interface StepPlace extends ReferencePlace {
+  /** The path of the step writing it. */
+  readonly step: string;
+}
+
+/** A site the visit of a declaration's own value meets: every one, whether or
+ *  not a step holds it, and the place where its value names a target. */
+export interface VisitSite {
+  readonly path: string;
+  readonly nested: boolean;
+  readonly place?: ReferencePlace;
+}
+
+/** The members one scope of a holder declares, each walked. */
+export interface ScopeReferences {
+  readonly scope: DeclaredScope;
+  readonly members: readonly MemberReferences[];
+}
+
+/** A scope member's references, walked inside its holder. */
+export interface MemberReferences {
+  /** The member as its holder's array holds it. */
+  readonly manifest: ResourceManifest;
+  readonly kind: string;
+  readonly name: string;
+  /** The member read in its holder's module. */
+  readonly view: ResourceManifest;
+  readonly address: ScopeAddress;
+  /** Its own reference slots, each reading names in its scope first. */
+  readonly places: readonly ReferencePlace[];
+  readonly steps: readonly StepFact[];
+  readonly stepPlaces: readonly StepPlace[];
+  /** The scopes it declares, and their members. */
+  readonly scopes: readonly DeclaredScope[];
+  readonly members: readonly ScopeReferences[];
+}
+
+/**
+ * A declaration's outgoing references, unresolved — a fact of the declaration
+ * alone: its steps and the places they write, the scopes it declares and their
+ * members' references, and the places its own value holds, each phase in the
+ * order the call graph emits its edges.
+ */
+export interface DeclarationReferences {
+  readonly manifest: ResourceManifest;
+  readonly steps: readonly StepFact[];
+  readonly stepPlaces: readonly StepPlace[];
+  /** Its address, when its scopes are read: undefined, none is. */
+  readonly holder: ScopeAddress | undefined;
+  readonly scopes: readonly DeclaredScope[];
+  readonly members: readonly ScopeReferences[];
+  readonly visit: readonly VisitSite[];
 }
 
 /**
@@ -587,21 +697,36 @@ function expressionSource(value: unknown): string | undefined {
   return typeof record.source === "string" ? record.source : undefined;
 }
 
+
+interface StepWalk {
+  readonly rootSchema: Record<string, any>;
+  readonly itemSchema: Record<string, any> | undefined;
+  /** Field-map-style prefix for slots on a step of this list (`steps[]`). */
+  readonly slotPrefix: string;
+  readonly steps: StepFact[];
+  readonly places: StepPlace[];
+}
+
 /**
- * Emit the edges a single step's own ref slots declare.
+ * The slots a single step's grammar declares, and the places they write.
  *
  * Read from the step ITEM SCHEMA rather than from the reference reach: a step
  * array's items are a step body, where the reach deliberately stops (reaching
- * it would turn every step's `invoke` into a Phase-5 injection site). The schema is already in hand here, so the
- * graph sees these slots at no cost to the kernel's injection surface.
+ * it would turn every step's `invoke` into a Phase-5 injection site).
  */
-function emitStepEdges(node: StepGraphNode, ctx: StepWalkContext): void {
-  if (!ctx.itemSchema) return;
-  const schemaDefault = schemaDefaultOf(ctx.itemSchema);
-  for (const [key, propSchema] of propertySchemas(ctx.itemSchema)) {
+function stepSlotsAt(
+  path: string,
+  step: Record<string, unknown>,
+  walk: StepWalk,
+): { refSlots: NonNullable<StepGraphNode["refSlots"]>; places: StepPlace[] } {
+  const refSlots: NonNullable<StepGraphNode["refSlots"]> = [];
+  const places: StepPlace[] = [];
+  if (!walk.itemSchema) return { refSlots, places };
+  const schemaDefault = schemaDefaultOf(walk.itemSchema);
+  for (const [key, propSchema] of propertySchemas(walk.itemSchema)) {
     const slot = readRefSlot(propSchema);
     if (!slot || slot.kinds.length === 0) continue;
-    const written = node.step[key];
+    const written = step[key];
     const inline =
       written !== null &&
       typeof written === "object" &&
@@ -609,18 +734,14 @@ function emitStepEdges(node: StepGraphNode, ctx: StepWalkContext): void {
       isInlineDeclaration(written);
     // Every declared slot is recorded, whatever is in it: an empty one is a
     // site an editor can fill, and a declaration written at the site is a real
-    // dispatch that emits no edge — which is what made an inline step read
-    // exactly like one that dispatches nothing.
-    node.refSlots = [
-      ...(node.refSlots ?? []),
-      {
-        key,
-        path: `${node.path}.${key}`,
-        kinds: slot.kinds,
-        uses: possibleUses(slot),
-        ...(inline ? { inline: true } : {}),
-      },
-    ];
+    // dispatch that emits no edge.
+    refSlots.push({
+      key,
+      path: `${path}.${key}`,
+      kinds: slot.kinds,
+      uses: possibleUses(slot),
+      ...(inline ? { inline: true } : {}),
+    });
     const targetName = refTargetName(written);
     if (targetName === undefined) continue;
     const entry: RefFieldEntry = {
@@ -632,64 +753,52 @@ function emitStepEdges(node: StepGraphNode, ctx: StepWalkContext): void {
     };
     // The step itself is the enclosing object, so a `use` case map and an
     // `inputs` pointer both resolve against the step's own siblings.
-    const { use, unresolved, unresolvedReason, useBy } = resolveUseAtSite(
-      entry,
-      node.step,
-      key,
-      schemaDefault,
-    );
-    const edge: CallGraphEdge = {
-      from: node.id,
+    const { use, unresolved, unresolvedReason, useBy } = resolveUseAtSite(entry, step, key, schemaDefault);
+    places.push({
+      step: path,
+      path: `${path}.${key}`,
+      slot: `${walk.slotPrefix}.${key}`,
       toName: targetName,
-      slot: `${ctx.slotPrefix}.${key}`,
-      path: `${node.path}.${key}`,
+      written,
+      kinds: slot.kinds,
       use,
-    };
-    const target = ctx.resolveName(targetName, written);
-    if (target) edge.to = target.id;
-    if (ctx.within) edge.within = ctx.within;
-    if (useBy !== undefined) edge.useBy = useBy;
-    if (unresolved) edge.unresolved = unresolved;
-    if (unresolvedReason) edge.unresolvedReason = unresolvedReason;
-    if (slot.inputs !== undefined) edge.inputs = slot.inputs;
-    if (slot.callsCoReferrers) edge.callsCoReferrers = slot.callsCoReferrers;
-    ctx.edges.push(edge);
-    if (referenceBindingOf(written)) ctx.boundEdges.add(edge);
-    ctx.stepEdgesByPath.set(`${node.owner}\0${edge.path}`, edge);
+      ...(useBy !== undefined ? { useBy } : {}),
+      ...(unresolved ? { unresolved } : {}),
+      ...(unresolvedReason ? { unresolvedReason } : {}),
+      ...(slot.inputs !== undefined ? { inputs: slot.inputs } : {}),
+      ...(slot.callsCoReferrers ? { callsCoReferrers: slot.callsCoReferrers } : {}),
+    });
   }
+  return { refSlots, places };
 }
 
 /**
- * The single step-array recursion in the analyzer.
+ * The single step-array recursion in the analyzer, entered only from a
+ * declaration's references walk.
  *
  * A step's position is manifest data, never schema data: no definition declares
  * a next or previous step, and none needs to — order is the written order of the
  * array, and this is a manifest × schema co-traversal, so the array is in hand
- * exactly where step nodes are minted. The schema's whole contribution is to
- * mark an array as a step list and to name the fields that nest further steps
+ * exactly where steps are found. The schema's whole contribution is to mark an
+ * array as a step list and to name the fields that nest further steps
  * (`branch`, `branch-list`, `case-map`).
  */
-function walkSteps(
-  steps: unknown[],
-  arrayPath: string,
-  parent: string | undefined,
-  ctx: StepWalkContext,
-): void {
+function walkSteps(steps: unknown[], arrayPath: string, parent: string | undefined, walk: StepWalk): void {
   const dispatchRole = (
     data: unknown,
     role: TopologyRole,
     itemsSchema: Record<string, any> | undefined,
     path: string,
-    stepId: string,
+    stepPath: string,
   ): void => {
     if (role === "branch" && Array.isArray(data)) {
-      walkSteps(data, path, stepId, ctx);
+      walkSteps(data, path, stepPath, walk);
     } else if (role === "case-map" && data && typeof data === "object" && !Array.isArray(data)) {
       for (const [caseKey, arr] of Object.entries(data as Record<string, unknown>)) {
-        if (Array.isArray(arr)) walkSteps(arr, `${path}.${caseKey}`, stepId, ctx);
+        if (Array.isArray(arr)) walkSteps(arr, `${path}.${caseKey}`, stepPath, walk);
       }
     } else if (role === "branch-list" && Array.isArray(data)) {
-      const entrySchema = resolveLocalRef(itemsSchema, ctx.rootSchema);
+      const entrySchema = resolveLocalRef(itemsSchema, walk.rootSchema);
       if (!entrySchema) return;
       data.forEach((entry, i) => {
         if (!entry || typeof entry !== "object") return;
@@ -701,7 +810,7 @@ function walkSteps(
             subRole,
             subSchema.items as Record<string, any> | undefined,
             `${path}[${i}].${subKey}`,
-            stepId,
+            stepPath,
           );
         }
       });
@@ -711,47 +820,37 @@ function walkSteps(
   steps.forEach((step, index) => {
     if (!step || typeof step !== "object" || Array.isArray(step)) return;
     // A bare reference in a step position (`targets: [!ref X]`, or the resolved
-    // `{kind, name}` it becomes) is a target, not a step — the field-map walk
-    // owns that edge. Minting a node here would put ref noise in the step model.
+    // `{kind, name}` it becomes) is a target, not a step — the visit owns that
+    // place. Minting a step here would put ref noise in the step model.
     if (isRefSentinel(step)) return;
     const value = step as Record<string, unknown>;
     if (isPlainRefValue(value)) return;
     const path = `${arrayPath}[${index}]`;
-    const id = `${ctx.owner.id}#${path}`;
-    const node: StepGraphNode = {
-      type: "step",
-      id,
-      owner: ctx.owner.id,
+    const { variant, variantLabel, predicate, predicateField } = classifyStep(value, walk.itemSchema, walk.rootSchema);
+    const { refSlots, places } = stepSlotsAt(path, value, walk);
+    walk.steps.push({
       path,
       array: arrayPath,
       index,
       step: value,
-    };
-    if (typeof value.name === "string") node.name = value.name;
-    else if (emittedStepIdentity(value)) node.emitted = stepLabel(value);
-    const { variant, variantLabel, predicate, predicateField } = classifyStep(value, ctx.itemSchema, ctx.rootSchema);
-    if (variant) node.variant = variant;
-    if (variantLabel) node.variantLabel = variantLabel;
-    if (predicate) {
-      node.predicate = predicate;
-      node.predicateField = predicateField;
-    }
-    if (parent) node.parent = parent;
-    ctx.nodes.set(id, node);
-    ctx.order.push(node);
-    emitStepEdges(node, ctx);
+      ...(typeof value.name === "string"
+        ? { name: value.name }
+        : emittedStepIdentity(value)
+          ? { emitted: stepLabel(value) }
+          : {}),
+      ...(variant ? { variant } : {}),
+      ...(variantLabel ? { variantLabel } : {}),
+      ...(predicate ? { predicate, predicateField } : {}),
+      ...(parent ? { parent } : {}),
+      ...(refSlots.length > 0 ? { refSlots } : {}),
+    });
+    walk.places.push(...places);
 
-    if (!ctx.itemSchema) return;
-    for (const [key, propSchema] of propertySchemas(ctx.itemSchema)) {
+    if (!walk.itemSchema) return;
+    for (const [key, propSchema] of propertySchemas(walk.itemSchema)) {
       const role = topologyRoleOf(propSchema);
       if (!role) continue;
-      dispatchRole(
-        value[key],
-        role,
-        propSchema.items as Record<string, any> | undefined,
-        `${path}.${key}`,
-        id,
-      );
+      dispatchRole(value[key], role, propSchema.items as Record<string, any> | undefined, `${path}.${key}`, path);
     }
   });
 }
@@ -759,8 +858,8 @@ function walkSteps(
 /** The concrete step path a nested site belongs to, or undefined for a
  *  resource-level site. Longest-prefix match, so a site inside `steps[0].do[1]`
  *  attaches to that step rather than to `steps[0]`. */
-function ownerStepOf(steps: StepGraphNode[], concretePath: string): StepGraphNode | undefined {
-  let best: StepGraphNode | undefined;
+function ownerStepOf<S extends { readonly path: string }>(steps: readonly S[], concretePath: string): S | undefined {
+  let best: S | undefined;
   for (const step of steps) {
     if (!concretePath.startsWith(`${step.path}.`)) continue;
     if (!best || step.path.length > best.path.length) best = step;
@@ -782,58 +881,376 @@ export interface BuildCallGraphOptions {
   libraries?: readonly ModuleDocuments[];
 }
 
+type AliasOptions = Pick<BuildCallGraphOptions, "aliases" | "aliasesByModule">;
+
 /**
- * Build the call graph for one manifest set.
+ * A resource's definition, resolved in the scope of the module that DECLARED
+ * it. A manifest carries the kind as AUTHORED (`Telo.Sequence`), while the
+ * registry is keyed canonically (`run.Sequence`), so a raw lookup misses for
+ * every alias-form kind — and silently: no step list would be found, and a
+ * case map's selector would find no schema `default`.
+ */
+function definitionIn(
+  registry: DefinitionLookup,
+  manifest: ResourceManifest,
+  options: AliasOptions,
+): ResourceDefinition | undefined {
+  const direct = registry.resolve(manifest.kind as string);
+  if (direct) return direct;
+  const scope = moduleAliasScope(manifest.metadata, options.aliases, options.aliasesByModule);
+  const canonical = scope?.resolveKind(manifest.kind as string);
+  return canonical ? registry.resolve(canonical) : undefined;
+}
+
+/** The steps of every step array `manifest`'s kind declares, and the places
+ *  they write. */
+function stepsOf(
+  manifest: ResourceManifest,
+  registry: DefinitionLookup,
+  options: AliasOptions,
+): { steps: StepFact[]; places: StepPlace[] } {
+  const steps: StepFact[] = [];
+  const places: StepPlace[] = [];
+  const schema = registry.effectiveSchemaOf(definitionIn(registry, manifest, options)) as Record<string, any> | undefined;
+  if (!schema) return { steps, places };
+  for (const [key, propSchema] of propertySchemas(schema)) {
+    if (!isStepSlot(propSchema)) continue;
+    const value = (manifest as Record<string, unknown>)[key];
+    if (!Array.isArray(value)) continue;
+    walkSteps(value, key, undefined, {
+      rootSchema: schema,
+      itemSchema: resolveLocalRef(propSchema.items as Record<string, any>, schema),
+      slotPrefix: `${key}[]`,
+      steps,
+      places,
+    });
+  }
+  return { steps, places };
+}
+
+/**
+ * The members of `scopes`, each walked as its holder reads it — in its holder's
+ * module, its own slots reading names in its scope first, its steps and the
+ * members of the scopes it declares in turn.
+ */
+function memberReferences(
+  holder: ScopeAddress,
+  scopes: readonly DeclaredScope[],
+  module: string | undefined,
+  registry: DefinitionLookup,
+  options: AliasOptions,
+): ScopeReferences[] {
+  return scopes.map((scope) => {
+    const site: ScopeSite = { holder, field: scope.path };
+    const members: MemberReferences[] = [];
+    for (const manifest of scopeMembers(scope)) {
+      if (!manifest.kind) continue;
+      const name = manifest.metadata.name;
+      const address = scopeAddress(site, name);
+      // A member's kind is written in its holder's module, whose alias table the
+      // registry reads off `metadata.module`.
+      const view =
+        module !== undefined && declaringModule(manifest) === undefined
+          ? ({ ...manifest, metadata: { ...manifest.metadata, module } } as ResourceManifest)
+          : manifest;
+      const sites = registry.referenceSites(view, options.aliases, options.aliasesByModule, manifest);
+      const ownScopes = declaredScopes(sites);
+      const places: ReferencePlace[] = [];
+      for (const each of sites) {
+        if (each.refs.length === 0) continue;
+        const targetName = refTargetName(each.data);
+        if (targetName === undefined) continue;
+        const { fieldPath, fieldKeys } = each.refs[0]!;
+        const entry = siteRefEntry(each);
+        const { use, unresolved, unresolvedReason, useBy } = resolveUseAtSite(entry, manifest, each.path, reachDefault(each.refs));
+        const within = scopeSiteAt(address, ownScopes, each.keys);
+        const alias = referenceAlias(each.data);
+        places.push({
+          path: each.path,
+          slot: fieldPath,
+          slotKeys: fieldKeys,
+          toName: targetName,
+          written: each.data,
+          ...(alias !== undefined ? { alias } : {}),
+          kinds: entry.refs,
+          use,
+          ...(useBy !== undefined ? { useBy } : {}),
+          ...(unresolved ? { unresolved } : {}),
+          ...(unresolvedReason ? { unresolvedReason } : {}),
+          ...(entry.inputs !== undefined ? { inputs: entry.inputs } : {}),
+          ...(entry.callsCoReferrers ? { callsCoReferrers: entry.callsCoReferrers } : {}),
+          ...(within ? { within } : {}),
+        });
+      }
+      const { steps, places: stepPlaces } = stepsOf(manifest, registry, options);
+      members.push({
+        manifest,
+        kind: manifest.kind,
+        name,
+        view,
+        address,
+        places,
+        steps,
+        stepPlaces,
+        scopes: ownScopes,
+        members: memberReferences(address, ownScopes, module, registry, options),
+      });
+    }
+    return { scope, members };
+  });
+}
+
+let walkObserver: ((declaration: object, registry: object) => void) | undefined;
+
+/** Observe every declaration's references walk until the returned function is
+ *  called. */
+export function observeReferenceWalks(listener: (declaration: object, registry: object) => void): () => void {
+  walkObserver = listener;
+  return () => {
+    if (walkObserver === listener) walkObserver = undefined;
+  };
+}
+
+/** The references walked so far, per registry, by declaration object. */
+const referencesMemo = new WeakMap<
+  object,
+  WeakMap<object, { readonly options: AliasOptions; readonly references: DeclarationReferences }>
+>();
+
+/**
+ * `manifest`'s outgoing references, unresolved — computed once per declaration
+ * object and registry, the only entry to the step recursion.
  *
- * Reference discovery is three-fold. Field-map sites come from `visitManifest`
- * — the same walk the reference validators use — and are stamped `injected`,
- * because those and only those are Phase-5 injection sites. Step slots are read
- * from the step item schema, because they sit behind local `$ref`s the field
- * map deliberately does not descend. Everything else is caught by the value-
- * tree scan (`discoverNestedRefs`): a `!ref` is an explicit marker, so a ref in
- * a structure no annotation anticipated is still an edge — with no declared
- * `use`, read conservatively — instead of a blind spot. Inline declarations in
- * `x-telo-scope` arrays become scoped nodes with edges of their own.
+ * Every place where the declaration, its steps or its scope members reference
+ * another declaration, each with its path, its target as written, its scope
+ * site, the kinds and use of its slot and whether a value-tree scan found it;
+ * its steps; and the scopes it declares. What a place reaches is decided by
+ * {@link linkReference} alone.
+ */
+export function declarationReferences(
+  manifest: ResourceManifest,
+  registry: DefinitionLookup,
+  options: AliasOptions = {},
+): DeclarationReferences {
+  let byDeclaration = referencesMemo.get(registry);
+  if (!byDeclaration) referencesMemo.set(registry, (byDeclaration = new WeakMap()));
+  const known = byDeclaration.get(manifest);
+  if (known && known.options.aliases === options.aliases && known.options.aliasesByModule === options.aliasesByModule) {
+    return known.references;
+  }
+  walkObserver?.(manifest, registry);
+  const { steps, places: stepPlaces } = stepsOf(manifest, registry, options);
+  let holder: ScopeAddress | undefined;
+  let scopes: readonly DeclaredScope[] = [];
+  let members: ScopeReferences[] = [];
+  const visit: VisitSite[] = [];
+  // The visitor fires `onScope` before the declaration's reference sites.
+  visitManifest(
+    [manifest],
+    registry,
+    {
+      onScope: (event) => {
+        if (!event.holder) return;
+        holder = event.holder;
+        scopes = event.scopes;
+        members = memberReferences(event.holder, event.scopes, declaringModule(manifest), registry, options);
+      },
+      onRef: (event) => {
+        const nested = event.nested === true;
+        const targetName = refTargetName(event.value);
+        if (targetName === undefined) {
+          visit.push({ path: event.concretePath, nested });
+          return;
+        }
+        // A shape a contract or signature names (`params[0].schema: !ref Money`)
+        // sits in no declared slot, but what it states is known: it names a
+        // shape, so it is a `schema` reference rather than an unknown one.
+        const { use, unresolved, unresolvedReason, useBy }: Pick<
+          CallGraphEdge,
+          "use" | "unresolved" | "unresolvedReason" | "useBy"
+        > =
+          nested && isShapeField(manifest, event.concretePath)
+            ? { use: ["schema"] }
+            : resolveUseAtSite(event.entry, manifest, event.concretePath, reachDefault(event.refs));
+        const alias = referenceAlias(event.value);
+        visit.push({
+          path: event.concretePath,
+          nested,
+          place: {
+            path: event.concretePath,
+            slot: event.fieldPath,
+            ...(event.fieldKeys ? { slotKeys: event.fieldKeys } : {}),
+            toName: targetName,
+            written: event.value,
+            ...(alias !== undefined ? { alias } : {}),
+            kinds: nested ? [] : event.entry.refs,
+            use,
+            ...(useBy !== undefined ? { useBy } : {}),
+            ...(unresolved ? { unresolved } : {}),
+            ...(unresolvedReason ? { unresolvedReason } : {}),
+            ...(event.entry.inputs !== undefined ? { inputs: event.entry.inputs } : {}),
+            ...(event.entry.callsCoReferrers ? { callsCoReferrers: event.entry.callsCoReferrers } : {}),
+            ...(event.within ? { within: event.within } : {}),
+            ...(nested ? { nested } : {}),
+          },
+        });
+      },
+    },
+    { aliases: options.aliases, aliasesByModule: options.aliasesByModule, expand: true, discoverNestedRefs: true },
+  );
+  const references: DeclarationReferences = { manifest, steps, stepPlaces, holder, scopes, members, visit };
+  byDeclaration.set(manifest, { options, references });
+  return references;
+}
+
+/** Whether `manifest` is a node of a call graph over a set holding it: a named
+ *  instance at module level. */
+export function isGraphDeclaration(manifest: ResourceManifest): boolean {
+  return (
+    !!manifest.metadata?.name &&
+    !!manifest.kind &&
+    !isKindDocumentOrImport(manifest) &&
+    !isScopeMemberDeclaration(manifest)
+  );
+}
+
+/** How a declaration the linking rule reaches is read. */
+export interface LinkReading<T> {
+  nameOf(declaration: T): string | undefined;
+  moduleOf(declaration: T): string | undefined;
+  /** Whether a scope declares it. */
+  scoped(declaration: T): boolean;
+  manifestOf(declaration: T): ResourceManifest;
+}
+
+/** The names the linking rule reads: the scoped rule over some declarations. */
+export interface LinkNames<T> {
+  locate(name: string, fromModule: string | undefined, within?: ScopeSite): ScopedResolution<T> | undefined;
+  declarationsOf(name: string): readonly T[];
+  inModule(name: string, module: string | undefined, importPath?: readonly string[]): T | undefined;
+}
+
+export interface Linking<T> extends AliasOptions {
+  readonly names: LinkNames<T>;
+  readonly reading: LinkReading<T>;
+}
+
+/**
+ * Which place a reference is written at, which decides how its name reads: a
+ * declaration's own value (scope first, an import's instance through its alias,
+ * a library copy's own instance for a bare name), a scope member's slot (scope
+ * first), or a step's slot (an import's instance through its alias, else scope
+ * first).
+ */
+export type PlaceForm = "declaration" | "member" | "step";
+
+/**
+ * What a reference place reaches — the ONE linking rule, read by the call graph
+ * and by a key's door alike. A bound reference, where its binding locates it,
+ * wherever it is read; otherwise scope first, innermost out; through an import
+ * alias, that import's instance; a bare name written in one copy of a library
+ * imported several times, that copy's own instance. A re-exported copy reached
+ * stands for the declaration it re-exports. `writer` is the declaration whose
+ * alias table the place is read through, `module` the module its bare names
+ * read in.
+ */
+export function linkReference<T>(
+  linking: Linking<T>,
+  place: Pick<ReferencePlace, "toName" | "written">,
+  writer: ResourceManifest,
+  module: string | undefined,
+  within: ScopeSite | undefined,
+  form: PlaceForm,
+): { readonly to?: T; readonly found?: ScopedResolution<T>; readonly bound?: true } {
+  const { names, reading } = linking;
+  const answering: ReferenceResolver<T> = {
+    resolve: (name, fromModule, inScope) => names.locate(name, fromModule, inScope)?.declaration,
+    inModule: (name, inModule, importPath) => names.inModule(name, inModule, importPath),
+  };
+  // The resolution seam's lookup for the value as written: a dependency's copy
+  // keeps its `!ref <Alias>.<name>`, read through the alias table of the module
+  // that wrote it.
+  const written = place.written;
+  const reference: ReferenceName | undefined =
+    refSentinelTarget(written) ?? (isResolvedReference(written) ? written : undefined);
+  const scope = reference ? moduleAliasScope(writer.metadata, linking.aliases, linking.aliasesByModule) : undefined;
+  const lookup = reference
+    ? referenceLookup(reference, declaringModule(writer), (alias) => scope?.moduleForAlias(alias), undefined, writer)
+    : undefined;
+  const owned = (to: T | undefined): T | undefined => {
+    if (to === undefined) return undefined;
+    const name = reading.nameOf(to);
+    if (name === undefined) return to;
+    return reExportedOwner(reading.manifestOf(to), names.declarationsOf(name), reading.manifestOf) ?? to;
+  };
+  const linked = (to: T | undefined, found?: ScopedResolution<T>) => {
+    const owner = owned(to);
+    return { ...(owner !== undefined ? { to: owner } : {}), ...(found ? { found } : {}) };
+  };
+  if (lookup?.by === "bound") return { ...linked(answerLookup(lookup, answering)), bound: true };
+  /** The declaration a reference through an import alias reaches, where that
+   *  import's module is imported as several instances; undefined anywhere else. */
+  const instanceThrough = (): T | undefined => {
+    if (lookup?.by !== "imported") return undefined;
+    const declared = names.declarationsOf(lookup.name).filter((d) => reading.moduleOf(d) === lookup.module);
+    if (declared.length === 0) return undefined;
+    // The alias names the module, so a bare-name lookup — same module first —
+    // would land on a same-named resource of the referring module instead.
+    if (declared.length === 1) return declared[0];
+    return answerLookup(lookup, answering);
+  };
+  if (form === "step") {
+    return linked(instanceThrough() ?? names.locate(place.toName, module, within)?.declaration);
+  }
+  const found = names.locate(place.toName, module, within);
+  if (form === "member") return linked(found?.declaration, found);
+  /** The declaration of `found`'s name in the writer's own module instance,
+   *  where the writer is one copy of a library imported as several. */
+  const ownInstance = (): T | undefined => {
+    const path = importPathOf(writer);
+    const own = declaringModule(writer);
+    const declaration = found?.declaration;
+    if (!path || declaration === undefined || reading.scoped(declaration) || reading.moduleOf(declaration) !== own) {
+      return undefined;
+    }
+    return names.inModule(reading.nameOf(declaration)!, own, path);
+  };
+  return linked(instanceThrough() ?? ownInstance() ?? found?.declaration, found);
+}
+
+/**
+ * Build the call graph for one manifest set, by LINKING the references of its
+ * declarations ({@link declarationReferences}).
+ *
+ * Reference discovery is the facts'. Reach sites are Phase-5 injection sites
+ * and stamped `injected`; step slots are read from the step item schema,
+ * because they sit behind local `$ref`s the field map does not descend; and
+ * the value-tree scan catches a `!ref` anywhere else — with no declared `use`,
+ * read conservatively. Inline declarations in `x-telo-scope` arrays become
+ * scoped nodes with edges of their own. Every declaration's step places come
+ * first, in declaration order, then every declaration's visit — its scope
+ * members' places and its own, as the visit meets them — then module calls and
+ * the co-referrer fan-out.
  */
 export function buildCallGraph(
   resources: ResourceManifest[],
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   options: BuildCallGraphOptions = {},
 ): CallGraph {
   const nodes = new Map<string, CallGraphNode>();
   const edges: CallGraphEdge[] = [];
   const stepsByOwner = new Map<string, StepGraphNode[]>();
   const stepEdgesByPath = new Map<string, CallGraphEdge>();
-
-  /**
-   * A resource's definition, resolved in the scope of the module that DECLARED
-   * it. A manifest carries the kind as AUTHORED (`Telo.Sequence`), while the
-   * registry is keyed canonically (`run.Sequence`), so a raw lookup misses for
-   * every alias-form kind — which is every kind in a real manifest. That miss
-   * is silent and costly: step collection would find no step list (so a step's
-   * declared `use` never reaches its edge, and the site degrades to an untyped
-   * value-tree edge), and a case map's selector would find no schema `default`
-   * (so a slot resolved by an omitted field reads as unresolved). Same scope
-   * selection as the registry's reach.
-   */
-  const definitionFor = (manifest: ResourceManifest): ResourceDefinition | undefined => {
-    const direct = registry.resolve(manifest.kind as string);
-    if (direct) return direct;
-    const scope = moduleAliasScope(manifest.metadata, options.aliases, options.aliasesByModule);
-    const canonical = scope?.resolveKind(manifest.kind as string);
-    return canonical ? registry.resolve(canonical) : undefined;
-  };
+  const aliasOptions: AliasOptions = { aliases: options.aliases, aliasesByModule: options.aliasesByModule };
+  const referencesOf = (manifest: ResourceManifest) => declarationReferences(manifest, registry, aliasOptions);
 
   for (const manifest of resources) {
-    const name = manifest.metadata?.name;
-    if (!name || !manifest.kind || isKindDocumentOrImport(manifest)) continue;
-    // A scope member is a node of its holder's scope, declared there.
-    if (isScopeMemberDeclaration(manifest)) continue;
+    if (!isGraphDeclaration(manifest)) continue;
     const node: ResourceGraphNode = {
       type: "resource",
       id: nodeIdFor(manifest),
       kind: manifest.kind,
-      name: name as string,
+      name: manifest.metadata.name as string,
       manifest,
     };
     if (nodes.has(node.id)) continue;
@@ -841,89 +1258,78 @@ export function buildCallGraph(
   }
   const topLevel = [...nodes.values()] as ResourceGraphNode[];
   const names = new ScopedNameResolver(topLevel, NODE_READING);
-  /** The resolution seam's lookup for a reference value written in `source`:
-   *  a dependency's copy keeps its `!ref <Alias>.<name>` as written, read
-   *  through the alias table of the module that wrote it. */
-  const lookupOf = (value: unknown, source: ResourceManifest, within?: ScopeSite): ReferenceLookup | undefined => {
-    const sentinel = refSentinelTarget(value);
-    const reference: ReferenceName | undefined = sentinel ?? (isResolvedReference(value) ? value : undefined);
-    if (!reference) return undefined;
-    const scope = moduleAliasScope(source.metadata, options.aliases, options.aliasesByModule);
-    return referenceLookup(reference, declaringModule(source), (alias) => scope?.moduleForAlias(alias), within, source);
-  };
-  /** The node a bound reference names — wherever it is read, it resolves where
-   *  its binding locates it — or undefined for a reference carrying none. */
-  const boundTarget = (value: unknown, source: ResourceManifest): { node: ResourceGraphNode | undefined } | undefined => {
-    const lookup = lookupOf(value, source);
-    if (lookup?.by !== "bound") return undefined;
-    return { node: answerLookup(lookup, names) };
+  const linking: Linking<ResourceGraphNode> = {
+    names,
+    reading: {
+      nameOf: (node) => node.name,
+      moduleOf: (node) => declaringModule(node.manifest),
+      scoped: (node) => !!node.scoped,
+      manifestOf: (node) => node.manifest,
+    },
+    ...aliasOptions,
   };
   /** The edges a bound reference placed, which no scope re-resolves. */
   const boundEdges = new Set<CallGraphEdge>();
-  /** The node a reference through an import alias reaches, where that import's
-   *  module is imported as several instances; undefined anywhere else. */
-  const instanceThrough = (
-    value: unknown,
-    source: ResourceManifest,
-  ): ResourceGraphNode | undefined => {
-    const lookup = lookupOf(value, source);
-    if (lookup?.by !== "imported") return undefined;
-    const declared = names.declarationsOf(lookup.name).filter((n) => declaringModule(n.manifest) === lookup.module);
-    if (declared.length === 0) return undefined;
-    // The alias names the module, so a bare-name lookup — same module first —
-    // would land on a same-named resource of the referring module instead.
-    if (declared.length === 1) return declared[0];
-    return answerLookup(lookup, names);
-  };
-
-  /** The declaration of `found`'s name in `source`'s own module instance, where
-   *  `source` is one copy of a library imported as several. */
-  const ownInstance = (
-    source: ResourceManifest,
-    found: ResourceGraphNode | undefined,
-  ): ResourceGraphNode | undefined => {
-    const path = importPathOf(source);
-    const module = declaringModule(source);
-    if (!path || !found || found.scoped || declaringModule(found.manifest) !== module) return undefined;
-    return names.inModule(found.name, module, path);
-  };
 
   // --- step nodes ---
-  const collectStepsFor = (
+  const addSteps = (
     node: ResourceGraphNode,
-    resolveName: (name: string, written: unknown) => ResourceGraphNode | undefined,
+    steps: readonly StepFact[],
+    places: readonly StepPlace[],
+    writer: ResourceManifest,
+    module: string | undefined,
     within?: ScopeSite,
   ): void => {
-    const schema = registry.effectiveSchemaOf(definitionFor(node.manifest)) as Record<string, any> | undefined;
-    if (!schema) return;
     const collected: StepGraphNode[] = [];
-    for (const [key, propSchema] of propertySchemas(schema)) {
-      if (!isStepSlot(propSchema)) continue;
-      const value = (node.manifest as Record<string, unknown>)[key];
-      if (!Array.isArray(value)) continue;
-      walkSteps(value, key, undefined, {
-        owner: node,
-        rootSchema: schema,
-        itemSchema: resolveLocalRef(propSchema.items as Record<string, any>, schema),
-        slotPrefix: `${key}[]`,
-        nodes,
-        order: collected,
-        resolveName,
-        ...(within ? { within } : {}),
-        edges,
-        boundEdges,
-        stepEdgesByPath,
-      });
+    for (const fact of steps) {
+      const step: StepGraphNode = {
+        type: "step",
+        id: `${node.id}#${fact.path}`,
+        owner: node.id,
+        path: fact.path,
+        array: fact.array,
+        index: fact.index,
+        step: fact.step,
+      };
+      if (fact.name !== undefined) step.name = fact.name;
+      else if (fact.emitted !== undefined) step.emitted = fact.emitted;
+      if (fact.variant) step.variant = fact.variant;
+      if (fact.variantLabel) step.variantLabel = fact.variantLabel;
+      if (fact.predicate) {
+        step.predicate = fact.predicate;
+        step.predicateField = fact.predicateField;
+      }
+      if (fact.parent !== undefined) step.parent = `${node.id}#${fact.parent}`;
+      if (fact.refSlots) step.refSlots = [...fact.refSlots];
+      nodes.set(step.id, step);
+      collected.push(step);
+    }
+    for (const place of places) {
+      const edge: CallGraphEdge = {
+        from: `${node.id}#${place.step}`,
+        toName: place.toName,
+        slot: place.slot,
+        path: place.path,
+        use: place.use,
+      };
+      const { to } = linkReference(linking, place, writer, module, within, "step");
+      if (to) edge.to = to.id;
+      if (within) edge.within = within;
+      if (place.useBy !== undefined) edge.useBy = place.useBy;
+      if (place.unresolved) edge.unresolved = place.unresolved;
+      if (place.unresolvedReason) edge.unresolvedReason = place.unresolvedReason;
+      if (place.inputs !== undefined) edge.inputs = place.inputs;
+      if (place.callsCoReferrers) edge.callsCoReferrers = place.callsCoReferrers;
+      edges.push(edge);
+      if (referenceBindingOf(place.written)) boundEdges.add(edge);
+      stepEdgesByPath.set(`${node.id}\0${edge.path}`, edge);
     }
     if (collected.length > 0) stepsByOwner.set(node.id, collected);
   };
 
   for (const node of topLevel) {
-    collectStepsFor(node, (name, written) => {
-      const bound = boundTarget(written, node.manifest);
-      if (bound) return bound.node;
-      return instanceThrough(written, node.manifest) ?? names.resolve(name, declaringModule(node.manifest));
-    });
+    const references = referencesOf(node.manifest);
+    addSteps(node, references.steps, references.stepPlaces, node.manifest, declaringModule(node.manifest));
   }
 
   /** Re-resolve `ownerId`'s step edges against the scopes it declares. */
@@ -956,22 +1362,20 @@ export function buildCallGraph(
   const declareScopedMembers = (
     ownerId: string,
     holder: ScopeAddress,
-    scopes: readonly DeclaredScope[],
+    scopes: readonly ScopeReferences[],
     module: string | undefined,
   ): boolean => {
-    const declared: Array<{ node: ResourceGraphNode; site: ScopeSite }> = [];
-    for (const scope of scopes) {
+    const declared: Array<{ node: ResourceGraphNode; site: ScopeSite; references: MemberReferences }> = [];
+    for (const { scope, members: written } of scopes) {
       const site: ScopeSite = { holder, field: scope.path };
       const members: ResourceGraphNode[] = [];
-      for (const manifest of scopeMembers(scope)) {
-        if (!manifest.kind) continue;
-        const name = manifest.metadata.name;
+      for (const references of written) {
         const node: ResourceGraphNode = {
           type: "resource",
-          id: `${ownerId}#${scope.path}#${resourceId(manifest.kind, name)}`,
-          kind: manifest.kind,
-          name,
-          manifest,
+          id: `${ownerId}#${scope.path}#${resourceId(references.kind, references.name)}`,
+          kind: references.kind,
+          name: references.name,
+          manifest: references.manifest,
           scoped: true,
           scopeOwner: ownerId,
           scopeSite: scope.path,
@@ -980,170 +1384,97 @@ export function buildCallGraph(
         if (nodes.has(node.id)) continue;
         nodes.set(node.id, node);
         members.push(node);
-        declared.push({ node, site });
+        declared.push({ node, site, references });
       }
       names.declareScope(site, members);
     }
-    for (const { node, site } of declared) {
-      const address = scopeAddress(site, node.name);
-      // A member's kind is written in its holder's module, whose alias table the
-      // registry reads off `metadata.module`.
-      const view =
-        module !== undefined && declaringModule(node.manifest) === undefined
-          ? ({ ...node.manifest, metadata: { ...node.manifest.metadata, module } } as ResourceManifest)
-          : node.manifest;
-      const sites = registry.referenceSites(view, options.aliases, options.aliasesByModule, node.manifest);
-      const ownScopes = declaredScopes(sites);
+    for (const { node, site, references } of declared) {
       // The scoped resource's own ref slots, at its concrete sites.
-      for (const site of sites) {
-        if (site.refs.length === 0) continue;
-        const targetName = refTargetName(site.data);
-        if (targetName === undefined) continue;
-        const { fieldPath, fieldKeys } = site.refs[0]!;
-        const entry = siteRefEntry(site);
-        const { use, unresolved, unresolvedReason, useBy } = resolveUseAtSite(
-          entry,
-          node.manifest,
-          site.path,
-          reachDefault(site.refs),
-        );
+      for (const place of references.places) {
         const edge: CallGraphEdge = {
           from: node.id,
-          toName: targetName,
-          slot: fieldPath,
-          slotKeys: fieldKeys,
-          path: site.path,
-          use,
+          toName: place.toName,
+          slot: place.slot,
+          slotKeys: place.slotKeys,
+          path: place.path,
+          use: place.use,
         };
-        const within = scopeSiteAt(address, ownScopes, site.keys);
-        if (within) edge.within = within;
-        const bound = boundTarget(site.data, view);
-        const target = bound ? undefined : names.locate(targetName, module, within);
-        if (bound?.node) edge.to = bound.node.id;
-        else if (target) edge.to = target.declaration.id;
-        if (bound?.node?.scoped || target?.address.scope) edge.scoped = true;
-        if (useBy !== undefined) edge.useBy = useBy;
-        if (unresolved) edge.unresolved = unresolved;
-        if (unresolvedReason) edge.unresolvedReason = unresolvedReason;
-        if (entry.inputs !== undefined) edge.inputs = entry.inputs;
-        if (entry.callsCoReferrers) edge.callsCoReferrers = entry.callsCoReferrers;
+        if (place.within) edge.within = place.within;
+        const { to, found, bound } = linkReference(linking, place, references.view, module, place.within, "member");
+        if (to) edge.to = to.id;
+        if (found?.address.scope || (bound && to?.scoped)) edge.scoped = true;
+        if (place.useBy !== undefined) edge.useBy = place.useBy;
+        if (place.unresolved) edge.unresolved = place.unresolved;
+        if (place.unresolvedReason) edge.unresolvedReason = place.unresolvedReason;
+        if (place.inputs !== undefined) edge.inputs = place.inputs;
+        if (place.callsCoReferrers) edge.callsCoReferrers = place.callsCoReferrers;
         edges.push(edge);
       }
       // Its step arrays too, resolved scope-local first.
-      collectStepsFor(
-        node,
-        (name, written) => {
-          const bound = boundTarget(written, view);
-          if (bound) return bound.node;
-          return instanceThrough(written, view) ?? names.resolve(name, module, site);
-        },
-        site,
-      );
-      if (declareScopedMembers(node.id, address, ownScopes, module)) {
-        rescopeStepEdges(node.id, address, ownScopes, module);
+      addSteps(node, references.steps, references.stepPlaces, references.view, module, site);
+      if (declareScopedMembers(node.id, references.address, references.members, module)) {
+        rescopeStepEdges(node.id, references.address, references.scopes, module);
       }
     }
     return declared.length > 0;
   };
 
   // --- edges ---
-  // The visitor fires `onScope` before a resource's ref sites, so a scope is
-  // declared to the resolver before any edge it qualifies is added.
-  visitManifest(
-    resources,
-    registry,
-    {
-      onScope: (event) => {
-        const ownerName = event.source.metadata?.name as string | undefined;
-        if (!ownerName || !event.source.kind || !event.holder) return;
-        const ownerId = nodeIdFor(event.source);
-        const ownerModule = declaringModule(event.source);
-        const holder = event.holder;
-        // Even a scope declaring nothing yet is where its regions' names read.
-        declareScopedMembers(ownerId, holder, event.scopes, ownerModule);
-
-        // The owner's own step edges were emitted before this scope was seen
-        // (step collection precedes the visit), so their names resolved
-        // module-level. Re-resolve them now that the scope exists, so a step's
-        // `invoke: !ref X` with X declared in `with:` reaches the scoped node,
-        // never a same-named module-level shadow.
-        rescopeStepEdges(ownerId, holder, event.scopes, ownerModule);
-      },
-      onRef: (event) => {
-        const sourceName = event.source.metadata?.name as string | undefined;
-        if (!sourceName || !event.source.kind) return;
-        const sourceId = nodeIdFor(event.source);
-        if (!nodes.has(sourceId)) return;
-
-        // A site inside a step was already emitted by the step walk, which
-        // reads the step item schema directly. When the REACH also reaches it
-        // — `Telo.Application`'s inline `targets[].invoke`, unlike a
-        // `Telo.Sequence` step body's `steps[].invoke` — the site is a
-        // Phase-5 injection site, and the existing step edge is stamped so the
-        // init-order projection keeps it.
-        if (ownerStepOf(stepsByOwner.get(sourceId) ?? [], event.concretePath)) {
-          if (!event.nested) {
-            const stepEdge = stepEdgesByPath.get(`${sourceId}\0${event.concretePath}`);
-            if (stepEdge) stepEdge.injected = true;
-          }
-          return;
+  // A declaration's scopes are declared to the resolver before any edge they
+  // qualify is added.
+  for (const source of resources) {
+    if (!isGraphDeclaration(source)) continue;
+    const references = referencesOf(source);
+    const sourceId = nodeIdFor(source);
+    const sourceModule = declaringModule(source);
+    if (references.holder) {
+      // Even a scope declaring nothing yet is where its regions' names read.
+      declareScopedMembers(sourceId, references.holder, references.members, sourceModule);
+      // The owner's own step edges were emitted before this scope was seen, so
+      // their names resolved module-level. Re-resolve them now that the scope
+      // exists, so a step's `invoke: !ref X` with X declared in `with:` reaches
+      // the scoped node, never a same-named module-level shadow.
+      rescopeStepEdges(sourceId, references.holder, references.scopes, sourceModule);
+    }
+    for (const site of references.visit) {
+      // A site inside a step was already emitted by the step walk, which reads
+      // the step item schema directly. When the REACH also reaches it —
+      // `Telo.Application`'s inline `targets[].invoke`, unlike a
+      // `Telo.Sequence` step body's `steps[].invoke` — the site is a Phase-5
+      // injection site, and the existing step edge is stamped so the
+      // init-order projection keeps it.
+      if (ownerStepOf(stepsByOwner.get(sourceId) ?? [], site.path)) {
+        if (!site.nested) {
+          const stepEdge = stepEdgesByPath.get(`${sourceId}\0${site.path}`);
+          if (stepEdge) stepEdge.injected = true;
         }
-
-        const targetName = refTargetName(event.value);
-        if (targetName === undefined) return;
-
-        const schemaDefault = reachDefault(event.refs);
-        // A shape a contract or signature names (`params[0].schema: !ref Money`)
-        // sits in no declared slot, but what it states is known: it names a
-        // shape, so it is a `schema` reference rather than an unknown one.
-        const { use, unresolved, unresolvedReason, useBy }: Pick<
-          CallGraphEdge,
-          "use" | "unresolved" | "unresolvedReason" | "useBy"
-        > =
-          event.nested && isShapeField(event.source, event.concretePath)
-            ? { use: ["schema"] }
-            : resolveUseAtSite(event.entry, event.source, event.concretePath, schemaDefault);
-        const edge: CallGraphEdge = {
-          from: sourceId,
-          toName: targetName,
-          slot: event.fieldPath,
-          ...(event.fieldKeys ? { slotKeys: event.fieldKeys } : {}),
-          path: event.concretePath,
-          use,
-        };
-        const bound = boundTarget(event.value, event.source);
-        const found = bound ? undefined : names.locate(targetName, declaringModule(event.source), event.within);
-        // A reference through an import of a module imported several times
-        // reaches that import's instance; a bare one written in an instance's
-        // copy, that same instance's.
-        const instance = bound
-          ? bound.node
-          : (instanceThrough(event.value, event.source) ?? ownInstance(event.source, found?.declaration));
-        if (instance) edge.to = instance.id;
-        else if (found) edge.to = found.declaration.id;
-        if (useBy !== undefined) edge.useBy = useBy;
-        if (unresolved) edge.unresolved = unresolved;
-        if (unresolvedReason) edge.unresolvedReason = unresolvedReason;
-        if (event.entry.inputs !== undefined) edge.inputs = event.entry.inputs;
-        if (event.entry.callsCoReferrers) edge.callsCoReferrers = event.entry.callsCoReferrers;
-        const alias = referenceAlias(event.value);
-        if (alias !== undefined) edge.alias = alias;
-        if (event.nested) edge.nested = true;
-        else edge.injected = true;
-        if (found?.address.scope || bound?.node?.scoped) edge.scoped = true;
-        if (event.within) edge.within = event.within;
-        edges.push(edge);
-      },
-    },
-    {
-      aliases: options.aliases,
-      aliasesByModule: options.aliasesByModule,
-      // A scope member is reached through its holder, above.
-      skip: (m) => isKindDocumentOrImport(m) || isScopeMemberDeclaration(m),
-      expand: true,
-      discoverNestedRefs: true,
-    },
-  );
+        continue;
+      }
+      const place = site.place;
+      if (!place) continue;
+      const edge: CallGraphEdge = {
+        from: sourceId,
+        toName: place.toName,
+        slot: place.slot,
+        ...(place.slotKeys ? { slotKeys: place.slotKeys } : {}),
+        path: place.path,
+        use: place.use,
+      };
+      const { to, found, bound } = linkReference(linking, place, source, sourceModule, place.within, "declaration");
+      if (to) edge.to = to.id;
+      if (place.useBy !== undefined) edge.useBy = place.useBy;
+      if (place.unresolved) edge.unresolved = place.unresolved;
+      if (place.unresolvedReason) edge.unresolvedReason = place.unresolvedReason;
+      if (place.inputs !== undefined) edge.inputs = place.inputs;
+      if (place.callsCoReferrers) edge.callsCoReferrers = place.callsCoReferrers;
+      if (place.alias !== undefined) edge.alias = place.alias;
+      if (site.nested) edge.nested = true;
+      else edge.injected = true;
+      if (found?.address.scope || (bound && to?.scoped)) edge.scoped = true;
+      if (place.within) edge.within = place.within;
+      edges.push(edge);
+    }
+  }
 
   // --- module calls ---
   // Resolved as the kernel binds them: through `Self` or the module's own name
@@ -1183,20 +1514,12 @@ export function buildCallGraph(
         use: ["dependency"],
         moduleCall: true,
       };
-      const target = own ? callees.inModule(toName, module) : undefined;
+      const callee = own ? callees.inModule(toName, module) : undefined;
+      // A re-exported copy stands for the declaration it re-exports.
+      const target = callee && (reExportedOwner(callee.manifest, names.declarationsOf(callee.name), (n) => n.manifest) ?? callee);
       if (target) edge.to = target.id;
       edges.push(edge);
     }
-  }
-
-  // A re-exported copy stands for the declaration it re-exports: every edge to
-  // it reaches that declaration's node, so a resource named directly and
-  // through a re-export is one target.
-  for (const edge of edges) {
-    const node = edge.to ? nodes.get(edge.to) : undefined;
-    const owner =
-      node?.type === "resource" ? reExportedOwner(node.manifest, names.declarationsOf(node.name), (n) => n.manifest) : undefined;
-    if (owner) edge.to = owner.id;
   }
 
   let domainsMemo: ReturnType<typeof lifetimeDomains> | undefined;
@@ -1207,7 +1530,7 @@ export function buildCallGraph(
         domainsOf,
         edges,
         (node) => {
-          const definition = definitionFor(node.manifest);
+          const definition = definitionIn(registry, node.manifest, aliasOptions);
           return definition ? canonicalKindOf(definition) : undefined;
         },
         (kind) => registry.resolve(kind),
@@ -1227,7 +1550,7 @@ export function buildCallGraph(
     if (edge.to) push(toIndex, edge.to, edge);
   }
 
-  return {
+  const graph: CallGraph = {
     nodes,
     edges,
     edgesFrom: (id) => fromIndex.get(id) ?? [],
@@ -1244,6 +1567,8 @@ export function buildCallGraph(
     controlEdges: () => edges.filter(reachesTarget),
     lifetimeDomainOf: (id) => domainsOf().domainOf(id),
   };
+  buildObserver?.(resources, registry, options, graph);
+  return graph;
 }
 
 /**
@@ -1543,40 +1868,34 @@ export function projectToPairs(
 }
 
 /**
- * Every reference slot naming `manifest`: the resource declaring the slot and
- * its concrete path. A module call and a step's dispatch are not such slots.
- */
-/**
  * Where `manifest` references another declaration, as the edges leaving its
  * node and its steps' nodes leave it, in edge order — its steps' slots, then
  * every reference its value holds outside them; a scope member it declares
  * reaches from its own node, a module call is no reference — each with the
- * kinds the slot there accepts, none where no slot is declared. The edges of a
- * scope member are read off it as off a top-level declaration.
+ * kinds the slot there accepts, none where no slot is declared. A scope
+ * member's places are read off it as off a top-level declaration. A projection
+ * of its references ({@link declarationReferences}); no graph is built.
  */
 export function referencePlacesOf(
   manifest: ResourceManifest,
-  registry: DefinitionRegistry,
-  options: Pick<BuildCallGraphOptions, "aliases" | "aliasesByModule"> = {},
+  registry: DefinitionLookup,
+  options: AliasOptions = {},
 ): { readonly path: string; readonly kinds: readonly string[] }[] {
-  const own = isScopeMemberDeclaration(manifest) ? ({ ...manifest } as ResourceManifest) : manifest;
-  const graph = buildCallGraph([own], registry, { ...options, coReferrers: false, moduleCalls: false });
-  const id = nodeIdFor(own);
-  if (!graph.nodes.has(id)) return [];
-  const steps = graph.steps(id);
-  const kinds = new Map<string, readonly string[]>();
-  for (const step of steps) for (const slot of step.refSlots ?? []) kinds.set(slot.path, slot.kinds);
-  for (const site of registry.referenceSites(own, options.aliases, options.aliasesByModule)) {
-    if (site.refs.length > 0 && !kinds.has(site.path)) kinds.set(site.path, siteRefEntry(site).refs);
-  }
-  const from = new Set([id, ...steps.map((step) => step.id)]);
+  if (!manifest.metadata?.name || !manifest.kind || isKindDocumentOrImport(manifest)) return [];
+  const references = declarationReferences(manifest, registry, options);
   const out = new Map<string, readonly string[]>();
-  for (const edge of graph.edges) {
-    if (from.has(edge.from) && !out.has(edge.path)) out.set(edge.path, edge.nested ? [] : (kinds.get(edge.path) ?? []));
+  for (const place of references.stepPlaces) if (!out.has(place.path)) out.set(place.path, place.kinds);
+  for (const site of references.visit) {
+    if (!site.place || ownerStepOf(references.steps, site.path) || out.has(site.path)) continue;
+    out.set(site.path, site.place.kinds);
   }
-  return [...out].map(([path, accepted]) => ({ path, kinds: accepted }));
+  return [...out].map(([path, kinds]) => ({ path, kinds }));
 }
 
+/**
+ * Every reference slot naming `manifest`: the resource declaring the slot and
+ * its concrete path. A module call and a step's dispatch are not such slots.
+ */
 export function referrerSlotsOf(
   graph: CallGraph,
   manifest: ResourceManifest,
@@ -1589,4 +1908,123 @@ export function referrerSlotsOf(
     out.push({ manifest: from.manifest, path: edge.path });
   }
   return out;
+}
+
+/** A resource-level place a declaration's visit emits: what a referrer is read
+ *  off — never a step's dispatch, a module call or a co-referrer fan-out. */
+export interface ReferrerEntry {
+  /** The declaration the call graph's edge leaves: the declaration, or the
+   *  scope member writing the place. */
+  readonly referrer: ResourceManifest;
+  readonly place: ReferencePlace;
+  readonly form: "declaration" | "member";
+  /** The declaration whose alias table the place is read through. */
+  readonly writer: ResourceManifest;
+  /** The module its bare names read in. */
+  readonly module: string | undefined;
+  /** Its place among the declaration's edges. */
+  readonly seq: number;
+}
+
+/**
+ * Every resource-level place the visit of `references`' declaration emits, in
+ * edge order: its scope members' places as the visit meets them, then its own
+ * outside its steps. `earlier` are the declarations of the same node id read
+ * before it, as a call graph over a set holding them all reads them: the first
+ * is the node, whose steps its places are read against, and their members are
+ * declared first.
+ */
+export function referrerEntries(
+  references: DeclarationReferences,
+  earlier: readonly DeclarationReferences[] = [],
+): ReferrerEntry[] {
+  const out: ReferrerEntry[] = [];
+  const declared = new Set<string>();
+  const replay = (owner: string, scopes: readonly ScopeReferences[], module: string | undefined, record: boolean): void => {
+    const taken: Array<{ id: string; member: MemberReferences }> = [];
+    for (const { scope, members } of scopes) {
+      for (const member of members) {
+        const id = `${owner}#${scope.path}#${resourceId(member.kind, member.name)}`;
+        if (declared.has(id)) continue;
+        declared.add(id);
+        taken.push({ id, member });
+      }
+    }
+    for (const { id, member } of taken) {
+      if (record) {
+        for (const place of member.places) {
+          out.push({ referrer: member.manifest, place, form: "member", writer: member.view, module, seq: out.length });
+        }
+      }
+      replay(id, member.members, module, record);
+    }
+  };
+  const ownerId = nodeIdFor(references.manifest);
+  for (const each of earlier) if (each.holder) replay(ownerId, each.members, declaringModule(each.manifest), false);
+  const module = declaringModule(references.manifest);
+  if (references.holder) replay(ownerId, references.members, module, true);
+  const node = earlier[0] ?? references;
+  for (const site of references.visit) {
+    if (!site.place || ownerStepOf(node.steps, site.path)) continue;
+    out.push({
+      referrer: node.manifest,
+      place: site.place,
+      form: "declaration",
+      writer: references.manifest,
+      module,
+      seq: out.length,
+    });
+  }
+  return out;
+}
+
+/**
+ * The steps a call graph over `group` gives `manifest`, read off the
+ * references of the declaration holding it — its own, or its top-level
+ * holder's for a scope member — with no graph built: none where the graph
+ * would hold no node for it.
+ */
+export function declarationStepsIn(
+  manifest: ResourceManifest,
+  group: readonly ResourceManifest[],
+  registry: DefinitionLookup,
+  options: AliasOptions = {},
+): readonly StepFact[] {
+  let top = manifest;
+  let depth = 0;
+  for (let member = scopeMemberOf(top); member; member = scopeMemberOf(top)) {
+    top = member.holder;
+    depth++;
+  }
+  if (!isGraphDeclaration(top)) return [];
+  const id = nodeIdFor(top);
+  const sameId = group.filter((m) => isGraphDeclaration(m) && nodeIdFor(m) === id);
+  if (!sameId.includes(top)) return [];
+  if (depth === 0) return sameId[0] === manifest ? declarationReferences(manifest, registry, options).steps : [];
+  // A member is a node where the graph declares it: its holders' members in
+  // the order the visit declares them, one per member id.
+  const declared = new Set<string>();
+  const find = (owner: string, scopes: readonly ScopeReferences[]): MemberReferences | undefined => {
+    const taken: Array<{ id: string; member: MemberReferences }> = [];
+    for (const { scope, members } of scopes) {
+      for (const member of members) {
+        const memberId = `${owner}#${scope.path}#${resourceId(member.kind, member.name)}`;
+        if (declared.has(memberId)) continue;
+        declared.add(memberId);
+        taken.push({ id: memberId, member });
+      }
+    }
+    for (const each of taken) {
+      if (each.member.manifest === manifest) return each.member;
+      const inner = find(each.id, each.member.members);
+      if (inner) return inner;
+    }
+    return undefined;
+  };
+  for (const each of sameId) {
+    const references = declarationReferences(each, registry, options);
+    const found = references.holder ? find(id, references.members) : undefined;
+    if (found) return found.steps;
+  }
+  return [];
 }

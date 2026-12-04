@@ -1,0 +1,24 @@
+# A body halving an amount its own shape types by the library's `whole` input:
+# an integer where it holds, text where it does not.
+kind: Telo.Library
+metadata: { name: LibraryShapeChoiceHalfLib }
+variables: { whole: { type: boolean } }
+exports: { kinds: [Halved] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Price }
+schema:
+  type: object
+  properties:
+    amount: !if
+      if: !cel "variables.whole"
+      then: { type: integer }
+      else: { type: string }
+---
+kind: Telo.Definition
+metadata: { name: Halved }
+capability: Telo.Invocable
+schema: { type: object, properties: { price: { $ref: "telo://Self/Price" } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: v }, value: !cel "self.price.amount / 2" }
+invoke: !ref v

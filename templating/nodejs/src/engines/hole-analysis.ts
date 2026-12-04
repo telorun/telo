@@ -1,4 +1,4 @@
-import type { CelEnvironment, CelNode, CelType } from "@telorun/cel";
+import type { CelEnvironment, CelNode, CelType, SchemaDependency } from "@telorun/cel";
 import type { CompiledCall, CompiledValue } from "@telorun/sdk";
 import { compileExpression, repeatableExpression } from "../cel/compile.js";
 import {
@@ -62,6 +62,7 @@ export function analyzeHoles(
   }
   const diagnostics: CelDiagnostic[] = [];
   const calls: CallSite[] = [];
+  const dependencies: SchemaDependency[] = [];
   for (const hole of reading.holes) {
     const { result, ast, checkedType } = analyzeCelWithTree(hole.expr, env);
     for (const d of result.diagnostics) {
@@ -70,11 +71,12 @@ export function analyzeHoles(
     for (const c of result.calls) {
       calls.push({ ...c, start: hole.exprStart + c.start, end: hole.exprStart + c.end });
     }
+    if (result.schemaDependencies) dependencies.push(...result.schemaDependencies);
     if (perHole && result.diagnostics.every((d) => d.severity === "warning")) {
       diagnostics.push(...perHole(hole, result, ast, checkedType));
     }
   }
-  return { diagnostics, calls };
+  return { diagnostics, calls, ...(env.schemaDependencies ? { schemaDependencies: dependencies } : {}) };
 }
 
 /** The CEL expressions of a hole-bearing scalar, by offset. */

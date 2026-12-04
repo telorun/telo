@@ -96,6 +96,7 @@ import {
   valueSchemaHostOf,
 } from "./invocation-contract.js";
 import type { ValueSchemaHost } from "./value-schema-slot.js";
+import { judgeWithoutShapes } from "./schema-validation.js";
 import {
   mergeKernelGlobalsIntoContext,
   UNTRUSTED_WITHHELD_NAMES,
@@ -104,7 +105,7 @@ import {
 import { isUntrustedJudgement } from "./judged-declaration.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
 import { inlineNamedShapes, type ExternalSchemaResolver } from "./schema-compat.js";
-import type { ModuleFunctionIndex, ResolvedFunction } from "./module-function-index.js";
+import type { FunctionReader, ResolvedFunction } from "./module-function-index.js";
 import { auditFlagsOf, type CallableFlags, type CallableFlagsIndex } from "./callable-flags.js";
 import { declaredDocument } from "./referenced-shape.js";
 import { gatherPropertySchemas, resolveLocalRef, walkStepArray } from "./schema-walk.js";
@@ -201,7 +202,7 @@ function lookupTemplateInputsSchema(
     "inputType",
     undefined,
     definition as unknown as ResourceDefinition,
-    analyzerContractScope(defs, aliases, scopes, declarations),
+    analyzerContractScope(defs, aliases, scopes, declarations, judgeWithoutShapes),
   )?.schema;
 }
 
@@ -277,7 +278,7 @@ export function buildStepContextSchema(
   const body = bodies.find((each) => each.entries.some(producesResult));
   if (!body) return stepContextOf({});
 
-  const contractScope = analyzerContractScope(defs, aliases, scopes, declarations);
+  const contractScope = analyzerContractScope(defs, aliases, scopes, declarations, judgeWithoutShapes);
   const readingModule = (manifest.metadata as { module?: string } | undefined)?.module;
   const { invoke: invokeField, outputType: outputTypeField, value: valueField } = body.slot;
 
@@ -695,7 +696,7 @@ export interface CelScopeInputs {
   moduleCallNames?: ReadonlyMap<string, ReadonlySet<string>>;
   /** What a module call resolves to (`module-function-index.ts`). Optional for
    *  the same reason; absent leaves every module call `dyn`. */
-  moduleFunctions?: ModuleFunctionIndex;
+  moduleFunctions?: FunctionReader;
   /** Each function's derived determinism and host-backedness
    *  (`callable-flags.ts`). Optional for the same reason; absent leaves a module
    *  call carrying no flag. */
@@ -722,8 +723,8 @@ export interface CelScopeInputs {
    *  analysis; absent, the resolver keeps its own. */
   typedEnvironments?: TypedEnvironments;
   /** A named shape some configuration varies, as this resolver's key answers
-   *  it — undefined for one no configuration varies or the key does not hold.
-   *  Absent, every shape is the same wherever the resolver reads it. */
+   *  it — undefined for one no configuration varies. Absent, every shape is
+   *  the same wherever the resolver reads it. */
   varyingShapeAnswer?: (id: string) => Record<string, any> | undefined;
 }
 
@@ -962,7 +963,7 @@ export class CelScopeResolver {
    *  both read through. */
   get referenceHost(): ValueSchemaHost {
     const { defs, aliases, scopes, declarations } = this.inputs;
-    return (this.crossingHost ??= valueSchemaHostOf(analyzerContractScope(defs, aliases, scopes, declarations)));
+    return (this.crossingHost ??= valueSchemaHostOf(analyzerContractScope(defs, aliases, scopes, declarations, judgeWithoutShapes)));
   }
 
   /**
@@ -1229,7 +1230,7 @@ export class CelScopeResolver {
     this.errorScopes = collectErrorContextScopes(authorSchema);
     this.kindContexts = authorSchema ? extractContextsFromSchema(authorSchema, shapes) : [];
     this.kindSites = celEvalSites(authorSchema, shapes);
-    const contractScope = analyzerContractScope(defs, aliases, scopes, declarations);
+    const contractScope = analyzerContractScope(defs, aliases, scopes, declarations, judgeWithoutShapes);
     this.argumentSites = this.stepContext
       ? callArgumentSites(definition, defs, shapes)
       : undefined;
@@ -1340,11 +1341,12 @@ export class CelScopeResolver {
     // call as it is READ — the engine resolves it there, never afterwards.
     const namespaces = [...celNamespaceNames(moduleNames)].map((receiver) => ({
       receiver,
-      callables: (functions?.callablesThrough(m, receiver) ?? []).map((entry) => ({
-        name: entry.name,
-        celType: entry.function.celType,
-        ...(entry.function.declaredReturns ? { returns: entry.function.declaredReturns } : {}),
-      })),
+      // A declared result is read by the engine; a CEL type only where none is.
+      callables: (functions?.callablesThrough(m, receiver) ?? []).map((entry) =>
+        entry.function.declaredReturns
+          ? { name: entry.name, returns: entry.function.declaredReturns }
+          : { name: entry.name, celType: entry.function.celType },
+      ),
     }));
 
     // An import's `needs:` supply is evaluated in the importer's scope like any
@@ -1386,7 +1388,6 @@ export class CelScopeResolver {
         variables: owner?.variables,
         secrets: owner?.secrets,
         metadata: owner?.metadata,
-        shapes: this.varyingShapeAnswers(owner?.variables, owner?.secrets),
       };
       build = () => buildImportInputCelEnvironment(celEnv, owner as ResourceManifest | undefined, resolver);
       scopeContext = {
@@ -1409,13 +1410,6 @@ export class CelScopeResolver {
             ? root
             : root && { variables: root.variables, secrets: root.secrets, ports: root.ports, metadata: root.metadata },
         ports: root ? undefined : own.ports,
-        shapes: this.varyingShapeAnswers(
-          ...(isModuleKind(m.kind) ? [own.variables, own.secrets] : []),
-          (metadata?.moduleGlobals as ModuleGlobals | undefined)?.variables,
-          (metadata?.moduleGlobals as ModuleGlobals | undefined)?.secrets,
-          root?.variables,
-          root?.secrets,
-        ),
         // `ports` and `module` are typed from the module doc above; every
         // other name the context binds — the kernel globals it reads among
         // them — is typed from the context.
@@ -1439,7 +1433,8 @@ export class CelScopeResolver {
         build = () => buildTypedCelEnvironment(celEnv, m, engineContext ?? undefined, moduleManifest, resolver);
       }
     }
-    const env = this.typedEnvironments.environmentFor({ ...typing, namespaces }, () => {
+    const shapes = this.varyingShapeAnswers(typing, namespaces);
+    const env = this.typedEnvironments.environmentFor({ ...typing, namespaces, ...(shapes ? { shapes } : {}) }, () => {
       const built = build();
       registerModuleNamespaces(built, moduleNames, (receiver) =>
         namespaces.find((namespace) => namespace.receiver === receiver)?.callables ?? [],
@@ -1472,10 +1467,10 @@ export class CelScopeResolver {
   }
 
   /**
-   * The named shapes some configuration varies that module input `blocks`
-   * reference, as this resolver's key answers each: an environment typing the
-   * inputs is one per answer, since the entries alone do not say what a
-   * reference to such a shape reads as.
+   * The named shapes some configuration varies that `blocks` reach — through
+   * every shape they reference, transitively — as this resolver's key answers
+   * each: an environment over them is one per answer, since a reference alone
+   * does not say what it reads as.
    */
   private varyingShapeAnswers(...blocks: unknown[]): Record<string, unknown> | undefined {
     const answer = this.inputs.varyingShapeAnswer;
@@ -1486,7 +1481,9 @@ export class CelScopeResolver {
       for (const [key, field] of Object.entries(value)) {
         if (key === "$ref" && typeof field === "string") {
           const { shape } = schemaReferenceParts(field);
-          if (shape !== undefined && parseCanonicalTypeSchemaId(shape)) ids.add(shape);
+          if (shape === undefined || ids.has(shape) || !parseCanonicalTypeSchemaId(shape)) continue;
+          ids.add(shape);
+          visit(answer(shape) ?? this.inputs.shapes(shape));
         } else visit(field);
       }
     };

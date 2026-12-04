@@ -1,3 +1,4 @@
+import { judgeWithoutShapes } from "../src/schema-validation.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import {
@@ -63,7 +64,7 @@ const perEntry = tableDefinition({
 function project(columns: Record<string, unknown>) {
   const projection = readSchemaProjection(perEntry)!;
   const map = projectionKeyMap(perEntry.schema, projection)!;
-  return projectEntries({ columns }, projection, map, { kindSchema: perEntry.schema })?.properties;
+  return projectEntries({ columns }, projection, map, { kindSchema: perEntry.schema, conditions: judgeWithoutShapes })?.properties;
 }
 
 const nullableInteger = { anyOf: [{ type: "integer" }, { type: "null" }] };

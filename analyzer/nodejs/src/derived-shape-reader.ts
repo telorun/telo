@@ -12,7 +12,7 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionLookup } from "./definition-registry.js";
 import { derivedShapeOf } from "./derived-shape.js";
 import { inheritedCapability } from "./extends-resolution.js";
 import { analyzerContractScope, valueSchemaHostOf } from "./invocation-contract.js";
@@ -21,10 +21,12 @@ import type { LibraryDeclarations } from "./library-declarations.js";
 import { declaringModuleScope } from "./module-alias-scope.js";
 import type { SchemaSynthesis } from "./synthesized-schema.js";
 import { synthesisOf } from "./value-schema-slot.js";
+import { judgeWithoutShapes } from "./schema-validation.js";
+import { liftedReaderExtent } from "./reader-extent.js";
 
 /** Where a declaration's kind and the references its shape crosses resolve. */
 export interface DerivedShapeScope {
-  readonly defs: DefinitionRegistry;
+  readonly defs: DefinitionLookup;
   readonly aliases: AliasResolver;
   readonly aliasesByModule: Map<string, AliasResolver>;
   readonly rootModules: Set<string>;
@@ -54,14 +56,22 @@ export function derivedShapeSynthesis(scope: DerivedShapeScope, requests: Declar
   const { defs, aliases, aliasesByModule, rootModules, libraries } = scope;
   return synthesisOf(
     valueSchemaHostOf(
-      analyzerContractScope(defs, aliases, { aliasesByModule, rootModules, ...(libraries ? { libraries } : {}) }, requests),
+      analyzerContractScope(
+        defs,
+        aliases,
+        { aliasesByModule, rootModules, ...(libraries ? { libraries } : {}) },
+        requests,
+        judgeWithoutShapes,
+      ),
     ),
   );
 }
 
 /** Each declaration's derived shape as `requests` read it, folded once per
  *  declaration; undefined for one whose kind's root derives none. An unnamed
- *  declaration — one written inline — is read in the module its metadata names. */
+ *  declaration — one written inline — is read in the module its metadata names.
+ *  The fold is the requests' answer, so a relation reader asking it is lifted
+ *  out of the reader's extent for it. */
 export function derivedShapeReader(
   scope: DerivedShapeScope,
   requests: DeclarationRequests,
@@ -71,9 +81,11 @@ export function derivedShapeReader(
   return (declaration) => {
     const known = read.get(declaration);
     if (known !== undefined) return known ?? undefined;
-    const shape = mayDeriveShape(declaration as ResourceManifest, scope)
-      ? derivedShapeOf(declaration, (synthesis ??= derivedShapeSynthesis(scope, requests)))
-      : undefined;
+    const shape = liftedReaderExtent(() =>
+      mayDeriveShape(declaration as ResourceManifest, scope)
+        ? derivedShapeOf(declaration, (synthesis ??= derivedShapeSynthesis(scope, requests)))
+        : undefined,
+    );
     read.set(declaration, shape ?? null);
     return shape;
   };

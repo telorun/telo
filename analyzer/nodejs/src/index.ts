@@ -1238,7 +1238,13 @@ export {
   VALUE_DEPTH_EXCEEDED,
   ValueDepthExceededError,
   withinValueDepth,
+  judgeWithoutShapes,
 } from "./schema-validation.js";
+export type {
+  ComparisonVerdict,
+  ConditionJudge,
+  ValueComparison,
+} from "./schema-comparison.js";
 export { MAX_VALUE_DEPTH, nestsPastValueDepth, type OwnValuePositions } from "./value-depth.js";
 export { moduleInputValuePositions, ownValuePositions } from "./own-value-positions.js";
 export type {

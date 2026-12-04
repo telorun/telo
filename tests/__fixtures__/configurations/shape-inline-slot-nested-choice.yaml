@@ -1,0 +1,57 @@
+# A reference slot only one class of a named shape declares, whose inline
+# declaration holds a slot of its own that only one class of another named
+# shape declares: the declaration written at the inner slot, and the reference
+# it holds, are read only where both slots are, so the finding holds where
+# flag1 and flag2 do.
+kind: Telo.Application
+metadata: { name: ShapeInlineSlotNestedChoice }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  flag2: { env: FLAG_2, type: boolean, default: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  else: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Inner }
+schema: !if
+  if: !cel "variables.flag2"
+  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  else: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Leaf }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Leaf]
+schema:
+  type: object
+  properties:
+    target: { x-telo-ref: { kind: Telo.Service, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Middle }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Middle]
+schema: { type: object, properties: { child: { $ref: "telo://Self/Inner" } } }
+---
+kind: Telo.Definition
+metadata: { name: Route }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./probe.mjs#Route]
+schema: { type: object, properties: { handler: { $ref: "telo://Self/Outer" } } }
+---
+kind: Telo.Value
+metadata: { name: worker }
+value: 1
+---
+kind: ShapeInlineSlotNestedChoice.Route
+metadata: { name: route }
+handler:
+  kind: ShapeInlineSlotNestedChoice.Middle
+  child:
+    kind: ShapeInlineSlotNestedChoice.Leaf
+    target: !ref worker

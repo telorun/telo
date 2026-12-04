@@ -1,0 +1,11 @@
+# The same, the value misfitting the class the second library's binding selects:
+# reported at the consumer's value.
+kind: Telo.Application
+metadata: { name: LibraryShapeTransitiveMisfit }
+imports: { One: ./library-shape-transitive-lib }
+targets:
+  - invoke: !ref priced
+---
+kind: One.Priced
+metadata: { name: priced }
+price: { amount: 3 }

@@ -1,3 +1,4 @@
+import { judgeWithoutShapes } from "../src/schema-validation.js";
 import { describe, expect, it } from "vitest";
 import { listRequests } from "../src/declaration-requests.js";
 import { libraryDeclarations } from "../src/library-declarations.js";
@@ -70,7 +71,7 @@ const project = (
   projectionModules: ProjectionModules,
 ) => {
   const failures: ProjectionFailure[] = [];
-  const scope = projectionScopeOf(listRequests(manifests as any), (kind) => definitions[kind], projectionModules);
+  const scope = projectionScopeOf(listRequests(manifests as any), (kind) => definitions[kind], judgeWithoutShapes, projectionModules);
   return { resolved: resolveSchemaProjections(slot, consumer, scope, failures), failures };
 };
 

@@ -62,7 +62,8 @@ const CODE = "INVALID_REFERENCE_FORM";
  * AJV reports as an unknown value.
  *
  * A template body's entries are judged too, against the definition declaring
- * them, for their object forms (a string form there is `validateTemplateBody`'s).
+ * them, for their object forms (a string form there is the `references`
+ * relation reader's, the entry a subject inside its definition).
  */
 export function validateReferenceForms(
   resources: ResourceManifest[],

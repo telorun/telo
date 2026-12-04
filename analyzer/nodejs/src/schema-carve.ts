@@ -12,6 +12,17 @@
  * identity; any other value — an authored `schemaCarve`, whatever it holds —
  * contributes nothing, as an unknown keyword does.
  *
+ * Every boundary's stand-in — member-wise and carve alike — holds a token, and
+ * a preparation filling defaults writes the boundary's FILL where its own walk
+ * reaches the token: the members the class fills on the value it is handed,
+ * each as a place relative to the boundary's position and a decoded value. A
+ * walk filling defaults never enters `anyOf`, `oneOf`, `not`, `if`, `contains`
+ * or `propertyNames`, so a stand-in it reaches is one the validator fills at.
+ * What the walk filled there before reaching it is recorded first — a position
+ * it filled whole as that value at the boundary's own place, `""` — so with it
+ * the value as written is the value as the validator holds it on reaching the
+ * boundary, which the boundary's sub-verdict judges.
+ *
  * Browser-safe; imports only the union reading, so the registry and the judge
  * import it alone.
  */
@@ -137,6 +148,134 @@ export interface CarveContext {
   /** A sub-verdict's position: its summary is recorded off the validation
    *  made while {@link recording}. */
   readonly focus?: { readonly pointer: string; recording: boolean; summary?: SchemaCarveSummary };
+  /** Each boundary's fill, by carve and absolute JSON Pointer of its data
+   *  position: written where a filling walk reaches its stand-in. */
+  readonly fills: Map<string, Map<string, BoundaryFill>>;
+  /** Each boundary a filling walk reached, by carve and position: what the
+   *  walk filled there before reaching it. */
+  readonly reached: Map<string, Map<string, BoundaryFill>>;
+}
+
+/** One member a boundary's class fills: its place, relative to the boundary's
+ *  data position, and the value written there. */
+export interface FillEntry {
+  readonly place: string;
+  readonly value: unknown;
+}
+
+/** What a boundary's class fills on the value it is handed, shortest place
+ *  first. */
+export type BoundaryFill = readonly FillEntry[];
+
+/** A fill's text: what a key holding it splits on. */
+export function fillText(fill: BoundaryFill): string {
+  return JSON.stringify(fill.map((entry) => [entry.place, entry.value]));
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+const escapeSegment = (key: string | number): string => String(key).replace(/~/g, "~0").replace(/\//g, "~1");
+
+/** The members `after` holds that `before` leaves out, beneath what both
+ *  hold, each at its place below `prefix`: the fill a preparation wrote. */
+export function fillBetween(before: unknown, after: unknown, prefix = ""): FillEntry[] {
+  const out: FillEntry[] = [];
+  const visit = (was: unknown, now: unknown, at: string): void => {
+    if (Array.isArray(was) && Array.isArray(now)) {
+      now.forEach((item, i) => {
+        if (was[i] === undefined) {
+          if (item !== undefined) out.push({ place: `${at}/${i}`, value: item });
+        } else visit(was[i], item, `${at}/${i}`);
+      });
+      return;
+    }
+    if (!isRecord(was) || !isRecord(now)) return;
+    for (const [key, member] of Object.entries(now)) {
+      const place = `${at}/${escapeSegment(key)}`;
+      if (was[key] === undefined) {
+        if (member !== undefined) out.push({ place, value: member });
+      } else visit(was[key], member, place);
+    }
+  };
+  visit(before, after, prefix);
+  return out;
+}
+
+const segmentsOf = (place: string): string[] =>
+  place === "" ? [] : place.split("/").slice(1).map((segment) => segment.replace(/~1/g, "/").replace(/~0/g, "~"));
+
+/** `value` with each member of `fill` it leaves out written, copied along
+ *  what changes; `written` is told each place written. */
+export function withFill(value: unknown, fill: BoundaryFill, written?: (place: string) => void): unknown {
+  let out = value;
+  for (const entry of fill) {
+    const next = setMissing(out, segmentsOf(entry.place), entry.value);
+    if (next !== out) written?.(entry.place);
+    out = next;
+  }
+  return out;
+}
+
+function setMissing(holder: unknown, segments: readonly string[], value: unknown): unknown {
+  if (segments.length === 0) return holder === undefined ? value : holder;
+  const [head, ...rest] = segments as [string, ...string[]];
+  if (Array.isArray(holder)) {
+    const index = Number(head);
+    if (!Number.isInteger(index)) return holder;
+    if (rest.length === 0) {
+      if (holder[index] !== undefined) return holder;
+      const copy = [...holder];
+      copy[index] = value;
+      return copy;
+    }
+    const inner = setMissing(holder[index], rest, value);
+    if (inner === holder[index]) return holder;
+    const copy = [...holder];
+    copy[index] = inner;
+    return copy;
+  }
+  if (!isRecord(holder)) return holder;
+  if (rest.length === 0) return holder[head] !== undefined ? holder : { ...holder, [head]: value };
+  const inner = setMissing(holder[head], rest, value);
+  return inner === holder[head] ? holder : { ...holder, [head]: inner };
+}
+
+/**
+ * A filling walk reaching `node` with `value` at the JSON Pointer `pointer` of
+ * the value `root` it fills: where `node` is a boundary's stand-in, what the
+ * walk filled there before reaching it is recorded and, in the current door,
+ * the boundary's fill written, each place written told to `written`. Anywhere
+ * else `value` as it is.
+ */
+export function reachBoundary(
+  node: Record<string, unknown>,
+  value: unknown,
+  pointer: string,
+  root: unknown,
+  written?: (place: string) => void,
+): unknown {
+  const ctx = currentCarveContext();
+  const carve = ctx ? boundaryCarveOf(node[SCHEMA_CARVE_KEYWORD]) : undefined;
+  if (!ctx || carve === undefined || value === undefined) return value;
+  let held = ctx.reached.get(carve);
+  if (!held) ctx.reached.set(carve, (held = new Map()));
+  if (!held.has(pointer)) {
+    // A position the walk filled whole holds what it filled there.
+    const written = valueAtPointer(root, pointer);
+    held.set(pointer, written === undefined ? [{ place: "", value }] : fillBetween(written, value));
+  }
+  const fill = ctx.fills.get(carve)?.get(pointer);
+  return fill ? withFill(value, fill, written) : value;
+}
+
+/** Whether a filling walk reaching `node` in the current door reaches a
+ *  boundary's stand-in. */
+export function isReachedBoundary(node: Record<string, unknown>): boolean {
+  return currentCarveContext() !== undefined && boundaryCarveOf(node[SCHEMA_CARVE_KEYWORD]) !== undefined;
 }
 
 const issued = new WeakSet<object>();
@@ -150,6 +289,8 @@ export function newCarveContext(focus?: string): CarveContext {
     passed: new Set(),
     textReads: [],
     ...(focus !== undefined ? { focus: { pointer: focus, recording: false } } : {}),
+    fills: new Map(),
+    reached: new Map(),
   };
 }
 
@@ -165,6 +306,32 @@ export function issueCarveToken(ctx: CarveContext, carve: string): object {
  *  schema takes on its way into a validator. */
 export function isCarveToken(value: unknown): boolean {
   return typeof value === "object" && value !== null && issued.has(value);
+}
+
+/** Each boundary's token outside any door's carve table, by the analysis and its carve. */
+const boundaryTokens = new WeakMap<object, Map<string, object>>();
+const boundaryTokenCarves = new WeakMap<object, string>();
+
+/** The token a boundary's stand-in holds where no carve table answers it: one
+ *  per carve of `owner` (the analysis's definition registry), so a stand-in holding it is the same schema in every door. */
+export function boundaryToken(owner: object, carve: string): object {
+  let tokens = boundaryTokens.get(owner);
+  if (!tokens) boundaryTokens.set(owner, (tokens = new Map()));
+  let token = tokens.get(carve);
+  if (!token) {
+    token = {};
+    issued.add(token);
+    tokens.set(carve, token);
+    boundaryTokenCarves.set(token, carve);
+  }
+  return token;
+}
+
+/** The carve a stand-in's token stands for: a token of the current door's, or
+ *  a boundary's. */
+export function boundaryCarveOf(token: unknown): string | undefined {
+  if (typeof token !== "object" || token === null) return undefined;
+  return currentCarveContext()?.tokens.get(token) ?? boundaryTokenCarves.get(token);
 }
 
 export function withCarveContext<T>(ctx: CarveContext, body: () => T): T {
@@ -262,7 +429,8 @@ function within(path: string, pointer: string): boolean {
   return pointer === "" || path === pointer || path.startsWith(`${pointer}/`);
 }
 
-function valueAtPointer(root: unknown, pointer: string): unknown {
+/** What `root` holds at the JSON Pointer `pointer`. */
+export function valueAtPointer(root: unknown, pointer: string): unknown {
   let at = root;
   for (const raw of pointer.split("/").slice(1)) {
     if (at === null || typeof at !== "object") return undefined;

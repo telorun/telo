@@ -1052,8 +1052,11 @@ export function reportResourceRules(
   findings: readonly ResourceRuleFinding[],
   /** Whether the DECLARING definition is one of the entry's own modules. */
   declarationIsOurs: boolean,
+  /** How a message names the resource, where not as `<kind>/<name>`. */
+  named?: (manifest: ResourceManifest) => string | undefined,
 ): ResourceRuleDiagnostic[] {
   const name = (manifest.metadata?.name as string | undefined) ?? "<unnamed>";
+  const subject = named?.(manifest) ?? `${manifest.kind}/${name}`;
   const out: ResourceRuleDiagnostic[] = [];
 
   for (const finding of findings) {
@@ -1075,7 +1078,7 @@ export function reportResourceRules(
           ...base,
           code: "RESOURCE_RULE_VIOLATED",
           severity: finding.rule.severity,
-          message: `${manifest.kind}/${name}: ${finding.message}${detail}`,
+          message: `${subject}: ${finding.message}${detail}`,
         });
         continue;
       }
@@ -1086,7 +1089,7 @@ export function reportResourceRules(
           code: "RESOURCE_RULE_SKIPPED",
           severity: "information",
           message:
-            `${manifest.kind}/${name}: rule '${finding.rule.code}' did not run — ` +
+            `${subject}: rule '${finding.rule.code}' did not run — ` +
             `${bindingFailureReason(finding.failure)} Reported rather than dropped: a check whose ` +
             "coverage varies invisibly reads as passing.",
         });
@@ -1098,7 +1101,7 @@ export function reportResourceRules(
           code: "RESOURCE_RULE_SKIPPED",
           severity: "information",
           message:
-            `${manifest.kind}/${name}: rule '${finding.rule.code}' did not run for a reference it reaches${detail} — ` +
+            `${subject}: rule '${finding.rule.code}' did not run for a reference it reaches${detail} — ` +
             `what it reads holds ${finding.dynamic.what} at '${finding.dynamic.path}', which is not known until ` +
             "the resource is created. Reported rather than dropped: a check whose coverage varies invisibly reads as passing.",
         });
@@ -1113,7 +1116,7 @@ export function reportResourceRules(
         // `data.rule`.
         code: "RESOURCE_RULE_VIOLATED",
         severity: finding.rule.severity,
-        message: `${manifest.kind}/${name}${at ? ` at '${at}'` : ""}: ${finding.message}`,
+        message: `${subject}${at ? ` at '${at}'` : ""}: ${finding.message}`,
         manifest,
         path: at,
         rule: finding.rule.code,
@@ -1131,7 +1134,7 @@ export function reportResourceRules(
         code: "RESOURCE_RULE_SKIPPED",
         severity: "information",
         message:
-          `${manifest.kind}/${name}: rule '${finding.rule.code}' did not run — ` +
+          `${subject}: rule '${finding.rule.code}' did not run — ` +
           `${bindingFailureReason(finding.failure)} Reported rather than dropped: a check whose ` +
           "coverage varies invisibly reads as passing.",
         manifest,
@@ -1145,7 +1148,7 @@ export function reportResourceRules(
         code: "RESOURCE_RULE_SKIPPED",
         severity: "information",
         message:
-          `${manifest.kind}/${name}: rule '${finding.rule.code}' did not run` +
+          `${subject}: rule '${finding.rule.code}' did not run` +
           `${at ? ` at '${at}'` : ""} — the value holds ${finding.dynamic.what} at ` +
           `'${finding.dynamic.path}', which is not known until the resource is created. ` +
           "Reported rather than dropped: a check whose coverage varies invisibly reads as passing.",
@@ -1170,7 +1173,7 @@ export function reportResourceRules(
       message:
         `Rule '${finding.rule.code}' on kind '${manifest.kind}' ${because} ` +
         `This is a defect in the rule, not in the manifest it ran against (first seen at ` +
-        `${manifest.kind}/${name}${at ? ` at '${at}'` : ""})` +
+        `${subject}${at ? ` at '${at}'` : ""})` +
         (declarationIsOurs ? "." : " — it is declared by a module this workspace does not own.") +
         " Reported once for this rule, however many resources it fails on.",
       manifest: definition ?? manifest,

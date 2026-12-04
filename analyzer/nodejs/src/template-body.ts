@@ -2,7 +2,7 @@ import { localRefName, refSentinelTarget } from "./ref-sentinel-target.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isRefSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import type { ModuleScopes } from "./alias-resolver.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { isResolvedReference, referenceBindingOf } from "./resolved-reference.js";
@@ -67,7 +67,7 @@ export function templateBodyEntries(m: ResourceManifest): TemplateBodyEntry[] {
  *  `Telo.Definition` with a `resources:` array. */
 export function templateBodies(
   m: ResourceManifest,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   aliases: AliasResolver | undefined,
   scopes: ModuleScopes | undefined,
 ): TemplateBody[] {

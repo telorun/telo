@@ -5,7 +5,9 @@
  * hold — what each member holds beside its identity is not read — never once
  * per configuration, and each finding is held in the raw form a
  * configuration run's own would take — already moved onto the member's place
- * in its holder, which the union world's placement could not.
+ * in its holder, and out of a declaration extraction draws out to where it is
+ * written, which the union world's placement could not. One drawn out at a
+ * slot a varying named shape declares holds a scope only where it is drawn out.
  *
  * Browser-safe.
  */
@@ -24,7 +26,8 @@ import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import { isAtOrAbove } from "./relation-sites.js";
 import { placeByUnionKeys } from "./region-part.js";
 import { scopeSiteKey } from "./scope-address.js";
-import { ScopeMembers, type ScopeMember } from "./scope-members.js";
+import { isScopeMemberDeclaration, ScopeMembers, type ScopeMember } from "./scope-members.js";
+import { syntheticOrigins } from "./rewrite-synthetic-origins.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import { holdsChoice } from "./key-door.js";
 import { isKindDocument } from "./kind-declaration.js";
@@ -72,6 +75,9 @@ interface Entry {
 interface ScopeHolder {
   readonly declaration: ConditionedDeclaration;
   readonly fields: readonly Keys[];
+  /** Where the object is a declaration: TRUE for the declaration itself, the
+   *  condition extraction draws it out under for one beneath it. */
+  readonly condition: Condition;
 }
 
 export function scopeMemberFindings(inputs: ScopeMemberInputs): {
@@ -121,13 +127,16 @@ export function scopeMemberFindings(inputs: ScopeMemberInputs): {
     visit(declaration.manifest, []);
     let nested: NestedPlaces | undefined;
     for (const { keys, fields, record } of found) {
-      if (keys.length > 0) {
-        // A member of another holder's scope is that scope's to read.
-        if (found.some((other) => other.fields.some((f) => isAtOrAbove(f, keys)))) continue;
-        nested ??= inputs.nestedOf(declaration);
-        if (nested.of(record) !== "extracted") continue;
+      if (keys.length === 0) {
+        holders.push({ declaration, fields, condition: TRUE });
+        continue;
       }
-      holders.push({ declaration, fields });
+      // A member of another holder's scope is that scope's to read.
+      if (found.some((other) => other.fields.some((f) => isAtOrAbove(f, keys)))) continue;
+      nested ??= inputs.nestedOf(declaration);
+      const place = nested.of(record);
+      if (typeof place !== "object" || place.kind !== "extracted") continue;
+      holders.push({ declaration, fields, condition: place.condition });
     }
   }
   if (holders.length === 0) {
@@ -138,7 +147,9 @@ export function scopeMemberFindings(inputs: ScopeMemberInputs): {
   /** What `region` finds of its scope members, in a run's order and raw form. */
   const findingsOf = (region: RegionPart) => {
     const relocator = new ScopeMembers([...region.members, ...region.kindMembers]);
-    const relocated = (d: AnalysisDiagnostic) => new Placement({ scopeMembers: relocator }).place([d])[0]!;
+    // A scope of a declaration extraction draws out is reported where it is written.
+    const origins = syntheticOrigins(region.manifests.filter((m) => !isScopeMemberDeclaration(m)));
+    const relocated = (d: AnalysisDiagnostic) => new Placement({ scopeMembers: relocator, origins }).place([d])[0]!;
     const duplicates: { diagnostic: AnalysisDiagnostic; holder: ResourceManifest; index: number }[] = [];
     const sinks: { diagnostic: AnalysisDiagnostic; holder: ResourceManifest; index: number }[] = [];
     const kindDocuments: { diagnostic: AnalysisDiagnostic; holder: ResourceManifest; index: number }[] = [];
@@ -257,12 +268,13 @@ export function scopeMemberFindings(inputs: ScopeMemberInputs): {
   const sinks: Entry[] = [];
   const kindDocuments: Entry[] = [];
   for (const holder of holders) {
-    let remaining = space.and(holder.declaration.condition, universe);
+    const held = space.and(holder.declaration.condition, holder.condition);
+    let remaining = space.and(held, universe);
     while (remaining !== FALSE) {
       const witness: World = World.key(space.firstAssignment(remaining)!);
       const fields = fieldsAt(holder, witness);
       reportKeyCost({ kind: "pass-reading", pass: "scopeMembers", declaration: holder.declaration });
-      let condition = space.and(holder.declaration.condition, fields.condition);
+      const condition = space.and(held, fields.condition);
       if (fields.present.length > 0) {
         const found = findingsOf(parts.regionsAt(holder.declaration, fields.present, witness));
         for (const each of found.duplicates) duplicates.push({ ...each, condition });
@@ -283,7 +295,7 @@ export function scopeMemberFindings(inputs: ScopeMemberInputs): {
     const witness: World = branch.world;
     const found = { duplicates: [] as Entry[], sinks: [] as Entry[], kindDocuments: [] as Entry[] };
     for (const holder of holders) {
-      if (!parts.presentAt(holder.declaration, witness)) continue;
+      if (!parts.presentAt(holder.declaration, witness) || !space.holds(holder.condition, witness.assignment)) continue;
       const fields = fieldsAt(holder, witness);
       if (fields.present.length === 0) continue;
       const read = findingsOf(parts.regionsAt(holder.declaration, fields.present, witness));

@@ -7,7 +7,7 @@ import { observeConditionedPasses, observePassBranches, type ConditionedPass } f
 import { flagTargets, loadGenerated } from "./configuration-cost-fixtures.js";
 import { loadFile, ROOT } from "./configuration-corpus.js";
 
-const PASSES: ConditionedPass[] = ["duplicateNames", "unusedDeclarations", "sinkAttachment", "observedStateDeclarations", "markReach", "ruleAbsence", "scopedDuplicates", "scopedSinks", "cycles", "rethrowPlacement", "zoneRequirements", "zoneViolations", "durableRegions", "throwsCoverage", "resourceInputs", "optionalInputReferences", "templateBody", "templateForwards", "needTable", "texts", "moduleDocuments", "kindDocuments", "scopedKindDocuments", "expansion", "importHostPaths", "scopedImportCollisions"];
+const PASSES: ConditionedPass[] = ["duplicateNames", "unusedDeclarations", "sinkAttachment", "observedStateDeclarations", "markReach", "ruleAbsence", "scopedDuplicates", "scopedSinks", "cycles", "rethrowPlacement", "zoneRequirements", "zoneViolations", "durableRegions", "throwsCoverage", "resourceInputs", "optionalInputReferences", "templateBody", "needTable", "texts", "moduleDocuments", "kindDocuments", "scopedKindDocuments", "expansion", "importHostPaths", "scopedImportCollisions"];
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../src");
 

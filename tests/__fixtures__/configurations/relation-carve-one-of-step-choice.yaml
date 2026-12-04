@@ -1,0 +1,34 @@
+# Class: a relation sub-verdict beneath a schema carve. A step's inputs are
+# held to a contract whose member is a `oneOf` around a named shape that varies
+# under `variables.flag1`: the value fits both branches where the flag is true.
+kind: Telo.Application
+metadata: { name: RelationCarveOneOfStepChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref run]
+---
+kind: Telo.JsonSchema
+metadata: { name: Inner }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: string }
+  else: { type: integer }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema: { oneOf: [{ $ref: "telo://Self/Inner" }, { type: string }] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Contract }
+schema: { type: object, properties: { v: { $ref: "telo://Self/Outer" } } }
+---
+kind: Telo.Value
+metadata: { name: target }
+inputType: !ref Contract
+value: 1
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: called
+    invoke: !ref target
+    inputs: { v: text }

@@ -1,0 +1,46 @@
+# A template body entry references a sibling whose kind's referrer rule reads
+# `self.state`, typed by `State`, a shape varying under `variables.flag1`: the
+# sibling the body writes holds a state the rule refuses only where `State`
+# leaves it open.
+kind: Telo.Application
+metadata: { name: TemplateEntryRuleShapeChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.JsonSchema
+metadata: { name: State }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: string, enum: [open, closed] }
+  else: { type: string }
+---
+kind: Telo.Definition
+metadata: { name: Target }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { state: { $ref: "telo://Self/State" } }
+  x-telo-referrer-rules:
+    - referrer: Self.Holder
+      condition: !cel "self.state == 'open'"
+      code: TARGET_CLOSED
+      message: references a target that is not open
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { target: { x-telo-ref: { kind: Self.Target, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Pair }
+capability: Telo.Provider
+schema: { type: object }
+resources:
+  - { kind: Self.Target, metadata: { name: shut }, state: shut }
+  - kind: Self.Holder
+    metadata: { name: holder }
+    target: !ref shut
+provide: !ref holder

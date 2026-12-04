@@ -1,0 +1,34 @@
+# Class: a relation sub-verdict beneath a schema carve. A step's inputs are
+# held to a contract whose member is a `contains` around a named shape that varies
+# under `variables.flag1`: no item fits the shape where the flag is false.
+kind: Telo.Application
+metadata: { name: RelationCarveContainsStepChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref run]
+---
+kind: Telo.JsonSchema
+metadata: { name: Inner }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: string }
+  else: { type: integer }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema: { type: array, contains: { $ref: "telo://Self/Inner" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Contract }
+schema: { type: object, properties: { v: { $ref: "telo://Self/Outer" } } }
+---
+kind: Telo.Value
+metadata: { name: target }
+inputType: !ref Contract
+value: 1
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: called
+    invoke: !ref target
+    inputs: { v: [text] }

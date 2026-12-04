@@ -11,6 +11,7 @@ import { kindContextNames } from "../src/kind-context-names.js";
 import { NamedShapeReader, observeShapeVerdicts } from "../src/named-shape-reader.js";
 import { ConditionSpace, TRUE } from "../src/presence-condition.js";
 import { loadGenerated } from "./configuration-cost-fixtures.js";
+import { loadFile } from "./configuration-corpus.js";
 
 const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../tests/__fixtures__/configurations");
 
@@ -127,6 +128,19 @@ describe("the named-shape reader", () => {
       expect.arrayContaining([[{ "variables.flag1": true }], [{ "variables.flag2": true }]]),
     );
     expect(compileErrors).toHaveLength(2);
+  }, 120_000);
+
+  it("reads a library's own shape two imports bind differently as two classes, each judged once", async () => {
+    const loaded = await loadFile(resolve(FIXTURES, "library-shape-choice-instances.yaml"));
+    let found: ReturnType<StaticAnalyzer["analyze"]> = [];
+    const verdicts = shapeVerdicts(() => {
+      found = new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
+    })
+      .map((v) => JSON.parse(v) as [string, string, number])
+      .filter(([, id]) => id === "telo:LibraryShapeChoiceLib/Price");
+    expect(found).toEqual([]);
+    expect(new Set(verdicts.map((v) => JSON.stringify(v))).size).toBe(verdicts.length);
+    expect(verdicts.filter(([kind]) => kind === "compile").map(([, , index]) => index)).toEqual([0, 1]);
   }, 120_000);
 
   it("compiles a chain of k varying shapes in a count linear in k, once per class however many kinds reach it, in no run: k=1, 4 and 8", async () => {

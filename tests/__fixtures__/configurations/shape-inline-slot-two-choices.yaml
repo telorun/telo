@@ -1,0 +1,39 @@
+# Two reference slots, each declared by one class of its own named shape,
+# varying independently: where its flag holds a slot's inline declaration is
+# drawn out and judged as one, elsewhere it is content its shape's other class
+# judges. Each slot misfits in one class, so each finding holds under its own
+# slot's condition alone.
+kind: Telo.Application
+metadata: { name: ShapeInlineSlotTwoChoices }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  flag2: { env: FLAG_2, type: boolean, default: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: First }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  else: { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: Second }
+schema: !if
+  if: !cel "variables.flag2"
+  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  else: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Route }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./probe.mjs#Route]
+schema:
+  type: object
+  properties:
+    first: { $ref: "telo://Self/First" }
+    second: { $ref: "telo://Self/Second" }
+---
+kind: ShapeInlineSlotTwoChoices.Route
+metadata: { name: route }
+first: { kind: Telo.Value, value: 1 }
+second: { kind: Telo.Value, value: 2, valeu: 3 }

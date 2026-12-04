@@ -1,0 +1,35 @@
+# Class: an own boundary's fill written in validator order. A resource field is
+# held to a named shape whose `allOf` names a shape varying under
+# `variables.flag1` and whose own `mode` default sits beside it with an `enum`;
+# the `allOf` member runs first, so where its class fills `mode` the shape's own
+# default never applies and the `enum` refuses the member's value.
+kind: Telo.Application
+metadata: { name: OwnFillOrder }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets:
+  - invoke: !ref holder
+---
+kind: Telo.JsonSchema
+metadata: { name: Options }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, properties: { mode: { default: slow } } }
+  else: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Wrapper }
+schema:
+  allOf: [{ $ref: "telo://Self/Options" }]
+  properties: { mode: { default: fast, enum: [fast] } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Invocable
+schema: { type: object, properties: { opts: { $ref: "telo://Self/Wrapper" } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: answer }, value: 1 }
+invoke: !ref answer
+---
+kind: Self.Holder
+metadata: { name: holder }
+opts: {}

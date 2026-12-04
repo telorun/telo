@@ -1,0 +1,47 @@
+# A function whose signature nests a reference to a shape that varies: `Money`
+# is a string where flag1 holds and an object with an `amount` elsewhere. The
+# result's `m.amount` is refused where flag1 holds, and only there; the
+# argument `pay` passes to `charge` fits the nested `Money` only where flag1
+# does not.
+kind: Telo.Application
+metadata: { name: FunctionSignatureNestedRef }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  cfg:
+    env: CFG
+    type: object
+    properties: { m: { type: object, properties: { amount: { type: integer } }, required: [amount] } }
+    required: [m]
+    default: { m: { amount: 2 } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Money }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: string }
+  else: { type: object, properties: { amount: { type: integer } }, required: [amount] }
+---
+kind: Telo.Function
+metadata: { name: price }
+params:
+  - { name: n, schema: { type: integer } }
+returns: { schema: { type: object, properties: { m: { $ref: "telo://Self/Money" } }, required: [m] } }
+body: !if
+  if: !cel "variables.flag1"
+  then: !cel "{'m': string(n)}"
+  else: !cel "{'m': {'amount': n}}"
+---
+kind: Telo.Function
+metadata: { name: charge }
+params:
+  - { name: p, schema: { type: object, properties: { m: { $ref: "telo://Self/Money" } }, required: [m] } }
+returns: { schema: { type: boolean } }
+body: !cel "true"
+---
+kind: Telo.Value
+metadata: { name: total }
+value: !cel "Self.price(1).m.amount"
+---
+kind: Telo.Value
+metadata: { name: pay }
+value: !cel "Self.charge(variables.cfg)"

@@ -15,7 +15,7 @@
  *    its reading does, and by the kernel at registration
  *    (`ERR_X_TELO_REF_INVALID_OUTPUT_TO`). What a target's contract declares is
  *    never judged here: a slot may accept any kind;
- *  - the resource ({@link outputToRefusal}): the value at `from` in the
+ *  - the resource ({@link outputToComparison}): the value at `from` in the
  *    source's declared output, null removed (a source returning null presents
  *    nothing), fits that member of the target's resolved input contract — a
  *    pointer the output does not hold, or one it may lack where the target
@@ -29,10 +29,10 @@
  *
  * Browser-safe: no Node built-ins.
  */
-import { followSchemaReferences, resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
+import { followSchemaReferences, type NamedShapeLookup } from "./schema-reference.js";
 import { propertySchemas } from "./manifest-navigation.js";
 import { isJsonPointer, readOutputTo, readRefSlot, type RefOutputTo } from "./ref-slot.js";
-import { judgeSchemaCompatibility, type CompatLookup } from "./schema-compat.js";
+import type { SchemaComparison } from "./schema-comparison.js";
 import { safeRegExp } from "./value-schema-walk.js";
 
 type Schema = Record<string, any>;
@@ -343,71 +343,58 @@ function requiresMember(contract: Located, member: string, shapes: NamedShapeLoo
   return Array.isArray(node.allOf) && node.allOf.some((part: unknown) => isSchema(part) && requiresMember({ node: part, document }, member, shapes, seen));
 }
 
-/** The comparison's reading of references: a document-local pointer in the
- *  document its side is written in, a named shape through `shapes`. */
-function documentLookup(shapes: NamedShapeLookup): CompatLookup {
-  const ids = new WeakMap<object, number>();
-  let next = 0;
-  const idOf = (node: object) => {
-    if (!ids.has(node)) ids.set(node, ++next);
-    return ids.get(node);
-  };
-  return {
-    follow: (side) => {
-      if (typeof side.node.$ref !== "string") return side;
-      const found = resolveSchemaReference(side.node.$ref, side.root, shapes);
-      return found ? { ...side, node: found.node, root: found.document, at: side.node.$ref.startsWith("#") ? side.node.$ref : "#" } : side;
-    },
-    guardKey: (source, target) => `${idOf(source.root)}${source.node.$ref}|${idOf(target.root)}${target.node.$ref}`,
-  };
-}
-
-const DOCUMENT = { label: "" };
+/** What an `outputTo` is held to: a comparison of the value handed over with
+ *  the member it fills, or a refusal found reading the output. */
+export type OutputToJudgement = { readonly comparison: SchemaComparison } | { readonly refusal: string };
 
 /**
- * Why a source producing `produced` cannot fill `outputTo.member` of
- * `consumed` with the value at `outputTo.from` in its output (the whole output
- * without one): one line per definite mismatch, empty when it can — or when
- * either side declares no contract, the output's reading at the pointer cannot
- * be followed, or the target declares no such member (the holder's member
- * check reports that). A pointer the output does not hold, and a value the
- * output may lack where the target requires the member, are mismatches.
+ * What a source producing `produced` is held to as `outputTo.member` of
+ * `consumed`, with the value at `outputTo.from` in its output (the whole
+ * output without one): the comparison whose conflicts are each a definite
+ * mismatch, or the refusal itself where the output does not hold the pointer
+ * or may lack it where the target requires the member — none when either side
+ * declares no contract, the output's reading at the pointer cannot be
+ * followed, or the target declares no such member (the holder's member check
+ * reports that). `shapes` reads each named shape the pointer and the input
+ * contract's root cross.
  */
-export function outputToRefusal(
+export function outputToComparison(
   produced: Schema | undefined,
   consumed: Schema | undefined,
   outputTo: Pick<RefOutputTo, "member" | "from">,
   shapes: NamedShapeLookup,
-): string[] {
-  if (!produced || !consumed) return [];
+): OutputToJudgement | undefined {
+  if (!produced || !consumed) return undefined;
   const presented = withoutNull(produced);
   const contract = followSchemaReferences(consumed, consumed, shapes);
   const { member, from } = outputTo;
   const target = propertySchemas(contract.node).find(([key]) => key === member)?.[1];
-  if (!presented || !isSchema(target)) return [];
+  if (!presented || !isSchema(target)) return undefined;
   let at: Located | undefined = { node: presented, document: produced };
   let certain = true;
   for (const key of from ? pointerSegments(from) : []) {
-    if (!at) return [];
+    if (!at) return undefined;
     const held = heldAt(at, key, shapes, new Set());
-    if (held.kind === "unknown") return [];
-    if (held.kind === "absent") return [`the source's output declares nothing at '${from}'`];
+    if (held.kind === "unknown") return undefined;
+    if (held.kind === "absent") return { refusal: `the source's output declares nothing at '${from}'` };
     certain &&= held.certain;
     at = held.at;
   }
   if (!certain && requiresMember(contract, member, shapes)) {
-    return [`the source's output may lack '${from}', and the member '${member}' it fills is required`];
+    return { refusal: `the source's output may lack '${from}', and the member '${member}' it fills is required` };
   }
-  if (!at) return [];
+  if (!at) return undefined;
   const followed = followSchemaReferences(at.node, at.document, shapes);
   const value = withoutNull(followed.node);
-  if (!value) return [];
-  const { conflicts } = judgeSchemaCompatibility(
-    { node: value, root: followed.document ?? value, at: "#", doc: DOCUMENT },
-    { node: target, root: contract.document ?? contract.node, at: `#/properties/${member}`, doc: DOCUMENT },
-    documentLookup(shapes),
-    ROLES,
-    { targetRefusesUndeclared: true },
-  );
-  return conflicts.map((conflict) => conflict.message);
+  if (!value) return undefined;
+  return {
+    comparison: {
+      kind: "schema",
+      source: { schema: value, root: followed.document ?? value, at: "#" },
+      target: { schema: target, root: contract.document ?? contract.node, at: `#/properties/${member}` },
+      roles: ROLES,
+      options: { targetRefusesUndeclared: true },
+      references: "document",
+    },
+  };
 }
