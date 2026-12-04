@@ -23,7 +23,7 @@ targets:
 ---
 kind: HttpClient.Client
 metadata: { name: browser }
-baseUrl: http://127.0.0.1:8160
+baseUrl: http://127.0.0.1:8163
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -33,7 +33,7 @@ with:
     source: ../telo.yaml
     variables:
       dbFile: !cel "variables.dbFile.joinPath('ui-gallery-sizes-' + uuidv4() + '.db')"
-    ports: { http: 8160 }
+    ports: { http: 8163 }
 targets:
   - !ref app
 steps:
