@@ -1,0 +1,6 @@
+units:
+  cli: Fixed
+body: "`telo run` no longer loses the end of an application's output when a run fails
+  with stdout or stderr piped: it ends with the exit code set rather than exiting at
+  once, which dropped whatever was still queued past the first 128 KiB of a large write
+  — a failing test suite's report lost its error lines."
