@@ -1,5 +1,5 @@
 import { RuntimeError } from "@telorun/sdk";
-import type { CollectionFacts } from "./collection-source.js";
+import type { CollectionFacts } from "./collection-endpoint.js";
 import { plainTypes, type JsonSchema } from "./model-schema.js";
 
 /** Whether a record of `have` fits where the write shape declares `want`. */

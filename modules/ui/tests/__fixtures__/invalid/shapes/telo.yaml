@@ -51,12 +51,10 @@ props:
 kind: Ui.Listing
 metadata: { name: both }
 model: !ref Todo
-presentation:
-  kind: Ui.CollectionPresentation
-  source:
-    kind: Ui.CollectionSource
-    basePath: /api/todos
-    collection: { kind: DataModel.Collection, model: !ref Todo, query: { filters: [], sort: [] } }
+source:
+  kind: Ui.CollectionSource
+  basePath: /api/todos
+  collection: { kind: DataModel.Collection, model: !ref Todo, query: { filters: [], sort: [] } }
 layout:
   kind: Ui.TableLayout
   columns:

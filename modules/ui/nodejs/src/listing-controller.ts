@@ -1,7 +1,7 @@
 import { RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource } from "@telorun/sdk";
 import { mergeAssets, type AssetFile, type Provided, type SpecNode } from "./composite.js";
 import { namedForm } from "./query-controller.js";
-import { presentationAt } from "./collection-presentation.js";
+import { sourceAt } from "./collection-source.js";
 import { modelSchema, type JsonSchema } from "./model-schema.js";
 import { resolveNode, type AuthoredNode } from "./node-resolution.js";
 import type { Binding, StyleRule } from "./row-binding.js";
@@ -15,7 +15,7 @@ import { reloadEveryOf } from "./timed-reload.js";
 import { defaultedPressSpec, pressSpec, type PressConfig } from "./press.js";
 
 type ListingResource = RuntimeResource & {
-  presentation: unknown;
+  source: unknown;
   model: unknown;
   form?: unknown;
   filters?: Record<string, Binding> | null;
@@ -66,7 +66,7 @@ class Listing implements ResourceInstance {
     const resource = this.resource;
     const owner = `Ui.Listing '${resource.metadata.name}'`;
     const schema = modelSchema(resource.model, this.ctx, owner);
-    const { basePath, collection, relations } = await presentationAt(resource.presentation, this.ctx, owner);
+    const { basePath, collection, relations } = await sourceAt(resource.source, this.ctx, owner);
     for (const property of Object.keys(resource.filters ?? {})) {
       if (!Object.hasOwn(schema.properties ?? {}, property)) {
         throw new RuntimeError(

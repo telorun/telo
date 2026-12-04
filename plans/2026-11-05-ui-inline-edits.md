@@ -58,7 +58,7 @@ None.
 
 - A `use: call` slot may declare what its call passes, as the object form of `x-telo-ref.inputs`: each input member mapped to a location in the declaring resource (a Relative JSON Pointer that may continue past reference slots, as a rule's `resolve:` does), or to `{ input: <pointer> }`, a member of the inputs the declaring resource is itself called with — resolved at each of its call sites through that site's `inputs`, at any depth of forwarding. The existing pointer form (the sibling holding an authored argument map) keeps its meaning.
 - A referrer rule with `resolveInputs: [<pointer>…]` binds `inputs` to what the slot reaching the resource passes, each pointer resolved one level as `resolve:` resolves. Without `referrer:` it judges every referrer whose slot passes the named members; each distinct resolved binding is judged once, reported at the referrer's slot, naming the call that supplied the input. A slot passing nothing the rule resolves, or a forwarding cycle, skips the rule (`REFERRER_RULE_SKIPPED`, information); misuse is `REFERRER_RULE_INVALID`.
-- `Ui.Form.fields` and `Ui.Prompt.fields` declare `inputs: { model: <the owner's model> }`; `Ui.Listing.layout` and `compact` declare `inputs: { model, collection: <the presentation's source collection> }`; `Ui.InlineEdit` declares `inputs: { model: { input: /collection/schemas/update } }`.
+- `Ui.Form.fields` and `Ui.Prompt.fields` declare `inputs: { model: <the owner's model> }`; `Ui.Listing.layout` and `compact` declare `inputs: { model, collection: <the source's collection> }`; `Ui.InlineEdit` declares `inputs: { model: { input: /collection/schemas/update } }`.
 - The four field kinds of `ui` state each rule once, over `inputs.model`. A field kind of another module does the same once and is judged in a form, a prompt and a layout with no change to `ui`; one still filtering on `Self.Form` / `Self.Prompt` is judged in a layout only at run time.
 
 At run time the layout invokes each inline field with `{ model: <the collection's update shape> }` and raises `ERR_<code>` for its problems, as a form does, and raises the `ERR_UI_WRITE_*` twins itself.
@@ -133,10 +133,6 @@ metadata: { name: tasksSource }
 collection: !ref tasks
 basePath: /api/tasks
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: tasksPresentation }
-source: !ref tasksSource
----
 # The active team, searched by name; the assignee is stored by e-mail.
 kind: Ui.CollectionOptions
 metadata: { name: teamOptions }
@@ -155,7 +151,7 @@ Every kind of control in one table: a select, a slider that stops being editable
 ```yaml
 kind: Ui.Listing
 metadata: { name: taskTable }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 edit:
   to:
@@ -210,7 +206,7 @@ The board moves a card between statuses with its own `move` — a status is the 
 ```yaml
 kind: Ui.Listing
 metadata: { name: taskBoard }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 pageSize: 10
 layout:
@@ -251,7 +247,7 @@ The component was built against `ui_react_layouts-2` before this change and plac
 ```yaml
 kind: Ui.Listing
 metadata: { name: sprintStrip }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout:
   kind: Ui.ComponentLayout
@@ -306,7 +302,7 @@ Placed inline, it is judged against the tasks' update shape:
 ```yaml
 kind: Ui.Listing
 metadata: { name: taskCards }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout:
   kind: Ui.CardLayout
@@ -326,7 +322,7 @@ layout:
   x-telo-ref:
     kind: Self.ListingLayout
     use: call
-    inputs: { model: 1/model, collection: 1/presentation/source/collection }
+    inputs: { model: 1/model, collection: 1/source/collection }
 ---
 # Ui.InlineEdit, the shape behind `field` and `fields`
 anyOf:

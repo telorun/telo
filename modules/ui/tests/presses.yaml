@@ -54,16 +54,14 @@ content:
       children: [{ type: text, text: Hello }]
     - { type: box, children: [{ type: text, text: Unpressed }] }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: postsPresentation }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/posts
-  collection: { kind: DataModel.Collection, model: !ref Post, query: { filters: [], sort: [] } }
+kind: Ui.CollectionSource
+metadata: { name: postsSource }
+basePath: /api/posts
+collection: { kind: DataModel.Collection, model: !ref Post, query: { filters: [], sort: [] } }
 ---
 kind: Ui.Listing
 metadata: { name: pressedPosts }
-presentation: !ref postsPresentation
+source: !ref postsSource
 model: !ref Post
 press:
   to:
@@ -76,7 +74,7 @@ layout: { kind: Ui.ListLayout }
 ---
 kind: Ui.Listing
 metadata: { name: posts }
-presentation: !ref postsPresentation
+source: !ref postsSource
 model: !ref Post
 layout: { kind: Ui.ListLayout }
 ---

@@ -21,9 +21,10 @@ model: !ref Task
 schemas: { create: !ref Task, update: !ref Task }
 query: { filters: [], sort: [] }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: tasksPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref tasks, basePath: /api/tasks }
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
 ---
 kind: Ui.Page
 metadata: { name: pathParameter }
@@ -31,7 +32,7 @@ path: /tasks/{id}
 title: Task
 children:
   - type: composite
-    ref: { kind: Ui.Form, model: !ref Task, record: { presentation: !ref tasksPresentation, key: !cel "params.id" } }
+    ref: { kind: Ui.Form, model: !ref Task, record: { source: !ref tasksSource, key: !cel "params.id" } }
 ---
 kind: Ui.Page
 metadata: { name: outsideQuery }
@@ -39,4 +40,4 @@ path: /tasks
 title: Tasks
 children:
   - type: composite
-    ref: { kind: Ui.Form, model: !ref Task, record: { presentation: !ref tasksPresentation, key: !cel "data.id" } }
+    ref: { kind: Ui.Form, model: !ref Task, record: { source: !ref tasksSource, key: !cel "data.id" } }

@@ -51,9 +51,13 @@ mounts:
                 kind: Ui.Form
                 model: !ref Invoice
                 record:
-                  presentation:
-                    kind: Ui.CollectionPresentation
-                    source:
-                      kind: Ui.CollectionSource
-                      basePath: /api/invoices
-                      collection: { kind: DataModel.Collection, model: !ref Invoice, key: number, schemas: { create: !ref Invoice }, query: { filters: [], sort: [] } }
+                  source:
+                    kind: Ui.CollectionSource
+                    collection:
+                      kind: DataModel.Collection
+                      model: !ref Invoice
+                      key: number
+                      schemas:
+                        create: !ref Invoice
+                      query: { filters: [], sort: [] }
+                    basePath: /api/invoices

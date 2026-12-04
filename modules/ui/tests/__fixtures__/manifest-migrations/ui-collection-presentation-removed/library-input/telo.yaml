@@ -1,0 +1,25 @@
+# Supplies its presentation to a library taking one as an input.
+kind: Telo.Application
+metadata: { name: PresentationInput }
+imports:
+  U: ../../../../../
+  Dm: ../../../../../../data-model
+  Listing:
+    source: ./lib
+    resources: { presentation: !ref todosPresentation }
+---
+kind: Telo.JsonSchema
+metadata: { name: Todo }
+schema:
+  type: object
+  required: [id, title]
+  properties: { id: { type: integer }, title: { type: string } }
+---
+kind: Dm.Collection
+metadata: { name: todos }
+model: !ref Todo
+query: { filters: [], sort: [] }
+---
+kind: U.CollectionPresentation
+metadata: { name: todosPresentation }
+source: { kind: U.CollectionSource, collection: !ref todos, basePath: /api/todos }

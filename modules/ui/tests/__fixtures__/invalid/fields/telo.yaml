@@ -31,8 +31,8 @@ schema:
   required: [id]
   properties: { id: { type: string }, name: { type: string }, team: { type: string } }
 ---
-kind: Ui.CollectionSource
-metadata: { name: people }
+kind: Ui.CollectionEndpoint
+metadata: { name: peopleEndpoint }
 basePath: /api/people
 collection:
   kind: DataModel.Collection
@@ -45,37 +45,34 @@ collection:
       - { property: team, operator: eq }
     sort: []
 ---
-# A task as it is read: the forms below send `Task`.
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: tasks }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/tasks
-  collection:
-    kind: DataModel.Collection
-    schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
-    model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: integer }, text: { type: string } } } }
-    query: { filters: [{ property: text, operator: contains }], sort: [] }
+basePath: /api/tasks
+collection:
+  kind: DataModel.Collection
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+  model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: integer }, text: { type: string } } } }
+  query: { filters: [{ property: text, operator: contains }], sort: [] }
 ---
 kind: Ui.CollectionOptions
 metadata: { name: personOptions }
 model: !ref Person
 value: !path "row.id"
 label: !cel "row.name"
-source: !ref people
+endpoint: !ref peopleEndpoint
 search: { property: name, operator: contains }
 ---
 kind: Ui.Form
 metadata: { name: fieldUnknown }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields:
   - { kind: Ui.InputField, property: title }
 ---
 kind: Ui.Form
 metadata: { name: fieldDuplicate }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields:
   - text
   - { kind: Ui.InputField, property: text }
@@ -88,20 +85,20 @@ model:
     type: object
     required: [owner]
     properties: { owner: { type: string }, text: { type: string } }
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields: [text]
 ---
 kind: Ui.Form
 metadata: { name: groupUnknown }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields:
   - { kind: Ui.InputField, property: text, group: details }
 ---
 kind: Ui.Form
 metadata: { name: groupDuplicate }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 groups:
   - { name: main, label: Main }
   - { name: main, label: Again }
@@ -110,7 +107,7 @@ fields: [text]
 kind: Ui.Form
 metadata: { name: groupSplit }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 groups:
   - { name: main, label: Main }
 fields:
@@ -121,13 +118,13 @@ fields:
 kind: Ui.Form
 metadata: { name: stateFieldUnknown }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields: [text]
 state: { key: task, address: true, fields: [count] }
 ---
 kind: Ui.Filters
 metadata: { name: filtersStateFieldUnknown }
-presentation: !ref tasks
+source: !ref tasks
 fields:
   - { property: text, operator: contains }
 policy: { state: { key: tasks, address: true, fields: [count] } }
@@ -136,7 +133,7 @@ content: { type: text, text: Tasks }
 kind: Ui.Form
 metadata: { name: inputControl }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields:
   - { kind: Ui.InputField, property: text, control: toggle }
 ---
@@ -153,21 +150,21 @@ fields:
 kind: Ui.Form
 metadata: { name: choiceControl }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields:
   - { kind: Ui.ChoiceField, property: owner, options: !ref personOptions, control: tags }
 ---
 kind: Ui.Form
 metadata: { name: choiceMismatch }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields:
   - { kind: Ui.ChoiceField, property: count, options: !ref personOptions }
 ---
 kind: Ui.Form
 metadata: { name: pickerMismatch }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields:
   - { kind: Ui.PickerField, property: count, options: !ref personOptions }
 ---
@@ -176,7 +173,7 @@ metadata: { name: searchNotAccepted }
 model: !ref Person
 value: !path "row.id"
 label: !cel "row.name"
-source: !ref people
+endpoint: !ref peopleEndpoint
 search: { property: team, operator: contains }
 ---
 kind: Ui.CollectionOptions
@@ -184,14 +181,14 @@ metadata: { name: valueNotFilterable }
 model: !ref Person
 value: !path "row.name"
 label: !cel "row.name"
-source: !ref people
+endpoint: !ref peopleEndpoint
 ---
 kind: Ui.CollectionOptions
 metadata: { name: optionFilterNotAccepted }
 model: !ref Person
 value: !path "row.id"
 label: !cel "row.name"
-source: !ref people
+endpoint: !ref peopleEndpoint
 filters: { name: Ada }
 ---
 kind: Ui.CollectionOptions
@@ -199,5 +196,5 @@ metadata: { name: optionFilterUnknown }
 model: !ref Person
 value: !path "row.id"
 label: !cel "row.name"
-source: !ref people
+endpoint: !ref peopleEndpoint
 filters: { nickname: Ada }

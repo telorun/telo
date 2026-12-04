@@ -19,9 +19,10 @@ model: !ref Task
 schemas: { create: !ref Task, update: !ref Task }
 query: { filters: [], sort: [] }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: tasksPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref tasks, basePath: /api/tasks }
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
 ---
 kind: Ui.Page
 metadata: { name: stringLiteral }
@@ -29,4 +30,4 @@ path: /seven
 title: Seven
 children:
   - type: composite
-    ref: { kind: Ui.Form, model: !ref Task, record: { presentation: !ref tasksPresentation, key: "7" } }
+    ref: { kind: Ui.Form, model: !ref Task, record: { source: !ref tasksSource, key: "7" } }

@@ -1,195 +1,159 @@
+import { RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource } from "@telorun/sdk";
 import {
-  getRefIdentity,
-  refSentinelTarget,
-  RuntimeError,
-  type ResourceContext,
-  type ResourceInstance,
-  type RuntimeResource,
-} from "@telorun/sdk";
-import type { JsonSchema } from "./model-schema.js";
-import type { Binding } from "./row-binding.js";
+  CollectionReader,
+  isCollectionEndpoint,
+  sameCollection,
+  type BasePath,
+  type CollectionEndpointInstance,
+  type CollectionFacts,
+  type Operator,
+} from "./collection-endpoint.js";
+import { destinationAt } from "./destination.js";
+import type { OptionSourceSpec } from "./option-source.js";
+import { mintedChain, type Binding } from "./row-binding.js";
 
-export type Operator = "eq" | "contains" | "gt" | "gte" | "lt" | "lte" | "in" | "absent";
-
-/** What a collection's list request accepts. */
-export interface AcceptedQuery {
-  filters: { property: string; operator: Operator }[];
-  sort: { property: string }[];
-  facets: { property: string }[];
-  /** Present when the collection declares a search: the properties it reads. */
-  search?: { properties: string[] };
-}
-
-/** Which declaration a collection is: its name in the module declaring it. */
-export interface CollectionIdentity {
-  name: string;
-  module?: string;
-}
-
-/** A collection as a screen reads it: its record shape, key and accepted query
- *  as it publishes them, and the target of each relation it declares — unknown
- *  where the relation names it through an import the reader cannot follow. */
-export interface CollectionFacts {
-  identity?: CollectionIdentity;
-  model: JsonSchema;
-  key: string;
-  query: AcceptedQuery;
-  relations: Record<string, { target?: CollectionIdentity }>;
-  /** The bodies the collection's writes accept; a write left out is one it does not accept. */
-  schemas: { create?: JsonSchema; update?: JsonSchema };
-}
-
-/** Where a collection's list endpoint is: a literal path, or a template whose
- *  `{name}` segments `pathParams` fills, each a binding the browser resolves. */
-export type BasePath = string | { path: string; pathParams: Record<string, Binding> };
-
-export interface CollectionSourceInstance {
-  readonly basePath: BasePath;
-  collection(): CollectionFacts;
-}
-
-export function isCollectionSource(candidate: unknown): candidate is CollectionSourceInstance {
-  const source = candidate as CollectionSourceInstance | null;
-  const basePath = source?.basePath as unknown;
-  return (typeof basePath === "string" || (typeof basePath === "object" && basePath !== null)) && typeof source?.collection === "function";
-}
-
-export const sameCollection = (a: CollectionIdentity, b: CollectionIdentity): boolean => a.name === b.name && a.module === b.module;
-
-type Reference = { name: string; alias?: string };
-
-/** The name a reference value carries: a resolved reference or a `!ref` sentinel. */
-function referenceOf(value: unknown): Reference | undefined {
-  const written = value as { __ref?: unknown; name?: unknown; alias?: unknown } | null;
-  if (written && typeof written === "object" && written.__ref === true && typeof written.name === "string") {
-    return { name: written.name, ...(typeof written.alias === "string" ? { alias: written.alias } : {}) };
-  }
-  return refSentinelTarget(value);
-}
-
-type Declaration = RuntimeResource & { relations?: Record<string, { collection?: unknown }> };
-
-/** What a collection publishes: `model`, `key` and `query`. */
-interface CollectionReading {
-  model: { schema: JsonSchema };
-  key: string;
-  query: Partial<AcceptedQuery>;
-  schemas?: { create?: { schema: JsonSchema }; update?: { schema: JsonSchema } };
-}
-
-interface PublishingInstance {
-  snapshot(): unknown;
-}
-
-const isPublishing = (candidate: unknown): candidate is PublishingInstance =>
-  typeof (candidate as PublishingInstance | null)?.snapshot === "function";
-
-function isReading(value: unknown): value is CollectionReading {
-  const reading = value as CollectionReading | null;
-  return (
-    typeof reading?.key === "string" &&
-    reading.model !== null &&
-    typeof reading.model?.schema === "object" &&
-    Array.isArray(reading.query?.filters)
-  );
+/** One relation entry as written. A member holding nothing is one left out. */
+interface RelationConfig {
+  endpoint: unknown;
+  label?: Binding | null;
+  hint?: Binding | null;
+  to?: unknown;
+  search?: { property: string; operator: Operator } | null;
+  pageSize?: number | bigint | null;
 }
 
 type CollectionSourceResource = RuntimeResource & {
   collection: unknown;
-  basePath: string | { path: string; pathParams?: Record<string, Binding> | null };
+  basePath: string | { path: string; pathParams?: Record<string, Binding> | null } | CollectionEndpointInstance;
+  relations?: Record<string, RelationConfig> | null;
 };
 
+/** A collection as a screen works on it: where it is read from, what it is, and
+ *  where each related record is read and labelled from, by property. */
+export interface SourceReading {
+  basePath: BasePath;
+  collection: CollectionFacts;
+  relations: Record<string, OptionSourceSpec>;
+}
+
+export interface CollectionSourceInstance {
+  reading(): Promise<SourceReading>;
+}
+
+export function isCollectionSource(candidate: unknown): candidate is CollectionSourceInstance {
+  return typeof (candidate as CollectionSourceInstance | null)?.reading === "function";
+}
+
+/** Reads the source a `source` slot names. */
+export function sourceAt(value: unknown, ctx: ResourceContext, owner: string, slot = "source"): Promise<SourceReading> {
+  return ctx.resolveRef(value, isCollectionSource, () => `'${slot}' of ${owner}`, "Ui.CollectionSource").reading();
+}
+
+/** Whether `basePath` was written as a template rather than naming an endpoint. */
+function isTemplate(basePath: unknown): basePath is { path: string; pathParams?: Record<string, Binding> | null } {
+  return typeof (basePath as { path?: unknown } | null)?.path === "string";
+}
+
 class CollectionSource implements ResourceInstance, CollectionSourceInstance {
-  readonly basePath: BasePath;
-  private facts?: CollectionFacts;
+  private read?: Promise<SourceReading>;
+  private published: Record<string, unknown> = {};
+  private readonly reader: CollectionReader;
 
   constructor(
     private readonly resource: CollectionSourceResource,
     private readonly ctx: ResourceContext,
-    /** The reference as written, read before injection replaces it. */
-    private readonly written: Reference | undefined,
   ) {
-    const { basePath } = resource;
-    this.basePath = typeof basePath === "string" ? basePath : { path: basePath.path, pathParams: { ...(basePath.pathParams ?? {}) } };
+    this.reader = new CollectionReader(resource.collection, ctx, this.owner);
   }
 
-  /** The declarations lookup, which the relation checks a source feeds need. */
-  private lookup(owner: string): NonNullable<ResourceContext["resolveDeclaredManifest"]> {
-    const lookup = this.ctx.resolveDeclaredManifest?.bind(this.ctx);
-    if (!lookup) {
+  private get owner(): string {
+    return `Ui.CollectionSource '${this.resource.metadata.name}'`;
+  }
+
+  /** Read once: the first call's answer, or refusal, is every call's. */
+  reading(): Promise<SourceReading> {
+    return (this.read ??= this.resolved());
+  }
+
+  private endpointOf(value: unknown, slot: string): CollectionEndpointInstance {
+    return this.ctx.resolveRef(value, isCollectionEndpoint, () => `'${slot}' of ${this.owner}`, "Ui.CollectionEndpoint");
+  }
+
+  private basePath(collection: CollectionFacts): BasePath {
+    const { basePath } = this.resource;
+    if (typeof basePath === "string") return basePath;
+    if (isTemplate(basePath)) return { path: basePath.path, pathParams: { ...(basePath.pathParams ?? {}) } };
+    const endpoint = this.endpointOf(basePath, "basePath");
+    const target = endpoint.collection();
+    if (collection.identity && target.identity && !sameCollection(collection.identity, target.identity)) {
       throw new RuntimeError(
-        "ERR_CONTROLLER_HOST_INCOMPATIBLE",
-        `${owner}: this host cannot read declarations, which reading the collection's relations needs.`,
+        "ERR_UI_SOURCE_ENDPOINT_MISMATCH",
+        `${this.owner}: 'basePath' reads its records through an endpoint of another collection ('${target.identity.name}', not '${collection.identity.name}'). Point 'basePath' at an endpoint of this source's 'collection'.`,
       );
     }
-    return lookup;
+    return endpoint.basePath;
   }
 
-  private declaration(instance: object, owner: string): Declaration | undefined {
-    const reference = this.written ?? (getRefIdentity(instance) ? { name: getRefIdentity(instance)!.name } : undefined);
-    if (!reference) return undefined;
-    return this.lookup(owner)(reference.name, reference.alias) as Declaration | undefined;
-  }
-
-  collection(): CollectionFacts {
-    if (this.facts) return this.facts;
-    const owner = `Ui.CollectionSource '${this.resource.metadata.name}'`;
-    const instance = this.ctx.resolveRef(
-      this.resource.collection,
-      isPublishing,
-      () => `'collection' of ${owner}`,
-      "DataModel.Collection",
-    );
-    const reading = instance.snapshot();
-    if (!isReading(reading)) {
-      throw new RuntimeError(
-        "ERR_REF_UNRESOLVED",
-        `${owner}: 'collection' publishes no record model, key and accepted query. Point it at a collection.`,
-      );
+  private async resolved(): Promise<SourceReading> {
+    const { owner } = this;
+    const collection = this.reader.read();
+    const basePath = this.basePath(collection);
+    const relations: Record<string, OptionSourceSpec> = {};
+    for (const [property, entry] of Object.entries(this.resource.relations ?? {})) {
+      const at = `${owner}: 'relations.${property}'`;
+      const declared = collection.relations[property];
+      if (!declared) {
+        throw new RuntimeError(
+          "ERR_UI_RELATION_UNDECLARED",
+          `${at} presents a relation the collection does not declare. Declare it under the collection's 'relations', or remove this entry.`,
+        );
+      }
+      const related = this.endpointOf(entry.endpoint, `relations.${property}.endpoint`);
+      const target = related.collection();
+      if (declared.target && target.identity && !sameCollection(declared.target, target.identity)) {
+        throw new RuntimeError(
+          "ERR_UI_RELATION_TARGET_MISMATCH",
+          `${at} reads related records from an endpoint whose collection ('${target.identity.name}') is not the relation's target ('${declared.target.name}'). Point 'endpoint' at an endpoint of the collection the relation names.`,
+        );
+      }
+      const search = entry.search ?? undefined;
+      if (search && !target.query.filters.some((f) => f.property === search.property && f.operator === search.operator)) {
+        throw new RuntimeError(
+          "ERR_UI_RELATION_SEARCH_NOT_ACCEPTED",
+          `${at} searches related records with a property and operator their collection does not accept ('${search.operator}' on '${search.property}'). Declare the pair under that collection's 'query.filters', or change 'search'.`,
+        );
+      }
+      if (entry.label == null && target.label === undefined) {
+        throw new RuntimeError(
+          "ERR_UI_RELATION_LABEL_UNDECLARED",
+          `${at} shows related records with no label: it writes none and the related collection declares none. Write 'label', or declare 'label' on the collection.`,
+        );
+      }
+      relations[property] = {
+        type: "collection",
+        schema: target.model,
+        value: { root: "row", path: [target.key] },
+        label: entry.label ?? mintedChain("row", [target.label!]),
+        ...(entry.hint != null ? { hint: entry.hint } : {}),
+        ...(entry.to != null ? { to: await destinationAt(entry.to, this.ctx, () => `${at}.to`) } : {}),
+        basePath: related.basePath,
+        filters: {},
+        pageSize: Number(entry.pageSize ?? 25),
+        ...(search ? { search: { type: "filter", ...search } } : target.query.search ? { search: { type: "text" } } : {}),
+      };
     }
-    const declared = this.declaration(instance as object, owner);
-    const module = declared?.metadata?.module as string | undefined;
-    // A relation's reference is written in the collection's module, so an alias
-    // is that module's import, resolved where the collection was declared.
-    const targetOf = (value: unknown): CollectionIdentity | undefined => {
-      const reference = referenceOf(value);
-      if (!reference) return undefined;
-      if (reference.alias === undefined || reference.alias === "Self") return { name: reference.name, module };
-      const target = this.lookup(owner)(reference.name, reference.alias, declared);
-      return target ? { name: target.metadata.name, module: target.metadata.module as string | undefined } : undefined;
-    };
-    return (this.facts = {
-      ...(declared ? { identity: { name: declared.metadata.name, module } } : {}),
-      model: reading.model.schema,
-      key: reading.key,
-      query: {
-        filters: reading.query.filters ?? [],
-        sort: reading.query.sort ?? [],
-        facets: reading.query.facets ?? [],
-        ...(reading.query.search ? { search: reading.query.search } : {}),
-      },
-      schemas: {
-        ...(reading.schemas?.create ? { create: reading.schemas.create.schema } : {}),
-        ...(reading.schemas?.update ? { update: reading.schemas.update.schema } : {}),
-      },
-      relations: Object.fromEntries(
-        Object.entries(declared?.relations ?? {}).map(([property, entry]) => {
-          const target = targetOf(entry?.collection);
-          return [property, target ? { target } : {}];
-        }),
-      ),
-    });
+    return { basePath, collection, relations };
   }
 
-  init(): void {
-    this.collection();
+  async init(): Promise<void> {
+    this.published = { basePath: (await this.reading()).basePath };
   }
 
   snapshot(): Record<string, unknown> {
-    return { basePath: this.basePath };
+    return this.published;
   }
 }
 
 export async function create(resource: CollectionSourceResource, ctx: ResourceContext): Promise<ResourceInstance> {
-  return new CollectionSource(resource, ctx, referenceOf(resource.collection));
+  return new CollectionSource(resource, ctx);
 }

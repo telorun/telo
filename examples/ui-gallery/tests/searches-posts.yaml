@@ -84,7 +84,7 @@ steps:
   - name: facet
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/api/posts?facet=authorId&search=back" }
   - name: refused
-    invoke: { kind: HttpClient.Request, client: !ref browser, url: "/api/authors?search=sofia" }
+    invoke: { kind: HttpClient.Request, client: !ref browser, url: "/api/people?search=sofia" }
   - name: verifyRequests
     invoke: { kind: Assert.Equals }
     inputs:

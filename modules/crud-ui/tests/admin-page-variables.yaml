@@ -1,0 +1,19 @@
+kind: Telo.Application
+metadata:
+  name: CrudUiAdminPageVariablesTest
+  version: 1.0.0
+  description: |
+    A page variable read in the templated address of a `CrudUi.Admin`'s source
+    is typed from the page placing the admin: a page whose path declares it is
+    accepted, one that does not is refused.
+imports: { Assert: ../../assert }
+targets:
+  - !ref refused
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/page-variables/telo.yaml
+expect:
+  errors:
+    - code: CEL_UNKNOWN_FIELD
+      message: "Ui.Page/withoutVariable: !cel: 'params.team' is not defined (available: none) (as Ui.Page/withoutVariable references it)"

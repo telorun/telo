@@ -50,7 +50,7 @@ once. See [the application's defaults](defaults.md).
 ```yaml
 kind: Ui.Listing
 metadata: { name: tasks }
-presentation: !ref taskPresentation
+source: !ref taskSource
 model: !ref task
 size: sm
 ```

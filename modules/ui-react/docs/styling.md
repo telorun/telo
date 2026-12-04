@@ -770,7 +770,7 @@ near the viewport; a page out of view stands in at its height, with no part.
 | `picker-value` | the chosen values, each its label |
 | `picker-chosen` | one chosen value: its label, a `link` where the source gives one |
 | `picker-trigger` | the button opening the surface the options are chosen in |
-| `picker-search` | the search box in that surface; absent when the source declares no `search` |
+| `picker-search` | the search box in that surface; absent when the source searches nothing (its collection declares no `query.search` and no written pair) |
 | `picker-list` | the options read so far, scrolled for more |
 | `picker-empty` | what a picker says when its source offers nothing |
 | `picker-option` | one option, `on` while chosen |

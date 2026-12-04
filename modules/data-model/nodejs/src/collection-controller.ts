@@ -16,7 +16,7 @@ class Collection implements ResourceInstance {
     if (this.declaration) return this.declaration;
     const owner = `DataModel.Collection '${this.resource.metadata.name}'`;
     const declaration = readCollection(this.resource, this.ctx, owner);
-    const [problem] = collectionProblems(declaration.model, declaration.key, declaration.query, declaration.relations);
+    const [problem] = collectionProblems(declaration.model, declaration.key, declaration.query, declaration.relations, declaration.label);
     if (problem) throw new RuntimeError(`ERR_${problem.code}`, `${owner}: ${problem.message}`);
     return (this.declaration = declaration);
   }
@@ -26,10 +26,11 @@ class Collection implements ResourceInstance {
   }
 
   snapshot(): Record<string, unknown> {
-    const { model, key, query, schemas } = this.read();
+    const { model, key, label, query, schemas } = this.read();
     return {
       model: { schema: model },
       key,
+      ...(label !== undefined ? { label } : {}),
       query,
       schemas: Object.fromEntries(Object.entries(schemas).map(([write, schema]) => [write, { schema }])),
     };

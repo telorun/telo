@@ -78,10 +78,6 @@ basePath: /api/tasks
 ---
 # The hand-written half for a `CrudUi.Admin` with none of the optional keys —
 # the listing in `docs/admin.md` with no `create`, `edit` or `policy`.
-kind: Ui.CollectionPresentation
-metadata: { name: plainPresentation }
-source: !ref tasksSource
----
 # A record's pages, which the openers below point at.
 kind: Ui.Page
 metadata: { name: newTaskPage }
@@ -92,7 +88,7 @@ children:
     ref:
       kind: Ui.Form
       model: !ref Task
-      record: { presentation: !ref plainPresentation }
+      record: { source: !ref tasksSource }
 ---
 kind: Ui.Page
 metadata: { name: taskPage }
@@ -109,29 +105,25 @@ children:
         ref:
           kind: Ui.Form
           model: !ref Task
-          record: { presentation: !ref plainPresentation, key: !cel "data.id" }
+          record: { source: !ref tasksSource, key: !cel "data.id" }
           initialValues: !cel "data"
 ---
 kind: Ui.Listing
 metadata: { name: plainListing }
-presentation: !ref plainPresentation
+source: !ref tasksSource
 model: !ref TaskRow
 delete: true
 ---
 kind: Ui.Filters
 metadata: { name: plainFilters }
-presentation: !ref plainPresentation
+source: !ref tasksSource
 content: { type: composite, ref: !ref plainListing }
 ---
 # The listing in `docs/admin.md`, character for character: what the
 # `CrudUi.Admin` under its Presentation heading expands into.
-kind: Ui.CollectionPresentation
-metadata: { name: taskPresentation }
-source: !ref tasksSource
----
 kind: Ui.Listing
 metadata: { name: taskListing }
-presentation: !ref taskPresentation
+source: !ref tasksSource
 model: !ref TaskRow
 paging: more
 create:
@@ -155,7 +147,7 @@ compact:
 ---
 kind: Ui.Filters
 metadata: { name: taskFilters }
-presentation: !ref taskPresentation
+source: !ref tasksSource
 policy:
   placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
   state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
@@ -271,12 +263,12 @@ mounts:
             - type: composite
               ref:
                 kind: Ui.Filters
-                presentation: !ref plainPresentation
+                source: !ref tasksSource
                 content:
                   type: composite
                   ref:
                     kind: Ui.Listing
-                    presentation: !ref plainPresentation
+                    source: !ref tasksSource
                     model: !ref TaskRow
                     create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage } }
                     delete: true
@@ -287,7 +279,7 @@ mounts:
             - type: composite
               ref:
                 kind: Ui.Filters
-                presentation: !ref plainPresentation
+                source: !ref tasksSource
                 policy:
                   placement: { kind: Ui.CollapsiblePlacement, open: true, show: chosen, controls: chips, summary: chips }
                   apply: button
@@ -296,7 +288,7 @@ mounts:
                   type: composite
                   ref:
                     kind: Ui.Listing
-                    presentation: !ref plainPresentation
+                    source: !ref tasksSource
                     model: !ref TaskRow
                     create:
                       to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: !ref sharedDrawer }

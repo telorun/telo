@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata:
+  name: CrudUiManifestMigrationsTest
+  version: 1.0.0
+  description: |
+    A `CrudUi.Admin` written with `relations` loads: they move onto an inline
+    source that takes the admin's collection and address, and each relation's
+    own source, inline or named in the application, becomes an inline endpoint.
+targets:
+  - !ref adminRelations
+  - !ref adminRelationsNamedSource
+imports: { Assert: ../../assert }
+---
+kind: Assert.Manifest
+metadata: { name: adminRelations }
+source: ./__fixtures__/manifest-migrations/crud-ui-admin-relations-moved/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: CRUD_UI_ADMIN_RELATIONS_MOVED }
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: adminRelationsNamedSource }
+source: ./__fixtures__/manifest-migrations/crud-ui-admin-relations-named-source/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: CRUD_UI_ADMIN_RELATIONS_MOVED }
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+  runs: true

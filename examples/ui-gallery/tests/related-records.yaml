@@ -78,7 +78,7 @@ steps:
           hint: { expression: row.email, chain: { root: row, path: [email] } }
           basePath: /api/authors
           filters: {}
-          search: { property: name, operator: contains }
+          search: { type: text }
           pageSize: 25
         column: [authorId]
         barField: [[eq, all, true]]

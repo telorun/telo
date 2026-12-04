@@ -6,8 +6,7 @@ a confirmed delete on every record.
 
 | Field | | |
 | --- | --- | --- |
-| `source` | required | a `CrudUi.CollectionSource`: the [`Crud.Collection`](https://hub.telo.run/module/oci/ghcr.io/telorun/crud/) and the `basePath` its [`Crud.Api`](https://hub.telo.run/module/oci/ghcr.io/telorun/crud/) is served at |
-| `relations` | optional | how each related record is read, labelled and searched, keyed by a property the collection relates: `{ source, label, hint?, to?, search?, pageSize? }`, as on a [collection presentation](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) |
+| `source` | required | a `CrudUi.CollectionSource`: the [`Crud.Collection`](https://hub.telo.run/module/oci/ghcr.io/telorun/crud/), the `basePath` its [`Crud.Api`](https://hub.telo.run/module/oci/ghcr.io/telorun/crud/) is served at, and the `relations` showing each related record |
 | `filters` | optional | how the filter bar behaves — a [filter policy](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): `placement` (which carries `show`, `controls` and `summary`), `apply`, `state` |
 | `create` | optional | the create button — a [press](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): `to`, usually an opened page of a new record, and `label` (defaults to `create`); over `values`, the property values a layout's create gesture proposes |
 | `edit` | optional | the edit button of each record — a press: `to`, usually an opened page of that record over `row`, and `label` (defaults to `edit`) |
@@ -23,8 +22,11 @@ a confirmed delete on every record.
 `Crud.Collection`, so the admin reads each operation's shape from it: the list
 shape for the listing and the record shape for the filter bar; the create and
 update shapes are the ones your pages' forms are checked against. It is accepted wherever a `Ui.CollectionSource`
-is, so the same source serves a hand-written listing, a picker or another
-admin's relation.
+is, so the same source serves a hand-written listing, filter bar or form.
+
+A `basePath` may also be a path template over the page's variables, or a
+collection endpoint declared once; a page variable it reads must be declared by
+the page placing the admin, or `telo check` reports it.
 
 Give `basePath` the path the `Crud.Api` is served at under the application's
 mount. With the application at `/admin`, `basePath: /api/tasks` reads
@@ -67,23 +69,33 @@ mounts:
 ## Related records
 
 A property the collection relates to another collection (`posts.authorId` →
-authors) is shown through `relations`, and nothing else is restated:
+authors) is shown through the source's `relations`, and nothing else is
+restated:
 
 ```yaml
+kind: CrudUi.CollectionSource
+metadata: { name: postsSource }
+collection: !ref posts
+basePath: /api/posts
+relations:
+  authorId:
+    endpoint: { kind: Ui.CollectionEndpoint, collection: !ref authors, basePath: /api/authors }
+    label: !cel "row.name"
+    search: { property: name, operator: contains }
+---
 kind: CrudUi.Admin
 metadata: { name: postsAdmin }
 source: !ref postsSource
-relations:
-  authorId:
-    source: !ref authorsSource
-    label: !cel "row.name"
-    search: { property: name, operator: contains }
 ```
 
 The listing's author column shows the author's name, the filter bar's author
-filter offers authors by name, both read from `authorsSource`. Whether the filter offers every author
+filter offers authors by name, both read from the endpoint. Every other screen
+over `postsSource` shows the same. Whether the filter offers every author
 or only those present with their counts is the bar's `values` setting, which
 needs an eject.
+
+An application written with `relations` on the admin loads: `telo migrate` moves
+them onto an inline `source` holding the admin's collection and address.
 
 ## Presentation
 
@@ -154,16 +166,12 @@ module depends on no renderer.
 `CrudUi.Admin` generates no forms: a composite cannot add routes to an
 application. A record's create and edit screens are `Ui.Page`s you declare,
 each holding a `Ui.Form` whose `record` names the collection; `create` and
-`edit` are the presses that open them. The form's `record.presentation` is a
-`Ui.CollectionPresentation` over the same source, `record.key` makes it send
+`edit` are the presses that open them. The form's `record.source` is the
+same source, `record.key` makes it send
 `PATCH <basePath>/<key>` instead of `POST <basePath>`, and the form is checked
 against the collection's `schemas.create` / `schemas.update`:
 
 ```yaml
-kind: Ui.CollectionPresentation
-metadata: { name: tasksPresentation }
-source: !ref tasksSource
----
 kind: Ui.Page
 metadata: { name: newTaskPage }
 path: /tasks/new
@@ -174,7 +182,7 @@ children:
     ref:
       kind: Ui.Form
       model: !ref Task
-      record: { presentation: !ref tasksPresentation }
+      record: { source: !ref tasksSource }
       initialValues: !cel "query"
       afterSubmit: again
 ---
@@ -193,7 +201,7 @@ children:
         ref:
           kind: Ui.Form
           model: !ref Task
-          record: { presentation: !ref tasksPresentation, key: !cel "data.id" }
+          record: { source: !ref tasksSource, key: !cel "data.id" }
           initialValues: !cel "data"
 ---
 kind: CrudUi.Admin
@@ -271,13 +279,9 @@ declaration under [Presentation](#presentation), over a collection whose
 `model` is `TaskRecord` and whose `list` is `TaskRow`, it is exactly:
 
 ```yaml
-kind: Ui.CollectionPresentation
-metadata: { name: taskPresentation }
-source: !ref tasksSource
----
 kind: Ui.Listing
 metadata: { name: taskListing }
-presentation: !ref taskPresentation
+source: !ref tasksSource
 model: !ref TaskRow
 paging: more
 create:
@@ -301,15 +305,14 @@ compact:
 ---
 kind: Ui.Filters
 metadata: { name: taskFilters }
-presentation: !ref taskPresentation
+source: !ref tasksSource
 policy:
   placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
   state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
 content: { type: composite, ref: !ref taskListing }
 ```
 
-placed as `{ type: composite, ref: !ref taskFilters }`. The presentation holds
-`relations` when the admin writes them; the listing holds `create` and `edit` as written; the bar holds `policy` when `filters` is
+placed as `{ type: composite, ref: !ref taskFilters }`. The source is handed to both as written; the listing holds `create` and `edit` as written; the bar holds `policy` when `filters` is
 written; both hold `size` when it is written; the listing holds `paging`, `layout`, `compact` and `press` when they
 are written. The pages are yours either way. The two produce the same page, node for node — every member is on the
 wire either way, a default where nothing was written. The listing's `model` is

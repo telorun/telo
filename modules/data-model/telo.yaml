@@ -34,11 +34,12 @@ metadata:
   name: Collection
   description: >-
     One list endpoint of records: the shape of a record, the property
-    identifying it, the bodies a create and a merge-patch update accept, the
-    filters (property and operator), sort orders and facets the endpoint accepts, an optional text search over string properties, and
-    relations from a property to another collection's records. Publishes what
-    it declares; refuses a filter, sort, facet, search or relation that
-    contradicts the record shape.
+    identifying it, the property naming it, the bodies a create and a
+    merge-patch update accept, the filters (property and operator), sort orders
+    and facets the endpoint accepts, an optional text search over string
+    properties, and relations from a property to another collection's records.
+    Publishes what it declares; refuses a label, filter, sort, facet, search or
+    relation that contradicts the record shape.
 capability: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/data-model.mjs&local_path=./nodejs/src/index.ts#CollectionController]
 schema:
@@ -67,6 +68,13 @@ schema:
       description: The property identifying a record. The model declares it and lists it as required.
       type: string
       default: id
+    label:
+      title: Label
+      description: >-
+        The property naming a record, wherever the collection is pointed at: a
+        string, number or boolean property of `model`. Omitted, a record has no
+        name of its own.
+      type: string
     query:
       title: Query
       description: What the list endpoint accepts. Nothing outside it is served.
@@ -166,6 +174,30 @@ schema:
         does not declare its key as a required property. Every record carries
         its key: add it to the model's properties and to its `required`, or name
         the property that identifies a record in `key`.
+    - resolve: [/model]
+      condition: !cel >-
+        !has(self.label) || (has(self.model.schema.properties) && self.label in self.model.schema.properties)
+      code: DATA_MODEL_LABEL_UNKNOWN_PROPERTY
+      message: >-
+        names as `label` a property `model` does not declare. Use a property of
+        `model`, or add this one to it.
+    - resolve: [/model]
+      condition: !cel >-
+        !has(self.label) || !has(self.model.schema.properties) || !(self.label in self.model.schema.properties)
+        || cel.bind(p, self.model.schema.properties[self.label],
+           cel.bind(types,
+             ('type' in p
+               ? (type(p.type) == string ? [p.type] : p.type).filter(t, t != 'null')
+               : ('enum' in p
+                    ? p.enum
+                        .filter(v, type(v) == string || type(v) == bool || type(v) == int || type(v) == double)
+                        .map(v, type(v) == string ? 'string' : (type(v) == bool ? 'boolean' : 'number'))
+                    : [])),
+             size(types) == 0 || types.exists(t, t in ['string', 'number', 'integer', 'boolean'])))
+      code: DATA_MODEL_LABEL_UNSUPPORTED
+      message: >-
+        names as `label` a property that holds an object or a list. A record is
+        named by one plain value: use a string, number or boolean property.
     - resolve: [/model]
       in: /query/filters
       condition: !cel >-

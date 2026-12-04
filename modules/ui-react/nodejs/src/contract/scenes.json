@@ -1497,7 +1497,7 @@
                     "basePath": "/api/people",
                     "filters": {},
                     "pageSize": 1,
-                    "search": {"property":"name","operator":"contains"}
+                    "search": {"type":"filter","property":"name","operator":"contains"}
                   }
                 },
                 {
@@ -1514,7 +1514,7 @@
                     "basePath": "/api/people",
                     "filters": {},
                     "pageSize": 1,
-                    "search": {"property":"name","operator":"contains"}
+                    "search": {"type":"filter","property":"name","operator":"contains"}
                   },
                   "surface": {"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}
                 },
@@ -1532,7 +1532,7 @@
                     "basePath": "/api/nobody",
                     "filters": {},
                     "pageSize": 1,
-                    "search": {"property":"name","operator":"contains"}
+                    "search": {"type":"filter","property":"name","operator":"contains"}
                   },
                   "surface": {"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}
                 },

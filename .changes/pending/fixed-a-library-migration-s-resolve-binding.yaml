@@ -1,0 +1,7 @@
+units:
+  analyzer: Fixed
+body: A library migration's `resolve:` binding reads a `!ref` the consuming module wrote
+  even after another library's migration moved it into the node being rewritten,
+  resolving it where the module wrote it. Such a reference to a declaration of the same
+  module no longer fails with `MIGRATION_FAILED` as a declaration of another module
+  instance; a reference to another module's declaration still does.

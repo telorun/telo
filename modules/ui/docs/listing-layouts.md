@@ -10,7 +10,7 @@ declared once whatever the layout.
 ```yaml
 kind: Ui.Listing
 metadata: { name: tasks }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout:
   kind: Ui.BoardLayout
@@ -65,13 +65,13 @@ its own, so a compact layout cannot be nested.
   `query` and `params`; the same key on every layout drawing records with it. Omitted, a
   stack of the record's values, one `value` node per model property but the
   collection's key, in declaration order. A `value` node over `row.<property>`
-  where the presentation presents that property's relation shows the related
+  where the source presents that property's relation shows the related
   record's label.
 - **`groups`** — a `Ui.Grouping`, `{ property, values }`: one read per value of
   `property`, each adding `<property>=<value>`. `values` is `all` (the default)
   — the property's `enum`, `null` aside, or a boolean's two, else the related
-  records of the relation the presentation presents for it, paged from its
-  source — or `present`, the values the facet request answers under the
+  records of the relation the source presents for it, paged from its
+  endpoint — or `present`, the values the facet request answers under the
   listing's and the bar's filters, each with its count. A group's count is its
   read's `total`; the facet request is needed only for `present`.
 - **`span`** — a `Ui.Span`, `{ start, end? }`: the `date` or `date-time`
@@ -166,7 +166,7 @@ property its value names:
 - **Sorting** — a column is sortable exactly when its value is `row.<property>`
   and the collection's `query.sort` lists that property.
 - **Related record** — a column whose value is `row.<property>`, where the
-  presentation presents that property's relation, shows the related record's
+  source presents that property's relation, shows the related record's
   label, linked where the relation gives `to`.
 - **Presentation** — from the property's `type` and `format`: a boolean as Yes
   or No, a `format: date` string as a date, and so on. A `format: uri` or
@@ -304,7 +304,7 @@ listing still raises `ui`'s twin of each when it is first read.
 
 Each a referrer rule on the listing using the layout (`REFERRER_RULE_VIOLATED`,
 in `data.rule`), resolving the collection through
-`/presentation/source/collection`; the listing raises its `ERR_` twin from the
+`/source/collection`; the listing raises its `ERR_` twin from the
 layout's `problems` when it is first read.
 
 | Rule | Layouts | When |
@@ -313,7 +313,7 @@ layout's `problems` when it is first read.
 | `UI_LAYOUT_GROUP_UNSUPPORTED` | board, timeline, component | the grouped property does not hold one plain value |
 | `UI_LAYOUT_GROUP_NOT_FILTERABLE` | board, timeline, component | the collection does not accept `{ property, operator: eq }` for it |
 | `UI_LAYOUT_GROUPS_NOT_FACETED` | board, timeline, component | `values: present` on a property the collection does not list under `query.facets` |
-| `UI_LAYOUT_GROUPS_NOT_ENUMERABLE` | board, timeline, component | `values: all` on a property with no `enum`, not a boolean, and with no relation the presentation presents |
+| `UI_LAYOUT_GROUPS_NOT_ENUMERABLE` | board, timeline, component | `values: all` on a property with no `enum`, not a boolean, and with no relation the source presents |
 | `UI_LAYOUT_SPAN_NOT_DATE` | calendar, timeline, component | `start` / `end` is not a string of `format: date` or `date-time`, or the two differ in format |
 | `UI_LAYOUT_SPAN_NOT_FILTERABLE` | calendar, timeline, component | without `end`, the collection lacks `{start, gte}` or `{start, lte}`; with `end`, it lacks `{start, lte}` or `{end, gte}` |
 | `UI_LAYOUT_PARENT_NOT_SELF_RELATION` | tree, component | `parent` has no relation whose target is the listing's own collection |

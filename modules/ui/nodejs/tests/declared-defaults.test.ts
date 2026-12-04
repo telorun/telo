@@ -15,7 +15,7 @@ import * as SplitViewController from "../src/split-view-controller.js";
 import { asideFrame } from "../src/aside.js";
 import { NavbarController, NavigationColumnController } from "../src/navigation-panes.js";
 import { IconButtonController } from "../src/button-display.js";
-import * as CollectionPresentationController from "../src/collection-presentation.js";
+import * as CollectionSourceController from "../src/collection-source.js";
 import * as ListingController from "../src/listing-controller.js";
 import * as FormController from "../src/form-controller.js";
 import * as TableLayoutController from "../src/table-layout.js";
@@ -53,9 +53,15 @@ const facts = (filters: Schema[] = [], model: Schema = { type: "object", propert
   query: { filters, sort: [], facets: [] },
   relations: {},
 });
-const source = (basePath: string, collection: Schema = facts()) => ({ basePath, collection: () => collection });
-const presentation = (basePath: string, collection: Schema = facts()) => ({
-  presentation: () => ({ basePath, collection, relations: {} }),
+const endpoint = (basePath: string, collection: Schema = facts()) => ({ basePath, collection: () => collection });
+const source = (basePath: string, collection: Schema = facts()) => ({
+  reading: () => ({ basePath, collection, relations: {} }),
+});
+/** A collection as a source reads it: the instance's reading, named so its declaration is found. */
+const collectionOf = (name: string, filters: Schema[] = []) => ({
+  __ref: true,
+  name,
+  snapshot: () => ({ model: { schema: { type: "object", properties: {} } }, key: "id", query: { filters, sort: [], facets: [] } }),
 });
 
 /** A placement's display members declare no default, so a `compact` placement
@@ -89,7 +95,7 @@ describe("a default the manifest declares", () => {
   it("is what a filter bar carries for a policy member, a field member and a state member left out", async () => {
     const bar = (policy?: Schema) =>
       provided(FiltersController, {
-        presentation: presentation(
+        source: source(
           "/api/todos",
           facts([{ property: "text", operator: "contains" }], { type: "object", properties: { text: { type: "string" } } }),
         ),
@@ -165,24 +171,29 @@ describe("a default the manifest declares", () => {
       model: { type: "object", properties: { id: { type: "string" } } },
       value: { root: "row", path: ["id"] },
       label: { root: "row", path: ["id"] },
-      source: source("/api/people", facts([{ property: "id", operator: "in" }])),
+      endpoint: endpoint("/api/people", facts([{ property: "id", operator: "in" }])),
       pageSize: undefined,
     });
     expect({ pageSize: spec.pageSize }).toEqual(defaultsOf(declared("CollectionOptions")));
   });
 
-  it("is what a presentation's relation sends for a page size left out", async () => {
+  it("is what a source's relation sends for a page size left out", async () => {
     const authors = facts([{ property: "id", operator: "in" }]);
-    const posts = { ...facts(), relations: { authorId: {} } };
-    const instance = await CollectionPresentationController.create(
+    const declarations: Record<string, Schema> = {
+      posts: { metadata: { name: "posts" }, relations: { authorId: { collection: { __ref: true, name: "authors" } } } },
+      authors: { metadata: { name: "authors" } },
+    };
+    const lookup = { ...ctx, resolveDeclaredManifest: (name: string) => declarations[name] } as unknown as ResourceContext;
+    const instance = await CollectionSourceController.create(
       resource({
-        source: source("/api/posts", posts),
-        relations: { authorId: { source: source("/api/authors", authors), label: { root: "row", path: ["name"] }, pageSize: undefined } },
+        collection: collectionOf("posts"),
+        basePath: "/api/posts",
+        relations: { authorId: { endpoint: endpoint("/api/authors", authors), label: { root: "row", path: ["name"] }, pageSize: undefined } },
       }),
-      ctx,
+      lookup,
     );
-    const { relations } = await (instance as unknown as { presentation(): Promise<Schema> }).presentation();
-    expect({ pageSize: relations.authorId.pageSize }).toEqual(defaultsOf(declared("Relations").additionalProperties));
+    const { relations } = await (instance as unknown as { reading(): Promise<Schema> }).reading();
+    expect({ pageSize: relations.authorId.pageSize }).toEqual(defaultsOf(declared("Relation")));
   });
 
   it("is what a chat carries for a switch and a composer member left out, and an icon button for its label", async () => {
@@ -220,7 +231,7 @@ describe("a default the manifest declares", () => {
 
   it("is what a listing carries for a member left out", async () => {
     const { node } = await provided(ListingController, {
-      presentation: presentation("/api/todos"),
+      source: source("/api/todos"),
       model: { type: "object", properties: {} },
       pageSize: undefined,
       paging: undefined,
@@ -236,7 +247,7 @@ describe("a default the manifest declares", () => {
 
   it("is a table layout's with nothing listed, for a listing that names no layout", async () => {
     const model = { type: "object", properties: { id: { type: "string" }, title: { type: "string" } } };
-    const listing = (layout?: unknown) => provided(ListingController, { presentation: presentation("/api/todos"), model, layout });
+    const listing = (layout?: unknown) => provided(ListingController, { source: source("/api/todos"), model, layout });
     const table = await TableLayoutController.create(resource({ columns: undefined }), ctx);
     expect(JSON.stringify((await listing()).node)).toBe(JSON.stringify((await listing(table)).node));
   });
@@ -271,7 +282,7 @@ describe("a default the manifest declares", () => {
     const collection = { ...facts(), schemas: { create: { type: "object", properties: {} } } };
     const { node } = await provided(FormController, {
       model: { type: "object", properties: {} },
-      record: { presentation: presentation("/api/todos", collection) },
+      record: { source: source("/api/todos", collection) },
     });
     expect(node.record).toEqual({ basePath: "/api/todos", key: null, answer: collection.model });
     expect(node.initialValues).toBeNull();
@@ -282,7 +293,7 @@ describe("a default the manifest declares", () => {
     const to = { provide: async () => ({ type: "navigate", href: "/new" }) };
     const model = { type: "object", properties: {} };
     const listing = async (config: Schema) =>
-      (await provided(ListingController, { model, presentation: presentation("/api/todos"), ...config })).node;
+      (await provided(ListingController, { model, source: source("/api/todos"), ...config })).node;
     const both = await listing({ create: { to }, edit: { to } });
     expect(both.create).toEqual({ to: await to.provide(), label: { set: "Ui.Translations", key: "create" } });
     expect(both.edit).toEqual({ to: await to.provide(), label: { set: "Ui.Translations", key: "edit" } });

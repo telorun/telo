@@ -1,0 +1,79 @@
+# A `CrudUi.Admin` written with the `relations` key it no longer has, an entry
+# naming a source the application declares.
+kind: Telo.Application
+metadata: { name: AdminRelationsNamedSource }
+imports: { Cu: ../../../../, Crud: ../../../../../crud, SQLite: ../../../../../sqlite, Ui: ../../../../../ui }
+---
+kind: SQLite.Table
+metadata: { name: authorsTable }
+table: authors
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  name: { type: text, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: postsTable }
+table: posts
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  title: { type: text, nullable: false }
+  author_id: { type: integer }
+foreignKeys:
+  author: { columns: [author_id], references: { table: !ref authorsTable, columns: [id] } }
+---
+kind: Telo.JsonSchema
+metadata: { name: AuthorDraft }
+schema: { type: object, required: [name], additionalProperties: false, properties: { name: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Author }
+extends: AuthorDraft
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: PostDraft }
+schema:
+  type: object
+  required: [title]
+  additionalProperties: false
+  properties: { title: { type: string }, authorId: { type: integer } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Post }
+extends: PostDraft
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: Crud.Collection
+metadata: { name: authors }
+model: !ref Author
+label: name
+table: !ref authorsTable
+schemas: { list: !ref Author, create: !ref AuthorDraft, update: !ref AuthorDraft }
+query: { filters: [{ property: id, operator: in }, { property: name, operator: contains }], sort: [{ property: name }] }
+---
+kind: Crud.Collection
+metadata: { name: posts }
+model: !ref Post
+table: !ref postsTable
+schemas: { list: !ref Post, create: !ref PostDraft, update: !ref PostDraft }
+query: { filters: [{ property: authorId, operator: eq }], sort: [{ property: title }] }
+relations:
+  authorId: { collection: !ref authors }
+---
+kind: Cu.CollectionSource
+metadata: { name: authorsSource }
+collection: !ref authors
+basePath: /api/authors
+---
+kind: Cu.CollectionSource
+metadata: { name: postsSource }
+collection: !ref posts
+basePath: /api/posts
+---
+kind: Cu.Admin
+metadata: { name: postsAdmin }
+source: !ref postsSource
+relations:
+  authorId:
+    source: !ref authorsSource
+    label: !cel "row.name"

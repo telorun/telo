@@ -44,29 +44,27 @@ children:
   - type: composite
     ref:
       kind: Ui.Filters
-      presentation:
-        kind: Ui.CollectionPresentation
-        source:
-          kind: Ui.CollectionSource
-          basePath: /api/time-entries
-          collection:
-            kind: DataModel.Collection
-            model:
-              kind: Telo.JsonSchema
-              schema:
-                type: object
-                required: [id]
-                properties:
-                  id: { type: string }
-                  startedAt: { type: string, format: date-time, title: Started }
-                  tag: { type: string, enum: [billable, internal] }
-            query:
-              filters:
-                - { property: startedAt, operator: gte }
-                - { property: startedAt, operator: lt }
-                - { property: startedAt, operator: absent }
-                - { property: tag, operator: in }
-              sort: []
+      source:
+        kind: Ui.CollectionSource
+        basePath: /api/time-entries
+        collection:
+          kind: DataModel.Collection
+          model:
+            kind: Telo.JsonSchema
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string }
+                startedAt: { type: string, format: date-time, title: Started }
+                tag: { type: string, enum: [billable, internal] }
+          query:
+            filters:
+              - { property: startedAt, operator: gte }
+              - { property: startedAt, operator: lt }
+              - { property: startedAt, operator: absent }
+              - { property: tag, operator: in }
+            sort: []
       fields:
         - !ref started
         - { property: startedAt, operator: absent }
@@ -81,29 +79,27 @@ children:
   - type: composite
     ref:
       kind: Ui.Filters
-      presentation:
-        kind: Ui.CollectionPresentation
-        source:
-          kind: Ui.CollectionSource
-          basePath: /api/tasks
-          collection:
-            kind: DataModel.Collection
-            model:
-              kind: Telo.JsonSchema
-              schema:
-                type: object
-                required: [id]
-                properties:
-                  id: { type: string }
-                  dueOn: { type: string, format: date, title: Due }
-                  doneOn: { type: string, format: date, title: Done }
-            query:
-              filters:
-                - { property: dueOn, operator: gte }
-                - { property: dueOn, operator: lte }
-                - { property: doneOn, operator: gte }
-                - { property: doneOn, operator: lte }
-              sort: []
+      source:
+        kind: Ui.CollectionSource
+        basePath: /api/tasks
+        collection:
+          kind: DataModel.Collection
+          model:
+            kind: Telo.JsonSchema
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string }
+                dueOn: { type: string, format: date, title: Due }
+                doneOn: { type: string, format: date, title: Done }
+          query:
+            filters:
+              - { property: dueOn, operator: gte }
+              - { property: dueOn, operator: lte }
+              - { property: doneOn, operator: gte }
+              - { property: doneOn, operator: lte }
+            sort: []
       fields:
         - { kind: Ui.DateRangeFilter, property: dueOn }
         - { kind: Weeks.WeekFilter, property: doneOn }

@@ -15,14 +15,15 @@ schema: { type: object, required: [id, title], properties: { id: { type: integer
 # No `columns`: `ui` makes one per property, and writes none of them anywhere.
 kind: Ui.Listing
 metadata: { name: rows }
-presentation:
-  kind: Ui.CollectionPresentation
-  source:
-    kind: Ui.CollectionSource
-    basePath: /api/rows
-    collection: { kind: DataModel.Collection, model: !ref Row, query: { filters: [], sort: [] } }
 model: !ref Row
 layout: { kind: Ui.TableLayout }
+source:
+  kind: Ui.CollectionSource
+  collection:
+    kind: DataModel.Collection
+    model: !ref Row
+    query: { filters: [], sort: [] }
+  basePath: /api/rows
 ---
 kind: Ui.Page
 metadata: { name: columnsPage }

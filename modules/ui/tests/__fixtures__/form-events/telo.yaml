@@ -52,26 +52,23 @@ schema:
     team: { type: string, enum: [north, south] }
     status: { type: string, enum: [active, away] }
 ---
-# Named: the board lists it and the create page's form writes it.
-kind: Ui.CollectionPresentation
-metadata: { name: peoplePresentation }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/people
-  collection:
-    kind: DataModel.Collection
-    model: !ref Person
-    schemas:
-      create:
-        kind: Telo.JsonSchema
-        schema:
-          type: object
-          required: [name, team, status]
-          properties:
-            name: { type: string }
-            team: { type: string, enum: [north, south] }
-            status: { type: string, enum: [active, away] }
-    query: { filters: [{ property: team, operator: eq }, { property: status, operator: eq }], sort: [] }
+kind: Ui.CollectionSource
+metadata: { name: peopleSource }
+basePath: /api/people
+collection:
+  kind: DataModel.Collection
+  model: !ref Person
+  schemas:
+    create:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [name, team, status]
+        properties:
+          name: { type: string }
+          team: { type: string, enum: [north, south] }
+          status: { type: string, enum: [active, away] }
+  query: { filters: [{ property: team, operator: eq }, { property: status, operator: eq }], sort: [] }
 ---
 kind: Telo.JsonSchema
 metadata: { name: DraftModel }
@@ -226,7 +223,7 @@ mounts:
                 kind: Ui.Listing
                 form: !ref previewForm
                 model: !ref Person
-                presentation: !ref peoplePresentation
+                source: !ref peopleSource
                 filters: { team: !cel "form.team" }
                 layout:
                   kind: Ui.BoardLayout
@@ -260,7 +257,7 @@ mounts:
                       name: { type: string, title: Name }
                       team: { type: string, enum: [north, south] }
                       status: { type: string, enum: [active, away] }
-                record: { presentation: !ref peoplePresentation }
+                record: { source: !ref peopleSource }
                 afterSubmit: keep
                 # The default write's answer is the stored person, typed from the collection's model.
                 onSuccess:

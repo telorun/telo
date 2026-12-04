@@ -12,28 +12,26 @@ schema:
   required: [id]
   properties: { id: { type: integer }, text: { type: string } }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: todos }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/todos
-  collection:
-    kind: DataModel.Collection
-    model: !ref Todo
-    query:
-      filters:
-        - { property: text, operator: contains }
-      sort: []
+basePath: /api/todos
+collection:
+  kind: DataModel.Collection
+  model: !ref Todo
+  query:
+    filters:
+      - { property: text, operator: contains }
+    sort: []
 ---
 kind: Ui.Filters
 metadata: { name: keepsNothing }
-presentation: !ref todos
+source: !ref todos
 policy: { state: { key: todos } }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: addressOff }
-presentation: !ref todos
+source: !ref todos
 policy: { state: { key: todos, address: false } }
 content: { type: text, text: Todos }
 ---
@@ -55,14 +53,14 @@ key: todos
 ---
 kind: Ui.Filters
 metadata: { name: searchOperator }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { operator: search }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: policyShow }
-presentation: !ref todos
+source: !ref todos
 policy: { show: chosen }
 content: { type: text, text: Todos }
 ---

@@ -48,17 +48,15 @@ metadata: { name: restoreProject }
 inputModel: !ref ProjectRef
 url: { path: "/api/projects/{id}/restore", pathParams: { id: !cel "input.id" } }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: projectsPresentation }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/projects
-  collection:
-    kind: DataModel.Collection
-    model: !ref Project
-    key: id
-    schemas: { create: !ref ProjectName, update: !ref ProjectName }
-    query: { filters: [], sort: [] }
+kind: Ui.CollectionSource
+metadata: { name: projectsSource }
+basePath: /api/projects
+collection:
+  kind: DataModel.Collection
+  model: !ref Project
+  key: id
+  schemas: { create: !ref ProjectName, update: !ref ProjectName }
+  query: { filters: [], sort: [] }
 ---
 kind: Ui.Page
 metadata: { name: projectPage }
@@ -68,7 +66,7 @@ children: [{ type: text, text: Project }]
 ---
 kind: Ui.Listing
 metadata: { name: projects }
-presentation: !ref projectsPresentation
+source: !ref projectsSource
 model: !ref Project
 delete:
   onSuccess:
@@ -107,13 +105,13 @@ rowActions:
 ---
 kind: Ui.Listing
 metadata: { name: deletable }
-presentation: !ref projectsPresentation
+source: !ref projectsSource
 model: !ref Project
 delete: true
 ---
 kind: Ui.Listing
 metadata: { name: undeletable }
-presentation: !ref projectsPresentation
+source: !ref projectsSource
 model: !ref Project
 ---
 kind: Ui.View
@@ -148,7 +146,7 @@ onFailure:
 kind: Ui.Form
 metadata: { name: rename }
 model: !ref ProjectName
-record: { presentation: !ref projectsPresentation }
+record: { source: !ref projectsSource }
 onSuccess: [{ kind: Ui.Toast, text: Saved. }]
 ---
 kind: Telo.Sequence

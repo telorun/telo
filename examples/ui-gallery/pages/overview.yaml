@@ -214,7 +214,7 @@ content:
     - type: composite
       ref: &styleRules
         kind: Ui.Listing
-        presentation: { kind: Ui.CollectionPresentation, source: !ref projectsSource }
+        source: !ref projectsSource
         model: !ref Project
         layout:
           kind: Ui.TableLayout

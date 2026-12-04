@@ -183,13 +183,13 @@ export * as PageController from "./page-controller.js";
 export * as PageLayoutController from "./page-layout.js";
 export { NavbarController, NavigationColumnController } from "./navigation-panes.js";
 export * as QueryController from "./query-controller.js";
+export * as CollectionEndpointController from "./collection-endpoint.js";
 export * as CollectionSourceController from "./collection-source.js";
 export * as ConversationSourceController from "./conversation-source.js";
 export * as ChatController from "./chat-controller.js";
 export * as SplitViewController from "./split-view-controller.js";
 export * as TimeSeriesChartController from "./time-series-chart-controller.js";
 export { IconButtonController, TextButtonController } from "./button-display.js";
-export * as CollectionPresentationController from "./collection-presentation.js";
 export * as ListingController from "./listing-controller.js";
 export * as TableLayoutController from "./table-layout.js";
 export {

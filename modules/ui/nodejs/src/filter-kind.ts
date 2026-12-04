@@ -1,5 +1,5 @@
 import type { ResourceContext, ResourceInstance, RuntimeResource } from "@telorun/sdk";
-import type { Operator } from "./collection-source.js";
+import type { Operator } from "./collection-endpoint.js";
 import { dateRangeEntryProblems, dateRangeEntrySpec, type DateRangeEntryConfig, type DateRangeEntrySpec } from "./date-range-presets.js";
 import type { FieldProblem } from "./field-answer.js";
 import { fragmentSchema, labelOf, type JsonSchema } from "./model-schema.js";

@@ -102,25 +102,33 @@ query:
 relations:
   managerId: { collection: !ref employees }
 ---
-kind: Ui.CollectionSource
-metadata: { name: peopleSource }
+kind: Ui.CollectionEndpoint
+metadata: { name: peopleEndpoint }
 collection: !ref people
 basePath: /api/people
+---
+kind: Ui.CollectionEndpoint
+metadata: { name: employeesEndpoint }
+collection: !ref employees
+basePath: /api/employees
 ---
 kind: Ui.CollectionSource
 metadata: { name: employeesSource }
 collection: !ref employees
-basePath: /api/employees
----
-kind: Ui.CollectionPresentation
-metadata: { name: tasksPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref tasks, basePath: /api/tasks }
+basePath: !ref employeesEndpoint
 relations:
-  assigneeId: { source: !ref peopleSource, label: !cel "row.name" }
+  managerId: { endpoint: !ref employeesEndpoint, label: !cel "row.name" }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+relations:
+  assigneeId: { endpoint: !ref peopleEndpoint, label: !cel "row.name" }
 ---
 kind: Ui.Listing
 metadata: { name: board }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout:
   kind: Ui.BoardLayout
@@ -142,19 +150,19 @@ compact: { kind: Ui.CardLayout }
 ---
 kind: Ui.Listing
 metadata: { name: presentBoard }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout: { kind: Ui.BoardLayout, groups: { property: status, values: present } }
 ---
 kind: Ui.Listing
 metadata: { name: assigneeBoard }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout: { kind: Ui.BoardLayout, groups: { property: assigneeId } }
 ---
 kind: Ui.Listing
 metadata: { name: calendar }
-presentation: { kind: Ui.CollectionPresentation, source: { kind: Ui.CollectionSource, collection: !ref events, basePath: /api/events } }
+source: { kind: Ui.CollectionSource, collection: !ref events, basePath: /api/events }
 model: !ref Event
 layout:
   kind: Ui.CalendarLayout
@@ -163,11 +171,7 @@ layout:
 ---
 kind: Ui.Listing
 metadata: { name: tree }
-presentation:
-  kind: Ui.CollectionPresentation
-  source: !ref employeesSource
-  relations:
-    managerId: { source: !ref employeesSource, label: !cel "row.name" }
+source: !ref employeesSource
 model: !ref Employee
 layout:
   kind: Ui.TreeLayout
@@ -186,19 +190,20 @@ metadata: { name: bookings }
 model: !ref Booking
 query: { filters: [{ property: roomId, operator: eq }], sort: [], facets: [{ property: roomId }] }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: bookingsPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref bookings, basePath: /api/bookings }
+kind: Ui.CollectionSource
+metadata: { name: bookingsSource }
+collection: !ref bookings
+basePath: /api/bookings
 ---
 kind: Ui.Listing
 metadata: { name: roomPlan }
-presentation: !ref bookingsPresentation
+source: !ref bookingsSource
 model: !ref Booking
 layout: { kind: Rooms.RoomPlan, room: roomId, title: Rooms }
 ---
 kind: Ui.Listing
 metadata: { name: component }
-presentation: !ref bookingsPresentation
+source: !ref bookingsSource
 model: !ref Booking
 layout:
   kind: Ui.ComponentLayout

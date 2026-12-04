@@ -47,13 +47,15 @@ key: slug
 schemas: { create: !ref TaskInput, update: !ref TaskInput }
 query: { filters: [], sort: [] }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: tasksPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref tasks, basePath: /api/tasks }
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: docsPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref docs, basePath: /api/docs }
+kind: Ui.CollectionSource
+metadata: { name: docsSource }
+collection: !ref docs
+basePath: /api/docs
 ---
 kind: Ui.Page
 metadata: { name: taskPage }
@@ -70,7 +72,7 @@ children:
         ref:
           kind: Ui.Form
           model: !ref TaskInput
-          record: { presentation: !ref tasksPresentation, key: !cel "data.id" }
+          record: { source: !ref tasksSource, key: !cel "data.id" }
           initialValues: !cel "data"
           unsaved: discard
           afterSubmit: keep
@@ -84,7 +86,7 @@ children:
     ref:
       kind: Ui.Form
       model: !ref TaskInput
-      record: { presentation: !ref docsPresentation, key: !cel "params.slug" }
+      record: { source: !ref docsSource, key: !cel "params.slug" }
       initialValues: !cel "params"
 ---
 kind: Ui.Page
@@ -96,7 +98,7 @@ children:
     ref:
       kind: Ui.Form
       model: !ref TaskInput
-      record: { presentation: !ref tasksPresentation }
+      record: { source: !ref tasksSource }
       afterSubmit: again
 ---
 kind: Telo.Sequence
@@ -151,5 +153,5 @@ source: ./__fixtures__/invalid/record-key-literal/telo.yaml
 expect:
   errors:
     - code: SCHEMA_VIOLATION
-      message: "Ui.Page/stringLiteral: `children[0].ref.record.key` does not satisfy the type declared at `children[0].ref.{ from: /record/presentation/source/collection/model, member: /key }`: / must be integer"
+      message: "Ui.Page/stringLiteral: `children[0].ref.record.key` does not satisfy the type declared at `children[0].ref.{ from: /record/source/collection/model, member: /key }`: / must be integer"
   runFails: "must be integer"

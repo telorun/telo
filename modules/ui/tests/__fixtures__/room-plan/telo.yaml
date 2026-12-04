@@ -44,10 +44,10 @@ schema:
     title: { type: string, description: The heading drawn above the plan. }
   x-telo-referrer-rules:
     - referrer: Ui.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
-        has(referrer.presentation.source.collection.query.filters)
-        && referrer.presentation.source.collection.query.filters.exists(f, f.property == self.room && f.operator == 'eq')
+        has(referrer.source.collection.query.filters)
+        && referrer.source.collection.query.filters.exists(f, f.property == self.room && f.operator == 'eq')
       code: UI_LAYOUT_GROUP_NOT_FILTERABLE
       message: >-
         lays bookings out by a room property the collection does not accept an

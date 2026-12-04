@@ -17,12 +17,10 @@ children:
 ---
 kind: Ui.Listing
 metadata: { name: tasks }
-presentation:
-  kind: Ui.CollectionPresentation
-  source:
-    kind: Ui.CollectionSource
-    basePath: /api/tasks
-    collection: { kind: DataModel.Collection, model: !ref Task, query: { filters: [], sort: [] } }
+source:
+  kind: Ui.CollectionSource
+  basePath: /api/tasks
+  collection: { kind: DataModel.Collection, model: !ref Task, query: { filters: [], sort: [] } }
 model: !ref Task
 create:
   to:

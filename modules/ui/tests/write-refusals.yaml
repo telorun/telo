@@ -32,9 +32,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateUnknown at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateType at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateType at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
 ---
 kind: Assert.Manifest
 metadata: { name: createUndeclaredAtRuntime }
@@ -50,9 +50,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateUnknown at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateType at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateType at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
   runFails: "Ui.Form 'createUndeclared': 'record' names a collection that declares no 'schemas.create'"
 ---
 kind: Assert.Manifest
@@ -69,9 +69,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateUnknown at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateType at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateType at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
   runFails: "Ui.Form 'updateUndeclared': 'record' names a collection that declares no 'schemas.update'"
 ---
 kind: Assert.Manifest
@@ -88,9 +88,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateUnknown at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateType at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateType at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
   runFails: "Ui.Form 'shapeUnknown': 'model' declares 'count', which the collection's 'schemas.create' does not declare"
 ---
 kind: Assert.Manifest
@@ -107,9 +107,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateUnknown at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateType at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateType at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
   runFails: "Ui.Form 'shapeType': 'model' declares 'count' as integer, which the collection's 'schemas.create' declares as string"
 ---
 kind: Assert.Manifest
@@ -126,9 +126,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateUnknown at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateType at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateType at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
   runFails: "Ui.Form 'shapeUpdateUnknown': 'model' declares 'count', which the collection's 'schemas.update' does not declare"
 ---
 kind: Assert.Manifest
@@ -145,7 +145,7 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateUnknown at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.Form/shapeUpdateType at 'record.presentation': required by Ui.CollectionPresentation \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUpdateType at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
   runFails: "Ui.Form 'shapeUpdateType': 'model' declares 'count' as integer, which the collection's 'schemas.update' declares as string"

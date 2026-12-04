@@ -94,17 +94,15 @@ schema:
     latest: { $ref: "#/$defs/File" }
     site: { $ref: "#/$defs/Site" }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: reportsPresentation }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/reports
-  collection: { kind: DataModel.Collection, model: !ref Report, query: { filters: [], sort: [] } }
+kind: Ui.CollectionSource
+metadata: { name: reportsSource }
+basePath: /api/reports
+collection: { kind: DataModel.Collection, model: !ref Report, query: { filters: [], sort: [] } }
 ---
 kind: Ui.Listing
 metadata: { name: reports }
 model: !ref Report
-presentation: !ref reportsPresentation
+source: !ref reportsSource
 layout:
   kind: Ui.TableLayout
   columns:
@@ -113,7 +111,7 @@ layout:
 kind: Ui.Listing
 metadata: { name: derived }
 model: !ref Report
-presentation: !ref reportsPresentation
+source: !ref reportsSource
 ---
 kind: Telo.Sequence
 metadata: { name: main }

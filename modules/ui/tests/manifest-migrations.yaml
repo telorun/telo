@@ -1,0 +1,106 @@
+kind: Telo.Application
+metadata:
+  name: UiManifestMigrationsTest
+  version: 1.0.0
+  description: |
+    A manifest written against `Ui.CollectionPresentation` loads: each
+    presentation becomes a `Ui.CollectionSource` under its own name with its
+    source's collection and address, each placement names it as `source`, each
+    relation and option source reads an inline `Ui.CollectionEndpoint`, and a
+    library input of the kind is retyped. A presentation over another module's
+    source, a library input, or a source a template body computes is refused.
+targets:
+  - !ref placements
+  - !ref inlinePresentations
+  - !ref relations
+  - !ref optionSources
+  - !ref exported
+  - !ref libraryInput
+  - !ref foreignSource
+  - !ref inputSource
+  - !ref templateBody
+imports: { Assert: ../../assert }
+---
+# A named presentation, and the listing, filter bar and form placing it.
+kind: Assert.Manifest
+metadata: { name: placements }
+source: ./__fixtures__/manifest-migrations/ui-collection-presentation-removed/placements/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: inlinePresentations }
+source: ./__fixtures__/manifest-migrations/ui-collection-presentation-removed/inline/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: relations }
+source: ./__fixtures__/manifest-migrations/ui-collection-presentation-removed/relations/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: optionSources }
+source: ./__fixtures__/manifest-migrations/ui-collection-presentation-removed/options/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: exported }
+source: ./__fixtures__/manifest-migrations/ui-collection-presentation-removed/exported/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: libraryInput }
+source: ./__fixtures__/manifest-migrations/ui-collection-presentation-removed/library-input/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: foreignSource }
+source: ./__fixtures__/manifest-migrations/ui-collection-presentation-removed/foreign-source/telo.yaml
+expect:
+  errors:
+    - { code: MIGRATION_FAILED, message: "reads `Sources.todosSource`, a declaration of another module instance" }
+  runFails: ERR_MIGRATION_FAILED
+---
+kind: Assert.Manifest
+metadata: { name: inputSource }
+source: ./__fixtures__/manifest-migrations/ui-collection-presentation-removed/input-source/telo.yaml
+expect:
+  errors:
+    - { code: MIGRATION_FAILED, message: "reads `source`, a declaration of another module instance" }
+---
+kind: Assert.Manifest
+metadata: { name: templateBody }
+source: ./__fixtures__/manifest-migrations/ui-collection-presentation-removed/template-body/telo.yaml
+expect:
+  errors:
+    - { code: MIGRATION_FAILED, message: "holds neither a `!ref` nor an inline declaration" }
+  runFails: ERR_MIGRATION_FAILED

@@ -136,8 +136,8 @@ model: !ref Account
 value: !path "row.id"
 label: !cel "row.owner"
 search: { property: owner, operator: contains }
-source:
-  kind: Ui.CollectionSource
+endpoint:
+  kind: Ui.CollectionEndpoint
   collection: !ref accounts
   basePath: /api/accounts
 ---

@@ -342,3 +342,75 @@ ${item}
     expect(diagnostics.find((d) => d.code === "MIGRATION_FAILED")?.message).toContain("fails the current schema at /item/size");
   });
 });
+
+describe("library migration bindings across libraries", () => {
+  const ACME = `kind: Telo.Library
+metadata: { name: Acme }
+lang: en
+exports: { kinds: [Source], resources: [Relation] }
+migrations:
+  ACME_RELATION_SOURCE_REMOVED:
+    reason: A relation names its path.
+    rules:
+      - rewrite: Self.Relation
+        match: { type: object, required: [source] }
+        resolve: { source: { at: /source } }
+        remove: [/source]
+        copy: { source#/basePath: /path }
+---
+kind: Telo.JsonSchema
+metadata: { name: Relation }
+schema: { type: object, additionalProperties: false, properties: { path: { type: string }, label: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Source }
+capability: Telo.Provider
+schema: { type: object, additionalProperties: false, properties: { basePath: { type: string } } }
+`;
+  const ADMIN = `kind: Telo.Library
+metadata: { name: AcmeAdmin }
+lang: en
+imports: { Acme: ../acme/telo.yaml }
+exports: { kinds: [Admin] }
+migrations:
+  ACME_ADMIN_LINKS_MOVED:
+    reason: Links are relations.
+    rules:
+      - { rewrite: Self.Admin, match: { type: object, required: [links] }, move: { /links: /relations } }
+---
+kind: Telo.Definition
+metadata: { name: Admin }
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    relations: { type: object, additionalProperties: { $ref: "telo://Acme/Relation" } }
+`;
+  const APP_ADMIN = `kind: Telo.Application
+metadata: { name: App }
+lang: en
+imports: { Acme: ../acme/telo.yaml, Admin: ../admin/telo.yaml }
+targets: []
+---
+kind: Acme.Source
+metadata: { name: authors }
+basePath: /api/authors
+---
+kind: Admin.Admin
+metadata: { name: admin }
+links:
+  author: { source: !ref authors, label: Name }
+`;
+
+  it("resolves a reference one library's rule moved where another's reads it in the module that wrote it", async () => {
+    const graph = await load({ "/app/telo.yaml": APP_ADMIN, "/acme/telo.yaml": ACME, "/admin/telo.yaml": ADMIN });
+    const { diagnostics } = await analyzeLoadedGraph(graph);
+    expect(diagnostics.filter((d) => d.code === "MIGRATION_FAILED")).toEqual([]);
+    expect(graph.entry.owner.manifests[2]).toEqual({
+      kind: "Admin.Admin",
+      metadata: { name: "admin" },
+      relations: { author: { path: "/api/authors", label: "Name" } },
+    });
+  });
+});

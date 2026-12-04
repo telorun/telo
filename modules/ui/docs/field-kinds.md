@@ -311,9 +311,9 @@ shape of one option's record), `value` (what choosing it yields, a `!path` over
 
 | Key | | |
 | --- | --- | --- |
-| `source` | required | the [`Ui.CollectionSource`](collection-source.md) read: its collection is what the list request is held to, its `basePath` the URL |
-| `filters` | none | property → a fixed value or a path into `values` or the page's [`params`](page.md#params): equalities sent with every request, each a filter the collection accepts with `eq` and typed against its model property — a key the model does not declare is refused by `telo check` (`SCHEMA_VIOLATION`) and when the source is first read (`ERR_UI_SOURCE_FILTER_UNKNOWN_PROPERTY`) |
-| `search` | none | `{ property, operator }`: the filter what the viewer types is sent as |
+| `endpoint` | required | the [`Ui.CollectionEndpoint`](collection-endpoint.md) read: its collection is what the list request is held to, its `basePath` the URL |
+| `filters` | none | property → a fixed value or a path into `values` or the page's [`params`](page.md#params): equalities sent with every request, each a filter the collection accepts with `eq` and typed against its model property — a key the model does not declare is refused by `telo check` (`SCHEMA_VIOLATION`) and when the endpoint is first read (`ERR_UI_SOURCE_FILTER_UNKNOWN_PROPERTY`) |
+| `search` | the collection's | `{ property, operator }`: the filter what the viewer types is sent as. Omitted, the text is sent as `search=<text>` where the collection declares `query.search`; with neither, no search input is drawn |
 | `pageSize` | `25` | options per request, sent as `limit` |
 
 ```yaml
@@ -323,13 +323,13 @@ model: !ref Person
 value: !path "row.id"
 label: !cel "row.name"
 hint: !cel "row.team"
-source: !ref peopleSource
+endpoint: !ref peopleEndpoint
 filters: { team: !cel "values.team" }
 search: { property: name, operator: contains }
 ```
 
 A form field over a property with a relation needs no option source of its
-own: the [presentation's relation](collection-presentation.md#relations) is
+own: the [source's relation](collection-source.md#relations) is
 one, and a picker over it is derived ([`Ui.Form`](form.md#related-records)).
 
 - Options are read page by page by `next` as the list scrolls, at most one page
@@ -397,7 +397,7 @@ field's place in `fields`:
 | `UI_FIELD_VALUE_MODEL_MISMATCH` | parsed text | the property is not a reference to the shape `valueModel` names |
 | `UI_KEY_VALUE_PROPERTY_INVALID` | key–value field | the property is not a map: an object with no `properties` and an `additionalProperties` schema |
 | `UI_FIELD_MODEL_MISMATCH` | object field | the property is not an object, or `model` does not fit it |
-| `UI_OPTION_SEARCH_NOT_ACCEPTED` | collection options | `search` is not a filter pair the source's collection declares |
+| `UI_OPTION_SEARCH_NOT_ACCEPTED` | collection options | a written `search` is not a filter pair the endpoint's collection declares |
 | `UI_OPTION_VALUE_NOT_FILTERABLE` | collection options | `value` is not `row.<property>` for a property the collection declares with `in` |
 | `UI_SOURCE_FILTER_NOT_ACCEPTED` | collection options | a `filters` key names a property the collection does not accept with `eq` |
 
@@ -432,6 +432,6 @@ writes none. The two dates a viewer types are the property's `from` and `to`.
 See [Texts and translation](texts.md#what-a-renderer-receives).
 
 An option source is `{ type: collection, schema, value, label, hint?, to?,
-basePath, filters, pageSize, search? }`, `value` a `{ root, path }` and the rest [delegated values](conditions.md#what-a-renderer-receives), `to` a [`Ui.DestinationSpec`](presses.md#what-a-renderer-receives) and `basePath` the source's literal path or its [template](collection-source.md#a-templated-base-path). The form node carries `groups` (empty when none) and `state` — `{ key?, address,
+basePath, filters, pageSize, search? }`, `value` a `{ root, path }` and the rest [delegated values](conditions.md#what-a-renderer-receives), `to` a [`Ui.DestinationSpec`](presses.md#what-a-renderer-receives) and `basePath` the endpoint's literal path or its [template](collection-endpoint.md#a-templated-base-path). `search` is absent when nothing is searched, `{ type: filter, property, operator }` for a written pair — sent as `<property>.<operator>=<text>` — and `{ type: text }` where the collection declares `query.search`, the text sent as `search=<text>`. The form node carries `groups` (empty when none) and `state` — `{ key?, address,
 store, fields }`, `store` `{ type: memory }` when none is named; a call's prompt
 spec carries `groups` alone.

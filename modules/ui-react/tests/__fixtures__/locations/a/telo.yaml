@@ -95,20 +95,23 @@ inputModel: !ref Choice
 outputModel: !ref Choice
 url: /api/archive
 ---
+kind: DataModel.Collection
+metadata: { name: optionsCollection }
+model: !ref Option
+key: id
+query:
+  filters: [{ property: code, operator: in }, { property: name, operator: contains }, { property: active, operator: eq }]
+  sort: [{ property: name }]
+---
+kind: Ui.CollectionEndpoint
+metadata: { name: optionsEndpoint }
+collection: !ref optionsCollection
+basePath: /api/options
+---
 kind: Ui.CollectionSource
 metadata: { name: optionsSource }
-basePath: /api/options
-collection:
-  kind: DataModel.Collection
-  model: !ref Option
-  key: id
-  query:
-    filters: [{ property: code, operator: in }, { property: name, operator: contains }, { property: active, operator: eq }]
-    sort: [{ property: name }]
----
-kind: Ui.CollectionPresentation
-metadata: { name: optionsPresentation }
-source: !ref optionsSource
+collection: !ref optionsCollection
+basePath: !ref optionsEndpoint
 ---
 # Every place a spec holds an expression a default or a leaf may carry a line on: an option source's
 # label and hint, a filter bar, a press, a toast, a mutation answer and a request body.
@@ -136,17 +139,17 @@ children:
   - type: composite
     ref:
       kind: Ui.Filters
-      presentation: !ref optionsPresentation
       content:
         type: composite
         ref:
           kind: Ui.Listing
-          presentation: !ref optionsPresentation
           model: !ref Option
           layout: { kind: Ui.TableLayout, columns: [{ value: !cel "row.name" }] }
           press:
             to: { kind: Ui.Navigate, href: { path: !cel "row.code" } }
             label: { text: "Open {$name}", values: { name: !cel "row.name" } }
+          source: !ref optionsSource
+      source: !ref optionsSource
   - type: query
     query:
       kind: Ui.Query
@@ -163,6 +166,6 @@ model: !ref Option
 value: !path row.code
 label: !cel "row.name"
 hint: !cel "row.code"
-source: !ref optionsSource
 filters: { active: true }
 search: { property: name, operator: contains }
+endpoint: !ref optionsEndpoint

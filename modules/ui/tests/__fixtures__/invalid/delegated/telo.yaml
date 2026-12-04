@@ -76,8 +76,8 @@ kind: Telo.JsonSchema
 metadata: { name: Person }
 schema: { type: object, required: [id], properties: { id: { type: string }, name: { type: string } } }
 ---
-kind: Ui.CollectionSource
-metadata: { name: people }
+kind: Ui.CollectionEndpoint
+metadata: { name: peopleEndpoint }
 basePath: /api/people
 collection:
   kind: DataModel.Collection
@@ -90,14 +90,14 @@ metadata: { name: valueComputed }
 model: !ref Person
 value: !cel "row.id"
 label: !cel "row.name"
-source: !ref people
+endpoint: !ref peopleEndpoint
 ---
 kind: Ui.CollectionOptions
 metadata: { name: valueCall }
 model: !ref Person
 value: !path "row.id.upperAscii()"
 label: !cel "row.name"
-source: !ref people
+endpoint: !ref peopleEndpoint
 ---
 kind: Ui.View
 metadata: { name: pathOutsideAccessor }

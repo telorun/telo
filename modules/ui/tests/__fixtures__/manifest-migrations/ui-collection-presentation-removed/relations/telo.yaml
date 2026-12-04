@@ -1,0 +1,60 @@
+# A presentation's relations, one reading a named source, one an inline one;
+# the named source's address is a path template.
+kind: Telo.Application
+metadata: { name: PresentationRelations }
+imports: { U: ../../../../../, Dm: ../../../../../../data-model }
+---
+kind: Telo.JsonSchema
+metadata: { name: Person }
+schema:
+  type: object
+  required: [id, name]
+  properties: { id: { type: integer }, name: { type: string }, email: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  required: [id, title]
+  properties: { id: { type: integer }, title: { type: string }, ownerId: { type: integer }, reviewerId: { type: integer } }
+---
+kind: Dm.Collection
+metadata: { name: people }
+model: !ref Person
+label: name
+query:
+  filters: [{ property: id, operator: in }, { property: name, operator: contains }]
+  sort: []
+---
+kind: Dm.Collection
+metadata: { name: tasks }
+model: !ref Task
+query:
+  filters: [{ property: ownerId, operator: eq }, { property: reviewerId, operator: eq }]
+  sort: []
+relations:
+  ownerId: { collection: !ref people }
+  reviewerId: { collection: !ref people }
+---
+kind: U.CollectionSource
+metadata: { name: peopleSource }
+collection: !ref people
+basePath: { path: "/api/teams/{team}/people", pathParams: { team: "7" } }
+---
+kind: U.CollectionPresentation
+metadata: { name: tasksPresentation }
+source: { kind: U.CollectionSource, collection: !ref tasks, basePath: /api/tasks }
+relations:
+  ownerId:
+    source: !ref peopleSource
+    label: !cel "row.name"
+    hint: !cel "row.email"
+    search: { property: name, operator: contains }
+  reviewerId:
+    source: { kind: U.CollectionSource, collection: !ref people, basePath: /api/reviewers }
+    label: !cel "row.name"
+---
+kind: U.Listing
+metadata: { name: taskList }
+presentation: !ref tasksPresentation
+model: !ref Task

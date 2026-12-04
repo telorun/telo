@@ -182,22 +182,24 @@ schema:
 
 What a list accepts is declared, never inferred. A `DataModel.Collection`
 (module `data-model`) holds the record `model`, its `key` (default `id`),
-`query: { filters, sort, facets?, search? }` (`filters` and `sort` required,
-`[]` for none) and `relations`. A filter is `{ property, operator }`, operator one of
+`label` (the property naming a record), `query: { filters, sort, facets?, search? }`
+(`filters` and `sort` required, `[]` for none) and `relations`. A filter is `{ property, operator }`, operator one of
 `eq`, `contains`, `gt`, `gte`, `lt`, `lte`, `in`, `absent` (null or missing;
 only on an optional property). A facet is a property the endpoint counts the
 present values of. `search: { properties }` (string properties, at
 least one) lets `search=<text>` match any, ignoring case. A relation says a property holds another collection's key (`relations: { authorId: { collection: !ref authors } }`); the target
 must accept `in` on its key.
 
-A `Ui.CollectionSource` is a collection as the browser reaches it
-(`collection`, `basePath`); a `Ui.CollectionPresentation`
-shows it (a relation becomes a name in a column, a filter's choices, a picker):
-`source`, and `relations: { <property>: { source, label, hint?, to?, search?,
-pageSize? } }` — `label`, `hint` and `to` read `row`, the related record. A
-presentation holds no keys: a related value is the target's `key`.
+A `Ui.CollectionSource` is what a screen works on: `collection`, `basePath`
+(a path, template or `Ui.CollectionEndpoint`) and `relations: { <property>:
+{ endpoint, label?, hint?, to?, search?, pageSize? } }`, which show a relation
+in columns, filter choices and pickers; screens name it. A `Ui.CollectionEndpoint` (`collection`, `basePath`) points at nothing
+else, so relations and `Ui.CollectionOptions` name it and a self or mutual
+relation starts; a source may read one (`basePath: !ref`). `label`, `hint` and
+`to` read `row`, the related record; `label` left out is the target's own
+`label`, `search` left out sends `search=<text>` where it has `query.search`.
 
-A `Ui.Listing` draws records: `presentation`, `model` (row shape), `filters`
+A `Ui.Listing` draws records: `source`, `model` (row shape), `filters`
 (fixed equalities), `query`, `pageSize`, `paging`, `rowStyle`, `create` / `edit` (presses), `delete`, `rowActions`, `empty`, `layout` (a `Ui.ListingLayout` kind; default `Ui.TableLayout`, a column per
 model property but the key), `compact` (the layout below `compactBelow`),
 `sort: { by?: { property, direction }, choosable }` (`false` fixes the order),
@@ -212,7 +214,7 @@ does; left out, what `edit` does).
   `present` uses facets; `span` and `parent` become range and parent
   filters. `telo check` refuses a layout the collection cannot serve (unknown
   property, missing `eq`, range or `parent` filter, `present` off `facets`). `Ui.ListLayout` takes `frame` (`framed` | `flush`).
-- `move` is a `Ui.Move` over `row` and `to`: dragging a card or event runs it.
+- `move` is a `Ui.Move` over `row` and `to`: dragging runs it.
 - A `value`, a style rule's `by` or a `props` entry is a `!cel` over `row`. A
   data-dependent style is `{ by, cases, default? }`.
 - A column sorts when its value is `row.<property>` and `query.sort` lists it.
@@ -221,8 +223,7 @@ does; left out, what `edit` does).
 
 - `GET <basePath>?limit=&cursor=&sort=` plus `<property>=` and
   `<property>.contains|gt|gte|lt|lte|in=` (`in` repeated per value) and
-  `<property>.absent=true|false`, answering `{ rows, total, next }` (`next`
-  null on the last page). `?facet=<property>` plus filters answers
+  `<property>.absent=true|false`, answering `{ rows, total, next }`. `?facet=<property>` plus filters answers
   `{ values: [{ value, count }], next }`.
 - `POST <basePath>` creates; `GET`, `PATCH` (merge patch; `null` clears) and
   `DELETE <basePath>/<key>` read, edit and delete one record; an `ETag` is
@@ -244,7 +245,7 @@ A filter bar is a container: every listing in its `content` obeys it.
 ```yaml
 kind: Ui.Filters
 metadata: { name: taskFilters }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 fields:
   - { property: text, operator: contains, pinned: true }
   - { property: status, operator: in, control: options, default: [open, blocked] }
@@ -263,7 +264,7 @@ content: { type: composite, ref: !ref taskList }
   `options`, `toggle`, `slider`, `tags`, `none`) and `default` (one value, a
   list under `in`, `true` under `absent`).
 - A field over a related property offers the related records, labelled by the
-  presentation's relation. `values: all` (default) offers every one; `present`
+  source's relation. `values: all` (default) offers every one; `present`
   only those occurring under the bar's other filters, with counts, and needs
   the property under the collection's `facets`. `options` overrides the source.
 - `policy` holds `apply`, `placement`, `state`, combining freely; `show`,
@@ -283,7 +284,7 @@ content: { type: composite, ref: !ref taskList }
 `items: [{ name, label, from?, to? }]`, `default?`, `initialPins?`, `weekStart?`,
 `state?`. A bound is a day or `{ period: day | week | month | quarter | halfYear | year, offset? }`
 (`from` the period's first day, `to` its last; omitted is open). A control holds
-an item by `name`, so "This week" follows the clock.
+an item by `name`.
 
 ```yaml
 fields:
@@ -298,8 +299,8 @@ takes `presets`, `default`, `maximumLength`, `weekNumbers`.
 
 ## Forms and where they open — `Ui.Form` and surfaces
 
-A `Ui.Form` names a `model` (write shape) and `record: { presentation, key? }`,
-the presentation whose source it writes to and, to edit, a chain to the stored
+A `Ui.Form` names a `model` (write shape) and `record: { source, key? }`,
+the source it writes to and, to edit, a chain to the stored
 record's key; `fields` left out is one field per enterable property. An entry is `"*"`
 (the rest), a property name (control from the model) or a **field kind**: `Ui.InputField` (`control: select | options |
 toggle | slider | tags`), `Ui.ChoiceField` / `Ui.PickerField` over an option
@@ -315,14 +316,14 @@ metadata: { name: people }
 model: !ref Person
 value: !path "row.id"
 label: !cel "row.name"
-source: !ref peopleSource
+endpoint: !ref peopleEndpoint
 filters: { team: !cel "values.team" }
 search: { property: name, operator: contains }
 ```
 
 `value` is a property the collection filters with `in`; `filters` may read
 `values`. A relation property gets a picker unless you write the field.
-`groups` keep fields together; `state: { key, address? }` keeps values.
+`groups` keep fields together; `state: { key }` keeps values.
 
 A record's screens are **pages**. The edit page reads the record in a `query`
 node and holds the form; `create` / `edit` open them:
@@ -336,17 +337,17 @@ children:
     query: { kind: Ui.Query, model: !ref Task, url: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } } }
     content:
       - type: composite
-        ref: { kind: Ui.Form, model: !ref NewTask, record: { presentation: !ref tasksPresentation, key: !cel "data.id" }, initialValues: !cel "data" }
+        ref: { kind: Ui.Form, model: !ref NewTask, record: { source: !ref tasksSource, key: !cel "data.id" }, initialValues: !cel "data" }
 ---
 kind: Ui.Listing
 metadata: { name: taskTable }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage, queryParams: { status: !cel "values.status" } } }
 edit: { to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "row.id" }, surface: { kind: Ui.Panel, address: { name: task } } } }
 ```
 
-- The create page holds the same form with `record: { presentation }` (no
+- The create page holds the same form with `record: { source }` (no
   `key`: it `POST`s), `afterSubmit: again` and `initialValues: !cel "query"`;
   its `query: { title: { type: string }, … }` declares every property the
   model requires. `create` binds `values` (what a board column proposes, `{}`
@@ -513,8 +514,7 @@ Zoomable lines or areas over `series: [{ labels, points: [{ time, value }] }]`;
 
 ## An admin screen over one table — `crud` and `crud-ui`
 
-Over one SQL table, `crud` (no `ui`) and `crud-ui` give both halves from one
-declaration.
+Over one SQL table, `crud` and `crud-ui` give both halves from one declaration.
 
 - `Crud.Collection` is a `DataModel.Collection` (with `relations` and
   `query.facets`) over a `table`, an `Sql.Table` whose primary key is `id`,
@@ -522,12 +522,12 @@ declaration.
   and `list` declare a required `id`; `create` and `update` leave it out. A
   relation contradicting the table's foreign key is refused before the app runs.
 - `Crud.Api` mounts list / read / create / patch / replace / delete over
-  `collection:` (the table declared in your SQL backend).
+  `collection:`.
 - `CrudUi.CollectionSource` is a `Ui.CollectionSource` over a `Crud.Collection`
-  (`collection`, `basePath`).
+  (`collection`, `basePath`, `relations`).
 - `CrudUi.Admin` is the whole screen (filter bar, sortable paged listing,
   create and edit presses, confirmed delete) from `source` and optional
-  `relations`, `filters` (the bar's `policy`), `create` and `edit` (presses to
+  `filters` (the bar's `policy`), `create` and `edit` (presses to
   your pages; no form is generated), `press`, `paging`, `layout` and `compact`.
 
 ```yaml
@@ -554,11 +554,11 @@ collection: !ref tasks
 Place it as a page child: `type: composite`, `ref: { kind: CrudUi.Admin,
 source: !ref tasksSource }`.
 
-A board's `move` names a mutation over a route of your own. Import `ui` to name a layout or surface.
+A board's `move` names a mutation over a route of your own.
 
 **Hand-build instead** for chosen columns, a row style, a page size, fewer
 filters, a filter's `pinned` / `control` / `default` / `values`, presets or row
-actions: a `Ui.CollectionPresentation`, the create and edit pages, a `Ui.Listing`
+actions: the create and edit pages, a `Ui.Listing`
 over the `list` shape and a `Ui.Filters` holding it.
 
 ## Themes, styling and custom components

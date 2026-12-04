@@ -6,7 +6,7 @@
 # /search-releases.
 kind: Ui.Listing
 metadata: { name: searchPostTable }
-presentation: !ref postsPresentation
+source: !ref postsSource
 model: !ref Post
 layout:
   kind: Ui.TableLayout
@@ -24,7 +24,7 @@ children:
   - type: composite
     ref: &searchBox
       kind: Ui.Filters
-      presentation: !ref postsPresentation
+      source: !ref postsSource
       search: {}
       policy:
         placement: { kind: Ui.SearchBoxPlacement, placeholder: "Search posts, or filter by author, status or date" }
@@ -48,7 +48,7 @@ children:
   - type: composite
     ref: &searchBeside
       kind: Ui.Filters
-      presentation: !ref postsPresentation
+      source: !ref postsSource
       search: { pinned: true }
       policy:
         # The folded bar on a narrow screen keeps `show` and `controls` from here.
@@ -70,7 +70,7 @@ children:
   - type: composite
     ref: &searchDefault
       kind: Ui.Filters
-      presentation: !ref postsPresentation
+      source: !ref postsSource
       # Opens searching for "release"; changes wait for the Apply button.
       search: { default: release }
       policy: { placement: { kind: Ui.SearchBoxPlacement }, apply: button }

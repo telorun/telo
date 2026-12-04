@@ -52,7 +52,7 @@ content:
       ref:
         kind: Ui.Form
         model: !ref Request
-        record: { presentation: !ref requestsPresentation }
+        record: { source: !ref requestsSource }
         size: xs
         fields:
           - { kind: Ui.InputField, property: title, control: auto }
@@ -61,7 +61,7 @@ content:
     - type: composite
       ref:
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         size: xs
         fields:
           - { property: title, operator: contains }
@@ -70,7 +70,7 @@ content:
           type: composite
           ref:
             kind: Ui.Listing
-            presentation: !ref tasksPresentation
+            source: !ref tasksSource
             model: !ref Task
             size: xs
             pageSize: 3
@@ -106,7 +106,7 @@ content:
       ref:
         kind: Ui.Form
         model: !ref Request
-        record: { presentation: !ref requestsPresentation }
+        record: { source: !ref requestsSource }
         size: sm
         fields:
           - { kind: Ui.InputField, property: title, control: auto }
@@ -115,7 +115,7 @@ content:
     - type: composite
       ref:
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         size: sm
         fields:
           - { property: title, operator: contains }
@@ -124,7 +124,7 @@ content:
           type: composite
           ref:
             kind: Ui.Listing
-            presentation: !ref tasksPresentation
+            source: !ref tasksSource
             model: !ref Task
             size: sm
             pageSize: 3
@@ -160,7 +160,7 @@ content:
       ref:
         kind: Ui.Form
         model: !ref Request
-        record: { presentation: !ref requestsPresentation }
+        record: { source: !ref requestsSource }
         size: md
         fields:
           - { kind: Ui.InputField, property: title, control: auto }
@@ -169,7 +169,7 @@ content:
     - type: composite
       ref:
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         size: md
         fields:
           - { property: title, operator: contains }
@@ -178,7 +178,7 @@ content:
           type: composite
           ref:
             kind: Ui.Listing
-            presentation: !ref tasksPresentation
+            source: !ref tasksSource
             model: !ref Task
             size: md
             pageSize: 3
@@ -214,7 +214,7 @@ content:
       ref:
         kind: Ui.Form
         model: !ref Request
-        record: { presentation: !ref requestsPresentation }
+        record: { source: !ref requestsSource }
         size: lg
         fields:
           - { kind: Ui.InputField, property: title, control: auto }
@@ -223,7 +223,7 @@ content:
     - type: composite
       ref:
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         size: lg
         fields:
           - { property: title, operator: contains }
@@ -232,7 +232,7 @@ content:
           type: composite
           ref:
             kind: Ui.Listing
-            presentation: !ref tasksPresentation
+            source: !ref tasksSource
             model: !ref Task
             size: lg
             pageSize: 3
@@ -268,7 +268,7 @@ content:
       ref:
         kind: Ui.Form
         model: !ref Request
-        record: { presentation: !ref requestsPresentation }
+        record: { source: !ref requestsSource }
         size: xl
         fields:
           - { kind: Ui.InputField, property: title, control: auto }
@@ -277,7 +277,7 @@ content:
     - type: composite
       ref:
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         size: xl
         fields:
           - { property: title, operator: contains }
@@ -286,7 +286,7 @@ content:
           type: composite
           ref:
             kind: Ui.Listing
-            presentation: !ref tasksPresentation
+            source: !ref tasksSource
             model: !ref Task
             size: xl
             pageSize: 3

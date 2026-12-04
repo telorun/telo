@@ -1,0 +1,55 @@
+# A collection `telo check` refuses where it is declared; a consumer's check
+# sees nothing, so there the collection refuses itself when it is created.
+kind: Telo.Library
+metadata:
+  name: CrudCollectionLabelNotListed
+  version: 1.0.0
+  description: Test fixture exporting a collection refused as CRUD_COLLECTION_LABEL_NOT_LISTED.
+imports:
+  Crud: ../../../../../
+  SQLite: ../../../../../../sqlite
+exports:
+  resources: [collection]
+---
+kind: Telo.JsonSchema
+metadata: { name: Draft }
+schema:
+  type: object
+  required: [text]
+  additionalProperties: false
+  properties:
+    text: { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: Record }
+extends: Draft
+schema:
+  type: object
+  required: [id]
+  properties:
+    id: { type: integer }
+    note: { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: Row }
+schema:
+  type: object
+  required: [id]
+  properties:
+    id: { type: integer }
+---
+kind: SQLite.Table
+metadata: { name: notesTable }
+table: notes
+columns:
+  id: { type: integer, primaryKey: true }
+  text: { type: text }
+  note: { type: text }
+---
+kind: Crud.Collection
+metadata: { name: collection }
+model: !ref Record
+label: text
+table: !ref notesTable
+schemas: { list: !ref Row, create: !ref Draft, update: !ref Draft }
+query: { filters: [], sort: [] }

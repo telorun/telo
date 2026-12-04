@@ -84,16 +84,14 @@ model:
     type: object
     properties: { title: { type: string }, detail: { type: string } }
 record:
-  presentation:
-    kind: Ui.CollectionPresentation
-    source:
-      kind: Ui.CollectionSource
-      basePath: /api/notes
-      collection:
-        kind: DataModel.Collection
-        schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
-        model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: string } } } }
-        query: { filters: [], sort: [] }
+  source:
+    kind: Ui.CollectionSource
+    basePath: /api/notes
+    collection:
+      kind: DataModel.Collection
+      schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+      model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: string } } } }
+      query: { filters: [], sort: [] }
 fields:
   - title
   - kind: Ui.InputField

@@ -43,7 +43,7 @@ const authorsSource = {
   basePath: "/api/authors",
   filters: {},
   pageSize: 25,
-  search: { property: "name", operator: "contains" },
+  search: { type: "filter", property: "name", operator: "contains" },
 };
 const statusLabels = [
   { value: "draft", label: "Draft" },

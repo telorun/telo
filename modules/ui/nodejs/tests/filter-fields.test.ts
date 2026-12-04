@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AcceptedQuery } from "../src/collection-source.js";
+import type { AcceptedQuery } from "../src/collection-endpoint.js";
 import { filterFields } from "../src/filters-controller.js";
 import type { OptionSourceSpec } from "../src/option-source.js";
 import { schemaText } from "../src/spec-texts.js";

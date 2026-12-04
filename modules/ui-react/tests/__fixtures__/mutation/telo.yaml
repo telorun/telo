@@ -122,12 +122,6 @@ onSubmit:
 ---
 kind: Ui.Listing
 metadata: { name: todos }
-presentation:
-  kind: Ui.CollectionPresentation
-  source:
-    kind: Ui.CollectionSource
-    basePath: /api/todos
-    collection: { kind: DataModel.Collection, model: !ref Todo, query: { filters: [], sort: [] } }
 model: !ref Todo
 layout:
   kind: Ui.TableLayout
@@ -142,6 +136,13 @@ rowActions:
     confirm: Archive this task?
     enabled: { condition: !cel "size(row.text) >= 1", message: Name it first. }
     result: { type: value, value: !cel "result.archived" }
+source:
+  kind: Ui.CollectionSource
+  collection:
+    kind: DataModel.Collection
+    model: !ref Todo
+    query: { filters: [], sort: [] }
+  basePath: /api/todos
 ---
 kind: UiReact.App
 metadata: { name: admin }

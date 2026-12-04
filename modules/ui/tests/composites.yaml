@@ -61,27 +61,28 @@ query:
 relations:
   ownerId: { collection: !ref people }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: todosPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref todos, basePath: /api/todos }
+kind: Ui.CollectionSource
+metadata: { name: todosSource }
+collection: !ref todos
+basePath: /api/todos
 relations:
   ownerId:
-    source: { kind: Ui.CollectionSource, collection: !ref people, basePath: /api/people }
+    endpoint: { kind: Ui.CollectionEndpoint, collection: !ref people, basePath: /api/people }
     label: !cel "row.name"
 ---
 kind: Ui.Filters
 metadata: { name: derived }
-presentation: !ref todosPresentation
+source: !ref todosSource
 content: { type: text, text: Todos, when: false }
 ---
 kind: Ui.Filters
 metadata: { name: shown }
-presentation: !ref todosPresentation
+source: !ref todosSource
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: written }
-presentation: !ref todosPresentation
+source: !ref todosSource
 fields:
   - { property: priority, operator: gte }
   - { property: text, operator: contains }
@@ -90,12 +91,12 @@ content:
   type: stack
   children:
     - type: composite
-      ref: { kind: Ui.Listing, model: !ref Todo, presentation: !ref todosPresentation, layout: { kind: Ui.TableLayout, columns: [{ value: !cel "row.text" }] } }
+      ref: { kind: Ui.Listing, model: !ref Todo, source: !ref todosSource, layout: { kind: Ui.TableLayout, columns: [{ value: !cel "row.text" }] } }
 ---
 kind: Ui.Form
 metadata: { name: form }
 model: !ref Todo
-record: { presentation: !ref todosPresentation }
+record: { source: !ref todosSource }
 ---
 kind: Font.Family
 metadata: { name: inter }

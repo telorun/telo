@@ -30,9 +30,10 @@ metadata:
   name: Collection
   description: >-
     Records stored in one database table: the record shape and the filters,
-    sorts, facets and text search a list accepts, one shape per write and per list row, and
-    relations to other collections. Refuses, before the app runs and at start, a
-    property with no column, a key that is not the primary key, and a relation
+    sorts, facets and text search a list accepts, the property naming a record,
+    one shape per write and per list row, and relations to other collections.
+    Refuses, before the app runs and at start, a property with no column, a key
+    that is not the primary key, a label the list shape omits, and a relation
     its column's foreign key contradicts.
 capability: Telo.Provider
 extends: DataModel.Collection
@@ -154,6 +155,15 @@ schema:
         requires in `schemas.update` a property `model` leaves optional, so a
         record read without it could not be sent back. Require it in `model`
         too, or make it optional in `schemas.update`.
+    - resolve: [/schemas/list]
+      condition: !cel >-
+        !has(self.label)
+        || (has(self.schemas.list.schema.properties) && self.label in self.schemas.list.schema.properties)
+      code: CRUD_COLLECTION_LABEL_NOT_LISTED
+      message: >-
+        omits from `schemas.list` the property `label` names. A record is named
+        from the row a list returns: add it to the list shape, or name another
+        property in `label`.
     - resolve: [/model, /table]
       condition: !cel >-
         !has(self.model.schema.properties)

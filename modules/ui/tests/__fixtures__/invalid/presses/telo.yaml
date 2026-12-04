@@ -58,12 +58,10 @@ children:
 # CEL_UNKNOWN_FIELD — a listing's press reads `row`, typed from `model`: `Post` has no `idd`.
 kind: Ui.Listing
 metadata: { name: posts }
-presentation:
-  kind: Ui.CollectionPresentation
-  source:
-    kind: Ui.CollectionSource
-    basePath: /api/posts
-    collection: { kind: DataModel.Collection, model: !ref Post, query: { filters: [], sort: [] } }
+source:
+  kind: Ui.CollectionSource
+  basePath: /api/posts
+  collection: { kind: DataModel.Collection, model: !ref Post, query: { filters: [], sort: [] } }
 model: !ref Post
 press:
   to: { kind: Ui.OpenPage, page: !ref postPage, pathParams: { id: !cel "row.idd" } }
