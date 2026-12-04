@@ -179,6 +179,10 @@ pub const RELEASE_FILE_BYTES: usize = 1024 * 1024;
 pub const AGENT_IMAGE_LAYERS: usize = 64;
 pub const AGENT_IMAGE_CONFIG_BYTES: usize = 1024 * 1024;
 pub const AGENT_IMAGE_BYTES: u64 = 1024 * 1024 * 1024;
+/// An unreleased runtime image (`unreleased-runtime`): the platforms read of its index, and a configuration read
+/// for its labels.
+pub const RUNTIME_IMAGE_PLATFORMS: usize = 16;
+pub const RUNTIME_IMAGE_CONFIG_BYTES: usize = 1024 * 1024;
 /// How often the control plane asks for its own release while it holds none.
 pub const OWN_RELEASE_EVERY: Duration = Duration::from_secs(5 * 60);
 /// An `index.json` or a manifest of a bundle.

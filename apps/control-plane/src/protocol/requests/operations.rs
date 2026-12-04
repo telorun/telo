@@ -79,7 +79,7 @@ pub async fn promote(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     let mut deployment = NewDeployment::repeating(&current, Trigger::Promote, ValuesOf::Now, &call.caller.principal)?;
     if let Some(runtime) = body.runtime {
         let kernel = runtime.kernel.unwrap_or_else(|| KERNELS[0].to_owned());
-        check_runtime(tx, &runtime.telo, &kernel).await?;
+        check_runtime(tx, &call.host, &runtime.telo, &kernel).await?;
         if runtime.telo != deployment.telo || kernel != deployment.kernel {
             // Found, prepared and checked anew.
             deployment.runtime_json = None;

@@ -3144,8 +3144,8 @@
     },
     "TeloVersion": {
       "type": "string",
-      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-rc\\.(0|[1-9]\\d*))?$",
-      "description": "An exact telo release, `0.150.0` or `0.150.0-rc.2`."
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-rc\\.(0|[1-9]\\d*))?(\\+unreleased)?$",
+      "description": "An exact telo release, `0.150.0` or `0.150.0-rc.2`, or the identity of a build made while one is pending, `0.150.0+unreleased`."
     },
     "NeedPath": {
       "type": "string",
@@ -5424,7 +5424,7 @@
     },
     "Runtime": {
       "type": "object",
-      "description": "What a deployment runs on, resolved by the host from the signed release and fixed for that deployment.",
+      "description": "What a deployment runs on, resolved by the host from the signed release, or for `X+unreleased` from the unreleased image the host runs, and fixed for that deployment.",
       "properties": {
         "telo": {
           "type": "string"

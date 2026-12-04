@@ -1,0 +1,4 @@
+units:
+  analyzer: Fixed
+body: A workspace's `deploy:` control plane may be plain http on any `*.localhost` host,
+  as `telo auth login` already accepts.

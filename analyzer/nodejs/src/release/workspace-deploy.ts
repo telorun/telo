@@ -262,7 +262,7 @@ export function teloVersionFor(telo: TeloSettings | undefined, app: string): Tel
 // deploy:
 // ---------------------------------------------------------------------------
 
-const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/;
+const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|\[::1\])$/;
 
 /** The control plane address in its one spelling, or the reason it has none. */
 export function normalizeControlPlane(written: string): { url: string } | { problem: string } {
@@ -275,7 +275,7 @@ export function normalizeControlPlane(written: string): { url: string } | { prob
   if (url.username !== "" || url.password !== "") return { problem: "carries credentials; a token is given at run time, never in the marker" };
   if (written.includes("?") || written.includes("#")) return { problem: "carries a query or fragment" };
   if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK.test(url.hostname))) {
-    return { problem: url.protocol === "http:" ? "is plain http, which is allowed only for localhost" : "must be an https URL" };
+    return { problem: url.protocol === "http:" ? "is plain http, which is allowed only for a loopback host (localhost, *.localhost, 127.0.0.0/8, [::1])" : "must be an https URL" };
   }
   return { url: `${url.origin}${url.pathname.replace(/\/+$/, "")}` };
 }

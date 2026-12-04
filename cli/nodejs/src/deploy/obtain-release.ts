@@ -111,6 +111,9 @@ function layoutOf(target: string, version: string): TargetLayout | undefined {
  */
 export async function obtainRelease(options: ObtainReleaseOptions): Promise<ObtainedRelease> {
   const { version, report = () => {} } = options;
+  if (version.endsWith("+unreleased")) {
+    throw new DeployReleaseError("telo_version_unsupported", `telo ${version} is another build's unreleased identity, which only that build can deploy on. Pass --telo <version> to deploy on a release.`, { version });
+  }
   if (!isSemver(version) || version.includes("+")) {
     throw new DeployReleaseError("telo_version_unsupported", `'${version}' is not an exact published telo version.`, { version });
   }

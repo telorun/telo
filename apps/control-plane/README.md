@@ -87,6 +87,7 @@ telo-control-plane restore --input backup.sqlite
 | `TELO_CONTROL_PLANE_ENCRYPTION_KEY`, `…_FILE` | generated, on SQLite | One encryption key or several, newest first, separated by whitespace, each 32 bytes of unpadded base64url. |
 | `TELO_CONTROL_PLANE_CACHE_MAX_BYTES` | 20 GiB | What the registry mirror keeps. What a telo release is made of goes last, and only once nothing asked for it in 180 days. |
 | `SSL_CERT_FILE` | none | A PEM file of authorities trusted beside the public ones for connections this program makes, read once at start. What clients and agents verify *its* address by is `ca set`. |
+| `TELO_CONTROL_PLANE_UNRELEASED_IMAGES` | none | A development build's runtime images (below); a build without the feature `unreleased-runtime` refuses to start with it set. |
 
 It listens in plain HTTP, TLS being whoever is in front of it, in two places:
 
@@ -96,6 +97,10 @@ It listens in plain HTTP, TLS being whoever is in front of it, in two places:
 The address of a client, which the audit log records, is whoever connected. Where that is the socket or a trusted proxy, it is the right-most entry of `X-Forwarded-For` that is not a trusted proxy itself: every proxy of the operator's own appends whom it heard from, so whatever a client wrote there is further left. From anyone else the header is ignored.
 
 `GET /healthz` is 200 while the store answers. `SIGTERM` takes no more requests and lets those in flight end, for at most 60 seconds. The log is JSON lines on standard output; no header, query, body, value or credential is in any of them.
+
+## Development builds
+
+A build with the cargo feature `unreleased-runtime` (the image needs both build arguments, `CARGO_FEATURES=unreleased-runtime` and `TELO_REQUIRE_RELEASE_ROOTS=0`) also deploys on a telo that is no release: the identity `X+unreleased` of a build made while `X` is pending, as that build's `telo --version` prints it. `TELO_CONTROL_PLANE_UNRELEASED_IMAGES` names the images it runs, comma-separated, each `<registry>/<repository>:<tag>`, at most one per kernel. Such a deployment is resolved from the image's index and labels, read through the mirror — `run.telo.runtime.kernel` (`node`), `run.telo.runtime.abi` and `run.telo.runtime.libc` of each platform, `run.telo.deploy.contracts` — and runs on the image by its digest; a repeat runs on the digest it was resolved to. Nothing of it is verified, kept as a release or listed among `teloVersions`, and a closure prepared by any other telo than the deployment's fails `preparation_failed`, naming both. Without the feature, or without an image, `X+unreleased` is refused 422 `telo_version_unsupported` with `minimum` null. The feature does not compile with `TELO_REQUIRE_RELEASE_ROOTS=1`, which every published build and image sets, so no release runs code nobody signed.
 
 ## What it refuses to start on
 

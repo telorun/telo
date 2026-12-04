@@ -390,12 +390,16 @@ fn document_of(bytes: &[u8], wanted: &Wanted<'_>) -> Result<Document, Failure> {
         .map_err(|_| no_closure("its closure.json names no platform"))?;
     let runtime: Value = serde_json::from_str(wanted.runtime_json)?;
     let platform_wanted: ClosurePlatform = serde_json::from_str(wanted.platform_json)?;
-    let same = document["telo"] == runtime["telo"]
-        && document["kernel"] == runtime["kernel"]
-        && platform == platform_wanted
-        && document["entry"] == wanted.entry;
+    // An unreleased image that is not the build its deployment names prepares as itself.
+    if document["telo"] != runtime["telo"] {
+        let telo = |value: &Value| value.as_str().map_or_else(|| value.to_string(), str::to_owned);
+        let (prepared, deployed) = (telo(&document["telo"]), telo(&runtime["telo"]));
+        let why = format!("its closure.json is of telo {prepared}, and its deployment of telo {deployed}");
+        return Err(no_closure(&why).into());
+    }
+    let same = document["kernel"] == runtime["kernel"] && platform == platform_wanted && document["entry"] == wanted.entry;
     if !same {
-        return Err(no_closure("its closure.json is of another telo, kernel, platform or entry").into());
+        return Err(no_closure("its closure.json is of another kernel, platform or entry").into());
     }
     let application = &document["application"];
     let named = application["name"].as_str().is_some_and(|name| (1..=256).contains(&name.chars().count()));
@@ -414,4 +418,54 @@ fn document_of(bytes: &[u8], wanted: &Wanted<'_>) -> Result<Document, Failure> {
         needs: document["needs"].to_string(),
         warnings: warnings_of(&document).to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_closure_of_another_telo_than_its_deployment_s_is_refused_naming_both() {
+        let platform = json!({ "os": "linux", "arch": "amd64", "libc": "gnu", "abi": "node-137" });
+        let closure = |telo: &str| {
+            json!({
+                "format": 1, "telo": telo, "kernel": "node", "platform": platform, "entry": "app/telo.yaml",
+                "application": { "name": "Shop" },
+                "inputs": { "variables": [], "secrets": [], "ports": [] },
+                "needs": { "needs": [], "applications": [] },
+                "warnings": [],
+            })
+            .to_string()
+        };
+        let runtime =
+            json!({ "telo": "0.150.0+unreleased", "kernel": "node", "artifacts": [] }).to_string();
+        let platform = platform.to_string();
+        let wanted = Wanted {
+            runtime_json: &runtime,
+            platform_json: &platform,
+            entry: "app/telo.yaml",
+        };
+        assert!(document_of(closure("0.150.0+unreleased").as_bytes(), &wanted).is_ok());
+        let Err(Failure::Refused(refusal)) =
+            document_of(closure("0.151.0+unreleased").as_bytes(), &wanted)
+        else {
+            panic!("a closure of another telo is taken");
+        };
+        let errors = refusal
+            .document()
+            .problem
+            .errors
+            .clone()
+            .unwrap_or_default();
+        let said = errors
+            .first()
+            .map(|error| error.message.as_str())
+            .unwrap_or_default();
+        assert!(
+            said.contains("its closure.json is of telo 0.151.0+unreleased, and its deployment of telo 0.150.0+unreleased"),
+            "{said}"
+        );
+    }
 }

@@ -15,7 +15,7 @@ export type DisplayName = string;
 /** The name a project, stage or app is addressed by: lowercase letters, digits and hyphens, unique among the live ones of its parent. */
 export type Slug = string;
 
-/** An exact telo release, `0.150.0` or `0.150.0-rc.2`. */
+/** An exact telo release, `0.150.0` or `0.150.0-rc.2`, or the identity of a build made while one is pending, `0.150.0+unreleased`. */
 export type TeloVersion = string;
 
 /** The path of a need, as `telo needs report` prints it: identifiers joined by dots. */
@@ -630,7 +630,7 @@ export interface BinaryArtifact {
 /** One form the runtime is had in. */
 export type RuntimeArtifact = ImageArtifact | BinaryArtifact;
 
-/** What a deployment runs on, resolved by the host from the signed release and fixed for that deployment. */
+/** What a deployment runs on, resolved by the host from the signed release, or for `X+unreleased` from the unreleased image the host runs, and fixed for that deployment. */
 export interface Runtime {
   readonly telo: string;
   readonly kernel: string;

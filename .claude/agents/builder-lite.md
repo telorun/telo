@@ -44,11 +44,16 @@ Rules that do not bend:
   package, as `CLAUDE.md` requires. No major version bumps.
 - **Follow `CLAUDE.md`** and the nested guide of the directory you work in.
 
-Run only the quick checks the brief names — never the whole suite — and read their output. No wait
-— a command or a poll loop — may run four minutes or more. Past five minutes your cached context
-expires and your next turn rewrites all of it. Skip such a check, say so under *Checks*, and leave
-it to the gate. Then
-report, tersely, under: *What changed* (by behaviour), *Checks* (each command and its real result),
+Run only the checks the brief names — never the whole suite — and read their output. Past five
+minutes your cached context expires and your next turn rewrites all of it, so keep checks narrow.
+
+**Every test command runs capped, in the foreground.** Prefix it with
+`taskset -c 0-3 nice -n 10 timeout -k 10 <seconds>` (four cores, low priority), choosing
+`<seconds>` for that check, at most 580. Call Bash with `timeout` set to `<seconds>` plus 20, in
+milliseconds, and never set `run_in_background`. Exit 124 or 137 means it hit the limit: report it
+under *Checks* as timed out, never as passed, and do not rerun it uncapped.
+
+Then report, tersely, under: *What changed* (by behaviour), *Checks* (each command and its real result),
 *Choices*, *Not done*, *Incidental* (behaviour-free doc or comment errors, with path, lines and
 exact replacement), and *For the next builder* (at most three lines). Separate what you verified
 from what you believe.

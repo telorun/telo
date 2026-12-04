@@ -224,7 +224,7 @@ Values are the variables, need values, CPU, memory and timeouts. Addresses, volu
 
 **Version** is `{ type: "archive", digest }`, an archive the project holds (else `archive_missing`), or `{ type: "oci", version, ref?, integrity? }`, a published application: `version` a tag or a manifest digest, `ref` the app's own when left out, and `integrity` refuses anything else. A type that is not in `versionTypes` is `version_type_unsupported`. Responses carry what a tag resolved to.
 
-**Runtime.** A request sends `{ telo, kernel? }`, an exact release; a response carries `{ telo, kernel, artifacts }`, resolved by the host from the signed release and fixed for that deployment. `kernel` is an open string, `node` when left out and today's only value; `artifacts` is open by `type`, and whoever runs it takes the first it can. Left out of a deploy, the runtime is the environment's latest deployment's, else the app's latest; with neither, `telo_version_required`. A redeploy, a rollback and a restart repeat the runtime of the deployment they name.
+**Runtime.** A request sends `{ telo, kernel? }`, an exact release or a build's unreleased identity `X+unreleased`; a response carries `{ telo, kernel, artifacts }`, resolved by the host from the signed release, or for `X+unreleased` from the unreleased image the host runs, and fixed for that deployment. A host that runs no unreleased image refuses `X+unreleased` as `telo_version_unsupported` with `minimum` null, and never lists it among `teloVersions`. `kernel` is an open string, `node` when left out and today's only value; `artifacts` is open by `type`, and whoever runs it takes the first it can. Left out of a deploy, the runtime is the environment's latest deployment's, else the app's latest; with neither, `telo_version_required`. A redeploy, a rollback and a restart repeat the runtime of the deployment they name.
 
 **Provenance** is the client's word about the source: `repository` (a client drops credentials from its URL, and a host drops any that are left before it stores it), `commit` (the full object id), `path` (of the Application in the workspace), `dirty` (true only when a refusal of files the commit does not hold was overridden) and `gitIgnoredFiles` (how many files the archive holds that git ignores and the commit therefore does not fix; installed packages are not counted). `gitIgnoredFiles` is stated exactly when `commit` is. A source without git sends neither.
 
@@ -618,7 +618,7 @@ The name a project, stage or app is addressed by: lowercase letters, digits and 
 
 ##### TeloVersion
 
-An exact telo release, `0.150.0` or `0.150.0-rc.2`. String (`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.(0|[1-9]\d*))?$`).
+An exact telo release, `0.150.0` or `0.150.0-rc.2`, or the identity of a build made while one is pending, `0.150.0+unreleased`. String (`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.(0|[1-9]\d*))?(\+unreleased)?$`).
 
 ##### NeedPath
 
@@ -1283,7 +1283,7 @@ One form the runtime is had in.
 
 ##### Runtime
 
-What a deployment runs on, resolved by the host from the signed release and fixed for that deployment.
+What a deployment runs on, resolved by the host from the signed release, or for `X+unreleased` from the unreleased image the host runs, and fixed for that deployment.
 
 | Member | Type | Meaning |
 | --- | --- | --- |

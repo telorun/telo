@@ -9,6 +9,7 @@ use crate::blobs::location::{read_blob_location, BlobLocation};
 use crate::bounds::{MIRROR_BYTES, PORT};
 use crate::error::ConfigError;
 use crate::identity::client_address::TrustedProxies;
+use crate::mirror::registry::{is_registry, is_repository, is_tag};
 
 pub struct Config {
     /// The one address clients and agents know it by.
@@ -24,6 +25,9 @@ pub struct Config {
     pub trusted_proxies: TrustedProxies,
     /// `SSL_CERT_FILE`: authorities trusted beside the public ones.
     pub certificates: Option<PathBuf>,
+    /// The images `X+unreleased` is run by, `<registry>/<repository>:<tag>` each; empty but in a build with the
+    /// feature `unreleased-runtime`.
+    pub unreleased_images: Vec<String>,
 }
 
 const PREFIX: &str = "TELO_CONTROL_PLANE_";
@@ -61,6 +65,10 @@ impl Config {
                 .transpose()?
                 .unwrap_or_default(),
             certificates: env("SSL_CERT_FILE").filter(|file| !file.is_empty()).map(PathBuf::from),
+            unreleased_images: read("UNRELEASED_IMAGES")
+                .map(|text| unreleased_images(&text))
+                .transpose()?
+                .unwrap_or_default(),
             state_dir,
         })
     }
@@ -97,6 +105,43 @@ fn database_url(text: String) -> Result<String, ConfigError> {
 fn trusted_proxies(text: &str) -> Result<TrustedProxies, ConfigError> {
     TrustedProxies::read(text)
         .ok_or_else(|| ConfigError(format!("{PREFIX}TRUSTED_PROXIES must be comma-separated addresses or CIDRs")))
+}
+
+fn unreleased_images(text: &str) -> Result<Vec<String>, ConfigError> {
+    let name = format!("{PREFIX}UNRELEASED_IMAGES");
+    if !cfg!(feature = "unreleased-runtime") {
+        return Err(ConfigError(format!(
+            "{name} is set, and this build runs no unreleased telo: it was built without the feature unreleased-runtime"
+        )));
+    }
+    let mut images: Vec<String> = Vec::new();
+    for image in text
+        .split(',')
+        .map(str::trim)
+        .filter(|image| !image.is_empty())
+    {
+        if !is_image(image) {
+            return Err(ConfigError(format!(
+                "{name}: {image} is no <registry>/<repository>:<tag>"
+            )));
+        }
+        if images.iter().any(|named| named == image) {
+            return Err(ConfigError(format!("{name} names {image} twice")));
+        }
+        images.push(image.to_owned());
+    }
+    Ok(images)
+}
+
+/// `<registry>/<repository>:<tag>`.
+fn is_image(text: &str) -> bool {
+    let Some((registry, rest)) = text.split_once('/') else {
+        return false;
+    };
+    let Some((repository, tag)) = rest.rsplit_once(':') else {
+        return false;
+    };
+    is_registry(registry) && is_repository(repository) && is_tag(tag)
 }
 
 fn bytes(text: &str) -> Result<u64, ConfigError> {
@@ -150,6 +195,49 @@ mod tests {
         ] {
             let error = config(&[(name, value)]).err().unwrap();
             assert!(error.0.contains(name), "{}", error.0);
+        }
+    }
+
+    #[test]
+    #[cfg(not(feature = "unreleased-runtime"))]
+    fn unreleased_images_are_refused_by_a_build_without_the_feature() {
+        let error = config(&[(
+            "TELO_CONTROL_PLANE_UNRELEASED_IMAGES",
+            "registry:5000/telo/node:dev",
+        )])
+        .err()
+        .unwrap();
+        assert!(
+            error.0.contains("TELO_CONTROL_PLANE_UNRELEASED_IMAGES"),
+            "{}",
+            error.0
+        );
+        assert!(error.0.contains("unreleased-runtime"), "{}", error.0);
+        assert!(config(&[]).unwrap().unreleased_images.is_empty());
+    }
+
+    #[test]
+    #[cfg(feature = "unreleased-runtime")]
+    fn unreleased_images_are_references_with_a_registry_and_a_tag() {
+        let images = |text: &str| {
+            config(&[("TELO_CONTROL_PLANE_UNRELEASED_IMAGES", text)]).map(|it| it.unreleased_images)
+        };
+        assert_eq!(
+            images(" registry:5000/telo/node:dev , ghcr.io/acme/node:x").unwrap(),
+            ["registry:5000/telo/node:dev", "ghcr.io/acme/node:x"]
+        );
+        for refused in [
+            "telo/node",
+            "registry:5000/telo/node",
+            "registry:5000/Telo/node:x",
+            "a/b:c,a/b:c",
+        ] {
+            let error = images(refused).err().unwrap();
+            assert!(
+                error.0.contains("TELO_CONTROL_PLANE_UNRELEASED_IMAGES"),
+                "{refused}: {}",
+                error.0
+            );
         }
     }
 }

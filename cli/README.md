@@ -677,7 +677,7 @@ The release named by the deployment's telo — `--telo`, else the marker's `telo
 
 **Options** (every command): `--project <id or slug>`, `--control-plane <address>`, `-s, --stage <stage>` where a command acts in a stage, and `-o json`. Deploying adds:
 
-- `--telo <version>` — the telo it is deployed on, instead of the marker's or the one it ran before.
+- `--telo <version>` — the telo it is deployed on, instead of the marker's or the one it ran before: an exact release, or this build's own identity (`X+unreleased`, as `telo --version` prints it), which this build checks and builds itself and only a control plane running an image of this build deploys. Another build's `X+unreleased` is refused (`telo_version_unsupported`): only that build can deploy on it.
 - `--target <id or name>` — the target a project or stage this deploy creates runs on.
 - `--name <name>` — the app's name at the control plane; derived from `metadata.name` when left out.
 - `--create` — create the missing project, stage and app without asking.

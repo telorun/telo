@@ -698,3 +698,196 @@ async fn a_deployment_whose_sealed_values_are_past_their_bound_fails_and_its_age
     );
     support::every_item_reads(&running).await;
 }
+
+#[tokio::test]
+async fn an_unreleased_telo_is_refused_where_none_is_run() {
+    let running = started(Options::default()).await;
+    let of = Deploying::start(&running).await;
+    let shop = support::archive("Shop", b"one");
+    of.admin
+        .put_archive(&of.of.project, &shop.digest, shop.bytes)
+        .await
+        .ok();
+    let body = json!({ "version": { "type": "archive", "digest": shop.digest }, "runtime": { "telo": "0.150.0+unreleased" } });
+    let refused = of.operated(&of.of.environment, "deployments", body).await;
+    assert_eq!(
+        (
+            refused.refused(),
+            &refused.body["minimum"],
+            &refused.body["detail"]
+        ),
+        (
+            (422, "telo_version_unsupported"),
+            &Value::Null,
+            &json!("This control plane runs no unreleased telo.")
+        )
+    );
+}
+
+/// A registry holding one image, labelled as the runtime image is, for linux/amd64 beside an attestation.
+#[cfg(feature = "unreleased-runtime")]
+fn runtime_registry(
+    without: &[&str],
+) -> (
+    impl Fn(&str, &str, &str) -> support::Answer + Send + Sync + 'static,
+    String,
+    String,
+) {
+    use aws_lc_rs::digest::{digest, SHA256};
+    let sha256 = |bytes: &[u8]| {
+        format!(
+            "sha256:{}",
+            telo_control_plane::random::hex(digest(&SHA256, bytes).as_ref())
+        )
+    };
+    let mut labels = json!({
+        "run.telo.runtime.kernel": "node", "run.telo.runtime.abi": "node-137",
+        "run.telo.runtime.libc": "gnu", "run.telo.deploy.contracts": "1",
+    });
+    for label in without {
+        labels.as_object_mut().unwrap().remove(*label);
+    }
+    let config = json!({ "os": "linux", "architecture": "amd64", "created": "2026-12-04T10:00:00Z", "config": { "Labels": labels }, "rootfs": { "type": "layers", "diff_ids": [] } }).to_string().into_bytes();
+    let manifest = json!({
+        "schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "config": { "mediaType": "application/vnd.oci.image.config.v1+json", "digest": sha256(&config), "size": config.len() },
+        "layers": [],
+    })
+    .to_string()
+    .into_bytes();
+    let index = json!({
+        "schemaVersion": 2, "mediaType": "application/vnd.oci.image.index.v1+json",
+        "manifests": [
+            { "mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": sha256(&manifest), "size": manifest.len(), "platform": { "os": "linux", "architecture": "amd64" } },
+            { "mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": sha256(b"attestation"), "size": 11, "platform": { "os": "unknown", "architecture": "unknown" } },
+        ],
+    })
+    .to_string()
+    .into_bytes();
+    let (index_digest, manifest_digest) = (sha256(&index), sha256(&manifest));
+    let (of_index, of_manifest) = (index_digest.clone(), manifest_digest.clone());
+    let config_digest = sha256(&config);
+    let answer = move |_: &str, target: &str, _: &str| -> support::Answer {
+        let typed = |media: &str, digest: &str, body: &[u8]| {
+            (
+                200,
+                vec![
+                    ("content-type", media.to_owned()),
+                    ("docker-content-digest", digest.to_owned()),
+                ],
+                body.to_vec(),
+            )
+        };
+        match target {
+            "/v2/telo/node/manifests/dev" => {
+                typed("application/vnd.oci.image.index.v1+json", &of_index, &index)
+            }
+            _ if target == format!("/v2/telo/node/manifests/{of_index}") => {
+                typed("application/vnd.oci.image.index.v1+json", &of_index, &index)
+            }
+            _ if target == format!("/v2/telo/node/manifests/{of_manifest}") => typed(
+                "application/vnd.oci.image.manifest.v1+json",
+                &of_manifest,
+                &manifest,
+            ),
+            _ if target == format!("/v2/telo/node/blobs/{config_digest}") => {
+                (200, vec![], config.clone())
+            }
+            _ => (404, vec![], b"{}".to_vec()),
+        }
+    };
+    (answer, index_digest, manifest_digest)
+}
+
+#[cfg(feature = "unreleased-runtime")]
+#[tokio::test]
+async fn an_unreleased_telo_runs_on_the_image_named_for_it_described_by_its_labels() {
+    let (answer, index, platform) = runtime_registry(&[]);
+    let registry = support::Fake::start(answer).await;
+    let image = format!("127.0.0.1:{}/telo/node:dev", registry.port);
+    let mut options = Options::default();
+    options
+        .variables
+        .push(("TELO_CONTROL_PLANE_UNRELEASED_IMAGES", image.clone()));
+    let running = started(options).await;
+    let of = Deploying::start(&running).await;
+    let shop = support::archive("Shop", b"one");
+    of.admin
+        .put_archive(&of.of.project, &shop.digest, shop.bytes)
+        .await
+        .ok();
+    let body = json!({ "version": { "type": "archive", "digest": shop.digest }, "runtime": { "telo": "0.150.0+unreleased" } });
+    let over = of
+        .settled(&of.operation(&of.of.environment, "deployments", body).await)
+        .await;
+    assert_eq!(text(&over, "status"), "healthy", "{over}");
+    assert_eq!(
+        over["runtime"],
+        json!({ "telo": "0.150.0+unreleased", "kernel": "node", "artifacts": [{ "type": "image", "reference": image, "digest": index }] })
+    );
+    let closure = rows(&running, "SELECT platform_json AS found FROM closures").await;
+    let closure: Value = serde_json::from_str(&closure[0]).unwrap();
+    assert_eq!(
+        closure,
+        json!({ "os": "linux", "arch": "amd64", "libc": "gnu", "abi": "node-137" })
+    );
+    // Nothing of it is a release.
+    let versions = of.admin.get("telo-versions").await.ok();
+    assert!(
+        versions["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["version"] != "0.150.0+unreleased"),
+        "{versions}"
+    );
+    assert!(registry
+        .asked
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|(_, target, _)| target.ends_with(&platform)));
+    // A restart repeats the image it was pinned to.
+    let restarted = of
+        .settled(&of.operation(&of.of.environment, "restart", json!({})).await)
+        .await;
+    assert_eq!(
+        (text(&restarted, "status"), &restarted["runtime"]),
+        ("healthy".to_owned(), &over["runtime"])
+    );
+}
+
+#[cfg(feature = "unreleased-runtime")]
+#[tokio::test]
+async fn an_unreleased_telo_whose_image_lacks_a_label_is_unobtainable() {
+    let (answer, _, _) = runtime_registry(&["run.telo.runtime.abi"]);
+    let registry = support::Fake::start(answer).await;
+    let mut options = Options::default();
+    options.variables.push((
+        "TELO_CONTROL_PLANE_UNRELEASED_IMAGES",
+        format!("127.0.0.1:{}/telo/node:dev", registry.port),
+    ));
+    let running = started(options).await;
+    let of = Deploying::start(&running).await;
+    let shop = support::archive("Shop", b"one");
+    of.admin
+        .put_archive(&of.of.project, &shop.digest, shop.bytes)
+        .await
+        .ok();
+    let body = json!({ "version": { "type": "archive", "digest": shop.digest }, "runtime": { "telo": "0.150.0+unreleased" } });
+    let failed = of
+        .settled(&of.operation(&of.of.environment, "deployments", body).await)
+        .await;
+    assert_eq!(
+        (text(&failed, "status"), &failed["error"]["code"]),
+        ("failed".into(), &json!("telo_release_unavailable")),
+        "{failed}"
+    );
+    assert!(
+        failed["error"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("run.telo.runtime.abi"),
+        "{failed}"
+    );
+}

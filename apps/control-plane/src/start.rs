@@ -128,6 +128,7 @@ pub async fn open(config: Config, replaced: Replaced) -> Result<ControlPlane, St
         issuers: IssuerKeys::new(tls, egress),
         mirror: Mirror::new(registries.clone(), sources, plain_sources, replaced.registry_stand_ins),
         cache_max_bytes: config.cache_max_bytes,
+        unreleased_images: config.unreleased_images,
         resolver: replaced.resolver.unwrap_or_else(Resolver::system),
         trusted_proxies: config.trusted_proxies,
         limits: Limits::default(),
