@@ -15,7 +15,7 @@ catalogs:
 
 overrides:
   esbuild: ^0.25.12
-  dompurify: ^3.4.18
+  dompurify: ^3.5.0
   '@types/node@>=26': ^24.12.0
   yaml@^2.8.3: 2.8.3
   lucide-react: 1.8.0
@@ -82,7 +82,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   apps/docker-runner:
     dependencies:
@@ -125,7 +125,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       ws:
         specifier: ^8.18.0
         version: 8.23.0
@@ -156,7 +156,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   apps/hub-web:
     dependencies:
@@ -205,7 +205,7 @@ importers:
     devDependencies:
       '@react-router/dev':
         specifier: 7.18.4
-        version: 7.18.4(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(react-router@7.18.5(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(terser@5.51.2)(tsx@4.23.15)(typescript@5.9.3)(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3))(yaml@2.8.3)
+        version: 7.18.4(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(react-router@7.18.5(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(terser@5.51.4)(tsx@4.23.15)(typescript@5.9.3)(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3))(yaml@2.8.3)
       '@tailwindcss/postcss':
         specifier: ^4
         version: 4.3.5
@@ -229,7 +229,7 @@ importers:
         version: 5.9.3
       vite:
         specifier: ^6
-        version: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3)
+        version: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3)
 
   apps/k8s-runner:
     dependencies:
@@ -263,7 +263,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       ws:
         specifier: ^8.18.0
         version: 8.23.0
@@ -441,7 +441,7 @@ importers:
         version: 2020.9.8
       '@vitejs/plugin-react':
         specifier: ^4
-        version: 4.7.0(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3))
+        version: 4.7.0(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3))
       babel-plugin-react-compiler:
         specifier: 1.0.0
         version: 1.0.0
@@ -465,10 +465,10 @@ importers:
         version: 5.9.3
       vite:
         specifier: ^6
-        version: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3)
+        version: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3)
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   benchmarks/lead-intake:
     dependencies:
@@ -515,7 +515,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   cli/nodejs:
     dependencies:
@@ -612,7 +612,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   examples/local-modules/pow-ts/nodejs:
     devDependencies:
@@ -689,7 +689,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       vscode-languageserver-protocol:
         specifier: 3.18.4
         version: 3.18.4
@@ -747,7 +747,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
     optionalDependencies:
       esbuild:
         specifier: ^0.25.12
@@ -772,7 +772,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/ai-chat/nodejs:
     devDependencies:
@@ -790,7 +790,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -814,7 +814,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/ai-conversation/nodejs:
     devDependencies:
@@ -832,7 +832,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/ai-mcp/nodejs:
     dependencies:
@@ -869,7 +869,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -913,7 +913,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -960,7 +960,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/api-key-sqlite/nodejs:
     dependencies:
@@ -997,7 +997,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/app/nodejs:
     devDependencies:
@@ -1034,7 +1034,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/auth-basic/nodejs:
     devDependencies:
@@ -1052,7 +1052,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/auth-bearer/nodejs:
     dependencies:
@@ -1095,7 +1095,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/auth/nodejs:
     devDependencies:
@@ -1150,7 +1150,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/blob-fs/nodejs:
     devDependencies:
@@ -1171,7 +1171,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/blob/nodejs:
     devDependencies:
@@ -1189,7 +1189,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/broadcast-postgres/nodejs:
     dependencies:
@@ -1211,7 +1211,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/broadcast/nodejs:
     devDependencies:
@@ -1229,7 +1229,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/cache-memory/nodejs:
     dependencies:
@@ -1375,7 +1375,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/crud-ui/nodejs:
     devDependencies:
@@ -1387,7 +1387,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -1421,7 +1421,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -1494,7 +1494,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/domain-events/nodejs:
     devDependencies:
@@ -1509,7 +1509,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/durable-journal-file/nodejs:
     devDependencies:
@@ -1527,7 +1527,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/durable-journal-postgres/nodejs:
     dependencies:
@@ -1564,7 +1564,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/durable-local/tests/__fixtures__/durable-values/nodejs:
     devDependencies:
@@ -1648,7 +1648,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/graph-layers-current-postgres/nodejs:
     dependencies:
@@ -1670,7 +1670,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -1695,7 +1695,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -1720,7 +1720,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -1745,7 +1745,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -1770,7 +1770,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -1795,7 +1795,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -1826,7 +1826,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/graph-layers/nodejs:
     dependencies:
@@ -1870,7 +1870,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/graph/nodejs:
     devDependencies:
@@ -1888,7 +1888,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/gzip/nodejs:
     devDependencies:
@@ -1983,7 +1983,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/http-dispatch/nodejs:
     dependencies:
@@ -2002,7 +2002,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -2063,7 +2063,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -2088,7 +2088,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/i18n/nodejs:
     devDependencies:
@@ -2106,7 +2106,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/idempotency-postgres/nodejs:
     dependencies:
@@ -2147,7 +2147,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/idempotency-sqlite/nodejs:
     dependencies:
@@ -2202,7 +2202,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/image/nodejs:
     dependencies:
@@ -2221,7 +2221,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/javascript/nodejs:
     devDependencies:
@@ -2406,7 +2406,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/mcp-server/nodejs:
     dependencies:
@@ -2434,7 +2434,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/media-type/nodejs:
     devDependencies:
@@ -2452,7 +2452,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/multipart/nodejs:
     devDependencies:
@@ -2470,7 +2470,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/ndjson-codec/nodejs:
     devDependencies:
@@ -2539,7 +2539,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/openai/nodejs:
     dependencies:
@@ -2564,7 +2564,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -2604,7 +2604,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/pdf/nodejs:
     dependencies:
@@ -2694,7 +2694,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/protection/nodejs:
     devDependencies:
@@ -2712,7 +2712,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/queue-postgres/nodejs:
     dependencies:
@@ -2756,7 +2756,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/queue-sqlite/nodejs:
     dependencies:
@@ -2793,7 +2793,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/rate-limit/nodejs:
     dependencies:
@@ -2833,7 +2833,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/record-stream/nodejs:
     devDependencies:
@@ -2851,7 +2851,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/rendezvous/nodejs:
     devDependencies:
@@ -2869,7 +2869,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/run/nodejs:
     devDependencies:
@@ -2939,7 +2939,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/shell/nodejs:
     devDependencies:
@@ -2991,7 +2991,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/sqlite/nodejs:
     dependencies:
@@ -3025,7 +3025,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -3061,7 +3061,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/svg-chart/nodejs:
     dependencies:
@@ -3169,7 +3169,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/test/nodejs:
     dependencies:
@@ -3194,7 +3194,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/text-diff/nodejs:
     dependencies:
@@ -3216,7 +3216,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/timer/nodejs:
     devDependencies:
@@ -3293,7 +3293,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/ui-react-radix/nodejs:
     dependencies:
@@ -3330,7 +3330,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/ui-react/nodejs:
     dependencies:
@@ -3430,7 +3430,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -3472,7 +3472,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -3522,7 +3522,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/vector-store/nodejs:
     devDependencies:
@@ -3555,7 +3555,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/yaml/nodejs:
     dependencies:
@@ -3586,7 +3586,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/debug-ui:
     dependencies:
@@ -3614,7 +3614,7 @@ importers:
         version: 19.3.0(@types/react@19.3.0)
       '@vitejs/plugin-react':
         specifier: ^4
-        version: 4.7.0(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3))
+        version: 4.7.0(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3))
       react:
         specifier: 19.2.3
         version: 19.2.3
@@ -3626,13 +3626,13 @@ importers:
         version: 5.9.3
       vite:
         specifier: ^6
-        version: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3)
+        version: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3)
       vite-plugin-singlefile:
         specifier: ^2.3.3
-        version: 2.3.4(rollup@4.68.4)(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3))
+        version: 2.3.4(rollup@4.68.4)(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3))
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/debug-wire:
     devDependencies:
@@ -3656,7 +3656,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/editor-protocol:
     devDependencies:
@@ -3668,7 +3668,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/glob/nodejs:
     devDependencies:
@@ -3680,7 +3680,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/ide-support:
     dependencies:
@@ -3717,7 +3717,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/language-host:
     dependencies:
@@ -3736,7 +3736,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/language-server:
     devDependencies:
@@ -3775,7 +3775,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
       vscode-languageserver:
         specifier: ^10.1.2
         version: 10.1.2
@@ -3796,7 +3796,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/osv:
     devDependencies:
@@ -3808,7 +3808,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/release-signature/nodejs:
     devDependencies:
@@ -3820,7 +3820,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/runner-core:
     dependencies:
@@ -3875,7 +3875,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/runner-protocol:
     devDependencies:
@@ -3887,7 +3887,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/secret-seed/nodejs:
     devDependencies:
@@ -3899,7 +3899,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/share-tunnel:
     dependencies:
@@ -3921,7 +3921,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   pages:
     dependencies:
@@ -4007,7 +4007,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   sdk/nodejs:
     dependencies:
@@ -4029,7 +4029,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   templating/nodejs:
     dependencies:
@@ -4063,7 +4063,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
-        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2)
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   tests/__fixtures__/durable-remote/nodejs:
     devDependencies:
@@ -4807,6 +4807,10 @@ packages:
 
   '@babel/runtime@7.29.14':
     resolution: {integrity: sha512-Y5tqevQaUAZhhj82BpYMNC1ssvLQTVAfwKdm8iy8qwmhvC2/CpcAu8OC+QEtjM7pMk7knx83u1Qj8gzkicyelw==}
+    engines: {node: '>=6.9.0'}
+
+  '@babel/runtime@7.29.16':
+    resolution: {integrity: sha512-LKBjGopxrQE0aFucNL69OyyyF143MOWUULEOftU3oCgyD35Sy84UUpVnt/sNvTb7ZmCyALSt7om+fojlW35zYQ==}
     engines: {node: '>=6.9.0'}
 
   '@babel/template@7.29.7':
@@ -9030,8 +9034,8 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   crypto-random-string@4.0.0:
@@ -9431,8 +9435,8 @@ packages:
     resolution: {integrity: sha512-gYzvtM72ZtxQO0T048kd6HWSbbGCNOUwcnfQ01cqIJ4X2IYKFFHZ5mKvrQETcFXxsRObZulDaKmy//R7TPtsBg==}
     engines: {node: '>=20.19.0'}
 
-  dompurify@3.4.18:
-    resolution: {integrity: sha512-ofe3wI/uNm68HInABYFJYqQxRw1EaKAjNdrFVKqjUY+UZurvNd2L/HuQe097s/4RivWiZyP6tT7aoT8atjfhwg==}
+  dompurify@3.5.0:
+    resolution: {integrity: sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw==}
 
   domutils@2.8.0:
     resolution: {integrity: sha512-w96Cjofp72M5IIhpjgobBimYEfoPjx1Vx0BSX9P30WBdZW2WIKU0T1Bd0kz2eNZ9ikjKgHbEyKx8BB6H1L3h3A==}
@@ -12332,8 +12336,8 @@ packages:
     peerDependencies:
       react: ^19.3.1
 
-  react-fast-compare@3.2.3:
-    resolution: {integrity: sha512-WY9YHI1jjYC5a2lNRfHbeaNVQqiY+mMKWBSw1mPU0FgevlxI6V7izhNYz7Vp5ieFxetuRb6RmihPQxXEzg7oWQ==}
+  react-fast-compare@3.2.4:
+    resolution: {integrity: sha512-YbkgZfjvuokdt6zR8Oki8Bt4QXAZim/9HKSUr5J23GVyX2o8sYD/JlKSFrJvEFIPjotWvkGY7DgUS+udyr8cEw==}
 
   react-is@16.13.1:
     resolution: {integrity: sha512-24e6ynE2H+OKt4kqsOvNd8kBpV65zoxbA4BVsEOB3ARVWQki/DHzaUoC5KuON/BiccDaCCTZBuOcfZs70kR8bQ==}
@@ -13184,8 +13188,8 @@ packages:
       uglify-js:
         optional: true
 
-  terser@5.51.2:
-    resolution: {integrity: sha512-bWnjSNscmuI+GJze6ZupnHP8G/cTcsJF+bXCeQknk2SHQsgbNJnLrqiH9jZ2W4STPVXH2mDKKRX3iwPhc9Cn/Q==}
+  terser@5.51.4:
+    resolution: {integrity: sha512-VPi1CkDvCWLGUVIToctNBG+NdHbSXwOPjHJnQ3pdB0XknaldnI76wSkAFOGxV2ZdkzOP5d6gpQ5c58XvDghRvw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -14994,6 +14998,8 @@ snapshots:
 
   '@babel/runtime@7.29.14': {}
 
+  '@babel/runtime@7.29.16': {}
+
   '@babel/template@7.29.7':
     dependencies:
       '@babel/code-frame': 7.29.7
@@ -15395,7 +15401,7 @@ snapshots:
       '@babel/preset-env': 7.29.14(@babel/core@7.29.13)
       '@babel/preset-react': 7.29.7(@babel/core@7.29.13)
       '@babel/preset-typescript': 7.29.7(@babel/core@7.29.13)
-      '@babel/runtime': 7.29.14
+      '@babel/runtime': 7.29.16
       '@babel/traverse': 7.29.14
       '@docusaurus/logger': 3.10.2
       '@docusaurus/utils': 3.10.2(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.33))(esbuild@0.25.12)(html-minifier-terser@7.2.0)(postcss@8.5.33)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -17029,7 +17035,7 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       express: 5.3.0
@@ -18179,7 +18185,7 @@ snapshots:
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
 
-  '@react-router/dev@7.18.4(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(react-router@7.18.5(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(terser@5.51.2)(tsx@4.23.15)(typescript@5.9.3)(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3))(yaml@2.8.3)':
+  '@react-router/dev@7.18.4(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(react-router@7.18.5(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(terser@5.51.4)(tsx@4.23.15)(typescript@5.9.3)(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3))(yaml@2.8.3)':
     dependencies:
       '@babel/core': 7.29.13
       '@babel/generator': 7.29.14
@@ -18209,8 +18215,8 @@ snapshots:
       semver: 7.8.6
       tinyglobby: 0.2.17
       valibot: 1.5.0(typescript@5.9.3)
-      vite: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3)
-      vite-node: 3.2.4(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3)
+      vite: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3)
+      vite-node: 3.2.4(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3)
     optionalDependencies:
       typescript: 5.9.3
     transitivePeerDependencies:
@@ -18490,12 +18496,12 @@ snapshots:
 
   '@slorber/react-helmet-async@1.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@babel/runtime': 7.29.14
+      '@babel/runtime': 7.29.16
       invariant: 2.2.4
       prop-types: 15.8.1
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      react-fast-compare: 3.2.3
+      react-fast-compare: 3.2.4
       shallowequal: 1.1.0
 
   '@slorber/remark-comment@1.0.0':
@@ -18744,7 +18750,7 @@ snapshots:
   '@testing-library/dom@10.4.1':
     dependencies:
       '@babel/code-frame': 7.29.7
-      '@babel/runtime': 7.29.14
+      '@babel/runtime': 7.29.16
       '@types/aria-query': 5.0.4
       aria-query: 5.3.0
       dom-accessibility-api: 0.5.16
@@ -19113,7 +19119,7 @@ snapshots:
 
   '@ungap/structured-clone@1.4.0': {}
 
-  '@vitejs/plugin-react@4.7.0(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3))':
+  '@vitejs/plugin-react@4.7.0(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3))':
     dependencies:
       '@babel/core': 7.29.13
       '@babel/plugin-transform-react-jsx-self': 7.29.7(@babel/core@7.29.13)
@@ -19121,7 +19127,7 @@ snapshots:
       '@rolldown/pluginutils': 1.0.0-beta.27
       '@types/babel__core': 7.20.5
       react-refresh: 0.17.0
-      vite: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3)
+      vite: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3)
     transitivePeerDependencies:
       - supports-color
 
@@ -19132,21 +19138,21 @@ snapshots:
       chai: 5.3.3
       tinyrainbow: 1.2.0
 
-  '@vitest/mocker@2.1.9(vite@5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.2))':
+  '@vitest/mocker@2.1.9(vite@5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.4))':
     dependencies:
       '@vitest/spy': 2.1.9
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.2)
+      vite: 5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.4)
 
-  '@vitest/mocker@2.1.9(vite@5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.2))':
+  '@vitest/mocker@2.1.9(vite@5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.4))':
     dependencies:
       '@vitest/spy': 2.1.9
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.2)
+      vite: 5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.4)
 
   '@vitest/pretty-format@2.1.9':
     dependencies:
@@ -20199,7 +20205,7 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -20597,7 +20603,7 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
 
-  dompurify@3.4.18:
+  dompurify@3.5.0:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
@@ -20810,7 +20816,7 @@ snapshots:
       '@types/estree': 1.0.10
       ajv: 6.15.0
       chalk: 4.1.2
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3
       escape-string-regexp: 4.0.0
       eslint-scope: 8.4.0
@@ -20919,7 +20925,7 @@ snapshots:
 
   execa@5.1.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       get-stream: 6.0.1
       human-signals: 2.1.0
       is-stream: 2.0.1
@@ -21551,7 +21557,7 @@ snapshots:
 
   history@4.10.1:
     dependencies:
-      '@babel/runtime': 7.29.14
+      '@babel/runtime': 7.29.16
       loose-envify: 1.4.0
       resolve-pathname: 3.0.0
       tiny-invariant: 1.3.3
@@ -21603,7 +21609,7 @@ snapshots:
       he: 1.2.0
       param-case: 3.0.4
       relateurl: 0.2.7
-      terser: 5.51.2
+      terser: 5.51.4
 
   html-minifier-terser@7.2.0:
     dependencies:
@@ -21613,7 +21619,7 @@ snapshots:
       entities: 4.5.0
       param-case: 3.0.4
       relateurl: 0.2.7
-      terser: 5.51.2
+      terser: 5.51.4
 
   html-tags@3.3.1: {}
 
@@ -22897,7 +22903,7 @@ snapshots:
     dependencies:
       jest-worker: 27.5.1
       schema-utils: 4.8.3(webpack@5.112.2(esbuild@0.25.12)(postcss@8.5.33))
-      terser: 5.51.2
+      terser: 5.51.4
       webpack: 5.112.2(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.33))(esbuild@0.25.12)(html-minifier-terser@7.2.0)(postcss@8.5.33)
     optionalDependencies:
       clean-css: 5.3.3
@@ -22912,7 +22918,7 @@ snapshots:
 
   monaco-editor@0.55.1:
     dependencies:
-      dompurify: 3.4.18
+      dompurify: 3.5.0
       marked: 14.0.0
 
   mrmime@2.0.1: {}
@@ -24091,7 +24097,7 @@ snapshots:
       react: 19.3.1
       scheduler: 0.28.0
 
-  react-fast-compare@3.2.3: {}
+  react-fast-compare@3.2.4: {}
 
   react-is@16.13.1: {}
 
@@ -24103,7 +24109,7 @@ snapshots:
 
   react-loadable-ssr-addon-v5-slorber@1.0.3(@docusaurus/react-loadable@6.0.0(react@19.3.1))(webpack@5.112.2(esbuild@0.25.12)(postcss@8.5.33)):
     dependencies:
-      '@babel/runtime': 7.29.14
+      '@babel/runtime': 7.29.16
       react-loadable: '@docusaurus/react-loadable@6.0.0(react@19.3.1)'
       webpack: 5.112.2(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.33))(esbuild@0.25.12)(html-minifier-terser@7.2.0)(postcss@8.5.33)
 
@@ -24132,13 +24138,13 @@ snapshots:
 
   react-router-config@5.1.1(react-router@5.3.4(react@19.3.1))(react@19.3.1):
     dependencies:
-      '@babel/runtime': 7.29.14
+      '@babel/runtime': 7.29.16
       react: 19.3.1
       react-router: 5.3.4(react@19.3.1)
 
   react-router-dom@5.3.4(react@19.3.1):
     dependencies:
-      '@babel/runtime': 7.29.14
+      '@babel/runtime': 7.29.16
       history: 4.10.1
       loose-envify: 1.4.0
       prop-types: 15.8.1
@@ -24149,7 +24155,7 @@ snapshots:
 
   react-router@5.3.4(react@19.3.1):
     dependencies:
-      '@babel/runtime': 7.29.14
+      '@babel/runtime': 7.29.16
       history: 4.10.1
       hoist-non-react-statics: 3.3.2
       loose-envify: 1.4.0
@@ -25107,7 +25113,7 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       jest-worker: 27.5.1
       schema-utils: 4.8.3(webpack@5.112.2(esbuild@0.25.12)(postcss@8.5.33))
-      terser: 5.51.2
+      terser: 5.51.4
       webpack: 5.112.2(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.33))(esbuild@0.25.12)(html-minifier-terser@7.2.0)(postcss@8.5.33)
     optionalDependencies:
       clean-css: 5.3.3
@@ -25116,7 +25122,7 @@ snapshots:
       html-minifier-terser: 7.2.0
       postcss: 8.5.33
 
-  terser@5.51.2:
+  terser@5.51.4:
     dependencies:
       '@jridgewell/source-map': 0.3.11
       acorn: 8.19.0
@@ -25462,13 +25468,13 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.4
 
-  vite-node@2.1.9(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.2):
+  vite-node@2.1.9(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.4):
     dependencies:
       cac: 6.7.14
       debug: 4.4.3
       es-module-lexer: 1.7.0
       pathe: 1.1.2
-      vite: 5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.2)
+      vite: 5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.4)
     transitivePeerDependencies:
       - '@types/node'
       - less
@@ -25480,13 +25486,13 @@ snapshots:
       - supports-color
       - terser
 
-  vite-node@2.1.9(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.2):
+  vite-node@2.1.9(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.4):
     dependencies:
       cac: 6.7.14
       debug: 4.4.3
       es-module-lexer: 1.7.0
       pathe: 1.1.2
-      vite: 5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.2)
+      vite: 5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.4)
     transitivePeerDependencies:
       - '@types/node'
       - less
@@ -25498,13 +25504,13 @@ snapshots:
       - supports-color
       - terser
 
-  vite-node@3.2.4(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3):
+  vite-node@3.2.4(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3):
     dependencies:
       cac: 6.7.14
       debug: 4.4.3
       es-module-lexer: 1.7.0
       pathe: 2.0.3
-      vite: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3)
+      vite: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3)
     transitivePeerDependencies:
       - '@types/node'
       - jiti
@@ -25519,14 +25525,14 @@ snapshots:
       - tsx
       - yaml
 
-  vite-plugin-singlefile@2.3.4(rollup@4.68.4)(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3)):
+  vite-plugin-singlefile@2.3.4(rollup@4.68.4)(vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3)):
     dependencies:
       picomatch: 4.0.7
-      vite: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3)
+      vite: 6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3)
     optionalDependencies:
       rollup: 4.68.4
 
-  vite@5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.2):
+  vite@5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.4):
     dependencies:
       esbuild: 0.25.12
       postcss: 8.5.33
@@ -25535,9 +25541,9 @@ snapshots:
       '@types/node': 20.19.43
       fsevents: 2.3.3
       lightningcss: 1.33.0
-      terser: 5.51.2
+      terser: 5.51.4
 
-  vite@5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.2):
+  vite@5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.4):
     dependencies:
       esbuild: 0.25.12
       postcss: 8.5.33
@@ -25546,9 +25552,9 @@ snapshots:
       '@types/node': 24.19.2
       fsevents: 2.3.3
       lightningcss: 1.33.0
-      terser: 5.51.2
+      terser: 5.51.4
 
-  vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.8.3):
+  vite@6.4.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3):
     dependencies:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)
@@ -25561,14 +25567,14 @@ snapshots:
       fsevents: 2.3.3
       jiti: 2.7.0
       lightningcss: 1.33.0
-      terser: 5.51.2
+      terser: 5.51.4
       tsx: 4.23.15
       yaml: 2.8.3
 
-  vitest@2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2):
+  vitest@2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4):
     dependencies:
       '@vitest/expect': 2.1.9
-      '@vitest/mocker': 2.1.9(vite@5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.2))
+      '@vitest/mocker': 2.1.9(vite@5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.4))
       '@vitest/pretty-format': 2.1.9
       '@vitest/runner': 2.1.9
       '@vitest/snapshot': 2.1.9
@@ -25584,8 +25590,8 @@ snapshots:
       tinyexec: 0.3.2
       tinypool: 1.1.1
       tinyrainbow: 1.2.0
-      vite: 5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.2)
-      vite-node: 2.1.9(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.2)
+      vite: 5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.4)
+      vite-node: 2.1.9(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.4)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 20.19.43
@@ -25602,10 +25608,10 @@ snapshots:
       - supports-color
       - terser
 
-  vitest@2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.2):
+  vitest@2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4):
     dependencies:
       '@vitest/expect': 2.1.9
-      '@vitest/mocker': 2.1.9(vite@5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.2))
+      '@vitest/mocker': 2.1.9(vite@5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.4))
       '@vitest/pretty-format': 2.1.9
       '@vitest/runner': 2.1.9
       '@vitest/snapshot': 2.1.9
@@ -25621,8 +25627,8 @@ snapshots:
       tinyexec: 0.3.2
       tinypool: 1.1.1
       tinyrainbow: 1.2.0
-      vite: 5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.2)
-      vite-node: 2.1.9(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.2)
+      vite: 5.4.21(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.4)
+      vite-node: 2.1.9(@types/node@24.19.2)(lightningcss@1.33.0)(terser@5.51.4)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 24.19.2

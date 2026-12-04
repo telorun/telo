@@ -75,9 +75,9 @@ catalog:
 # (`transform`) is unchanged across it, and the whole suite is what verifies that.
 overrides:
   esbuild: ^0.25.12
-  # monaco-editor pins dompurify 3.2.7 exactly; 3.4.x carries the sanitizer fixes
+  # monaco-editor pins dompurify 3.2.7 exactly; 3.5.x carries the sanitizer fixes
   # within the same major.
-  dompurify: ^3.4.18
+  dompurify: ^3.5.0
   # vitest 2 and vite 5 take @types/node as an optional peer (>=20); a package with no
   # @types/node of its own gets the newest one pnpm finds, which is 26.x. This keeps
   # such a request on the repo's Node line; requests that cannot reach 26 (every
