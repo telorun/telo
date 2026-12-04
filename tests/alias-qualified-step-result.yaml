@@ -1,0 +1,60 @@
+kind: Telo.Application
+metadata: { name: AliasQualifiedStepResultTest, version: 1.0.0 }
+lang: en
+imports: { Assert: ../modules/assert, Inner: ./__fixtures__/alias-qualified-step-result }
+targets: [!ref test, !ref testMisspelledThroughAlias, !ref testMisspelledThroughScopedImport]
+---
+# A local resource named like the import's export must not type the step result.
+kind: Telo.Sequence
+metadata: { name: work }
+steps:
+  - name: r
+    invoke: !ref Inner.work
+    inputs: { text: hi }
+outputs:
+  first: !cel "steps.r.result.first"
+---
+# The same through a scoped Telo.Import, with a same-named local resource.
+kind: Telo.Sequence
+metadata: { name: scoped }
+with:
+  - kind: Telo.Import
+    metadata: { name: Sc }
+    source: ./__fixtures__/alias-qualified-step-result
+steps:
+  - name: r
+    invoke: !ref Sc.work
+    inputs: { text: scoped }
+outputs:
+  items: !cel "steps.r.result.items"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: r
+    invoke: !ref Inner.work
+    inputs: { text: hi }
+  - name: s
+    invoke: !ref scoped
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        imported: !cel "steps.r.result.items"
+        scoped: !cel "steps.s.result.items"
+      expected: { imported: [hi], scoped: [scoped] }
+---
+# A misspelled field is still refused, listing what the import exports.
+kind: Assert.Manifest
+metadata: { name: testMisspelledThroughAlias }
+source: ./__fixtures__/alias-qualified-step-result-diagnostics/misspelled-through-alias.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "(available: first, items)" }
+---
+kind: Assert.Manifest
+metadata: { name: testMisspelledThroughScopedImport }
+source: ./__fixtures__/alias-qualified-step-result-diagnostics/misspelled-through-scoped-import.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "(available: first, items)" }

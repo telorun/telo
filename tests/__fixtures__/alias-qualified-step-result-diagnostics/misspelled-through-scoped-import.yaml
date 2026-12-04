@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata: { name: MisspelledThroughScopedImport, version: 1.0.0 }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: work }
+steps:
+  - { name: a, value: { y: 1 } }
+outputs:
+  y: !cel "steps.a.result.y"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Telo.Import
+    metadata: { name: Sc }
+    source: ../alias-qualified-step-result
+steps:
+  - name: r
+    invoke: !ref Sc.work
+    inputs: { text: hi }
+outputs:
+  bogus: !cel "steps.r.result.bogus"
