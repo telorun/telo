@@ -4,7 +4,8 @@ metadata:
   version: 1.0.0
   description: |
     What a collection refuses about its operation shapes against `model` — a
-    list shape without the key, a write shape with it or left open, a property
+    list shape without the key, a write shape with it or left open, a label
+    the list shape omits, a property
     a read does not return or types differently, an update requiring what a
     read may leave out — and about its table: a property with no snake_case
     column, a primary key that is not `id`, and a relation the foreign key on
@@ -24,6 +25,8 @@ targets:
   - !ref keyWritableAtRuntime
   - !ref writeShapeOpen
   - !ref writeShapeOpenAtRuntime
+  - !ref labelNotListed
+  - !ref labelNotListedAtRuntime
   - !ref propertyNotReadable
   - !ref propertyNotReadableAtRuntime
   - !ref propertyTypeDiffers
@@ -91,6 +94,21 @@ source: ./__fixtures__/collection-refusals/write-shape-open/telo.yaml
 expect:
   errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Crud.Collection/collection at 'schemas.create': accepts properties it does not declare. A write body names columns: set `additionalProperties: false` on this shape." }]
   runFails: "[ERR_CRUD_COLLECTION_WRITE_SHAPE_OPEN] RuntimeError: Crud.Collection 'collection': 'schemas.create' accepts properties it does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: labelNotListed }
+source: ./__fixtures__/collection-refusals/label-not-listed/lib/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Crud.Collection/collection: omits from `schemas.list` the property `label` names"
+---
+kind: Assert.Manifest
+metadata: { name: labelNotListedAtRuntime }
+source: ./__fixtures__/collection-refusals/label-not-listed/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Crud.Collection/collection: omits from `schemas.list` the property `label` names. A record is named from the row a list returns: add it to the list shape, or name another property in `label`." }]
+  runFails: "[ERR_CRUD_COLLECTION_LABEL_NOT_LISTED] RuntimeError: Crud.Collection 'collection': 'schemas.list' omits 'text', the property 'label' names"
 ---
 kind: Assert.Manifest
 metadata: { name: propertyNotReadable }

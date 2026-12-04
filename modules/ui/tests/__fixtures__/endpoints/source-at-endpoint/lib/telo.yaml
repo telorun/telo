@@ -1,0 +1,45 @@
+kind: Telo.Library
+metadata:
+  name: UiEndpointsSourceAtEndpoint
+  version: 1.0.0
+  description: Test fixture exporting a relation that names a source where an endpoint belongs.
+imports: { Ui: ../../../../../, DataModel: ../../../../../../data-model }
+exports: { resources: [posts] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Author }
+schema: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Post }
+schema: { type: object, required: [id], properties: { id: { type: integer }, title: { type: string }, authorId: { type: integer } } }
+---
+kind: DataModel.Collection
+metadata: { name: authors }
+model: !ref Author
+label: name
+query: { filters: [{ property: id, operator: in }, { property: name, operator: contains }], sort: [] }
+---
+kind: DataModel.Collection
+metadata: { name: postCollection }
+model: !ref Post
+query: { filters: [{ property: id, operator: in }], sort: [] }
+relations:
+  authorId: { collection: !ref authors }
+---
+kind: Ui.CollectionEndpoint
+metadata: { name: authorsEndpoint }
+collection: !ref authors
+basePath: /api/authors
+---
+kind: Ui.CollectionSource
+metadata: { name: authorsSource }
+collection: !ref authors
+basePath: !ref authorsEndpoint
+---
+kind: Ui.CollectionSource
+metadata: { name: posts }
+collection: !ref postCollection
+basePath: /api/posts
+relations:
+  authorId: { endpoint: !ref authorsSource }

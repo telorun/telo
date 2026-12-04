@@ -550,9 +550,10 @@ query:
   sort: []
 ---
 # The requests as the page reads them, named by both listings and the form.
-kind: Ui.CollectionPresentation
-metadata: { name: requestsPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref purchaseRequests, basePath: /api/requests }
+kind: Ui.CollectionSource
+metadata: { name: requestsSource }
+collection: !ref purchaseRequests
+basePath: /api/requests
 ---
 # The form that submits another request, opened over the list.
 kind: Ui.Page
@@ -565,7 +566,7 @@ children:
     ref:
       kind: Ui.Form
       model: !ref NewRequest
-      record: { presentation: !ref requestsPresentation }
+      record: { source: !ref requestsSource }
       afterSubmit: again
 ---
 kind: Ui.Page
@@ -578,7 +579,7 @@ children:
   - type: composite
     ref:
       kind: Ui.Listing
-      presentation: !ref requestsPresentation
+      source: !ref requestsSource
       model: !ref PurchaseRequest
       filters: { status: pending }
       layout:
@@ -611,7 +612,7 @@ children:
   - type: composite
     ref:
       kind: Ui.Listing
-      presentation: !ref requestsPresentation
+      source: !ref requestsSource
       model: !ref PurchaseRequest
       layout:
         kind: Ui.TableLayout

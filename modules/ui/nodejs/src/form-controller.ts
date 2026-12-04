@@ -1,6 +1,6 @@
 import { durationMs, RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource } from "@telorun/sdk";
 import { mergeAssets, type AssetFile, type Provided, type SpecNode } from "./composite.js";
-import { presentationAt } from "./collection-presentation.js";
+import { sourceAt } from "./collection-source.js";
 import { effectsAt } from "./effect.js";
 import { enablementRules } from "./enablement.js";
 import { enteredFields, type GroupConfig } from "./entered-fields.js";
@@ -18,7 +18,7 @@ const DEFAULT_DEBOUNCE_MS = 300;
 
 type FormResource = RuntimeResource & {
   model: unknown;
-  record?: { presentation: unknown; key?: Binding | null } | null;
+  record?: { source: unknown; key?: Binding | null } | null;
   initialValues?: Binding | null;
   unsaved?: string | null;
   afterSubmit?: string | null;
@@ -43,7 +43,7 @@ class Form implements ResourceInstance {
     const owner = `Ui.Form '${this.resource.metadata.name}'`;
     const { record, onSubmit, autosave } = this.resource;
     const schema = modelSchema(this.resource.model, this.ctx, owner);
-    const written = record == null ? undefined : await presentationAt(record.presentation, this.ctx, owner);
+    const written = record == null ? undefined : await sourceAt(record.source, this.ctx, owner, "record.source");
     const key = record?.key ?? null;
     if (written && record) assertWriteShape(schema, written.collection, key !== null, owner);
     const { fields, groups } = await enteredFields(

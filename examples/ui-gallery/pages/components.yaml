@@ -35,7 +35,7 @@ content:
     - type: composite
       ref: &componentInCell
         kind: Ui.Listing
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         model: !ref Task
         filters: { projectCode: TEL-42 }
         pageSize: 6

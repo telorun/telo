@@ -25,8 +25,11 @@ turns what it produces into a web application.
 - **Related records by name.** Where a collection's property points at another
   collection's records, a listing shows the related record's label, a filter
   bar offers the related records — optionally only those present, with counts
-  — and a form enters it with a picker, from one relation the presentation
-  labels once.
+  — and a form enters it with a picker, from one relation the source
+  declares once; a collection's `label` names its records wherever it is
+  pointed at, and its `query.search` makes the choices searchable.
+  `Ui.CollectionPresentation` is replaced by the source; `telo migrate`
+  rewrites it.
 - **One collection, any layout.** A listing's records are drawn as a table, a
   list, cards, a kanban board, a calendar, a timeline or a tree — another one
   on narrow screens — with paging, sorting, labels, create and edit buttons and row actions
@@ -151,12 +154,12 @@ turns what it produces into a web application.
 | [`Ui.TreeLayout`](docs/listing-layouts.md#uitreelayout) | A listing drawn as a hierarchy over a relation of the collection to itself. |
 | [`Ui.ComponentLayout`](docs/listing-layouts.md#uicomponentlayout) | A listing drawn by a browser component of your own, over the reads it declares. |
 | [`Ui.ListingLayout`](docs/listing-layouts.md#uilistinglayout) | The contract every listing layout answers through, judging its own fit to the listing using it. |
-| [`Ui.CollectionSource`](docs/collection-source.md) | A collection as the browser reaches it: the declared collection and the URL of its list endpoint, literal or filled from the page's path variables. |
+| [`Ui.CollectionSource`](docs/collection-source.md) | What a screen works on: a collection, the URL of its list endpoint and how the records its properties point at are shown. |
+| [`Ui.CollectionEndpoint`](docs/collection-endpoint.md) | A collection at an address, literal, filled from the page's path variables or computed; what a relation or a picker reads. |
 | [`Ui.ConversationSource`](docs/conversation-source.md) | A conversation endpoint as the browser reaches it: the declared conversation and the URL its routes are served under. |
 | [`Ui.Chat`](docs/chat.md) | A full AI chat on a page: streamed replies, reasoning, tool calls and approvals, attachments and branches, following a query parameter of the page so a listing of conversations beside it chooses the one shown. |
 | [`Ui.SplitView`](docs/split-view.md) | A fold-out side panel beside the main content: an aside that folds away, remembers the choice, and opens in a drawer or dialog on a narrow screen. |
 | [`Ui.TimeSeriesChart`](docs/time-series-chart.md) | An interactive time-series chart: lines or areas over a range, drag to zoom, legend toggles and a hover readout, with gaps kept as gaps and the zoom optionally written to the page address. |
-| [`Ui.CollectionPresentation`](docs/collection-presentation.md) | How screens show a collection: its source, and how each related record is read and labelled. |
 | [`Ui.Form`](docs/form.md) | A form over a data model: a collection's record editor, a form running a mutation on submit or as its values settle, or a free-standing one whose values queries and listings follow. |
 | [`Ui.Mutation`](docs/mutation.md) | A write declared once — the record it takes, the request, the reads it invalidates, parallel or serial calls — and run from a row, a `button`, an annotation, a layout's move or a form. |
 | [`Ui.Prompt`](docs/mutation.md#asking-first) | The dialog a call opens to ask for entries before its write runs, read by the call's inputs as `prompt`. |
@@ -240,14 +243,15 @@ query:
   sort:
     - { property: dueOn }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: todosPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref todoCollection, basePath: /api/todos }
+kind: Ui.CollectionSource
+metadata: { name: todosSource }
+collection: !ref todoCollection
+basePath: /api/todos
 ---
 kind: Ui.Listing
 metadata: { name: todos }
 model: !ref Todo
-presentation: !ref todosPresentation
+source: !ref todosSource
 rowStyle:
   by: !cel "row.isDone"
   cases: { "true": muted }
@@ -262,5 +266,5 @@ path: /todos/new
 title: New task
 children:
   - type: composite
-    ref: { kind: Ui.Form, model: !ref TodoInput, record: { presentation: !ref todosPresentation } }
+    ref: { kind: Ui.Form, model: !ref TodoInput, record: { source: !ref todosSource } }
 ```

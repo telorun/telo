@@ -16,18 +16,16 @@ content: { type: value, value: !cel "params.id" }
 kind: Ui.Listing
 metadata: { name: commands }
 model: !ref Command
-presentation:
-  kind: Ui.CollectionPresentation
-  source:
-    kind: Ui.CollectionSource
-    basePath:
-      path: "/api/runners/{name}/commands"
-      pathParams: { name: !cel "params.name" }
-    collection:
-      kind: DataModel.Collection
-      key: seq
-      model: !ref Command
-      query: { filters: [], sort: [] }
+source:
+  kind: Ui.CollectionSource
+  basePath:
+    path: "/api/runners/{name}/commands"
+    pathParams: { name: !cel "params.name" }
+  collection:
+    kind: DataModel.Collection
+    key: seq
+    model: !ref Command
+    query: { filters: [], sort: [] }
 ---
 kind: Ui.Page
 metadata: { name: plan }

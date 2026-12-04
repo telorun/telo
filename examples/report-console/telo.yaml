@@ -94,8 +94,8 @@ query:
     - { property: name, operator: contains }
   sort: []
 ---
-kind: Ui.CollectionSource
-metadata: { name: driveSource }
+kind: Ui.CollectionEndpoint
+metadata: { name: driveEndpoint }
 collection: !ref driveCollection
 basePath: /api/drive/files
 ---
@@ -120,10 +120,15 @@ query:
     - { property: spreadsheetId, operator: eq }
   sort: []
 ---
+kind: Ui.CollectionEndpoint
+metadata: { name: projectEndpoint }
+collection: !ref projectCollection
+basePath: /api/projects
+---
 kind: Ui.CollectionSource
 metadata: { name: projectSource }
 collection: !ref projectCollection
-basePath: /api/projects
+basePath: !ref projectEndpoint
 ---
 # What the report form sends. The route restates it as its request body.
 kind: Telo.JsonSchema
@@ -381,7 +386,7 @@ children:
                           kind: Ui.Navigate
                           href:
                             path: !cel "row.url"
-                        source: !ref driveSource
+                        endpoint: !ref driveEndpoint
                         filters: { kind: spreadsheet }
                         search: { property: name, operator: contains }
                     - kind: Ui.PickerField
@@ -396,7 +401,7 @@ children:
                           kind: Ui.Navigate
                           href:
                             path: !cel "row.url"
-                        source: !ref driveSource
+                        endpoint: !ref driveEndpoint
                         filters: { kind: folder }
                         search: { property: name, operator: contains }
                     - kind: Ui.DateRangeField
@@ -424,7 +429,7 @@ children:
                         value: !path "row.id"
                         label: !cel "row.name"
                         hint: !cel "row.email"
-                        source: !ref projectSource
+                        endpoint: !ref projectEndpoint
                         filters:
                           spreadsheetId: !cel "values.spreadsheetId"
                     - { kind: Ui.InputField, property: columns, group: content }
@@ -637,9 +642,7 @@ children:
             visible: !cel "data.authorized"
             ref:
               kind: Ui.Listing
-              presentation:
-                kind: Ui.CollectionPresentation
-                source: !ref projectSource
+              source: !ref projectSource
               model: !ref Project
               # The sheet is the page address's `sheet`, which the report
               # links to; with none, the listing reads nothing.

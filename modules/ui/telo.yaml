@@ -36,6 +36,35 @@ files: [conformance/match.json, conformance/control-fits.json, conformance/listi
 include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
 imports: { Font: ../font, DataModel: ../data-model, Conversation: ../conversation }
 migrations:
+  UI_COLLECTION_PRESENTATION_REMOVED:
+    reason: >-
+      Ui.CollectionPresentation is removed: a screen names a Ui.CollectionSource,
+      which carries the relations, and a relation or option source names a
+      Ui.CollectionEndpoint; run `telo migrate`
+    rules:
+      - rewrite: Self.CollectionPresentation
+        match: { type: object, required: [source] }
+        resolve: { source: { at: /source } }
+        remove: [/source]
+        copy: { source#/collection: /collection, source#/basePath: /basePath }
+        set: { kind: Self.CollectionSource }
+      - rewrite: Self.Relation
+        match: { type: object, required: [source] }
+        resolve: { source: { at: /source } }
+        remove: [/source]
+        copy: { source#/collection: /endpoint/collection, source#/basePath: /endpoint/basePath }
+        set: { endpoint: { kind: Self.CollectionEndpoint } }
+      - rewrite: Self.CollectionOptions
+        match: { type: object, required: [source] }
+        resolve: { source: { at: /source } }
+        remove: [/source]
+        copy: { source#/collection: /endpoint/collection, source#/basePath: /endpoint/basePath }
+        set: { endpoint: { kind: Self.CollectionEndpoint } }
+      - { rewrite: Self.Listing, match: { type: object, required: [presentation] }, move: { /presentation: /source } }
+      - { rewrite: Self.Filters, match: { type: object, required: [presentation] }, move: { /presentation: /source } }
+      - rewrite: Self.Form
+        match: { type: object, required: [record], properties: { record: { type: object, required: [presentation] } } }
+        move: { /record/presentation: /record/source }
   UI_DATA_REPLACED:
     reason: Ui.Data is replaced by a query node over a Ui.Query; run `telo migrate`
     rules:
@@ -81,8 +110,8 @@ migrations:
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
 exports:
-  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionSource, ConversationSource, CollectionPresentation, Chat, SplitView, Listing, ListingLayout, TableLayout, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, KeyValueField]
-  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relations, ListingLayoutSpec, ListingLayoutAnswer, controlFits, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside, PageRoute]
+  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, KeyValueField]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside, PageRoute]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
   # addresses its own entries exactly as a placed component's are addressed.
@@ -518,75 +547,88 @@ schema:
         filters: { type: object, additionalProperties: { $ref: "telo:Ui/SpecNode#/$defs/Binding" } }
         # Sent as `limit` on every request, a label lookup's batches included.
         pageSize: { type: integer }
+        # Absent when nothing is searched: a filter the author wrote, or the
+        # collection's own `search` with the text typed.
         search:
           type: object
-          additionalProperties: false
-          required: [property, operator]
-          properties:
-            property: { type: string }
-            operator: { enum: [eq, contains, gt, gte, lt, lte, in] }
+          oneOf:
+            - additionalProperties: false
+              required: [type, property, operator]
+              properties:
+                type: { const: filter }
+                property: { type: string }
+                operator: { enum: [eq, contains, gt, gte, lt, lte, in] }
+            - additionalProperties: false
+              required: [type]
+              properties: { type: { const: text } }
 ---
-# How screens show related records, keyed by property; which are related is the collection's own.
-# Written out in `CollectionPresentation.relations` too; a unit test holds the two equal.
+# How screens show the records a property points at: where they are read, and how one is labelled, hinted, linked and searched.
 kind: Telo.JsonSchema
-metadata: { name: Relations }
+metadata: { name: Relation }
 schema:
   type: object
-  additionalProperties:
-    type: object
-    additionalProperties: false
-    required: [source, label]
-    properties:
-      source:
-        title: Source
-        description: Where the related records are read from. Its collection is the relation's target.
-        x-telo-ref: { kind: Self.CollectionSource, use: dependency }
-      label:
-        title: Label
-        description: How a related record is shown, as an expression over it or a fixed text.
-        type: string
-        x-telo-eval: { mode: delegated, environment: Self.Renderer }
-        x-telo-context:
-          type: object
-          properties:
-            row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
-      hint:
-        title: Hint
-        description: Text shown beside the label.
-        type: string
-        x-telo-eval: { mode: delegated, environment: Self.Renderer }
-        x-telo-context:
-          type: object
-          properties:
-            row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
-      to:
-        title: To
-        description: Where a related record's label goes, a destination over the related `row`.
-        x-telo-ref: { kind: Self.Destination, use: dependency }
-        x-telo-context:
-          type: object
-          properties:
-            row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
-      search:
-        title: Search
-        description: >-
-          The filter what the viewer types is sent as when choosing a related
-          record. Omitted, the choices are not searched.
+  additionalProperties: false
+  required: [endpoint]
+  properties:
+    endpoint:
+      title: Endpoint
+      description: Where the related records are read from. Its collection is the relation's target.
+      x-telo-ref: { kind: Self.CollectionEndpoint, use: dependency }
+      x-telo-context:
         type: object
-        additionalProperties: false
-        required: [property, operator]
         properties:
-          property: { title: Property, type: string }
-          operator: { title: Operator, enum: [eq, contains, gt, gte, lt, lte, in] }
-      pageSize:
-        title: Page size
-        description: >-
-          Related records per request, sent as `limit`: a page of choices, and
-          at most this many keys per label lookup.
-        type: integer
-        minimum: 1
-        maximum: 100
-        default: 25
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query }
+    label:
+      title: Label
+      description: >-
+        How a related record is shown, as an expression over it or a fixed
+        text. Omitted, the target collection's `label`.
+      type: string
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
+      x-telo-context:
+        type: object
+        properties:
+          row: { x-telo-context-eval: delegated, x-telo-context-ref-from: endpoint/collection/model }
+    hint:
+      title: Hint
+      description: Text shown beside the label.
+      type: string
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
+      x-telo-context:
+        type: object
+        properties:
+          row: { x-telo-context-eval: delegated, x-telo-context-ref-from: endpoint/collection/model }
+    to:
+      title: To
+      description: Where a related record's label goes, a destination over the related `row`.
+      x-telo-ref: { kind: Self.Destination, use: dependency }
+      x-telo-context:
+        type: object
+        properties:
+          row: { x-telo-context-eval: delegated, x-telo-context-ref-from: endpoint/collection/model }
+    search:
+      title: Search
+      description: >-
+        The filter what the viewer types is sent as when choosing a related
+        record. Omitted, the text is sent as `search` where the target
+        collection declares `query.search`, and the choices are not searched
+        otherwise.
+      type: object
+      additionalProperties: false
+      required: [property, operator]
+      properties:
+        property: { title: Property, type: string }
+        operator: { title: Operator, enum: [eq, contains, gt, gte, lt, lte, in] }
+    pageSize:
+      title: Page size
+      description: >-
+        Related records per request, sent as `limit`: a page of choices, and
+        at most this many keys per label lookup.
+      type: integer
+      minimum: 1
+      maximum: 100
+      default: 25
 ---
 # How a layout groups records: one read per value of a property, each adding
 # `<property>=<value>`.
@@ -733,7 +775,7 @@ schema:
             # With `all`, the values the property can hold: its `enum`, `null`
             # aside, or a boolean's `[true, false]`.
             enum: { type: array, items: { type: [string, number, integer, boolean] } }
-            # Present where the presentation presents the property's relation:
+            # Present where the source presents the property's relation:
             # the key of the listing's `relations` a value is labelled through.
             relation: { type: string }
             # What each value the model labels is shown as.
@@ -1695,7 +1737,7 @@ schema:
       required: [type, basePath, fields, content, placement, apply, state, presets, size, fill]
       properties:
         type: { const: filters }
-        # The presentation's source `basePath` as written: where a `values:
+        # The source's `basePath` as written: where a `values:
         # present` field's facet request goes, and the path whose changes
         # reload its values.
         basePath: { $ref: "#/$defs/BasePath" }
@@ -5113,20 +5155,20 @@ schema:
         `queryParams` entry as exactly `input.<property>`, or remove it from
         `inputModel`.
 ---
-# A collection as the browser reaches it: what it is and where its list
-# endpoint is. It carries no relations, so an option source reading it can
-# never form a cycle; a kind narrowing `collection` extends this one.
+# An address that points at nothing but its collection, so a relation, an option
+# source and a source can all read it and none can form a cycle.
 kind: Telo.Definition
 metadata:
-  name: CollectionSource
+  name: CollectionEndpoint
   description: >-
-    Where a browser reads a collection of records from: the declared
+    A collection of records at an app-relative address: the declared
     collection — its record shape, key, accepted filters, sort orders and
-    facets — and the app-relative URL of its list endpoint, optionally filled
-    from the page's path variables. Written once and used by every screen,
-    filter and picker reading those records.
+    facets — and the URL of its list endpoint, literal, filled from the page's
+    path variables or computed. Declared once where several screens, pickers or
+    related-record lookups read the same records, so a write under it reloads
+    them all.
 capability: Telo.Provider
-controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CollectionSourceController]
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CollectionEndpointController]
 schema:
   type: object
   additionalProperties: false
@@ -5142,8 +5184,9 @@ schema:
       title: Base path
       description: >-
         App-relative URL of the collection: `/` followed by anything but `/`
-        or `\`, holding no control character — a literal, or a path template
-        whose `{name}` segments `pathParams` fills from `params` and `query`.
+        or `\`, holding no control character — a literal, a path template
+        whose `{name}` segments `pathParams` fills from `params` and `query`,
+        or a whole expression.
       anyOf:
         - { type: string, pattern: "^[^{}]*$", $ref: "telo://Self/AppRelativeReference" }
         - type: object
@@ -5169,6 +5212,141 @@ schema:
         properties:
           params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
           query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query }
+---
+# What a screen works on: the collection, its address and how the records its
+# properties point at are shown. A kind narrowing `collection` extends this one.
+kind: Telo.Definition
+metadata:
+  name: CollectionSource
+  description: >-
+    What a screen works on: a collection of records, the app-relative address
+    of its list endpoint — written out, filled from the page's path variables
+    or reusing one declared once — and, for each property pointing at another
+    collection's records, where those are read and how one is labelled,
+    hinted, linked and searched. Written once and used by every listing,
+    filter bar and form over those records.
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CollectionSourceController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [collection, basePath]
+  properties:
+    collection:
+      title: Collection
+      description: >-
+        The collection read: what a record is and what its list request
+        accepts. Written beside an endpoint `basePath` too, and the endpoint
+        must be of the same collection.
+      x-telo-ref: { kind: DataModel.Collection, use: dependency }
+    basePath:
+      title: Base path
+      description: >-
+        Where the collection is read: a literal app-relative URL (`/` followed
+        by anything but `/` or `\`), a path template whose `{name}` segments
+        `pathParams` fills from `params` and `query`, or a collection endpoint
+        declared once.
+      anyOf:
+        - { type: string, pattern: "^[^{}]*$", $ref: "telo://Self/AppRelativeReference" }
+        - type: object
+          additionalProperties: false
+          required: [path, pathParams]
+          properties:
+            path:
+              title: Path
+              description: The app-relative path template.
+              type: string
+              $ref: "telo://Self/AppRelativeReference"
+            pathParams:
+              title: Path parameters
+              description: >-
+                The value of each `{name}` segment of `path`: an expression over
+                `params` or `query`, or a fixed value. One that holds nothing
+                sends no request.
+              type: object
+              x-telo-path-params-for: { template: /path }
+              additionalProperties: { type: [string, integer, "null"], x-telo-eval: { mode: delegated, environment: Self.Renderer } }
+        - { type: object, x-telo-ref: { kind: Self.CollectionEndpoint, use: dependency } }
+      x-telo-context:
+        type: object
+        properties:
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query }
+    relations:
+      title: Relations
+      description: >-
+        How each related record is shown, keyed by a property the collection
+        declares a relation for. Omitted, related records are shown by key.
+      type: object
+      additionalProperties: { $ref: "telo://Self/Relation" }
+  x-telo-resource-rules:
+    - resolve: [/collection]
+      in: /relations
+      condition: !cel >-
+        has(self.collection.relations) && key in self.collection.relations
+      code: UI_RELATION_UNDECLARED
+      message: >-
+        presents a relation the collection does not declare. Declare it under
+        the collection's `relations`, or remove this entry.
+    - resolve: [/collection, /collection/relations/*/collection, /relations/*/endpoint/collection]
+      in: /relations
+      condition: !cel >-
+        !has(self.collection.relations) || !(key in self.collection.relations)
+        || cel.bind(target, self.collection.relations[key].collection,
+             target.metadata.name == this.endpoint.collection.metadata.name
+             && target.metadata.module == this.endpoint.collection.metadata.module)
+      code: UI_RELATION_TARGET_MISMATCH
+      message: >-
+        reads related records from an endpoint whose collection is not the
+        relation's target. Point `endpoint` at an endpoint of the collection
+        the relation names.
+    - resolve: [/relations/*/endpoint/collection]
+      in: /relations
+      condition: !cel >-
+        !('search' in this)
+        || this.endpoint.collection.query.filters.exists(f,
+             f.property == this.search.property && f.operator == this.search.operator)
+      code: UI_RELATION_SEARCH_NOT_ACCEPTED
+      message: >-
+        searches related records with a property and operator their collection
+        does not accept. Declare the pair under that collection's
+        `query.filters`, or change `search`.
+    - resolve: [/relations/*/endpoint/collection]
+      in: /relations
+      condition: !cel "has(this.label) || has(this.endpoint.collection.label)"
+      code: UI_RELATION_LABEL_UNDECLARED
+      message: >-
+        shows related records with no label: it writes none and the related
+        collection declares none. Write `label`, or declare `label` on the
+        collection.
+    - resolve: [/collection, /basePath/collection]
+      condition: !cel >-
+        type(self.basePath) != map || !('collection' in self.basePath)
+        || (self.basePath.collection.metadata.name == self.collection.metadata.name
+            && self.basePath.collection.metadata.module == self.collection.metadata.module)
+      code: UI_SOURCE_ENDPOINT_MISMATCH
+      message: >-
+        reads its records through an endpoint of another collection. Point
+        `basePath` at an endpoint of this source's `collection`.
+  x-telo-referrer-rules:
+    - referrer: Self.Form
+      resolve: [/model]
+      resolveSelf: [/collection, /collection/schemas/update]
+      condition: !cel >-
+        !has(referrer.record) || !has(referrer.record.key) || !has(referrer.model) || !has(self.collection.schemas.update)
+        || !has(self.collection.schemas.update.schema.properties)
+        || cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
+           cel.bind(wp, self.collection.schemas.update.schema.properties,
+             !has(m.properties) || m.properties.all(name, name in wp
+               && (!('type' in m.properties[name]) || !('type' in wp[name])
+                   || cel.bind(have, (type(m.properties[name].type) == list ? m.properties[name].type : [m.properties[name].type]).filter(t, t != 'null'),
+                      cel.bind(want, (type(wp[name].type) == list ? wp[name].type : [wp[name].type]).filter(t, t != 'null'),
+                        have.all(t, t in want || (t == 'integer' && 'number' in want))))))))
+      code: UI_WRITE_SHAPE_MISMATCH
+      message: >-
+        has a `model` property the collection's `schemas.update` does not
+        declare, or declares with another type. Use the shape's properties and
+        types, or declare the property in the shape.
 ---
 kind: Telo.Definition
 metadata:
@@ -5617,146 +5795,6 @@ schema:
         from: { title: From, description: The query parameter holding the start of the zoomed range., type: string, pattern: "^[A-Za-z][A-Za-z0-9_-]*$" }
         to: { title: To, description: The query parameter holding the end of the zoomed range., type: string, pattern: "^[A-Za-z][A-Za-z0-9_-]*$" }
 ---
-# How one set of screens shows a collection: its source, and how each related
-# record is read and labelled. Listings, filter bars and forms over the same
-# records share one.
-kind: Telo.Definition
-metadata:
-  name: CollectionPresentation
-  description: >-
-    How screens show one collection of records: where they are read from, and
-    for each property pointing at another collection's records, where those
-    are read, how one is labelled, hinted, linked and searched. Listings show
-    the related record's name, filters and forms offer related records to pick.
-capability: Telo.Provider
-controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CollectionPresentationController]
-schema:
-  type: object
-  additionalProperties: false
-  required: [source]
-  properties:
-    source:
-      title: Source
-      description: Where the collection's records are read from.
-      x-telo-ref: { kind: Self.CollectionSource, use: dependency }
-      x-telo-context:
-        type: object
-        properties:
-          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
-          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query }
-    relations:
-      title: Relations
-      description: >-
-        How each related record is shown, keyed by a property the collection
-        declares a relation for. Omitted, related records are shown by key.
-      type: object
-      additionalProperties:
-        type: object
-        additionalProperties: false
-        required: [source, label]
-        properties:
-          source:
-            title: Source
-            description: Where the related records are read from. Its collection is the relation's target.
-            x-telo-ref: { kind: Self.CollectionSource, use: dependency }
-          label:
-            title: Label
-            description: How a related record is shown, as an expression over it or a fixed text.
-            type: string
-            x-telo-eval: { mode: delegated, environment: Self.Renderer }
-            x-telo-context:
-              type: object
-              properties:
-                row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
-          hint:
-            title: Hint
-            description: Text shown beside the label.
-            type: string
-            x-telo-eval: { mode: delegated, environment: Self.Renderer }
-            x-telo-context:
-              type: object
-              properties:
-                row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
-          to:
-            title: To
-            description: Where a related record's label goes, a destination over the related `row`.
-            x-telo-ref: { kind: Self.Destination, use: dependency }
-            x-telo-context:
-              type: object
-              properties:
-                row: { x-telo-context-eval: delegated, x-telo-context-ref-from: source/collection/model }
-          search:
-            title: Search
-            description: >-
-              The filter what the viewer types is sent as when choosing a related
-              record. Omitted, the choices are not searched.
-            type: object
-            additionalProperties: false
-            required: [property, operator]
-            properties:
-              property: { title: Property, type: string }
-              operator: { title: Operator, enum: [eq, contains, gt, gte, lt, lte, in] }
-          pageSize:
-            title: Page size
-            description: >-
-              Related records per request, sent as `limit`: a page of choices, and
-              at most this many keys per label lookup.
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 25
-  x-telo-resource-rules:
-    - resolve: [/source/collection]
-      in: /relations
-      condition: !cel >-
-        has(self.source.collection.relations) && key in self.source.collection.relations
-      code: UI_RELATION_UNDECLARED
-      message: >-
-        presents a relation the collection does not declare. Declare it under
-        the collection's `relations`, or remove this entry.
-    - resolve: [/source/collection, /source/collection/relations/*/collection, /relations/*/source/collection]
-      in: /relations
-      condition: !cel >-
-        !has(self.source.collection.relations) || !(key in self.source.collection.relations)
-        || cel.bind(target, self.source.collection.relations[key].collection,
-             target.metadata.name == this.source.collection.metadata.name
-             && target.metadata.module == this.source.collection.metadata.module)
-      code: UI_RELATION_TARGET_MISMATCH
-      message: >-
-        reads related records from a source whose collection is not the
-        relation's target. Point `source` at a source of the collection the
-        relation names.
-    - resolve: [/relations/*/source/collection]
-      in: /relations
-      condition: !cel >-
-        !('search' in this)
-        || this.source.collection.query.filters.exists(f,
-             f.property == this.search.property && f.operator == this.search.operator)
-      code: UI_RELATION_SEARCH_NOT_ACCEPTED
-      message: >-
-        searches related records with a property and operator their collection
-        does not accept. Declare the pair under that collection's
-        `query.filters`, or change `search`.
-  x-telo-referrer-rules:
-    - referrer: Self.Form
-      resolve: [/model]
-      resolveSelf: [/source/collection, /source/collection/schemas/update]
-      condition: !cel >-
-        !has(referrer.record) || !has(referrer.record.key) || !has(referrer.model) || !has(self.source.collection.schemas.update)
-        || !has(self.source.collection.schemas.update.schema.properties)
-        || cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
-           cel.bind(wp, self.source.collection.schemas.update.schema.properties,
-             !has(m.properties) || m.properties.all(name, name in wp
-               && (!('type' in m.properties[name]) || !('type' in wp[name])
-                   || cel.bind(have, (type(m.properties[name].type) == list ? m.properties[name].type : [m.properties[name].type]).filter(t, t != 'null'),
-                      cel.bind(want, (type(wp[name].type) == list ? wp[name].type : [wp[name].type]).filter(t, t != 'null'),
-                        have.all(t, t in want || (t == 'integer' && 'number' in want))))))))
-      code: UI_WRITE_SHAPE_MISMATCH
-      message: >-
-        has a `model` property the collection's `schemas.update` does not
-        declare, or declares with another type. Use the shape's properties and
-        types, or declare the property in the shape.
----
 kind: Telo.Definition
 metadata:
   name: Listing
@@ -5773,14 +5811,14 @@ schema:
   type: object
   x-telo-text-keys: [Self.Translations]
   additionalProperties: false
-  required: [presentation, model]
+  required: [source, model]
   properties:
-    presentation:
-      title: Presentation
+    source:
+      title: Source
       description: >-
         The collection shown and how its related records are labelled. The
         viewer sorts by what its collection lists under `query.sort`.
-      x-telo-ref: { kind: Self.CollectionPresentation, use: dependency }
+      x-telo-ref: { kind: Self.CollectionSource, use: dependency }
       x-telo-context:
         type: object
         properties:
@@ -6051,20 +6089,20 @@ schema:
         - { $ref: "#/$defs/StyleName" }
         - { type: array, items: { $ref: "#/$defs/StyleName" } }
   x-telo-resource-rules:
-    - resolve: [/presentation/source/collection]
+    - resolve: [/source/collection]
       in: /filters
       condition: !cel >-
-        !has(self.presentation.source.collection.query) || !has(self.presentation.source.collection.query.filters)
-        || self.presentation.source.collection.query.filters.exists(f, f.property == key && f.operator == 'eq')
+        !has(self.source.collection.query) || !has(self.source.collection.query.filters)
+        || self.source.collection.query.filters.exists(f, f.property == key && f.operator == 'eq')
       code: UI_SOURCE_FILTER_NOT_ACCEPTED
       message: >-
         filters its source by a property the collection does not accept an
         equality on. Declare it with operator `eq` under the collection's
         `query.filters`, or remove this filter.
-    - resolve: [/presentation/source/collection]
+    - resolve: [/source/collection]
       condition: !cel >-
         !has(self.sort) || !has(self.sort.by)
-        || self.presentation.source.collection.query.sort.exists(s, s.property == self.sort.by.property)
+        || self.source.collection.query.sort.exists(s, s.property == self.sort.by.property)
       code: UI_LISTING_SORT_NOT_ACCEPTED
       message: >-
         starts sorted by a property the collection does not accept a sort on.
@@ -6326,28 +6364,28 @@ schema:
         string, a number or a boolean — so no group can be read by equality. Group
         by a property holding one.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
         !has(self.groups)
-        || (has(referrer.presentation.source.collection.query) && has(referrer.presentation.source.collection.query.filters) ? referrer.presentation.source.collection.query.filters : []).exists(f, f.property == self.groups.property && f.operator == 'eq')
+        || (has(referrer.source.collection.query) && has(referrer.source.collection.query.filters) ? referrer.source.collection.query.filters : []).exists(f, f.property == self.groups.property && f.operator == 'eq')
       code: UI_LAYOUT_GROUP_NOT_FILTERABLE
       message: >-
         groups records by a property the collection does not accept an equality
         on, so no group can be read. Declare it with operator `eq` under the
         collection's `query.filters`, or group by another property.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
         !has(self.groups) || !has(self.groups.values) || self.groups.values != 'present'
-        || (has(referrer.presentation.source.collection.query) && has(referrer.presentation.source.collection.query.facets)
-            && referrer.presentation.source.collection.query.facets.exists(f, f.property == self.groups.property))
+        || (has(referrer.source.collection.query) && has(referrer.source.collection.query.facets)
+            && referrer.source.collection.query.facets.exists(f, f.property == self.groups.property))
       code: UI_LAYOUT_GROUPS_NOT_FACETED
       message: >-
         draws only the groups present for a property the collection does not
         facet, so their values cannot be read. List it under the collection's
         `query.facets`, or draw `values: all`.
     - referrer: Self.Listing
-      resolve: [/model, /presentation/source/collection]
+      resolve: [/model, /source/collection]
       condition: !cel >-
         !has(self.groups) || (has(self.groups.values) && self.groups.values == 'present')
         || cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
@@ -6355,11 +6393,11 @@ schema:
           || cel.bind(p, m.properties[self.groups.property],
              ('enum' in p && type(p.enum) == list)
              || ('type' in p && (type(p.type) == string ? [p.type] : p.type).filter(t, t != 'null') == ['boolean'])
-             || (has(referrer.presentation.relations) && self.groups.property in referrer.presentation.relations)))
+             || (has(referrer.source.relations) && self.groups.property in referrer.source.relations)))
       code: UI_LAYOUT_GROUPS_NOT_ENUMERABLE
       message: >-
         draws every group of a property whose values cannot be listed: it
-        declares no `enum`, is not a boolean, and the presentation presents no
+        declares no `enum`, is not a boolean, and the source presents no
         relation for it. Declare its values, present its relation, or draw
         `values: present`.
 ---
@@ -6440,9 +6478,9 @@ schema:
         or by a start and an end of different formats, so no period bounds it.
         Span by date properties of one format.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
-        !has(self.span) || cel.bind(fs, (has(referrer.presentation.source.collection.query) && has(referrer.presentation.source.collection.query.filters) ? referrer.presentation.source.collection.query.filters : []),
+        !has(self.span) || cel.bind(fs, (has(referrer.source.collection.query) && has(referrer.source.collection.query.filters) ? referrer.source.collection.query.filters : []),
           has(self.span.end)
           ? fs.exists(f, f.property == self.span.start && f.operator == 'lte')
             && fs.exists(f, f.property == self.span.end && f.operator == 'gte')
@@ -6539,9 +6577,9 @@ schema:
         or by a start and an end of different formats, so no period bounds it.
         Span by date properties of one format.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
-        !has(self.span) || cel.bind(fs, (has(referrer.presentation.source.collection.query) && has(referrer.presentation.source.collection.query.filters) ? referrer.presentation.source.collection.query.filters : []),
+        !has(self.span) || cel.bind(fs, (has(referrer.source.collection.query) && has(referrer.source.collection.query.filters) ? referrer.source.collection.query.filters : []),
           has(self.span.end)
           ? fs.exists(f, f.property == self.span.start && f.operator == 'lte')
             && fs.exists(f, f.property == self.span.end && f.operator == 'gte')
@@ -6569,28 +6607,28 @@ schema:
         string, a number or a boolean — so no group can be read by equality. Group
         by a property holding one.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
         !has(self.groups)
-        || (has(referrer.presentation.source.collection.query) && has(referrer.presentation.source.collection.query.filters) ? referrer.presentation.source.collection.query.filters : []).exists(f, f.property == self.groups.property && f.operator == 'eq')
+        || (has(referrer.source.collection.query) && has(referrer.source.collection.query.filters) ? referrer.source.collection.query.filters : []).exists(f, f.property == self.groups.property && f.operator == 'eq')
       code: UI_LAYOUT_GROUP_NOT_FILTERABLE
       message: >-
         groups records by a property the collection does not accept an equality
         on, so no group can be read. Declare it with operator `eq` under the
         collection's `query.filters`, or group by another property.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
         !has(self.groups) || !has(self.groups.values) || self.groups.values != 'present'
-        || (has(referrer.presentation.source.collection.query) && has(referrer.presentation.source.collection.query.facets)
-            && referrer.presentation.source.collection.query.facets.exists(f, f.property == self.groups.property))
+        || (has(referrer.source.collection.query) && has(referrer.source.collection.query.facets)
+            && referrer.source.collection.query.facets.exists(f, f.property == self.groups.property))
       code: UI_LAYOUT_GROUPS_NOT_FACETED
       message: >-
         draws only the groups present for a property the collection does not
         facet, so their values cannot be read. List it under the collection's
         `query.facets`, or draw `values: all`.
     - referrer: Self.Listing
-      resolve: [/model, /presentation/source/collection]
+      resolve: [/model, /source/collection]
       condition: !cel >-
         !has(self.groups) || (has(self.groups.values) && self.groups.values == 'present')
         || cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
@@ -6598,11 +6636,11 @@ schema:
           || cel.bind(p, m.properties[self.groups.property],
              ('enum' in p && type(p.enum) == list)
              || ('type' in p && (type(p.type) == string ? [p.type] : p.type).filter(t, t != 'null') == ['boolean'])
-             || (has(referrer.presentation.relations) && self.groups.property in referrer.presentation.relations)))
+             || (has(referrer.source.relations) && self.groups.property in referrer.source.relations)))
       code: UI_LAYOUT_GROUPS_NOT_ENUMERABLE
       message: >-
         draws every group of a property whose values cannot be listed: it
-        declares no `enum`, is not a boolean, and the presentation presents no
+        declares no `enum`, is not a boolean, and the source presents no
         relation for it. Declare its values, present its relation, or draw
         `values: present`.
 ---
@@ -6666,9 +6704,9 @@ schema:
         names a property the listing's model does not declare in `parent`.
         Use a property of the listing's `model`, or add this one to it.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection, /presentation/source/collection/relations/*/collection]
+      resolve: [/source/collection, /source/collection/relations/*/collection]
       condition: !cel >-
-        !has(self.parent) || cel.bind(c, referrer.presentation.source.collection,
+        !has(self.parent) || cel.bind(c, referrer.source.collection,
           has(c.relations) && self.parent in c.relations
           && cel.bind(t, c.relations[self.parent].collection,
              t.metadata.name == c.metadata.name
@@ -6680,9 +6718,9 @@ schema:
         from the property to this collection under its `relations`, or nest by
         another property.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
-        !has(self.parent) || cel.bind(fs, (has(referrer.presentation.source.collection.query) && has(referrer.presentation.source.collection.query.filters) ? referrer.presentation.source.collection.query.filters : []),
+        !has(self.parent) || cel.bind(fs, (has(referrer.source.collection.query) && has(referrer.source.collection.query.filters) ? referrer.source.collection.query.filters : []),
           fs.exists(f, f.property == self.parent && f.operator == 'eq')
           && fs.exists(f, f.property == self.parent && f.operator == 'absent'))
       code: UI_LAYOUT_PARENT_NOT_FILTERABLE
@@ -6783,28 +6821,28 @@ schema:
         string, a number or a boolean — so no group can be read by equality. Group
         by a property holding one.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
         !has(self.groups)
-        || (has(referrer.presentation.source.collection.query) && has(referrer.presentation.source.collection.query.filters) ? referrer.presentation.source.collection.query.filters : []).exists(f, f.property == self.groups.property && f.operator == 'eq')
+        || (has(referrer.source.collection.query) && has(referrer.source.collection.query.filters) ? referrer.source.collection.query.filters : []).exists(f, f.property == self.groups.property && f.operator == 'eq')
       code: UI_LAYOUT_GROUP_NOT_FILTERABLE
       message: >-
         groups records by a property the collection does not accept an equality
         on, so no group can be read. Declare it with operator `eq` under the
         collection's `query.filters`, or group by another property.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
         !has(self.groups) || !has(self.groups.values) || self.groups.values != 'present'
-        || (has(referrer.presentation.source.collection.query) && has(referrer.presentation.source.collection.query.facets)
-            && referrer.presentation.source.collection.query.facets.exists(f, f.property == self.groups.property))
+        || (has(referrer.source.collection.query) && has(referrer.source.collection.query.facets)
+            && referrer.source.collection.query.facets.exists(f, f.property == self.groups.property))
       code: UI_LAYOUT_GROUPS_NOT_FACETED
       message: >-
         draws only the groups present for a property the collection does not
         facet, so their values cannot be read. List it under the collection's
         `query.facets`, or draw `values: all`.
     - referrer: Self.Listing
-      resolve: [/model, /presentation/source/collection]
+      resolve: [/model, /source/collection]
       condition: !cel >-
         !has(self.groups) || (has(self.groups.values) && self.groups.values == 'present')
         || cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
@@ -6812,11 +6850,11 @@ schema:
           || cel.bind(p, m.properties[self.groups.property],
              ('enum' in p && type(p.enum) == list)
              || ('type' in p && (type(p.type) == string ? [p.type] : p.type).filter(t, t != 'null') == ['boolean'])
-             || (has(referrer.presentation.relations) && self.groups.property in referrer.presentation.relations)))
+             || (has(referrer.source.relations) && self.groups.property in referrer.source.relations)))
       code: UI_LAYOUT_GROUPS_NOT_ENUMERABLE
       message: >-
         draws every group of a property whose values cannot be listed: it
-        declares no `enum`, is not a boolean, and the presentation presents no
+        declares no `enum`, is not a boolean, and the source presents no
         relation for it. Declare its values, present its relation, or draw
         `values: present`.
     - referrer: Self.Listing
@@ -6835,9 +6873,9 @@ schema:
         or by a start and an end of different formats, so no period bounds it.
         Span by date properties of one format.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
-        !has(self.span) || cel.bind(fs, (has(referrer.presentation.source.collection.query) && has(referrer.presentation.source.collection.query.filters) ? referrer.presentation.source.collection.query.filters : []),
+        !has(self.span) || cel.bind(fs, (has(referrer.source.collection.query) && has(referrer.source.collection.query.filters) ? referrer.source.collection.query.filters : []),
           has(self.span.end)
           ? fs.exists(f, f.property == self.span.start && f.operator == 'lte')
             && fs.exists(f, f.property == self.span.end && f.operator == 'gte')
@@ -6850,9 +6888,9 @@ schema:
         `end`, `start` with `lte` and `end` with `gte`, under the collection's
         `query.filters`.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection, /presentation/source/collection/relations/*/collection]
+      resolve: [/source/collection, /source/collection/relations/*/collection]
       condition: !cel >-
-        !has(self.parent) || cel.bind(c, referrer.presentation.source.collection,
+        !has(self.parent) || cel.bind(c, referrer.source.collection,
           has(c.relations) && self.parent in c.relations
           && cel.bind(t, c.relations[self.parent].collection,
              t.metadata.name == c.metadata.name
@@ -6864,9 +6902,9 @@ schema:
         from the property to this collection under its `relations`, or nest by
         another property.
     - referrer: Self.Listing
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
-        !has(self.parent) || cel.bind(fs, (has(referrer.presentation.source.collection.query) && has(referrer.presentation.source.collection.query.filters) ? referrer.presentation.source.collection.query.filters : []),
+        !has(self.parent) || cel.bind(fs, (has(referrer.source.collection.query) && has(referrer.source.collection.query.filters) ? referrer.source.collection.query.filters : []),
           fs.exists(f, f.property == self.parent && f.operator == 'eq')
           && fs.exists(f, f.property == self.parent && f.operator == 'absent'))
       code: UI_LAYOUT_PARENT_NOT_FILTERABLE
@@ -6922,19 +6960,19 @@ schema:
         `onSubmit` and `autosave`.
       type: object
       additionalProperties: false
-      required: [presentation]
+      required: [source]
       properties:
-        presentation:
-          title: Presentation
+        source:
+          title: Source
           description: The collection written to, and how its related records are offered.
-          x-telo-ref: { kind: Self.CollectionPresentation, use: dependency }
+          x-telo-ref: { kind: Self.CollectionSource, use: dependency }
         key:
           title: Key
           description: >-
             The key value of the stored record, a chain over the roots where
             the form is placed. Its type is the collection's key property's.
           x-telo-eval: { mode: delegated, environment: Self.Renderer }
-          x-telo-value-schema-from: { from: /record/presentation/source/collection/model, member: /key }
+          x-telo-value-schema-from: { from: /record/source/collection/model, member: /key }
       x-telo-context: &placementRoots
         type: object
         properties:
@@ -6973,7 +7011,7 @@ schema:
       title: Fields
       description: >-
         The fields, top to bottom: a property name, entered as the model says
-        — with a picker of related records where the presentation presents the
+        — with a picker of related records where the source presents the
         property's relation — or a field kind. `*` enters every property no
         other entry enters, in declaration order. Omitted, every model property
         a control can enter: a scalar, or a list of scalars.
@@ -7142,7 +7180,7 @@ schema:
           values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
           result:
             x-telo-context-eval: delegated
-            x-telo-context-ref-from: [onSubmit/mutation/outputModel, record/presentation/source/collection/model]
+            x-telo-context-ref-from: [onSubmit/mutation/outputModel, record/source/collection/model]
             type: object
             properties: {}
             additionalProperties: false
@@ -7183,12 +7221,12 @@ schema:
       message: >-
         clears its answers on a property the model does not declare, which
         never changes. Use a property of `model`, or remove this entry.
-    - resolve: [/record/presentation/source/collection]
+    - resolve: [/record/source/collection]
       condition: !cel >-
-        !has(self.record) || (has(self.record.presentation.source.collection.schemas)
+        !has(self.record) || (has(self.record.source.collection.schemas)
         && (has(self.record.key)
-            ? has(self.record.presentation.source.collection.schemas.update)
-            : has(self.record.presentation.source.collection.schemas.create)))
+            ? has(self.record.source.collection.schemas.update)
+            : has(self.record.source.collection.schemas.create)))
       code: UI_WRITE_UNDECLARED
       message: >-
         names a collection that declares no `schemas.update` where `record.key`
@@ -7196,15 +7234,15 @@ schema:
         is held to. Declare it under the collection's `schemas`, or change
         `record`.
     # A form with `record.key` is judged against `schemas.update` by the
-    # collection presentation's referrer rule of the same code: one `resolve:`
+    # collection source's referrer rule of the same code: one `resolve:`
     # extends one path through the collection.
-    - resolve: [/model, /record/presentation/source/collection, /record/presentation/source/collection/schemas/create]
+    - resolve: [/model, /record/source/collection, /record/source/collection/schemas/create]
       condition: !cel >-
-        !has(self.record) || !has(self.model) || has(self.record.key) || !has(self.record.presentation.source.collection.schemas)
-        || !has(self.record.presentation.source.collection.schemas.create)
-        || !has(self.record.presentation.source.collection.schemas.create.schema.properties)
+        !has(self.record) || !has(self.model) || has(self.record.key) || !has(self.record.source.collection.schemas)
+        || !has(self.record.source.collection.schemas.create)
+        || !has(self.record.source.collection.schemas.create.schema.properties)
         || cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
-           cel.bind(wp, self.record.presentation.source.collection.schemas.create.schema.properties,
+           cel.bind(wp, self.record.source.collection.schemas.create.schema.properties,
              !has(m.properties) || m.properties.all(name, name in wp
                && (!('type' in m.properties[name]) || !('type' in wp[name])
                    || cel.bind(have, (type(m.properties[name].type) == list ? m.properties[name].type : [m.properties[name].type]).filter(t, t != 'null'),
@@ -7464,15 +7502,15 @@ controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/ind
 schema:
   type: object
   additionalProperties: false
-  required: [presentation, content]
+  required: [source, content]
   properties:
-    presentation:
-      title: Presentation
+    source:
+      title: Source
       description: >-
         The collection filtered and how its related records are offered. The
         bar offers only filters its collection lists under `query.filters`,
         over its `model`.
-      x-telo-ref: { kind: Self.CollectionPresentation, use: dependency }
+      x-telo-ref: { kind: Self.CollectionSource, use: dependency }
     size:
       title: Size
       description: How big every control the bar draws is. Omitted, the application's.
@@ -7636,22 +7674,22 @@ schema:
         offset: { title: Offset, description: "Units to move by, negative into the past.", type: integer }
   x-telo-resource-rules:
     # A filter kind answers for itself what it sends, with a rule of its own.
-    - resolve: [/presentation/source/collection, /fields]
+    - resolve: [/source/collection, /fields]
       in: /fields
       condition: !cel >-
         !('operator' in this)
-        || !has(self.presentation.source.collection.query) || !has(self.presentation.source.collection.query.filters)
-        || self.presentation.source.collection.query.filters.exists(f, f.property == this.property && f.operator == this.operator)
+        || !has(self.source.collection.query) || !has(self.source.collection.query.filters)
+        || self.source.collection.query.filters.exists(f, f.property == this.property && f.operator == this.operator)
       code: UI_FILTER_NOT_ACCEPTED
       message: >-
         filters by a property and operator the collection does not accept.
         Declare the pair under the collection's `query.filters`, or remove this
         field.
-    - resolve: [/presentation/source/collection, /fields]
+    - resolve: [/source/collection, /fields]
       in: /fields
       condition: !cel >-
         !('operator' in this) || !('values' in this) || this.values != 'present'
-        || (has(self.presentation.source.collection.query.facets) && self.presentation.source.collection.query.facets.exists(f, f.property == this.property))
+        || (has(self.source.collection.query.facets) && self.source.collection.query.facets.exists(f, f.property == this.property))
       code: UI_FILTER_VALUES_NOT_FACETED
       message: >-
         offers only the values present for a property the collection does not
@@ -7659,11 +7697,11 @@ schema:
         `all` values.
     # Judged where the source yields one property of the record, as a field's
     # option value is.
-    - resolve: [/presentation/source/collection, /presentation/source/collection/model, /fields, /fields/*/options/model]
+    - resolve: [/source/collection, /source/collection/model, /fields, /fields/*/options/model]
       in: /fields
       condition: !cel >-
         !('operator' in this) || !('options' in this) ||
-        cel.bind(m, (has(self.presentation.source.collection.model.schema) ? self.presentation.source.collection.model.schema : self.presentation.source.collection.model),
+        cel.bind(m, (has(self.source.collection.model.schema) ? self.source.collection.model.schema : self.source.collection.model),
         cel.bind(o, has(this.options.model.schema) ? this.options.model.schema : this.options.model,
           !has(m.properties) || !(this.property in m.properties)
           || !('root' in this.options.value) || size(this.options.value.path) != 1
@@ -7695,11 +7733,11 @@ schema:
         `gte`, `lt` or `lte` filter on it. A filter is one property with one
         operator, and a filter kind owns its property's comparisons: remove one
         of the two.
-    - resolve: [/presentation/source/collection, /presentation/source/collection/model, /fields]
+    - resolve: [/source/collection, /source/collection/model, /fields]
       in: /fields
       condition: !cel >-
         !('operator' in this) || !('default' in this)
-        || cel.bind(m, (has(self.presentation.source.collection.model.schema) ? self.presentation.source.collection.model.schema : self.presentation.source.collection.model),
+        || cel.bind(m, (has(self.source.collection.model.schema) ? self.source.collection.model.schema : self.source.collection.model),
           type(this.default) == map
           ? this.operator in ['eq', 'gt', 'gte', 'lt', 'lte']
             && (!has(m.properties) || !(this.property in m.properties)
@@ -7726,11 +7764,11 @@ schema:
         nothing, or a relative value on a filter that is not a `date` or
         `date-time` one with `eq`, `gt`, `gte`, `lt` or `lte`.
     # The one fit predicate every control rule reads, over the filter's operator.
-    - resolve: [/presentation/source/collection, /presentation/source/collection/model, /fields]
+    - resolve: [/source/collection, /source/collection/model, /fields]
       in: /fields
       condition: !cel >-
         !('operator' in this) || !('control' in this) || this.control in ['auto', 'none']
-        || cel.bind(m, (has(self.presentation.source.collection.model.schema) ? self.presentation.source.collection.model.schema : self.presentation.source.collection.model),
+        || cel.bind(m, (has(self.source.collection.model.schema) ? self.source.collection.model.schema : self.source.collection.model),
              !has(m.properties) || !(this.property in m.properties)
              || Self.controlFits(this.control, m.properties[this.property], this.operator))
       code: UI_FILTER_CONTROL_UNSUPPORTED
@@ -7740,15 +7778,15 @@ schema:
         any property under `absent`, `slider` a number or integer declaring
         `minimum` and `maximum` with `eq` or a comparison, and `tags` the `in`
         operator.
-    - resolve: [/presentation/source/collection, /fields]
+    - resolve: [/source/collection, /fields]
       in: /presets
       condition: !cel >-
         this.values.all(v, !('operator' in v)
           ? has(self.fields) && self.fields.exists(f, !('operator' in f) && f.property == v.property)
           : has(self.fields)
           ? self.fields.exists(f, 'operator' in f && f.property == v.property && f.operator == v.operator)
-          : (!has(self.presentation.source.collection.query) || !has(self.presentation.source.collection.query.filters)
-             || self.presentation.source.collection.query.filters.exists(f, f.property == v.property && f.operator == v.operator)))
+          : (!has(self.source.collection.query) || !has(self.source.collection.query.filters)
+             || self.source.collection.query.filters.exists(f, f.property == v.property && f.operator == v.operator)))
       code: UI_FILTER_PRESET_UNKNOWN_FILTER
       message: >-
         sets a property and operator the bar does not show, or a property no
@@ -7756,10 +7794,10 @@ schema:
         the collection accepts when `fields` is left out, or leave `operator`
         out only for a filter kind's property.
     # A value set on a filter kind is the kind's to judge.
-    - resolve: [/presentation/source/collection, /presentation/source/collection/model, /fields]
+    - resolve: [/source/collection, /source/collection/model, /fields]
       in: /presets
       condition: !cel >-
-        cel.bind(m, (has(self.presentation.source.collection.model.schema) ? self.presentation.source.collection.model.schema : self.presentation.source.collection.model),
+        cel.bind(m, (has(self.source.collection.model.schema) ? self.source.collection.model.schema : self.source.collection.model),
         this.values.all(e, !('operator' in e)
           ? true
           : type(e.value) == map
@@ -7789,13 +7827,13 @@ schema:
         relative value on a filter that is not a `date` or `date-time` one with
         `eq`, `gt`, `gte`, `lt` or `lte`.
     # One rule for both cases, since a code names one rule.
-    - resolve: [/presentation/source/collection]
+    - resolve: [/source/collection]
       condition: !cel >-
         (!has(self.search)
-         || (has(self.presentation.source.collection.query) && has(self.presentation.source.collection.query.search)))
+         || (has(self.source.collection.query) && has(self.source.collection.query.search)))
         && (!has(self.presets) || self.presets.all(p, !has(p.search)) || has(self.search)
-            || (!has(self.fields) && has(self.presentation.source.collection.query)
-                && has(self.presentation.source.collection.query.search)))
+            || (!has(self.fields) && has(self.source.collection.query)
+                && has(self.source.collection.query.search)))
       code: UI_FILTER_SEARCH_UNDECLARED
       message: >-
         holds a search with nothing to read it: the bar writes `search` over a
@@ -7809,17 +7847,17 @@ schema:
       message: >-
         has the label of another preset. A preset is chosen by its label: give
         each its own.
-    - resolve: [/presentation/source/collection, /fields]
+    - resolve: [/source/collection, /fields]
       condition: !cel >-
         !has(self.policy) || !has(self.policy.state) || !has(self.policy.state.fields)
         || self.policy.state.fields.all(k,
           (k == 'search' && (has(self.search)
-            || (!has(self.fields) && has(self.presentation.source.collection.query)
-                && has(self.presentation.source.collection.query.search))))
+            || (!has(self.fields) && has(self.source.collection.query)
+                && has(self.source.collection.query.search))))
           || (has(self.fields)
           ? self.fields.exists(f, f.property == k)
-          : !has(self.presentation.source.collection.query) || !has(self.presentation.source.collection.query.filters)
-            || self.presentation.source.collection.query.filters.exists(f, f.property == k)))
+          : !has(self.source.collection.query) || !has(self.source.collection.query.filters)
+            || self.source.collection.query.filters.exists(f, f.property == k)))
       code: UI_STATE_FIELD_UNKNOWN
       message: >-
         keeps a property under `policy.state.fields` no filter of the bar
@@ -8870,9 +8908,9 @@ schema:
         never available. Name a preset with both ends, or remove `default`.
   x-telo-referrer-rules:
     - referrer: Self.Filters
-      resolve: [/presentation/source/collection, /presentation/source/collection/model]
+      resolve: [/source/collection, /source/collection/model]
       condition: !cel >-
-        cel.bind(m, (has(referrer.presentation.source.collection.model.schema) ? referrer.presentation.source.collection.model.schema : referrer.presentation.source.collection.model),
+        cel.bind(m, (has(referrer.source.collection.model.schema) ? referrer.source.collection.model.schema : referrer.source.collection.model),
           !has(m.properties)
           || (self.property in m.properties && type(m.properties[self.property]) == map
               && 'format' in m.properties[self.property] && m.properties[self.property].format in ['date', 'date-time']))
@@ -8883,10 +8921,10 @@ schema:
     # Both ends' pairs, whichever ends a range holds: `lte` a day for a date,
     # `lt` the first instant of the next day for a date-time.
     - referrer: Self.Filters
-      resolve: [/presentation/source/collection, /presentation/source/collection/model]
+      resolve: [/source/collection, /source/collection/model]
       condition: !cel >-
-        cel.bind(m, (has(referrer.presentation.source.collection.model.schema) ? referrer.presentation.source.collection.model.schema : referrer.presentation.source.collection.model),
-        cel.bind(q, referrer.presentation.source.collection,
+        cel.bind(m, (has(referrer.source.collection.model.schema) ? referrer.source.collection.model.schema : referrer.source.collection.model),
+        cel.bind(q, referrer.source.collection,
           !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
           || !('format' in m.properties[self.property]) || !(m.properties[self.property].format in ['date', 'date-time'])
           || !has(q.query) || !has(q.query.filters)
@@ -8978,14 +9016,14 @@ controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/ind
 schema:
   type: object
   additionalProperties: false
-  required: [source]
+  required: [endpoint]
   properties:
-    source:
-      title: Source
+    endpoint:
+      title: Endpoint
       description: >-
         Where the options are read from: `value` is filtered with `in`,
         `search` and every filter are filters its collection lists.
-      x-telo-ref: { kind: Self.CollectionSource, use: dependency }
+      x-telo-ref: { kind: Self.CollectionEndpoint, use: dependency }
       x-telo-context:
         type: object
         properties:
@@ -9020,7 +9058,8 @@ schema:
       title: Search
       description: >-
         The filter what the viewer types is sent as, after a pause or at once
-        on Enter. Omitted, the options are not searched.
+        on Enter. Omitted, the text is sent as `search` where the collection
+        declares `query.search`, and the options are not searched otherwise.
       type: object
       additionalProperties: false
       required: [property, operator]
@@ -9028,30 +9067,30 @@ schema:
         property: { title: Property, type: string }
         operator: { title: Operator, enum: [eq, contains, gt, gte, lt, lte, in] }
   x-telo-resource-rules:
-    - resolve: [/source/collection]
+    - resolve: [/endpoint/collection]
       in: /filters
       condition: !cel >-
-        !has(self.source.collection.query) || !has(self.source.collection.query.filters)
-        || self.source.collection.query.filters.exists(f, f.property == key && f.operator == 'eq')
+        !has(self.endpoint.collection.query) || !has(self.endpoint.collection.query.filters)
+        || self.endpoint.collection.query.filters.exists(f, f.property == key && f.operator == 'eq')
       code: UI_SOURCE_FILTER_NOT_ACCEPTED
       message: >-
         filters its source by a property the collection does not accept an
         equality on. Declare it with operator `eq` under the collection's
         `query.filters`, or remove this filter.
-    - resolve: [/source/collection]
+    - resolve: [/endpoint/collection]
       condition: !cel >-
-        !has(self.search) || !has(self.source.collection.query) || !has(self.source.collection.query.filters)
-        || self.source.collection.query.filters.exists(f, f.property == self.search.property && f.operator == self.search.operator)
+        !has(self.search) || !has(self.endpoint.collection.query) || !has(self.endpoint.collection.query.filters)
+        || self.endpoint.collection.query.filters.exists(f, f.property == self.search.property && f.operator == self.search.operator)
       code: UI_OPTION_SEARCH_NOT_ACCEPTED
       message: >-
         searches with a property and operator the collection does not accept.
         Declare the pair under the collection's `query.filters`, or change
         `search`.
-    - resolve: [/source/collection]
+    - resolve: [/endpoint/collection]
       condition: !cel >-
         'root' in self.value && self.value.root == 'row' && size(self.value.path) == 1
-        && (!has(self.source.collection.query) || !has(self.source.collection.query.filters)
-            || self.source.collection.query.filters.exists(f, f.property == self.value.path[0] && f.operator == 'in'))
+        && (!has(self.endpoint.collection.query) || !has(self.endpoint.collection.query.filters)
+            || self.endpoint.collection.query.filters.exists(f, f.property == self.value.path[0] && f.operator == 'in'))
       code: UI_OPTION_VALUE_NOT_FILTERABLE
       message: >-
         yields a value no request can look options up by: `value` must be a

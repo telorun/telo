@@ -41,17 +41,15 @@ inputModel: !ref ProjectRef
 url: { path: "/api/projects/{id}/restore", pathParams: { id: !cel "input.id" } }
 invalidates: [/api/projects]
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: projectsPresentation }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/projects
-  collection:
-    kind: DataModel.Collection
-    model: !ref Project
-    key: id
-    query: { filters: [{ property: archived, operator: eq }], sort: [] }
-    schemas: { create: !ref ProjectName, update: !ref ProjectName }
+kind: Ui.CollectionSource
+metadata: { name: projectsSource }
+basePath: /api/projects
+collection:
+  kind: DataModel.Collection
+  model: !ref Project
+  key: id
+  query: { filters: [{ property: archived, operator: eq }], sort: [] }
+  schemas: { create: !ref ProjectName, update: !ref ProjectName }
 ---
 # Named: the listing's edit press, the archive toast's View and the pages list name it.
 kind: Ui.Page
@@ -70,7 +68,7 @@ children:
           kind: Ui.Form
           model: !ref ProjectName
           initialValues: !cel "data"
-          record: { presentation: !ref projectsPresentation, key: !cel "params.id" }
+          record: { source: !ref projectsSource, key: !cel "params.id" }
           # After afterSubmit: the drawer closes, the page of its own stays.
           onSuccess: [{ kind: Ui.Toast, text: Saved. }]
       - type: button
@@ -138,7 +136,7 @@ mounts:
             - type: composite
               ref:
                 kind: Ui.Listing
-                presentation: !ref projectsPresentation
+                source: !ref projectsSource
                 model: !ref Project
                 filters: { archived: false }
                 create: { to: { kind: Ui.Navigate, href: /projects/new } }
@@ -189,7 +187,7 @@ mounts:
             - type: composite
               ref:
                 kind: Ui.Listing
-                presentation: !ref projectsPresentation
+                source: !ref projectsSource
                 model: !ref Project
                 filters: { archived: true }
                 rowActions:

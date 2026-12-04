@@ -30,44 +30,42 @@ schema:
     isDone: { type: boolean }
     count: { type: integer }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: todos }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/todos
-  collection:
-    kind: DataModel.Collection
-    schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
-    model: !ref Todo
-    query: { filters: [{ property: text, operator: contains }], sort: [] }
+basePath: /api/todos
+collection:
+  kind: DataModel.Collection
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+  model: !ref Todo
+  query: { filters: [{ property: text, operator: contains }], sort: [] }
 ---
 kind: Ui.Listing
 metadata: { name: sourceFilter }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 filters: { done: true }
 ---
 kind: Ui.Listing
 metadata: { name: sourceFilterNotAccepted }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 filters: { isDone: true }
 ---
 kind: Ui.Listing
 metadata: { name: sortNotAccepted }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 sort: { by: { property: text } }
 ---
 kind: Ui.Form
 metadata: { name: formField }
 model: !ref Todo
-record: { presentation: !ref todos }
+record: { source: !ref todos }
 fields: [id, text, title]
 ---
 kind: Ui.Filters
 metadata: { name: filterNotAccepted }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: text, operator: contains }
   - { property: text, operator: eq }
@@ -97,26 +95,23 @@ aside:
   compact: { kind: Ui.Drawer, compact: { kind: Ui.Dialog } }
 content: { type: text, text: Content }
 ---
-# Accepts everything the bars below ask for, and facets nothing.
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: flags }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/todos
-  collection:
-    kind: DataModel.Collection
-    schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
-    model: !ref Todo
-    query:
-      filters:
-        - { property: text, operator: contains }
-        - { property: isDone, operator: eq }
-        - { property: count, operator: gte }
-      sort: []
+basePath: /api/todos
+collection:
+  kind: DataModel.Collection
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+  model: !ref Todo
+  query:
+    filters:
+      - { property: text, operator: contains }
+      - { property: isDone, operator: eq }
+      - { property: count, operator: gte }
+    sort: []
 ---
 kind: Ui.Filters
 metadata: { name: filterValuesNotFaceted }
-presentation: !ref flags
+source: !ref flags
 fields:
   - { property: isDone, operator: eq, values: present }
 content: { type: text, text: Todos }
@@ -124,7 +119,7 @@ content: { type: text, text: Todos }
 # Options whose value is text, for an integer property.
 kind: Ui.Filters
 metadata: { name: filterOptionValueMismatch }
-presentation: !ref flags
+source: !ref flags
 fields:
   - property: count
     operator: gte
@@ -133,7 +128,7 @@ fields:
       model: !ref Todo
       value: !path "row.text"
       label: !cel "row.text"
-      source: { kind: Ui.CollectionSource, collection: !ref todoValues, basePath: /api/todos }
+      endpoint: { kind: Ui.CollectionEndpoint, collection: !ref todoValues, basePath: /api/todos }
 content: { type: text, text: Todos }
 ---
 kind: DataModel.Collection
@@ -142,26 +137,24 @@ model: !ref Todo
 query: { filters: [{ property: text, operator: in }], sort: [] }
 schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: searchable }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/todos
-  collection:
-    kind: DataModel.Collection
-    schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
-    model: !ref Todo
-    query: { search: { properties: [text] }, filters: [{ property: isDone, operator: eq }], sort: [] }
+basePath: /api/todos
+collection:
+  kind: DataModel.Collection
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+  model: !ref Todo
+  query: { search: { properties: [text] }, filters: [{ property: isDone, operator: eq }], sort: [] }
 ---
 kind: Ui.Filters
 metadata: { name: searchUndeclared }
-presentation: !ref flags
+source: !ref flags
 search: {}
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: presetSearchUnset }
-presentation: !ref searchable
+source: !ref searchable
 fields:
   - { property: isDone, operator: eq }
 presets:
@@ -170,7 +163,7 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: filterDuplicate }
-presentation: !ref flags
+source: !ref flags
 fields:
   - { property: text, operator: contains }
   - { property: text, operator: contains }
@@ -178,21 +171,21 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: filterDefaultInvalid }
-presentation: !ref flags
+source: !ref flags
 fields:
   - { property: isDone, operator: eq, default: "yes" }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: filterControlUnsupported }
-presentation: !ref flags
+source: !ref flags
 fields:
   - { property: count, operator: gte, control: toggle }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: presetUnknownFilter }
-presentation: !ref flags
+source: !ref flags
 fields:
   - { property: isDone, operator: eq }
 presets:
@@ -203,7 +196,7 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: presetValueInvalid }
-presentation: !ref flags
+source: !ref flags
 fields:
   - { property: isDone, operator: eq }
 presets:
@@ -212,34 +205,31 @@ presets:
       - { property: isDone, operator: eq, value: [true] }
 content: { type: text, text: Todos }
 ---
-# Reviewed waits on a date-time; `state` is no date, and is filtered with `in`.
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: reviews }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/reviews
-  collection:
-    kind: DataModel.Collection
-    schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
-    model:
-      kind: Telo.JsonSchema
-      schema:
-        type: object
-        required: [id]
-        properties:
-          id: { type: integer }
-          state: { type: string, enum: [submitted, revised] }
-          revisedAt: { type: string, format: date-time }
-    query:
-      filters:
-        - { property: state, operator: in }
-        - { property: revisedAt, operator: lte }
-        - { property: revisedAt, operator: in }
-      sort: []
+basePath: /api/reviews
+collection:
+  kind: DataModel.Collection
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+  model:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      required: [id]
+      properties:
+        id: { type: integer }
+        state: { type: string, enum: [submitted, revised] }
+        revisedAt: { type: string, format: date-time }
+  query:
+    filters:
+      - { property: state, operator: in }
+      - { property: revisedAt, operator: lte }
+      - { property: revisedAt, operator: in }
+    sort: []
 ---
 kind: Ui.Filters
 metadata: { name: presetRelativeInvalid }
-presentation: !ref reviews
+source: !ref reviews
 fields:
   - { property: state, operator: in }
   - { property: revisedAt, operator: lte }
@@ -251,14 +241,14 @@ content: { type: text, text: Reviews }
 ---
 kind: Ui.Filters
 metadata: { name: defaultRelativeInvalid }
-presentation: !ref reviews
+source: !ref reviews
 fields:
   - { property: revisedAt, operator: in, default: { unit: day, offset: -1 } }
 content: { type: text, text: Reviews }
 ---
 kind: Ui.Filters
 metadata: { name: presetLabelDuplicate }
-presentation: !ref flags
+source: !ref flags
 presets:
   - label: Done
     values:
@@ -280,46 +270,44 @@ schema:
     anything: {}
     isDone: { type: [boolean, "null"] }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: loose }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/loose
-  collection:
-    kind: DataModel.Collection
-    schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
-    model: !ref Loose
-    query:
-      filters:
-        - { property: note, operator: eq }
-        - { property: anything, operator: eq }
-        - { property: isDone, operator: eq }
-      sort: []
+basePath: /api/loose
+collection:
+  kind: DataModel.Collection
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+  model: !ref Loose
+  query:
+    filters:
+      - { property: note, operator: eq }
+      - { property: anything, operator: eq }
+      - { property: isDone, operator: eq }
+    sort: []
 ---
 kind: Ui.Filters
 metadata: { name: toggleOverText }
-presentation: !ref loose
+source: !ref loose
 fields:
   - { property: note, operator: eq, control: toggle }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: toggleUntyped }
-presentation: !ref loose
+source: !ref loose
 fields:
   - { property: anything, operator: eq, control: toggle }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: toggleDefaultOff }
-presentation: !ref loose
+source: !ref loose
 fields:
   - { property: isDone, operator: eq, control: toggle, default: false }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: togglePresetOff }
-presentation: !ref loose
+source: !ref loose
 fields:
   - { property: isDone, operator: eq, control: toggle }
 presets:
@@ -341,7 +329,7 @@ schema:
 kind: Ui.Form
 metadata: { name: formFieldUnsupported }
 model: !ref Report
-record: { presentation: !ref todos }
+record: { source: !ref todos }
 fields: [month, options, pages]
 ---
 # A list of scalars is a field a form can enter: nothing is reported.
@@ -350,7 +338,7 @@ metadata: { name: formFieldList }
 model:
   kind: Telo.JsonSchema
   schema: { type: object, properties: { tags: { type: array, items: { type: string } } } }
-record: { presentation: !ref todos }
+record: { source: !ref todos }
 fields: [tags]
 ---
 kind: Ui.Form
@@ -418,7 +406,7 @@ clearAnswerOn: [count, total]
 kind: Ui.Listing
 metadata: { name: rowActionInputs }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref remove
     inputs: { total: !cel "row.count", note: 5 }

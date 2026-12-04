@@ -1,5 +1,5 @@
 import { plainSchemaOf } from "@telorun/sdk";
-import type { Operator } from "./collection-source.js";
+import type { Operator } from "./collection-endpoint.js";
 import { plainTypes, unionBranches, type JsonSchema } from "./model-schema.js";
 
 /** How a value is entered: `Ui.Control`, plus a filter bar's `none`. */

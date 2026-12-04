@@ -1,0 +1,72 @@
+# A page is refused for a path variable its own source or that source's
+# endpoints read, through the source's `basePath` endpoint and through a
+# relation's endpoint, and not for one it declares.
+kind: Telo.Application
+metadata: { name: UiEndpointsPageVariablesApp, version: 1.0.0 }
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
+---
+kind: Telo.JsonSchema
+metadata: { name: Command }
+schema: { type: object, required: [seq, runnerId], properties: { seq: { type: integer }, runnerId: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Runner }
+schema: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
+---
+kind: DataModel.Collection
+metadata: { name: runners }
+model: !ref Runner
+label: name
+query: { filters: [{ property: id, operator: in }], sort: [] }
+---
+kind: DataModel.Collection
+metadata: { name: commands }
+key: seq
+model: !ref Command
+query: { filters: [], sort: [] }
+relations:
+  runnerId: { collection: !ref runners }
+---
+kind: Ui.CollectionEndpoint
+metadata: { name: commandsEndpoint }
+collection: !ref commands
+basePath:
+  path: "/api/runners/{name}/commands"
+  pathParams: { name: !cel "params.name" }
+---
+kind: Ui.CollectionEndpoint
+metadata: { name: runnersEndpoint }
+collection: !ref runners
+basePath:
+  path: "/api/tenants/{tenant}/runners"
+  pathParams: { tenant: !cel "params.tenant" }
+---
+kind: Ui.CollectionSource
+metadata: { name: commandsSource }
+collection: !ref commands
+basePath: !ref commandsEndpoint
+relations:
+  runnerId: { endpoint: !ref runnersEndpoint }
+---
+kind: Ui.Listing
+metadata: { name: commandList }
+source: !ref commandsSource
+model: !ref Command
+---
+kind: Ui.Page
+metadata: { name: declared }
+path: /tenants/{tenant}/runners/{name}
+children:
+  - { type: composite, ref: !ref commandList }
+---
+kind: Ui.Page
+metadata: { name: missingTenant }
+path: /runners/{name}
+children:
+  - { type: composite, ref: !ref commandList }
+---
+kind: Ui.Page
+metadata: { name: missingName }
+path: /tenants/{tenant}
+children:
+  - { type: composite, ref: !ref commandList }

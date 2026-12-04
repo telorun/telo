@@ -11,32 +11,30 @@ schema:
   required: [id]
   properties: { id: { type: integer }, text: { type: string }, doneAt: { type: string, format: date-time } }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: todos }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/todos
-  collection:
-    kind: DataModel.Collection
-    model: !ref Todo
-    query:
-      search: { properties: [text] }
-      filters:
-        - { property: text, operator: contains }
-        - { property: doneAt, operator: gte }
-        - { property: doneAt, operator: lt }
-      sort: []
+basePath: /api/todos
+collection:
+  kind: DataModel.Collection
+  model: !ref Todo
+  query:
+    search: { properties: [text] }
+    filters:
+      - { property: text, operator: contains }
+      - { property: doneAt, operator: gte }
+      - { property: doneAt, operator: lt }
+    sort: []
 ---
 kind: Ui.Filters
 metadata: { name: omitted }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: text, operator: contains, pinned: true }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: above }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: text, operator: contains, pinned: true }
 policy: { placement: { kind: Ui.AbovePlacement } }
@@ -44,7 +42,7 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: aside }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: text, operator: contains, pinned: true }
 policy: { placement: { kind: Ui.AsidePlacement, side: end } }
@@ -52,7 +50,7 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: collapsible }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: text, operator: contains, pinned: true }
 policy: { placement: { kind: Ui.CollapsiblePlacement } }
@@ -60,7 +58,7 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: overlay }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: text, operator: contains, pinned: true }
 policy: { placement: { kind: Ui.OverlayPlacement, surface: { kind: Ui.Drawer } } }
@@ -68,7 +66,7 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: aboveCompact }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: text, operator: contains, pinned: true }
 policy:
@@ -77,7 +75,7 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: asideCompact }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: text, operator: contains, pinned: true }
 policy:
@@ -88,7 +86,7 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: aboveChosen }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: text, operator: contains, pinned: true }
 policy: { placement: { kind: Ui.AbovePlacement, show: chosen } }
@@ -96,7 +94,7 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: aboveUnpinned }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: text, operator: contains }
 policy: { placement: { kind: Ui.AbovePlacement } }
@@ -104,20 +102,20 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: searchOmitted }
-presentation: !ref todos
+source: !ref todos
 search: { pinned: true }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: searchAside }
-presentation: !ref todos
+source: !ref todos
 search: { pinned: true }
 policy: { placement: { kind: Ui.AsidePlacement } }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: searchBox }
-presentation: !ref todos
+source: !ref todos
 search: { pinned: true }
 fields:
   - { property: text, operator: contains, pinned: true }
@@ -126,7 +124,7 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: searchBoxUnpinned }
-presentation: !ref todos
+source: !ref todos
 search: {}
 fields:
   - { property: text, operator: contains }
@@ -140,20 +138,20 @@ pinned: true
 ---
 kind: Ui.Filters
 metadata: { name: rangeOmitted }
-presentation: !ref todos
+source: !ref todos
 fields: [!ref done]
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: rangeAbove }
-presentation: !ref todos
+source: !ref todos
 fields: [!ref done]
 policy: { placement: { kind: Ui.AbovePlacement } }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: rangeCollapsible }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { kind: Ui.DateRangeFilter, property: doneAt, pinned: true }
 policy: { placement: { kind: Ui.CollapsiblePlacement } }

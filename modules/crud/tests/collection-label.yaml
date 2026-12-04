@@ -1,0 +1,47 @@
+kind: Telo.Application
+metadata:
+  name: CrudCollectionLabelTest
+  version: 1.0.0
+  description: |
+    A crud collection publishes the property naming a record as `label`, which
+    it inherits from the data model.
+imports: { Crud: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets:
+  - !ref check
+---
+kind: Telo.JsonSchema
+metadata: { name: Note }
+schema:
+  type: object
+  required: [id, text]
+  properties: { id: { type: integer }, text: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: NoteDraft }
+schema:
+  type: object
+  required: [text]
+  additionalProperties: false
+  properties: { text: { type: string } }
+---
+kind: SQLite.Table
+metadata: { name: notesTable }
+table: notes
+columns: { id: { type: integer, primaryKey: true }, text: { type: text } }
+---
+kind: Crud.Collection
+metadata: { name: notes }
+model: !ref Note
+label: text
+table: !ref notesTable
+schemas: { list: !ref Note, create: !ref NoteDraft, update: !ref NoteDraft }
+query: { filters: [], sort: [] }
+---
+kind: Telo.Sequence
+metadata: { name: check }
+steps:
+  - name: published
+    inputs:
+      actual: !cel "resources.notes.label"
+      expected: text
+    invoke: { kind: Assert.Equals }

@@ -17,7 +17,7 @@ content:
     - type: composite
       ref: &postsAndAuthors
         kind: Ui.Filters
-        presentation: !ref postsPresentation
+        source: !ref postsSource
         fields:
           - { property: title, operator: contains }
           - { property: authorId, operator: eq }
@@ -26,7 +26,7 @@ content:
           type: composite
           ref:
             kind: Ui.Listing
-            presentation: !ref postsPresentation
+            source: !ref postsSource
             model: !ref Post
             pageSize: 5
             create: { to: { kind: Ui.OpenPage, page: !ref newPostPage } }
@@ -52,7 +52,7 @@ content:
     - type: composite
       ref: &presentValues
         kind: Ui.Filters
-        presentation: !ref postsPresentation
+        source: !ref postsSource
         fields:
           - { property: authorId, operator: eq, values: present }
           - { property: status, operator: eq, values: present }
@@ -60,7 +60,7 @@ content:
           type: composite
           ref:
             kind: Ui.Listing
-            presentation: !ref postsPresentation
+            source: !ref postsSource
             model: !ref Post
             pageSize: 4
             paging: scroll
@@ -119,7 +119,7 @@ content:
             - type: composite
               ref:
                 kind: Ui.Listing
-                presentation: !ref postsPresentation
+                source: !ref postsSource
                 model: !ref Post
                 pageSize: 3
                 press:
@@ -142,7 +142,7 @@ content:
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: openInPlace } } }
 ---
 # The pages that write a post, opened by every listing of posts: the author is
-# picked from the authors, as the presentation's relation says. The create page
+# picked from the authors, as the posts source's relation says. The create page
 # takes a `status` in its address, which the layouts page's board fills in.
 kind: Ui.Page
 metadata: { name: newPostPage }
@@ -156,7 +156,7 @@ children:
     ref:
       kind: Ui.Form
       model: !ref PostDraft
-      record: { presentation: !ref postsPresentation }
+      record: { source: !ref postsSource }
       initialValues: !cel "query"
       afterSubmit: again
 ---
@@ -175,7 +175,7 @@ children:
         ref:
           kind: Ui.Form
           model: !ref PostDraft
-          record: { presentation: !ref postsPresentation, key: !cel "data.id" }
+          record: { source: !ref postsSource, key: !cel "data.id" }
           initialValues: !cel "data"
 ---
 # The page every application lists at /records, placing the view.

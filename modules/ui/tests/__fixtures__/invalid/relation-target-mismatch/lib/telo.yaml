@@ -2,12 +2,9 @@ kind: Telo.Library
 metadata:
   name: UiInvalidRelationTargetMismatch
   version: 1.0.0
-  description: Test fixture exporting a presentation reading a relation's records from another collection than its target.
-imports:
-  Ui: ../../../../../
-  DataModel: ../../../../../../data-model
-exports:
-  resources: [posts]
+  description: Test fixture exporting a source reading a relation's records from another collection than its target.
+imports: { Ui: ../../../../../, DataModel: ../../../../../../data-model }
+exports: { resources: [posts] }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Author }
@@ -34,13 +31,14 @@ metadata: { name: authorsSource }
 collection: !ref authors
 basePath: /api/authors
 ---
-kind: Ui.CollectionSource
-metadata: { name: postsSource }
+kind: Ui.CollectionEndpoint
+metadata: { name: postsEndpoint }
 collection: !ref postCollection
 basePath: /api/posts
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: posts }
-source: !ref postsSource
+collection: !ref postCollection
+basePath: /api/posts
 relations:
-  authorId: { source: !ref postsSource, label: !cel "row.title" }
+  authorId: { endpoint: !ref postsEndpoint, label: !cel "row.title" }

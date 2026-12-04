@@ -4,7 +4,7 @@ kind: Telo.Library
 metadata:
   name: UiInvalidRelationRowUnknown
   version: 1.0.0
-  description: Test fixture whose presentation reads a member a related record does not have.
+  description: Test fixture whose source reads a member a related record does not have.
 imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
 ---
 kind: Telo.JsonSchema
@@ -40,17 +40,18 @@ relations:
   authorId: { collection: !ref authors }
   reviewerId: { collection: !ref reviewers }
 ---
-kind: Ui.CollectionSource
-metadata: { name: authorsSource }
+kind: Ui.CollectionEndpoint
+metadata: { name: authorsEndpoint }
 collection: !ref authors
 basePath: /api/authors
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: posts }
-source: { kind: Ui.CollectionSource, collection: !ref postCollection, basePath: /api/posts }
+collection: !ref postCollection
+basePath: /api/posts
 relations:
-  authorId: { source: !ref authorsSource, label: !cel "row.name", hint: !cel "row.handle" }
+  authorId: { endpoint: !ref authorsEndpoint, label: !cel "row.name", hint: !cel "row.handle" }
   reviewerId:
-    source: { kind: Ui.CollectionSource, collection: !ref reviewers, basePath: /api/reviewers }
+    endpoint: { kind: Ui.CollectionEndpoint, collection: !ref reviewers, basePath: /api/reviewers }
     label: !cel "row.handle"
     to: { kind: Ui.Navigate, href: { path: !cel "row.name" } }

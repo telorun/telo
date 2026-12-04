@@ -218,6 +218,17 @@ async fn a_source_is_asked_again_and_served_where_it_cannot_be() {
         }
     })
     .await;
+    // The last bytes are handed on before the entry naming them, with its etag, is recorded.
+    eventually("the file is recorded with its etag", || {
+        let host = running.host.clone();
+        async move {
+            let recorded: Result<bool, telo_control_plane::error::Failure> = telo_control_plane::in_read!(&host.store, tx => {
+                tx.exists("SELECT 1 AS found FROM mirror_entries WHERE etag IS NOT NULL", telo_control_plane::values![]).await
+            });
+            recorded.unwrap()
+        }
+    })
+    .await;
     // Unchanged, it is not sent again.
     assert_eq!(get("/moved").await.bytes, LAYER);
     assert!(server.asked.lock().unwrap().iter().any(|(_, _, headers)| headers.contains("if-none-match")));

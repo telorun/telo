@@ -2904,7 +2904,8 @@ one list endpoint; `crud` (imports `http-server`, `sql`, `data-model`, never
 `alert-rules-ui` (imports `alert-rules`, `ui`, `http-server`) gives `AlertRulesUi.Admin`, a rule manager composite (groups with health, rules with enable and disable, a rule's versions, a preview over a past range, per ruler source a form editing a rule and one adding a rule, the source's arguments as one nested `inputs` record; declared groups read-only) naming as `api` an `AlertRulesUi.Api` (taking an `AlertRules.Ruler`) mounted at its `basePath`; `sources: { <key>: { fields } }` gives a source's arguments field kinds where no default control fits (`MetricsUi.ExpressionField` for an expression), then `"*"` enters the rest of `inputs`. The API reads and writes one group or rule at a time (`GET`/`PUT`/`DELETE /groups/{group}[/rules/{rule}]`, `POST /groups/{group}/rules`) with the group's version as `ETag` / `If-Match`. `AlertRules.SourceInputType` (`{ kind, source }`) is a source's input contract without `time`, a form model; `AlertRules.GetGroup` reads a saved group whole by version.
 
 A `DataModel.Collection` holds `model` (the record shape, a `Telo.JsonSchema`),
-`key` (default `id`, declared and required in `model`), `query: { filters:
+`key` (default `id`, declared and required in `model`), optional
+`label` (the property naming a record, shown wherever the collection is pointed at), `query: { filters:
 [{ property, operator }], sort: [{ property }] }` (both required, `[]` for
 none; operators `eq`, `contains`, `gt`, `gte`, `lt`, `lte`, `in`, `absent`),
 optional `query.facets: [{ property }]` (properties whose present values, with
@@ -5450,12 +5451,17 @@ Where to start:
     scrolling as a whole, and the last filling node scrolls inside itself. A
     `Ui.Listing` takes `sort: { by?, choosable }` (`choosable: false` fixes the
     order), `show: { count }` and `rowActionsDisplay` (`auto` | `inline` |
-    `menu`); `Ui.ListLayout` takes `frame`. A collection reaches a screen in two small resources: a
-    `Ui.CollectionSource` (a `DataModel.Collection` and its `basePath`, written
-    once and used by every screen and picker over it) and a
-    `Ui.CollectionPresentation` (`source`, and `relations: { <property>: {
-    source, label, hint?, to?, search? } }` showing a related record by
-    name). From a relation the listing labels the column, the filter bar offers
+    `menu`); `Ui.ListLayout` takes `frame`. A collection reaches a screen as a
+    `Ui.CollectionSource` (a `DataModel.Collection`, its `basePath` and
+    `relations: { <property>: { endpoint, label?, hint?, to?, search? } }`
+    showing a related record by name); every screen over it names it
+    (`source:`). An `endpoint` is a `Ui.CollectionEndpoint` (`collection`,
+    `basePath`): an address pointing at nothing else, so a self or mutual
+    relation starts; a source may read one (`basePath: !ref`) and a
+    `Ui.CollectionOptions` names one (`endpoint:`). A relation's `label` left
+    out is the target collection's `label: <property>`, and its `search` left
+    out sends `search=<text>` where the target declares `query.search`. From
+    a relation the listing labels the column, the filter bar offers
     the records (`values: present` offers only those that occur, with counts,
     for a property under `query.facets`) and the form enters a picker. A
     `Ui.Listing` draws with `layout`, a kind under `Ui.ListingLayout`:
@@ -5517,7 +5523,7 @@ Where to start:
     { id: !cel "row.id" } } }` (or `{ kind: Ui.OpenPage, page: !ref review,
     pathParams: { id: !cel "row.id" } }` to open it in place), and a path
     parameter may read a nullable value: null leaves the address unresolved (a
-    link is drawn as text). A `Ui.CollectionSource.basePath` may be
+    link is drawn as text). A `basePath` may be
     `{ path, pathParams }` over `params` / `query`. `Ui.Query` and `Ui.Listing`
     take `reloadEvery` (a duration, at least `5s`): a timer read that keeps
     loaded pages, scroll and open forms, skipped while the document is hidden or
@@ -5647,11 +5653,11 @@ Where to start:
     token expresses, with tokens and no literal lengths or colours.
   - **A record's screens are pages, never openers.** An edit screen is a
     `Ui.Page` at the item's address holding a `query` node and, in its
-    `content`, a `Ui.Form` with `record: { presentation, key: !cel "data.id" }`
+    `content`, a `Ui.Form` with `record: { source, key: !cel "data.id" }`
     (`key` a plain chain over where the form sits, its type held to the
     collection's key property: `params.id` is a string) and `initialValues:
     !cel "data"`; a create screen is a page whose form has `record: {
-    presentation }` and no `key`. The form posts (no `key`) or sends the merge
+    source }` and no `key`. The form posts (no `key`) or sends the merge
     `PATCH <basePath>/<key>` of the changed properties (with it), is held to
     the collection's `schemas.create` / `schemas.update` (`UI_WRITE_UNDECLARED`,
     `UI_WRITE_SHAPE_MISMATCH`), and owns `afterSubmit` (`close` default, `keep`,
@@ -5681,7 +5687,7 @@ Where to start:
             ref:
               kind: Ui.Form
               model: !ref NewTask
-              record: { presentation: !ref tasksPresentation, key: !cel "data.id" }
+              record: { source: !ref tasksSource, key: !cel "data.id" }
               initialValues: !cel "data"
     ---
     kind: Ui.Page
@@ -5696,13 +5702,13 @@ Where to start:
         ref:
           kind: Ui.Form
           model: !ref NewTask
-          record: { presentation: !ref tasksPresentation }
+          record: { source: !ref tasksSource }
           initialValues: !cel "query"
           afterSubmit: again
     ---
     kind: Ui.Listing
     metadata: { name: taskList }
-    presentation: !ref tasksPresentation
+    source: !ref tasksSource
     model: !ref Task
     create:
       to:
@@ -5721,8 +5727,8 @@ Where to start:
 
   - A screen over one SQL table's records is `crud` plus `crud-ui`: one
     `Crud.Collection` shared by `Crud.Api` (the API, `collection:`) and a
-    `CrudUi.CollectionSource` that `CrudUi.Admin` (the whole screen, with
-    optional `relations`, `layout`, `compact`, `paging`, `press` — what
+    `CrudUi.CollectionSource` (with its `relations`) that `CrudUi.Admin` (the whole screen, with
+    optional `layout`, `compact`, `paging`, `press` — what
     pressing a row does — and `create` / `edit`, each a press to a page you
     write; it generates no form) reads. Hand-build from
     the `ui` kinds when the screen is anything more.

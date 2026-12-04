@@ -29,13 +29,19 @@ const plainTypes = (property: JsonSchema): string[] =>
  * What must hold of the operation shapes against `model`, each with the
  * sentence the static rule of the same name reports. Keep the two alike.
  */
-export function shapeProblems(model: JsonSchema, schemas: Record<Operation, JsonSchema>): Problem[] {
+export function shapeProblems(model: JsonSchema, schemas: Record<Operation, JsonSchema>, label?: string): Problem[] {
   const problems: Problem[] = [];
   const readable = propertiesOf(model);
   if (!Object.hasOwn(propertiesOf(schemas.list), KEY) || !requiredOf(schemas.list).includes(KEY)) {
     problems.push({
       code: "CRUD_COLLECTION_KEY_UNDECLARED",
       message: `'schemas.list' does not declare a required '${KEY}'. Every row read carries its key: add '${KEY}' to its properties and its 'required'.`,
+    });
+  }
+  if (label !== undefined && !Object.hasOwn(propertiesOf(schemas.list), label)) {
+    problems.push({
+      code: "CRUD_COLLECTION_LABEL_NOT_LISTED",
+      message: `'schemas.list' omits '${label}', the property 'label' names. A record is named from the row a list returns: add '${label}' to its properties, or name another property in 'label'.`,
     });
   }
   for (const operation of ["create", "update"] as const) {
@@ -165,8 +171,8 @@ class Collection implements ResourceInstance {
       ]),
     );
     const [problem] = [
-      ...collectionProblems(declaration.model, declaration.key, declaration.query, declaration.relations),
-      ...shapeProblems(declaration.model, schemas),
+      ...collectionProblems(declaration.model, declaration.key, declaration.query, declaration.relations, declaration.label),
+      ...shapeProblems(declaration.model, schemas, declaration.label),
       ...tableProblems(declaration.model, table.declaration, relations),
     ];
     if (problem) throw new RuntimeError(`ERR_${problem.code}`, `${owner}: ${problem.message}`);
@@ -195,6 +201,7 @@ class Collection implements ResourceInstance {
     return {
       model: { schema: declaration.model },
       key: declaration.key,
+      ...(declaration.label !== undefined ? { label: declaration.label } : {}),
       query: declaration.query,
       schemas: Object.fromEntries(OPERATIONS.map((operation) => [operation, { schema: schemas[operation] }])),
     };

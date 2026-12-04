@@ -15,12 +15,10 @@ kind: Ui.Listing
 metadata: { name: listedTooOften }
 model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: string } } } }
 reloadEvery: 4999ms
-presentation:
-  kind: Ui.CollectionPresentation
-  source:
-    kind: Ui.CollectionSource
-    basePath: /api/items
-    collection:
-      kind: DataModel.Collection
-      model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: string } } } }
-      query: { filters: [], sort: [] }
+source:
+  kind: Ui.CollectionSource
+  basePath: /api/items
+  collection:
+    kind: DataModel.Collection
+    model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: string } } } }
+    query: { filters: [], sort: [] }

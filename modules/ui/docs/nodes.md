@@ -515,14 +515,14 @@ listing offers on its records; a `menu`'s button only opens its links.
   It is one exported shape, `Ui.AppRelativeReference`, named by every field
   holding an address — a page's `path`, an address's and a request target's
   `path`, a mutation's `url` and `invalidates`, and a collection
-  source's `basePath` and its template's `path` —
+  source's or endpoint's `basePath` and its template's `path` —
   so a kind of another module holding one references it too. A literal one is
   refused by `telo check`; a computed `src` that breaks it is replaced by an
   `error` node for that request, and an address read from data that breaks it is
   drawn as text.
 - An app-relative path is the application's own: a renderer mounted under a
   prefix resolves every one under that prefix — a destination's address, an
-  `image`'s `src`, a collection source's `basePath` and a mutation's
+  `image`'s `src`, a collection source's or endpoint's `basePath` and a mutation's
   `url` alike.
 - `svg.markup` is never inserted into the page. A renderer draws it as an
   image, so nothing in it can run or reach the document.

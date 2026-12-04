@@ -96,14 +96,15 @@ query:
     - { property: dueOn }
     - { property: notes }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: todoPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref todoCollection, basePath: /api/todos }
+kind: Ui.CollectionSource
+metadata: { name: todoSource }
+collection: !ref todoCollection
+basePath: /api/todos
 ---
 kind: Ui.Form
 metadata: { name: todoForm }
 model: !ref TodoInput
-record: { presentation: !ref todoPresentation }
+record: { source: !ref todoSource }
 fields: [text, isDone, priority, status, dueOn, notes]
 ---
 # A record's pages: the listing opens them in a dialog and a drawer, and each is reached by its own address too.
@@ -129,13 +130,12 @@ children:
         ref:
           kind: Ui.Form
           model: !ref TodoInput
-          record: { presentation: !ref todoPresentation, key: !cel "data.id" }
+          record: { key: !cel "data.id", source: !ref todoSource }
           initialValues: !cel "data"
           fields: [text, isDone, priority, status, dueOn, notes]
 ---
 kind: Ui.Listing
 metadata: { name: todos }
-presentation: !ref todoPresentation
 model: !ref Todo
 pageSize: 2
 rowStyle:
@@ -166,34 +166,34 @@ edit:
     pathParams: { id: !cel "row.id" }
     surface: { kind: Ui.Drawer, side: end }
 delete: true
+source: !ref todoSource
 ---
 kind: Ui.Filters
 metadata: { name: todoFilters }
-presentation: !ref todoPresentation
 content:
   type: composite
   ref: !ref todos
+source: !ref todoSource
 ---
 # The whole row model, with nothing listed.
 kind: Ui.Listing
 metadata: { name: allColumns }
-presentation: !ref todoPresentation
 model: !ref Todo
+source: !ref todoSource
 ---
 # The same table, one column shorter.
 kind: Ui.Listing
 metadata: { name: publicColumns }
-presentation: !ref todoPresentation
 model: !ref Todo
 layout:
   kind: Ui.TableLayout
   columns:
     - value: !cel "row.text"
     - value: !cel "row.dueOn"
+source: !ref todoSource
 ---
 kind: Ui.Listing
 metadata: { name: internalColumns }
-presentation: !ref todoPresentation
 model: !ref Todo
 layout:
   kind: Ui.TableLayout
@@ -201,6 +201,7 @@ layout:
     - value: !cel "row.text"
     - value: !cel "row.dueOn"
     - value: !cel "row.priority"
+source: !ref todoSource
 ---
 kind: Font.Family
 metadata: { name: testSans }
@@ -250,7 +251,6 @@ pages:
       - type: composite
         ref:
           kind: Ui.Listing
-          presentation: !ref todoPresentation
           model: !ref Todo
           filters: { isDone: true }
           layout:
@@ -258,6 +258,7 @@ pages:
             columns:
               - value: !cel "row.text"
               - value: !cel "row.dueOn"
+          source: !ref todoSource
   - kind: Ui.Page
     path: /all
     title: All columns
@@ -296,30 +297,30 @@ pages:
       - type: composite
         ref:
           kind: Ui.Listing
-          presentation:
-            kind: Ui.CollectionPresentation
-            source:
-              kind: Ui.CollectionSource
-              basePath: /api/notes
-              collection:
-                kind: DataModel.Collection
-                model: !ref Note
-                query: { filters: [], sort: [{ property: text }] }
           model: !ref Note
           layout:
             kind: Ui.TableLayout
             columns:
               - value: !cel "row.text"
+          source:
+            kind: Ui.CollectionSource
+            collection:
+              kind: DataModel.Collection
+              model: !ref Note
+              query:
+                filters: []
+                sort:
+                  - { property: text }
+            basePath: /api/notes
   - kind: Ui.Page
     path: /layouts
     title: Layouts
     children:
       - type: composite
-        ref: { kind: Ui.Listing, presentation: !ref todoPresentation, model: !ref Todo, layout: { kind: Widgets.RecordStrip, title: Todos } }
+        ref: { kind: Ui.Listing, model: !ref Todo, layout: { kind: Widgets.RecordStrip, title: Todos }, source: !ref todoSource }
       - type: composite
         ref:
           kind: Ui.Listing
-          presentation: !ref todoPresentation
           model: !ref Todo
           layout:
             kind: Ui.ComponentLayout
@@ -327,12 +328,13 @@ pages:
             props:
               title: Tasks
               text: !cel "row.text"
+          source: !ref todoSource
       - type: composite
         ref:
           kind: Ui.Listing
-          presentation: !ref todoPresentation
           model: !ref Todo
           layout: { kind: Ui.ComponentLayout, component: !ref Widgets.misbuiltStrip }
+          source: !ref todoSource
   - kind: Ui.Page
     path: /gallery
     title: Gallery

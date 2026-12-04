@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type Rendered } from "./harness.js";
-import { dialogSurface, formNode, memoryState, rangeField, recordEditPage } from "./spec-nodes.js";
+import { dialogSurface, formNode, memoryState, rangeField, recordEditPage, recordQuery } from "./spec-nodes.js";
 import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
@@ -28,7 +28,7 @@ const source = (overrides: Record<string, unknown> = {}) => ({
   basePath: "/api/people",
   filters: {},
   pageSize: 2,
-  search: { property: "name", operator: "contains" },
+  search: { type: "filter", property: "name", operator: "contains" },
   ...overrides,
 });
 
@@ -99,6 +99,54 @@ describe("a picker", () => {
     release();
     await rendered.settle();
     expect(rendered.parts("picker-option").map((option) => option.textContent)).toEqual(["Grace"]);
+  });
+
+  it("sends a text search as `search=`, and a written pair as `<property>.<operator>=`", async () => {
+    rendered = await show([form([picker({ options: source({ search: { type: "text" } }) })])]);
+    await rendered.click(rendered.part("picker-trigger"));
+    const search = rendered.part("picker-search");
+    await rendered.enter(search, "Al");
+    await rendered.commit(search, "enter");
+    expect(peopleRequests().at(-1)).toBe("GET /api/people?limit=2&search=Al");
+    await rendered.enter(search, "Gr");
+    await rendered.commit(search, "enter");
+    expect(peopleRequests().at(-1)).toBe("GET /api/people?limit=2&search=Gr");
+  });
+
+  it("draws no search input over a source that searches nothing", async () => {
+    rendered = await show([form([picker({ options: source({ search: undefined }) })])]);
+    await rendered.click(rendered.part("picker-trigger"));
+    expect(rendered.parts("picker-search")).toEqual([]);
+    expect(rendered.parts("picker-option")).not.toEqual([]);
+  });
+
+  it("reads its options again after a write under its path", async () => {
+    const choice = { type: "choice", property: "owners", label: "Owners", control: "options", options: source({ pageSize: 10 }) };
+    rendered = await show([form([choice]), form([input("team", "Team")], { record: { basePath: "/api/people", key: null, answer: taskSchema } })]);
+    expect(peopleRequests()).toHaveLength(1);
+    await rendered.click(rendered.parts("submit")[1]);
+    expect(peopleRequests().length).toBeGreaterThan(1);
+  });
+
+  it("labels its chosen values again after a write under its path, while closed", async () => {
+    const record = formNode("/api/tasks", {
+      schema: taskSchema,
+      record: { basePath: "/api/tasks", key: boundTo("params", "id"), answer: taskSchema },
+      initialValues: boundTo("data"),
+      fields: [picker()],
+      state: memoryState(["watchers"]),
+    });
+    const writer = form([input("team", "Team")], { record: { basePath: "/api/people", key: null, answer: taskSchema } });
+    const page = { title: "Record", children: [recordQuery([record], "/api/tasks", taskSchema), writer] };
+    rendered = await render({
+      path: "/tasks/1",
+      collections: { "/api/people": people, "/api/tasks": [{ id: 1, text: "Plan", watchers: ["p1"] }] },
+      pages: { "/tasks/{id}": page as never },
+    });
+    const lookups = () => peopleRequests().filter((request) => request.includes("id.in=p1"));
+    expect(lookups()).toHaveLength(1);
+    await rendered.click(rendered.parts("submit")[1]);
+    expect(lookups()).toHaveLength(2);
   });
 
   it("labels the values an edited record holds with one lookup, and shows each", async () => {

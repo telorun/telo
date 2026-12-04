@@ -83,7 +83,7 @@ unknown kind is.
 | a [`value`](nodes.md#values-and-lists) node | the roots of the tree it is in |
 | a [`list`](nodes.md#values-and-lists) column | `row`, and the roots the list is drawn under |
 | a [`Ui.TableLayout`](listing-layouts.md#uitablelayout) column | `row` and `params` |
-| a [relation](collection-presentation.md#relations) | `row`, the related record |
+| a [relation](collection-source.md#relations) | `row`, the related record |
 | an [option source](field-kinds.md#option-sources) | `row`, the option's record |
 | a [navigation](navigation.md#entries--uinavigationitem) `link` entry | nothing: every value is fixed |
 | a call's or form's [`onSuccess`](mutation.md#after-a-success) and `onFailure`, as an [effect](#effects) | `result` and `input` in `onSuccess`, `error` and `input` in `onFailure`; a form's, `values` and `result` or `error`; a listing's `delete`, `row` (and `error`) |

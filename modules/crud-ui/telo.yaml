@@ -22,6 +22,17 @@ restrictions:
       `x-telo-eval: accessor-template`, which the telo carrying the delegated-field
       change refuses when the kind registers.
 imports: { Crud: ../crud, UiKit: ../ui }
+migrations:
+  CRUD_UI_ADMIN_RELATIONS_MOVED:
+    reason: CrudUi.Admin.relations moved to the relations of its source; run `telo migrate`
+    rules:
+      - rewrite: Self.Admin
+        match: { type: object, required: [relations] }
+        resolve: { source: { at: /source } }
+        remove: [/source]
+        copy: { source#/collection: /source/collection, source#/basePath: /source/basePath }
+        move: { /relations: /source/relations }
+        set: { source: { kind: Self.CollectionSource } }
 exports: { kinds: [CollectionSource, Admin] }
 ---
 kind: Telo.Definition
@@ -30,8 +41,9 @@ metadata:
   description: >-
     Where a browser reads a database-backed collection of records from: the
     collection, with the record shape of every operation — list row, create
-    and update bodies — and the app-relative URL its REST API is mounted at.
-    Written once and used by admin screens, listings, filters and pickers.
+    and update bodies — the app-relative URL its REST API is mounted at, and
+    how each related record is shown. Written once and used by admin screens,
+    listings, filter bars and forms.
 capability: Telo.Provider
 extends: UiKit.CollectionSource
 schema:
@@ -70,13 +82,11 @@ schema:
         The collection shown and the URL its API is mounted at under the
         application's mount.
       x-telo-ref: { kind: Self.CollectionSource, use: dependency }
-    relations:
-      title: Relations
-      description: >-
-        How each related record is read, labelled and searched, keyed by a
-        property the collection relates. Omitted, related records are shown by
-        key.
-      $ref: "telo://UiKit/Relations"
+      x-telo-context:
+        type: object
+        properties:
+          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
     filters:
       title: Filters
       description: >-
@@ -165,13 +175,9 @@ schema:
           row: { x-telo-context-ref-from: source/collection/schemas/list, x-telo-context-eval: delegated }
           query: { x-telo-context-eval: delegated, type: object, properties: {}, additionalProperties: false }
 resources:
-  - kind: UiKit.CollectionPresentation
-    metadata: { name: presentation }
-    source: !cel "self.source"
-    relations: !cel "self.relations"
   - kind: UiKit.Listing
     metadata: { name: listing }
-    presentation: !ref presentation
+    source: !cel "self.source"
     model: !cel "self.source.collection.schemas.list"
     paging: !cel "self.paging"
     size: !cel "self.size"
@@ -183,7 +189,7 @@ resources:
     press: !cel "self.press"
   - kind: UiKit.Filters
     metadata: { name: filters }
-    presentation: !ref presentation
+    source: !cel "self.source"
     policy: !cel "self.filters"
     size: !cel "self.size"
     content: { type: composite, ref: !ref listing }

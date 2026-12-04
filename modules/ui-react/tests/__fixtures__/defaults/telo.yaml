@@ -28,9 +28,10 @@ query:
   filters: [{ property: text, operator: contains }]
   sort: [{ property: text }]
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: todoPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref todoCollection, basePath: /api/todos }
+kind: Ui.CollectionSource
+metadata: { name: todoSource }
+collection: !ref todoCollection
+basePath: /api/todos
 ---
 kind: Ui.Mutation
 metadata: { name: refresh }
@@ -62,16 +63,16 @@ children:
   - type: composite
     ref:
       kind: Ui.Listing
-      presentation: !ref todoPresentation
       model: !ref Todo
       layout: { kind: Ui.ListLayout }
+      source: !ref todoSource
   - type: composite
     ref:
       kind: Ui.Listing
-      presentation: !ref todoPresentation
       model: !ref Todo
       layout: { kind: Ui.CardLayout }
       show: { count: false }
+      source: !ref todoSource
   - type: composite
     ref:
       kind: Ui.Form
@@ -101,14 +102,14 @@ children:
   - type: composite
     ref:
       kind: Ui.Filters
-      presentation: !ref todoPresentation
       content:
         type: composite
         ref:
           kind: Ui.Listing
-          presentation: !ref todoPresentation
           model: !ref Todo
           layout: { kind: Ui.ListLayout }
+          source: !ref todoSource
+      source: !ref todoSource
   - type: composite
     ref:
       kind: Ui.Chat
@@ -140,16 +141,16 @@ children:
   - type: composite
     ref:
       kind: Ui.Listing
-      presentation: !ref todoPresentation
       model: !ref Todo
       layout: { kind: Ui.ListLayout }
+      source: !ref todoSource
   - type: composite
     ref:
       kind: Ui.Listing
-      presentation: !ref todoPresentation
       model: !ref Todo
       layout: { kind: Ui.ListLayout }
       show: { count: false }
+      source: !ref todoSource
 ---
 kind: Ui.Page
 metadata: { name: narrow }

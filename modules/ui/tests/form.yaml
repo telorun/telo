@@ -157,16 +157,14 @@ kind: Ui.Form
 metadata: { name: requestForm }
 model: !ref ReportRequest
 record:
-  presentation:
-    kind: Ui.CollectionPresentation
-    source:
-      kind: Ui.CollectionSource
-      basePath: /api/requests
-      collection:
-        kind: DataModel.Collection
-        schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
-        model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: string } } } }
-        query: { filters: [], sort: [] }
+  source:
+    kind: Ui.CollectionSource
+    basePath: /api/requests
+    collection:
+      kind: DataModel.Collection
+      schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+      model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: string } } } }
+      query: { filters: [], sort: [] }
 ---
 kind: Ui.View
 metadata: { name: page }
@@ -202,16 +200,14 @@ kind: Ui.Listing
 metadata: { name: todos }
 form: !ref searchForm
 model: !ref Todo
-presentation:
-  kind: Ui.CollectionPresentation
-  source:
-    kind: Ui.CollectionSource
-    basePath: /api/todos
-    collection:
-      kind: DataModel.Collection
-      schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
-      model: !ref Todo
-      query: { filters: [], sort: [] }
+source:
+  kind: Ui.CollectionSource
+  basePath: /api/todos
+  collection:
+    kind: DataModel.Collection
+    schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+    model: !ref Todo
+    query: { filters: [], sort: [] }
 query: { status: { type: string } }
 rowActions:
   - mutation: !ref archive

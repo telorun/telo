@@ -7,7 +7,7 @@ metadata:
     require, a filter, sort or facet by a property the model does not declare, an
     operator the property's type cannot carry (`absent` on a required property
     included), a filter named as a parameter the endpoint owns, a sort or facet
-    by a list, a search over a property the model does not declare, over one
+    by a list, a label naming a property the model does not declare or one holding a list, a search over a property the model does not declare, over one
     that is not a string, or over none, and a relation naming an undeclared property, holding another
     type than its target's key (a target another module exports included) or
     pointing at a target that cannot be asked for keys with `in`. Each is
@@ -41,6 +41,10 @@ targets:
   - !ref facetUnknownPropertyAtRuntime
   - !ref facetUnsupported
   - !ref facetUnsupportedAtRuntime
+  - !ref labelUnknownProperty
+  - !ref labelUnknownPropertyAtRuntime
+  - !ref labelUnsupported
+  - !ref labelUnsupportedAtRuntime
   - !ref relationUnknownProperty
   - !ref relationUnknownPropertyAtRuntime
   - !ref relationValueMismatch
@@ -227,6 +231,36 @@ source: ./__fixtures__/refusals/facet-unsupported/telo.yaml
 expect:
   errors: [{ code: RESOURCE_RULE_VIOLATED, message: "DataModel.Collection/collection at 'query.facets[1]': facets a property that holds an object or a list. Facet a string, number or boolean property: one plain value." }]
   runFails: "[ERR_DATA_MODEL_FACET_UNSUPPORTED] RuntimeError: DataModel.Collection 'collection': 'query.facets[1]' facets by 'tags', which holds an object or a list"
+---
+kind: Assert.Manifest
+metadata: { name: labelUnknownProperty }
+source: ./__fixtures__/refusals/label-unknown-property/lib/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "DataModel.Collection/collection: names as `label` a property `model` does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: labelUnknownPropertyAtRuntime }
+source: ./__fixtures__/refusals/label-unknown-property/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "DataModel.Collection/collection: names as `label` a property `model` does not declare. Use a property of `model`, or add this one to it." }]
+  runFails: "[ERR_DATA_MODEL_LABEL_UNKNOWN_PROPERTY] RuntimeError: DataModel.Collection 'collection': 'label' names 'name', which 'model' does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: labelUnsupported }
+source: ./__fixtures__/refusals/label-unsupported/lib/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "DataModel.Collection/collection: names as `label` a property that holds an object or a list"
+---
+kind: Assert.Manifest
+metadata: { name: labelUnsupportedAtRuntime }
+source: ./__fixtures__/refusals/label-unsupported/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "DataModel.Collection/collection: names as `label` a property that holds an object or a list. A record is named by one plain value: use a string, number or boolean property." }]
+  runFails: "[ERR_DATA_MODEL_LABEL_UNSUPPORTED] RuntimeError: DataModel.Collection 'collection': 'label' names 'tags', which holds an object or a list"
 ---
 kind: Assert.Manifest
 metadata: { name: relationUnknownProperty }

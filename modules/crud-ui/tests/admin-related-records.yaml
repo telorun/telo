@@ -94,23 +94,18 @@ relations:
   authorId: { collection: !ref authors }
 ---
 kind: CrudUi.CollectionSource
-metadata: { name: authorsSource }
-collection: !ref authors
-basePath: /api/authors
----
-kind: CrudUi.CollectionSource
 metadata: { name: postsSource }
 collection: !ref posts
 basePath: /api/posts
+relations:
+  authorId:
+    endpoint: { kind: Ui.CollectionEndpoint, collection: !ref authors, basePath: /api/authors }
+    label: !cel "row.name"
+    search: { property: name, operator: contains }
 ---
 kind: CrudUi.Admin
 metadata: { name: postsAdmin }
 source: !ref postsSource
-relations:
-  authorId:
-    source: !ref authorsSource
-    label: !cel "row.name"
-    search: { property: name, operator: contains }
 ---
 kind: CrudUi.Admin
 metadata: { name: postsBoard }
@@ -153,7 +148,7 @@ steps:
           label: { expression: row.name, chain: { root: row, path: [name] } }
           basePath: /api/authors
           filters: {}
-          search: { property: name, operator: contains }
+          search: { type: filter, property: name, operator: contains }
           pageSize: 25
         filter: [{ operator: eq, options: true }]
   - name: checkBoard

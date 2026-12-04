@@ -82,71 +82,73 @@ query: { filters: [{ property: id, operator: in }, { property: managerId, operat
 relations:
   managerId: { collection: !ref employees }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: tasksPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref tasks, basePath: /api/tasks }
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: employeesPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref employees, basePath: /api/employees }
+kind: Ui.CollectionSource
+metadata: { name: employeesSource }
+collection: !ref employees
+basePath: /api/employees
 ---
 kind: Ui.Listing
 metadata: { name: propertyUnknown }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref TaskRow
 layout: { kind: Ui.BoardLayout, groups: { property: assigneeId, values: present } }
 ---
 kind: Ui.Listing
 metadata: { name: groupUnsupported }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref TaskWithObjectStatus
 layout: { kind: Ui.BoardLayout, groups: { property: status, values: present } }
 ---
 kind: Ui.Listing
 metadata: { name: groupNotFilterable }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout: { kind: Ui.BoardLayout, groups: { property: priority } }
 ---
 kind: Ui.Listing
 metadata: { name: groupsNotFaceted }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout: { kind: Ui.BoardLayout, groups: { property: category, values: present } }
 ---
 kind: Ui.Listing
 metadata: { name: groupsNotEnumerable }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout: { kind: Ui.BoardLayout, groups: { property: title } }
 ---
 kind: Ui.Listing
 metadata: { name: spanNotDate }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout: { kind: Ui.CalendarLayout, span: { start: title } }
 ---
 kind: Ui.Listing
 metadata: { name: spanNotFilterable }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout: { kind: Ui.CalendarLayout, span: { start: dueOn } }
 ---
 kind: Ui.Listing
 metadata: { name: parentNotSelfRelation }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout: { kind: Ui.TreeLayout, parent: assigneeId }
 ---
 kind: Ui.Listing
 metadata: { name: parentNotFilterable }
-presentation: !ref employeesPresentation
+source: !ref employeesSource
 model: !ref Employee
 layout: { kind: Ui.TreeLayout, parent: managerId }
 ---
 kind: Ui.Listing
 metadata: { name: moveInputsUnbound }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout:
   kind: Ui.BoardLayout
@@ -158,7 +160,7 @@ layout:
 ---
 kind: Ui.Listing
 metadata: { name: moveReadsUnknown }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 layout:
   kind: Ui.BoardLayout

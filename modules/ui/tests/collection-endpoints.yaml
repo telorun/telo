@@ -1,0 +1,306 @@
+kind: Telo.Application
+metadata:
+  name: UiCollectionEndpointsTest
+  version: 1.0.0
+  description: |
+    An endpoint is a collection at an address that points at nothing but its
+    collection, so a self relation and a mutual pair start. A source writing its
+    address literally and the same one behind an endpoint deliver identical
+    listing, filter bar and form specs. A relation with no label is shown by the
+    target collection's `label`, delivered as the same expression a written
+    `label` would be. What the viewer types is sent as `search` where the target
+    collection declares `query.search`, as a written pair otherwise, and there is
+    no search with neither. An endpoint may compute its `basePath`.
+imports:
+  Ui: ../
+  DataModel: ../../data-model
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+variables: { base: { env: UI_ENDPOINTS_BASE, type: string, default: /api/computed } }
+targets:
+  - !ref main
+---
+kind: Telo.JsonSchema
+metadata: { name: Author }
+schema:
+  type: object
+  required: [id, name]
+  properties: { id: { type: integer }, name: { type: string }, email: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Post }
+schema:
+  type: object
+  required: [id, title]
+  properties: { id: { type: integer }, title: { type: string }, authorId: { type: integer } }
+---
+kind: Telo.JsonSchema
+metadata: { name: PostInput }
+schema:
+  type: object
+  required: [title]
+  properties: { title: { type: string }, authorId: { type: integer } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Employee }
+schema:
+  type: object
+  required: [id, name]
+  properties:
+    id: { type: integer }
+    name: { type: string }
+    title: { type: string }
+    managerId: { type: [integer, "null"] }
+    departmentId: { type: [integer, "null"] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Department }
+schema:
+  type: object
+  required: [id, name]
+  properties: { id: { type: integer }, name: { type: string }, managerId: { type: [integer, "null"] } }
+---
+kind: DataModel.Collection
+metadata: { name: authors }
+model: !ref Author
+label: name
+query:
+  filters: [{ property: id, operator: in }, { property: name, operator: contains }]
+  sort: []
+  search: { properties: [name] }
+---
+kind: DataModel.Collection
+metadata: { name: posts }
+model: !ref Post
+schemas: { create: !ref PostInput, update: !ref PostInput }
+query:
+  filters: [{ property: id, operator: in }, { property: authorId, operator: eq }]
+  sort: []
+relations:
+  authorId: { collection: !ref authors }
+---
+kind: DataModel.Collection
+metadata: { name: employees }
+model: !ref Employee
+label: name
+query:
+  filters: [{ property: id, operator: in }, { property: managerId, operator: eq }, { property: departmentId, operator: eq }]
+  sort: []
+relations:
+  managerId: { collection: !ref employees }
+  departmentId: { collection: !ref departments }
+---
+kind: DataModel.Collection
+metadata: { name: departments }
+model: !ref Department
+label: name
+query: { filters: [{ property: id, operator: in }], sort: [] }
+relations:
+  managerId: { collection: !ref employees }
+---
+kind: Ui.CollectionEndpoint
+metadata: { name: authorsEndpoint }
+collection: !ref authors
+basePath: /api/authors
+---
+kind: Ui.CollectionEndpoint
+metadata: { name: employeesEndpoint }
+collection: !ref employees
+basePath: /api/employees
+---
+kind: Ui.CollectionEndpoint
+metadata: { name: departmentsEndpoint }
+collection: !ref departments
+basePath: /api/departments
+---
+# The same source written with its address, and with the address behind an endpoint.
+kind: Ui.CollectionSource
+metadata: { name: literalPosts }
+collection: !ref posts
+basePath: /api/posts
+relations:
+  authorId: { endpoint: !ref authorsEndpoint, hint: !cel "row.email" }
+---
+kind: Ui.CollectionSource
+metadata: { name: endpointPosts }
+collection: !ref posts
+basePath: { kind: Ui.CollectionEndpoint, collection: !ref posts, basePath: /api/posts }
+relations:
+  authorId: { endpoint: !ref authorsEndpoint, hint: !cel "row.email" }
+---
+# The same relation with the label written out.
+kind: Ui.CollectionSource
+metadata: { name: labelledPosts }
+collection: !ref posts
+basePath: /api/posts
+relations:
+  authorId: { endpoint: !ref authorsEndpoint, label: !cel "row.name", hint: !cel "row.email" }
+---
+kind: Ui.CollectionSource
+metadata: { name: employeesSource }
+collection: !ref employees
+basePath: !ref employeesEndpoint
+relations:
+  managerId: { endpoint: !ref employeesEndpoint, hint: !cel "row.title" }
+  departmentId: { endpoint: !ref departmentsEndpoint }
+---
+kind: Ui.CollectionSource
+metadata: { name: departmentsSource }
+collection: !ref departments
+basePath: !ref departmentsEndpoint
+relations:
+  managerId: { endpoint: !ref employeesEndpoint, label: !cel "row.name + ' (' + row.title + ')'" }
+---
+kind: Ui.CollectionSource
+metadata: { name: computedSource }
+collection: !ref authors
+basePath: { kind: Ui.CollectionEndpoint, collection: !ref authors, basePath: !cel "variables.base" }
+---
+kind: Ui.Listing
+metadata: { name: literalList }
+source: !ref literalPosts
+model: !ref Post
+---
+kind: Ui.Listing
+metadata: { name: endpointList }
+source: !ref endpointPosts
+model: !ref Post
+---
+kind: Ui.Listing
+metadata: { name: labelledList }
+source: !ref labelledPosts
+model: !ref Post
+---
+kind: Ui.Filters
+metadata: { name: literalFilters }
+source: !ref literalPosts
+content: { type: text, text: Posts }
+---
+kind: Ui.Filters
+metadata: { name: endpointFilters }
+source: !ref endpointPosts
+content: { type: text, text: Posts }
+---
+kind: Ui.Form
+metadata: { name: literalForm }
+model: !ref PostInput
+record: { source: !ref literalPosts }
+---
+kind: Ui.Form
+metadata: { name: endpointForm }
+model: !ref PostInput
+record: { source: !ref endpointPosts }
+---
+kind: Ui.Listing
+metadata: { name: employeeList }
+source: !ref employeesSource
+model: !ref Employee
+---
+kind: Ui.Listing
+metadata: { name: departmentList }
+source: !ref departmentsSource
+model: !ref Department
+---
+kind: Ui.Listing
+metadata: { name: computedList }
+source: !ref computedSource
+model: !ref Author
+---
+# A target declaring `query.search`, with no pair written.
+kind: Ui.CollectionOptions
+metadata: { name: searchedOptions }
+model: !ref Author
+value: !path "row.id"
+label: !cel "row.name"
+endpoint: !ref authorsEndpoint
+---
+kind: Ui.CollectionOptions
+metadata: { name: pairedOptions }
+model: !ref Author
+value: !path "row.id"
+label: !cel "row.name"
+endpoint: !ref authorsEndpoint
+search: { property: name, operator: contains }
+---
+# A target declaring neither.
+kind: Ui.CollectionOptions
+metadata: { name: unsearchedOptions }
+model: !ref Department
+value: !path "row.id"
+label: !cel "row.name"
+endpoint: !ref departmentsEndpoint
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: literalList, invoke: { kind: Probe.Read, source: !ref literalList } }
+  - { name: endpointList, invoke: { kind: Probe.Read, source: !ref endpointList } }
+  - { name: labelledList, invoke: { kind: Probe.Read, source: !ref labelledList } }
+  - { name: literalFilters, invoke: { kind: Probe.Read, source: !ref literalFilters } }
+  - { name: endpointFilters, invoke: { kind: Probe.Read, source: !ref endpointFilters } }
+  - { name: literalForm, invoke: { kind: Probe.Read, source: !ref literalForm } }
+  - { name: endpointForm, invoke: { kind: Probe.Read, source: !ref endpointForm } }
+  - { name: employees, invoke: { kind: Probe.Read, source: !ref employeeList } }
+  - { name: departments, invoke: { kind: Probe.Read, source: !ref departmentList } }
+  - { name: computed, invoke: { kind: Probe.Read, source: !ref computedList } }
+  - { name: searched, invoke: { kind: Probe.Read, source: !ref searchedOptions } }
+  - { name: paired, invoke: { kind: Probe.Read, source: !ref pairedOptions } }
+  - { name: unsearched, invoke: { kind: Probe.Read, source: !ref unsearchedOptions } }
+  - name: sameAddress
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        listing: !cel "steps.literalList.result == steps.endpointList.result"
+        filters: !cel "steps.literalFilters.result == steps.endpointFilters.result"
+        # A form's `id` names the resource; nothing else may differ.
+        form: !cel "steps.literalForm.result.node.filter(k, k != 'id' && steps.literalForm.result.node[k] != steps.endpointForm.result.node[k])"
+        formKeys: !cel "size(steps.literalForm.result.node) == size(steps.endpointForm.result.node)"
+        basePath: !cel "steps.endpointList.result.node.basePath"
+      expected: { listing: true, filters: true, form: [], formKeys: true, basePath: /api/posts }
+  - name: defaultLabel
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        default: !cel "steps.literalList.result.node.relations.authorId"
+        sameAsWritten: !cel "steps.literalList.result.node.relations == steps.labelledList.result.node.relations"
+      expected:
+        default:
+          type: collection
+          schema: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string }, email: { type: string } } }
+          value: { root: row, path: [id] }
+          label: { expression: row.name, chain: { root: row, path: [name] } }
+          hint: { expression: row.email, chain: { root: row, path: [email] } }
+          basePath: /api/authors
+          filters: {}
+          pageSize: 25
+          search: { type: text }
+        sameAsWritten: true
+  - name: selfAndMutual
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        employees: !cel "steps.employees.result.node.relations.map(k, k)"
+        manager: !cel "steps.employees.result.node.relations.managerId.basePath"
+        department: !cel "steps.employees.result.node.relations.departmentId.label"
+        departments: !cel "steps.departments.result.node.relations.managerId.label"
+      expected:
+        employees: [managerId, departmentId]
+        manager: /api/employees
+        department: { expression: row.name, chain: { root: row, path: [name] } }
+        departments: { expression: 'row.name + " (" + row.title + ")"' }
+  - name: search
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        text: !cel "steps.searched.result.search"
+        pair: !cel "steps.paired.result.search"
+        none: !cel "has(steps.unsearched.result.search)"
+      expected:
+        text: { type: text }
+        pair: { type: filter, property: name, operator: contains }
+        none: false
+  - name: computedBasePath
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.computed.result.node.basePath"
+      expected: /api/computed

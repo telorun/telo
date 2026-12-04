@@ -13,7 +13,7 @@ What a list endpoint of records is, independent of what serves it or what draws 
 
 | Kind | Purpose |
 | --- | --- |
-| `DataModel.Collection` | One list endpoint: `model`, `key`, `schemas` (`create`, `update`), `query` (`filters`, `sort`, `facets`) and `relations`. See [Collection](docs/collection.md). |
+| `DataModel.Collection` | One list endpoint: `model`, `key`, `label`, `schemas` (`create`, `update`), `query` (`filters`, `sort`, `facets`) and `relations`. See [Collection](docs/collection.md). |
 
 ## Example
 

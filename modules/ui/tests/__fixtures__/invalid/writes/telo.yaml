@@ -66,48 +66,52 @@ model: !ref TaskRead
 schemas: { create: !ref TaskCountText, update: !ref TaskCountText2 }
 query: { filters: [], sort: [] }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: updateOnlyPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref updateOnly, basePath: /api/tasks }
+kind: Ui.CollectionSource
+metadata: { name: updateOnlySource }
+collection: !ref updateOnly
+basePath: /api/tasks
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: createOnlyPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref createOnly, basePath: /api/tasks }
+kind: Ui.CollectionSource
+metadata: { name: createOnlySource }
+collection: !ref createOnly
+basePath: /api/tasks
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: titleOnlyPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref titleOnly, basePath: /api/tasks }
+kind: Ui.CollectionSource
+metadata: { name: titleOnlySource }
+collection: !ref titleOnly
+basePath: /api/tasks
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: countTextPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref countText, basePath: /api/tasks }
+kind: Ui.CollectionSource
+metadata: { name: countTextSource }
+collection: !ref countText
+basePath: /api/tasks
 ---
 kind: Ui.Form
 metadata: { name: createUndeclared }
 model: !ref Task
-record: { presentation: !ref updateOnlyPresentation }
+record: { source: !ref updateOnlySource }
 ---
 kind: Ui.Form
 metadata: { name: updateUndeclared }
 model: !ref Task
-record: { presentation: !ref createOnlyPresentation, key: 7 }
+record: { source: !ref createOnlySource, key: 7 }
 ---
 kind: Ui.Form
 metadata: { name: shapeUnknown }
 model: !ref Task
-record: { presentation: !ref titleOnlyPresentation }
+record: { source: !ref titleOnlySource }
 ---
 kind: Ui.Form
 metadata: { name: shapeType }
 model: !ref Task
-record: { presentation: !ref countTextPresentation }
+record: { source: !ref countTextSource }
 ---
 kind: Ui.Form
 metadata: { name: shapeUpdateUnknown }
 model: !ref Task
-record: { presentation: !ref titleOnlyPresentation, key: 7 }
+record: { source: !ref titleOnlySource, key: 7 }
 ---
 kind: Ui.Form
 metadata: { name: shapeUpdateType }
 model: !ref Task
-record: { presentation: !ref countTextPresentation, key: 7 }
+record: { source: !ref countTextSource, key: 7 }

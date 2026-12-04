@@ -1,0 +1,11 @@
+# A presentation over a source its importer supplies: nothing about the source
+# is known until then, so it is rewritten by hand.
+kind: Telo.Library
+metadata: { name: InputSource, version: 1.0.0 }
+imports: { U: ../../../../../ }
+resources: { source: { kind: U.CollectionSource } }
+exports: { resources: [todosPresentation] }
+---
+kind: U.CollectionPresentation
+metadata: { name: todosPresentation }
+source: !ref source

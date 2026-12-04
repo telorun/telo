@@ -22,16 +22,14 @@ schema:
       type: object
       properties: { from: { type: string, format: date }, to: { type: string, format: date } }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: tasks }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/tasks
-  collection:
-    kind: DataModel.Collection
-    schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
-    model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: integer }, text: { type: string } } } }
-    query: { filters: [], sort: [] }
+basePath: /api/tasks
+collection:
+  kind: DataModel.Collection
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+  model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: integer }, text: { type: string } } } }
+  query: { filters: [], sort: [] }
 ---
 kind: Ui.DateRangePresets
 metadata: { name: periods }
@@ -62,7 +60,7 @@ items:
 kind: Ui.Form
 metadata: { name: rangeProperty }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields:
   - { kind: Ui.DateRangeField, property: text }
 ---
@@ -77,7 +75,7 @@ model:
         type: object
         default: { from: "2026-01-01", to: "2026-01-31" }
         properties: { from: { type: string, format: date }, to: { type: string, format: date } }
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields:
   - { kind: Ui.DateRangeField, property: period, presets: !ref periods, default: today }
 ---
@@ -90,7 +88,7 @@ default: yesterday
 kind: Ui.Form
 metadata: { name: rangePresetUnknown }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields: [!ref startsNowhere]
 ---
 kind: Ui.DateRangeField
@@ -103,5 +101,5 @@ maximumLength: { unit: year, count: 1 }
 kind: Ui.Form
 metadata: { name: rangeDefaultUnavailable }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields: [!ref startsOpen]

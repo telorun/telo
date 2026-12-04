@@ -40,21 +40,19 @@ schema:
   required: [id]
   properties: { id: { type: integer }, text: { type: string } }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: todos }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/todos
-  collection:
-    kind: DataModel.Collection
-    schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
-    model: !ref Todo
-    query: { filters: [], sort: [] }
+basePath: /api/todos
+collection:
+  kind: DataModel.Collection
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+  model: !ref Todo
+  query: { filters: [], sort: [] }
 ---
 kind: Ui.Form
 metadata: { name: todoForm }
 model: !ref Todo
-record: { presentation: !ref todos }
+record: { source: !ref todos }
 ---
 kind: Ui.Page
 metadata: { name: todoPage }
@@ -76,7 +74,7 @@ presentation: !ref todos
 kind: Ui.Listing
 metadata: { name: legacyCreate }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 create:
   form: !ref todoForm
   surface: { kind: Ui.Dialog }
@@ -84,7 +82,7 @@ create:
 kind: Ui.Listing
 metadata: { name: legacyEdit }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 edit:
   form: !ref todoForm
   afterSubmit: keep

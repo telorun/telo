@@ -5,6 +5,8 @@ import type { AcceptedQuery, DeclaredSchemas, JsonSchema, RelationTarget } from 
 export interface CollectionDeclaration {
   model: JsonSchema;
   key: string;
+  /** The property naming a record; absent when unwritten. */
+  label?: string;
   query: AcceptedQuery;
   relations: Record<string, RelationTarget>;
   schemas: DeclaredSchemas;
@@ -13,6 +15,7 @@ export interface CollectionDeclaration {
 type CollectionResource = RuntimeResource & {
   model?: unknown;
   key?: string;
+  label?: string;
   query?: Partial<AcceptedQuery>;
   schemas?: Partial<Record<keyof DeclaredSchemas, unknown>>;
   relations?: Record<string, { collection?: unknown }>;
@@ -66,6 +69,7 @@ export function readCollection(resource: CollectionResource, ctx: ResourceContex
   return {
     model: modelSchema(resource.model, ctx, owner, "model"),
     key: resource.key ?? DEFAULT_KEY,
+    ...(resource.label !== undefined && resource.label !== null ? { label: resource.label } : {}),
     query: {
       filters: resource.query?.filters ?? [],
       sort: resource.query?.sort ?? [],

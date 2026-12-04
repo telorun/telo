@@ -1,0 +1,39 @@
+kind: Telo.Application
+metadata:
+  name: DataModelLabelTest
+  version: 1.0.0
+  description: |
+    A collection publishes the property naming a record as `label`, and
+    publishes none when it declares none.
+imports: { Assert: ../../assert, DataModel: ../ }
+targets:
+  - !ref check
+---
+kind: Telo.JsonSchema
+metadata: { name: Author }
+schema:
+  type: object
+  required: [id, name]
+  properties: { id: { type: integer }, name: { type: string } }
+---
+kind: DataModel.Collection
+metadata: { name: labelled }
+model: !ref Author
+label: name
+query: { filters: [], sort: [] }
+---
+kind: DataModel.Collection
+metadata: { name: unlabelled }
+model: !ref Author
+query: { filters: [], sort: [] }
+---
+kind: Telo.Sequence
+metadata: { name: check }
+steps:
+  - name: published
+    inputs:
+      actual:
+        label: !cel "resources.labelled.label"
+        unlabelled: !cel "has(resources.unlabelled.label)"
+      expected: { label: name, unlabelled: false }
+    invoke: { kind: Assert.Equals }

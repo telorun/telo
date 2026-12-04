@@ -314,10 +314,6 @@ metadata: { name: notesSource }
 collection: !ref notes
 basePath: /api/notes
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: notesPresentation }
-source: !ref notesSource
----
 # A note's two pages: the listing opens them in a dialog, and each is reached
 # by its own address too.
 kind: Ui.Page
@@ -330,7 +326,7 @@ children:
     ref:
       kind: Ui.Form
       model: !ref NoteText
-      record: { presentation: !ref notesPresentation }
+      record: { source: !ref notesSource }
       afterSubmit: again
 ---
 kind: Ui.Page
@@ -349,7 +345,7 @@ children:
         ref:
           kind: Ui.Form
           model: !ref NoteText
-          record: { presentation: !ref notesPresentation, key: !cel "data.id" }
+          record: { source: !ref notesSource, key: !cel "data.id" }
           initialValues: !cel "data"
 ---
 # The signed-in user's notes, spoken in the collection contract the page's listing
@@ -560,7 +556,7 @@ children:
               - type: composite
                 ref:
                   kind: Ui.Listing
-                  presentation: !ref notesPresentation
+                  source: !ref notesSource
                   model: !ref Note
                   sort: { by: { property: updatedAt, direction: descending } }
                   layout:

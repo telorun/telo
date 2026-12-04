@@ -191,17 +191,15 @@ schema:
     isDone: { type: boolean, title: Done }
 ---
 # What the collection's list accepts: the listing sorts only by what it lists.
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: todos }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/todos
-  collection:
-    kind: DataModel.Collection
-    model: !ref Todo
-    key: id
-    schemas: { create: !ref TodoInput }
-    query: { filters: [], sort: [{ property: text }] }
+basePath: /api/todos
+collection:
+  kind: DataModel.Collection
+  model: !ref Todo
+  key: id
+  schemas: { create: !ref TodoInput }
+  query: { filters: [], sort: [{ property: text }] }
 ---
 # A record's create screen is a page, opened over the list or reached by its own address.
 kind: Ui.Page
@@ -210,7 +208,7 @@ path: /todos/new
 title: New todo
 children:
   - type: composite
-    ref: { kind: Ui.Form, model: !ref TodoInput, record: { presentation: !ref todos } }
+    ref: { kind: Ui.Form, model: !ref TodoInput, record: { source: !ref todos } }
 ---
 kind: UiReact.App
 metadata: { name: admin }
@@ -230,7 +228,7 @@ pages:
       - type: composite
         ref:
           kind: Ui.Listing
-          presentation: !ref todos
+          source: !ref todos
           model: !ref Todo
           create:
             to: { kind: Ui.OpenPage, page: !ref newTodo }

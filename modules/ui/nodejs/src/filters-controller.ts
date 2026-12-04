@@ -1,8 +1,8 @@
 import { RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource, type TextRecord } from "@telorun/sdk";
 import { labelsOf, quotedText, sameWritten, type ValueLabel } from "./spec-texts.js";
 import type { Provided, SpecNode } from "./composite.js";
-import { presentationAt } from "./collection-presentation.js";
-import type { AcceptedQuery, Operator } from "./collection-source.js";
+import { sourceAt } from "./collection-source.js";
+import type { AcceptedQuery, Operator } from "./collection-endpoint.js";
 import { optionValueMismatch } from "./field-answer.js";
 import { isFilter, type FilterAnswer, type KindFilterSpec } from "./filter-kind.js";
 import { abovePlacement, isFilterPlacement } from "./filter-placement.js";
@@ -60,7 +60,7 @@ interface SearchConfig {
 }
 
 type FiltersResource = RuntimeResource & {
-  presentation: unknown;
+  source: unknown;
   search?: SearchConfig;
   fields?: ListedEntry[];
   presets?: PresetConfig[];
@@ -374,7 +374,7 @@ class Filters implements ResourceInstance {
 
   async provide(): Promise<Provided> {
     const owner = `Ui.Filters '${this.resource.metadata.name}'`;
-    const { basePath, collection, relations } = await presentationAt(this.resource.presentation, this.ctx, owner);
+    const { basePath, collection, relations } = await sourceAt(this.resource.source, this.ctx, owner);
     const schema = collection.model;
     const overrides = new Map<number, OptionSourceSpec>();
     const answers = new Map<number, FilterAnswer>();

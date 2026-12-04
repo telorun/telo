@@ -24,15 +24,13 @@ schema:
   required: [count]
   properties: { count: { type: integer } }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: todos }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/todos
-  collection:
-    kind: DataModel.Collection
-    model: !ref Todo
-    query: { filters: [], sort: [] }
+basePath: /api/todos
+collection:
+  kind: DataModel.Collection
+  model: !ref Todo
+  query: { filters: [], sort: [] }
 ---
 kind: Ui.Mutation
 metadata: { name: remove }
@@ -53,7 +51,7 @@ invalidates: [/api/todos]
 kind: Ui.Listing
 metadata: { name: listless }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref remove
     inputs: { count: !cel "row.count" }
@@ -62,7 +60,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: answered }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref removeAndShow
     inputs: { count: !cel "row.count" }

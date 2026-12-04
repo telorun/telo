@@ -353,12 +353,17 @@ query:
     - { property: startedOn, operator: lte }
   sort: [{ property: code }, { property: name }, { property: budget }, { property: startedOn }]
 ---
-# Where the browser reads the projects: the tables, the choices and the pickers
-# over them name this one source.
+# Where the browser reads the projects: the tables and the choices over them
+# read this one address.
+kind: Ui.CollectionEndpoint
+metadata: { name: projectsEndpoint }
+collection: !ref projects
+basePath: /api/projects
+---
 kind: Ui.CollectionSource
 metadata: { name: projectsSource }
 collection: !ref projects
-basePath: /api/projects
+basePath: !ref projectsEndpoint
 ---
 # ---- The tasks collection, served by crud ----
 # What creates a task. The table fills in what it leaves out, and a form starts
@@ -433,17 +438,12 @@ query:
     - { property: blocked, operator: eq }
   sort: [{ property: title }, { property: status }, { property: priority }, { property: estimate }, { property: dueOn }]
 ---
-# Where the browser reads the tasks, and how every screen over them shows them:
-# each listing, filter bar and form of tasks names this presentation, and the
-# generated admin screen this source.
+# Where the browser reads the tasks: each listing, filter bar and form of tasks
+# and the generated admin screen name this source.
 kind: CrudUi.CollectionSource
 metadata: { name: tasksSource }
 collection: !ref tasks
 basePath: /api/tasks
----
-kind: Ui.CollectionPresentation
-metadata: { name: tasksPresentation }
-source: !ref tasksSource
 ---
 # ---- The people collection, served by crud ----
 # What adds a person. The pickers read it to offer the team, search it by name
@@ -487,8 +487,8 @@ query:
     - { property: active, operator: eq }
   sort: [{ property: name }]
 ---
-kind: Ui.CollectionSource
-metadata: { name: peopleSource }
+kind: Ui.CollectionEndpoint
+metadata: { name: peopleEndpoint }
 collection: !ref people
 basePath: /api/people
 ---
@@ -601,16 +601,23 @@ metadata: { name: authors }
 model: !ref Author
 table: !ref authorsTable
 schemas: { list: !ref Author, create: !ref AuthorDraft, update: !ref AuthorDraft }
+label: name
 query:
   filters: [{ property: id, operator: in }, { property: name, operator: contains }]
   sort: [{ property: name }]
+  search: { properties: [name] }
 ---
-# One authors URL, written once: the authors screen and every picker of an
+# One authors URL, written once: the authors screen and every relation to an
 # author read it.
+kind: Ui.CollectionEndpoint
+metadata: { name: authorsEndpoint }
+collection: !ref authors
+basePath: /api/authors
+---
 kind: CrudUi.CollectionSource
 metadata: { name: authorsSource }
 collection: !ref authors
-basePath: /api/authors
+basePath: !ref authorsEndpoint
 ---
 # What writes a post. A post with no author is unsigned, and one with no date
 # is not scheduled.
@@ -661,22 +668,14 @@ query:
 relations:
   authorId: { collection: !ref authors }
 ---
+# Every listing, filter bar and form over posts names this source, so each shows
+# the author as the authors' `label` says, with the e-mail as a hint.
 kind: CrudUi.CollectionSource
 metadata: { name: postsSource }
 collection: !ref posts
 basePath: /api/posts
----
-# How every screen over posts shows the author: by name, with the e-mail as a
-# hint, searched by name. Listings, filter bars and forms over posts name it.
-kind: Ui.CollectionPresentation
-metadata: { name: postsPresentation }
-source: !ref postsSource
 relations:
-  authorId:
-    source: !ref authorsSource
-    label: !cel "row.name"
-    hint: !cel "row.email"
-    search: { property: name, operator: contains }
+  authorId: { endpoint: !ref authorsEndpoint, hint: !cel "row.email" }
 ---
 kind: Telo.JsonSchema
 metadata: { name: EmployeeDraft }
@@ -702,6 +701,7 @@ metadata: { name: employees }
 model: !ref Employee
 table: !ref employeesTable
 schemas: { list: !ref Employee, create: !ref EmployeeDraft, update: !ref EmployeeDraft }
+label: name
 query:
   filters:
     - { property: id, operator: in }
@@ -709,13 +709,24 @@ query:
     - { property: managerId, operator: eq }
     - { property: managerId, operator: absent }
   sort: [{ property: name }]
+  search: { properties: [name] }
 relations:
   managerId: { collection: !ref employees }
 ---
+# The reporting lines point at themselves: the endpoint leads nowhere, so the
+# source can read it for its own relation.
+kind: Ui.CollectionEndpoint
+metadata: { name: employeesEndpoint }
+collection: !ref employees
+basePath: /api/employees
+---
+# A manager is shown by name, with their title as a hint.
 kind: CrudUi.CollectionSource
 metadata: { name: employeesSource }
 collection: !ref employees
-basePath: /api/employees
+basePath: !ref employeesEndpoint
+relations:
+  managerId: { endpoint: !ref employeesEndpoint, hint: !cel "row.title" }
 ---
 kind: Telo.JsonSchema
 metadata: { name: MilestoneDraft }
@@ -1083,9 +1094,10 @@ query:
   sort: [{ property: revisedAt }]
   facets: [{ property: product }, { property: repo }]
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: reviewsPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref reviews, basePath: /api/review/reviews }
+kind: Ui.CollectionSource
+metadata: { name: reviewsSource }
+collection: !ref reviews
+basePath: /api/review/reviews
 ---
 kind: Telo.JsonSchema
 metadata: { name: WorkerCommand }

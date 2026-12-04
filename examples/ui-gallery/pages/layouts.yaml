@@ -15,7 +15,7 @@ content:
     - type: composite
       ref: &cards
         kind: Ui.Listing
-        presentation: !ref postsPresentation
+        source: !ref postsSource
         model: !ref Post
         pageSize: 4
         paging: scroll
@@ -51,7 +51,7 @@ content:
     - type: composite
       ref: &board
         kind: Ui.Listing
-        presentation: !ref postsPresentation
+        source: !ref postsSource
         model: !ref Post
         pageSize: 5
         create:
@@ -91,7 +91,7 @@ content:
     - type: composite
       ref: &calendar
         kind: Ui.Listing
-        presentation: !ref postsPresentation
+        source: !ref postsSource
         model: !ref Post
         edit: { to: { kind: Ui.OpenPage, page: !ref postEditPage, pathParams: { id: !cel "row.id" } } }
         layout:
@@ -111,7 +111,7 @@ content:
     - type: composite
       ref: &timeline
         kind: Ui.Listing
-        presentation: { kind: Ui.CollectionPresentation, source: !ref milestonesSource }
+        source: !ref milestonesSource
         model: !ref Milestone
         layout:
           kind: Ui.TimelineLayout
@@ -142,7 +142,7 @@ content:
     - type: composite
       ref: &tree
         kind: Ui.Listing
-        presentation: !ref employeesPresentation
+        source: !ref employeesSource
         model: !ref Employee
         create: { to: { kind: Ui.OpenPage, page: !ref newEmployeePage } }
         edit: { to: { kind: Ui.OpenPage, page: !ref employeePage, pathParams: { id: !cel "row.id" } } }
@@ -156,18 +156,6 @@ content:
               - { type: value, value: !cel "row.title", style: muted }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: tree } } }
 ---
-# How the reporting lines are shown: a manager by name, with their title as a
-# hint, searched by name.
-kind: Ui.CollectionPresentation
-metadata: { name: employeesPresentation }
-source: !ref employeesSource
-relations:
-  managerId:
-    source: !ref employeesSource
-    label: !cel "row.name"
-    hint: !cel "row.title"
-    search: { property: name, operator: contains }
----
 kind: Ui.Page
 metadata: { name: newEmployeePage }
 path: /records/employees/new
@@ -177,7 +165,7 @@ children:
     ref:
       kind: Ui.Form
       model: !ref EmployeeDraft
-      record: { presentation: !ref employeesPresentation }
+      record: { source: !ref employeesSource }
 ---
 kind: Ui.Page
 metadata: { name: employeePage }
@@ -194,7 +182,7 @@ children:
         ref:
           kind: Ui.Form
           model: !ref EmployeeDraft
-          record: { presentation: !ref employeesPresentation, key: !cel "data.id" }
+          record: { source: !ref employeesSource, key: !cel "data.id" }
           initialValues: !cel "data"
 ---
 # The page every application lists at /layouts, placing the view.

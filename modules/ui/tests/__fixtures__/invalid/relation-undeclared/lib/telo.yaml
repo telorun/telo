@@ -2,12 +2,9 @@ kind: Telo.Library
 metadata:
   name: UiInvalidRelationUndeclared
   version: 1.0.0
-  description: Test fixture exporting a presentation labelling a property its collection declares no relation for.
-imports:
-  Ui: ../../../../../
-  DataModel: ../../../../../../data-model
-exports:
-  resources: [posts]
+  description: Test fixture exporting a source labelling a property its collection declares no relation for.
+imports: { Ui: ../../../../../, DataModel: ../../../../../../data-model }
+exports: { resources: [posts] }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Author }
@@ -29,18 +26,14 @@ query: { filters: [{ property: id, operator: in }], sort: [] }
 relations:
   authorId: { collection: !ref authors }
 ---
-kind: Ui.CollectionSource
-metadata: { name: authorsSource }
+kind: Ui.CollectionEndpoint
+metadata: { name: authorsEndpoint }
 collection: !ref authors
 basePath: /api/authors
 ---
 kind: Ui.CollectionSource
-metadata: { name: postsSource }
+metadata: { name: posts }
 collection: !ref postCollection
 basePath: /api/posts
----
-kind: Ui.CollectionPresentation
-metadata: { name: posts }
-source: !ref postsSource
 relations:
-  title: { source: !ref authorsSource, label: !cel "row.name" }
+  title: { endpoint: !ref authorsEndpoint, label: !cel "row.name" }

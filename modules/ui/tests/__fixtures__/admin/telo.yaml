@@ -3,10 +3,8 @@ metadata:
   name: UiAdminFixture
   version: 1.0.0
   description: Test fixture declaring a screen kind that generates a listing from its body, its layout forwarded whole.
-imports:
-  Ui: ../../../
-exports:
-  kinds: [Admin]
+imports: { Ui: ../../../ }
+exports: { kinds: [Admin] }
 ---
 kind: Telo.Definition
 metadata: { name: Admin }
@@ -23,15 +21,11 @@ schema:
       x-telo-ref: { kind: Ui.ListingLayout, use: call }
       x-telo-context:
         type: object
-        properties:
-          row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
+        properties: { row: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
 resources:
-  - kind: Ui.CollectionPresentation
-    metadata: { name: presentation }
-    source: !cel "self.source"
   - kind: Ui.Listing
     metadata: { name: listing }
-    presentation: !ref presentation
+    source: !cel "self.source"
     model: !cel "self.model"
     layout: !cel "self.layout"
 provide: !ref listing

@@ -53,8 +53,8 @@ value: !path "row.id"
 label: !cel "row.name"
 hint: !cel "row.team"
 to: { kind: Ui.Navigate, href: { path: !cel "row.page" } }
-source:
-  kind: Ui.CollectionSource
+endpoint:
+  kind: Ui.CollectionEndpoint
   basePath: /api/people
   collection:
     kind: DataModel.Collection
@@ -68,34 +68,32 @@ source:
 filters: { team: !cel "values.title" }
 search: { property: name, operator: contains }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: tasks }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/tasks
-  collection:
-    kind: DataModel.Collection
-    model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: string } } } }
-    schemas: { create: !ref Task }
-    query: { filters: [], sort: [] }
+basePath: /api/tasks
+collection:
+  kind: DataModel.Collection
+  model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: string } } } }
+  schemas: { create: !ref Task }
+  query: { filters: [], sort: [] }
 ---
 kind: Ui.Form
 metadata: { name: bare }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields: [title]
 ---
 kind: Ui.Form
 metadata: { name: kinded }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 fields:
   - { kind: Ui.InputField, property: title }
 ---
 kind: Ui.Form
 metadata: { name: full }
 model: !ref Task
-record: { presentation: !ref tasks }
+record: { source: !ref tasks }
 groups:
   - { name: who, label: Who, description: The people on it. }
   - name: when
@@ -170,7 +168,7 @@ steps:
               basePath: /api/people
               filters: { team: { expression: values.title, chain: { root: values, path: [title] } } }
               pageSize: 25
-              search: { property: name, operator: contains }
+              search: { type: filter, property: name, operator: contains }
             description: null
             labels: []
           - type: picker

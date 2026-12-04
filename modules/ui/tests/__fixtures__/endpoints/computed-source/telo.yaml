@@ -1,0 +1,19 @@
+# A source takes a literal, a template or an endpoint, never a whole expression.
+kind: Telo.Application
+metadata: { name: UiEndpointsComputedSourceApp, version: 1.0.0 }
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
+variables: { base: { env: UI_ENDPOINTS_BASE, type: string, default: /api/items } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Item }
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: DataModel.Collection
+metadata: { name: items }
+model: !ref Item
+query: { filters: [], sort: [] }
+---
+kind: Ui.CollectionSource
+metadata: { name: computedSource }
+collection: !ref items
+basePath: !cel "variables.base"

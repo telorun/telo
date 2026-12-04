@@ -47,18 +47,16 @@ form: !ref picker
 model: !ref Rule
 url: { path: "/api/groups/{group}/rules/{rule}", pathParams: { group: !cel "form.group", rule: !cel "form.rule" } }
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: rulePresentation }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/rules
-  collection:
-    kind: DataModel.Collection
-    model: !ref Rule
-    key: rule
-    schemas:
-      update: { kind: Telo.JsonSchema, schema: { type: object, properties: { threshold: { type: integer } } } }
-    query: { filters: [], sort: [] }
+kind: Ui.CollectionSource
+metadata: { name: ruleSource }
+basePath: /api/rules
+collection:
+  kind: DataModel.Collection
+  model: !ref Rule
+  key: rule
+  schemas:
+    update: { kind: Telo.JsonSchema, schema: { type: object, properties: { threshold: { type: integer } } } }
+  query: { filters: [], sort: [] }
 ---
 kind: Ui.Page
 metadata: { name: rules }
@@ -105,5 +103,5 @@ children:
         ref:
           kind: Ui.Form
           model: !ref Edit
-          record: { presentation: !ref rulePresentation, key: !cel "form.rule" }
+          record: { source: !ref ruleSource, key: !cel "form.rule" }
           initialValues: !cel "{'threshold': data.threshold}"

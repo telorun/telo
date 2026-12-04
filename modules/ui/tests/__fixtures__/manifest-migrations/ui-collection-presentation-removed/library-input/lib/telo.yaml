@@ -1,0 +1,18 @@
+# Takes a presentation from its importer and lists it.
+kind: Telo.Library
+metadata: { name: TodoListing, version: 1.0.0 }
+imports: { U: ../../../../../../ }
+resources: { presentation: { kind: U.CollectionPresentation } }
+exports: { resources: [todoList] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Todo }
+schema:
+  type: object
+  required: [id, title]
+  properties: { id: { type: integer }, title: { type: string } }
+---
+kind: U.Listing
+metadata: { name: todoList }
+presentation: !ref presentation
+model: !ref Todo

@@ -1,0 +1,50 @@
+# One named presentation placed by a listing, a filter bar and a form.
+kind: Telo.Application
+metadata: { name: PresentationPlacements }
+imports: { U: ../../../../../, Dm: ../../../../../../data-model }
+---
+kind: Telo.JsonSchema
+metadata: { name: Todo }
+schema:
+  type: object
+  required: [id, title]
+  properties: { id: { type: integer }, title: { type: string }, done: { type: boolean } }
+---
+kind: Telo.JsonSchema
+metadata: { name: TodoDraft }
+schema:
+  type: object
+  required: [title]
+  properties: { title: { type: string }, done: { type: boolean } }
+---
+kind: Dm.Collection
+metadata: { name: todos }
+model: !ref Todo
+schemas: { create: !ref TodoDraft, update: !ref TodoDraft }
+query:
+  filters: [{ property: done, operator: eq }]
+  sort: [{ property: title }]
+---
+kind: U.CollectionSource
+metadata: { name: todosSource }
+collection: !ref todos
+basePath: /api/todos
+---
+kind: U.CollectionPresentation
+metadata: { name: todosPresentation }
+source: !ref todosSource
+---
+kind: U.Listing
+metadata: { name: todoList }
+presentation: !ref todosPresentation
+model: !ref Todo
+---
+kind: U.Filters
+metadata: { name: todoFilters }
+presentation: !ref todosPresentation
+content: { type: text, text: Todos }
+---
+kind: U.Form
+metadata: { name: todoForm }
+model: !ref TodoDraft
+record: { presentation: !ref todosPresentation }

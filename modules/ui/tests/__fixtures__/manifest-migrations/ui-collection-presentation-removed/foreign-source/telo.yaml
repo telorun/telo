@@ -1,0 +1,9 @@
+# A presentation over another module's source: its collection and address
+# cannot be read across the module boundary, so it is rewritten by hand.
+kind: Telo.Application
+metadata: { name: ForeignSource }
+imports: { U: ../../../../../, Sources: ./lib }
+---
+kind: U.CollectionPresentation
+metadata: { name: todosPresentation }
+source: !ref Sources.todosSource

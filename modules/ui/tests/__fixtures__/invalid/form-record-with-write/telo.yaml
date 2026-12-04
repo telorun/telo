@@ -14,16 +14,14 @@ kind: Ui.Form
 metadata: { name: both }
 model: !ref Draft
 record:
-  presentation:
-    kind: Ui.CollectionPresentation
-    source:
-      kind: Ui.CollectionSource
-      basePath: /api/drafts
-      collection:
-        kind: DataModel.Collection
-        model: !ref Draft
-        schemas: { create: !ref Draft }
-        query: { filters: [], sort: [] }
+  source:
+    kind: Ui.CollectionSource
+    basePath: /api/drafts
+    collection:
+      kind: DataModel.Collection
+      model: !ref Draft
+      schemas: { create: !ref Draft }
+      query: { filters: [], sort: [] }
 onSubmit:
   mutation: { kind: Ui.Mutation, inputModel: !ref Draft, url: /api/drafts }
   inputs: { id: !cel "values.id", title: !cel "values.title" }

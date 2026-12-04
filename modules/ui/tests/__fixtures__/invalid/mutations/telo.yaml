@@ -40,21 +40,19 @@ metadata: { name: rename }
 inputModel: !ref Rename
 url: /api/todos/rename
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: todos }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/todos
-  collection:
-    kind: DataModel.Collection
-    model: !ref Todo
-    query: { filters: [], sort: [] }
+basePath: /api/todos
+collection:
+  kind: DataModel.Collection
+  model: !ref Todo
+  query: { filters: [], sort: [] }
 ---
 # Each map is held to its own mutation's model, so this one is clean.
 kind: Ui.Listing
 metadata: { name: eachItsOwn }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref archive
     inputs: { id: !cel "row.id", status: archived }
@@ -67,7 +65,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: rowMemberUnknown }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref archive
     inputs: { id: !cel "row.missing" }
@@ -76,7 +74,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: chainMistyped }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref archive
     inputs: { id: !cel "row.name" }
@@ -85,7 +83,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: inputsAbsent }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref rename
     label: Rename
@@ -93,7 +91,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: inputsEmpty }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref rename
     inputs: {}
@@ -102,7 +100,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: confirmFlag }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref rename
     inputs: { name: !cel "row.name" }
@@ -112,7 +110,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: confirmEmpty }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref rename
     inputs: { name: !cel "row.name" }
@@ -122,7 +120,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: queryTypo }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 query: { status: { type: string } }
 rowActions:
   - mutation: !ref archive
@@ -184,7 +182,7 @@ model:
 kind: Ui.Listing
 metadata: { name: generateNoLabel }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref archive
     inputs: { id: !cel "row.id" }
@@ -192,7 +190,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: promptTrue }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref archive
     inputs: { id: !cel "row.id" }
@@ -202,7 +200,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: onSuccessTo }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref archive
     inputs: { id: !cel "row.id" }
@@ -212,7 +210,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: dialogEffect }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref archive
     inputs: { id: !cel "row.id" }
@@ -223,7 +221,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: inputsNoNote }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref annotate
     inputs: { id: !cel "row.id" }
@@ -232,7 +230,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: promptNoPrompt }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref annotate
     inputs: { id: !cel "row.id", note: !cel "prompt.note" }
@@ -241,7 +239,7 @@ rowActions:
 kind: Ui.Listing
 metadata: { name: promptAsked }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref annotate
     inputs: { id: !cel "row.id", note: !cel "prompt.note" }
@@ -255,15 +253,13 @@ schema:
   required: [id, status]
   properties: { id: { type: integer }, status: { type: string, enum: [open, done] } }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: tasks }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/tasks
-  collection:
-    kind: DataModel.Collection
-    model: !ref Task
-    query: { filters: [{ property: status, operator: eq }], sort: [] }
+basePath: /api/tasks
+collection:
+  kind: DataModel.Collection
+  model: !ref Task
+  query: { filters: [{ property: status, operator: eq }], sort: [] }
 ---
 kind: Ui.Mutation
 metadata: { name: moveTask }
@@ -279,7 +275,7 @@ url: /api/tasks/move
 kind: Ui.Listing
 metadata: { name: moveLabel }
 model: !ref Task
-presentation: !ref tasks
+source: !ref tasks
 layout:
   kind: Ui.BoardLayout
   groups: { property: status }
@@ -299,7 +295,7 @@ schema:
 kind: Ui.Listing
 metadata: { name: moveDelete }
 model: !ref Task
-presentation: !ref tasks
+source: !ref tasks
 layout:
   kind: Ui.BoardLayout
   groups: { property: status }
@@ -321,7 +317,7 @@ fields: [note]
 kind: Ui.Listing
 metadata: { name: resultUnknown }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref unanswered
     inputs: { id: !cel "row.id" }
@@ -348,7 +344,7 @@ content:
 kind: Ui.Listing
 metadata: { name: resultReadsRequest }
 model: !ref Todo
-presentation: !ref todos
+source: !ref todos
 rowActions:
   - mutation: !ref unanswered
     inputs: { id: !cel "row.id" }

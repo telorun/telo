@@ -1,0 +1,30 @@
+# A kind whose body computes its presentation's source from the instance.
+kind: Telo.Library
+metadata: { name: TodoScreen, version: 1.0.0 }
+imports: { U: ../../../../../../ }
+exports: { kinds: [Screen] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Todo }
+schema:
+  type: object
+  required: [id, title]
+  properties: { id: { type: integer }, title: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Screen }
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties: { source: { x-telo-ref: { kind: U.CollectionSource, use: dependency } } }
+resources:
+  - kind: U.CollectionPresentation
+    metadata: { name: presentation }
+    source: !cel "self.source"
+  - kind: U.Listing
+    metadata: { name: listing }
+    presentation: !ref presentation
+    model: !ref Todo
+provide: !ref listing
