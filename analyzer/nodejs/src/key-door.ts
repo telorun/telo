@@ -42,9 +42,23 @@ import { isModuleInstanceDeclaration, type DeclarationRequests, type NameRequest
 import type { DecidedInput, InputNarrowing } from "./kernel-globals.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { analysisOrder, type SharedLayer } from "./key-parts.js";
+import {
+  declarationReferences,
+  isGraphDeclaration,
+  linkReference,
+  nodeIdFor,
+  referrerEntries,
+  type DeclarationReferences,
+  type Linking,
+  type ReferrerEntry,
+} from "./call-graph.js";
+import type { DefinitionLookup } from "./definition-registry.js";
+import type { AliasResolver } from "./alias-resolver.js";
+import { isScopeMemberDeclaration } from "./scope-members.js";
+import { scopeAddress } from "./scope-address.js";
 import { resolutionOver, type NameResolution } from "./reference-resolution.js";
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
-import type { ScopedNameResolver } from "./scoped-name-resolver.js";
+import { resolveScopedName, type ScopedNameResolver } from "./scoped-name-resolver.js";
 
 /** A request a key's door cannot answer: a read no class of the key covers. */
 export class DoorRefusal extends Error {
@@ -163,6 +177,15 @@ export function answersName(scope: DoorScope, name: string): boolean {
   return scope.coverage.presence && declared.every((d) => !takenAt(space, d.condition, d.path, assignment, forcing));
 }
 
+/** Whether the key holds every declaration named `name` whole — a named
+ *  shape it reads as its class holds it, never through the places a reader
+ *  reads in it. */
+export function holdsWhole(scope: DoorScope, name: string): boolean {
+  const declared = scope.names.declarationsNamed(name);
+  if (declared.every((d) => d === scope.own || scope.care.invariant.has(d) || scope.care.outOfView.has(d))) return true;
+  return scope.coverage.names.has(name);
+}
+
 /** Whether the key holds the content of the declarations named `name` — what a
  *  `resources` record lists as an entry holding no member where it does not,
  *  and what the exit audit refuses a read of. The one test of both: an inert
@@ -233,18 +256,198 @@ function doorNames(layers: DoorLayers, scope: DoorScope): NameRequests {
   };
 }
 
+/** How a door answers the slots referencing a declaration: over its layers,
+ *  through its guarded names. */
+export type DoorReferrers = (layers: DoorLayers, names: NameRequests, m: ResourceManifest) => readonly ReferringSlot[];
+
+/** What a shared layer's referrers are found by: every resource-level place
+ *  its declarations write, by the name each names, and its declarations by
+ *  node id — built once per shared layer. */
+interface ReferrerIndex {
+  readonly registry: DefinitionLookup;
+  readonly byName: ReadonlyMap<string, readonly IndexedEntry[]>;
+  readonly byId: ReadonlyMap<string, readonly ResourceManifest[]>;
+  readonly position: ReadonlyMap<ResourceManifest, number>;
+}
+
+interface IndexedEntry {
+  readonly declaration: ResourceManifest;
+  readonly entry: ReferrerEntry;
+}
+
+const referrerIndexes = new WeakMap<SharedLayer, ReferrerIndex>();
+const entriesByName = new WeakMap<DeclarationReferences, ReadonlyMap<string, readonly ReferrerEntry[]>>();
+
+/** The name a place names, its import alias set aside. */
+const namedBy = (toName: string): string => toName.slice(toName.indexOf(".") + 1);
+
+/** `references`' resource-level places by the name each names. */
+function entriesOf(references: DeclarationReferences): ReadonlyMap<string, readonly ReferrerEntry[]> {
+  let known = entriesByName.get(references);
+  if (!known) {
+    const out = new Map<string, ReferrerEntry[]>();
+    for (const entry of referrerEntries(references)) {
+      const name = namedBy(entry.place.toName);
+      const list = out.get(name);
+      if (list) list.push(entry);
+      else out.set(name, [entry]);
+    }
+    entriesByName.set(references, (known = out));
+  }
+  return known;
+}
+
+/**
+ * The slots referencing a declaration, answered from the references of the
+ * declarations a door holds — each a fact of its declaration, computed once —
+ * and never from a call graph: the candidates naming it, from the shared
+ * layer's index (less what the key's own declarations stand in for) and the
+ * key's own declarations, each confirmed by the linking rule over the door's
+ * guarded names. Resource-level places only, as a call graph's referrers are;
+ * referrers in analysis order, places within one in edge order.
+ */
+export function doorReferrers(
+  defs: DefinitionLookup,
+  options: { readonly aliases?: AliasResolver; readonly aliasesByModule?: Map<string, AliasResolver> },
+): DoorReferrers {
+  const referencesOf = (m: ResourceManifest) => declarationReferences(m, defs, options);
+  const indexOf = (shared: SharedLayer): ReferrerIndex => {
+    const known = referrerIndexes.get(shared);
+    if (known && known.registry === defs) return known;
+    const byName = new Map<string, IndexedEntry[]>();
+    const byId = new Map<string, ResourceManifest[]>();
+    const position = new Map<ResourceManifest, number>();
+    shared.manifests.forEach((declaration, i) => {
+      position.set(declaration, i);
+      if (!isGraphDeclaration(declaration)) return;
+      const id = nodeIdFor(declaration);
+      const same = byId.get(id);
+      if (same) same.push(declaration);
+      else byId.set(id, [declaration]);
+      for (const [name, entries] of entriesOf(referencesOf(declaration))) {
+        const list = byName.get(name) ?? [];
+        for (const entry of entries) list.push({ declaration, entry });
+        byName.set(name, list);
+      }
+    });
+    const index: ReferrerIndex = { registry: defs, byName, byId, position };
+    referrerIndexes.set(shared, index);
+    return index;
+  };
+  return (layers, names, m) => {
+    const name = m.metadata?.name;
+    if (typeof name !== "string") return [];
+    const index = indexOf(layers.shared);
+    const own = new Map<ResourceManifest, number>();
+    layers.own.forEach((d, i) => own.set(d, i));
+    const held = (d: ResourceManifest) => !own.has(d) && !layers.hidden.has(d);
+    const candidates: Array<{ declaration: ResourceManifest; entry: ReferrerEntry; tie: number }> = [];
+    for (const { declaration, entry } of index.byName.get(name) ?? []) {
+      if (held(declaration)) candidates.push({ declaration, entry, tie: layers.own.length + index.position.get(declaration)! });
+    }
+    layers.own.forEach((declaration, i) => {
+      if (!isGraphDeclaration(declaration)) return;
+      for (const entry of entriesOf(referencesOf(declaration)).get(name) ?? []) candidates.push({ declaration, entry, tie: i });
+    });
+    if (candidates.length === 0) return [];
+    // Both layers in analysis order, the key's own first among equals.
+    candidates.sort((a, b) => analysisOrder(a.declaration, b.declaration) || a.tie - b.tie || a.entry.seq - b.entry.seq);
+
+    // A declaration sharing its node id with one read before it reads as the
+    // call graph reads it: after the earlier ones, their node standing for it.
+    const ownById = new Map<string, ResourceManifest[]>();
+    for (const d of layers.own) {
+      if (!isGraphDeclaration(d)) continue;
+      const id = nodeIdFor(d);
+      const same = ownById.get(id);
+      if (same) same.push(d);
+      else ownById.set(id, [d]);
+    }
+    const tieOf = (d: ResourceManifest) => own.get(d) ?? layers.own.length + index.position.get(d)!;
+    const earlierOf = (declaration: ResourceManifest): ResourceManifest[] => {
+      const id = nodeIdFor(declaration);
+      const same = [...(ownById.get(id) ?? []), ...(index.byId.get(id) ?? []).filter(held)];
+      if (same.length < 2) return [];
+      same.sort((a, b) => analysisOrder(a, b) || tieOf(a) - tieOf(b));
+      return same.slice(0, same.indexOf(declaration));
+    };
+    const linking = doorLinking(names, options);
+    const target = nodeIdFor(m);
+    const out: ReferringSlot[] = [];
+    const regrouped = new Map<ResourceManifest, readonly ReferrerEntry[] | undefined>();
+    for (const { declaration, entry: indexed } of candidates) {
+      if (!regrouped.has(declaration)) {
+        const earlier = earlierOf(declaration);
+        regrouped.set(declaration, earlier.length > 0 ? referrerEntries(referencesOf(declaration), earlier.map(referencesOf)) : undefined);
+      }
+      const read = regrouped.get(declaration);
+      const entry = read ? read.find((each) => each.place === indexed.place) : indexed;
+      if (!entry) continue;
+      const { to } = linkReference(linking, entry.place, entry.writer, entry.module, entry.place.within, entry.form);
+      if (to === undefined || isScopeMemberDeclaration(to) || nodeIdFor(to) !== target) continue;
+      out.push({ manifest: entry.referrer, path: entry.place.path });
+    }
+    return out;
+  };
+}
+
+/** The linking rule's names over a door's guarded names: at module level, the
+ *  declarations a call graph holds as nodes, one per node id. */
+function doorLinking(
+  names: NameRequests,
+  options: { readonly aliases?: AliasResolver; readonly aliasesByModule?: Map<string, AliasResolver> },
+): Linking<ResourceManifest> {
+  const moduleOf = (d: ResourceManifest) => (d.metadata as { module?: string } | undefined)?.module;
+  const declarationsOf = (name: string): readonly ResourceManifest[] => {
+    const seen = new Set<string>();
+    return names.declarationsOf(name).filter((d) => {
+      if (!isGraphDeclaration(d)) return false;
+      const id = nodeIdFor(d);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  };
+  return {
+    names: {
+      locate: (name, fromModule, within) => {
+        const member = names.scopeMember(name, within);
+        if (member !== undefined) return { declaration: member, address: scopeAddress(within!, name) };
+        const declaration = resolveScopedName(declarationsOf(name), moduleOf, fromModule);
+        return declaration === undefined ? undefined : { declaration, address: scopeAddress(moduleOf(declaration), name) };
+      },
+      declarationsOf,
+      inModule: (name, module, importPath) => {
+        const declared = declarationsOf(name).filter((d) => moduleOf(d) === module);
+        if (declared.length <= 1 || importPath === undefined) return declared[0];
+        return declared.find((d) => {
+          const path = (d.metadata as { importPath?: unknown } | undefined)?.importPath;
+          return Array.isArray(path) && path.length === importPath.length && path.every((segment, i) => segment === importPath[i]);
+        });
+      },
+    },
+    reading: {
+      nameOf: (d) => (typeof d.metadata?.name === "string" ? d.metadata.name : undefined),
+      moduleOf,
+      scoped: (d) => isScopeMemberDeclaration(d),
+      manifestOf: (d) => d,
+    },
+    ...options,
+  };
+}
+
 /**
  * Every request a key's environment answers. `referrers` answers the slots
- * referencing a declaration, over the manifests it is given. An enumeration a
- * builder reads per key — what `resources` publishes, the callables — is the
- * key's own declarations, the shared layer standing beneath a lookup by name;
- * one reading the whole application — a catch ladder, the referrers — is both
- * layers, and only where the key's classes cover it.
+ * referencing a declaration. An enumeration a builder reads per key — what
+ * `resources` publishes, the callables — is the key's own declarations, the
+ * shared layer standing beneath a lookup by name; one reading the whole
+ * application — a catch ladder, the referrers — is both layers, and only where
+ * the key's classes cover it.
  */
 export function doorRequests(
   layers: DoorLayers,
   scope: DoorScope,
-  referrers: (all: readonly ResourceManifest[], m: ResourceManifest) => readonly ReferringSlot[],
+  referrers: DoorReferrers,
   /** Whether a module document varies outside its `targets:`. */
   moduleDocumentsVary: boolean,
   /** What the module documents request answers: each declaring module's
@@ -288,7 +491,7 @@ export function doorRequests(
       if (!(typeof name === "string" && scope.coverage.referrers.has(name)) && !coversEverything(scope)) {
         throw new DoorRefusal(scope.site, `for the declarations referencing '${String(name)}'`);
       }
-      return referrers(whole(), m);
+      return referrers(layers, names, m);
     },
     declaredInModule: (module) => {
       for (const d of scope.union.declarations) {

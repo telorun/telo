@@ -1,0 +1,31 @@
+# Class: a relation comparison too deep to validate, through a varying shape.
+# A step's inputs are held to a contract whose member names a shape that
+# varies under `variables.flag1`, and the value written there nests past the
+# depth a validation follows: it cannot be validated in any configuration.
+kind: Telo.Application
+metadata: { name: RelationNestingShapeChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref run]
+---
+kind: Telo.JsonSchema
+metadata: { name: Inner }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: array }
+  else: { type: integer }
+---
+kind: Telo.JsonSchema
+metadata: { name: Contract }
+schema: { type: object, properties: { v: { $ref: "telo://Self/Inner" } } }
+---
+kind: Telo.Value
+metadata: { name: target }
+inputType: !ref Contract
+value: 1
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: called
+    invoke: !ref target
+    inputs: { v: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] }

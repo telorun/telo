@@ -24,7 +24,8 @@ import { listRequests, type DeclarationRequests } from "./declaration-requests.j
 import { isCompiledValue, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionLookup } from "./definition-registry.js";
+import type { ConditionJudge } from "./schema-comparison.js";
 import {
   analyzerContractScope,
   resolveContract,
@@ -61,7 +62,7 @@ import { isResolvedReference, resolvedReference } from "./resolved-reference.js"
 
 /** What resolving a site needs from its host. */
 export interface DerivedSlotContext {
-  readonly defs: DefinitionRegistry;
+  readonly defs: DefinitionLookup;
   readonly aliases: AliasResolver;
   readonly aliasesByModule: Map<string, AliasResolver>;
   readonly rootModules: ReadonlySet<string>;
@@ -73,6 +74,8 @@ export interface DerivedSlotContext {
   /** The declaration a `{kind, name, alias?}` reference written at `path` of
    *  the context's resource names, or undefined. */
   resolveTarget(ref: Record<string, any>, path?: string): Record<string, any> | undefined;
+  /** How a projected contract's conditional modifier default judges an entry. */
+  readonly conditions: ConditionJudge;
 }
 
 /** A call's argument map and the target it is for. */
@@ -169,6 +172,7 @@ function contractScopeOf(ctx: DerivedSlotContext) {
     ctx.aliases,
     { aliasesByModule: ctx.aliasesByModule, rootModules: ctx.rootModules, libraries: ctx.libraries },
     ctx.types,
+    ctx.conditions,
   );
 }
 
@@ -466,6 +470,10 @@ function resourceLocalHost(types: DeclarationRequests): ValueSchemaHost {
       resolveManifest: () => undefined,
       resolveDefinition: () => undefined,
       referenceSlots: () => [],
+      // No definition resolves, so no entry is projected and no condition asked.
+      conditions: () => {
+        throw new Error("internal: a resource-local location projected an entry.");
+      },
     },
     typeSchemaOf: (value, holder) => resolveTypeFieldToSchema(value, types, holder),
     ...(types.shapes ? { shapes: types.shapes } : {}),

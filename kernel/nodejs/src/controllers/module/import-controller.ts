@@ -215,7 +215,9 @@ export async function create(
   // The inputs the library's choices decide on are settled first, against
   // entries that reach no shape a configuration varies — the reading refuses a
   // choice over one — so the documents can be expanded for this import.
-  const choices = importChoices(scope.rawManifests, libraryRegistry, scope.targetsAt(needPath));
+  // A shape of a module the library imports, which its kinds read, is decided
+  // here too: through the library's own import of it, as the analysis reads it.
+  const choices = importChoices(scope.choiceDocumentsAt(needPath), libraryRegistry, scope.targetsAt(needPath));
   const [writtenDeclarations] = libraryRegistry.withCanonicalSchemaTypeRefs([libraryDocument]) as Record<string, any>[];
   const dimensionEntries = {
     variables: pickEntries(writtenDeclarations!.variables, choices.inputNames.variables),
@@ -253,25 +255,32 @@ export async function create(
   // The library's documents as this import's inputs and bound needs decide
   // every choice in them, before any is registered: an unchosen branch never
   // exists here.
+  const expanded = choices.expand({
+    variables: dimensionInputs.variables,
+    secrets: dimensionInputs.secrets,
+    // A resource input's presence is read as a need's is: by name, `null`
+    // when this import omits it.
+    needs: new Map([
+      ...[...needBindings].map(([name, binding]) => [name, binding?.fulfilment.fields ?? null] as const),
+      ...readResourceInputs(libraryDocument).map(
+        (input) => [input.name, borrowed.has(input.name) ? {} : null] as const,
+      ),
+    ]),
+  });
+  const libraryName = libraryDocument.metadata.name as string;
+  const imported = (m: ResourceManifest) => {
+    const module = (m.metadata as { module?: unknown } | undefined)?.module;
+    return typeof module === "string" && module !== libraryName;
+  };
   const manifests = analyzer.normalize(
-    choices.expand({
-      variables: dimensionInputs.variables,
-      secrets: dimensionInputs.secrets,
-      // A resource input's presence is read as a need's is: by name, `null`
-      // when this import omits it.
-      needs: new Map([
-        ...[...needBindings].map(([name, binding]) => [name, binding?.fulfilment.fields ?? null] as const),
-        ...readResourceInputs(libraryDocument).map(
-          (input) => [input.name, borrowed.has(input.name) ? {} : null] as const,
-        ),
-      ]),
-    }),
+    expanded.filter((m) => !imported(m)),
     libraryRegistry,
     scope.targetsAt(needPath),
   );
-  // Every kernel read of a named shape for this library — its entries' first —
-  // goes through the configuration these inputs decided.
-  const view = libraryRegistry.forConfiguration(manifests);
+  // Every kernel read of a named shape for this library — its entries' first,
+  // and those of the modules it imports its kinds read — goes through the
+  // configuration these inputs decided.
+  const view = libraryRegistry.forConfiguration([...manifests, ...expanded.filter(imported)]);
   const moduleManifest = manifests.find((m: any) => m.kind === "Telo.Library")!;
   const targetModule: string = moduleManifest.metadata.name;
 

@@ -39,14 +39,17 @@ describe("a value-type default", () => {
     }
   });
 
-  it("is refused under the type's own code when the slot's arguments refuse it", async () => {
+  it("is refused at load under the type's own code when the slot's arguments refuse it", async () => {
     const error = await boot("refused.yaml").then(
       () => undefined,
-      (err: { code?: string; message: string }) => err,
+      (err: { code?: string; message: string; diagnostics?: { code?: string; message: string }[] }) => err,
     );
-    expect(error?.code).toBe("ERR_RESOURCE_INITIALIZATION_FAILED");
-    expect(error?.message).toContain(
-      "RefusedValueTypeDefault.Probe/probe: /endpoint is not a Telo.Url: its scheme must be one of http, https [ERR_URL_INVALID]",
+    expect(error?.code).toBe("ERR_MANIFEST_VALIDATION_FAILED");
+    expect(error?.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "URL_INVALID",
+        message: "Self.Probe/probe: /endpoint is not a Telo.Url: its scheme must be one of http, https",
+      }),
     );
   });
 });

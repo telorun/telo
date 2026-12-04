@@ -216,6 +216,12 @@ function forwardedInternalCalls(
   return out;
 }
 
+/** A kind document's own schemas, whose `$ref`s name the library's shapes the
+ *  kind's configuration and observed state are read through. */
+const KIND_SCHEMA_FIELDS = ["schema", "status"] as const;
+
+const isKindSchemaDocument = (m: ResourceManifest): boolean => m.kind === "Telo.Definition" || m.kind === "Telo.Abstract";
+
 /**
  * The library's own declarations a forwarded kind's template body references
  * outside its entries, closed over the references those make in turn. A view
@@ -277,7 +283,8 @@ function forwardedBodyReferents(
 
 /**
  * The library's own named shapes that a forwarded declaration's contract or
- * signature names, closed over the shapes those name in turn.
+ * signature names — or a kind document's `schema:` / `status:` — closed over
+ * the shapes those name in turn.
  *
  * A kind's `outputType: !ref Money` resolves in the module that wrote it, and
  * `Money` is usually not exported — a shape a contract names is part of the
@@ -292,6 +299,41 @@ function forwardedContractShapes(
   libDoc: ResourceManifest | undefined,
   carriesGlobals: boolean,
 ): ResourceManifest[] {
+  const present = new Set(
+    forwarded.filter((m) => !isModuleKind(m.kind)).map((m) => m.metadata?.name as string),
+  );
+  const queue: ShapeWalk[] = forwarded.map(
+    // `schema` is followed only on a named shape: another kind's `schema:` field
+    // may name a resource that is no shape at all.
+    (manifest) => ({
+      manifest,
+      fields: isKindSchemaDocument(manifest)
+        ? [...forwardedShapeFieldsOf(manifest), ...KIND_SCHEMA_FIELDS]
+        : forwardedShapeFieldsOf(manifest).filter((field) => field !== "schema" || isShapeDocument(manifest)),
+    }),
+  );
+  if (carriesGlobals && libDoc) queue.push({ manifest: libDoc, fields: ["variables", "secrets"] });
+  return closeOverOwnShapes(moduleManifests, libDoc, present, queue, []);
+}
+
+/** A document whose `fields` name shapes of its module. */
+interface ShapeWalk {
+  readonly manifest: ResourceManifest;
+  readonly fields: readonly string[];
+}
+
+/**
+ * The module's own named shapes `queue` names — and `seedIds`, named by id from
+ * outside the module — absent from `present`, closed over the shapes those name
+ * in turn, each stamped `forwardedShape`.
+ */
+function closeOverOwnShapes(
+  moduleManifests: readonly ResourceManifest[],
+  libDoc: ResourceManifest | undefined,
+  present: Set<string>,
+  queue: ShapeWalk[],
+  seedIds: readonly string[],
+): ResourceManifest[] {
   const ownNames = ownModuleNames(libDoc);
   const byName = new Map<string, ResourceManifest>();
   for (const m of moduleManifests) {
@@ -300,19 +342,24 @@ function forwardedContractShapes(
     if (declaresKindOrImport(m)) continue;
     byName.set(name, m);
   }
-  const present = new Set(
-    forwarded.filter((m) => !isModuleKind(m.kind)).map((m) => m.metadata?.name as string),
-  );
   const out: ResourceManifest[] = [];
-  const queue: Array<{ manifest: ResourceManifest; fields: readonly string[] }> = forwarded.map(
-    // `schema` is followed only on a named shape: another kind's `schema:` field
-    // may name a resource that is no shape at all.
-    (manifest) => ({
-      manifest,
-      fields: forwardedShapeFieldsOf(manifest).filter((field) => field !== "schema" || isShapeDocument(manifest)),
-    }),
-  );
-  if (carriesGlobals && libDoc) queue.push({ manifest: libDoc, fields: ["variables", "secrets"] });
+  const forward = (names: readonly string[], byId: readonly string[]): void => {
+    for (const name of [...names, ...byId]) {
+      if (present.has(name)) continue;
+      const shape = byName.get(name);
+      if (!shape) continue;
+      // A schema id names a shape only: a resource of that name declaring no
+      // schema of its own is not one.
+      if (!names.includes(name) && !isShapeDocument(shape)) continue;
+      present.add(name);
+      out.push({
+        ...shape,
+        metadata: { ...shape.metadata, forwardedShape: true } as ResourceManifest["metadata"],
+      });
+      queue.push({ manifest: shape, fields: ["schema"] });
+    }
+  };
+  forward([], seedIds);
   while (queue.length > 0) {
     const { manifest, fields } = queue.shift()!;
     const record = manifest as unknown as Record<string, unknown>;
@@ -331,20 +378,7 @@ function forwardedContractShapes(
       }
       for (const name of ownShapeIdsIn(record[field], ownNames)) byId.add(name);
     }
-    for (const name of [...names, ...byId]) {
-      if (present.has(name)) continue;
-      const shape = byName.get(name);
-      if (!shape) continue;
-      // A schema id names a shape only: a resource of that name declaring no
-      // schema of its own is not one.
-      if (!names.includes(name) && !isShapeDocument(shape)) continue;
-      present.add(name);
-      out.push({
-        ...shape,
-        metadata: { ...shape.metadata, forwardedShape: true } as ResourceManifest["metadata"],
-      });
-      queue.push({ manifest: shape, fields: ["schema"] });
-    }
+    forward(names, [...byId]);
   }
   return out;
 }
@@ -482,9 +516,19 @@ export function declarationPlaneOf(graph: LoadedGraph): DeclarationPlane {
 function flattenGraph(graph: LoadedGraph): ResourceManifest[] {
   const result: ResourceManifest[] = [];
 
-  result.push(...selectModuleManifestsForAnalysis(collectModuleManifests(graph.entry), true));
+  const rootManifests = collectModuleManifests(graph.entry);
+  result.push(...selectModuleManifestsForAnalysis(rootManifests, true));
 
   const paths = importPathsOf(graph);
+  const selections = new Map<string, LibrarySelection>();
+  const selectionOf = (source: string): LibrarySelection | undefined => {
+    if (selections.has(source)) return selections.get(source);
+    const mod = graph.modules.get(source);
+    const selection = mod ? librarySelection(collectModuleManifests(mod)) : undefined;
+    if (selection) selections.set(source, selection);
+    return selection;
+  };
+  const imported = importedShapes(graph, paths, rootManifests, selectionOf);
   const seen = new Set<string>([graph.rootSource]);
   const queue: string[] = [graph.rootSource];
 
@@ -495,11 +539,13 @@ function flattenGraph(graph: LoadedGraph): ResourceManifest[] {
       seen.add(edge.targetSource);
       queue.push(edge.targetSource);
 
-      const targetModule = graph.modules.get(edge.targetSource);
-      if (!targetModule) continue;
+      const selection = selectionOf(edge.targetSource);
+      if (!selection) continue;
 
-      const selected = selectModuleManifestsForAnalysis(collectModuleManifests(targetModule), false);
+      const selected = selection.selected;
       const reached = paths.get(edge.targetSource) ?? [];
+      const importedAt = (importPath: readonly string[]) =>
+        imported.get(instanceKey(edge.targetSource, importPath)) ?? [];
       const instances = (source: string) => paths.get(source)?.length ?? 0;
       // A library imported more than once is one module instance per import,
       // and a library importing one says which instance its references reach
@@ -509,7 +555,7 @@ function flattenGraph(graph: LoadedGraph): ResourceManifest[] {
         instances(edge.targetSource) > 1 ||
         edgesFrom(graph, edge.targetSource).some((e) => instances(e.targetSource) > 1);
       if (!stamped) {
-        result.push(...selected);
+        result.push(...selected, ...reached.flatMap(importedAt));
         continue;
       }
       for (const m of selected) {
@@ -518,6 +564,11 @@ function flattenGraph(graph: LoadedGraph): ResourceManifest[] {
           continue;
         }
         for (const importPath of reached) {
+          result.push({ ...withOwnChoices(m), metadata: { ...m.metadata, importPath } as ResourceManifest["metadata"] });
+        }
+      }
+      for (const importPath of reached) {
+        for (const m of importedAt(importPath)) {
           result.push({ ...withOwnChoices(m), metadata: { ...m.metadata, importPath } as ResourceManifest["metadata"] });
         }
       }
@@ -549,6 +600,110 @@ function flattenGraph(graph: LoadedGraph): ResourceManifest[] {
   }
 
   return result;
+}
+
+/** A library's documents and what of them crosses into a consumer's analysis. */
+interface LibrarySelection {
+  readonly manifests: readonly ResourceManifest[];
+  readonly selected: readonly ResourceManifest[];
+}
+
+function librarySelection(manifests: ResourceManifest[]): LibrarySelection {
+  return { manifests, selected: selectModuleManifestsForAnalysis(manifests, false) };
+}
+
+/** A module instance's key: its module's source and its import path. */
+const instanceKey = (source: string, importPath: readonly string[]): string => `${source}\0${importPath.join("/")}`;
+
+/**
+ * Per library instance, the named shapes beyond its own selection that the
+ * module importing it names through that import — a kind document's `schema:` /
+ * `status:`, or a shape it forwards, writing `telo://<Alias>/<Type>` or the
+ * imported module's canonical id — closed over what those name, in the
+ * library's own names and through its own imports in turn. Each is forwarded as
+ * that instance's, so its choices read the binding of the import reaching it.
+ */
+function importedShapes(
+  graph: LoadedGraph,
+  paths: ReadonlyMap<string, string[][]>,
+  rootManifests: readonly ResourceManifest[],
+  selectionOf: (source: string) => LibrarySelection | undefined,
+): Map<string, ResourceManifest[]> {
+  const demanded = new Map<string, Set<string>>();
+  const out = new Map<string, ResourceManifest[]>();
+  const queue: Array<{ source: string; importPath: readonly string[] }> = [{ source: graph.rootSource, importPath: [] }];
+  for (const [source, reached] of paths) for (const importPath of reached) queue.push({ source, importPath });
+  while (queue.length > 0) {
+    const { source, importPath } = queue.shift()!;
+    const key = instanceKey(source, importPath);
+    let read: readonly ResourceManifest[];
+    if (source === graph.rootSource && importPath.length === 0) {
+      const libDoc = rootManifests.find((m) => isModuleKind(m.kind));
+      const kinds = rootManifests.filter(isKindSchemaDocument);
+      read = [...kinds, ...forwardedContractShapes(rootManifests, kinds, libDoc, false)];
+    } else {
+      const selection = selectionOf(source);
+      if (!selection) continue;
+      const names = demanded.get(key);
+      if (names) {
+        const libDoc = selection.manifests.find((m) => isModuleKind(m.kind));
+        const present = new Set(
+          selection.selected.filter((m) => !isModuleKind(m.kind)).map((m) => m.metadata?.name as string),
+        );
+        out.set(key, closeOverOwnShapes(selection.manifests, libDoc, present, [], [...names]));
+      }
+      read = [...selection.selected, ...(out.get(key) ?? [])];
+    }
+    const refs = foreignShapeRefs(read);
+    if (refs.length === 0) continue;
+    for (const [alias, edge] of graph.importEdges.get(source) ?? []) {
+      const named = refs
+        .filter((ref) => ref.alias === alias || ref.moduleName === edge.targetModuleName)
+        .map((ref) => ref.typeName);
+      if (named.length === 0) continue;
+      const childPath = isSharedLibrary(graph, edge.targetSource) ? [edge.targetModuleName] : [...importPath, alias];
+      const childKey = instanceKey(edge.targetSource, childPath);
+      if (!paths.get(edge.targetSource)?.some((p) => instanceKey(edge.targetSource, p) === childKey)) continue;
+      const set = demanded.get(childKey) ?? new Set<string>();
+      demanded.set(childKey, set);
+      const size = set.size;
+      for (const name of named) set.add(name);
+      if (set.size > size) queue.push({ source: edge.targetSource, importPath: childPath });
+    }
+  }
+  return out;
+}
+
+/** The `$ref`s naming a shape of another module that the kind documents'
+ *  `schema:` / `status:` and the forwarded shapes' `schema:` of `read` write. */
+function foreignShapeRefs(
+  read: readonly ResourceManifest[],
+): Array<{ alias?: string; moduleName?: string; typeName: string }> {
+  const out: Array<{ alias?: string; moduleName?: string; typeName: string }> = [];
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    const ref = (node as Record<string, unknown>).$ref;
+    const authored = parseTeloTypeRef(ref);
+    if (authored) out.push({ alias: authored.authority, typeName: authored.typeName });
+    const canonical = parseCanonicalTypeSchemaId(ref);
+    if (canonical) out.push({ moduleName: canonical.moduleName, typeName: canonical.typeName });
+    Object.values(node as Record<string, unknown>).forEach(walk);
+  };
+  for (const m of read) {
+    const record = m as unknown as Record<string, unknown>;
+    if (isKindSchemaDocument(m)) for (const field of KIND_SCHEMA_FIELDS) walk(record[field]);
+    else if ((m.metadata as { forwardedShape?: unknown } | undefined)?.forwardedShape === true) walk(record.schema);
+  }
+  return out;
+}
+
+function isSharedLibrary(graph: LoadedGraph, source: string): boolean {
+  const libDoc = graph.modules.get(source)?.owner.manifests.find((m) => m && isModuleKind(m.kind));
+  return readLibraryLifecycle(libDoc) === "shared";
 }
 
 /** An import edge as the walks over a graph read it, with its alias: an

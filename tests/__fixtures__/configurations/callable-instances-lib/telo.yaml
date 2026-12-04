@@ -1,0 +1,17 @@
+# A library exporting a function whose result its own `whole` input types: an
+# integer where it holds, text where it does not.
+kind: Telo.Library
+metadata: { name: CallableInstancesLib }
+variables: { whole: { type: boolean } }
+exports: { resources: [price] }
+---
+kind: Telo.Function
+metadata: { name: price }
+returns: !if
+  if: !cel "variables.whole"
+  then: { schema: { type: integer } }
+  else: { schema: { type: string } }
+body: !if
+  if: !cel "variables.whole"
+  then: !cel "1"
+  else: !cel "'one'"

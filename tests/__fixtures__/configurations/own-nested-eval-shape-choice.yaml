@@ -1,0 +1,27 @@
+# A value beneath a named shape whose member names a second shape, which marks
+# the member evaluated by its flag: the expression written there is refused
+# only where that shape leaves the member unevaluated.
+kind: Telo.Application
+metadata: { name: OwnNestedEvalShapeChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Inner }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, properties: { v: { type: integer, x-telo-eval: compile } } }
+  else: { type: object, properties: { v: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema: { type: object, properties: { inner: { $ref: "telo://Self/Inner" } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
+schema: { type: object, properties: { s: { $ref: "telo://Self/Outer" } } }
+---
+kind: OwnNestedEvalShapeChoice.Holder
+metadata: { name: holder }
+s: { inner: { v: !cel "1 + 1" } }

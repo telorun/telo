@@ -1,0 +1,31 @@
+# A reference slot only one class of a named shape declares, whose inline
+# declaration holds a scope declaring one name twice: the declaration is drawn
+# out, and its scope read, only where the slot is, so the duplicate holds where
+# flag1 does.
+kind: Telo.Application
+metadata: { name: ShapeInlineSlotScopeMembers }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: Handler }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { x-telo-ref: { kind: Telo.Executable, use: call } }
+  else: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Route }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./probe.mjs#Route]
+schema: { type: object, properties: { handler: { $ref: "telo://Self/Handler" } } }
+---
+kind: ShapeInlineSlotScopeMembers.Route
+metadata: { name: route }
+handler:
+  kind: Telo.Sequence
+  with:
+    - { kind: Telo.Value, metadata: { name: same }, value: 1 }
+    - { kind: Telo.Value, metadata: { name: same }, value: 2 }
+  steps:
+    - { name: a, invoke: !ref same }

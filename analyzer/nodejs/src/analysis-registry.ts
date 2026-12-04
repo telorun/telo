@@ -29,6 +29,7 @@ import {
 } from "./eval-paths.js";
 import { type ContractDirection, type DefResolver } from "./extends-resolution.js";
 import { projectionModules, resolveContract, resolveNamedShape } from "./invocation-contract.js";
+import { judgeWithoutShapes } from "./schema-validation.js";
 import type { NamedContractShape } from "./validate-value-schema-location.js";
 import { createResolveCtx, resolveThrowsUnion } from "./resolve-throws-union.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
@@ -96,9 +97,13 @@ export class AnalysisRegistry {
 
   /** Set on a {@link forConfiguration} view: the named shapes it reads. */
   private readonly configuredShapes?: NamedShapeLookup;
+  /** Set on a {@link forConfiguration} view: the shapes it holds that the
+   *  shared registry does not. */
+  private readonly ownShapes?: NamedShapeLookup;
 
-  constructor(scope?: AnalysisRegistryScope, configuredShapes?: NamedShapeLookup) {
+  constructor(scope?: AnalysisRegistryScope, configuredShapes?: NamedShapeLookup, ownShapes?: NamedShapeLookup) {
     this.configuredShapes = configuredShapes;
+    this.ownShapes = ownShapes;
     this.defs = scope?.defs ?? new DefinitionRegistry();
     this.aliases = scope?.aliases ?? new AliasResolver();
     this.aliasesByModule = scope?.aliasesByModule ?? new Map();
@@ -188,6 +193,7 @@ export class AnalysisRegistry {
       return folded(named.moduleName, named.typeName);
     };
     const lookup: NamedShapeLookup = (id) => this.defs.schemaForId(id) ?? configured(id);
+    const own: NamedShapeLookup = (id) => (this.defs.schemaForId(id) === undefined ? configured(id) : undefined);
     return new AnalysisRegistry(
       {
         defs: this.defs,
@@ -197,7 +203,20 @@ export class AnalysisRegistry {
         libraries: this.libraries,
       },
       lookup,
+      own,
     );
+  }
+
+  /**
+   * On a {@link forConfiguration} view, the named shape at `id` as this
+   * configuration holds it where the shared registry holds none — a shape some
+   * configuration varies, which one canonical id answers differently per module
+   * instance (a library imported twice under different inputs). A host's own
+   * copy of a shape under that id must never answer ahead of it. Undefined for
+   * every other id, and on any other registry.
+   */
+  varyingShape(id: string): Record<string, any> | undefined {
+    return this.ownShapes?.(id);
   }
 
   /**
@@ -320,6 +339,7 @@ export class AnalysisRegistry {
       aliases: this.aliases,
       aliasesByModule: this.aliasesByModule,
       libraries: this.libraries.current,
+      conditions: judgeWithoutShapes,
       ...host,
     });
   }
@@ -491,6 +511,7 @@ export class AnalysisRegistry {
     return resolveContract(direction, undefined, def, {
       resolveDefinition: this.scopedDefResolver(),
       declarationsFor: () => NO_DECLARATIONS,
+      conditions: judgeWithoutShapes,
     })?.schema;
   }
 
@@ -514,7 +535,7 @@ export class AnalysisRegistry {
       producedOutputContract(
         target,
         definition,
-        { resolveDefinition: this.scopedDefResolver(), declarationsFor: () => NO_DECLARATIONS },
+        { resolveDefinition: this.scopedDefResolver(), declarationsFor: () => NO_DECLARATIONS, conditions: judgeWithoutShapes },
         this.defs,
       ),
       this.defs,

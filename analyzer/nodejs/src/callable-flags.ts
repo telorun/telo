@@ -15,7 +15,9 @@
  * now()`), because a flag is only actionable when the author can see which call
  * made it. Recomputed per analysis rather than cached per expression: a rule
  * calling a body must see `now()` the moment it is added to the body, with no
- * edit to the rule.
+ * edit to the rule. Where the shared function index decides the two flags (a
+ * condition per class, `decisionOf`), this derivation only phrases the chain,
+ * when a message reads it.
  *
  * Browser-safe: no Node built-ins.
  */
@@ -23,7 +25,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { auditCalls, buildCelEnvironment, type ModuleCallFlags } from "@telorun/templating";
 import { moduleNamesEnvironment } from "./cel-environment.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
-import type { ModuleFunctionIndex } from "./module-function-index.js";
+import type { FunctionResolution } from "./module-function-index.js";
 import { catalogCallNeedsRuntimeHost } from "./runtime-host-supply.js";
 
 export interface CallableFlags {
@@ -35,6 +37,27 @@ export interface CallableFlags {
   /** The calls from the function to the leaf that needs the host — empty when
    *  it does not. */
   readonly needsRuntimeHostVia: readonly string[];
+}
+
+/** One call a body makes, as the call audit lists it. */
+export interface BodyCall {
+  readonly name: string;
+  readonly moduleCall?: true;
+  readonly deterministic?: boolean;
+  readonly hostBacked?: boolean;
+}
+
+/** What flags are read off: how a call resolves, a callable's body and claim,
+ *  and — where the index decides them — the decision part. */
+export interface FlagSource {
+  resolve(caller: ResourceManifest, qualified: string): FunctionResolution | { readonly status: string; readonly manifest?: ResourceManifest };
+  bodyOf(manifest: ResourceManifest): { readonly value: unknown; readonly source?: string } | undefined;
+  claimsDeterministic(manifest: ResourceManifest): boolean;
+  /** The calls a body makes, parsed once by the index; parsed here where absent. */
+  bodyCallsOf?(manifest: ResourceManifest): readonly BodyCall[] | undefined;
+  /** Whether a callable is deterministic and needs the running host, decided
+   *  by the index; derived here, with the chain, where absent. */
+  decisionOf?(manifest: ResourceManifest): { readonly deterministic: boolean; readonly needsRuntimeHost: boolean };
 }
 
 interface Derived {
@@ -82,7 +105,7 @@ export class CallableFlagsIndex {
   private readonly readInProgressAt: number[] = [];
 
   constructor(
-    private readonly functions: ModuleFunctionIndex,
+    private readonly functions: FlagSource,
     private readonly moduleCallNames: ReadonlyMap<string, ReadonlySet<string>>,
   ) {}
 
@@ -91,12 +114,39 @@ export class CallableFlagsIndex {
   ofCall(caller: ResourceManifest, qualified: string): CallableFlags | undefined {
     const resolution = this.functions.resolve(caller, qualified);
     if (resolution.status !== "resolved") return undefined;
-    return this.withHead(this.derive(resolution.manifest), qualified);
+    return this.flagsOf(resolution.manifest!, qualified);
   }
 
   /** The flags of a callable resource itself, its chain starting at `label`. */
   ofResource(manifest: ResourceManifest, label: string): CallableFlags {
-    return this.withHead(this.derive(manifest), label);
+    return this.flagsOf(manifest, label);
+  }
+
+  /** The flags of a call as this derivation reads them: a cycle back to a
+   *  function still being derived contributes nothing. */
+  private derivedCall(caller: ResourceManifest, qualified: string): CallableFlags | undefined {
+    const resolution = this.functions.resolve(caller, qualified);
+    if (resolution.status !== "resolved") return undefined;
+    return this.withHead(this.derive(resolution.manifest!), qualified);
+  }
+
+  /** The decision where the index makes it; the chain, a text read only when a
+   *  message is phrased, by the derivation below. */
+  private flagsOf(manifest: ResourceManifest, head: string): CallableFlags {
+    const decided = this.functions.decisionOf?.(manifest);
+    if (!decided) return this.withHead(this.derive(manifest), head);
+    let chains: CallableFlags | undefined;
+    const chain = () => (chains ??= this.withHead(this.derive(manifest), head));
+    return {
+      deterministic: decided.deterministic,
+      needsRuntimeHost: decided.needsRuntimeHost,
+      get nondeterministicVia() {
+        return decided.deterministic ? [] : chain().nondeterministicVia;
+      },
+      get needsRuntimeHostVia() {
+        return decided.needsRuntimeHost ? chain().needsRuntimeHostVia : [];
+      },
+    };
   }
 
   private withHead(derived: Derived, head: string): CallableFlags {
@@ -151,28 +201,12 @@ export class CallableFlagsIndex {
     let needsRuntimeHost = false;
     let nondeterministicTail: readonly string[] = [];
     let needsRuntimeHostTail: readonly string[] = [];
-    const source = body.source;
-    if (source === undefined) {
-      return { deterministic, needsRuntimeHost, nondeterministicTail, needsRuntimeHostTail };
-    }
-
-    parseEnv ??= buildCelEnvironment();
-    // Read against the declaring module's own names: a call whose receiver is
-    // one of them reaches another module's function, whose flags are derived
-    // below rather than read off the catalog.
-    const env = moduleNamesEnvironment(parseEnv, moduleCallNamesOf(this.moduleCallNames, manifest));
-    const parsed = env.parse(source);
-    if (parsed.diagnostics.length > 0) {
-      // A body that does not parse is `CEL_SYNTAX_ERROR`'s to report, and calls
-      // nothing anything could evaluate.
-      return { deterministic, needsRuntimeHost, nondeterministicTail, needsRuntimeHostTail };
-    }
-    const calls = auditCalls(source, parsed.root, env, auditFlagsOf((qualified) => this.ofCall(manifest, qualified))).calls;
+    const calls = this.functions.bodyCallsOf?.(manifest) ?? this.parsedCalls(body.source, manifest);
     for (const call of calls) {
       if (call.moduleCall) {
         // A call reaching no function is `FUNCTION_UNRESOLVED`'s to report; what
         // it would do is unknown, so it makes no promise either way.
-        const flags = this.ofCall(manifest, call.name) ?? {
+        const flags = this.derivedCall(manifest, call.name) ?? {
           deterministic: false,
           needsRuntimeHost: true,
           nondeterministicVia: [call.name],
@@ -198,5 +232,19 @@ export class CallableFlagsIndex {
       }
     }
     return { deterministic, needsRuntimeHost, nondeterministicTail, needsRuntimeHostTail };
+  }
+
+  private parsedCalls(source: string | undefined, manifest: ResourceManifest): readonly BodyCall[] {
+    if (source === undefined) return [];
+    parseEnv ??= buildCelEnvironment();
+    // Read against the declaring module's own names: a call whose receiver is
+    // one of them reaches another module's function, whose flags are derived
+    // here rather than read off the catalog.
+    const env = moduleNamesEnvironment(parseEnv, moduleCallNamesOf(this.moduleCallNames, manifest));
+    const parsed = env.parse(source);
+    // A body that does not parse is `CEL_SYNTAX_ERROR`'s to report, and calls
+    // nothing anything could evaluate.
+    if (parsed.diagnostics.length > 0) return [];
+    return auditCalls(source, parsed.root, env).calls;
   }
 }

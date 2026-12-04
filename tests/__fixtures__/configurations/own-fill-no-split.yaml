@@ -1,0 +1,34 @@
+# Class: an own boundary's classes agreeing on their fill. A resource field is
+# held to a named shape whose `allOf` names a shape varying under
+# `variables.flag1` in the type of `mode` alone, both classes filling the same
+# default an `enum` beside it reads; the resource's key does not split on the
+# class.
+kind: Telo.Application
+metadata: { name: OwnFillNoSplit }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets:
+  - invoke: !ref holder
+---
+kind: Telo.JsonSchema
+metadata: { name: Options }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, properties: { mode: { type: string, default: slow } } }
+  else: { type: object, properties: { mode: { type: [string, integer], default: slow } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Wrapper }
+schema:
+  allOf: [{ $ref: "telo://Self/Options" }, { properties: { mode: { enum: [fast] } } }]
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Invocable
+schema: { type: object, properties: { opts: { $ref: "telo://Self/Wrapper" } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: answer }, value: 1 }
+invoke: !ref answer
+---
+kind: Self.Holder
+metadata: { name: holder }
+opts: {}

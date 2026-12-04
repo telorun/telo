@@ -1,0 +1,21 @@
+# A library's own shapes, varying under its `whole` input, decided by a literal
+# binding: every value fits the class it selects, and the body reads through it.
+kind: Telo.Application
+metadata: { name: LibraryShapeChoice }
+imports: { Lib: { source: ./library-shape-choice-lib, variables: { whole: true } } }
+targets:
+  - invoke: !ref priced
+  - invoke: !ref tagged
+  - invoke: !ref noted
+---
+kind: Lib.Priced
+metadata: { name: priced }
+price: { amount: 3 }
+---
+kind: Lib.Tagged
+metadata: { name: tagged }
+tag: { code: 4 }
+---
+kind: Lib.Noted
+metadata: { name: noted }
+note: { text: !cel "'a' + 'b'" }

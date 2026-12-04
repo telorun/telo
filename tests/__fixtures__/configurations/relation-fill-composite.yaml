@@ -1,0 +1,36 @@
+# Class: a relation boundary beneath a composite fills nothing. A contract
+# member reaches a shape varying under `variables.flag1` only through `anyOf`
+# beside an `enum` on `mode`; a validator fills no default inside `anyOf`, so
+# the class filling `mode` changes nothing and the inputs are accepted.
+kind: Telo.Application
+metadata: { name: RelationFillComposite }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref run]
+---
+kind: Telo.JsonSchema
+metadata: { name: Options }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, properties: { mode: { default: slow } } }
+  else: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Contract }
+schema:
+  type: object
+  properties:
+    opts:
+      anyOf: [{ $ref: "telo://Self/Options" }]
+      properties: { mode: { enum: [fast] } }
+---
+kind: Telo.Value
+metadata: { name: target }
+inputType: !ref Contract
+value: 1
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: called
+    invoke: !ref target
+    inputs: { opts: {} }

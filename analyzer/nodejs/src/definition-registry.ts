@@ -11,11 +11,24 @@ import type { StandIns } from "./stand-in-findings.js";
 import type { OwnValuePositions } from "./value-depth.js";
 import { DefinitionAncestry, type EffectiveKind } from "./definition-ancestry.js";
 import { DefinitionKindMap } from "./definition-kind-map.js";
-import { DefinitionReferenceReach, observeVaryingShapeCopyReads, type ReachDecision, type VaryingShapeClasses } from "./definition-reference-reach.js";
+import {
+  DefinitionReferenceReach,
+  observeVaryingShapeCopyReads,
+  reportVaryingShapeCopyRead,
+  type ReachDecision,
+  type VaryingShapeClasses,
+} from "./definition-reference-reach.js";
 import { DefinitionSchemaStore } from "./definition-schema-store.js";
 
-export { observeVaryingShapeCopyReads };
+export { observeVaryingShapeCopyReads, reportVaryingShapeCopyRead };
 export type { EffectiveKind, ReachDecision, VaryingShapeClasses };
+
+/** The registry's reads: every member but validation and compiling. A relation
+ *  reader holds this view alone; what it compares it declares. */
+export type DefinitionLookup = Omit<
+  DefinitionRegistry,
+  "validateWithRefs" | "validateAtPointer" | "validateResourceConfig" | "schemaCompileError" | "withStandInCompiler"
+>;
 
 /** Pure kind → ResourceDefinition map. No controller loading, no lifecycle.
  *
@@ -131,6 +144,17 @@ export class DefinitionRegistry {
 
   releaseWithheldShapes(): void {
     this.schemas.releaseWithheldShapes();
+  }
+
+  /** Whether `id` is a shape some configuration varies, while one is withheld. */
+  isWithheldShape(id: string): boolean {
+    return this.schemas.isWithheldShape(id);
+  }
+
+  /** The open named-shape layer, by identity: a reading cached while it is
+   *  open answers within it alone. */
+  get shapeLayerIdentity(): object | undefined {
+    return this.schemas.shapeLayerIdentity;
   }
 
   sharedNamedShapeIds(): ReadonlySet<string> {

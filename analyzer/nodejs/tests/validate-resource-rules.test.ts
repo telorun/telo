@@ -179,6 +179,20 @@ describe("resource rules — evaluation", () => {
     expect(evaluateResourceRules(withReadCel, schema)).toMatchObject([{ kind: "skipped" }]);
   });
 
+  it("skips a member read through an expression, never reading the expression's own fields", () => {
+    // A tagged expression carries an `engine` field of its own: a rule reading
+    // `self.storage.engine` past it must not compare that.
+    const schema = {
+      type: "object",
+      properties: { storage: { type: "object", properties: { engine: { type: "string" } } } },
+      "x-telo-resource-rules": [
+        { condition: cel("self.storage.engine == 'memory'"), code: "ENGINE_NOT_MEMORY", message: "stores off memory" },
+      ],
+    };
+    const findings = evaluateResourceRules(resource({ storage: cel("self.storage") }), schema);
+    expect(findings).toMatchObject([{ kind: "skipped", dynamic: { path: "self.storage", what: "a CEL expression" } }]);
+  });
+
   describe("a member read through a comprehension's variable", () => {
     const schema = {
       type: "object",

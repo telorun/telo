@@ -1,0 +1,15 @@
+# A library whose kind reads a shape of the library it imports, which varies
+# under that library's `whole` input — decided here by a literal binding.
+kind: Telo.Library
+metadata: { name: LibraryShapeTransitiveLib }
+imports:
+  Two: { source: ../library-shape-transitive-shape-lib, variables: { whole: false } }
+exports: { kinds: [Priced] }
+---
+kind: Telo.Definition
+metadata: { name: Priced }
+capability: Telo.Invocable
+schema: { type: object, properties: { price: { $ref: "telo://Two/Price" } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: v }, value: !cel "string(self.price.amount)" }
+invoke: !ref v

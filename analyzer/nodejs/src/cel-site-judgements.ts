@@ -192,12 +192,17 @@ export type KeyCost =
   | { readonly kind: "nested-places"; readonly enumerations: number; readonly milliseconds: number }
   /** One declaration's own-check sites cut, and how long cutting took. */
   | { readonly kind: "own-cut"; readonly milliseconds: number }
+  /** One relation key's judgement settled: how often its holder was judged,
+   *  and how many boundaries' fills it writes. */
+  | { readonly kind: "relation-passes"; readonly site: string; readonly passes: number; readonly filled: number }
   /** One analysis pass over a manifest set, and how long it took. */
   | { readonly kind: "run"; readonly purpose: AnalysisRunPurpose; readonly milliseconds: number }
-  /** One sub-verdict computed beneath a boundary reference: the named shape,
-   *  its class and the data position it judges, and how long it took. */
+  /** One sub-verdict computed beneath a boundary reference — of an own
+   *  check's schema or of a relation's comparison: the named shape, its class
+   *  and the data position it judges, and how long it took. */
   | {
       readonly kind: "sub-verdict";
+      readonly family: "own" | "relation";
       readonly shape: string;
       readonly index: number;
       readonly at: string;
@@ -448,4 +453,22 @@ export function observeRuleEvaluations(listener: (family: RuleFamily, configurat
 
 export function reportRuleEvaluation(family: RuleFamily, configurationRun: boolean): void {
   ruleObserver?.(family, configurationRun);
+}
+
+let keysOpen = 0;
+
+/** `body`, run while a key is open: enumerating its census instances,
+ *  building its door, answering its door's requests or judging it. */
+export function withKeyOpen<T>(body: () => T): T {
+  keysOpen++;
+  try {
+    return body();
+  } finally {
+    keysOpen--;
+  }
+}
+
+/** Whether a key is open ({@link withKeyOpen}). */
+export function keyIsOpen(): boolean {
+  return keysOpen > 0;
 }

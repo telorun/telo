@@ -1,0 +1,16 @@
+# A library declaring only named shapes, varying under its `whole` input, which
+# no kind of its own reads: an importing library's kinds read them.
+kind: Telo.Library
+metadata: { name: LibraryShapeTransitiveShapeLib }
+variables: { whole: { type: boolean } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Price }
+schema: { type: object, properties: { amount: { $ref: "telo://Self/Amount" } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Amount }
+schema: !if
+  if: !cel "variables.whole"
+  then: { type: integer }
+  else: { type: string }

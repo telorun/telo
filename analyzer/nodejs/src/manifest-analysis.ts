@@ -31,6 +31,7 @@ import { CelScopeQuery, type CelScopeQueryContext } from "./cel-scope-query.js";
 import { DefinitionRegistry } from "./definition-registry.js";
 import type { ContractDirection } from "./extends-resolution.js";
 import { analyzerContractScope, resolveContract } from "./invocation-contract.js";
+import { judgeWithoutShapes } from "./schema-validation.js";
 import { buildCallGraph, referrerSlotsOf, type CallGraph } from "./call-graph.js";
 import { coReferrerStandIns } from "./co-referrer-stand-ins.js";
 import { normalizeInlineResources } from "./normalize-inline-resources.js";
@@ -253,7 +254,7 @@ export class ManifestAnalysis {
           direction,
           manifest as Record<string, any>,
           deps.definition(manifest.kind, (manifest.metadata as { module?: string } | undefined)?.module),
-          analyzerContractScope(this.ctx.defs, this.ctx.aliases, this.scopes, listRequests(this.manifests, { derivedShapes: this.ctx.defs.derivedShapeLookup })),
+          analyzerContractScope(this.ctx.defs, this.ctx.aliases, this.scopes, listRequests(this.manifests, { derivedShapes: this.ctx.defs.derivedShapeLookup }), judgeWithoutShapes),
         )?.schema,
       expressionType: (manifest, path, engine, source) => {
         if (engine !== CEL_ENGINE) return producedTypeName(producedTypeOf(engine));
@@ -370,6 +371,7 @@ export class ManifestAnalysis {
         this.ctx.aliases,
         this.scopes,
         listRequests(this.manifests, { derivedShapes: this.ctx.defs.derivedShapeLookup }),
+        judgeWithoutShapes,
       ),
     )?.schema;
   }
@@ -391,6 +393,7 @@ export class ManifestAnalysis {
       this.ctx.aliases,
       this.scopes,
       listRequests(this.manifests, { derivedShapes: this.ctx.defs.derivedShapeLookup }),
+      judgeWithoutShapes,
     );
     return referenceOutputRefusal(
       slot,

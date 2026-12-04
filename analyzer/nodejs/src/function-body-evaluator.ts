@@ -13,7 +13,9 @@
  * A body is evaluated as the kernel evaluates it: its arguments bound through the
  * one argument binding both halves share, its parameters and the functions its
  * own module can call in scope, and nothing else — charged to the calling
- * rule's cost meter, which the dispatch hands on.
+ * rule's cost meter, which the dispatch hands on. Each call reads the callee
+ * class the reader selects, and a body's program is compiled once per class by
+ * the shared function index.
  *
  * Browser-safe: no Node built-ins.
  */
@@ -23,15 +25,15 @@ import { loadTimeNow } from "./rule-condition.js";
 import { buildCelEnvironment, type ModuleCallDispatch } from "@telorun/templating";
 import { callArgumentBinding, type ShapeResolver } from "./callable-binding.js";
 import { moduleNamesEnvironment, namespaceDispatchOf } from "./cel-environment.js";
-import { renderChain, type CallableFlagsIndex } from "./callable-flags.js";
-import { moduleCallNamesOf } from "./module-call-names.js";
-import type { ModuleFunctionIndex } from "./module-function-index.js";
+import { renderChain, type CallableFlags } from "./callable-flags.js";
+import type { CallableSignature } from "./callable-signature.js";
+import type { FunctionResolution } from "./module-function-index.js";
 
 /** A body, evaluated against its parameters and the table its own module's
  *  calls dispatch through. The table is an ARGUMENT rather than an activation
  *  entry: a namespaced call is dispatched through the engine's own per-
  *  evaluation seam, which no name in the activation can reach. */
-type Evaluate = (
+export type BodyProgram = (
   activation: Record<string, unknown>,
   dispatch: ModuleCallDispatch,
   costBudget: CelCostBudget | undefined,
@@ -43,6 +45,40 @@ type ModuleFunction = (
 ) => unknown;
 
 let evaluationEnv: ReturnType<typeof buildCelEnvironment> | undefined;
+
+/** The program of a callable's body, read against its module's own names:
+ *  a literal body is its own result; one that does not parse — which
+ *  `CEL_SYNTAX_ERROR` reports where it is written — has none, so a rule
+ *  calling it fails as a call to nothing runnable. */
+export function compileBodyProgram(
+  body: { readonly value: unknown; readonly source?: string } | undefined,
+  moduleNames: ReadonlySet<string>,
+): BodyProgram | undefined {
+  if (!body) return undefined;
+  if (body.source === undefined) {
+    const literal = body.value;
+    return () => literal;
+  }
+  evaluationEnv ??= buildCelEnvironment();
+  const env = moduleNamesEnvironment(evaluationEnv, moduleNames);
+  const parsed = env.parse(body.source);
+  if (parsed.diagnostics.length > 0) return undefined;
+  const program = env.compile(parsed);
+  return (activation, dispatch, costBudget) =>
+    program.evaluate(activation as never, {
+      namespaceFunction: namespaceDispatchOf(dispatch),
+      now: loadTimeNow(),
+      ...(costBudget ? { costBudget } : {}),
+    });
+}
+
+/** What the table reads: how a call resolves here, its signature, and its
+ *  body's program, compiled once per class by the index. */
+export interface EvaluatorSource {
+  resolve(caller: ResourceManifest, qualified: string): FunctionResolution;
+  signatureOf(manifest: ResourceManifest): CallableSignature;
+  programOf(manifest: ResourceManifest): BodyProgram | undefined;
+}
 
 /** A dispatch table resolving each qualified name on first use, for one calling
  *  module. A real map: the CEL engine reads it as one. */
@@ -67,12 +103,10 @@ class ResolvingDispatch extends Map<string, ModuleFunction> {
 
 export class FunctionBodyEvaluators {
   private readonly tables = new Map<ResourceManifest, ModuleCallDispatch>();
-  private readonly bodies = new Map<ResourceManifest, Evaluate | null>();
 
   constructor(
-    private readonly functions: ModuleFunctionIndex,
-    private readonly flags: CallableFlagsIndex,
-    private readonly moduleCallNames: ReadonlyMap<string, ReadonlySet<string>>,
+    private readonly functions: EvaluatorSource,
+    private readonly flags: { ofCall(caller: ResourceManifest, qualified: string): CallableFlags | undefined },
     private readonly resolveRef: ShapeResolver,
   ) {}
 
@@ -102,7 +136,7 @@ export class FunctionBodyEvaluators {
     const resolution = this.functions.resolve(caller, qualified);
     if (resolution.status !== "resolved") return undefined;
     const target = resolution.manifest;
-    const evaluate = this.bodyOf(target);
+    const evaluate = this.functions.programOf(target);
     if (!evaluate) return undefined;
     const { params, returns } = this.functions.signatureOf(target);
     const binding = callArgumentBinding(qualified, params, returns, this.resolveRef);
@@ -111,37 +145,5 @@ export class FunctionBodyEvaluators {
       if (refused) throw new Error(refused.message);
       return binding.result(evaluate(binding.bind(args), this.dispatchFor(target), costBudget));
     };
-  }
-
-  private bodyOf(target: ResourceManifest): Evaluate | undefined {
-    if (this.bodies.has(target)) return this.bodies.get(target) ?? undefined;
-    const body = this.functions.bodyOf(target);
-    let evaluate: Evaluate | null = null;
-    if (body && body.source === undefined) {
-      const literal = body.value;
-      evaluate = () => literal;
-    } else if (body?.source !== undefined) {
-      evaluationEnv ??= buildCelEnvironment();
-      const env = moduleNamesEnvironment(
-        evaluationEnv,
-        moduleCallNamesOf(this.moduleCallNames, target),
-      );
-      const parsed = env.parse(body.source);
-      if (parsed.diagnostics.length > 0) {
-        // A body that does not parse is `CEL_SYNTAX_ERROR`'s to report where it
-        // is written; a rule calling it fails as a call to nothing runnable.
-        evaluate = null;
-      } else {
-        const program = env.compile(parsed);
-        evaluate = (activation, dispatch, costBudget) =>
-          program.evaluate(activation as never, {
-            namespaceFunction: namespaceDispatchOf(dispatch),
-            now: loadTimeNow(),
-            ...(costBudget ? { costBudget } : {}),
-          });
-      }
-    }
-    this.bodies.set(target, evaluate);
-    return evaluate ?? undefined;
   }
 }

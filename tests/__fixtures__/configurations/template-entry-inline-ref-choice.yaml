@@ -1,0 +1,43 @@
+# A template body's entry holds an inline declaration at a reference slot, and
+# that declaration's own slot names `optionalSource`, which exists only where
+# `variables.flag1` is true: the reference names nothing where it is false, and
+# is reported where it is written, inside the inline declaration.
+kind: Telo.Application
+metadata: { name: TemplateEntryInlineRefChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.Definition
+metadata: { name: Source }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Reader }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { source: { x-telo-ref: { kind: Self.Source, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { reader: { x-telo-ref: { kind: Self.Reader, use: dependency } } }
+--- !if
+metadata: { name: optionalSource }
+if: !cel "variables.flag1"
+then: { kind: Self.Source }
+---
+kind: Telo.Definition
+metadata: { name: Pair }
+capability: Telo.Provider
+schema: { type: object }
+resources:
+  - kind: Self.Holder
+    metadata: { name: holder }
+    reader: { kind: Self.Reader, source: !ref optionalSource }
+provide: !ref holder

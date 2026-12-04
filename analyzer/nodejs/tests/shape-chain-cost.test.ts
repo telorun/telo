@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { observeAnalysisRuns, observeKeyCosts, type KeyCost } from "../src/cel-site-judgements.js";
 import { observeShapeVerdicts } from "../src/named-shape-reader.js";
-import { loadGenerated, shapeChain, textChain, unionChain } from "./configuration-cost-fixtures.js";
+import { contractChain, defaultChain, loadGenerated, shapeChain, textChain, unionChain } from "./configuration-cost-fixtures.js";
 
 /**
  * The chain gate: C(k), a resource writing values through k named shapes,
@@ -27,9 +27,20 @@ import { loadGenerated, shapeChain, textChain, unionChain } from "./configuratio
  * bound. Each row also reports the comparisons judged once per pair of shape
  * classes, held to the doubling bound wherever a chain makes any, and the
  * sides of a declaration's cut points the call graph reads it on, held to it
- * on every chain.
+ * on every chain. K(k), a call whose contract names the first of k shapes
+ * nested through each other, is held to the doubling bound on schema and
+ * relation doors and to at most 2k relation sub-verdicts — each a judge entry
+ * counted as an own check's is.
+ * D(k), a call whose contract reads only `s.mode` of the first of k shapes
+ * nested through each other, each varying the default it fills at `mode`, is
+ * held to at most 2k relation sub-verdicts — 4k where each shape also holds
+ * the `mode` of the shape below to an `enum` — to the doubling bound on
+ * schema and relation doors, and to at most one holder pass more than the
+ * boundaries whose fill it writes.
  * A misfit at each depth of C(4),
- * analysed whole, is one finding under its own shape's class.
+ * analysed whole, is one finding under its own shape's class. C(1) and C(4),
+ * analysed whole, judge nothing of the resource once the first configuration
+ * run has started, outside a configuration or dead-branch run.
  *
  * Each case ends when the analysis's first configuration or dead-branch run
  * starts; it completes when it reaches that point (or the end) with no doubling
@@ -51,10 +62,15 @@ interface Measured {
   readonly readings: number;
   /** Sub-verdicts the named-shape reader judges beneath a reference. */
   readonly subVerdicts: number;
+  /** Those beneath a relation's comparison. */
+  readonly relationSubVerdicts: number;
   /** Sub-verdicts judged under a memo key another one was judged under. */
   readonly repeatedKeys: number;
   /** Carves a sub-verdict's key holds by their text. */
   readonly textParts: number;
+  /** The most holder passes of one relation key beyond one more than the
+   *  boundaries whose fill it writes. */
+  readonly passesOver: number;
   readonly completed: boolean;
   /** The bound a stopped case exceeded. */
   readonly stoppedBy?: Bounded;
@@ -102,8 +118,10 @@ async function measure(
   let comparisons = 0;
   let readings = 0;
   let subVerdicts = 0;
+  let relationSubVerdicts = 0;
   let repeatedKeys = 0;
   let textParts = 0;
+  let passesOver = Number.NEGATIVE_INFINITY;
   const keys = new Set<string>();
   let stopped = false;
   let stoppedBy: Bounded | undefined;
@@ -124,8 +142,10 @@ async function measure(
     if (cost.kind === "door" && cost.family === "schema") schemaDoors++;
     if (cost.kind === "door" && cost.family === "relation") relationDoors++;
     if (cost.kind === "graph-side") readings++;
+    if (cost.kind === "relation-passes") passesOver = Math.max(passesOver, cost.passes - 1 - cost.filled);
     if (cost.kind === "sub-verdict") {
       subVerdicts++;
+      if (cost.family === "relation") relationSubVerdicts++;
       if (keys.has(cost.key)) repeatedKeys++;
       keys.add(cost.key);
       textParts += cost.textParts;
@@ -158,8 +178,10 @@ async function measure(
     comparisons,
     readings,
     subVerdicts,
+    relationSubVerdicts,
     repeatedKeys,
     textParts,
+    passesOver,
     completed: !stopped,
     ...(stoppedBy ? { stoppedBy } : {}),
     milliseconds: Math.round(performance.now() - started),
@@ -239,6 +261,92 @@ describe("a chain of k carves each worded per class", () => {
     expectDoublings(found, "readings", "graph sides", table);
     expectDoublings(found, "comparisons", "comparisons", table);
   }, 600_000);
+});
+
+describe("a call's contract through a chain of k varying named shapes", () => {
+  it("judges each shape's class beneath it once", async () => {
+    const found = new Map<number, Measured>();
+    for (const k of KS) {
+      found.set(k, await measure(k, boundAt(k, found), { name: `contract-chain-${k}.yaml`, text: contractChain(k) }));
+    }
+    const table = KS.map((k) => {
+      const m = found.get(k)!;
+      return `k=${k}: ${m.schemaDoors} schema doors, ${m.relationDoors} relation doors, ${m.relationSubVerdicts} relation sub-verdicts of ${m.subVerdicts} (${m.repeatedKeys} repeated keys, ${m.textParts} text parts), ${m.completed ? "completed" : `stopped by ${m.stoppedBy}`} in ${m.milliseconds} ms`;
+    }).join("\n");
+    console.log(table);
+    for (const k of KS) {
+      const m = found.get(k)!;
+      expect.soft(m.relationSubVerdicts, `relation sub-verdicts at k=${k}\n${table}`).toBeLessThanOrEqual(2 * k);
+      expect.soft(m.repeatedKeys, `sub-verdicts sharing a memo key at k=${k}\n${table}`).toBe(0);
+      expect.soft(m.textParts, `carves keyed by their text at k=${k}\n${table}`).toBe(0);
+      expect.soft(m.stoppedBy, `K(${k}) reaches its first configuration run within every bound\n${table}`).toBeUndefined();
+    }
+    expect.soft(found.get(8)!.relationSubVerdicts, `relation sub-verdicts are judged\n${table}`).toBeGreaterThan(0);
+    expectDoublings(found, "schema", "schema doors", table);
+    expectDoublings(found, "relation", "relation doors", table);
+  }, 600_000);
+});
+
+describe("a call's contract reading the fills of a chain of k varying named shapes", () => {
+  for (const constrained of [false, true]) {
+    it(constrained ? "judges each shape's class once per fill of the shape below it reads" : "judges each shape's class once", async () => {
+      const found = new Map<number, Measured>();
+      for (const k of KS) {
+        const fixture = { name: `default-chain-${k}${constrained ? "-constrained" : ""}.yaml`, text: defaultChain(k, constrained) };
+        found.set(k, await measure(k, boundAt(k, found), fixture));
+      }
+      const table = KS.map((k) => {
+        const m = found.get(k)!;
+        return `k=${k}: ${m.schemaDoors} schema doors, ${m.relationDoors} relation doors, ${m.relationSubVerdicts} relation sub-verdicts of ${m.subVerdicts} (${m.repeatedKeys} repeated keys, ${m.textParts} text parts), ${m.passesOver} passes over, ${m.completed ? "completed" : `stopped by ${m.stoppedBy}`} in ${m.milliseconds} ms`;
+      }).join("\n");
+      console.log(table);
+      for (const k of KS) {
+        const m = found.get(k)!;
+        expect.soft(m.relationSubVerdicts, `relation sub-verdicts at k=${k}\n${table}`).toBeLessThanOrEqual((constrained ? 4 : 2) * k);
+        expect.soft(m.repeatedKeys, `sub-verdicts sharing a memo key at k=${k}\n${table}`).toBe(0);
+        expect.soft(m.textParts, `carves keyed by their text at k=${k}\n${table}`).toBe(0);
+        expect.soft(m.passesOver, `holder passes beyond the fills written at k=${k}\n${table}`).toBe(0);
+        expect.soft(m.stoppedBy, `D(${k}) reaches its first configuration run within every bound\n${table}`).toBeUndefined();
+      }
+      expectDoublings(found, "schema", "schema doors", table);
+      expectDoublings(found, "relation", "relation doors", table);
+    }, 600_000);
+  }
+});
+
+describe("the chain analysed whole", () => {
+  it("judges nothing of the resource after the first configuration run starts, outside a run", async () => {
+    for (const k of [1, 4]) {
+      const loaded = await loadGenerated(`shape-chain-${k}.yaml`, shapeChain(k));
+      const route = loaded.manifests.find((m) => m.metadata?.name === "route");
+      let started = false;
+      let inside = 0;
+      const late: string[] = [];
+      const stopRuns = observeAnalysisRuns((purpose) => {
+        if (purpose !== "configuration" && purpose !== "unreachable") return;
+        started = true;
+        inside++;
+      });
+      const stop = observeKeyCosts((cost: KeyCost) => {
+        if (cost.kind === "run" && (cost.purpose === "configuration" || cost.purpose === "unreachable")) {
+          inside--;
+          return;
+        }
+        if (!started || inside > 0) return;
+        if (cost.kind === "door" && (JSON.parse(cost.site) as unknown[])[1] === "route") late.push(`${cost.family} door ${cost.site}`);
+        if (cost.kind === "sub-verdict") late.push(`${cost.family} sub-verdict ${cost.shape}#${cost.index} at ${cost.at}`);
+        if (cost.kind === "normalization" && (cost.declaration as { manifest?: unknown }).manifest === route) late.push("normalization");
+      });
+      try {
+        new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, positions: loaded.positions });
+      } finally {
+        stop();
+        stopRuns();
+      }
+      expect(started, `C(${k}) starts a configuration run`).toBe(true);
+      expect(late, `C(${k}) after its first configuration run`).toEqual([]);
+    }
+  }, 120_000);
 });
 
 describe("a misfit at one depth of the chain", () => {

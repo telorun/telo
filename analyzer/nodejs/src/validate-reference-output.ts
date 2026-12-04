@@ -17,10 +17,13 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { asking, declared, joinJudgements, type ComparisonVerdict, type ConditionJudge, type Judgement, type SchemaComparison } from "./schema-comparison.js";
+import { judgedBy, judgeSchemaComparison } from "./schema-judge.js";
+import { judgeWithoutShapes } from "./schema-validation.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { ResourceDefinition } from "@telorun/sdk";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import {
   analyzerContractScope,
@@ -28,12 +31,11 @@ import {
   type ContractScope,
 } from "./invocation-contract.js";
 import type { ReachSite } from "./reference-reach.js";
-import type { RefSlot } from "./ref-slot.js";
-import { checkSchemaCompatibility } from "./schema-compat.js";
+import type { RefOutputTo, RefSlot } from "./ref-slot.js";
 import { valueDerivedContract } from "./value-derived-contract.js";
 import { callSiteContext, type CallScopes } from "./validate-step-inputs.js";
 import { isResolvedReference } from "./resolved-reference.js";
-import { outputToRefusal } from "./output-to-slot.js";
+import { outputToComparison } from "./output-to-slot.js";
 import { enclosingKeys, placeAt } from "./read-place.js";
 
 /**
@@ -46,7 +48,7 @@ export function producedOutputContract(
   target: Record<string, any> | undefined,
   definition: ResourceDefinition | undefined,
   scope: ContractScope,
-  defs: DefinitionRegistry,
+  defs: DefinitionLookup,
 ): Record<string, any> | undefined {
   return (
     resolveContract("outputType", target, definition, scope)?.schema ??
@@ -62,6 +64,19 @@ export function producedOutputContract(
  *  or holds against what this slot reads. */
 const OUTPUT_ROLES = { source: "the target's output", target: "this slot" };
 
+/** What a target producing `produced` is held to at `slot`: its output
+ *  against the slot's `outputType` — none when the slot asks nothing of the
+ *  result, or the target declares no output. */
+export function referenceOutputComparison(slot: RefSlot, produced: Record<string, any> | undefined): SchemaComparison | undefined {
+  if (!slot.outputType || !produced) return undefined;
+  return { kind: "schema", source: { schema: produced }, target: { schema: slot.outputType }, roles: OUTPUT_ROLES };
+}
+
+/** A schema comparison's conflicts, each a definite mismatch. */
+function issuesOfComparison(verdict: ComparisonVerdict): string[] {
+  return verdict.verdict === "refuses" ? (verdict.conflicts ?? []).map((conflict) => conflict.message) : [];
+}
+
 /**
  * Why a target producing `produced` cannot fill `slot`: one line per definite
  * mismatch against the slot's `outputType`, empty when it can — or when the
@@ -71,16 +86,10 @@ const OUTPUT_ROLES = { source: "the target's output", target: "this slot" };
 export function referenceOutputRefusal(
   slot: RefSlot,
   produced: Record<string, any> | undefined,
-  defs: DefinitionRegistry,
+  defs: DefinitionLookup,
 ): string[] {
-  if (!slot.outputType || !produced) return [];
-  const { compatible, issues } = checkSchemaCompatibility(
-    produced,
-    slot.outputType,
-    (id) => defs.schemaForId(id),
-    OUTPUT_ROLES,
-  );
-  return compatible ? [] : issues;
+  const comparison = referenceOutputComparison(slot, produced);
+  return comparison ? issuesOfComparison(judgeSchemaComparison(comparison, defs)) : [];
 }
 
 export interface ReferenceOutputIssue {
@@ -107,8 +116,11 @@ export function collectReferenceOutputIssues(
   aliases: AliasResolver,
   scopes: CallScopes,
 ): ReferenceOutputIssue[] {
-  const ctx = callSiteContext(manifest, types, defs, aliases, scopes);
-  return sites.flatMap((site) => referenceOutputIssuesAt(manifest, site, types, defs, aliases, scopes, ctx.resolveTarget));
+  const ctx = callSiteContext(manifest, types, defs, aliases, scopes, judgeWithoutShapes);
+  return judgedBy(
+    joinJudgements(sites.map((site) => referenceOutputIssuesAt(manifest, site, types, defs, aliases, scopes, judgeWithoutShapes, ctx.resolveTarget))),
+    defs,
+  ).flat();
 }
 
 /** {@link collectReferenceOutputIssues} for one site of `manifest`, its target
@@ -117,39 +129,47 @@ export function referenceOutputIssuesAt(
   manifest: Record<string, any>,
   site: ReachSite,
   types: DeclarationRequests,
-  defs: DefinitionRegistry,
+  defs: DefinitionLookup,
   aliases: AliasResolver,
   scopes: CallScopes,
+  /** How a projected contract's conditional modifier default judges an entry. */
+  conditions: ConditionJudge,
   resolveTarget: (reference: Record<string, any>, path?: string) => Record<string, any> | undefined,
-): ReferenceOutputIssue[] {
-  const out: ReferenceOutputIssue[] = [];
-  const contractScope = analyzerContractScope(defs, aliases, scopes, types);
+): Judgement<ReferenceOutputIssue[]> {
+  const contractScope = analyzerContractScope(defs, aliases, scopes, types, conditions);
   const readingModule = (manifest.metadata as { module?: string } | undefined)?.module;
   const ref = site.data;
-  if (!ref || typeof ref !== "object" || Array.isArray(ref)) return out;
+  if (!ref || typeof ref !== "object" || Array.isArray(ref)) return [];
   const reference = ref as Record<string, any>;
-  if (typeof reference.kind !== "string") return out;
-  const reported = new Set<string>();
+  if (typeof reference.kind !== "string") return [];
+  const compared: { target: Record<string, any>; slot: RefSlot; comparison: SchemaComparison }[] = [];
   for (const { slot } of site.refs) {
     if (!slot.outputType) continue;
     const target = isResolvedReference(reference) ? resolveTarget(reference, site.path) : reference;
     if (!target) continue;
     const definition = contractScope.resolveIn(reference.kind, readingModule);
-    const issues = referenceOutputRefusal(
-      slot,
-      producedOutputContract(target, definition, contractScope, defs),
-      defs,
-    );
-    if (issues.length === 0) continue;
-    const message =
-      `${targetLabel(target)} does not return what this slot reads from it. The slot requires ` +
-      `an output of ${JSON.stringify(slot.outputType)}; its declared output contract disagrees: ` +
-      `${issues.join("; ")}.`;
-    if (reported.has(message)) continue;
-    reported.add(message);
-    out.push({ path: site.path, message });
+    const comparison = referenceOutputComparison(slot, producedOutputContract(target, definition, contractScope, defs));
+    if (comparison) compared.push({ target, slot, comparison });
   }
-  return out;
+  return declared(
+    compared.map((each) => each.comparison),
+    (verdicts) => {
+      const out: ReferenceOutputIssue[] = [];
+      const reported = new Set<string>();
+      compared.forEach(({ target, slot }, index) => {
+        const issues = issuesOfComparison(verdicts[index]!);
+        if (issues.length === 0) return;
+        const message =
+          `${targetLabel(target)} does not return what this slot reads from it. The slot requires ` +
+          `an output of ${JSON.stringify(slot.outputType)}; its declared output contract disagrees: ` +
+          `${issues.join("; ")}.`;
+        if (reported.has(message)) return;
+        reported.add(message);
+        out.push({ path: site.path, message });
+      });
+      return out;
+    },
+  );
 }
 
 /** The keys of the sibling slot `outputTo` names from the slot at `keys`. */
@@ -170,35 +190,50 @@ export function outputToIssuesAt(
   sibling: unknown,
   siblingPath: string,
   types: DeclarationRequests,
-  defs: DefinitionRegistry,
+  defs: DefinitionLookup,
   aliases: AliasResolver,
   scopes: CallScopes,
+  /** How a projected contract's conditional modifier default judges an entry. */
+  conditions: ConditionJudge,
   resolveTarget: (reference: Record<string, any>, path?: string) => Record<string, any> | undefined,
-): ReferenceOutputIssue[] {
-  const out: ReferenceOutputIssue[] = [];
+): Judgement<ReferenceOutputIssue[]> {
   const source = site.data;
-  if (!isResolvedReference(source) || !isResolvedReference(sibling)) return out;
-  const contractScope = analyzerContractScope(defs, aliases, scopes, types);
+  if (!isResolvedReference(source) || !isResolvedReference(sibling)) return [];
+  const contractScope = analyzerContractScope(defs, aliases, scopes, types, conditions);
   const readingModule = (manifest.metadata as { module?: string } | undefined)?.module;
   const sourceTarget = resolveTarget(source as Record<string, any>, site.path);
   const siblingTarget = resolveTarget(sibling as Record<string, any>, siblingPath);
-  if (!sourceTarget || !siblingTarget) return out;
+  if (!sourceTarget || !siblingTarget) return [];
   const sourceDefinition = contractScope.resolveIn((source as Record<string, any>).kind, readingModule);
   const siblingDefinition = contractScope.resolveIn((sibling as Record<string, any>).kind, readingModule);
   const produced = producedOutputContract(sourceTarget, sourceDefinition, contractScope, defs);
   const consumed = resolveContract("inputType", siblingTarget, siblingDefinition, contractScope)?.schema;
-  const reported = new Set<string>();
-  for (const { slot } of site.refs) {
-    if (!slot.outputTo) continue;
-    const issues = outputToRefusal(produced, consumed, slot.outputTo, (id) => defs.schemaForId(id));
-    if (issues.length === 0) continue;
-    const at = slot.outputTo.from !== undefined ? ` at '${slot.outputTo.from}'` : "";
-    const message =
-      `${targetLabel(sourceTarget)} produces${at} what ${targetLabel(siblingTarget)} at '${siblingPath}' cannot take as ` +
-      `its '${slot.outputTo.member}' input: ${issues.join("; ")}.`;
-    if (reported.has(message)) continue;
-    reported.add(message);
-    out.push({ path: site.path, message });
-  }
-  return out;
+  // The input contract's root, and the output along `from`, are read across
+  // the references naming them.
+  return asking((ask) => {
+    const compared: { outputTo: RefOutputTo; refusal?: string; comparison?: SchemaComparison }[] = [];
+    for (const { slot } of site.refs) {
+      if (!slot.outputTo) continue;
+      const judged = outputToComparison(produced, consumed, slot.outputTo, ask.shape);
+      if (judged) compared.push({ outputTo: slot.outputTo, ...judged });
+    }
+    const comparisons = compared.flatMap((each) => (each.comparison ? [each.comparison] : []));
+    return declared(comparisons, (verdicts) => {
+      const out: ReferenceOutputIssue[] = [];
+      const reported = new Set<string>();
+      let next = 0;
+      for (const { outputTo, refusal, comparison } of compared) {
+        const issues = comparison ? issuesOfComparison(verdicts[next++]!) : [refusal!];
+        if (issues.length === 0) continue;
+        const at = outputTo.from !== undefined ? ` at '${outputTo.from}'` : "";
+        const message =
+          `${targetLabel(sourceTarget)} produces${at} what ${targetLabel(siblingTarget)} at '${siblingPath}' cannot take as ` +
+          `its '${outputTo.member}' input: ${issues.join("; ")}.`;
+        if (reported.has(message)) continue;
+        reported.add(message);
+        out.push({ path: site.path, message });
+      }
+      return out;
+    });
+  });
 }

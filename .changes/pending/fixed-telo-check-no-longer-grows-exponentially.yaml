@@ -1,0 +1,7 @@
+units:
+  analyzer: Fixed
+body: "`telo check` no longer grows exponentially in the depth of named shapes that vary
+  between configurations and reference each other: a resource's own check, a call's
+  contract and a template body entry each read only the shapes they name directly, and
+  what lies beneath a reference is judged once per class of that shape, a finding there
+  carrying the conditions under which it is reached."

@@ -1,0 +1,55 @@
+# Two nested reference slots, each declared by one class of a named shape, the
+# value at each misfitting the schema in force in every configuration: where
+# the outer slot is not, the whole value is the route's content; where it is,
+# the declaration drawn out is judged as its own kind, and its value at the
+# inner slot as its content or, where that slot is too, as a declaration.
+kind: Telo.Application
+metadata: { name: ShapeInlineSlotNestedContent }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  flag2: { env: FLAG_2, type: boolean, default: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  else: { type: object, properties: { child: { type: object, properties: { size: { type: boolean } } } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Inner }
+schema: !if
+  if: !cel "variables.flag2"
+  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  else: { type: object, properties: { size: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Leaf }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Leaf]
+schema: { type: object, properties: { size: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: Middle }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Middle]
+schema:
+  type: object
+  properties:
+    label: { type: string }
+    child: { $ref: "telo://Self/Inner" }
+---
+kind: Telo.Definition
+metadata: { name: Route }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./probe.mjs#Route]
+schema: { type: object, properties: { handler: { $ref: "telo://Self/Outer" } } }
+---
+kind: ShapeInlineSlotNestedContent.Route
+metadata: { name: route }
+handler:
+  kind: ShapeInlineSlotNestedContent.Middle
+  label: 5
+  child:
+    kind: ShapeInlineSlotNestedContent.Leaf
+    size: 3

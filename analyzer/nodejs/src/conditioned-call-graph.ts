@@ -1255,6 +1255,8 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     }
     // The view's nodes, by the view's ids.
     const unionIdOf = new Map<string, { id: string; keys: Keys; manifest: ResourceManifest }>();
+    /** Where each declaration the view draws out is written in the declaration. */
+    const drawnOut = new Map<ResourceManifest, Keys>();
     for (const node of graph.nodes.values()) {
       if (node.type !== "resource") continue;
       const manifest = node.manifest;
@@ -1270,6 +1272,7 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       if (!keys) continue;
       const id = `${rootId}#inline#${JSON.stringify(keys)}`;
       unionIdOf.set(node.id, { id, keys, manifest });
+      drawnOut.set(manifest, keys);
       if (!selector && homeHere(keys)) {
         nodes.push({
           id,
@@ -1296,6 +1299,13 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     });
     for (const node of graph.nodes.values()) {
       if (node.type !== "resource" || !node.scoped || !node.scopeOwner || !node.scopeSite) continue;
+      // A drawn-out holder's scope is read, by name, off where it is written.
+      const scopeHolder = graph.nodes.get(node.scopeOwner);
+      const drawnAt = scopeHolder?.type === "resource" ? drawnOut.get(scopeHolder.manifest) : undefined;
+      if (drawnAt && scopeHolder?.type === "resource") {
+        const address = addressOf(scopeHolder.manifest);
+        if (address) names.declareInline(address, declaration, drawnAt);
+      }
       if (selector) {
         // Read for its edges alone: what names the member is all it needs.
         const owner = graph.nodes.get(node.scopeOwner);

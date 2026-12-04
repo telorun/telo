@@ -1,0 +1,35 @@
+# Class: an own boundary beneath a composite fills nothing. A resource field is
+# held to a named shape reaching a shape varying under `variables.flag1` only
+# through `anyOf`, beside an `enum` on `mode`; creation fills no default inside
+# `anyOf`, so the class filling `mode` changes nothing and the resource is
+# accepted.
+kind: Telo.Application
+metadata: { name: OwnFillComposite }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets:
+  - invoke: !ref holder
+---
+kind: Telo.JsonSchema
+metadata: { name: Options }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, properties: { mode: { default: slow } } }
+  else: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Wrapper }
+schema:
+  anyOf: [{ $ref: "telo://Self/Options" }]
+  properties: { mode: { enum: [fast] } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Invocable
+schema: { type: object, properties: { opts: { $ref: "telo://Self/Wrapper" } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: answer }, value: 1 }
+invoke: !ref answer
+---
+kind: Self.Holder
+metadata: { name: holder }
+opts: {}

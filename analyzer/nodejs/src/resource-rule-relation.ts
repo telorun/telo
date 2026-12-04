@@ -17,9 +17,8 @@ import { importerDefResolver } from "./extends-resolution.js";
 import { inFamily } from "./analysis-families.js";
 import { isJudgementPeer, judgedWithheld } from "./judged-declaration.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
-import type { ModuleCallDispatch } from "@telorun/templating";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { buildCallGraph, nodeIdFor } from "./call-graph.js";
+import { declarationReferences, isGraphDeclaration, nodeIdFor } from "./call-graph.js";
 import type { ReachEnv } from "./reachable-walk.js";
 import { stepBodiesOf } from "./step-bodies.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
@@ -35,6 +34,10 @@ import { resolvedReference } from "./resolved-reference.js";
 import { RESOURCE_RULES_ANNOTATION, declaredResourceRules, readResourceRules, type ResourceRule } from "./resource-rule.js";
 import type { RelationDoor, RelationFinding, DeclarationIdentity } from "./relation-sites.js";
 import type { DeclarationTyping } from "./rule-failing-read.js";
+import type { Ask } from "./schema-comparison.js";
+import { ownKeywordSchema } from "./schema-judge.js";
+import { shapeId } from "./definition-schema-store.js";
+import { parseCanonicalTypeSchemaId } from "@telorun/sdk";
 import { importPathOf, importPathThrough } from "./scoped-name-resolver.js";
 import {
   evaluateResourceRules,
@@ -161,7 +164,7 @@ export function binderOf(door: RuleDoor): PeerBinder {
 
 /** What types each declaration a rule binds: its own kind, in the scope of the
  *  module that wrote it. */
-export function declarationTypingOf(door: RuleDoor): DeclarationTyping {
+export function declarationTypingOf(door: RuleDoor, ask: Ask): DeclarationTyping {
   const { defs, aliases, aliasesByModule } = door;
   return {
     schemaOf: (declaration) => {
@@ -171,13 +174,47 @@ export function declarationTypingOf(door: RuleDoor): DeclarationTyping {
       const schema = definition ? (defs.effectiveSchemaOf(definition) as Record<string, any> | undefined) : undefined;
       return schema && { schema, module: (definition!.metadata as { module?: string } | undefined)?.module };
     },
-    shapeOf: (ref, module) => defs.namedShapeAt(ref, module, moduleAliasScope({ module }, aliases, aliasesByModule)),
+    // Which shape a reference names is the writer's alias scope's; what the
+    // shape holds is a read the judge's driver answers.
+    shapeOf: (ref, module) => {
+      const id = shapeId(ref, module, moduleAliasScope({ module }, aliases, aliasesByModule));
+      const schema = id === undefined ? undefined : ask.announcedShape(id);
+      return schema && { schema, module: parseCanonicalTypeSchemaId(id!)!.moduleName };
+    },
+    refusedByOwnKeywords: (node, value) =>
+      ownKeywordSchema(node, value) !== undefined &&
+      ask.compare({ kind: "value", value, schema: node, keywords: "own" }).verdict === "refuses",
   };
+}
+
+const probes = new WeakMap<object, Map<string, { readonly writer: object; readonly probe: ResourceManifest }>>();
+
+/** `declaration` as a declaration of `kind` in the module `writer` wrote it in —
+ *  one object per declaration, kind and writer, so its references are walked
+ *  once. */
+function probeOf(declaration: Record<string, unknown>, kind: string, writer: ResourceManifest): ResourceManifest {
+  let byKind = probes.get(declaration);
+  if (!byKind) probes.set(declaration, (byKind = new Map()));
+  const known = byKind.get(kind);
+  if (known && known.writer === writer) return known.probe;
+  const metadata = (declaration.metadata ?? {}) as Record<string, unknown>;
+  // An inline declaration is read as one of the module that wrote it.
+  const probe = {
+    ...declaration,
+    kind,
+    metadata: {
+      ...(writer.metadata as Record<string, unknown> | undefined),
+      ...metadata,
+      name: typeof metadata.name === "string" ? metadata.name : `${String(writer.metadata?.name ?? "")}#inline`,
+    },
+  } as unknown as ResourceManifest;
+  byKind.set(kind, { writer, probe });
+  return probe;
 }
 
 /** What a `reachable:` walk reads of the registry: canonical kinds read in the
  *  scope of the module that wrote them, the subtype index, and each
- *  declaration's step `invoke:` slots from the call graph's own step walk. */
+ *  declaration's step `invoke:` slots from its references' own step walk. */
 function reachEnvOf(door: RuleDoor, isDependency: (module: string) => boolean): ReachEnv {
   const { defs, aliases, aliasesByModule } = door;
   const descendants = new Map<string, ReadonlySet<string>>();
@@ -199,21 +236,11 @@ function reachEnvOf(door: RuleDoor, isDependency: (module: string) => boolean): 
       const definition = defs.resolve(kind);
       const schema = definition ? (defs.effectiveSchemaOf(definition) as Record<string, any> | undefined) : undefined;
       if (!schema || stepBodiesOf(declaration, schema).length === 0) return [];
-      const metadata = (declaration.metadata ?? {}) as Record<string, unknown>;
-      // An inline declaration is read as one of the module that wrote it.
-      const probe = {
-        ...declaration,
-        kind,
-        metadata: {
-          ...(writer.metadata as Record<string, unknown> | undefined),
-          ...metadata,
-          name: typeof metadata.name === "string" ? metadata.name : `${String(writer.metadata?.name ?? "")}#inline`,
-        },
-      } as unknown as ResourceManifest;
-      const graph = buildCallGraph([probe], defs, { aliases, aliasesByModule });
-      return graph
-        .steps(nodeIdFor(probe))
-        .flatMap((step) => (step.refSlots ?? []).map((slot) => ({ path: slot.path, kinds: slot.kinds, uses: slot.uses })));
+      const probe = probeOf(declaration, kind, writer);
+      if (!isGraphDeclaration(probe)) return [];
+      return declarationReferences(probe, defs, { aliases, aliasesByModule }).steps.flatMap((step) =>
+        (step.refSlots ?? []).map((slot) => ({ path: slot.path, kinds: slot.kinds, uses: slot.uses })),
+      );
     },
   };
 }
@@ -366,7 +393,13 @@ function describedAt(owner: ResourceManifest, report: ResourceRuleDiagnostic): R
  *  declares met anything to iterate. Each rule is judged as its DECLARER's —
  *  the kind along `extends` that wrote it: its conditions call that kind's
  *  module, and a defect in it is that kind's. */
-export function resourceRuleFindings(identity: DeclarationIdentity, door: RuleDoor): RelationFinding[] {
+export function resourceRuleFindings(
+  identity: DeclarationIdentity,
+  door: RuleDoor,
+  ask: Ask,
+  /** How a message names a declaration, where not as `<kind>/<name>`. */
+  named?: (manifest: ResourceManifest) => string | undefined,
+): RelationFinding[] {
   const declared = door.declared(identity);
   if (declared.status !== "ok") return [];
   const { defs, aliases } = door;
@@ -396,10 +429,10 @@ export function resourceRuleFindings(identity: DeclarationIdentity, door: RuleDo
       binder,
       subjectKind,
       coReferrerGroups(door, group.declarer, ruleDef),
-      declarationTypingOf(door),
+      declarationTypingOf(door, ask),
       coDeclaredGroups(door, group.declarer, ruleDef),
     );
-    for (const report of reportResourceRules(subject, declarer, findings, !declarerModule || door.rootModules.has(declarerModule))) {
+    for (const report of reportResourceRules(subject, declarer, findings, !declarerModule || door.rootModules.has(declarerModule), named)) {
       if (report.evaluationFailure) {
         out.push({
           diagnostic: ruleCarrier(subject, {
@@ -434,21 +467,6 @@ export function resourceRuleFindings(identity: DeclarationIdentity, door: RuleDo
     }
   }
   return out;
-}
-
-/** A lazy dispatch: the function table is built on the first call a condition makes. */
-export class LazyDispatch extends Map<string, (...args: any[]) => unknown> {
-  constructor(private readonly table: () => ModuleCallDispatch) {
-    super();
-  }
-
-  override get(qualified: string) {
-    return this.table().get(qualified);
-  }
-
-  override has(qualified: string): boolean {
-    return this.table().has(qualified);
-  }
 }
 
 /** Where a carrier's verdict marks a diagnostic it decides. */

@@ -161,7 +161,8 @@ it("ends on a shape that references itself in place", () => {
   } catch (thrown) {
     error = thrown;
   }
-  const typing = { schemaOf: () => ({ schema, module: "own" }), shapeOf: () => undefined };
+  // No node on the cycle says anything of the value itself.
+  const typing = { schemaOf: () => ({ schema, module: "own" }), shapeOf: () => undefined, refusedByOwnKeywords: () => false };
   expect(failedOnRefusedData(error, compiled.root, { self: { value: self } }, typing)).toBe(false);
 });
 

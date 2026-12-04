@@ -729,6 +729,9 @@ export function readNodes(
       // A member a binding could not bind is read the moment anything is read
       // through it.
       if (unboundFailureOf(current)) break;
+      // A value not known until creation is read whole by any member read
+      // through it: what its sentinel holds is no member of the value.
+      if (dynamicNode(current, path)) break;
       if (segment === INDEX_SEGMENT) break;
       // A presence test depends on the keys of the owner of its member: on the
       // owner's value only when the owner is itself not yet known.
@@ -737,7 +740,6 @@ export function readNodes(
         return;
       }
       if (segment === EACH_SEGMENT) {
-        if (dynamicNode(current, path)) break;
         if (i === chain.length - 1) return;
         const whole = chain[i + 1] === ELEMENT_SEGMENT;
         if (Array.isArray(current)) {

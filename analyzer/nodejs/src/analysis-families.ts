@@ -26,8 +26,6 @@ export const UNION_PASS_FAMILIES = [
   "resourceInputs",
   "optionalInputReferences",
   "templateBody",
-  "templateForwards",
-  "templateRelations",
   "needTable",
   "texts",
   "moduleDocuments",

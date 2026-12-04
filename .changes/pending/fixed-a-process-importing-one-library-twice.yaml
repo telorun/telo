@@ -1,0 +1,6 @@
+units:
+  kernel: Fixed
+body: A process importing one library twice under different inputs validates each
+  resource against the named shape its own import selects, where it validated every
+  import's resources against whichever import registered the shape first, including
+  across runs reading the validator cache.

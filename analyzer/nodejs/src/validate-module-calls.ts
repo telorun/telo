@@ -2,7 +2,8 @@
  * **Module calls, judged at the site they are written.**
  *
  * Every module call an expression makes (`Billing.format(x)`) is resolved
- * through `ModuleFunctionIndex` and checked against what it reaches:
+ * through the shared function index (`module-function-index.ts`) and checked
+ * against what it reaches:
  *
  *  - `FUNCTION_UNRESOLVED` — the name reaches no resource;
  *  - `FUNCTION_NOT_EXPORTED` — the imported library declares it and keeps it
@@ -35,7 +36,7 @@ import { withQuotedPath } from "./quoted-place.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { CallSite } from "@telorun/templating";
 import { moduleCallsInSource } from "./cel-access-chains.js";
-import type { ModuleFunctionIndex } from "./module-function-index.js";
+import type { FunctionReader } from "./module-function-index.js";
 import type { UnboundCallSource } from "./unbound-call-site.js";
 import {
   celRootTypeSatisfiesJsonSchema,
@@ -74,20 +75,16 @@ export interface ModuleCallSite {
 
 export function moduleCallDiagnostics(
   site: ModuleCallSite,
-  index: ModuleFunctionIndex,
+  index: FunctionReader,
 ): AnalysisDiagnostic[] {
   if (!index.isOwned(site.manifest)) return [];
   const out: AnalysisDiagnostic[] = [];
   const { manifest, resource, filePath, path } = site;
   const prefix = `${manifest.kind}/${resource.name}: CEL at '${path}' calls`;
   const push = (code: string, message: string) =>
-    out.push({
-      severity: DiagnosticSeverity.Error,
-      code,
-      source: SOURCE,
-      message,
-      data: { resource, filePath, path },
-    });
+    out.push(
+      withQuotedPath({ severity: DiagnosticSeverity.Error, code, source: SOURCE, message, data: { resource, filePath, path } }, path),
+    );
   // A name reported once per expression, however often it is called: the same
   // name reaches the same resource at every call in one expression.
   const reported = new Set<string>();
@@ -259,7 +256,7 @@ export function unboundSourceDiagnostics(
   filePath: string | undefined,
   sources: readonly UnboundCallSource[],
   moduleNames: ReadonlySet<string>,
-  index: Pick<ModuleFunctionIndex, "isOwned">,
+  index: Pick<FunctionReader, "isOwned">,
 ): AnalysisDiagnostic[] {
   if (!index.isOwned(manifest)) return [];
   const resource = { kind: manifest.kind as string, name: manifest.metadata?.name as string };

@@ -1,0 +1,8 @@
+# One bucket, exported; each import of this library is an instance of its own.
+kind: Telo.Library
+metadata: { name: ReferrerStore }
+imports: { Co: ../../resource-rule-co-referrers/kinds }
+exports: { resources: [store] }
+---
+kind: Co.Bucket
+metadata: { name: store }

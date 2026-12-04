@@ -68,6 +68,7 @@ export function analyzeCelWithTree(
 
   const checked = env.celEnv.check(parsed, {
     schemaNodes: true,
+    ...(env.schemaDependencies ? { schemaDependencies: true } : {}),
     ...(env.assumptions && env.assumptions.length > 0 ? { assumptions: env.assumptions } : {}),
   });
   const audit = auditCalls(source, ast, env.celEnv, env.moduleCallFlags, checked);
@@ -184,6 +185,7 @@ export function analyzeCelWithTree(
       ...(type === undefined ? {} : { type }),
       ...(checkedType === undefined ? {} : { checkedType }),
       ...(origins === undefined ? {} : { origins }),
+      ...(checked.schemaDependencies ? { schemaDependencies: checked.schemaDependencies } : {}),
       ...(ast.kind === "literal" && ast.literal.type === "string"
         ? { stringLiteral: ast.literal.value }
         : {}),

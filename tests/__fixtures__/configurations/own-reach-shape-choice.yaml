@@ -1,0 +1,33 @@
+# A value beneath a named shape that names a second shape at `next` only where
+# flag1 holds; the second types `y` an integer where flag2 holds. The text
+# written at `y` is refused only where both hold: the second shape is reached,
+# and it asks for an integer.
+kind: Telo.Application
+metadata: { name: OwnReachShapeChoice }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  flag2: { env: FLAG_2, type: boolean, default: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, properties: { next: { $ref: "telo://Self/Inner" } } }
+  else: { type: object, properties: { next: { type: object } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Inner }
+schema: !if
+  if: !cel "variables.flag2"
+  then: { type: object, properties: { y: { type: integer } } }
+  else: { type: object, properties: { y: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
+schema: { type: object, properties: { s: { $ref: "telo://Self/Outer" } } }
+---
+kind: OwnReachShapeChoice.Holder
+metadata: { name: holder }
+s: { next: { y: text } }

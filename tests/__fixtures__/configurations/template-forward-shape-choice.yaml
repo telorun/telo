@@ -1,0 +1,28 @@
+# A template forwards `self.amount` into a body entry whose field is `Amount`,
+# a shape varying under `variables.flag1`: the schema the template declares
+# for it is assignable in neither class, with a different text in each.
+kind: Telo.Application
+metadata: { name: TemplateForwardShapeChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Amount }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: integer }
+  else: { type: boolean }
+---
+kind: Telo.Definition
+metadata: { name: Table }
+capability: Telo.Runnable
+schema: { type: object, properties: { amount: { $ref: "telo://Self/Amount" } } }
+---
+kind: Telo.Definition
+metadata: { name: Priced }
+capability: Telo.Runnable
+schema: { type: object, properties: { amount: { type: string } } }
+resources:
+  - kind: Self.Table
+    metadata: { name: table }
+    amount: !cel "self.amount"
+run: !ref table

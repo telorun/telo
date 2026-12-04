@@ -1,0 +1,42 @@
+# One library imported twice, `whole: true` and `whole: false`: the library's own
+# shape evaluates `amount` at load in one class and leaves it to runtime in the
+# other, so the same written expression reaches the controller differently.
+kind: Telo.Application
+metadata: { name: LibraryImportConfigurationView }
+imports:
+  Assert: ../modules/assert
+  Whole: { source: ./__fixtures__/configurations/library-eval-class-lib, variables: { whole: true } }
+  Part: { source: ./__fixtures__/configurations/library-eval-class-lib, variables: { whole: false } }
+targets:
+  - !ref verify
+---
+kind: Whole.Amounted
+metadata: { name: whole }
+price: { amount: !cel "1 + 2" }
+---
+kind: Whole.Priced
+metadata: { name: wholePriced }
+price: { amount: !cel "1 + 2" }
+---
+kind: Part.Amounted
+metadata: { name: part }
+price: { amount: !cel "1 + 2" }
+---
+kind: Telo.Sequence
+metadata: { name: verify }
+steps:
+  - name: wholeAmount
+    invoke: !ref whole
+  - name: partAmount
+    invoke: !ref part
+  - name: wholeBody
+    invoke: !ref wholePriced
+  - name: wholeIsComputed
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.wholeAmount.result", expected: { evaluated: true, amount: 3 } }
+  - name: partIsRuntime
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.partAmount.result", expected: { evaluated: false, amount: null } }
+  - name: wholeBodyReadsComputed
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.wholeBody.result", expected: "3" }

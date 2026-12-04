@@ -1,0 +1,58 @@
+# Template bodies splice entries into a mapping whose values are `Price`,
+# whose `amount` names `Amount`, varying under `variables.flag1`: `Prices`'s
+# entry misfits in both classes, with a different text in each, and
+# `Counts`'s only where `Amount` is a boolean.
+kind: Telo.Application
+metadata: { name: TemplateSpliceShapeChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Amount }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: integer }
+  else: { type: boolean }
+---
+kind: Telo.JsonSchema
+metadata: { name: Price }
+schema: { type: object, properties: { amount: { $ref: "telo://Self/Amount" } } }
+---
+kind: Telo.Definition
+metadata: { name: Table }
+capability: Telo.Runnable
+schema:
+  type: object
+  properties:
+    columns: { type: object, additionalProperties: { $ref: "telo://Self/Price" } }
+---
+kind: Telo.Definition
+metadata: { name: Prices }
+capability: Telo.Runnable
+schema:
+  type: object
+  properties: { fields: { type: object, additionalProperties: { type: string } } }
+resources:
+  - kind: Self.Table
+    metadata: { name: table }
+    columns:
+      ...: !for-each
+        in: !cel "self.fields"
+        key: !cel "each.key"
+        emit: { amount: text }
+run: !ref table
+---
+kind: Telo.Definition
+metadata: { name: Counts }
+capability: Telo.Runnable
+schema:
+  type: object
+  properties: { fields: { type: object, additionalProperties: { type: string } } }
+resources:
+  - kind: Self.Table
+    metadata: { name: table }
+    columns:
+      ...: !for-each
+        in: !cel "self.fields"
+        key: !cel "each.key"
+        emit: { amount: 5 }
+run: !ref table

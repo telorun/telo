@@ -1,0 +1,37 @@
+# Class: a relation sub-verdict's fill read in validator order. A contract member
+# names a shape varying under `variables.flag1` through `allOf`, and declares
+# its own `mode` default beside it with an `enum`; the shape's members run
+# first, so where its class fills `mode` the member's own default never
+# applies and the `enum` refuses the shape's value.
+kind: Telo.Application
+metadata: { name: RelationFillOrder }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref run]
+---
+kind: Telo.JsonSchema
+metadata: { name: Options }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, properties: { mode: { default: slow } } }
+  else: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Contract }
+schema:
+  type: object
+  properties:
+    opts:
+      allOf: [{ $ref: "telo://Self/Options" }]
+      properties: { mode: { default: fast, enum: [fast] } }
+---
+kind: Telo.Value
+metadata: { name: target }
+inputType: !ref Contract
+value: 1
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: called
+    invoke: !ref target
+    inputs: { opts: {} }

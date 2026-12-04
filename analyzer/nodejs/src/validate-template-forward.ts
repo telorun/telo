@@ -1,17 +1,11 @@
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionLookup } from "./definition-registry.js";
 import { effectiveAuthorSchema } from "./extends-resolution.js";
-import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { readRefSlot } from "./ref-slot.js";
-import { checkSchemaCompatibility } from "./schema-compat.js";
 import { gatherPropertySchemas, resolveLocalRef } from "./schema-walk.js";
-import { templateBodies } from "./template-body.js";
-import { formatPath, templateForwardsOf } from "./template-forward.js";
-import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-
-const SOURCE = "telo-analyzer";
+import { formatPath, type TemplateForward } from "./template-forward.js";
 
 /**
  * A FORWARDED FIELD MUST BE DECLARED ASSIGNABLE TO WHERE IT GOES.
@@ -24,75 +18,78 @@ const SOURCE = "telo-analyzer";
  * its own line, pointing at a constraint the kind's schema never mentioned.
  *
  * Reported at the declaring kind, in its own module's analysis, through the
- * comparison every other contract check uses (`checkSchemaCompatibility`), so
- * only a DEFINITE mismatch is reported — a type conflict, a field the entry
- * requires that the declaration does not have. Both sides are read the way a
- * resource of their kind is validated: local `$ref`s against their own schema,
- * a static `x-telo-schema-from` against the kind that declares it.
+ * comparison every other contract check uses, so only a DEFINITE mismatch is
+ * reported — a type conflict, a field the entry requires that the declaration
+ * does not have. Both sides are read the way a resource of their kind is
+ * validated: local `$ref`s against their own schema, a static
+ * `x-telo-schema-from` against the kind that declares it; a named shape is
+ * left a reference, which the comparison judges.
  *
- * Entry-module-scoped: a dependency's kinds are its own to fix. Browser-safe.
+ * Read per forward by the `templateForwards` relation reader. Browser-safe.
  */
-export function validateTemplateForwards(
-  manifests: readonly ResourceManifest[],
-  registry: DefinitionRegistry,
+export interface TemplateForwardComparison {
+  /** The schema the definition declares for the forwarded path. */
+  readonly declared: Record<string, any>;
+  /** The entry field's schema. */
+  readonly target: Record<string, any>;
+  /** Where a mismatch is reported in the definition. */
+  readonly path: string;
+  /** The finding's text, its comparison's issues given. */
+  message(issues: readonly string[]): string;
+}
+
+/** The definition fields the comparison reads beside its body entry. */
+export const TEMPLATE_FORWARD_DEFINITION_FIELDS = ["schema", "extends", "base"] as const;
+
+/**
+ * What `forward`, written in the body entry `entry` at `index` of the
+ * definition `definition` (its identity and {@link TEMPLATE_FORWARD_DEFINITION_FIELDS}),
+ * is held to — undefined where the entry's kind or either side does not
+ * resolve.
+ */
+export function templateForwardComparison(
+  definition: Record<string, any>,
+  entry: ResourceManifest,
+  index: number,
+  forward: TemplateForward,
+  registry: DefinitionLookup,
   aliases: AliasResolver,
   aliasesByModule: Map<string, AliasResolver>,
   rootModules: ReadonlySet<string>,
-): AnalysisDiagnostic[] {
-  const out: AnalysisDiagnostic[] = [];
+): TemplateForwardComparison | undefined {
   const scopes = { aliasesByModule, rootModules };
   const resolveDef = moduleScopedDefResolver<ResourceDefinition>(registry, aliases, scopes);
-
-  for (const m of manifests) {
-    if (m.kind !== "Telo.Definition" || isForwardedDeclaration(m)) continue;
-    const meta = m.metadata as { name?: string; module?: string; source?: string } | undefined;
-    if (typeof meta?.name !== "string") continue;
-    if (meta.module && !rootModules.has(meta.module)) continue;
-    const definition = m as unknown as ResourceDefinition;
-    const ownSchema = (m as { schema?: unknown }).schema as Record<string, any> | undefined;
-    const authorSchema = effectiveAuthorSchema(definition, resolveDef);
-    const ownScope = moduleAliasScope(m.metadata, aliases, aliasesByModule);
-
-    for (const body of templateBodies(m, registry, aliases, scopes)) {
-      if (!body.definition) continue;
-      const entrySchema = registry.effectiveSchemaOf(body.definition) as Record<string, any> | undefined;
-      if (!entrySchema) continue;
-      const entryScope = moduleAliasScope(body.definition.metadata, aliases, aliasesByModule);
-      const entryName = body.manifest.metadata?.name;
-
-      for (const forward of templateForwardsOf(body.manifest)) {
-        const declared = schemaAt(authorSchema, forward.self, registry, ownScope);
-        const target = schemaAt(entrySchema, forward.at, registry, entryScope);
-        if (!declared || !target) continue;
-        const { compatible, issues } = checkSchemaCompatibility(declared, target, (ref) =>
-          registry.schemaForId(ref),
-        );
-        if (compatible) continue;
-        const selfPath = forward.self.join(".");
-        const at = formatPath(forward.at);
-        out.push({
-          severity: DiagnosticSeverity.Error,
-          code: "TEMPLATE_FORWARD_INCOMPATIBLE",
-          source: SOURCE,
-          message:
-            `Telo.Definition/${meta.name}: '${selfPath}' is forwarded by '!cel "self.${selfPath}"' ` +
-            `into the ${body.manifest.kind} entry '${typeof entryName === "string" ? entryName : body.prefix}' ` +
-            `at '${at}', but the schema declared for it here is not assignable to that field's: ` +
-            `${issues.join("; ")}. A consumer's value is checked against the entry's field, so a ` +
-            `declaration disagreeing with it describes values the entry refuses: align it with ` +
-            `the entry's field.`,
-          data: {
-            resource: { kind: m.kind, name: meta.name },
-            filePath: meta.source,
-            path: declaredIn(ownSchema, forward.self)
-              ? `schema.${forward.self.map((key) => `properties.${key}`).join(".")}`
-              : `${body.prefix}.${at}`,
-          },
-        });
-      }
-    }
-  }
-  return out;
+  if (typeof entry.kind !== "string") return undefined;
+  const canonical = moduleAliasScope(definition.metadata, aliases, aliasesByModule)?.resolveKind(entry.kind);
+  const entryDefinition = registry.resolve(entry.kind) ?? (canonical ? registry.resolve(canonical) : undefined);
+  if (!entryDefinition) return undefined;
+  const entrySchema = registry.effectiveSchemaOf(entryDefinition) as Record<string, any> | undefined;
+  if (!entrySchema) return undefined;
+  const authorSchema = effectiveAuthorSchema(definition as unknown as ResourceDefinition, resolveDef);
+  const ownScope = moduleAliasScope(definition.metadata, aliases, aliasesByModule);
+  const entryScope = moduleAliasScope(entryDefinition.metadata, aliases, aliasesByModule);
+  const declared = schemaAt(authorSchema, forward.self, registry, ownScope);
+  const target = schemaAt(entrySchema, forward.at, registry, entryScope);
+  if (!declared || !target) return undefined;
+  const name = (definition.metadata as { name?: string }).name;
+  const entryName = entry.metadata?.name;
+  const prefix = `resources[${index}]`;
+  const selfPath = forward.self.join(".");
+  const at = formatPath(forward.at);
+  return {
+    declared,
+    target,
+    path: declaredIn(definition.schema as Record<string, any> | undefined, forward.self)
+      ? `schema.${forward.self.map((key) => `properties.${key}`).join(".")}`
+      : `${prefix}.${at}`,
+    message: (issues) =>
+      `Telo.Definition/${name}: '${selfPath}' is forwarded by '!cel "self.${selfPath}"' ` +
+      `into the ${entry.kind} entry '${typeof entryName === "string" ? entryName : prefix}' ` +
+      `at '${at}', but the schema declared for it here is not assignable to that field's: ` +
+      `${issues.join("; ")}. A consumer's value is checked against the entry's field, so a ` +
+      `declaration disagreeing with it describes values the entry refuses: align it with ` +
+      `the entry's field.`,
+  };
 }
 
 /** Whether the definition's OWN `schema:` writes this property chain — where a
@@ -112,7 +109,7 @@ function declaredIn(schema: Record<string, any> | undefined, path: readonly (str
 function schemaAt(
   root: Record<string, any>,
   path: readonly (string | number)[],
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   scope: AliasResolver,
 ): Record<string, any> | undefined {
   let node: Record<string, any> | undefined = root;
@@ -143,7 +140,7 @@ function schemaAt(
 /** The schema of the one kind a reference slot names. */
 function referencedKindSchema(
   node: Record<string, any>,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
 ): Record<string, any> | undefined {
   const slot = readRefSlot(node);
   if (!slot || slot.kinds.length !== 1) return undefined;
@@ -159,7 +156,7 @@ function referencedKindSchema(
 function readThrough(
   node: Record<string, any> | undefined,
   root: Record<string, any> | undefined,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   scope: AliasResolver,
 ): { node: Record<string, any> | undefined; root: Record<string, any> | undefined } {
   let current = node;
@@ -190,7 +187,7 @@ function readThrough(
 function materialize(
   node: Record<string, any>,
   root: Record<string, any> | undefined,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   scope: AliasResolver,
   seen: ReadonlySet<string>,
 ): Record<string, any> {

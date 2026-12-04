@@ -13,7 +13,8 @@ import {
   type ReachRef,
   type SchemaReach,
 } from "./reference-reach.js";
-import { substituteCelFields } from "./schema-compat.js";
+import type { ComparisonPlan, ComparisonVerdict, ValueComparison } from "./schema-comparison.js";
+import { judgePlan, type SchemaJudgeRegistry } from "./schema-judge.js";
 import type { SchemaValidationOutcome, ValidationUnfinished } from "./schema-validation.js";
 import type { StandIns } from "./stand-in-findings.js";
 
@@ -120,18 +121,6 @@ function anyOutcome<T>(items: readonly T[], outcomeOf: (item: T) => ValueBranchO
   return unfinished ?? "refuses";
 }
 
-/** All of `outcomes`, asked lazily: refuses when one refuses, else unfinished
- *  when one could not finish, else accepts. */
-function everyOutcome<T>(items: readonly T[], outcomeOf: (item: T) => ValueBranchOutcome): ValueBranchOutcome {
-  let unfinished: ValidationUnfinished | undefined;
-  for (const item of items) {
-    const outcome = outcomeOf(item);
-    if (outcome === "refuses") return "refuses";
-    if (typeof outcome === "object") unfinished ??= outcome;
-  }
-  return unfinished ?? "accepts";
-}
-
 /**
  * Whether a value at a ref slot satisfies one of the slot's VALUE branches —
  * a storage class beside a `!ref`, so it is a value and not a malformed
@@ -167,10 +156,25 @@ export function satisfiesValueBranch(
   });
 }
 
+/** A value branch held to a value: compiled first, a branch that does not
+ *  compile refusing it, and only whether it accepts read. */
+function branchLeaf(value: unknown, branch: Record<string, any>, substituteAgainst?: { schema: Record<string, any>; root: Record<string, any> | undefined }): ValueComparison {
+  return {
+    kind: "value",
+    value,
+    schema: valueBranchSchema(branch),
+    uncompiled: "refuses",
+    ...(substituteAgainst
+      ? { substitute: { decode: false, schema: substituteAgainst.schema, root: substituteAgainst.root, throughShapes: false } }
+      : {}),
+  };
+}
+
 /**
- * Whether the value at a reference site satisfies one of its value branches:
- * a branch of a slot node's own union, or a pattern-level alternative whose
- * union members all accept the concrete value at their union's position.
+ * Whether the value at a reference site satisfies one of its value branches,
+ * as a plan: a branch of a slot node's own union, or a pattern-level
+ * alternative whose union members all accept the concrete value at their
+ * union's position.
  *
  * The member condition is JSON Schema's own: a union accepts a value only when
  * the WHOLE object fits one member, so in a discriminated union the rest of the
@@ -181,66 +185,76 @@ export function satisfiesValueBranch(
  * declares, never as the tag object, which would fail the branch and leave the
  * list to be read as a malformed reference.
  */
-export function satisfiesSiteValue(
+export function siteValuePlan(
   value: unknown,
   refs: readonly Pick<ReachRef, "node" | "alternatives" | "declaredIn">[],
-  registry: ValueBranchValidator,
-): ValueBranchOutcome {
-  return anyOutcome(refs, (ref) =>
-    anyOutcome<() => ValueBranchOutcome>(
-      [
-        () =>
-          anyOutcome(readRefSlot(ref.node)?.valueBranches ?? [], (branch) => {
-            const standIns: StandIns = new Map();
-            const substituted = substituteCelFields(
-              value,
-              valueBranchSchema(branch),
-              ref.declaredIn.document,
-              { standIns },
-            );
-            return satisfiesValueBranch(substituted, [branch], registry, standIns);
-          }),
-        () =>
-          anyOutcome(ref.alternatives, ({ node, members }) =>
-            members === undefined
-              ? "refuses"
-              : everyOutcome<() => ValueBranchOutcome>(
-                  [
-                    () => satisfiesValueBranch(value, [node], registry),
-                    () =>
-                      everyOutcome(members, ({ member, document, value: at }) => {
-                        const standIns: StandIns = new Map();
-                        const substituted = substituteCelFields(at, member, document, { standIns });
-                        return satisfiesValueBranch(substituted, [member], registry, standIns);
-                      }),
-                  ],
-                  (ask) => ask(),
-                ),
+): ComparisonPlan {
+  return {
+    kind: "any",
+    of: refs.map((ref) => ({
+      kind: "any",
+      of: [
+        {
+          kind: "any",
+          of: (readRefSlot(ref.node)?.valueBranches ?? []).map((branch) =>
+            branchLeaf(value, branch, { schema: valueBranchSchema(branch), root: ref.declaredIn.document }),
           ),
+        },
+        {
+          kind: "any",
+          of: ref.alternatives.map(({ node, members }) =>
+            members === undefined
+              ? { kind: "any", of: [] }
+              : {
+                  kind: "all",
+                  of: [
+                    branchLeaf(value, node),
+                    {
+                      kind: "all",
+                      of: members.map(({ member, document, value: at }) => branchLeaf(at, member, { schema: member, root: document })),
+                    },
+                  ],
+                },
+          ),
+        },
       ],
-      (ask) => ask(),
-    ),
-  );
+    })),
+  };
 }
 
 /**
- * Whether the value at a reference site is a VALUE rather than a reference.
+ * Whether the value at a reference site is a VALUE rather than a reference, as
+ * a plan.
  *
  * A scalar at a slot whose own node unions a value branch is left to that
  * branch, which AJV already judges beside the reference branch. A pattern-level
  * alternative (a sibling `anyOf` / `oneOf` branch giving the key a value) has no
  * such judge — the reference branch beside it constrains nothing AJV sees — so
- * there the value must satisfy a branch itself ({@link satisfiesSiteValue}), or
- * a string fitting no branch would pass as neither.
+ * there the value must satisfy a branch itself ({@link siteValuePlan}), or a
+ * string fitting no branch would pass as neither.
  */
+export function valueAtSlotPlan(
+  value: unknown,
+  refs: readonly Pick<ReachRef, "node" | "alternatives" | "declaredIn">[],
+): ComparisonPlan {
+  const nodeUnionsValue = refs.some((ref) => (readRefSlot(ref.node)?.valueBranches.length ?? 0) > 0);
+  if (nodeUnionsValue && typeof value !== "object") return { kind: "all", of: [] };
+  return siteValuePlan(value, refs);
+}
+
+/** A value plan's verdict as a value-branch outcome. */
+export function valueBranchOutcomeOf(verdict: ComparisonVerdict): ValueBranchOutcome {
+  if (verdict.verdict === "accepts") return "accepts";
+  return verdict.verdict === "unfinished" ? verdict.unfinished : "refuses";
+}
+
+/** {@link valueAtSlotPlan}, judged against `registry`. */
 export function isValueAtSlot(
   value: unknown,
   refs: readonly Pick<ReachRef, "node" | "alternatives" | "declaredIn">[],
-  registry: ValueBranchValidator,
+  registry: SchemaJudgeRegistry,
 ): ValueBranchOutcome {
-  const nodeUnionsValue = refs.some((ref) => (readRefSlot(ref.node)?.valueBranches.length ?? 0) > 0);
-  if (nodeUnionsValue && typeof value !== "object") return "accepts";
-  return satisfiesSiteValue(value, refs, registry);
+  return valueBranchOutcomeOf(judgePlan(valueAtSlotPlan(value, refs), registry));
 }
 
 /** The accepted kinds a node declares, unioned across a `kind:` list and across

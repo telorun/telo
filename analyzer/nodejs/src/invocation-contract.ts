@@ -12,13 +12,14 @@ import {
 } from "@telorun/sdk";
 import { declaredShapeOf } from "./derived-shape.js";
 import { resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
+import { reachBoundary } from "./schema-carve.js";
 import { AliasResolver, moduleScopedDefResolver, type ModuleScopes } from "./alias-resolver.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { referenceLookup, scopeReadAt } from "./scoped-name-resolver.js";
 import type { ScopeSite } from "./scope-address.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
-import { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionLookup } from "./definition-registry.js";
 import {
   type ContractDirection,
   contractDeclarer,
@@ -27,6 +28,7 @@ import {
 } from "./extends-resolution.js";
 import { READS_IDENTITY, type ReadPlace, type ReferentReads } from "./read-place.js";
 import { projectionFromReads } from "./schema-projection.js";
+import type { ConditionJudge } from "./schema-comparison.js";
 import { valueDerivedSlot } from "./value-derived-contract.js";
 import { membersSlotOf } from "./members-value-slot.js";
 import { resolveRefIn } from "./schema-compat.js";
@@ -50,14 +52,16 @@ export type { ContractDirection };
  *  is the top-level entry point, where the kind was written by the READING
  *  module and there is no declaring definition yet. */
 export function analyzerContractScope(
-  defs: DefinitionRegistry,
+  defs: DefinitionLookup,
   aliases: AliasResolver,
   scopes: ModuleScopes,
   declarations: DeclarationRequests,
+  conditions: ConditionJudge,
 ): ContractScope & { resolveIn(kind: string, module?: string): ResourceDefinition | undefined } {
   const resolve = moduleScopedDefResolver<ResourceDefinition>(defs, aliases, scopes);
   return {
     resolveDefinition: resolve,
+    conditions,
     resolveIn: resolve.in,
     declarationsFor: () => declarations,
     projectionModules: projectionModules(defs, aliases, scopes),
@@ -72,7 +76,7 @@ export function analyzerContractScope(
  *  sites, the ones Phase-5 injection substitutes; and each imported library's
  *  own declarations. */
 export function projectionModules(
-  defs: DefinitionRegistry,
+  defs: DefinitionLookup,
   aliases: AliasResolver,
   scopes: ModuleScopes,
 ): ProjectionModules {
@@ -153,6 +157,9 @@ export interface ContractScope {
   /** The named-shape lookup a schema walk crosses a canonical `$ref` through,
    *  where the declarations answer none (`DeclarationRequests.shapes`). */
   shapes?: NamedShapeLookup;
+  /** How a conditional deciding a projected entry's modifier default judges
+   *  the entry (see {@link ProjectionScope.conditions}). */
+  readonly conditions: ConditionJudge;
 }
 
 /** The fallback for a target that declares no contract: anything goes. Not
@@ -340,6 +347,7 @@ export function valueSchemaHostOf(
       scope.resolveDefinition(kind, declaration as ResourceDefinition | undefined) as
         | Record<string, any>
         | undefined,
+    scope.conditions,
     scope.projectionModules,
   );
   const shapes: NamedShapeScope = { declarations: declared, modules: scope.projectionModules };
@@ -631,6 +639,7 @@ export function withContractDefaults(
     data: unknown,
     node: unknown,
     path: string,
+    pointer: string,
     chain: readonly object[],
     within: Record<string, any> | undefined,
   ): unknown => {
@@ -638,9 +647,11 @@ export function withContractDefaults(
     if (!entered) return data;
     const { s, document } = entered;
     const here = [...chain, node as object];
-    let out = data;
+    // A boundary's stand-in in a door filling its fill: written where the
+    // validator reaches it, before what the node holds beside it.
+    let out = reachBoundary(s, data, pointer, value);
     if (Array.isArray(s.allOf)) {
-      for (const member of s.allOf) out = fill(out, member, path, here, document);
+      for (const member of s.allOf) out = fill(out, member, path, pointer, here, document);
     }
 
     const properties = s.properties as Record<string, unknown> | undefined;
@@ -656,14 +667,14 @@ export function withContractDefaults(
           onFill?.(at);
           next = structuredClone((child as Record<string, unknown>).default);
         }
-        next = fill(next, child, at, here, document);
+        next = fill(next, child, at, `${pointer}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`, here, document);
         if (next !== current) out = { ...(out as Record<string, unknown>), [key]: next };
       }
     }
     if (s.items && !Array.isArray(s.items) && Array.isArray(out)) {
       let moved = false;
       const items = out.map((item, index) => {
-        const next = fill(item, s.items, `${path}[${index}]`, here, document);
+        const next = fill(item, s.items, `${path}[${index}]`, `${pointer}/${index}`, here, document);
         if (next !== item) moved = true;
         return next;
       });
@@ -672,7 +683,7 @@ export function withContractDefaults(
     return out;
   };
 
-  return fill(value, schema, "", [], schema);
+  return fill(value, schema, "", "", [], schema);
 }
 
 function isPlainRecord(value: unknown): boolean {

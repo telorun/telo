@@ -1,4 +1,4 @@
-import type { CelEnvironment, CelType, CheckAssumption, ResultOrigin } from "@telorun/cel";
+import type { CelEnvironment, CelType, CheckAssumption, ResultOrigin, SchemaDependency } from "@telorun/cel";
 import type { CompiledValue } from "@telorun/sdk";
 import type { CelProgramSite } from "./cel/compile.js";
 import type { ModuleCallFlags } from "./cel/diagnose.js";
@@ -80,6 +80,10 @@ export interface AnalyzeEnv {
    *  failed on the way to it — handed to the checker as assumptions, outermost
    *  first. Absent, the expression is checked as written. */
   readonly assumptions?: readonly CheckAssumption[];
+
+  /** Whether the result lists the schema nodes the check read
+   *  ({@link AnalyzeResult.schemaDependencies}). */
+  readonly schemaDependencies?: boolean;
 }
 
 /** A mechanically applicable repair for a diagnostic. `replacement` is the
@@ -182,6 +186,9 @@ export interface AnalyzeResult {
    *  an instance of, where it is one — beside `type`, when the engine locates
    *  its reads. */
   readonly origins?: readonly ResultOrigin[];
+  /** Every schema node the check read, where the environment asked for them —
+   *  rejected or not. */
+  readonly schemaDependencies?: readonly SchemaDependency[];
   /** Every function call in the source, in source order. */
   readonly calls: readonly CallSite[];
   /** The string the whole expression is a literal of, read off the parsed tree

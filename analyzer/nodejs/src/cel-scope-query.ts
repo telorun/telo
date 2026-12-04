@@ -17,8 +17,7 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import type { CelEnvironment } from "@telorun/cel";
 import { AliasResolver, type ModuleScopes } from "./alias-resolver.js";
 import { buildCelEnvironment } from "./cel-environment.js";
-import { ModuleFunctionIndex } from "./module-function-index.js";
-import { CallableFlagsIndex } from "./callable-flags.js";
+import { ModuleFunctionIndex, plainCallables } from "./module-function-index.js";
 import { CelScopeResolver, type CelScope, type ReferrerVariant } from "./cel-scope.js";
 import { withheldReason } from "./context-withheld.js";
 import { DefinitionRegistry } from "./definition-registry.js";
@@ -127,13 +126,13 @@ export class CelScopeQuery {
     const observed = [...observedDeclarations(declarations, defs, aliases, scopes)];
     const observedState = new Map(observed.map((d) => [d.key, d.resource]));
     const reportsObservedState = [...observedState.values()].some((r) => r.status || r.reading);
-    const moduleFunctions = new ModuleFunctionIndex(
-      declarations,
+    const moduleFunctions = new ModuleFunctionIndex(plainCallables(declarations), {
       defs,
       aliases,
       aliasesByModule,
       rootModules,
-    );
+      moduleCallNames,
+    }).plain();
     this.resolver = new CelScopeResolver({
       celEnv: celEnv ?? buildCelEnvironment(),
       defs,
@@ -162,7 +161,7 @@ export class CelScopeQuery {
           }
         : null,
       moduleCallNames,
-      callableFlags: new CallableFlagsIndex(moduleFunctions, moduleCallNames),
+      callableFlags: moduleFunctions.flags,
       definitionOf: (m) => this.definitionFor(m),
       caughtDataAt: ctx.caughtDataAt,
     });

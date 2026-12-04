@@ -1,7 +1,7 @@
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import type { NamedShapeLookup } from "./eval-paths.js";
 import type { RefFieldEntry, SchemaFromFieldEntry } from "./reference-field-map.js";
 import { siteRefEntry, type Pattern, type ReachRef } from "./reference-reach.js";
@@ -240,7 +240,7 @@ function moduleScopes(options: VisitOptions): ModuleScopes | undefined {
 
 export function visitManifest(
   resources: ResourceManifest[],
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   visitor: ManifestVisitor,
   options: VisitOptions = {},
 ): void {

@@ -25,6 +25,7 @@ import type { AnalysisDiagnostic } from "../src/types.js";
 import {
   careIdentity,
   careIdentityNested,
+  defaultChain,
   deadReaders,
   flagSequence,
   flagTargets,
@@ -638,6 +639,10 @@ describe("each configuration's findings equal its own analysis", () => {
   }
   it("generated union-chain-4.yaml", async () => judge(await loadGenerated("union-chain-4.yaml", unionChain(4))), 240_000);
   it("generated text-chain-4.yaml", async () => judge(await loadGenerated("text-chain-4.yaml", textChain(4))), 240_000);
+  for (const constrained of [false, true]) {
+    const name = `default-chain-4${constrained ? "-constrained" : ""}.yaml`;
+    it(`generated ${name}`, async () => judge(await loadGenerated(name, defaultChain(4, constrained))), 240_000);
+  }
   it("generated scope-member-misspelled.yaml", async () =>
     judge(await loadGenerated("scope-member-misspelled.yaml", scopeMemberMisspelled())), 120_000);
   it("generated derived-result-target.yaml", async () =>

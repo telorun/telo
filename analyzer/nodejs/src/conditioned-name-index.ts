@@ -65,6 +65,9 @@ interface Candidate {
   readonly condition: Condition;
   readonly path: readonly ChoiceStep[];
   readonly module: string | undefined;
+  /** For an inline declaration a reader draws out of `declaration`: where it
+   *  is written there. */
+  readonly at?: readonly (string | number)[];
 }
 
 /** The connectives the resolution rule is computed in. */
@@ -130,6 +133,25 @@ export class ConditionedNameIndex {
       const name = view.manifest.metadata?.name;
       if (typeof name === "string") push(this.declared, name, view);
     }
+  }
+
+  /**
+   * Declare the inline declaration written at `at` in `declaration`, drawn out
+   * under `address`, a holder of scopes: its members are read off the written
+   * value there, each option on the way under its condition, as a top-level
+   * holder's are.
+   */
+  declareInline(address: ScopeAddress, declaration: ConditionedDeclaration, at: readonly (string | number)[]): void {
+    const known = this.holders.get(address.key) ?? [];
+    const written = JSON.stringify(at);
+    if (known.some((c) => c.declaration === declaration.manifest && JSON.stringify(c.at) === written)) return;
+    this.holders.set(address.key, [
+      ...known,
+      { declaration: declaration.manifest, condition: declaration.condition, path: declaration.path, module: address.module, at },
+    ]);
+    // Scopes read before it was declared are read again.
+    const prefix = `${address.key}\0`;
+    for (const key of this.scopes.keys()) if (key.startsWith(prefix)) this.scopes.delete(key);
   }
 
   /** Every declaration of `name` some configuration holds at module level, in
@@ -405,12 +427,18 @@ export class ConditionedNameIndex {
       else members.set(name, [candidate]);
     };
     if (site.holder.scope) this.membersOf(site.holder.scope);
-    const keys = parseKeys(site.field);
-    const visit = (at: unknown, depth: number, condition: Condition, path: readonly ChoiceStep[]): void => {
+    const field = parseKeys(site.field);
+    const visit = (
+      at: unknown,
+      keys: readonly (string | number)[],
+      depth: number,
+      condition: Condition,
+      path: readonly ChoiceStep[],
+    ): void => {
       if (isAlternatives(at)) {
         for (const option of at.options) {
           if (!option.present) continue;
-          visit(option.value, depth, space.and(condition, option.condition), option.path);
+          visit(option.value, keys, depth, space.and(condition, option.condition), option.path);
         }
         return;
       }
@@ -419,10 +447,10 @@ export class ConditionedNameIndex {
         return;
       }
       if (at === null || typeof at !== "object") return;
-      visit((at as Record<string | number, unknown>)[keys[depth] as string], depth + 1, condition, path);
+      visit((at as Record<string | number, unknown>)[keys[depth]!], keys, depth + 1, condition, path);
     };
     for (const holder of this.holders.get(site.holder.key) ?? []) {
-      visit(holder.declaration, 0, holder.condition, holder.path);
+      visit(holder.declaration, holder.at ? [...holder.at, ...field] : field, 0, holder.condition, holder.path);
     }
     return members;
   }

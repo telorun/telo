@@ -26,6 +26,7 @@
  *
  * Browser-safe.
  */
+import { ComparisonJudge } from "./comparison-judge.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId } from "@telorun/sdk";
 import type { ChoiceDecider } from "./conditioned-expansion.js";
@@ -53,7 +54,7 @@ export interface NamedShapeSource {
   readonly universe: Condition;
   readonly declarations: readonly NamedShapeDeclarationAt[];
   readonly scope: ConfiguredShapeScope;
-  /** Each imported library's own shapes, the same in every configuration. */
+  /** Each imported library's own shapes no forwarded declaration carries, the same in every configuration. */
   readonly libraries: readonly NamedShapeDeclaration[];
 }
 
@@ -130,6 +131,10 @@ export class NamedShapeReader {
   private readonly contentIndexes = new Map<string, Map<string, number>>();
   private readonly edgeMemo = new WeakMap<object, readonly ShapeEdge[]>();
   private readonly verdictMemo = new Map<string, unknown>();
+  private pointersMemo: ReadonlyMap<string, ReadonlySet<string>> | undefined;
+  /** The comparisons of two positions this reader's classes hold, each judged
+   *  once per position pair and class pair. */
+  readonly comparisons = new ComparisonJudge((kind, key) => verdictObserver?.(kind, key, -1));
   private readonly reads: (module: string, name: string) => ReadonlySet<string>;
   private readonly byId = new Map<string, NamedShapeDeclarationAt[]>();
   private readonly libraryIds: ReadonlySet<string>;
@@ -246,7 +251,9 @@ export class NamedShapeReader {
       .flatMap((each) => this.byId.get(each) ?? [])
       .filter((declaration) => belongs(importPathOf(declaration.manifest)));
     const { space, universe, scope, libraries } = this.source;
-    const parts = splitByReads(space, universe, (read) => {
+    let indexes = this.contentIndexes.get(id);
+    if (!indexes) this.contentIndexes.set(id, (indexes = new Map()));
+    return classesByContent(space, universe, indexes, (read) => {
       const present: ResourceManifest[] = [];
       for (const declaration of relevant) {
         if (!read.holds(declaration.condition)) continue;
@@ -254,22 +261,7 @@ export class NamedShapeReader {
         if (projected) present.push(projected);
       }
       return configuredNamedShapes(present, scope, libraries)(named.moduleName, named.typeName);
-    });
-    let indexes = this.contentIndexes.get(id);
-    if (!indexes) this.contentIndexes.set(id, (indexes = new Map()));
-    const byText = new Map<string, { condition: Condition; schema: Schema }>();
-    for (const part of parts) {
-      if (!part.value) continue;
-      const text = JSON.stringify(part.value);
-      const known = byText.get(text);
-      if (known) known.condition = space.or(known.condition, part.condition);
-      else byText.set(text, { condition: part.condition, schema: part.value });
-    }
-    return [...byText].map(([text, each]) => {
-      let index = indexes!.get(text);
-      if (index === undefined) indexes!.set(text, (index = indexes!.size));
-      return { id, index, condition: each.condition, schema: each.schema };
-    });
+    }).map((each) => ({ id, index: each.index, condition: each.condition, schema: each.value }));
   }
 
   /** The class of `id` instance `instance` reads where `read` holds. */
@@ -443,6 +435,25 @@ export class NamedShapeReader {
     return out;
   }
 
+  /** Each pointer some class's reference names into each declared shape, `#`
+   *  for its root among them: where a boundary's stand-in node is. */
+  standInPointers(): ReadonlyMap<string, ReadonlySet<string>> {
+    if (this.pointersMemo) return this.pointersMemo;
+    const out = new Map<string, Set<string>>();
+    for (const id of this.declaredIds()) out.set(id, new Set(["#"]));
+    for (const id of this.declaredIds()) {
+      for (const each of this.classes(id)) {
+        for (const edge of this.edges(each.schema)) {
+          let pointers = out.get(edge.target);
+          if (!pointers) out.set(edge.target, (pointers = new Set()));
+          pointers.add(edge.pointer);
+        }
+      }
+    }
+    this.pointersMemo = out;
+    return out;
+  }
+
   /** `compute` over one class of a shape, once per `kind` and class. */
   verdict<V>(kind: ShapeVerdictKind, shape: ShapeClass, compute: () => V): V {
     const key = JSON.stringify([kind, shape.id, shape.index]);
@@ -453,15 +464,34 @@ export class NamedShapeReader {
     return value;
   }
 
-  /** `compute` over one pair of classes, once per `kind` and pair. */
-  pairVerdict<V>(kind: ShapeVerdictKind, key: string, compute: () => V): V {
-    const memo = JSON.stringify([kind, key]);
-    if (this.verdictMemo.has(memo)) return this.verdictMemo.get(memo) as V;
-    verdictObserver?.(kind, key, -1);
-    const value = compute();
-    this.verdictMemo.set(memo, value);
-    return value;
+}
+
+/**
+ * THE class enumeration of a declaration read by name: each distinct content
+ * `render` gives over `universe`, split on the choices it reads, with the
+ * condition it holds under. A content is interned by its text in `indexes`, so
+ * it keeps one index however often it is enumerated. Nothing where `render`
+ * gives nothing.
+ */
+export function classesByContent<V>(
+  space: ConditionSpace,
+  universe: Condition,
+  indexes: Map<string, number>,
+  render: (read: WorldReader<Condition>) => V | undefined,
+): { readonly index: number; readonly condition: Condition; readonly value: V }[] {
+  const byText = new Map<string, { condition: Condition; value: V }>();
+  for (const part of splitByReads(space, universe, render)) {
+    if (part.value === undefined || part.value === null) continue;
+    const text = JSON.stringify(part.value);
+    const known = byText.get(text);
+    if (known) known.condition = space.or(known.condition, part.condition);
+    else byText.set(text, { condition: part.condition, value: part.value });
   }
+  return [...byText].map(([text, each]) => {
+    let index = indexes.get(text);
+    if (index === undefined) indexes.set(text, (index = indexes.size));
+    return { index, condition: each.condition, value: each.value };
+  });
 }
 
 /** The reader of a world with no choices: a condition holds where it is not FALSE. */

@@ -1,3 +1,4 @@
+import { judgeWithoutShapes } from "../src/schema-validation.js";
 import { describe, expect, it } from "vitest";
 import { listRequests } from "../src/declaration-requests.js";
 import {
@@ -99,11 +100,12 @@ function project(definition: Record<string, any>, ...manifests: Record<string, a
   const projection = readSchemaProjection(definition)!;
   const map = projectionKeyMap(definition.schema, projection)!;
   const failures: ProjectionFailure[] = [];
-  const scope = projectionScopeOf(listRequests(manifests as any), () => definition);
+  const scope = projectionScopeOf(listRequests(manifests as any), () => definition, judgeWithoutShapes);
   const projected = projectEntries(table, projection, map, {
     scope,
     pointer: "/table",
     failures,
+    conditions: judgeWithoutShapes,
   });
   return { projected, failures };
 }
@@ -152,7 +154,8 @@ describe("the projection's reference path", () => {
       columns: { role: { type: { kind: "postgres.Enum", name: "messageRole" }, array: true } },
     };
     const projected = projectEntries(arrayed, projection, map, {
-      scope: projectionScopeOf(listRequests([pgEnum] as any), () => pgTableDefinition),
+      scope: projectionScopeOf(listRequests([pgEnum] as any), () => pgTableDefinition, judgeWithoutShapes),
+      conditions: judgeWithoutShapes,
     });
     expect((projected as any).properties.role).toEqual({
       anyOf: [

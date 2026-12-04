@@ -1,0 +1,11 @@
+# A kind reading a shape of the library its own library imports, decided by that
+# import's literal binding: the value fits the class it selects, and boots.
+kind: Telo.Application
+metadata: { name: LibraryShapeTransitive }
+imports: { One: ./library-shape-transitive-lib }
+targets:
+  - invoke: !ref priced
+---
+kind: One.Priced
+metadata: { name: priced }
+price: { amount: three }
