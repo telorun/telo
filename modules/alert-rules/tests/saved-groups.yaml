@@ -1,0 +1,372 @@
+# A group saved at run time through its life: created, saved again unchanged,
+# refused a create over itself, edited at its version (an annotation-only edit
+# keeps its firing alert firing and sends nothing resolved), raced at one version
+# (one save wins), replaced rule by rule, rolled back by a failing handler,
+# switched off and on, read back by version, listed and removed. Every change is
+# announced once, in order, with the version it made.
+kind: Telo.Application
+metadata:
+  name: AlertRulesSavedGroups
+  version: 1.0.0
+  description: A saved rule group's versions, events, switches and reads.
+lang: en
+imports:
+  AlertRules: ../
+  Fixture: ./__fixtures__/memory-store
+  Domain: ../../domain-events
+  Run: ../../run
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.SetFeed
+metadata: { name: setFeed }
+feed: !ref feed
+---
+kind: Fixture.FeedSource
+metadata: { name: feedSource }
+feed: !ref feed
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+kind: Fixture.Received
+metadata: { name: received }
+inbox: !ref manager
+---
+kind: Fixture.Inbox
+metadata: { name: events }
+---
+kind: Fixture.Received
+metadata: { name: announced }
+inbox: !ref events
+---
+kind: Fixture.Inbox
+metadata: { name: refusing }
+failFirst: 1000
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+kind: AlertRules.RuleGroup
+metadata: { name: declared }
+store: !ref store
+name: declared
+interval: 1h
+rules: [{ kind: AlertRules.AlertingRule, name: Quiet, source: { kind: Fixture.FeedSource, feed: !ref feed }, condition: !cel "sample.value > 1000.0" }]
+---
+# Declared first, so a rule named `boom` fails its announcement before any other handler sees it.
+kind: Domain.Handler
+metadata: { name: onBoom }
+event: !ref AlertRules.RuleAdded
+when: !cel "event.ruleName == 'boom'"
+invoke: !ref refusing
+---
+kind: Domain.Handler
+metadata: { name: onAdded }
+event: !ref AlertRules.RuleAdded
+invoke: !ref events
+inputs: !cel "{'type': 'added', 'rule': event.ruleName, 'version': event.version, 'ids': event.group.startsWith('rgp_') && event.rule.startsWith('rul_'), 'actor': event.actor.id}"
+---
+kind: Domain.Handler
+metadata: { name: onChanged }
+event: !ref AlertRules.RuleChanged
+invoke: !ref events
+inputs: !cel "{'type': 'changed', 'rule': event.ruleName, 'version': event.version, 'ids': event.group.startsWith('rgp_') && event.rule.startsWith('rul_'), 'actor': event.actor.id}"
+---
+kind: Domain.Handler
+metadata: { name: onRemoved }
+event: !ref AlertRules.RuleRemoved
+invoke: !ref events
+inputs: !cel "{'type': 'removed', 'rule': event.ruleName, 'version': event.version, 'ids': event.group.startsWith('rgp_') && event.rule.startsWith('rul_'), 'actor': event.actor.id}"
+---
+kind: Domain.Handler
+metadata: { name: onEnabled }
+event: !ref AlertRules.RuleEnabled
+invoke: !ref events
+inputs: !cel "{'type': 'enabled', 'rule': event.ruleName, 'version': event.version, 'ids': event.group.startsWith('rgp_') && event.rule.startsWith('rul_'), 'actor': event.actor.id}"
+---
+kind: Domain.Handler
+metadata: { name: onDisabled }
+event: !ref AlertRules.RuleDisabled
+invoke: !ref events
+inputs: !cel "{'type': 'disabled', 'rule': event.ruleName, 'version': event.version, 'ids': event.group.startsWith('rgp_') && event.rule.startsWith('rul_'), 'actor': event.actor.id}"
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [!ref manager]
+sources: { feed: !ref feedSource }
+resendDelay: 1h
+---
+kind: AlertRules.SaveGroup
+metadata: { name: save }
+ruler: !ref ruler
+---
+kind: AlertRules.ListGroups
+metadata: { name: list }
+ruler: !ref ruler
+---
+kind: AlertRules.GetRuleVersion
+metadata: { name: ruleVersion }
+ruler: !ref ruler
+---
+# Two saves of different groups over version 2 at once: the store applies them one at a time, so one wins.
+kind: Run.Iteration
+metadata: { name: racing }
+collection: !cel "[200.0, 300.0]"
+concurrency: 2
+steps:
+  - name: attempt
+    try:
+      - name: raced
+        invoke: !ref save
+        inputs:
+          expectedVersion: 2
+          actor: { kind: user, id: ada }
+          group:
+            name: ops
+            interval: 100ms
+            rules:
+              - { type: alerting, name: a, source: feed, condition: "sample.value > 5.0", labels: { team: !literal "team-${{ sample.labels.service }}" }, annotations: { summary: "{$service} is high at {$value}" } }
+              - { type: alerting, name: b, source: feed, condition: !interpolate "sample.value > ${{ item }}" }
+    catch:
+      - { name: raced, value: !cel "error.code" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - { name: fed, invoke: !ref setFeed, inputs: { samples: [{ labels: { service: a }, value: 7 }, { labels: { service: b }, value: 1 }] } }
+  - name: created
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group:
+        name: ops
+        interval: 100ms
+        rules:
+          - { type: alerting, name: a, source: feed, condition: "sample.value > 5.0", labels: { team: !literal "team-${{ sample.labels.service }}" }, annotations: { summary: "{$service} high" } }
+          - { type: alerting, name: b, source: feed, condition: "sample.value > 100.0" }
+  - name: retried
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group:
+        name: ops
+        interval: 100ms
+        rules:
+          - { type: alerting, name: a, source: feed, condition: "sample.value > 5.0", labels: { team: !literal "team-${{ sample.labels.service }}" }, annotations: { summary: "{$service} high" } }
+          - { type: alerting, name: b, source: feed, condition: "sample.value > 100.0" }
+  - name: createOver
+    try:
+      - name: createOverOutcome
+        invoke: !ref save
+        inputs: { actor: { kind: user, id: ada }, group: { name: ops, interval: 1m, rules: [] } }
+    catch:
+      - { name: createOverOutcome, value: !cel "{'code': error.code, 'data': error.data}" }
+  - name: saves
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        created: !cel "[steps.created.result.version, steps.created.result.changed, steps.created.result.group.startsWith('rgp_')]"
+        retried: !cel "[steps.retried.result.version, steps.retried.result.changed, steps.retried.result.group == steps.created.result.group]"
+        createOver: !cel "steps.createOverOutcome.result"
+      expected:
+        created: [1, true, true]
+        retried: [1, false, true]
+        createOver: { code: VERSION_CONFLICT, data: { group: ops, expected: null, current: 1 } }
+  - { name: firstEvaluation, invoke: !ref evaluated, inputs: { group: ops } }
+  - name: annotationEdit
+    invoke: !ref save
+    inputs:
+      expectedVersion: 1
+      actor: { kind: user, id: ada }
+      group:
+        name: ops
+        interval: 100ms
+        rules:
+          - { type: alerting, name: a, source: feed, condition: "sample.value > 5.0", labels: { team: !literal "team-${{ sample.labels.service }}" }, annotations: { summary: "{$service} is high at {$value}" } }
+          - { type: alerting, name: b, source: feed, condition: "sample.value > 100.0" }
+  - { name: edited, invoke: !ref evaluated, inputs: { group: ops } }
+  - { name: editedAgain, invoke: !ref evaluated, inputs: { group: ops } }
+  - { name: posted, invoke: !ref received }
+  - name: keptFiring
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        before: !cel "steps.firstEvaluation.result.series.map(s, [s.rule, s.labels, s.annotations, s.state])"
+        after: !cel "steps.editedAgain.result.series.map(s, [s.rule, s.labels, s.annotations, s.state, s.firedAt == steps.firstEvaluation.result.series[0].firedAt])"
+        noneResolved: !cel "steps.posted.result.accepted.all(c, c.alerts.all(x, x.endsAt - x.startsAt > 60000))"
+      expected:
+        before: [[a, { alertname: a, service: a, team: team-a }, { summary: a high }, firing]]
+        after: [[a, { alertname: a, service: a, team: team-a }, { summary: a is high at 7 }, firing, true]]
+        noneResolved: true
+  - { name: race, invoke: !ref racing }
+  - name: raceWinner
+    invoke: !ref ruleVersion
+    inputs: { group: ops, rule: b }
+  - name: lostRace
+    try:
+      - name: lostRaceOutcome
+        invoke: !ref ruleVersion
+        inputs: { group: ops, rule: b, version: 4 }
+    catch:
+      - { name: lostRaceOutcome, value: !cel "error.code" }
+  - name: raced
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { winner: !cel "steps.raceWinner.result.version", loser: !cel "steps.lostRaceOutcome.result" }
+      expected: { winner: 3, loser: VERSION_NOT_FOUND }
+  - name: replaced
+    invoke: !ref save
+    inputs:
+      expectedVersion: 3
+      actor: { kind: user, id: ada }
+      group:
+        name: ops
+        interval: 100ms
+        rules:
+          - { type: alerting, name: b, source: feed, condition: "sample.value > 50.0" }
+          - { type: alerting, name: c, source: feed, condition: "sample.value > 60.0" }
+  - name: rolledBack
+    try:
+      - name: rolledBackOutcome
+        invoke: !ref save
+        inputs:
+          expectedVersion: 4
+          actor: { kind: user, id: ada }
+          group:
+            name: ops
+            interval: 100ms
+            rules:
+              - { type: alerting, name: boom, source: feed }
+              - { type: alerting, name: b, source: feed, condition: "sample.value > 50.0" }
+              - { type: alerting, name: c, source: feed, condition: "sample.value > 60.0" }
+    catch:
+      - { name: rolledBackOutcome, value: !cel "error.code" }
+  - name: disabled
+    invoke: { kind: AlertRules.Disable, ruler: !ref ruler }
+    inputs: { group: ops, rules: [b, c], actor: { kind: system, id: deploy } }
+  - name: disabledAgain
+    invoke: { kind: AlertRules.Disable, ruler: !ref ruler }
+    inputs: { group: ops, rules: [b, c], actor: { kind: system, id: deploy } }
+  - name: unknownRule
+    try:
+      - name: unknownRuleOutcome
+        invoke: { kind: AlertRules.Enable, ruler: !ref ruler }
+        inputs: { group: ops, rules: [b, nope], actor: { kind: system, id: deploy } }
+    catch:
+      - { name: unknownRuleOutcome, value: !cel "{'code': error.code, 'data': error.data}" }
+  - name: declaredSwitch
+    try:
+      - name: declaredSwitchOutcome
+        invoke: { kind: AlertRules.Disable, ruler: !ref ruler }
+        inputs: { group: declared, rules: [Quiet], actor: { kind: system, id: deploy } }
+    catch:
+      - { name: declaredSwitchOutcome, value: !cel "error.code" }
+  - name: savedAfterDisable
+    invoke: !ref save
+    inputs:
+      expectedVersion: 4
+      actor: { kind: user, id: ada }
+      group:
+        name: ops
+        interval: 100ms
+        rules:
+          - { type: alerting, name: b, source: feed, condition: "sample.value > 50.0" }
+          - { type: alerting, name: c, source: feed, condition: "sample.value > 70.0" }
+  - name: enabled
+    invoke: { kind: AlertRules.Enable, ruler: !ref ruler }
+    inputs: { group: ops, rules: [b], actor: { kind: system, id: deploy } }
+  - name: switches
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        rolledBack: !cel "steps.rolledBackOutcome.result"
+        disabled: !cel "steps.disabled.result.changed"
+        disabledAgain: !cel "steps.disabledAgain.result.changed"
+        unknownRule: !cel "steps.unknownRuleOutcome.result"
+        declared: !cel "steps.declaredSwitchOutcome.result"
+        savedAfterDisable: !cel "steps.savedAfterDisable.result.version"
+        enabled: !cel "steps.enabled.result.changed"
+      expected:
+        rolledBack: ERR_DOMAIN_EVENT_HANDLER_FAILED
+        disabled: [b, c]
+        disabledAgain: []
+        unknownRule: { code: RULE_NOT_FOUND, data: { group: ops, rule: nope } }
+        declared: GROUP_READ_ONLY
+        savedAfterDisable: 5
+        enabled: [b]
+  - { name: afterSwitches, invoke: !ref evaluated, inputs: { group: ops } }
+  - { name: listed, invoke: !ref list }
+  - name: firstVersion
+    invoke: !ref ruleVersion
+    inputs: { group: ops, rule: a, version: 1 }
+  - name: removedRule
+    try:
+      - name: removedRuleOutcome
+        invoke: !ref ruleVersion
+        inputs: { group: ops, rule: a }
+    catch:
+      - { name: removedRuleOutcome, value: !cel "error.code" }
+  - name: declaredVersion
+    try:
+      - name: declaredVersionOutcome
+        invoke: !ref ruleVersion
+        inputs: { group: declared, rule: Quiet, version: 1 }
+    catch:
+      - { name: declaredVersionOutcome, value: !cel "error.code" }
+  - name: reads
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        groups: !cel "steps.listed.result.groups.map(g, [g.name, g.declared, g.version, string(g.interval), g.lastEvaluation != null])"
+        rules: !cel "steps.listed.result.groups.filter(g, g.name == 'ops')[0].rules.map(r, [r.name, r.enabled, r.health, r.lastEvaluatedAt != null, r.duration != null, r.pending, r.firing])"
+        firstVersion: !cel "[steps.firstVersion.result.version, steps.firstVersion.result.actor, steps.firstVersion.result.rule == null, steps.firstVersion.result.definition]"
+        removedRule: !cel "steps.removedRuleOutcome.result"
+        declaredVersion: !cel "steps.declaredVersionOutcome.result"
+      expected:
+        groups: [[declared, true, null, 3600s, true], [ops, false, 5, 0.1s, true]]
+        rules: [[b, true, ok, true, true, 0, 0], [c, false, unknown, false, false, 0, 0]]
+        firstVersion:
+          - 1
+          - { kind: user, id: ada }
+          - true
+          - !cel |
+            {'type': 'alerting', 'name': 'a', 'source': 'feed', 'inputs': {}, 'condition': 'sample.value > 5.0', 'for': duration('0s'), 'keepFiringFor': duration('0s'),
+             'labels': {'team': 'team-$' + '{{ sample.labels.service }}'}, 'annotations': {'summary': '{$service} high'}, 'onNoData': 'noData', 'onError': 'error'}
+        removedRule: RULE_NOT_FOUND
+        declaredVersion: VERSION_NOT_FOUND
+  - name: removed
+    invoke: { kind: AlertRules.RemoveGroup, ruler: !ref ruler }
+    inputs: { group: ops, actor: { kind: user, id: ada } }
+  - { name: changes, invoke: !ref announced }
+  - name: announcements
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.changes.result.accepted.map(e, [e.type, e.rule, e.version, e.ids, e.actor])"
+      expected:
+        - [added, a, 1, true, ada]
+        - [added, b, 1, true, ada]
+        - [changed, a, 2, true, ada]
+        - [changed, b, 3, true, ada]
+        - [changed, b, 4, true, ada]
+        - [added, c, 4, true, ada]
+        - [removed, a, 4, true, ada]
+        - [disabled, b, 4, true, deploy]
+        - [disabled, c, 4, true, deploy]
+        - [changed, c, 5, true, ada]
+        - [enabled, b, 5, true, deploy]
+        - [removed, b, 5, true, ada]
+        - [removed, c, 5, true, ada]

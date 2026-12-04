@@ -1,0 +1,7 @@
+units:
+  apps/hub: Added
+  apps/authoring-agent: Added
+body: The library design guidance states how a backend module re-exports its contracts —
+  every concrete kind with a reference slot for the backend's kinds, every shape those
+  kinds name and every instance the contract exports, never an abstract — that a
+  re-export keeps the owner's identity, and that a name is exported once per list.

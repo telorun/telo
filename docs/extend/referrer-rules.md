@@ -173,11 +173,15 @@ rejects; restore it and confirm the same runtime reports
 `MODULE_REQUIRES_NEWER_RUNTIME` instead. See
 [Declaring runtime requirements](./declaring-runtime-requirements.md).
 
-**Peers-by-kind was rejected, not deferred.** A binding over "every resource of
-this kind in the analysis" needs no resolution and is unsound: a physical name is
-scoped by its namespace, so two schema resources over one connection — which the
-schema design supports deliberately — would report a conflict between objects that
-never meet. The reference collection is what defines the scope.
+**Peers-by-kind across the analysis was rejected, not deferred.** A binding over
+"every resource of this kind in the analysis" needs no resolution and is unsound: a
+physical name is scoped by its namespace, so two schema resources over one
+connection — which the schema design supports deliberately — would report a
+conflict between objects that never meet. The reference collection is what defines
+the scope. A binding scoped to the declaring MODULE does exist, as a resource rule's
+[`coDeclared:`](./resource-rules.md#others-my-module-declares-codeclared), for the
+names the runtime itself scopes by module — an instrument's name is unique within
+its module's instrumentation scope, so the module is exactly the namespace there.
 
 ## `coReferrers:` — the others reaching me through the same slot
 
@@ -292,6 +296,26 @@ condition over the reference itself, which reports the rule as defective on the
 module's own line — so, as for `peers:` below, the first module to write it
 declares a `requires: telo:` floor, verified by execution.
 
+### `kinds:` and `satisfies` — what kind a declaration is
+
+As in [resource rules](./resource-rules.md#asking-what-kind-a-declaration-is-kinds-and-satisfies),
+`kinds: { <name>: <Alias>.<Kind> | [...] }` names lists of kinds and
+`satisfies(<bound declaration>, kinds.<name>)` holds when that declaration's kind
+is, or extends, one listed — the declaration bound as `referrer`, through
+`resolve:` / `resolveSelf:` or `coReferrers:`. A malformed block is
+`REFERRER_RULE_INVALID` at its name.
+
+```yaml
+x-telo-referrer-rules:
+  - referrer: Acme.Rate
+    resolve: [/metric]
+    kinds: { monotonic: [Self.Counter] }
+    condition: !cel "satisfies(referrer.metric, kinds.monotonic)"
+    code: RATE_OVER_GAUGE
+    message: a rate reads a monotonic instrument.
+    severity: warning
+```
+
 ## `referrer:` — which references the rule is about
 
 The filter names the kind a referring resource must be, in the alias-qualified
@@ -322,7 +346,8 @@ inherits none.
 ## Polarity, restrictions, budget
 
 Identical to resource rules, and for the same reasons: `condition` is TRUE when
-the rule **holds**; a `hostBacked` or non-deterministic function is refused at
+the rule **holds**; a function only the running host supplies (`sha256`, but not
+`plainSchema`, which Telo answers everywhere) or a non-deterministic one is refused at
 the kind; a rule that throws is a defect in the rule, not in the manifest it ran
 against, reported once per rule for the whole analysis; and each rule gets 50 ms
 per referrer it judges — an evaluation past it is reported as a defect in the

@@ -1,0 +1,27 @@
+kind: Telo.Application
+metadata: { name: InputsMismatch, version: 1.0.0, description: An integration whose inputs do not fit its target. }
+imports: { Alerting: ../../../, Fixture: ../memory-store }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+---
+kind: Telo.Sequence
+metadata: { name: forward }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [alerts], properties: { alerts: { type: array, items: { type: string } } } }
+steps:
+  - { name: record, invoke: !ref pager, inputs: { alerts: !cel "inputs.alerts" } }
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page: { invoke: !ref forward, inputs: { alert: !cel "notification.status" } }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall }

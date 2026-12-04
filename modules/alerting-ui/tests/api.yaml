@@ -1,0 +1,198 @@
+kind: Telo.Application
+metadata:
+  name: AlertingUiApiTest
+  version: 1.0.0
+  description: |
+    The JSON API an alert console page reads, over a stored manager that posts
+    to a receiver: alerts and their groups by state and label filter, an
+    acknowledgement and its withdrawal, a silence previewed before it is created
+    and expired after, an alert's timeline, the receivers and the notification
+    log, and the refusals for what does not exist.
+requires: { telo: ">=unreleased" }
+imports:
+  AlertingUi: ../
+  Alerting: ../../alerting
+  Fixture: ../../alerting/tests/__fixtures__/memory-store
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Timer: ../../timer
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+retention: { resolvedAlerts: 1h, silences: 1h, notifications: 1h }
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+---
+kind: Fixture.Received
+metadata: { name: paged }
+inbox: !ref pager
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page:
+    invoke: !ref pager
+    inputs: { status: !cel "notification.status" }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall, groupBy: [alertname], groupWait: 0s, groupInterval: 1h, repeatInterval: 1h }
+---
+kind: AlertingUi.Api
+metadata: { name: api }
+manager: !ref manager
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:19543/console
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19543 }
+    mounts:
+      - { path: /console, mount: !ref api, authentication: { anonymous: allow } }
+  - kind: Alerting.Dispatcher
+    metadata: { name: dispatcher }
+    manager: !ref manager
+targets: [!ref server, !ref dispatcher]
+steps:
+  - name: posted
+    invoke: { kind: Alerting.PostAlerts, manager: !ref manager }
+    inputs:
+      alerts:
+        - { labels: { alertname: Down, service: api, severity: critical }, annotations: { summary: api is down }, endsAt: "2999-01-01T00:00:00Z" }
+        - { labels: { alertname: Down, service: db, severity: warning }, endsAt: "2999-01-01T00:00:00Z" }
+        - { labels: { alertname: Slow, service: web, severity: warning }, endsAt: "2999-01-01T00:00:00Z" }
+  - { name: paged, invoke: !ref paged }
+  - name: untilPaged
+    while: !cel "size(steps.paged.result.accepted) < 2"
+    maxIterations: 200
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: paged, invoke: !ref paged }
+  - { name: groups, invoke: !ref call, inputs: { url: /groups } }
+  - { name: groupsByLabel, invoke: !ref call, inputs: { url: /groups, query: { label: service, op: "=~", value: "a.*|w.*" } } }
+  - { name: alerts, invoke: !ref call, inputs: { url: /alerts } }
+  - { name: byLabel, invoke: !ref call, inputs: { url: /alerts, query: { label: severity, value: warning } } }
+  - { name: badState, invoke: !ref call, inputs: { url: /alerts, query: { state: sleeping } } }
+  - name: acknowledge
+    invoke: !ref call
+    inputs:
+      url: /acknowledgement
+      method: PUT
+      headers: { content-type: application/json }
+      body: { alert: !cel "steps.alerts.result.body.alerts.filter(a, a.labels.service == 'api')[0].id", comment: looking }
+  - { name: acknowledged, invoke: !ref call, inputs: { url: /alerts, query: { state: acknowledged } } }
+  - { name: acknowledgedGroups, invoke: !ref call, inputs: { url: /groups, query: { state: acknowledged } } }
+  - { name: activeAlerts, invoke: !ref call, inputs: { url: /alerts, query: { state: active } } }
+  - { name: timeline, invoke: !ref call, inputs: { url: /timeline, query: { alert: !cel "steps.alerts.result.body.alerts.filter(a, a.labels.service == 'api')[0].id" } } }
+  - name: unacknowledge
+    invoke: !ref call
+    inputs:
+      url: /acknowledgement
+      method: DELETE
+      query: { alert: !cel "steps.alerts.result.body.alerts.filter(a, a.labels.service == 'api')[0].id" }
+  - { name: afterUnacknowledge, invoke: !ref call, inputs: { url: /alerts, query: { state: acknowledged } } }
+  - { name: unknownAlert, invoke: !ref call, inputs: { url: /acknowledgement, method: PUT, headers: { content-type: application/json }, body: { alert: alt_missing } } }
+  - { name: unknownTimeline, invoke: !ref call, inputs: { url: /timeline, query: { alert: alt_missing } } }
+  - name: previewByName
+    invoke: !ref call
+    inputs: { url: /silences/preview, method: POST, headers: { content-type: application/json }, body: { matchers: [{ label: alertname, op: "=", value: Down }] } }
+  - name: previewByTwo
+    invoke: !ref call
+    inputs:
+      url: /silences/preview
+      method: POST
+      headers: { content-type: application/json }
+      body: { matchers: [{ label: severity, op: "=", value: warning }, { label: service, op: "!~", value: "w.*" }] }
+  - name: silence
+    invoke: !ref call
+    inputs:
+      url: /silences
+      method: POST
+      headers: { content-type: application/json }
+      body: { matchers: [{ label: service, op: "=", value: db }], duration: 1h, comment: maintenance }
+  - name: silenceInvalid
+    invoke: !ref call
+    inputs:
+      url: /silences
+      method: POST
+      headers: { content-type: application/json }
+      body: { matchers: [{ label: alertname, op: "=~", value: ".*" }], duration: 1h }
+  - { name: silences, invoke: !ref call, inputs: { url: /silences } }
+  - { name: silenced, invoke: !ref call, inputs: { url: /alerts, query: { state: silenced } } }
+  - { name: expire, invoke: !ref call, inputs: { url: /silences, method: DELETE, query: { id: !cel "steps.silence.result.body.id" } } }
+  - { name: expireAgain, invoke: !ref call, inputs: { url: /silences, method: DELETE, query: { id: !cel "steps.silence.result.body.id" } } }
+  - { name: afterExpire, invoke: !ref call, inputs: { url: /silences } }
+  - { name: receivers, invoke: !ref call, inputs: { url: /receivers } }
+  - { name: notifications, invoke: !ref call, inputs: { url: /notifications, query: { receiver: oncall } } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        groups: !cel "sort(steps.groups.result.body.groups.map(g, g.labels.alertname + '/' + g.receiver + '/' + string(g.count) + '/' + g.alerts))"
+        groupsByLabel: !cel "sort(steps.groupsByLabel.result.body.groups.map(g, g.alerts))"
+        alerts: !cel "sort(steps.alerts.result.body.alerts.map(a, a.name + '/' + a.labels.service + '/' + a.state + '/' + a.summary + '/' + a.receivers))"
+        byLabel: !cel "sort(steps.byLabel.result.body.alerts.map(a, a.labels.service))"
+        badState: !cel "steps.badState.result.status"
+        acknowledge: !cel "{'status': steps.acknowledge.result.status, 'count': size(steps.acknowledge.result.body.acknowledged)}"
+        acknowledged: !cel "steps.acknowledged.result.body.alerts.map(a, [a.labels.service, a.state, a.acknowledgedBy])"
+        acknowledgedGroups: !cel "steps.acknowledgedGroups.result.body.groups.map(g, [g.labels.alertname, g.count])"
+        active: !cel "sort(steps.activeAlerts.result.body.alerts.map(a, a.labels.service))"
+        timeline: !cel "steps.timeline.result.body.entries.map(e, e.event)"
+        unacknowledge: !cel "{'status': steps.unacknowledge.result.status, 'count': size(steps.unacknowledge.result.body.unacknowledged)}"
+        afterUnacknowledge: !cel "steps.afterUnacknowledge.result.body.alerts.map(a, a.labels.service)"
+        unknownAlert: !cel "steps.unknownAlert.result.status"
+        unknownTimeline: !cel "steps.unknownTimeline.result.status"
+        previewByName: !cel "sort(steps.previewByName.result.body.alerts.map(a, a.labels.service))"
+        previewByTwo: !cel "steps.previewByTwo.result.body.alerts.map(a, a.labels.service)"
+        silence: !cel "steps.silence.result.status"
+        silenceInvalid: !cel "steps.silenceInvalid.result.status"
+        silences: !cel "steps.silences.result.body.silences.map(s, [s.matchers, s.state, s.createdBy, s.comment])"
+        silenced: !cel "steps.silenced.result.body.alerts.map(a, a.labels.service)"
+        expire: !cel "steps.expire.result.status"
+        expireAgain: !cel "steps.expireAgain.result.status"
+        afterExpire: !cel "steps.afterExpire.result.body.silences.map(s, s.state)"
+        receivers: !cel "steps.receivers.result.body"
+        notifications: !cel "steps.notifications.result.body.notifications.map(n, [n.receiver, n.integration, n.state, n.status])"
+      expected:
+        groups: ["Down/oncall/2/Down, Down", Slow/oncall/1/Slow]
+        groupsByLabel: ["Down", "Slow"]
+        alerts: [Down/api/active/api is down/oncall, Down/db/active//oncall, Slow/web/active//oncall]
+        byLabel: [db, web]
+        badState: 400
+        acknowledge: { status: 200, count: 1 }
+        acknowledged: [[api, acknowledged, ui]]
+        acknowledgedGroups: [[Down, 1]]
+        active: [api, db, web]
+        timeline: [fired, notified, acknowledged]
+        unacknowledge: { status: 200, count: 1 }
+        afterUnacknowledge: []
+        unknownAlert: 404
+        unknownTimeline: 404
+        previewByName: [api, db]
+        previewByTwo: [db]
+        silence: 201
+        silenceInvalid: 422
+        silences:
+          - ['service="db"', active, ui, maintenance]
+        silenced: [db]
+        expire: 200
+        expireAgain: 404
+        afterExpire: [expired]
+        receivers: { receivers: [oncall] }
+        notifications:
+          - [oncall, page, sent, firing]
+          - [oncall, page, sent, firing]

@@ -50,6 +50,7 @@ import { validateExtends } from "./validate-extends.js";
 import { validateKindHostPathDefaults, validateLibraryHostPathDefaults } from "./validate-host-path-defaults.js";
 import { canonicalInModule, validateInputDefaults, type InputDefaultsScope } from "./validate-input-defaults.js";
 import { validateModuleDocumentLogging } from "./validate-logging.js";
+import { validateMetricViews } from "./validate-metric-views.js";
 import { validateControllerSelectorDocuments, validateModuleDocumentArtifact } from "./validate-module-artifact.js";
 import { validateKindDocumentMetadata, validateModuleDocumentMetadata } from "./validate-module-metadata.js";
 import { validateNativeEntries } from "./validate-native-entries.js";
@@ -211,6 +212,7 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
     { name: "moduleArtifact", fields: ["layers", "exports"], run: (docs) => validateModuleDocumentArtifact(docs) },
     { name: "hostPathDefaults", fields: ["variables", "secrets"], run: (docs) => validateLibraryHostPathDefaults(docs, rootModules) },
     { name: "logging", fields: ["logging", "imports"], run: (docs) => validateModuleDocumentLogging(docs) },
+    { name: "metricViews", fields: ["metrics"], run: (docs) => validateMetricViews(docs) },
     { name: "moduleMetadata", fields: [], run: (docs) => validateModuleDocumentMetadata(docs, defs, aliases) },
     { name: "libraryBlocks", fields: ["variables", "secrets", "exports"], run: (docs) => libraryBlockDiagnostics(docs) },
   ];

@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata: { name: DispatcherRefused, version: 1.0.0, description: Kinds that take a stored manager are not re-exported by the HTTP module. }
+imports: { AlertingHttp: ../../, HttpClient: ../../../http-client }
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:1
+---
+kind: AlertingHttp.Manager
+metadata: { name: remote }
+client: !ref client
+url: /
+---
+kind: AlertingHttp.Dispatcher
+metadata: { name: dispatcher }
+manager: !ref remote
+---
+kind: AlertingHttp.ListNotifications
+metadata: { name: log }
+manager: !ref remote

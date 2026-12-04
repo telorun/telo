@@ -1,0 +1,19 @@
+# An alert handler enqueuing on another connection than the store's is refused
+# at `telo check` and at run: the handler is reached through the call into the
+# template entry that announces the alert, inside the store's transaction.
+kind: Telo.Application
+metadata:
+  name: AlertingSqliteOutboxForeignConnection
+  version: 1.0.0
+  description: An alert handler enqueuing on another connection than the store's is refused at check and at run.
+imports: { Assert: ../../assert }
+targets: [!ref foreignConnection]
+---
+kind: Assert.Manifest
+metadata: { name: foreignConnection }
+source: ./__fixtures__/outbox-foreign-connection.yaml
+expect:
+  errors:
+    - code: ZONE_REQUIREMENT_UNSATISFIED
+      message: "requires a zone declaring atomic on SQLite.Connection 'otherDb'"
+  runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"

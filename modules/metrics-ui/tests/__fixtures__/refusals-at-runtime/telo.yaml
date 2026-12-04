@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: MetricsUiRefusalsApp, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Lib: ../refusals, Probe: ../../../../ui/tests/__fixtures__/probe }
+targets:
+  - invoke: !ref read
+---
+kind: Probe.Read
+metadata: { name: read }
+source: !ref Lib.ruleForm

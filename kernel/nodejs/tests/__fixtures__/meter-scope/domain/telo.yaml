@@ -1,0 +1,11 @@
+# A kind whose controller records through `ctx.controllerMeter`, reached by the
+# application only through a library re-exporting it.
+kind: Telo.Library
+metadata: { name: MeterDomain, version: 3.0.0 }
+exports: { kinds: [Probe] }
+---
+kind: Telo.Definition
+metadata: { name: Probe }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/probe.mjs#probe]
+schema: { type: object, additionalProperties: false }

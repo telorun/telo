@@ -1,0 +1,6 @@
+units:
+  modules/alert-rules-sql: Added
+body: "A new module: scheduled alert and recording rules kept in the application's own
+  database — rule groups, saved versions, leases and each series' pending and firing
+  state in two tables, shared by any number of replicas, with a change and the handlers
+  it announces in one transaction."

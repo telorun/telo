@@ -1,0 +1,81 @@
+kind: Telo.Application
+metadata:
+  name: AlertingHttpReexports
+  version: 1.0.0
+  description: |
+    One import of this module declares every operation and shape it re-exports,
+    with no import of the alerting module, and refuses the kinds that need a
+    stored manager.
+imports: { AlertingHttp: ../, HttpClient: ../../http-client, Assert: ../../assert }
+targets: [!ref test, !ref dispatcherRefused]
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:1
+---
+kind: AlertingHttp.Manager
+metadata: { name: remote }
+client: !ref client
+url: /
+---
+kind: AlertingHttp.PostAlerts
+metadata: { name: postAlerts }
+manager: !ref remote
+---
+kind: AlertingHttp.ListAlerts
+metadata: { name: listAlerts }
+manager: !ref remote
+---
+kind: AlertingHttp.ListAlertGroups
+metadata: { name: listAlertGroups }
+manager: !ref remote
+---
+kind: AlertingHttp.Silence
+metadata: { name: silence }
+manager: !ref remote
+---
+kind: AlertingHttp.ExpireSilence
+metadata: { name: expireSilence }
+manager: !ref remote
+---
+kind: AlertingHttp.ListSilences
+metadata: { name: listSilences }
+manager: !ref remote
+---
+kind: AlertingHttp.Acknowledge
+metadata: { name: acknowledge }
+manager: !ref remote
+---
+kind: AlertingHttp.Unacknowledge
+metadata: { name: unacknowledge }
+manager: !ref remote
+---
+kind: Telo.Value
+metadata: { name: alert }
+outputType: !ref AlertingHttp.PostableAlert
+value: { labels: { alertname: Down } }
+---
+kind: Telo.Value
+metadata: { name: matcher }
+outputType: !ref AlertingHttp.Matcher
+value: { label: service, op: "=", value: api }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: alert, invoke: !ref alert }
+  - { name: matcher, invoke: !ref matcher }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { alert: !cel "steps.alert.result", matcher: !cel "steps.matcher.result" }
+      expected: { alert: { labels: { alertname: Down } }, matcher: { label: service, op: "=", value: api } }
+---
+# A dispatcher and a notification log need a stored manager, which a remote one is not.
+kind: Assert.Manifest
+metadata: { name: dispatcherRefused }
+source: ./__fixtures__/dispatcher-refused.yaml
+expect:
+  errors:
+    - { code: UNDEFINED_KIND, message: "No Telo.Definition found for kind 'AlertingHttp.Dispatcher'" }
+    - { code: UNDEFINED_KIND, message: "No Telo.Definition found for kind 'AlertingHttp.ListNotifications'" }

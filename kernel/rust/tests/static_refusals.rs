@@ -359,6 +359,54 @@ fn a_literal_holding_an_interpolation_is_no_untagged_one() {
     assert_ne!(err.code, "ERR_UNTAGGED_INTERPOLATION", "{err}");
 }
 
+/// A library exporting one name twice is refused where its export table is built, so its
+/// importer is refused too; Node raises it inside its init-failure aggregate, which this kernel
+/// does not build, so no check-conformance row can hold the run.
+#[test]
+fn a_library_exporting_one_name_twice_is_refused_at_its_import() {
+    let (_dir, err) = load(&[
+        ("app/telo.yaml", &app("imports: { Lib: ../lib }\n")),
+        (
+            "lib/telo.yaml",
+            "kind: Telo.Library\nmetadata: { name: DupLib }\nexports: { kinds: [Shape, Shape] }\n---\nkind: Telo.Definition\nmetadata: { name: Shape }\ncapability: Telo.Type\n",
+        ),
+    ]);
+    assert_eq!(err.code, "ERR_EXPORT_KIND_DUPLICATE", "{err}");
+    assert_eq!(
+        err.message,
+        "Library 'DupLib' exports.kinds[1]: 'Shape' exports the name 'Shape', which exports.kinds[0] ('Shape') already exports. An importer names a kind by its exported name alone, so each name is exported once — remove one of the two entries."
+    );
+}
+
+/// Metrics are not implemented here: an application listing a metric sink would run with every
+/// point it asked for silently absent, so the block is refused, and so is a metric sink declared
+/// without it. Node runs both, so no check-conformance row can hold either.
+#[test]
+fn an_application_exporting_metrics_is_refused() {
+    let (dir, err) = load(&[(
+        "app/telo.yaml",
+        &app("metrics:\n  sinks:\n    - { kind: Telo.LogMetricSink, interval: 10s }\n"),
+    )]);
+    assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
+    assert_eq!(
+        err.message,
+        format!(
+            "'{}' declares `metrics:`; this kernel does not implement exporting metrics yet",
+            source(dir.path(), "app/telo.yaml")
+        )
+    );
+}
+
+#[test]
+fn a_metric_sink_is_refused() {
+    let (_dir, err) = load(&[(
+        "app/telo.yaml",
+        &app("---\nkind: Telo.LogMetricSink\nmetadata: { name: metricLog }\n"),
+    )]);
+    assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
+    assert!(err.message.contains("'Telo.LogMetricSink'"), "{err}");
+}
+
 const MIGRATING_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: Lib }\nexports: { kinds: [Thing] }\nmigrations:\n  LIB_OLD_RENAMED:\n    reason: Renamed.\n    rules:\n      - { rewrite: Self.Thing, match: { type: object, required: [old] }, move: { /old: /new } }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\ncapability: Telo.Invocable\nschema: { type: object, properties: { new: { type: string } } }\n";
 
 /// A library migration this kernel does not apply is refused before any resource is created,

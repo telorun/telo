@@ -163,9 +163,10 @@ tracing is off or when no span is current, so the recorded field is simply absen
 
 ## Metrics
 
-There is no separate metrics signal. A counter or a latency distribution is an
-aggregation over spans — the count of `execute_tool` spans, the durations of
-`chat` spans — computed by the backend receiving them. For running this in production see [Logs and traces](/deploy/production#logs-and-traces).
+Counters and latency distributions are their own signal, aggregated in the
+process and exported at an interval: see [Metrics](./metrics.md). While tracing
+is on, a metric point names a span it was measured in as an exemplar, so a slow
+bucket leads to a trace. For running this in production see [Logs and traces](/deploy/production#logs-and-traces).
 
 ## Reference
 

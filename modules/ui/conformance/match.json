@@ -536,6 +536,24 @@
       "holds": true
     },
     {
+      "name": "a duration property's plain form accepts text in the duration grammar",
+      "matches": {
+        "type": "string",
+        "pattern": "^[-+]?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d|w))+)$"
+      },
+      "value": "1h30m",
+      "holds": true
+    },
+    {
+      "name": "a duration property's plain form refuses prose",
+      "matches": {
+        "type": "string",
+        "pattern": "^[-+]?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d|w))+)$"
+      },
+      "value": "5 minutes",
+      "holds": false
+    },
+    {
       "name": "string keywords apply to strings only",
       "matches": {
         "minLength": 5
@@ -677,6 +695,137 @@
         "format": "date"
       },
       "value": 5,
+      "holds": true
+    },
+    {
+      "name": "additionalProperties judge a member no properties names",
+      "matches": {
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "value": {
+        "a": "x"
+      },
+      "holds": true
+    },
+    {
+      "name": "additionalProperties refuse a member that does not hold",
+      "matches": {
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "value": {
+        "a": 1
+      },
+      "holds": false
+    },
+    {
+      "name": "additionalProperties leave a declared member to properties",
+      "matches": {
+        "properties": {
+          "a": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "value": {
+        "a": 1,
+        "b": "x"
+      },
+      "holds": true
+    },
+    {
+      "name": "additionalProperties refuse an undeclared member beside declared ones",
+      "matches": {
+        "properties": {
+          "a": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "value": {
+        "a": 1,
+        "b": 2
+      },
+      "holds": false
+    },
+    {
+      "name": "additionalProperties hold for an object with no members",
+      "matches": {
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "value": {},
+      "holds": true
+    },
+    {
+      "name": "additionalProperties apply to objects only",
+      "matches": {
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "value": "text",
+      "holds": true
+    },
+    {
+      "name": "propertyNames judge every key",
+      "matches": {
+        "propertyNames": {
+          "pattern": "^[a-z]+$"
+        }
+      },
+      "value": {
+        "ab": 1,
+        "cd": 2
+      },
+      "holds": true
+    },
+    {
+      "name": "propertyNames refuse a key that does not hold",
+      "matches": {
+        "propertyNames": {
+          "pattern": "^[a-z]+$"
+        }
+      },
+      "value": {
+        "ab": 1,
+        "C d": 2
+      },
+      "holds": false
+    },
+    {
+      "name": "propertyNames judge a declared member too",
+      "matches": {
+        "properties": {
+          "A": {}
+        },
+        "propertyNames": {
+          "pattern": "^[a-z]+$"
+        }
+      },
+      "value": {
+        "A": 1
+      },
+      "holds": false
+    },
+    {
+      "name": "propertyNames apply to objects only",
+      "matches": {
+        "propertyNames": {
+          "maxLength": 1
+        }
+      },
+      "value": "text",
       "holds": true
     }
   ]

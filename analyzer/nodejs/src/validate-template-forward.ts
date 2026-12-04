@@ -97,12 +97,12 @@ export function validateTemplateForwards(
 
 /** Whether the definition's OWN `schema:` writes this property chain — where a
  *  report can point. An inherited one has no line in this document. */
-function declaredIn(schema: Record<string, any> | undefined, path: readonly string[]): boolean {
+function declaredIn(schema: Record<string, any> | undefined, path: readonly (string | number)[]): boolean {
   let node: unknown = schema;
   for (const key of path) {
     const properties = (node as { properties?: Record<string, unknown> } | undefined)?.properties;
     if (!properties || typeof properties !== "object" || !(key in properties)) return false;
-    node = properties[key];
+    node = properties[key as string];
   }
   return true;
 }

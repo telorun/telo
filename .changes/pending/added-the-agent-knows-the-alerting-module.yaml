@@ -1,0 +1,5 @@
+units:
+  apps/authoring-agent: Added
+body: "The agent knows the alerting module: posting alerts, routing, receivers with
+  typed notification inputs, escalation policies, the dispatcher and the alerting
+  events."

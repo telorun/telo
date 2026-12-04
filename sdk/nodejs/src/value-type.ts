@@ -115,6 +115,9 @@ export interface ValueTypeEntry {
   /** Non-live `instance` only — the symbolic name of the one canonical plain JSON
    *  form, which each runtime maps to its own codec ({@link PLAIN_ENCODINGS}). */
   readonly encoding?: string;
+  /** Non-live `instance` only, beside `encoding` — the JSON Schema of the written text, which
+   *  stands for a node of the type in its plain form ({@link plainSchemaNode}). */
+  readonly plainSchema?: Readonly<Record<string, unknown>>;
   /** `json` over `string` only — the anchor ({@link HOST_ANCHORS}) a value
    *  supplied by the host is resolved against. Its presence makes the type a
    *  HOST PATH: every value of it must be absolute ({@link isAbsoluteHostPath}). */
@@ -350,6 +353,7 @@ const ENTRY_KEYS = [
   "celType",
   "binding",
   "encoding",
+  "plainSchema",
   "fromHost",
   "live",
   "members",
@@ -525,10 +529,10 @@ export function parseValueTypeEntry(file: string, data: unknown): ValueTypeEntry
   // statement with no meaning: a `json` value has no constructor to assert, and
   // an `instance` has no JSON base to refine.
   if (representation === "json") {
-    if (data.binding !== undefined || data.encoding !== undefined) {
+    if (data.binding !== undefined || data.encoding !== undefined || data.plainSchema !== undefined) {
       throw new ValueTypeEntryError(
         file,
-        "a 'json' representation takes no 'binding' or 'encoding' — it is its own JSON form",
+        "a 'json' representation takes no 'binding', 'encoding' or 'plainSchema' — it is its own JSON form",
       );
     }
     const base = requireString(file, data, "base");
@@ -578,8 +582,11 @@ export function parseValueTypeEntry(file: string, data: unknown): ValueTypeEntry
     // A live value is never serialized, so it has no plain form; every other
     // instance has exactly one, or a boundary reading it would have to guess.
     if (data.live === true) {
-      if (data.encoding !== undefined) {
-        throw new ValueTypeEntryError(file, "a 'live' representation takes no 'encoding' — it is never serialized");
+      if (data.encoding !== undefined || data.plainSchema !== undefined) {
+        throw new ValueTypeEntryError(
+          file,
+          "a 'live' representation takes no 'encoding' or 'plainSchema' — it is never serialized",
+        );
       }
     } else {
       const encoding = requireString(file, data, "encoding");
@@ -587,6 +594,12 @@ export function parseValueTypeEntry(file: string, data: unknown): ValueTypeEntry
         throw new ValueTypeEntryError(
           file,
           `encoding '${encoding}' has no codec in this runtime (${Object.keys(PLAIN_ENCODINGS).join(", ")})`,
+        );
+      }
+      if (!isPlainObject(data.plainSchema)) {
+        throw new ValueTypeEntryError(
+          file,
+          "a non-live 'instance' representation needs 'plainSchema' — the JSON Schema of the text its encoding writes",
         );
       }
     }
@@ -632,6 +645,9 @@ export function parseValueTypeEntry(file: string, data: unknown): ValueTypeEntry
       : {
           binding: data.binding as string,
           ...(data.encoding === undefined ? {} : { encoding: data.encoding as string }),
+          ...(data.plainSchema === undefined
+            ? {}
+            : { plainSchema: data.plainSchema as Readonly<Record<string, unknown>> }),
         }),
     live: data.live === true,
     ...(members === undefined ? {} : { members }),

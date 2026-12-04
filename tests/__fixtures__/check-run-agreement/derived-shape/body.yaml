@@ -1,0 +1,70 @@
+# A rule reading the model a template body's entry names sees what a derived
+# shape stands for: the source the consumer forwards, its input without `time`.
+kind: Telo.Application
+metadata: { name: DerivedShapeBody }
+targets: [!ref panel]
+---
+kind: Telo.Definition
+metadata: { name: Recording }
+capability: Telo.Type
+schema:
+  type: object
+  required: [source]
+  properties: { source: { x-telo-ref: { kind: Telo.Invocable, use: schema } } }
+  x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
+---
+kind: Telo.Definition
+metadata: { name: Form }
+capability: Telo.Type
+schema:
+  type: object
+  required: [model, fields]
+  properties:
+    model: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    fields: { type: array, items: { type: string } }
+  x-telo-resource-rules:
+    - resolve: [/model]
+      condition: !cel "self.fields.all(f, f in self.model.schema.properties)"
+      code: FORM_FIELD_UNDECLARED
+      message: names a field its model does not declare.
+---
+kind: Telo.JsonSchema
+metadata: { name: Unit }
+schema: { type: object, properties: { label: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RecorderInput }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    time: { type: string }
+    at: { $ref: "telo://Self/Unit" }
+    n: { type: integer }
+---
+kind: Telo.Value
+metadata: { name: recorder }
+inputType: !ref RecorderInput
+value: !cel "inputs.n"
+---
+kind: Telo.Definition
+metadata: { name: Panel }
+capability: Telo.Runnable
+schema:
+  type: object
+  required: [source, fields]
+  properties:
+    source: { x-telo-ref: { kind: Telo.Invocable, use: dependency } }
+    fields: { type: array, items: { type: string } }
+resources:
+  - kind: Self.Form
+    metadata: { name: form }
+    model: { kind: Self.Recording, source: !cel "self.source" }
+    fields: !cel "self.fields"
+  - { kind: Telo.Sequence, metadata: { name: main }, steps: [] }
+run: !ref main
+---
+kind: Self.Panel
+metadata: { name: panel }
+source: !ref recorder
+fields: [n, time]

@@ -1,0 +1,81 @@
+kind: Telo.Application
+metadata:
+  name: AlertingTimeIntervalsWindows
+  version: 1.0.0
+  description: Four routes muted or active by a morning window read in UTC or in Europe/Warsaw.
+imports:
+  Alerting: ../../../
+  Fixture: ../memory-store
+  Timer: ../../../../timer
+  Assert: ../../../../assert
+targets: [!ref test]
+---
+kind: Alerting.TimeInterval
+metadata: { name: utcMorning }
+times: [{ start: "09:00", end: "10:00" }]
+location: UTC
+---
+kind: Alerting.TimeInterval
+metadata: { name: warsawMorning }
+times: [{ start: "09:00", end: "10:00" }]
+location: Europe/Warsaw
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page: { invoke: !ref pager, inputs: { route: !cel "notification.groupLabels.route" } }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route:
+  receiver: !ref oncall
+  groupBy: [route]
+  groupWait: 0s
+  groupInterval: 100ms
+  routes:
+    - { matchers: [{ label: route, op: "=", value: mutedUtc }], muteTimeIntervals: [!ref utcMorning] }
+    - { matchers: [{ label: route, op: "=", value: mutedWarsaw }], muteTimeIntervals: [!ref warsawMorning] }
+    - { matchers: [{ label: route, op: "=", value: activeUtc }], activeTimeIntervals: [!ref utcMorning] }
+    - { matchers: [{ label: route, op: "=", value: activeWarsaw }], activeTimeIntervals: [!ref warsawMorning] }
+---
+kind: Fixture.Received
+metadata: { name: paged }
+inbox: !ref pager
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Alerting.Dispatcher
+    metadata: { name: dispatcher }
+    manager: !ref manager
+targets: [!ref dispatcher]
+steps:
+  - name: posted
+    invoke: { kind: Alerting.PostAlerts, manager: !ref manager }
+    inputs:
+      alerts:
+        - { labels: { alertname: Down, route: mutedUtc }, endsAt: "2999-01-01T00:00:00Z" }
+        - { labels: { alertname: Down, route: mutedWarsaw }, endsAt: "2999-01-01T00:00:00Z" }
+        - { labels: { alertname: Down, route: activeUtc }, endsAt: "2999-01-01T00:00:00Z" }
+        - { labels: { alertname: Down, route: activeWarsaw }, endsAt: "2999-01-01T00:00:00Z" }
+  - { name: paged, invoke: !ref paged }
+  - name: untilPaged
+    while: !cel "size(steps.paged.result.accepted) < 2"
+    maxIterations: 200
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: paged, invoke: !ref paged }
+  - { name: settle, invoke: { kind: Timer.Delay }, inputs: { duration: 400ms } }
+  - { name: final, invoke: !ref paged }
+  - name: windows
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "sort(steps.final.result.accepted.map(p, p.route))"
+      expected: [activeUtc, mutedWarsaw]

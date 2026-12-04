@@ -1,4 +1,5 @@
-import type { ResourceManifest } from "@telorun/sdk";
+import { readFileSync } from "node:fs";
+import { VALUE_TYPES, type ResourceManifest } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { createAjv, SCHEMA_VALIDATION_CONFIGURATIONS } from "../src/schema-validation.js";
@@ -69,6 +70,17 @@ describe("the schema validation configurations", () => {
       const regex = ajv.compile({ type: "string", format: "regex" });
       expect([regex("(?=x)"), regex("\\x{41}")], configuration).toEqual([false, true]);
       expect(ajv.compile({ type: "string", format: "language-tag" })("en-GB"), configuration).toBe(true);
+    }
+  });
+  it("holds the bytes plain schema, contentEncoding beside its pattern, to the shared text rows", () => {
+    const rows: { text: string; schemaAccepts: boolean }[] = JSON.parse(
+      readFileSync(new URL("../../../sdk/value-types/plain-schemas/vectors.json", import.meta.url), "utf8"),
+    ).texts["Telo.Bytes"];
+    const schema = VALUE_TYPES.get("Telo.Bytes")!.plainSchema!;
+    expect(schema).toMatchObject({ contentEncoding: "base64url", pattern: expect.any(String) });
+    for (const configuration of SCHEMA_VALIDATION_CONFIGURATIONS) {
+      const validate = createAjv(configuration).compile(schema);
+      expect(rows.map((row) => validate(row.text)), configuration).toEqual(rows.map((row) => row.schemaAccepts));
     }
   });
 });

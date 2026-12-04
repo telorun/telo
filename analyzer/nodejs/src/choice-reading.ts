@@ -84,6 +84,7 @@ import { isModuleKind } from "./module-kinds.js";
 import { injectedNeedOf, readNeeds } from "./need-type.js";
 import { readResourceInputs, readSuppliedResources } from "./resource-input.js";
 import { compileRuleCondition, forbiddenCatalogCall, ruleEnv } from "./rule-condition.js";
+import { runtimeHostReason } from "./runtime-host-supply.js";
 import { isKindDocumentOrImport } from "./system-kinds.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { holdsOnlyStamps, isImportBranch } from "./chosen-scoped-import.js";
@@ -1044,9 +1045,8 @@ export function readChoices(
       const forbidden = forbiddenCatalogCall(call);
       if (!forbidden) continue;
       refuse(
-        forbidden === "host-backed"
-          ? `The ${what} of ${label} calls '${call.name}()', which the runtime supplies at boot, so ` +
-              `it cannot be decided before boot.`
+        forbidden === "runtime-host"
+          ? `The ${what} of ${label}: ${runtimeHostReason(call.name)}, so it cannot be decided before boot.`
           : `The ${what} of ${label} calls '${call.name}()', which re-evaluates per call; a choice ` +
               `decided before boot must read the same value in every check.`,
       );

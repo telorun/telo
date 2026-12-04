@@ -1,0 +1,85 @@
+# Template bodies emitting a form over a derived model: one derived from a
+# named shape (own and imported), and one derived from a forwarded source.
+kind: Telo.Library
+metadata: { name: Acme }
+imports: { Forms: ./form.yaml, Shapes: ./shapes.yaml }
+exports: { kinds: [Right, Wrong, Family, ImportedWrong, Forwarded] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Shape }
+schema: { type: object, additionalProperties: false, properties: { x: { type: string }, y: { type: string }, z: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Derived }
+capability: Telo.Type
+schema:
+  type: object
+  x-telo-synthesized-schema: { omit: { schema: { $ref: "telo:Acme/Shape" } }, names: [x] }
+---
+kind: Telo.Definition
+metadata: { name: FromSource }
+capability: Telo.Type
+schema:
+  type: object
+  required: [source]
+  properties:
+    source: { x-telo-ref: { kind: Telo.Invocable, use: schema } }
+  x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
+---
+kind: Telo.Definition
+metadata: { name: Right }
+capability: Telo.Mount
+schema: { type: object }
+resources:
+  - kind: Forms.Form
+    metadata: { name: form }
+    model: { kind: Self.Derived }
+    fields: [y, z]
+---
+kind: Telo.Definition
+metadata: { name: Wrong }
+capability: Telo.Mount
+schema: { type: object }
+resources:
+  - kind: Forms.Form
+    metadata: { name: form }
+    model: { kind: Self.Derived }
+    fields: [x, y]
+---
+kind: Telo.Definition
+metadata: { name: Family }
+capability: Telo.Mount
+schema:
+  type: object
+  properties: { groups: { type: object, additionalProperties: { type: string } } }
+resources:
+  - !for-each
+    metadata: { name: forms }
+    in: !cel "self.groups"
+    as: group
+    emit:
+      kind: Forms.Form
+      model: { kind: Self.Derived }
+      fields: [z, x]
+---
+kind: Telo.Definition
+metadata: { name: ImportedWrong }
+capability: Telo.Mount
+schema: { type: object }
+resources:
+  - kind: Forms.Form
+    metadata: { name: form }
+    model: { kind: Shapes.Kept }
+    fields: [y, x]
+---
+kind: Telo.Definition
+metadata: { name: Forwarded }
+capability: Telo.Mount
+schema:
+  type: object
+  properties: { source: { x-telo-ref: { kind: Telo.Invocable, use: dependency } } }
+resources:
+  - kind: Forms.Form
+    metadata: { name: form }
+    model: { kind: Self.FromSource, source: !cel "self.source" }
+    fields: [n]

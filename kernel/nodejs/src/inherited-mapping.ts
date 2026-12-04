@@ -5,7 +5,7 @@ import {
   controllerBearingAncestor,
   isResolvedReference,
   isWithinSlot,
-  SELF_PATH,
+  plainSelfPath,
   type DefResolver,
 } from "@telorun/analyzer";
 import { resolveReference } from "./dependency-injection.js";
@@ -109,8 +109,8 @@ export function expandMapping(value: unknown, scope: MappingScope, path: string)
       );
     }
     const src = typeof value.source === "string" ? value.source.trim() : "";
-    const m = src.match(SELF_PATH);
-    if (m) return scope.forward(m[1].split(".").slice(1));
+    const forwarded = plainSelfPath(src);
+    if (forwarded) return scope.forward(forwarded);
     try {
       return scope.context.expandWith(value, scope.bindings);
     } catch (error) {

@@ -1,17 +1,15 @@
 /**
  * A schema as the PLAIN JSON form of the value it declares — what a delegated
  * site's bindings are typed by, since the evaluator outside the kernel reads
- * plain JSON: a value type's instance is the text its encoding writes (a
- * `Telo.Timestamp` an RFC 3339 string), and a nominal type over a JSON value is
- * that value. A type with no plain form (a live one) is left as written.
- *
- * A node is rebuilt only where something beneath it changes, carries the place
- * it was written at, and is answered by identity every time it is asked.
+ * plain JSON. The form itself is the SDK's one definition (`plainSchemaNode`);
+ * this wrapper adds the analyzer's provenance: a node is rebuilt only where
+ * something beneath it changes, carries the place it was written at (a rebuilt
+ * keyword map too), and is answered by identity every time it is asked.
  *
  * Browser-safe: no Node built-ins.
  */
 import { literalSpellingRefusal, type CelType } from "@telorun/cel";
-import { plainEncodingOf, readValueTypeSlot, valueTypeOf, valueTypePlaceholder, X_TELO_TYPE } from "@telorun/sdk";
+import { plainSchemaNode, readValueTypeSlot, valueTypeOf, valueTypePlaceholder } from "@telorun/sdk";
 import { declaredDocument, isDeclaredDocument } from "./referenced-shape.js";
 import { inheritSchemaPlace } from "./schema-provenance.js";
 
@@ -30,57 +28,38 @@ export function plainFormSchema(schema: Schema): Schema {
   if (known) return known;
   // A node met again beneath itself is left as written.
   memo.set(schema, schema);
-  const plain = plainNode(schema);
+  const plain = plainSchemaNode(schema, (sub) => (isSchema(sub) ? plainFormSchema(sub) : sub));
   if (plain !== schema) {
     inheritSchemaPlace(plain, schema);
     if (isDeclaredDocument(schema)) declaredDocument(plain);
+    for (const [key, value] of Object.entries(plain)) {
+      if (isSchema(value) && isSchema(schema[key])) inheritSchemaPlace(value, schema[key]);
+    }
   }
   memo.set(schema, plain);
   memo.set(plain, plain);
   return plain;
 }
 
-function plainNode(schema: Schema): Schema {
-  const entry = valueTypeOf(schema);
-  if (entry && !entry.live) {
-    const { [X_TELO_TYPE]: _type, ...rest } = schema;
-    const encoding = plainEncodingOf(schema);
-    return { ...rest, ...(encoding ? (encoding.schema as Schema) : rest.type === undefined ? { type: entry.base } : {}) };
-  }
-  let out: Schema | undefined;
-  const put = (key: string, value: unknown) => ((out ??= { ...schema })[key] = value);
-  for (const [key, value] of Object.entries(schema)) {
-    if (DATA.has(key) || key.startsWith("x-")) continue;
-    if (SCHEMA_MAPS.has(key) && isSchema(value)) {
-      let map: Schema | undefined;
-      for (const [name, child] of Object.entries(value)) {
-        const plain = isSchema(child) ? plainFormSchema(child) : child;
-        if (plain !== child) (map ??= inheritSchemaPlace({ ...value }, value))[name] = plain;
-      }
-      if (map) put(key, map);
-    } else if (Array.isArray(value)) {
-      const items = value.map((child) => (isSchema(child) ? plainFormSchema(child) : child));
-      if (items.some((item, i) => item !== value[i])) put(key, items);
-    } else if (isSchema(value)) {
-      const plain = plainFormSchema(value);
-      if (plain !== value) put(key, plain);
-    }
-  }
-  return out ?? schema;
-}
+/** What {@link unspelledValueType} answers for a reference slot, when asked about one. */
+export const UNSPELLED_REFERENCE = "reference";
 
 /**
  * The value type a schema holds, at any depth, whose value no CEL literal
  * spells — so a value of the schema cannot be written into an expression — or
  * undefined. `shapeOf` answers the node a reference leaving the document names.
+ * With `references`, a reference slot is one too: what it holds is an instance,
+ * answered {@link UNSPELLED_REFERENCE}.
  */
 export function unspelledValueType(
   schema: unknown,
   shapeOf: (ref: string) => unknown,
+  options: { readonly references?: boolean } = {},
   seen: Set<object> = new Set(),
 ): string | undefined {
   if (!isSchema(schema) || seen.has(schema)) return undefined;
   seen.add(schema);
+  if (options.references && schema["x-telo-ref"] !== undefined) return UNSPELLED_REFERENCE;
   const entry = valueTypeOf(schema);
   if (entry) {
     const standIn = valueTypePlaceholder(schema);
@@ -88,14 +67,14 @@ export function unspelledValueType(
     return spelled ? undefined : (readValueTypeSlot(schema)?.name ?? entry.name);
   }
   if (typeof schema.$ref === "string" && !schema.$ref.startsWith("#")) {
-    const found = unspelledValueType(shapeOf(schema.$ref), shapeOf, seen);
+    const found = unspelledValueType(shapeOf(schema.$ref), shapeOf, options, seen);
     if (found) return found;
   }
   for (const [key, value] of Object.entries(schema)) {
     if (DATA.has(key) || key.startsWith("x-")) continue;
     const children = SCHEMA_MAPS.has(key) && isSchema(value) ? Object.values(value) : Array.isArray(value) ? value : [value];
     for (const child of children) {
-      const found = unspelledValueType(child, shapeOf, seen);
+      const found = unspelledValueType(child, shapeOf, options, seen);
       if (found) return found;
     }
   }

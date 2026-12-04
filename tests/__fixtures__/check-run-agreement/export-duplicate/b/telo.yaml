@@ -1,0 +1,12 @@
+kind: Telo.Library
+metadata: { name: ExportDuplicateB }
+exports: { kinds: [Table], resources: [Item] }
+---
+kind: Telo.Abstract
+metadata: { name: Table }
+capability: Telo.Provider
+schema: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Item }
+schema: { type: object }

@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata:
+  name: MetricsUiFieldRefusalsTest
+  version: 1.0.0
+  description: |
+    An expression field over a property that is not a metrics expression — a
+    string holding PromQL text — is refused where the form or the prompt is
+    written — in an object field too, judged against its model — and again when the form is first read.
+requires: { telo: ">=unreleased" }
+imports: { Assert: ../../assert }
+targets: [!ref refusals]
+---
+kind: Assert.Manifest
+metadata: { name: refusals }
+source: ./__fixtures__/refusals-at-runtime/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/ruleForm at 'fields[0]': required by MetricsUi.ExpressionField — enters a property that is not a metrics expression; PromQL text in a string property is a plain text field."
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Prompt/rulePrompt at 'fields[0]': required by MetricsUi.ExpressionField — enters a property that is not a metrics expression; PromQL text in a string property is a plain text field."
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.ObjectField/nestedForm_fields_0 at 'fields[0].fields[0]': required by MetricsUi.ExpressionField — enters a property that is not a metrics expression"
+  runFails: "Ui.Form 'ruleForm': 'fields[0]' enters a property that is not a metrics expression ('expr'); PromQL text in a string property is a plain text field."

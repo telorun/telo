@@ -19,7 +19,7 @@ source: ./__fixtures__/invalid/toasts/telo.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.Listing/closeAtLink: reference at 'rowActions[0].onSuccess[0].link.to' → 'Ui.Close' does not implement 'Ui.Destination' (known implementations: Ui.Navigate, Ui.OpenPage)"
+      message: "Ui.Listing/closeAtLink: reference at 'rowActions[0].onSuccess[0].link.to' → 'Ui.Close' (capability 'Telo.Provider') does not implement 'Ui.Destination' (known implementations: Ui.Navigate, Ui.OpenPage)"
     - code: SCHEMA_VIOLATION
       message: "Ui.Listing/callDraws: /rowActions/0/onSuccess/0/call must NOT have additional properties ('result' is not allowed)"
     - code: SCHEMA_VIOLATION
@@ -43,7 +43,7 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "Ui.Listing/unknownTone: /rowActions/0/onSuccess/0/tone must be equal to one of the allowed values (info | success | warning | danger)"
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.Listing/surfaceEffect: reference at 'rowActions[0].onSuccess[0]' → 'Ui.Dialog' does not implement 'Ui.Effect' (known implementations: Ui.Toast, Ui.Close, Ui.Navigate, Ui.OpenPage)"
+      message: "Ui.Listing/surfaceEffect: reference at 'rowActions[0].onSuccess[0]' → 'Ui.Dialog' (capability 'Telo.Provider') does not implement 'Ui.Effect' (known implementations: Ui.Toast, Ui.Close, Ui.Navigate, Ui.OpenPage)"
     - code: MESSAGE_PLACEHOLDER_UNBOUND
       message: "Ui.Listing/placeholderUnbound: the values for the text at 'text.text' at 'text.values' is refused: no value is given for count, which the message reads."
     - code: CONTRACT_INPUTS_MISMATCH

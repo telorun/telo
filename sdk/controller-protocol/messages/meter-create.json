@@ -1,0 +1,89 @@
+{
+  "name": "Meter.Create",
+  "direction": "controller-to-kernel",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Create an instrument under the instrumentation scope `scope` names. The same name, type and unit in the same scope answer the same instrument; the same name with another type or unit, in any scope, is refused, as is a name under the runtime's reserved `telo.` prefix.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "scope": {
+        "description": "The instrumentation scope: `module`, the module declaring the instance (`ctx.meter`), or `controller`, the module declaring its kind (`ctx.controllerMeter`), each at that module's version.",
+        "type": "string",
+        "enum": [
+          "module",
+          "controller"
+        ]
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1
+      },
+      "type": {
+        "description": "One of the seven OpenTelemetry instrument kinds.",
+        "type": "string",
+        "enum": [
+          "counter",
+          "upDownCounter",
+          "histogram",
+          "gauge",
+          "observableCounter",
+          "observableUpDownCounter",
+          "observableGauge"
+        ]
+      },
+      "unit": {
+        "description": "A UCUM unit; part of the instrument's identity. Absent is the empty unit.",
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "advice": {
+        "description": "Advisory parameters a view may override.",
+        "type": "object",
+        "properties": {
+          "explicitBucketBoundaries": {
+            "description": "Bucket upper bounds of a histogram's default aggregation, strictly increasing.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "instance",
+      "scope",
+      "name",
+      "type"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "The instrument's handle, valid for the session.",
+    "type": "object",
+    "properties": {
+      "instrument": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "instrument"
+    ],
+    "additionalProperties": false
+  },
+  "errors": [
+    "ERR_METRIC_INSTRUMENT_CONFLICT"
+  ],
+  "synchronous": true,
+  "reentrant": false
+}

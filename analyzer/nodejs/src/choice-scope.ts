@@ -116,9 +116,9 @@ export function choiceScopeOf(
       if (!flags) {
         return "reaches no function this module can call; a choice is decided before boot, so every call it makes must reach a function written in CEL";
       }
-      if (flags.hostBacked) {
+      if (flags.needsRuntimeHost) {
         return (
-          `needs the runtime's host (${renderChain(flags.hostBackedVia)}): a native function runs only once ` +
+          `needs the runtime's host (${renderChain(flags.needsRuntimeHostVia)}): a native function runs only once ` +
           "the application has booted, so it cannot decide a choice before boot"
         );
       }

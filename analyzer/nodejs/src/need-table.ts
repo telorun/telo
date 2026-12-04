@@ -69,6 +69,7 @@ import {
 import { generatedParameterRefusals, generatedValueRefusal, isGeneratedSecretType } from "./generated-secret.js";
 import { canonicalJson } from "./canonical-json.js";
 import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
+import { referenceLookup, type ReferenceName } from "./scoped-name-resolver.js";
 import { isScopeMember } from "./scope-declarations.js";
 
 /**
@@ -2125,13 +2126,17 @@ function applicationDeclarationsOf(
 
 /** What a reference slot's value names: a `!ref` sentinel, or the `{kind, name}`
  *  reference it is rewritten into. */
-function referenceTarget(value: unknown): { name: string; alias?: string } | undefined {
+function referenceTarget(value: unknown): ReferenceName | undefined {
   if (isRefSentinel(value)) {
     const target = refSentinelTarget(value);
     return target ? { name: target.name, ...(target.alias ? { alias: target.alias } : {}) } : undefined;
   }
   if (!isResolvedReference(value)) return undefined;
-  return { name: value.name, ...(value.alias !== undefined ? { alias: value.alias } : {}) };
+  return {
+    name: value.name,
+    ...(value.alias !== undefined ? { alias: value.alias } : {}),
+    ...(value.bound ? { bound: value.bound } : {}),
+  };
 }
 
 /** A `resources:` entry of a template body the module declares: a declaration
@@ -2186,6 +2191,10 @@ function referencesOf(
         nested(site.data, at);
         continue;
       }
+      // Bound to another module's declaration, or to a scope member: no need
+      // of this module.
+      const lookup = referenceLookup(target, undefined, () => undefined);
+      if (lookup?.by === "bound" && (lookup.within || lookup.module !== declaration.manifest.metadata?.module)) continue;
       const local = target.alias === undefined || target.alias === "Self";
       if (local && siblings?.has(target.name)) continue;
       const observes = new Set<NeedConstraint>();

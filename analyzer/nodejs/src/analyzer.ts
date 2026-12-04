@@ -1,3 +1,4 @@
+import { importerDefResolver } from "./extends-resolution.js";
 import { scopedImportIndex, type ScopedImportIndex, type ScopedImportReading } from "./scoped-import-index.js";
 import { scopedImportKindMessage, type ScopedImportPlace } from "./scoped-import-identity.js";
 import { moduleImportAliases, scopeArrayNameCollisions, scopedImportAliasCollisions } from "./validate-scoped-imports.js";
@@ -143,7 +144,7 @@ import { capabilityProblem, type CapabilityProblem } from "./capability-roster.j
 // because they were part of this module's surface before the split.
 export { gatherPropertySchemas, resolveLocalRef, walkStepArray } from "./schema-walk.js";
 export { analyzerContractScope } from "./invocation-contract.js";
-import { validateZoneSlotDeclarations, type ZoneSlotIssue } from "./validate-zone-slots.js";
+import { validateZoneSlotDeclarations, zoneEnlistsHopIssues, type ZoneSlotIssue } from "./validate-zone-slots.js";
 import {
   validateSchemaProjection,
   type SchemaProjectionIssue,
@@ -193,6 +194,7 @@ import {
 } from "./validate-ref-slots.js";
 import { retryForProblems } from "./retry-for-slot.js";
 import { pathParamsAnnotationProblems, pathParamsProblems } from "./path-params-slot.js";
+import { PROPERTY_NAME_UNDECLARED, propertyNameFindings } from "./property-name-of.js";
 import { catchesForProblems } from "./catches-for-slot.js";
 import { raisesProblems } from "./raises-slot.js";
 import { effectiveThrows } from "./throws-ceiling.js";
@@ -209,6 +211,8 @@ import {
   validateSensitiveSlots,
 } from "./validate-sensitive-slots.js";
 import { validateSinkAttachment } from "./validate-sink-attachment.js";
+import { readBootTargets } from "./boot-targets.js";
+import { validateMetricViews } from "./validate-metric-views.js";
 import { markReachFindings } from "./mark-reach-findings.js";
 import { scopeMemberFindings } from "./scope-member-findings.js";
 import {
@@ -277,6 +281,8 @@ import type { StandIns } from "./stand-in-findings.js";
 import {
   callSiteAt,
   omittedSlotCallSite,
+  slotHolderInputs,
+  slotRestInputs,
   slotInputsPath,
   slotCompletedWhenPath,
   stepCallSiteOf,
@@ -401,6 +407,7 @@ import {
   type StepInputIssue,
 } from "./validate-step-inputs.js";
 import { outputToIssuesAt, outputToTargetKeys, referenceOutputIssuesAt } from "./validate-reference-output.js";
+import { HOLDER_MEMBER_UNDECLARED, undeclaredHolderMemberIssuesAt } from "./holder-members.js";
 import { nestedInlineAnchors, validateNestedInline } from "./validate-nested-inline.js";
 import { validateProviderCoherence } from "./validate-provider-coherence.js";
 import {
@@ -439,6 +446,7 @@ import { importNeedsSlotSchema, needTableDiagnostics, registeredNeedTable } from
 import { observesProblems } from "./observing-slot.js";
 import { canonicalKindOf, coReferrerCallProblems } from "./co-referrer-slot.js";
 import { coReferrerScopedDiagnostics } from "./validate-co-referrers.js";
+import { unreachedCoReferrerDiagnostics } from "./validate-unreached-co-referrers.js";
 import { coReferrerStandIns } from "./co-referrer-stand-ins.js";
 import { validateResourceInputs } from "./validate-resource-inputs.js";
 import { optionalInputReferenceFindings, resourceInputFindings } from "./resource-input-findings.js";
@@ -448,6 +456,13 @@ import { validateExports } from "./validate-exports.js";
 import { validateLibraryMigrations } from "./validate-library-migrations.js";
 import { validateTemplateBody } from "./validate-template-body.js";
 import { dispatchTargetOf, templateBodies } from "./template-body.js";
+import {
+  conditionedViewShownAs,
+  dispatchSlotsInto,
+  templateViewShownAs,
+  withConditionedTemplateDispatchEdges,
+  withTemplateDispatchEdges,
+} from "./template-dispatch-edges.js";
 import {
   declaredScopes,
   outOfReachSentence,
@@ -460,10 +475,12 @@ import {
   addressOf,
   importPathOf,
   importPathThrough,
+  resolveReference,
   scopeReadAt,
   scopeSiteAt,
   scopeSiteAtPath,
   ScopedNameResolver,
+  type ReferenceName,
 } from "./scoped-name-resolver.js";
 import {
   buildForwardViews,
@@ -500,8 +517,21 @@ import { validateLibraryScopedKindDocuments, validateScopedKindMembers, type Kin
 import { importAnchoredDiagnostic, importReach, type ImportReach } from "./reaching-import.js";
 import { textSlotAccessorProblems } from "./text-slot-accessor.js";
 import { textValuesProblems } from "./text-values.js";
+import { scopePathSchema } from "./scope-path-schema.js";
 import { misplacedTextKeys, textKeysProblems } from "./text-keys.js";
 import { celTypeValueKind, schemaValueKind } from "./text-judgement.js";
+import { frozenSchemaCopy, isFrozenSchema } from "./frozen-kind-schema.js";
+import { moduleLangOf } from "./module-lang.js";
+import { isJudgedDeclaration, judgedRelationFinding, relationFindingIdentity, withJudgedWithheld, withJudgementReading } from "./judged-declaration.js";
+import {
+  judgedCopy,
+  judgementFindings,
+  judgementPopulation,
+  type DeclarationFinding,
+  type DeclarationPlacement,
+  type JudgedLoad,
+} from "./declaration-judgement.js";
+import { withJudgementValidators } from "./validator-cache.js";
 import { isForwardedDeclaration, isForwardedExport } from "./forwarded-declaration.js";
 import { validateThrowsCoverage } from "./validate-throws-coverage.js";
 import { readStepSlot } from "./step-slot.js";
@@ -580,8 +610,11 @@ import {
 } from "./key-parts.js";
 import { TypedEnvironments } from "./typed-environments.js";
 import { ConditionedNameIndex } from "./conditioned-name-index.js";
-import { declarationOf, listResolution, namesResolution } from "./reference-resolution.js";
+import { declarationOf, listResolution, namesResolution, resolveReferenceOutcome } from "./reference-resolution.js";
+import { resourceInputBinding } from "./resource-input-binding.js";
 import { listRequests, type DeclarationRequests } from "./declaration-requests.js";
+import { derivedShapeOf } from "./derived-shape.js";
+import { derivedShapeReader, derivedShapeSynthesis, isDerivedShapeCandidate } from "./derived-shape-reader.js";
 import { namedShapeReading } from "./named-shape-reading.js";
 import {
   declaredDefinitionOf,
@@ -591,11 +624,11 @@ import {
   type ImportersByModule,
 } from "./declared-definition.js";
 import { removedKindReason, undeclaredKindMessage } from "./undeclared-kind.js";
-import { resolveScopeValues, valueSchemaSlots, type ValueSchemaHost } from "./value-schema-slot.js";
+import { resolveScopeValues, synthesisOf, valueSchemaSlots, type ValueSchemaHost } from "./value-schema-slot.js";
 import { fieldPlace, pointerReads, READS_IDENTITY, type ReadPlace, type ReferentPlace, type ReferentReads } from "./read-place.js";
 import { valueDerivedSlot } from "./value-derived-contract.js";
 import { type SlotOrigin } from "./cel-slot-origin.js";
-import { assertReferencesReported, unjudgedSchemaFindings, type UnresolvedSchemaReference } from "./schema-unjudged.js";
+import { unjudgedSchemaFindings, unreportedReferenceFindings, type UnresolvedSchemaReference } from "./schema-unjudged.js";
 import { judgeSlotWith, type JoinSlot } from "./slot-fit-origins.js";
 import { recordDocumentPlaces, type WrittenSchemaPlace } from "./schema-provenance.js";
 import { withoutNull } from "./output-to-slot.js";
@@ -614,6 +647,7 @@ import {
 } from "./template-definition-check.js";
 import { emittedInlineName, parseKeys, pathText, TEMPLATE_BODY_FIELDS } from "./template-expansion.js";
 import { readTemplateConsumers, type ConsumerExpansion } from "./template-consumers.js";
+import { selfForwardMarker } from "./template-consumer-expansion.js";
 import {
   ABSENT,
   assignmentKey,
@@ -1528,6 +1562,23 @@ function refConstraintDiagnostic(
       data,
     };
   }
+  if (issue.annotation === "resourceRuleKinds" || issue.annotation === "referrerRuleKinds") {
+    // `satisfies` against a kind that does not exist holds for nothing, so the
+    // rule would judge every declaration as outside the list.
+    const family = issue.annotation === "resourceRuleKinds" ? "resource" : "referrer";
+    return {
+      severity: DiagnosticSeverity.Error,
+      code: family === "resource" ? "RESOURCE_RULE_INVALID" : "REFERRER_RULE_INVALID",
+      source: SOURCE,
+      message:
+        `x-telo-${family}-rules 'kinds' entry '${issue.ref}' at '${issue.path}' names no kind. ` +
+        `The prefix must be an import alias declared in this file's 'imports:' map, ` +
+        `'Self' for a kind in this library, or 'Telo' for a built-in. 'satisfies' against a kind that ` +
+        `does not exist holds for nothing. Known aliases: ` +
+        `${issue.knownAliases?.join(", ") || "(none)"}.`,
+      data,
+    };
+  }
   if (issue.annotation === "zone") {
     // Mirrors X_TELO_REF_UNRESOLVED: an unresolvable provider kind would
     // leave the requirement silently unenforced — no provider ever
@@ -1771,6 +1822,17 @@ function keySelection(
   if (!whole) return { declarations, byName, wholeByName };
   declarations.push(...byName.keys());
   return { declarations, byName: new Map(), wholeByName };
+}
+
+/** Whether a manifest of a key's normalization is an analysis-only view. */
+const keyViews = new WeakMap<KeyNormalization, (m: ResourceManifest) => boolean>();
+function viewsOf(normalized: KeyNormalization): (m: ResourceManifest) => boolean {
+  let known = keyViews.get(normalized);
+  if (!known) {
+    const views = new Set<ResourceManifest>([...(normalized.forwardViews?.analyzed ?? []), ...normalized.viewManifests]);
+    keyViews.set(normalized, (known = (m) => views.has(m)));
+  }
+  return known;
 }
 
 /** Report the nodes one key's door normalized, while key costs are observed. */
@@ -2617,6 +2679,9 @@ function templateRelationFindings(definition: ResourceManifest, scope: TemplateR
   let graph: ReturnType<typeof buildCallGraph> | undefined;
   const requests = listRequests(declarations, {
     referrersOf: (m) => referrerSlotsOf((graph ??= buildCallGraph(declarations, defs, { aliases, aliasesByModule })), m),
+    derivedShapes: defs.derivedShapeLookup,
+    // A shape an entry declares inline is read off it, never registered.
+    derivedShapeReader: (over) => derivedShapeReader({ defs, aliases, aliasesByModule, rootModules, ...(libraries ? { libraries } : {}) }, over),
   });
   const env: DirectRelationEnvironment = {
     defs,
@@ -2744,7 +2809,7 @@ function declaredReads(
 /** The resolver of kinds in the root alias scope a reader resolves contracts with. */
 function rootDefResolver(scope: Pick<RelationReaderScope, "defs" | "aliases">): DefResolver {
   const { defs, aliases } = scope;
-  return (k) => defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k);
+  return importerDefResolver(defs, aliases);
 }
 
 const dispatchReadsByRegistry = new WeakMap<DefinitionRegistry, Map<string, ReferentReads>>();
@@ -2884,7 +2949,7 @@ function ruleSetOf(identity: DeclarationIdentity, scope: Pick<RelationReaderScop
   const declared = scope.declared(identity);
   if (declared.status !== "ok") return undefined;
   const { defs, aliases } = scope;
-  const groups = declaredResourceRules(declared.definition, (k) => defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k));
+  const groups = declaredResourceRules(declared.definition, importerDefResolver(defs, aliases));
   return groups.length > 0 ? groups : undefined;
 }
 
@@ -2950,6 +3015,7 @@ function referenceSiteScopeOf(door: RelationDoor): ReferenceSiteScope {
       const found = door.requests.names.resolve(name, module, within);
       return isResolutionTarget(found) ? found : undefined;
     },
+    boundIn: door.requests.names,
     callableSlots: () => {
       if (!slots) {
         const functions = new ModuleFunctionIndex(door.requests, door.defs, door.aliases, door.aliasesByModule, door.rootModules);
@@ -2978,14 +3044,25 @@ function schemaFromDoorContext(door: RelationDoor, r: ResourceManifest): Derived
     types: door.requests,
     resolveTarget: (ref, path) => {
       if (typeof ref.name !== "string") return undefined;
-      if (typeof ref.alias === "string" && ref.alias !== "Self") {
-        const target = moduleAliasScope(r.metadata, door.aliases, door.aliasesByModule).moduleForAlias(ref.alias);
-        if (target === undefined) return undefined;
-        const found = door.requests.names.inModule(ref.name, target, importPathThrough(r, ref.alias));
-        return found && isExportTarget(found) ? (found as Record<string, any>) : undefined;
-      }
-      const found = door.requests.names.resolve(ref.name, module, scopeReadAt(r, path));
-      return isResolutionTarget(found) ? (found as Record<string, any>) : undefined;
+      const scope = moduleAliasScope(r.metadata, door.aliases, door.aliasesByModule);
+      return resolveReference(
+        {
+          resolve: (name, from, within) => {
+            const found = door.requests.names.resolve(name, from, within);
+            return isResolutionTarget(found) ? found : undefined;
+          },
+          inModule: (name, target, importPath) => {
+            const found = door.requests.names.inModule(name, target, importPath);
+            return found && isExportTarget(found) ? found : undefined;
+          },
+        },
+        ref as ReferenceName,
+        module,
+        (alias) => scope.moduleForAlias(alias),
+        scopeReadAt(r, path),
+        r,
+        door.requests.names,
+      ) as Record<string, any> | undefined;
     },
   };
 }
@@ -3017,7 +3094,7 @@ function referenceSiteReads(anchor: readonly (string | number)[], region: Relati
     }
     return { places, scopes: true };
   }
-  const resolveDef: DefResolver = (k) => scope.defs.resolve(scope.aliases.resolveKind(k) ?? k) ?? scope.defs.resolve(k);
+  const resolveDef: DefResolver = importerDefResolver(scope.defs, scope.aliases);
   const callableSlot = site.entry.refs.some((kind: string) => {
     const def = scope.defs.resolve(scope.defs.resolveRef(kind) ?? kind);
     return !!def && def.kind === "Telo.Abstract" && isCallableKind(def, resolveDef);
@@ -3343,6 +3420,34 @@ const RELATION_READERS: RelationReaderTable = {
       return findings;
     },
   },
+  // What a reference slot's holder passes its target itself — its `inputType`
+  // members and the member a sibling's `outputTo` fills — against the members
+  // the target's input contract declares: the slot, reading its target.
+  slotHolderMembers: {
+    instances: (region, scope) => {
+      if (!namedDeclarationDefinition(region.identity, scope)) return [];
+      const sites = scope.defs.referenceSites(region.holder as ResourceManifest, scope.aliases, scope.aliasesByModule);
+      return uniqueAnchors(
+        sites.filter((site) => slotHolderInputs(site) !== undefined).map((site) => site.keys),
+        region.at,
+      );
+    },
+    reads: (instance, region, scope) => {
+      const target = dispatchTarget(region.valueAt(instance.anchor), instance.anchor, "inputType", scope);
+      return { places: [], scopes: true, ...(target ? { targets: [target] } : {}) };
+    },
+    judge: (instance, { identity, value, door }) => {
+      const holder = anchorHolder(identity, instance.anchor, value);
+      const path = pathText(instance.anchor);
+      const site = door.defs.referenceSites(holder, door.aliases, door.aliasesByModule).find((each) => each.path === path);
+      if (!site) return [];
+      const resolve = (reference: Record<string, any>, at?: string) =>
+        door.resolveTarget(reference, at === undefined ? instance.anchor : parseKeys(at));
+      return undeclaredHolderMemberIssuesAt(holder, site, door.requests, door.defs, door.aliases, doorScopes(door), resolve).map((issue) =>
+        relationFindingAt(identity, HOLDER_MEMBER_UNDECLARED, issue.message, issue.path),
+      );
+    },
+  },
   // The arguments a reference slot's `inputs:` pointer names against its
   // target's input contract: the slot, reading the argument map and the target.
   slotInputs: {
@@ -3373,16 +3478,20 @@ const RELATION_READERS: RelationReaderTable = {
       const manifest = identityManifest(identity);
       const ctx = doorCallContext(door, instance.anchor);
       let site: CallSite | undefined;
+      const holder = anchorHolder(identity, instance.anchor, value);
+      const path = pathText(instance.anchor);
+      const reached = door.defs.referenceSites(holder, door.aliases, door.aliasesByModule).find((each) => each.path === path);
       if (values === undefined) {
         // No map is written: judged as the default its property declares.
-        const holder = anchorHolder(identity, instance.anchor, value);
-        const path = pathText(instance.anchor);
-        const reached = door.defs.referenceSites(holder, door.aliases, door.aliasesByModule).find((each) => each.path === path);
         site = reached && omittedSlotCallSite(reached, manifest as Record<string, any>, ctx);
       } else if (values && typeof values === "object" && !Array.isArray(values)) {
         site = callSiteAt("slot", pathText(inputsKeys), values as Record<string, any>, value as Record<string, any>, manifest as Record<string, any>, ctx);
+        const holderInputs = reached && slotHolderInputs(reached);
+        if (holderInputs) site = { ...site, holder: holderInputs };
       }
       if (!site) return [];
+      const restInputs = reached && slotRestInputs(reached);
+      if (restInputs) site = { ...site, restInputs };
       // A target that obtains what the map leaves unbound, where the slot's
       // `completedWhen` sibling holds a literal `true`.
       const completedKeys = instance.related?.[1];
@@ -3596,6 +3705,7 @@ const RELATION_READERS: RelationReaderTable = {
         targets: reads.flatMap((read) =>
           read.targets.map((target) => ({ at: target.at, hop: "named" as const, reads: target.reads, transitive: true })),
         ),
+        coDeclared: reads.flatMap((read) => read.coDeclared),
       };
     },
     judge: (_instance, { identity, door }) => resourceRuleFindings(identity, door),
@@ -3773,6 +3883,19 @@ function identityOf(manifest: ResourceManifest): DeclarationIdentity {
   };
 }
 
+/** What reads a derived shape off a declaration a key's environment holds —
+ *  one a template body places, which no run registered. */
+function keyDerivedShapes(setup: KeySetup): (requests: DeclarationRequests) => (declaration: Record<string, any>) => Record<string, any> | undefined {
+  const scope = {
+    defs: setup.defs,
+    aliases: setup.aliases,
+    aliasesByModule: setup.aliasesByModule,
+    rootModules: new Set(setup.rootModules),
+    ...(setup.libraries ? { libraries: setup.libraries } : {}),
+  };
+  return (requests) => derivedShapeReader(scope, requests);
+}
+
 /** `body` with every reference reach decided at `witness`: a slot a varying
  *  named shape declares — a cut point of the declaration — held where its
  *  condition holds there, read through the shape's classes alone. */
@@ -3902,7 +4025,7 @@ function ruleAbsenceOf(setup: KeySetup, solution: CelSiteSolution, universe: Con
   const referrerSeen = new Map<string, Condition>();
   if (referrerTally.size > 0) {
     const scope = keyReaderScope(setup);
-    const resolve: DefResolver = (k) => defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k);
+    const resolve: DefResolver = importerDefResolver(defs, aliases);
     const talliedOf = new Map<string, readonly string[]>();
     const tallied = (kind: unknown, metadata: unknown): readonly string[] => {
       if (typeof kind !== "string") return [];
@@ -4074,7 +4197,7 @@ function kindContractDerives(identity: DeclarationIdentity, direction: ContractD
   const definition = contractDefinitionOf(identity, scope);
   if (!definition) return false;
   const { defs, aliases } = scope;
-  const kindContract = effectiveContractField(definition, (k) => defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k), direction);
+  const kindContract = effectiveContractField(definition, importerDefResolver(defs, aliases), direction);
   return derivesFromDeclaration(kindContract);
 }
 
@@ -4153,7 +4276,9 @@ function callInputFinding(m: ResourceManifest, issue: StepInputIssue): OwnFindin
         code: issue.code ?? "CONTRACT_INPUTS_MISMATCH",
         source: SOURCE,
         message:
-          issue.code === "LIVE_VALUE_RETRIED"
+          issue.whole
+            ? `${m.kind}/${name}: ${issue.message}`
+            : issue.code === "LIVE_VALUE_RETRIED"
             ? `${m.kind}/${name}: at '${issue.path}', ${issue.message}`
             : issue.unfinished
               ? schemaNestingExceededMessage(`${m.kind}/${name}`, `the inputs at '${issue.path}'`, issue.unfinished)
@@ -4503,10 +4628,13 @@ function validationSchemaOfDefinition(definition: ResourceDefinition, scope: Pic
   const author = authorSchemaOf(definition, scope);
   let known = validationSchemas.get(author);
   if (!known) {
-    known =
+    const admitted =
       author.additionalProperties === false
         ? { ...author, properties: { kind: { type: "string" }, metadata: { type: "object" }, ...author.properties } }
         : author;
+    // Frozen beside a frozen author schema, so the registry's validator cache
+    // holds what it compiles.
+    known = admitted !== author && isFrozenSchema(author) ? frozenSchemaCopy(admitted) : admitted;
     validationSchemas.set(author, known);
   }
   return known;
@@ -5108,6 +5236,16 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
         problem.judgedAt,
       );
     }
+    // A string naming a property of a schema computed from the resource.
+    for (const finding of propertyNameFindings(m as Record<string, any>, synthesisOf(world.valueSchemaHost))) {
+      push({
+        severity: DiagnosticSeverity.Error,
+        code: PROPERTY_NAME_UNDECLARED,
+        source: SOURCE,
+        message: `${m.kind}/${resource.name}: ${finding.message}`,
+        data: { resource, filePath, path: finding.path },
+      });
+    }
     for (const diagnostic of moduleFileEntryMismatches(m, (path) => navigateSchemaToExprPath(projected, path))) {
       push(diagnostic);
     }
@@ -5115,9 +5253,7 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
   // A child extending without `base:` keeps its parent's `required` on its own
   // surface; a missing field it inherits says so, matched against names derived
   // from the parent, never against the validator's prose.
-  const inheritedRequired = inheritedRequiredFields(definition, (k) =>
-    defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k),
-  );
+  const inheritedRequired = inheritedRequiredFields(definition, importerDefResolver(defs, aliases));
   const parentKind = (definition as { extends?: string } | undefined)?.extends;
   const fulfilment = needTypeOf(definition) !== undefined;
   const kindDocument = m.kind === "Telo.Definition";
@@ -5948,13 +6084,106 @@ export class StaticAnalyzer {
     this.order = order;
     this.unresolvedReferences = [];
     try {
-      const findings = order.sort(this.analyzeFindings(manifests, options, registration, zoneExportCache));
-      assertReferencesReported(this.unresolvedReferences, findings);
-      return findings;
+      const found = this.analyzeFindings(manifests, options, registration, zoneExportCache);
+      return order.sort([...found, ...unreportedReferenceFindings(this.unresolvedReferences, found)]);
     } finally {
       this.order = outer;
       this.unresolvedReferences = outerUnresolved;
     }
+  }
+
+  /**
+   * Judges `document` as one more declaration of the module instance
+   * `placement` names, inside the analysis of `load`: every check that applies
+   * to it, and every relation it takes part in, against the registration the
+   * load's analysis read. References at its reference slots arrive resolved
+   * and bound, as a host's crossing resolved them; a document that writes no
+   * name is given one no finding shows. Every validator it compiles for a
+   * schema the registry does not hold is dropped when it returns.
+   *
+   * `untrusted` judges a document a person outside the application wrote (a
+   * stored declaration): its CEL reads only its kind's own bindings and `clock`
+   * and calls no module function, and its texts are written in the root
+   * Application's `lang:`.
+   */
+  judgeDeclaration(
+    load: JudgedLoad,
+    document: ResourceManifest,
+    placement: DeclarationPlacement,
+    judgement?: { readonly untrusted?: boolean },
+  ): DeclarationFinding[] {
+    const { judged, generated } = judgedCopy(load, document, placement);
+    const population = judgementPopulation(load, judged);
+    const manifests = [...population.manifests, judged];
+    const registration: DefinitionRegistration = load.registration.rootModules.has(placement.module)
+      ? load.registration
+      : { ...load.registration, rootModules: new Set([...load.registration.rootModules, placement.module]) };
+    const options: AnalysisOptions = {
+      moduleDocuments: load.moduleDocuments,
+      ...(load.applicationSources ? { applicationSources: load.applicationSources } : {}),
+    };
+    return withJudgementValidators(() => {
+      assertManifestPositions(manifests);
+      recordDocumentPlaces(judged);
+      const order = new FindingOrder(manifests, undefined);
+      const outer = this.order;
+      const outerUnresolved = this.unresolvedReferences;
+      const outerPeer = this.judgedPeer;
+      this.order = order;
+      this.unresolvedReferences = [];
+      this.judgedPeer = population.peer;
+      try {
+        const reading = {
+          untrusted: judgement?.untrusted === true,
+          lang: moduleLangOf(load.manifests.find((m) => m.kind === "Telo.Application")),
+          peer: population.peer,
+        };
+        const found = withJudgementReading(reading, () =>
+          this.choiceFreeFindings(manifests, manifests, options, registration, undefined, true),
+        );
+        const findings = order.sort([...found, ...unreportedReferenceFindings(this.unresolvedReferences, found)]);
+        return judgementFindings(findings, generated);
+      } finally {
+        this.order = outer;
+        this.unresolvedReferences = outerUnresolved;
+        this.judgedPeer = outerPeer;
+      }
+    });
+  }
+
+  /** The findings of one run over a set no choice varies, finished; with
+   *  `judging`, a declaration judgement's. */
+  private choiceFreeFindings(
+    manifests: ResourceManifest[],
+    declarations: ResourceManifest[],
+    options: AnalysisOptions | undefined,
+    registration: DefinitionRegistration,
+    zoneExportCache: ZoneExportCache | undefined,
+    judging: boolean,
+  ): AnalysisDiagnostic[] {
+    const run = this.analyzeConfiguration(manifests, options, registration, zoneExportCache, undefined, judging);
+    return finishFindings(
+      run.diagnostics.map((diagnostic) => ({ diagnostic, condition: TRUE })),
+      {
+        space: NO_CHOICE_SPACE,
+        universe: TRUE,
+        dimensions: [],
+        settling: () => {
+          throw new Error("internal: a choice-free analysis settles its rule verdicts as its run reads them.");
+        },
+        ...(run.ruleReports ? { runSettling: run.ruleReports } : {}),
+        covers: [
+          ...run.refusals.flatMap((refusals) => refusals.covers({ condition: TRUE })),
+          ...bodyEntryCovers(),
+          ...definitionBodyCovers(
+            [...run.diagnostics, ...(run.dependencyDefinitionFindings ?? [])].map((diagnostic) => ({ diagnostic, condition: TRUE })),
+            declarations,
+            NO_CHOICE_SPACE,
+          ),
+        ],
+        at: {},
+      },
+    );
   }
 
   /** The unresolved references the running analysis's CEL registrations met. */
@@ -5962,6 +6191,10 @@ export class StaticAnalyzer {
 
   /** The order the running analysis reports in, which its selections read. */
   private order: FindingOrder = new FindingOrder([], undefined);
+
+  /** In a declaration judgement, the declarations whose rules' sets the judged
+   *  one may join. */
+  private judgedPeer: ((m: ResourceManifest) => boolean) | undefined;
 
   private analyzeFindings(
     manifests: ResourceManifest[],
@@ -5986,29 +6219,7 @@ export class StaticAnalyzer {
       !manifests.some(holdsTemplateConstructs)
     ) {
       restrictConfigurations([], [{}], within);
-      const run = this.analyzeConfiguration(manifests, options, registration, zoneExportCache);
-      return finishFindings(
-        run.diagnostics.map((diagnostic) => ({ diagnostic, condition: TRUE })),
-        {
-          space: NO_CHOICE_SPACE,
-          universe: TRUE,
-          dimensions: [],
-          settling: () => {
-            throw new Error("internal: a choice-free analysis settles its rule verdicts as its run reads them.");
-          },
-          ...(run.ruleReports ? { runSettling: run.ruleReports } : {}),
-          covers: [
-            ...run.refusals.flatMap((refusals) => refusals.covers({ condition: TRUE })),
-            ...bodyEntryCovers(),
-            ...definitionBodyCovers(
-              [...run.diagnostics, ...(run.dependencyDefinitionFindings ?? [])].map((diagnostic) => ({ diagnostic, condition: TRUE })),
-              declarations,
-              NO_CHOICE_SPACE,
-            ),
-          ],
-          at: {},
-        },
-      );
+      return this.choiceFreeFindings(manifests, declarations, options, registration, zoneExportCache, false);
     }
     const read = this.readConfigurations(manifests, options, registration, written);
     const { choices } = read;
@@ -6176,6 +6387,19 @@ export class StaticAnalyzer {
       }
       const named = parseCanonicalTypeSchemaId(ref)!;
       return folded(named.moduleName, named.typeName);
+    };
+    /** The declarations `witness` holds, as named requests. */
+    const witnessRequests = new Map<string, DeclarationRequests>();
+    const requestsAtWitness = (witness: World): DeclarationRequests => {
+      const key = witnessKey(witness);
+      let requests = witnessRequests.get(key);
+      if (!requests) {
+        const held = union!.declarations
+          .filter((declaration) => takenAt(union!.space, declaration.condition, declaration.path, witness.assignment, witness.forcing))
+          .map((declaration) => union!.project(declaration.manifest, witness.assignment, witness.forcing).value as ResourceManifest);
+        witnessRequests.set(key, (requests = listRequests(held, { derivedShapes: scopeDefs.derivedShapeLookup })));
+      }
+      return requests;
     };
     /** A named shape some configuration varies, with every option of each
      *  declaration's choices kept — what a reader finding relation sites walks. */
@@ -6419,7 +6643,7 @@ export class StaticAnalyzer {
               libraries: options?.moduleDocuments,
               ...(observingDependencyParity() ? { parity: universe } : {}),
             }));
-            const resolveMarkDef: DefResolver = (k) => defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k);
+            const resolveMarkDef: DefResolver = importerDefResolver(defs, aliases);
             const unionManifests = union!.declarations.map((d) => d.manifest);
             const regionTables = zoneRegionFindings({
               // A read reaching a time-varying value, as the site judgement typed each
@@ -6547,7 +6771,8 @@ export class StaticAnalyzer {
                 parity: observingDependencyParity(),
               })),
               zoneRequirements: zoneRequirementFindings({
-                graph: callGraph,
+                graph: withConditionedTemplateDispatchEdges(callGraph, union!),
+                shownAs: conditionedViewShownAs(union!),
                 union: union!,
                 names,
                 defs,
@@ -6749,6 +6974,18 @@ export class StaticAnalyzer {
                   return definition ? (templateRunnerOf(definition, resolve) as unknown as ResourceManifest | undefined) : undefined;
                 },
                 deadBranches: choices.unreachable,
+                scopeSourceAt: (manifest, path, segments, witness) =>
+                  scopePathSchema(manifest, path, segments, {
+                    definitionOf: (m) =>
+                      definitionInScope<ResourceDefinition>(defs, m.kind, m.metadata, aliases, aliasesByModule),
+                    defs,
+                    aliases,
+                    aliasesByModule,
+                    declarations: requestsAtWitness(witness),
+                    referenceHost: valueSchemaHostOf(
+                      analyzerContractScope(defs, aliases, { aliasesByModule, rootModules }, requestsAtWitness(witness)),
+                    ),
+                  }),
               }),
               rethrowPlacement: rethrowFindings(
                 callGraph,
@@ -7559,10 +7796,12 @@ export class StaticAnalyzer {
             holding: condition === TRUE ? EVERYWHERE : { condition, path: [{ sentinel, branch: String(i), taken: condition }] },
           }));
         },
-        emitted: (value, instance, forwards) =>
-          forwards === undefined
-            ? value
-            : { __templateForward: { holder: forwards[0]?.holder as ResourceManifest, keys: [], outcomes: forwards } },
+        emitted: (value, instance, forwards, self) =>
+          self
+            ? selfForwardMarker(value, self)
+            : forwards === undefined
+              ? value
+              : { __templateForward: { holder: forwards[0]?.holder as ResourceManifest, keys: [], outcomes: forwards } },
         writtenAt: (consumer) => union.placeOf(consumer).at,
       },
     });
@@ -7590,7 +7829,7 @@ export class StaticAnalyzer {
           return found.has(formatPath(keys));
         },
         targets: (value, holder) => targetsOf(value, holder, declaringScopeOf(holder)),
-        read: namedShapeReading(listRequests(manifests)),
+        read: namedShapeReading(listRequests(manifests, { derivedShapes: defs.derivedShapeLookup })),
       },
       registry: defs,
       shapes,
@@ -7642,6 +7881,8 @@ export class StaticAnalyzer {
     };
     const linksOf = new Map<ConditionedView, BuiltView>();
     for (const view of built.views) {
+      const runner = built.runners.get(view.upstream);
+      const dispatchedBy = runner ? dispatchSlotsInto(runner, view.entryName) : [];
       const conditioned: ConditionedView = {
         condition: view.holding.condition,
         path: view.holding.path,
@@ -7654,6 +7895,7 @@ export class StaticAnalyzer {
         entryName: view.entryName,
         crossed: view.crossed.map(heldCrossing),
         body: view.body,
+        ...(dispatchedBy.length > 0 ? { dispatchedBy } : {}),
         ...(view.root.unreachable ? { unreachable: true as const } : {}),
       };
       held.set(view.manifest, conditioned);
@@ -8017,7 +8259,7 @@ export class StaticAnalyzer {
         : buildTemplateForwardViews(
             over,
             doorResolution(before, scope),
-            listRequests(over as unknown as ResourceManifest[]),
+            listRequests(over as unknown as ResourceManifest[], { derivedShapes: defs.derivedShapeLookup }),
             defs,
             aliases,
             { aliasesByModule, rootModules },
@@ -8219,7 +8461,7 @@ export class StaticAnalyzer {
       care: setup.careAt(witness),
     };
     const normalized = this.normalizeKey(setup, scope, [...presentSet, ...setup.kindsAndImports], "none");
-    const requests = doorRequests(normalized.layers, scope, () => [], setup.moduleDocumentsVary, normalized.moduleDocuments);
+    const requests = doorRequests(normalized.layers, scope, () => [], setup.moduleDocumentsVary, normalized.moduleDocuments, viewsOf(normalized), setup.defs.derivedShapeLookup, keyDerivedShapes(setup));
     const moduleScopes = { aliasesByModule: setup.aliasesByModule, rootModules: setup.rootModules, libraries: setup.libraries };
     return [...observedDeclarations(requests, setup.defs, setup.aliases, moduleScopes)].some(
       (d) => d.resource.status || d.resource.reading,
@@ -8360,6 +8602,9 @@ export class StaticAnalyzer {
       (all, m) => referrerSlotsOf((callGraphMemo ??= buildCallGraph([...all], defs, { aliases, aliasesByModule })), m),
       setup.moduleDocumentsVary,
       normalized.moduleDocuments,
+      viewsOf(normalized),
+      defs.derivedShapeLookup,
+      keyDerivedShapes(setup),
     );
     const textLanguages = new TextLanguageScope(requests, rootModules, options?.moduleDocuments ?? []);
     const observed = [...observedDeclarations(requests, defs, aliases, moduleScopes)];
@@ -8857,6 +9102,9 @@ export class StaticAnalyzer {
       (all, m) => referrerSlotsOf((callGraphMemo ??= buildCallGraph([...all], defs, { aliases, aliasesByModule })), m),
       setup.moduleDocumentsVary,
       normalized.moduleDocuments,
+      viewsOf(normalized),
+      defs.derivedShapeLookup,
+      keyDerivedShapes(setup),
     );
     const positions = positionsOf(part.manifests);
     const holding = (keys: readonly (string | number)[]) => manifestHolding(positions, [...found.position, ...keys]);
@@ -9082,6 +9330,9 @@ export class StaticAnalyzer {
       (all, m) => referrerSlotsOf((callGraphMemo ??= buildCallGraph([...all], defs, { aliases, aliasesByModule })), m),
       setup.moduleDocumentsVary,
       normalized.moduleDocuments,
+      viewsOf(normalized),
+      defs.derivedShapeLookup,
+      keyDerivedShapes(setup),
     );
     const moduleScopes = { aliasesByModule, rootModules: new Set(rootModules), libraries };
     const celFacts = emptyCelFactMaps();
@@ -9306,13 +9557,14 @@ export class StaticAnalyzer {
     registration: DefinitionRegistration,
     zoneExportCache?: ZoneExportCache,
     configuration?: AnalysisConfiguration,
+    judging = false,
   ): ConfigurationAnalysis {
     const purpose = configuration?.run ?? "whole";
     reportAnalysisRun(purpose);
-    if (!observingKeyCosts()) return this.analyzeConfigurationIn(manifests, options, registration, zoneExportCache, configuration);
+    if (!observingKeyCosts()) return this.analyzeConfigurationIn(manifests, options, registration, zoneExportCache, configuration, judging);
     const started = performance.now();
     try {
-      return this.analyzeConfigurationIn(manifests, options, registration, zoneExportCache, configuration);
+      return this.analyzeConfigurationIn(manifests, options, registration, zoneExportCache, configuration, judging);
     } finally {
       reportKeyCost({ kind: "run", purpose, milliseconds: performance.now() - started });
     }
@@ -9324,8 +9576,14 @@ export class StaticAnalyzer {
     registration: DefinitionRegistration,
     zoneExportCache?: ZoneExportCache,
     configuration?: AnalysisConfiguration,
+    /** Set for a declaration judgement: only the judged declaration and the
+     *  relations it takes part in are judged, and no module or kind document. */
+    judging = false,
   ): ConfigurationAnalysis {
     const diagnostics: AnalysisDiagnostic[] = [];
+    /** What a pass judging declarations one by one judges: the judged ones alone
+     *  in a judgement. */
+    const judgedOf = <T extends ResourceManifest>(list: T[]): T[] => (judging ? list.filter(isJudgedDeclaration) : list);
     const pushIn = (family: AnalysisFamily, ...found: AnalysisDiagnostic[]): void => {
       diagnostics.push(...inFamily(family, found));
     };
@@ -9334,7 +9592,7 @@ export class StaticAnalyzer {
     // registration run for a union, and by no keyed run.
     const collectKind = configuration?.collectKind === true;
     const keyedRun = configuration?.own === true;
-    const judgesKinds = collectKind || (!options?.skipValidation && !keyedRun);
+    const judgesKinds = !judging && (collectKind || (!options?.skipValidation && !keyedRun));
     const kindFindings: AnalysisDiagnostic[] = [];
     const kindOut = (family: AnalysisFamily, ...found: AnalysisDiagnostic[]): void => {
       if (collectKind) kindFindings.push(...inFamily(family, found));
@@ -9375,7 +9633,7 @@ export class StaticAnalyzer {
     const importersByModule = importersByModuleOf(manifests, rootModules);
     const libraries = registration.libraries;
     // An alias repeated in one module scope is the registration's, judged once.
-    if (!options?.skipValidation && !configuration?.own) {
+    if (!options?.skipValidation && !configuration?.own && !judging) {
       reportDocumentStage("importAliases", configuration !== undefined);
       pushIn("moduleDocuments", ...registration.duplicateAliases);
     }
@@ -9503,6 +9761,12 @@ export class StaticAnalyzer {
         refSlotIssues.push(...registered.refSlotIssues);
         scopeSlotDiagnostics.push(...registered.slotDiagnostics);
         zoneSlotIssues.push(...registered.zoneSlotIssues);
+        zoneSlotIssues.push(
+          ...zoneEnlistsHopIssues(
+            m,
+            defs.effectiveSchemaOf(defs.resolve(`${ownModule}.${String(m.metadata?.name)}`)) as Record<string, unknown> | undefined,
+          ),
+        );
       }
       // Both rule families are checked once every kind is registered: a
       // resource rule against the MERGED schema, a referrer rule's `peers:`
@@ -9587,7 +9851,7 @@ export class StaticAnalyzer {
         if (!shape) return [];
         const written = shapeSchemaWithCanonicalKinds(m.schema as Record<string, any>, shape.scope);
         const schema = canonical
-          ? canonicalShapeSchema(written, shape.ownModule, (alias) => shape.scope.moduleForAlias(alias))
+          ? canonicalShapeSchema(written, shape.ownModule, (alias, name) => shape.scope.declaringModule(alias, name))
           : written;
         return [{ m, shape, schema }];
       });
@@ -9761,7 +10025,7 @@ export class StaticAnalyzer {
     // The slot on the kind's own schema; its holder on the merged one, as the
     // kernel judges it — a slot an abstract declares binds each implementation.
     if (judgesKinds) {
-      const resolveDef = (k: string) => defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k);
+      const resolveDef = importerDefResolver(defs, aliases);
       for (const declarer of ownRuleDeclarers) {
         const module = (declarer.metadata as { module?: string } | undefined)?.module;
         const registered =
@@ -9850,7 +10114,11 @@ export class StaticAnalyzer {
       // definition's body once with the kind documents, outside the runs.
       if (!configuration?.own && !collectKind) {
         reportOwnStage("referenceForms", configuration !== undefined);
-        diagnostics.push(...validateReferenceForms(manifests, defs, aliases, aliasesByModule));
+        diagnostics.push(
+          ...validateReferenceForms(judging ? manifests.filter(isJudgedDeclaration) : manifests, defs, aliases, aliasesByModule, {
+            resolvedIn: judging ? isJudgedDeclaration : undefined,
+          }),
+        );
       }
       if (!configuration?.own && !collectKind) diagnostics.push(...expansion.diagnostics);
       // A named shape's own declaration is its keys' to judge.
@@ -9948,7 +10216,7 @@ export class StaticAnalyzer {
     const scopedImportMembers = scopedImportsHeldBy(scopeMembers.all, allManifests as unknown as ResourceManifest[]);
     // A scoped import named like an import of its module, and a name two scope
     // arrays of one holder share: judged once over the union, outside the runs.
-    if (!configuration?.own && configuration?.run !== "setup") {
+    if (!configuration?.own && configuration?.run !== "setup" && !judging) {
       reportConditionedPass("scopedImportCollisions", configuration !== undefined);
       const declared = allManifests as unknown as ResourceManifest[];
       const written = scopedImportIndex(
@@ -9990,8 +10258,27 @@ export class StaticAnalyzer {
     // reading's one refusal at that binding; what follows from it is dropped.
     const libraryDocuments = options?.moduleDocuments ?? [];
     const dependencyReads: { holder: ResourceManifest; source: string }[] = [];
-    if (libraryDocuments.some((d) => d.manifests.some(holdsTemplateConstructs))) {
+    if (!judging && libraryDocuments.some((d) => d.manifests.some(holdsTemplateConstructs))) {
       const via = importReach(manifests as ResourceManifest[], rootModules);
+      // A resource input names what its importer supplied: read when that is a
+      // declaration of the analysed modules, which this configuration decides,
+      // as is every name such a declaration holds.
+      const analysed = (allManifests as unknown as ResourceManifest[]).filter((m) => {
+        const module = (m.metadata as { module?: unknown } | undefined)?.module;
+        return typeof module === "string" && rootModules.has(module) && !isForwardedDeclaration(m);
+      });
+      const analysedNames = namesResolution(analysed);
+      const resourceInputs = resourceInputBinding<ResourceManifest>(
+        allManifests as unknown as ResourceManifest[],
+        {
+          inModule: (name, module, importPath) =>
+            rootModules.has(module) && importPath === undefined
+              ? declarationOf(resolveReferenceOutcome(analysedNames, { name }, module, () => undefined))
+              : undefined,
+        },
+        aliases,
+        aliasesByModule,
+      );
       for (const documents of libraryDocuments) {
         if (rootModules.has(documents.module)) continue;
         const anchor = via.of(documents.module);
@@ -10003,9 +10290,11 @@ export class StaticAnalyzer {
               metadata: { ...m.metadata, importPath: instancePath },
             }) as unknown as ResourceManifest)
           : documents.manifests;
+        // The analysed modules' declarations are read past, never expanded here.
+        const readable = [...instanceManifests, ...analysed];
         const dependencyConsumers = readTemplateConsumers({
-          manifests: instanceManifests,
-          names: namesResolution(instanceManifests),
+          manifests: readable,
+          names: namesResolution(readable),
           registry: defs,
           shapes: viewShapes,
           aliases,
@@ -10013,6 +10302,7 @@ export class StaticAnalyzer {
           rootModules,
           consumerModules: new Set([documents.module]),
           decidedValue: configuration?.decidedValue ?? (() => undefined),
+          resourceInputs,
         });
         dependencyReads.push(...dependencyConsumers.reads);
         if (options?.skipValidation) continue;
@@ -10032,7 +10322,7 @@ export class StaticAnalyzer {
       : buildTemplateForwardViews(
           allManifests,
           namesResolution(allManifests),
-          listRequests(allManifests as unknown as ResourceManifest[]),
+          listRequests(allManifests as unknown as ResourceManifest[], { derivedShapes: defs.derivedShapeLookup }),
           defs,
           aliases,
           { aliasesByModule, rootModules },
@@ -10059,6 +10349,8 @@ export class StaticAnalyzer {
     // this configuration's whole set.
     const declarationRequests = listRequests(allManifests as unknown as ResourceManifest[], {
       referrersOf: (m) => referrerSlotsOf(getCallGraph(), m),
+      analysisOnly: (m) => analysisOnlyDocs.has(m),
+      derivedShapes: defs.derivedShapeLookup,
     });
     // Which module wrote each manifest, and the language it writes its texts in.
     const textLanguages = new TextLanguageScope(
@@ -10102,16 +10394,20 @@ export class StaticAnalyzer {
 
       // A co-referrer declared in a scope exists only while the scope runs, so
       // no dispatch through a `callsCoReferrers` slot can reach it.
-      diagnostics.push(
-        ...coReferrerScopedDiagnostics(getCallGraph(), defs, rootModules, reach, (m) => {
-          const kind = m.kind as string;
-          const canonical = defs.resolve(kind)
-            ? kind
-            : moduleAliasScope(m.metadata, aliases, aliasesByModule)?.resolveKind(kind);
-          const definition = canonical ? defs.resolve(canonical) : undefined;
-          return definition ? canonicalKindOf(definition) : undefined;
-        }),
-      );
+      const coReferrerKindOf = (m: ResourceManifest): string | undefined => {
+        const kind = m.kind as string;
+        const canonical = defs.resolve(kind)
+          ? kind
+          : moduleAliasScope(m.metadata, aliases, aliasesByModule)?.resolveKind(kind);
+        const definition = canonical ? defs.resolve(canonical) : undefined;
+        return definition ? canonicalKindOf(definition) : undefined;
+      };
+      diagnostics.push(...coReferrerScopedDiagnostics(getCallGraph(), defs, rootModules, reach, coReferrerKindOf));
+      // A co-referrer no dispatch reaches is never called; a library's is judged
+      // by whoever imports it, so only under an Application root.
+      if (allManifests.some((m) => m.kind === "Telo.Application")) {
+        diagnostics.push(...unreachedCoReferrerDiagnostics(getCallGraph(), defs, rootModules, coReferrerKindOf));
+      }
 
       // Zone requirements — a projection over the same graph: propagate along
       // `call` edges, discharge at providing slots under correlation, fire at
@@ -10124,7 +10420,8 @@ export class StaticAnalyzer {
         pushIn("zoneRequirements", 
           ...runZoneAnalysis({
             manifests: allManifests as unknown as ResourceManifest[],
-            graph: getCallGraph(),
+            graph: withTemplateDispatchEdges(getCallGraph(), forwardViews),
+            shownAs: templateViewShownAs(forwardViews),
             defs,
             aliases,
             aliasesByModule,
@@ -10182,7 +10479,7 @@ export class StaticAnalyzer {
     // version skew. Reporting them beside the gate would bury the one message
     // that names the actual cause and the actual fix.
     // Keyed runs and the registration run judge none: the union's pass does.
-    const judgesDocuments = !configuration?.own && configuration?.run !== "setup";
+    const judgesDocuments = !configuration?.own && configuration?.run !== "setup" && !judging;
     if (judgesDocuments) reportDocumentStage("requires", configuration !== undefined);
     const requiresDiagnostics = judgesDocuments
       ? validateRequires(requiresGateInput(allManifests as unknown as ResourceManifest[], options?.moduleDocuments), {
@@ -10201,7 +10498,7 @@ export class StaticAnalyzer {
       // once per key outside a keyed run. Before the references are made
       // canonical, while the authored authority is intact.
       if (!configuration?.own) {
-        for (const m of allManifests) {
+        for (const m of judging ? allManifests.filter(isJudgedDeclaration) : allManifests) {
           reportRelationStage("namedShapeReferences", configuration !== undefined);
           for (const { diagnostic } of directRelationFindings("namedShapeReferences", m as ResourceManifest, {
             defs,
@@ -10231,9 +10528,11 @@ export class StaticAnalyzer {
         reportOwnStage("importAndSinkLogging", configuration !== undefined);
         diagnostics.push(...validateImportAndSinkLogging(allManifests, defs, aliases, aliasesByModule));
       }
-      if (!configuration?.own) {
+      if (!configuration?.own && !judging) {
         reportDocumentStage("logging", configuration !== undefined);
         pushIn("moduleDocuments", ...validateModuleDocumentLogging(allManifests));
+        reportDocumentStage("metricViews", configuration !== undefined);
+        pushIn("moduleDocuments", ...validateMetricViews(allManifests as ResourceManifest[]));
       }
       if (!configuration?.own) {
         reportConditionedPass("sinkAttachment", configuration !== undefined);
@@ -10254,7 +10553,7 @@ export class StaticAnalyzer {
       // published `layers:` index. Every case is decidable from the manifest and
       // would otherwise fail on a consumer's machine — or, for a mistyped platform
       // axis, silently offer one platform's binary to every host.
-      if (!configuration?.own) {
+      if (!configuration?.own && !judging) {
         reportDocumentStage("controllerSelectors", configuration !== undefined);
         pushIn("kindDocuments", ...validateControllerSelectorDocuments(allManifests));
         reportDocumentStage("moduleArtifact", configuration !== undefined);
@@ -10262,19 +10561,19 @@ export class StaticAnalyzer {
       }
       // The module doc's `native:` block: each rule decides whether a platform's
       // file can ever match a host, or whether two layers would write one path.
-      if (!configuration?.own) {
+      if (!configuration?.own && !judging) {
         reportDocumentStage("nativeEntries", configuration !== undefined);
         pushIn("moduleDocuments", ...validateNativeEntries(allManifests, rootModules));
       }
       // The module doc's `sources:` block: where each staged file comes from.
-      if (!configuration?.own) {
+      if (!configuration?.own && !judging) {
         reportDocumentStage("sourceEntries", configuration !== undefined);
         pushIn("moduleDocuments", ...validateSourceEntries(allManifests, rootModules));
       }
       // The descriptive `metadata:` surface. Nothing in the kernel branches on
       // these fields, which is precisely why they need a check: a mistyped one
       // has no runtime failure mode that would ever surface it.
-      if (!configuration?.own) {
+      if (!configuration?.own && !judging) {
         reportDocumentStage("kindMetadata", configuration !== undefined);
         pushIn("kindDocuments", ...validateKindDocumentMetadata(allManifests, defs, aliases, rootModules));
         reportDocumentStage("moduleMetadata", configuration !== undefined);
@@ -10319,7 +10618,7 @@ export class StaticAnalyzer {
       }
       // A relative host path is read only where the host supplies it, so one a
       // kind or a library writes as its own default names nothing fixed.
-      if (!configuration?.own) {
+      if (!configuration?.own && !judging) {
         reportDocumentStage("kindHostPathDefaults", configuration !== undefined);
         pushIn("kindDocuments", ...validateKindHostPathDefaults(allManifests as unknown as ResourceManifest[], rootModules));
         reportDocumentStage("hostPathDefaults", configuration !== undefined);
@@ -10327,7 +10626,7 @@ export class StaticAnalyzer {
       }
       // The command-line bindings the kernel parses argv against: a conflict
       // between two of them, or a secret on the command line.
-      if (!configuration?.own) {
+      if (!configuration?.own && !judging) {
         reportDocumentStage("applicationArguments", configuration !== undefined);
         pushIn("moduleDocuments", ...validateApplicationArguments(allManifests as unknown as ResourceManifest[], rootModules));
         reportDocumentStage("inputDefaults", configuration !== undefined);
@@ -10360,7 +10659,7 @@ export class StaticAnalyzer {
         ...validateUntaggedInterpolation(
           allManifests as unknown as ResourceManifest[],
           rootModules,
-          options?.moduleDocuments,
+          judging ? undefined : options?.moduleDocuments,
         ),
       );
     }
@@ -10368,13 +10667,30 @@ export class StaticAnalyzer {
     // rewritten, and the registry holds its own canonical copies.
     resolveSchemaTypeRefs(allManifests, aliases, aliasesByModule, defs);
 
+    // A declaration of a `Telo.Type` kind whose schema root synthesizes is a
+    // named shape: the shape that root computes, registered under its canonical
+    // id as the kernel registers it, once the shapes it reads are canonical.
+    const derivedScope = { defs, aliases, aliasesByModule, rootModules, ...(libraries ? { libraries } : {}) };
+    const derivedSynthesis = derivedShapeSynthesis(derivedScope, listRequests(allManifests));
+    for (const m of allManifests as unknown as ResourceManifest[]) {
+      if (!isDerivedShapeCandidate(m, derivedScope)) continue;
+      const ownModule = (m.metadata as { module: string }).module;
+      const typeName = m.metadata!.name as string;
+      const schema = derivedShapeOf(m as unknown as Record<string, any>, derivedSynthesis);
+      if (!schema) continue;
+      const registered = defs.registerDerivedShape(canonicalTypeSchemaId(ownModule, typeName), schema);
+      if (!registered && !options?.skipValidation && !configuration?.own) {
+        diagnostics.push(duplicateSchemaIdDiagnostic(m, ownModule, typeName));
+      }
+    }
+
     // A text slot at or beneath an accessor field, a malformed text, browser-export,
     // application-source, path-params or co-referrer annotation: the kernel
     // refuses the kind when it registers it, so a dependency's is reported at the
     // `imports:` entry reaching it. Judged once, each named shape it reaches read
     // through the named-shape reader: here for a plain analysis, by the union's
     // `kindDocuments` pass otherwise.
-    if (configuration === undefined && !options?.skipValidation) {
+    if (configuration === undefined && !options?.skipValidation && !judging) {
       reportDocumentStage("kindAnnotations", false);
       for (const found of kindAnnotationFindings(allManifests as unknown as ResourceManifest[], {
         defs,
@@ -10394,7 +10710,7 @@ export class StaticAnalyzer {
     // refuses the kind when it registers it. Judged once, each named shape a
     // comparison reaches read through the named-shape reader: here for a plain
     // analysis, by the union's `kindDocuments` pass otherwise.
-    if (configuration === undefined && !options?.skipValidation) {
+    if (configuration === undefined && !options?.skipValidation && !judging) {
       reportDocumentStage("kindContracts", false);
       // The kind documents as written, which a finding quotes; the shapes as
       // this configuration's analysis reads them.
@@ -10432,7 +10748,7 @@ export class StaticAnalyzer {
     // kernel's own walk over every declared contract, once named shapes resolve.
     // A mark no contract reaches is inert; for a security control above all,
     // inert-and-silent is the failure worth reporting.
-    const resolveMarkDef: DefResolver = (k) => defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k);
+    const resolveMarkDef: DefResolver = importerDefResolver(defs, aliases);
     const capabilityOf = (m: ResourceManifest): string | undefined =>
       typeof m.kind === "string"
         ? inheritedCapability(
@@ -10444,8 +10760,8 @@ export class StaticAnalyzer {
     for (const issue of configuration?.own
       ? []
       : [
-          ...validateSensitiveSlots(allManifests as ResourceManifest[], rootModules, capabilityOf),
-          ...validateSpanAttributes(allManifests as ResourceManifest[], rootModules, capabilityOf),
+          ...validateSensitiveSlots(judgedOf(allManifests as ResourceManifest[]), rootModules, capabilityOf),
+          ...validateSpanAttributes(judgedOf(allManifests as ResourceManifest[]), rootModules, capabilityOf),
         ]) {
       pushIn("markReach", {
         severity: DiagnosticSeverity.Error,
@@ -10466,7 +10782,8 @@ export class StaticAnalyzer {
     // Fail loud on definition schemas AJV cannot compile, each reference to a
     // named shape judged as a pair: once for the kind documents, outside the
     // keyed runs.
-    if (!configuration?.own) {
+    // A judged declaration's schemas are its kind's, but for a named shape's own.
+    if (!configuration?.own && (!judging || judgedOf(allManifests as ResourceManifest[]).some((m) => namedShapeOf(m)))) {
       reportDocumentStage("schemaCompile", configuration !== undefined);
       for (const found of schemaCompileFindings(allManifests as ResourceManifest[], plainShapeReader(allManifests as ResourceManifest[]), {
         defs,
@@ -10494,7 +10811,7 @@ export class StaticAnalyzer {
 
     // A library's own `variables` / `secrets` / `exports` blocks: judged once per
     // module document, outside the keyed runs.
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportDocumentStage("libraryBlocks", configuration !== undefined);
       pushIn("moduleDocuments", ...libraryBlockDiagnostics(allManifests as unknown as ResourceManifest[]));
     }
@@ -10599,6 +10916,18 @@ export class StaticAnalyzer {
     for (const m of allManifests) {
       if (isInjectedDeclaration(m)) runReachable.add(m.metadata?.name as string);
     }
+    // The boot graph: what a `Telo.Target` on a boot path starts counts as
+    // started, and an instance reached twice is `TARGET_DUPLICATE`.
+    const bootTargets = readBootTargets({
+      manifests: allManifests as unknown as ResourceManifest[],
+      moduleDocuments: options?.moduleDocuments,
+      defs,
+      aliases,
+      aliasesByModule,
+      rootModules,
+    });
+    for (const name of bootTargets.startedImports) runReachable.add(name);
+    diagnostics.push(...bootTargets.findings);
 
     // What every module call names — resolved once per declaring module and
     // qualified name, and read by the call typing, the call diagnostics and the
@@ -10663,7 +10992,7 @@ export class StaticAnalyzer {
       pushIn(
         "importHostPaths",
         ...validateImportHostPaths(
-          [...(allManifests as unknown as ResourceManifest[]), ...scopedImportMembers],
+          judgedOf([...(allManifests as unknown as ResourceManifest[]), ...scopedImportMembers]),
           rootModules,
           kernelGlobals,
         ),
@@ -10674,7 +11003,7 @@ export class StaticAnalyzer {
       reportOwnStage("importInputs", configuration !== undefined);
       diagnostics.push(
         ...validateImportInputs(
-          [...(allManifests as unknown as ResourceManifest[]), ...scopedImportMembers],
+          judgedOf([...(allManifests as unknown as ResourceManifest[]), ...scopedImportMembers]),
           rootModules,
           options?.moduleDocuments ?? [],
           defs,
@@ -10785,40 +11114,11 @@ export class StaticAnalyzer {
       variantFacts: celVariantFacts,
     } = celJudge;
 
-    /**
-     * The schema a resource of this kind is validated against, per DEFINITION.
-     *
-     * Both halves derive a fresh object — `effectiveAuthorSchema` merges along
-     * `extends`, and the closed-schema branch spreads `kind` / `metadata` in —
-     * so asking per resource handed `validateResourceConfig` a schema object it
-     * had never seen. That registry memoizes its compiled AJV validator by
-     * object IDENTITY, precisely because every resource of a kind is checked
-     * against the same one at keystroke time, so a fresh object per resource
-     * recompiled the whole kind schema per resource. Keyed on the definition,
-     * which is stable for the run.
-     */
-    const authorSchemaCache = new WeakMap<object, Record<string, any>>();
-    const validationSchemaFor = (def: ResourceDefinition): Record<string, any> => {
-      const cached = authorSchemaCache.get(def as unknown as object);
-      if (cached) return cached;
-      const authorSchema = (defs.effectiveSchemaOf(def) ?? {}) as Record<string, any>;
-      // `kind` and `metadata` are implicit on every resource — inject them so
-      // module authors don't have to repeat them under `additionalProperties:
-      // false`.
-      const schema =
-        authorSchema.additionalProperties === false
-          ? {
-              ...authorSchema,
-              properties: {
-                kind: { type: "string" },
-                metadata: { type: "object" },
-                ...authorSchema.properties,
-              },
-            }
-          : authorSchema;
-      authorSchemaCache.set(def as unknown as object, schema);
-      return schema;
-    };
+    /** The schema a resource of this kind is validated against: one object per
+     *  registered effective schema, so the registry's compiled validator for it
+     *  answers every run until a registration replaces the kind. */
+    const validationSchemaFor = (def: ResourceDefinition): Record<string, any> =>
+      validationSchemaOfDefinition(def, { defs, aliases });
 
     // One scope for the whole run: it closes over the manifest list and the
     // registry, neither of which changes per resource, and it is asked once per
@@ -10828,7 +11128,7 @@ export class StaticAnalyzer {
       rootModules,
     });
     const resourceProjectionScope = projectionScopeOf(
-      listRequests(allManifests),
+      listRequests(allManifests, { derivedShapes: defs.derivedShapeLookup }),
       (kind, declaration) => projectionDefs(kind, declaration),
       projectionModules(defs, aliases, { aliasesByModule, rootModules, libraries }),
     );
@@ -10840,7 +11140,7 @@ export class StaticAnalyzer {
         defs,
         aliases,
         { aliasesByModule, rootModules, libraries },
-        listRequests(allManifests),
+        listRequests(allManifests, { derivedShapes: defs.derivedShapeLookup }),
       ),
     );
 
@@ -10890,7 +11190,7 @@ export class StaticAnalyzer {
     /** A declaration's own checks of `group`: judged here, or — in a run whose
      *  sites are keyed — once per key outside it. */
     const ownGroupFindings = (group: OwnGroup, m: ResourceManifest, judge: () => OwnFinding[]): void => {
-      if (configuration?.own) return;
+      if (configuration?.own || (judging && !isJudgedDeclaration(m))) return;
       for (const { diagnostic } of judge()) diagnostics.push(diagnostic);
     };
     let runLoadedModules: Set<string> | undefined;
@@ -10903,33 +11203,48 @@ export class StaticAnalyzer {
      *  here, or — in a run whose sites are keyed — by its site's key, once,
      *  outside the run. */
     const relationGroupFindings = (group: RelationalGroup, m: ResourceManifest): void => {
+      if (judging && !isJudgedDeclaration(m)) {
+        // Another declaration's rules find, of a judgement, only what they
+        // find because the judged declaration joins their sets.
+        if (group !== "resourceRules" && group !== "referrerRules") return;
+        const without = new Set(
+          withJudgedWithheld(() => directRelationFindings(group, m, relationEnvironment())).map(({ diagnostic }) =>
+            relationFindingIdentity(diagnostic),
+          ),
+        );
+        for (const { diagnostic } of directRelationFindings(group, m, relationEnvironment())) {
+          if (!without.has(relationFindingIdentity(diagnostic))) diagnostics.push(judgedRelationFinding(diagnostic));
+        }
+        return;
+      }
       if (!configuration?.own) {
         if (isRelationStage(group)) reportRelationStage(group, configuration !== undefined);
-        for (const { diagnostic } of directRelationFindings(group, m, {
-          defs,
-          aliases,
-          aliasesByModule,
-          rootModules,
-          libraries,
-          validator: shapeAwareValidator,
-          requests: declarationRequests,
-          declaredScope,
-          moduleCallNames,
-          moduleLoaded: (module) => (runLoadedModules ??= loadedModulesOf(allManifests as ResourceManifest[])).has(module),
-          celFacts: celJudge,
-          narrowing: configuration?.narrowing,
-          moduleDocuments: options?.moduleDocuments ?? [],
-          applicationSources,
-        })) {
+        for (const { diagnostic } of directRelationFindings(group, m, relationEnvironment())) {
           diagnostics.push(diagnostic);
         }
         return;
       }
     };
+    const relationEnvironment = (): DirectRelationEnvironment => ({
+      defs,
+      aliases,
+      aliasesByModule,
+      rootModules,
+      libraries,
+      validator: shapeAwareValidator,
+      requests: declarationRequests,
+      declaredScope,
+      moduleCallNames,
+      moduleLoaded: (module) => (runLoadedModules ??= loadedModulesOf(allManifests as ResourceManifest[])).has(module),
+      celFacts: celJudge,
+      narrowing: configuration?.narrowing,
+      moduleDocuments: options?.moduleDocuments ?? [],
+      applicationSources,
+    });
 
     // Validate each non-definition, non-system resource; its rules are this
     // configuration's.
-    for (const m of allManifests) {
+    for (const m of judgedOf(allManifests)) {
       const filePath = (m.metadata as { source?: string } | undefined)?.source;
       const declared = declaredDefinitionOf(m, declaredScope);
       const ownSchemaFindings = () =>
@@ -10976,7 +11291,7 @@ export class StaticAnalyzer {
       // condition that does not compile is reported here.
       const referrerRuleGroups = declaredReferrerRules(
         definition,
-        (k) => defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k),
+        importerDefResolver(defs, aliases),
       );
       for (const { declarer, rules: referrerRules } of referrerRuleGroups) {
         const ruleDeclarer = (declarer.metadata as { module?: string } | undefined)?.module;
@@ -11105,6 +11420,7 @@ export class StaticAnalyzer {
           // outputs and a slot's arguments.
           relationGroupFindings("unboundCalls", m);
           relationGroupFindings("referenceOutputs", m);
+          relationGroupFindings("slotHolderMembers", m);
           relationGroupFindings("slotInputs", m);
           // Its step body's calls and its bindings.
           relationGroupFindings("stepInputs", m);
@@ -11145,7 +11461,7 @@ export class StaticAnalyzer {
         { ...walkOptions, ...(skip ? { skip } : {}) },
       );
     };
-    walk();
+    walk(judging ? (m) => !isJudgedDeclaration(m) : undefined);
 
     // A clock read inside a region that re-runs on a resume, judged by the type
     // the walk above recorded for each expression's reads.
@@ -11191,7 +11507,7 @@ export class StaticAnalyzer {
         schemaOf: (definition: ResourceDefinition | undefined) =>
           defs.effectiveSchemaOf(definition) as Record<string, any> | undefined,
       };
-      for (const m of allManifests) {
+      for (const m of judgedOf(allManifests)) {
         const module = (m.metadata as { module?: string } | undefined)?.module;
         if ((module && !rootModules.has(module)) || !m.kind || isKindDocument(m)) continue;
         for (const finding of contextFillCycles(m, fillHost)) {
@@ -11221,6 +11537,14 @@ export class StaticAnalyzer {
     }
     for (const m of allManifests) {
       if (m.metadata?.name && m.kind) relationGroupFindings("slotFitCalls", m);
+    }
+    // The other declarations whose rules' sets the judged one joins.
+    if (judging) {
+      for (const m of allManifests) {
+        if (isJudgedDeclaration(m) || !this.judgedPeer?.(m) || declaredDefinitionOf(m, declaredScope).status !== "ok") continue;
+        relationGroupFindings("resourceRules", m);
+        relationGroupFindings("referrerRules", m);
+      }
     }
 
     // Validate resource references (Phase 3)
@@ -11334,13 +11658,13 @@ export class StaticAnalyzer {
     // `required:` inside a `status:` block — reported here rather than by the
     // AJV shape, which could only say "must NOT be valid" without naming the
     // rule or the fix.
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportConditionedPass("observedStateDeclarations", configuration !== undefined);
       pushIn("observedStateDeclarations", ...observedStateRequiredDiagnostics(allManifests));
     }
 
     // Validate `extends` fields and flag legacy `capability: <UserAbstract>` overload.
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportDocumentStage("extends", configuration !== undefined);
       pushIn("kindDocuments", ...validateExtends(allManifests, defs, aliases, rootModules));
       reportDocumentStage("baseMapping", configuration !== undefined);
@@ -11358,7 +11682,7 @@ export class StaticAnalyzer {
     }
 
     // Validate provider coherence rules for `provide:` template-target definitions.
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportDocumentStage("providerCoherence", configuration !== undefined);
       pushIn("kindDocuments", ...validateProviderCoherence(allManifests, defs, aliases, rootModules));
     }
@@ -11383,7 +11707,7 @@ export class StaticAnalyzer {
     }
 
     // Warn about declared variables / secrets / ports that no CEL references.
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportConditionedPass("unusedDeclarations", configuration !== undefined);
       pushIn("unusedDeclarations", 
         // Every expression as written, whichever branch this configuration takes,
@@ -11395,7 +11719,7 @@ export class StaticAnalyzer {
     // A template body's reference surface — its entry names, its dispatch slots
     // and the ref slots inside each entry — which no reference pass reaches,
     // since a `Telo.Definition` is in both skip sets.
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportConditionedPass("templateBody", configuration !== undefined);
       pushIn("templateBody", 
         ...validateTemplateBody(allManifests, defs, aliases, aliasesByModule, rootModules).filter((d) => !holdsRepresentativeKey(d)),
@@ -11403,7 +11727,7 @@ export class StaticAnalyzer {
     }
     // ...and the schema a templated kind declares for a value it forwards, which
     // must be assignable to the entry field that receives it.
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportConditionedPass("templateForwards", configuration !== undefined);
       pushIn("templateForwards", 
         ...validateTemplateForwards(allManifests, defs, aliases, aliasesByModule, rootModules),
@@ -11412,7 +11736,7 @@ export class StaticAnalyzer {
     // The resource and referrer rules among each body's entries, judged where
     // the body alone decides them: a dependency's feed the template-definitions
     // cover alone.
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportConditionedPass("templateRelations", configuration !== undefined);
       const reached = reachedInRun();
       const relationScope: TemplateRelationScope = {
@@ -11438,14 +11762,14 @@ export class StaticAnalyzer {
 
     // A library's export list, resolved against what it declares — otherwise a
     // listed name that exists nowhere fails in the consumer's file.
-    diagnostics.push(...validateExports(allManifests, defs, aliases, rootModules));
+    if (!judging) diagnostics.push(...validateExports(allManifests, defs, aliases, rootModules));
 
     // A library's migrations: the tags, kinds and bindings they may hold, and
     // each `match` proved disjoint from the current spelling it rewrites.
-    diagnostics.push(...validateLibraryMigrations(allManifests, defs, rootModules));
+    if (!judging) diagnostics.push(...validateLibraryMigrations(allManifests, defs, rootModules));
 
     // A library's declared resource inputs, and every import that supplies them.
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportConditionedPass("resourceInputs", configuration !== undefined);
       pushIn("resourceInputs", 
         ...validateResourceInputs(
@@ -11463,8 +11787,8 @@ export class StaticAnalyzer {
     // Need types, needs and every import that supplies one — the need table's
     // refusals for the entry's own modules. The kernel raises the same table's
     // `ERR_` twins at load, for every module.
-    if (!configuration?.own) reportConditionedPass("needTable", configuration !== undefined);
-    if (!configuration?.own) pushIn("needTable", 
+    if (!configuration?.own && !judging) reportConditionedPass("needTable", configuration !== undefined);
+    if (!configuration?.own && !judging) pushIn("needTable", 
       ...needTableDiagnostics(
         allManifests as unknown as ResourceManifest[],
         rootModules,
@@ -11511,7 +11835,7 @@ export class StaticAnalyzer {
         });
       }
       const choiceFree: WorldReader<Condition> = { holds: (held) => held === TRUE, taken: (element) => element.condition === TRUE };
-      pushIn(
+      if (!judging) pushIn(
         "optionalInputReferences",
         ...this.omittedInputFindings(
           allManifests as unknown as ResourceManifest[],
@@ -11562,7 +11886,7 @@ export class StaticAnalyzer {
         ),
       );
     }
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportDocumentStage("callableKinds", configuration !== undefined);
       pushIn(
         "kindDocuments",
@@ -11596,7 +11920,7 @@ export class StaticAnalyzer {
     // A kind document declared as a scope member, which no per-resource pass
     // reaches: its capability and its document, as the kernel judges them when
     // the scope creates it.
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportDocumentStage("libraryScopedKindDocuments", configuration !== undefined);
       pushIn(
         "moduleDocuments",
@@ -11622,7 +11946,7 @@ export class StaticAnalyzer {
     for (const m of allManifests as unknown as ResourceManifest[]) {
       ownGroupFindings("textKeysPlacement", m, () => textKeysPlacementFindings(ownCheckWorld, m).map(asOwnFinding));
     }
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportDocumentStage("libraryTextKeys", configuration !== undefined);
       pushIn("moduleDocuments", ...libraryTextKeyPlacementFindings(options?.moduleDocuments ?? [], reach));
     }
@@ -11630,7 +11954,7 @@ export class StaticAnalyzer {
     // A browser export an imported library's resource names, judged against
     // that library's own entries; the entry's own modules are judged by the
     // per-resource walk. Skipped whole when no kind declares the annotation.
-    if (!configuration?.own) {
+    if (!configuration?.own && !judging) {
       reportDocumentStage("libraryBrowserExports", configuration !== undefined);
       pushIn(
         "moduleDocuments",
@@ -11666,6 +11990,16 @@ export class StaticAnalyzer {
           return produced ? schemaValueKind(produced) : undefined;
         },
         producedSchemaAt: (manifest, path) => celSourceSchemaByPath.get(manifest)?.get(path),
+        scopeSourceAt: (manifest, path, segments) =>
+          scopePathSchema(manifest, path, segments, {
+            definitionOf: (m) =>
+              definitionInScope(defs, m.kind, m.metadata, aliases, aliasesByModule) as ResourceDefinition | undefined,
+            defs,
+            aliases,
+            aliasesByModule,
+            declarations: declarationRequests,
+            referenceHost: celScope.referenceHost,
+          }),
         ...(forwardViews
           ? {
               writerAt: (manifest, path) => forwardViews.bodyWriterAt(manifest, path),
@@ -11696,7 +12030,7 @@ export class StaticAnalyzer {
       reportsObservedState,
       ...(dependencyParity ? { dependencyParity } : {}),
       ...(configuration?.own ? {} : { ruleReports }),
-      ...(configuration
+      ...(configuration || judging
         ? {}
         : {
             dependencyDefinitionFindings: [

@@ -1,0 +1,76 @@
+# Charts reading a member the answer lacks, a series member that is not
+# declared, a value of the wrong type, and a zoom naming a bad parameter.
+kind: Telo.Application
+metadata: { name: UiInvalidTimeSeriesChartApp, version: 1.0.0 }
+imports: { Ui: ../../../../ }
+---
+kind: Telo.JsonSchema
+metadata: { name: Answer }
+schema:
+  type: object
+  required: [series, title]
+  properties:
+    title: { type: string }
+    series:
+      type: array
+      items:
+        type: object
+        required: [labels, points]
+        properties:
+          labels: { type: object, additionalProperties: { type: string } }
+          points:
+            type: array
+            items:
+              type: object
+              required: [time, value]
+              properties: { time: { type: string, format: date-time }, value: { type: number } }
+---
+kind: Ui.Query
+metadata: { name: answer }
+model: !ref Answer
+url: /api/answer
+---
+kind: Ui.View
+metadata: { name: seriesTypo }
+content:
+  type: query
+  query: !ref answer
+  content:
+    - type: composite
+      ref: { kind: Ui.TimeSeriesChart, series: !cel "data.sereis" }
+---
+kind: Ui.View
+metadata: { name: seriesNotList }
+content:
+  type: query
+  query: !ref answer
+  content:
+    - type: composite
+      ref: { kind: Ui.TimeSeriesChart, series: !cel "data.title" }
+---
+kind: Ui.View
+metadata: { name: labelTypo }
+content:
+  type: query
+  query: !ref answer
+  content:
+    - type: composite
+      ref: { kind: Ui.TimeSeriesChart, series: !cel "data.series", label: !cel "series.lables.host" }
+---
+kind: Ui.View
+metadata: { name: fromNotDate }
+content:
+  type: query
+  query: !ref answer
+  content:
+    - type: composite
+      ref: { kind: Ui.TimeSeriesChart, series: !cel "data.series", from: !cel "data.title" }
+---
+kind: Ui.View
+metadata: { name: zoomBadName }
+content:
+  type: query
+  query: !ref answer
+  content:
+    - type: composite
+      ref: { kind: Ui.TimeSeriesChart, series: !cel "data.series", zoom: { from: _telo.f, to: to } }

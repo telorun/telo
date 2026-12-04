@@ -1,0 +1,662 @@
+# The SQL rule store's behaviour, once, for every engine. A run supplies a
+# connection and three stores on it — `store`, `shared` and `kept` — each with
+# tables of its own: the `store`'s are `main_groups` and `main_state`, and the
+# table `alert_rules_fired (name text)` exists too. The application starts
+# `suite`, which runs the evaluators of `store` and `shared` around every
+# behaviour in turn, and lists every table in the engine's schema.
+kind: Telo.Library
+metadata:
+  name: AlertRulesSqlBehaviourSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the rule store's behaviour over one connection and three
+    stores, run unchanged by every engine.
+imports:
+  Sql: ../../../../sql
+  AlertRules: ../../../../alert-rules
+  Fixture: ../../../../alert-rules/tests/__fixtures__/memory-store
+  Reader: ../read-state
+  Domain: ../../../../domain-events
+  Run: ../../../../run
+  Assert: ../../../../assert
+resources:
+  connection:
+    kind: Sql.Connection
+    description: The connection the stores' tables live on.
+  store:
+    kind: AlertRules.Store
+    description: The store the declared and saved groups of the main ruler live on; its tables are named `main_groups` and `main_state`.
+  shared: { kind: AlertRules.Store, description: A store two evaluators work from. }
+  kept:
+    kind: AlertRules.Store
+    description: A store an evaluator is started over twice.
+exports: { resources: [suite] }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.SetFeed
+metadata: { name: setFeed }
+feed: !ref feed
+---
+kind: Fixture.Feed
+metadata: { name: savedFeed }
+---
+kind: Fixture.SetFeed
+metadata: { name: setSavedFeed }
+feed: !ref savedFeed
+---
+kind: Fixture.FeedSource
+metadata: { name: savedSource }
+feed: !ref savedFeed
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+kind: Fixture.Received
+metadata: { name: received }
+inbox: !ref manager
+---
+kind: Reader.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+kind: AlertRules.RuleGroup
+metadata: { name: checks }
+store: !ref store
+name: checks
+interval: 100ms
+rules:
+  - kind: AlertRules.AlertingRule
+    name: HighValue
+    source: { kind: Fixture.FeedSource, feed: !ref feed }
+    condition: !cel "sample.value > 5.0"
+    for: 2s
+    labels:
+      severity: !cel "sample.value > 10.0 ? 'critical' : 'warning'"
+      team: !interpolate "team-${{ sample.labels.service }}"
+    annotations: { summary: "{$service} at {$value}" }
+---
+kind: Fixture.Feed
+metadata: { name: raw }
+---
+kind: Fixture.Feed
+metadata: { name: derived }
+---
+kind: Fixture.SetFeed
+metadata: { name: setRaw }
+feed: !ref raw
+---
+kind: Fixture.FeedWrites
+metadata: { name: derivedWrites }
+feed: !ref derived
+---
+kind: AlertRules.RuleGroup
+metadata: { name: pipeline }
+store: !ref store
+name: pipeline
+interval: 100ms
+queryOffset: 50ms
+rules:
+  - kind: AlertRules.RecordingRule
+    name: Doubled
+    source: { kind: Fixture.FeedSource, feed: !ref raw }
+    inputs: { scale: 2 }
+    record: { kind: Fixture.FeedRecord, feed: !ref derived }
+  - kind: AlertRules.AlertingRule
+    name: DoubledHigh
+    source: { kind: Fixture.FeedSource, feed: !ref derived }
+    condition: !cel "sample.value > 10.0"
+    onNoData: ok
+---
+# An alerting rule is pending, fires once it has held for `for`, and resolves —
+# posted with `endsAt` at that evaluation — once it stops holding. A stalled
+# event loop moves which evaluation instants run, so each is asserted by relation.
+kind: Telo.Sequence
+metadata: { name: lifecycle }
+steps:
+  - name: set
+    invoke: !ref setFeed
+    inputs: { samples: [{ labels: { service: a }, value: 7 }, { labels: { service: b }, value: 1 }] }
+  - { name: first, invoke: !ref evaluated, inputs: { group: checks } }
+  - name: pending
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.first.result.series.map(s, {'rule': s.rule, 'labels': s.labels, 'annotations': s.annotations, 'state': s.state, 'value': s.value})"
+      expected:
+        - rule: HighValue
+          labels: { alertname: HighValue, service: a, severity: warning, team: team-a }
+          annotations: { summary: a at 7 }
+          state: pending
+          value: 7
+  - { name: later, invoke: !ref evaluated, inputs: { group: checks } }
+  - name: untilFiring
+    while: !cel "steps.later.result.series.all(s, s.state != 'firing')"
+    maxIterations: 200
+    do:
+      - { name: later, invoke: !ref evaluated, inputs: { group: checks } }
+  - name: firing
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.later.result.series.map(s, [s.state, s.activeAt == steps.first.result.series[0].activeAt, s.firedAt - s.activeAt >= 2000])"
+      expected: [[firing, true, true]]
+  - { name: fired, invoke: !ref received }
+  - name: posted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.fired.result"
+      expected:
+        calls: 1
+        accepted:
+          - alerts:
+              - labels: { alertname: HighValue, service: a, severity: warning, team: team-a }
+                annotations: { summary: a at 7 }
+                startsAt: !cel "steps.later.result.series[0].firedAt"
+                endsAt: !cel "steps.later.result.series[0].firedAt + 4 * 3600000"
+  - name: clear
+    invoke: !ref setFeed
+    inputs: { samples: [{ labels: { service: a }, value: 2 }] }
+  - { name: cleared, invoke: !ref evaluated, inputs: { group: checks } }
+  - { name: resolved, invoke: !ref received }
+  - name: resolvedPosted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        series: !cel "steps.cleared.result.series"
+        calls: !cel "steps.resolved.result.calls"
+        last: !cel "steps.resolved.result.accepted[1].alerts.map(a, {'labels': a.labels, 'annotations': a.annotations, 'startsAt': a.startsAt})"
+        endedAfterFiring: !cel "steps.resolved.result.accepted[1].alerts.all(a, a.endsAt > steps.later.result.at && a.endsAt <= steps.cleared.result.at && int(a.endsAt) % 100 == 0)"
+        rules: !cel "steps.cleared.result.rules"
+      expected:
+        series: []
+        calls: 2
+        last:
+          - labels: { alertname: HighValue, service: a, severity: warning, team: team-a }
+            annotations: { summary: a at 7 }
+            startsAt: !cel "steps.later.result.series[0].firedAt"
+        endedAfterFiring: true
+        rules: [{ name: HighValue, enabled: true, health: ok, lastError: null }]
+---
+# A recording rule writes at the aligned instant less the query offset, and an
+# alerting rule after it in the same group reads what it wrote in that evaluation.
+kind: Telo.Sequence
+metadata: { name: recorded }
+steps:
+  - name: set
+    invoke: !ref setRaw
+    inputs: { samples: [{ labels: { service: a }, value: 6 }] }
+  - { name: evaluation, invoke: !ref evaluated, inputs: { group: pipeline } }
+  - { name: written, invoke: !ref derivedWrites }
+  - name: visible
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        aligned: !cel "steps.written.result.writes.all(w, w.time % 100 == 50)"
+        atEvaluation: !cel "steps.written.result.writes.filter(w, w.time == steps.evaluation.result.at - 50).map(w, w.samples)"
+        rules: !cel "steps.evaluation.result.rules.map(r, [r.name, r.health])"
+        firedInRecordingEvaluation: !cel "steps.evaluation.result.series.map(s, [s.state, s.value, steps.written.result.writes.filter(w, size(w.samples) == 1)[0].time + 50 == s.activeAt])"
+      expected:
+        aligned: true
+        atEvaluation: [[{ labels: { service: a }, value: 12 }]]
+        rules: [[Doubled, ok], [DoubledHigh, ok]]
+        firedInRecordingEvaluation: [[firing, 12, true]]
+---
+# Two evaluators over one store evaluate each group once per aligned instant between them.
+kind: Fixture.Feed
+metadata: { name: sharedRaw }
+---
+kind: Fixture.Feed
+metadata: { name: copiedOne }
+---
+kind: Fixture.Feed
+metadata: { name: copiedTwo }
+---
+kind: Fixture.SetFeed
+metadata: { name: setSharedRaw }
+feed: !ref sharedRaw
+---
+kind: Fixture.FeedWrites
+metadata: { name: writesOne }
+feed: !ref copiedOne
+---
+kind: Fixture.FeedWrites
+metadata: { name: writesTwo }
+feed: !ref copiedTwo
+---
+kind: Reader.AwaitEvaluation
+metadata: { name: sharedEvaluated }
+store: !ref shared
+---
+kind: AlertRules.RuleGroup
+metadata: { name: one }
+store: !ref shared
+name: one
+interval: 50ms
+rules:
+  - kind: AlertRules.RecordingRule
+    name: Copy
+    source: { kind: Fixture.FeedSource, feed: !ref sharedRaw }
+    record: { kind: Fixture.FeedRecord, feed: !ref copiedOne }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: two }
+store: !ref shared
+name: two
+interval: 50ms
+rules:
+  - kind: AlertRules.RecordingRule
+    name: Copy
+    source: { kind: Fixture.FeedSource, feed: !ref sharedRaw }
+    record: { kind: Fixture.FeedRecord, feed: !ref copiedTwo }
+---
+kind: AlertRules.Ruler
+metadata: { name: sharedRuler }
+store: !ref shared
+---
+kind: Telo.Sequence
+metadata: { name: replicas }
+steps:
+  - { name: set, invoke: !ref setSharedRaw, inputs: { samples: [{ labels: { service: a }, value: 1 }] } }
+  - { name: first, invoke: !ref sharedEvaluated, inputs: { group: two } }
+  - { name: one, invoke: !ref writesOne }
+  - { name: two, invoke: !ref writesTwo }
+  - name: several
+    while: !cel "size(steps.one.result.writes) < 8 || size(steps.two.result.writes) < 8"
+    maxIterations: 40
+    do:
+      - { name: next, invoke: !ref sharedEvaluated, inputs: { group: two } }
+      - { name: one, invoke: !ref writesOne }
+      - { name: two, invoke: !ref writesTwo }
+  - name: once
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        one: !cel "steps.one.result.writes.all(w, size(steps.one.result.writes.filter(x, x.time == w.time)) == 1 && w.time % 50 == 0)"
+        two: !cel "steps.two.result.writes.all(w, size(steps.two.result.writes.filter(x, x.time == w.time)) == 1 && w.time % 50 == 0)"
+        many: !cel "size(steps.one.result.writes) >= 8 && size(steps.two.result.writes) >= 8"
+      expected: { one: true, two: true, many: true }
+---
+# An evaluator started again over a store keeps the state the last one left: a
+# firing alert stays firing from the same instant and is not posted again before `resendDelay`.
+kind: Fixture.Feed
+metadata: { name: high }
+---
+kind: Fixture.SetFeed
+metadata: { name: setHigh }
+feed: !ref high
+---
+kind: Fixture.Inbox
+metadata: { name: keptManager }
+---
+kind: Fixture.Received
+metadata: { name: keptReceived }
+inbox: !ref keptManager
+---
+kind: Reader.AwaitEvaluation
+metadata: { name: keptEvaluated }
+store: !ref kept
+---
+kind: AlertRules.RuleGroup
+metadata: { name: firing }
+store: !ref kept
+name: firing
+interval: 50ms
+rules:
+  - kind: AlertRules.AlertingRule
+    name: High
+    source: { kind: Fixture.FeedSource, feed: !ref high }
+---
+kind: AlertRules.Ruler
+metadata: { name: keptRuler }
+store: !ref kept
+alertmanagers: [!ref keptManager]
+resendDelay: 1h
+---
+kind: Telo.Sequence
+metadata: { name: firstRun }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [series]
+    properties: { series: { type: array, items: { type: object, properties: { activeAt: { type: integer }, state: { type: string } } } } }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: first }, ruler: !ref keptRuler }
+targets: [!ref first]
+steps:
+  - { name: set, invoke: !ref setHigh, inputs: { samples: [{ labels: { service: a }, value: 1 }] } }
+  - { name: evaluated, invoke: !ref keptEvaluated, inputs: { group: firing } }
+outputs: { series: !cel "steps.evaluated.result.series" }
+---
+kind: Telo.Sequence
+metadata: { name: secondRun }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [series]
+    properties: { series: { type: array, items: { type: object, properties: { activeAt: { type: integer }, state: { type: string } } } } }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: second }, ruler: !ref keptRuler }
+targets: [!ref second]
+steps:
+  - { name: evaluated, invoke: !ref keptEvaluated, inputs: { group: firing } }
+  - { name: again, invoke: !ref keptEvaluated, inputs: { group: firing } }
+outputs: { series: !cel "steps.again.result.series" }
+---
+kind: Telo.Sequence
+metadata: { name: restarted }
+steps:
+  - { name: before, invoke: !ref firstRun }
+  - { name: run, invoke: !ref secondRun }
+  - { name: posted, invoke: !ref keptReceived }
+  - name: resumed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        series: !cel "steps.run.result.series.map(s, [s.state, s.activeAt])"
+        posted: !cel "steps.posted.result.calls"
+        firedFirst: !cel "steps.before.result.series.map(s, s.state)"
+      expected:
+        firedFirst: [firing]
+        series: !cel "steps.before.result.series.map(s, [s.state, s.activeAt])"
+        posted: 1
+---
+kind: Sql.Command
+metadata: { name: recordStatement }
+connection: !ref connection
+---
+# Records a rule added on the store's connection: the row joins the change's
+# transaction, through the store enlisting its connection.
+kind: Domain.Handler
+metadata: { name: recordAdded }
+event: !ref AlertRules.RuleAdded
+when: !cel "event.ruleName.startsWith('Recorded')"
+inputs: !cel "event"
+invoke:
+  kind: Telo.Sequence
+  steps:
+    - name: record
+      invoke: !ref recordStatement
+      inputs:
+        sql: !sql "INSERT INTO alert_rules_fired (name) VALUES (${{ inputs.ruleName }})"
+---
+kind: Domain.Handler
+metadata: { name: refuseAdded }
+event: !ref AlertRules.RuleAdded
+when: !cel "event.ruleName.endsWith('Refused')"
+inputs: !cel "event"
+invoke:
+  kind: Telo.Sequence
+  inputType: !ref AlertRules.RuleAdded
+  steps:
+    - { name: refuse, throw: { code: RULE_REFUSED, message: refused } }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [!ref manager]
+sources: { feed: !ref savedSource }
+resendDelay: 1h
+---
+kind: AlertRules.SaveGroup
+metadata: { name: save }
+ruler: !ref ruler
+---
+kind: AlertRules.ListGroups
+metadata: { name: list }
+ruler: !ref ruler
+---
+kind: AlertRules.GetRuleVersion
+metadata: { name: ruleVersion }
+ruler: !ref ruler
+---
+# Two saves of one group over version 2 at once: the locked read lets one win.
+kind: Run.Iteration
+metadata: { name: racing }
+collection: !cel "[200.0, 300.0]"
+concurrency: 2
+steps:
+  - name: attempt
+    try:
+      - name: raced
+        invoke: !ref save
+        inputs:
+          expectedVersion: 2
+          actor: { kind: user, id: ada }
+          group:
+            name: ops
+            interval: 100ms
+            rules:
+              - { type: alerting, name: a, source: feed, condition: "sample.value > 5.0", labels: { team: !literal "team-${{ sample.labels.service }}" }, annotations: { summary: "{$service} is high at {$value}" } }
+              - { type: alerting, name: b, source: feed, condition: !interpolate "sample.value > ${{ item }}" }
+    catch:
+      - { name: raced, value: !cel "error.code" }
+---
+kind: Telo.Sequence
+metadata: { name: saves }
+steps:
+  - { name: fed, invoke: !ref setSavedFeed, inputs: { samples: [{ labels: { service: a }, value: 7 }, { labels: { service: b }, value: 1 }] } }
+  - name: created
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group:
+        name: ops
+        interval: 100ms
+        rules:
+          - { type: alerting, name: a, source: feed, condition: "sample.value > 5.0", labels: { team: !literal "team-${{ sample.labels.service }}" }, annotations: { summary: "{$service} high" } }
+          - { type: alerting, name: b, source: feed, condition: "sample.value > 100.0" }
+  - name: retried
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group:
+        name: ops
+        interval: 100ms
+        rules:
+          - { type: alerting, name: a, source: feed, condition: "sample.value > 5.0", labels: { team: !literal "team-${{ sample.labels.service }}" }, annotations: { summary: "{$service} high" } }
+          - { type: alerting, name: b, source: feed, condition: "sample.value > 100.0" }
+  - name: createOver
+    try:
+      - name: createOverOutcome
+        invoke: !ref save
+        inputs: { actor: { kind: user, id: ada }, group: { name: ops, interval: 1m, rules: [] } }
+    catch:
+      - { name: createOverOutcome, value: !cel "{'code': error.code, 'data': error.data}" }
+  - name: saved
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        created: !cel "[steps.created.result.version, steps.created.result.changed, steps.created.result.group.startsWith('rgp_')]"
+        retried: !cel "[steps.retried.result.version, steps.retried.result.changed, steps.retried.result.group == steps.created.result.group]"
+        createOver: !cel "steps.createOverOutcome.result"
+      expected:
+        created: [1, true, true]
+        retried: [1, false, true]
+        createOver: { code: VERSION_CONFLICT, data: { group: ops, expected: null, current: 1 } }
+  - name: edited
+    invoke: !ref save
+    inputs:
+      expectedVersion: 1
+      actor: { kind: user, id: ada }
+      group:
+        name: ops
+        interval: 100ms
+        rules:
+          - { type: alerting, name: a, source: feed, condition: "sample.value > 5.0", labels: { team: !literal "team-${{ sample.labels.service }}" }, annotations: { summary: "{$service} is high at {$value}" } }
+          - { type: alerting, name: b, source: feed, condition: "sample.value > 100.0" }
+  - { name: race, invoke: !ref racing }
+  - name: winner
+    invoke: !ref ruleVersion
+    inputs: { group: ops, rule: b }
+  - name: lostRace
+    try:
+      - name: lostRaceOutcome
+        invoke: !ref ruleVersion
+        inputs: { group: ops, rule: b, version: 4 }
+    catch:
+      - { name: lostRaceOutcome, value: !cel "error.code" }
+  - name: raced
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { edited: !cel "steps.edited.result.version", winner: !cel "steps.winner.result.version", loser: !cel "steps.lostRaceOutcome.result" }
+      expected: { edited: 2, winner: 3, loser: VERSION_NOT_FOUND }
+  - name: disabled
+    invoke: { kind: AlertRules.Disable, ruler: !ref ruler }
+    inputs: { group: ops, rules: [b], actor: { kind: system, id: deploy } }
+  - name: savedAfterDisable
+    invoke: !ref save
+    inputs:
+      expectedVersion: 3
+      actor: { kind: user, id: ada }
+      group:
+        name: ops
+        interval: 100ms
+        rules:
+          - { type: alerting, name: a, source: feed, condition: "sample.value > 5.0", labels: { team: !literal "team-${{ sample.labels.service }}" }, annotations: { summary: "{$service} is high at {$value}" } }
+          - { type: alerting, name: b, source: feed, condition: "sample.value > 50.0" }
+  - { name: afterSave, invoke: !ref list }
+  - name: enabled
+    invoke: { kind: AlertRules.Enable, ruler: !ref ruler }
+    inputs: { group: ops, rules: [b], actor: { kind: system, id: deploy } }
+  - { name: afterEnable, invoke: !ref list }
+  - name: kept
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        disabled: !cel "steps.disabled.result.changed"
+        version: !cel "steps.savedAfterDisable.result.version"
+        afterSave: !cel "steps.afterSave.result.groups.filter(g, g.name == 'ops')[0].rules.map(r, [r.name, r.enabled])"
+        enabled: !cel "steps.enabled.result.changed"
+        afterEnable: !cel "steps.afterEnable.result.groups.filter(g, g.name == 'ops')[0].rules.map(r, [r.name, r.enabled])"
+        declared: !cel "steps.afterEnable.result.groups.map(g, [g.name, g.declared])"
+      expected:
+        disabled: [b]
+        version: 4
+        afterSave: [[a, true], [b, false]]
+        enabled: [b]
+        afterEnable: [[a, true], [b, true]]
+        declared: [[checks, true], [ops, false], [pipeline, true]]
+  - { name: whole, invoke: { kind: AlertRules.GetGroup, ruler: !ref ruler }, inputs: { group: ops } }
+  - { name: first, invoke: { kind: AlertRules.GetGroup, ruler: !ref ruler }, inputs: { group: ops, version: 1 } }
+  - { name: declaredWhole, invoke: { kind: AlertRules.GetGroup, ruler: !ref ruler }, inputs: { group: checks } }
+  - name: roundTrip
+    invoke: !ref save
+    inputs: { expectedVersion: 4, actor: { kind: user, id: ada }, group: !cel "steps.whole.result.group != null ? steps.whole.result.group : {'name': 'ops', 'interval': duration('100ms'), 'rules': []}" }
+  - name: read
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        whole: !cel "[steps.whole.result.version, steps.whole.result.declared, steps.whole.result.actor, steps.whole.result.group != null ? steps.whole.result.group.rules.map(r, [r.name, r.condition]) : []]"
+        first: !cel "[steps.first.result.version, steps.first.result.group != null ? steps.first.result.group.rules.map(r, [r.name, r.condition]) : []]"
+        declaredWhole: !cel "[steps.declaredWhole.result.declared, steps.declaredWhole.result.version, steps.declaredWhole.result.group]"
+        roundTrip: !cel "[steps.roundTrip.result.version, steps.roundTrip.result.changed, steps.roundTrip.result.digest == steps.whole.result.digest]"
+      expected:
+        whole: [4, false, { kind: user, id: ada }, [[a, "sample.value > 5.0"], [b, "sample.value > 50.0"]]]
+        first: [1, [[a, "sample.value > 5.0"], [b, "sample.value > 100.0"]]]
+        declaredWhole: [true, null, null]
+        roundTrip: [4, false, true]
+---
+kind: Telo.Sequence
+metadata: { name: handlers }
+steps:
+  - name: committed
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group: { name: handled, interval: 1h, rules: [{ type: alerting, name: RecordedCommitted, source: feed, condition: "sample.value > 1000.0" }] }
+  - name: refused
+    try:
+      - name: attempt
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          group: { name: refusedGroup, interval: 1h, rules: [{ type: alerting, name: RecordedRefused, source: feed, condition: "sample.value > 1000.0" }] }
+    catch:
+      - { name: attempt, value: !cel "error.code" }
+  - name: rows
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs:
+      sql: SELECT name, CAST(count(*) AS INTEGER) AS n FROM alert_rules_fired GROUP BY name ORDER BY name
+  - { name: groups, invoke: !ref list }
+  - name: versions
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs:
+      sql: SELECT CAST(count(*) AS INTEGER) AS n FROM main_groups WHERE row_kind = 'version' AND doc LIKE '%refusedGroup%'
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        failed: !cel "steps.attempt.result"
+        rows: !cel "steps.rows.result.rows"
+        groups: !cel "steps.groups.result.groups.map(g, g.name).filter(n, n == 'handled' || n == 'refusedGroup')"
+        versions: !cel "steps.versions.result.rows"
+      expected:
+        failed: ERR_DOMAIN_EVENT_HANDLER_FAILED
+        rows: [{ name: RecordedCommitted, n: 1 }]
+        groups: [handled]
+        versions: [{ n: 0 }]
+---
+# A removed group takes its versions and its series with it.
+kind: Telo.Sequence
+metadata: { name: cascade }
+steps:
+  - { name: fed, invoke: !ref setSavedFeed, inputs: { samples: [{ labels: { service: a }, value: 7 }] } }
+  - name: created
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group: { name: doomed, interval: 100ms, rules: [{ type: alerting, name: Doomed, source: feed, condition: "sample.value > 5.0" }] }
+  - { name: evaluation, invoke: !ref evaluated, inputs: { group: doomed } }
+  - name: held
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs:
+      sql: !sql "SELECT (SELECT CAST(count(*) AS INTEGER) FROM main_groups WHERE group_id = ${{ steps.created.result.group }}) AS rows, (SELECT CAST(count(*) AS INTEGER) FROM main_state WHERE group_id = ${{ steps.created.result.group }}) AS series"
+  - name: removed
+    invoke: { kind: AlertRules.RemoveGroup, ruler: !ref ruler }
+    inputs: { group: doomed, actor: { kind: user, id: ada } }
+  - name: left
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs:
+      sql: !sql "SELECT (SELECT CAST(count(*) AS INTEGER) FROM main_groups WHERE group_id = ${{ steps.created.result.group }}) AS rows, (SELECT CAST(count(*) AS INTEGER) FROM main_state WHERE group_id = ${{ steps.created.result.group }}) AS series"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { held: !cel "steps.held.result.rows", left: !cel "steps.left.result.rows" }
+      expected:
+        held: [{ rows: 2, series: 1 }]
+        left: [{ rows: 0, series: 0 }]
+---
+# A ruler leases every saved group and a declared one only under a name it declares,
+# its names bound as one value: more of them than SQLite binds parameters.
+kind: Telo.Sequence
+metadata: { name: eligibility }
+steps:
+  - { name: probe, invoke: { kind: Reader.LeaseProbe, store: !ref kept }, inputs: { padding: 40000 } }
+  - name: eligible
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.probe.result"
+      expected: { leased: [probeMine, probeSaved], nextMine: 60000, nextBoth: -1000000000 }
+---
+# The whole suite: the evaluators of `store` and `shared` run while every
+# behaviour runs in turn.
+kind: Telo.Sequence
+metadata: { name: suite }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: evaluator }, ruler: !ref ruler }
+  - { kind: AlertRules.Evaluator, metadata: { name: replicaA }, ruler: !ref sharedRuler }
+  - { kind: AlertRules.Evaluator, metadata: { name: replicaB }, ruler: !ref sharedRuler }
+targets: [!ref evaluator, !ref replicaA, !ref replicaB]
+steps:
+  - { name: lifecycle, invoke: !ref lifecycle }
+  - { name: recorded, invoke: !ref recorded }
+  - { name: replicas, invoke: !ref replicas }
+  - { name: restarted, invoke: !ref restarted }
+  - { name: saves, invoke: !ref saves }
+  - { name: handlers, invoke: !ref handlers }
+  - { name: cascade, invoke: !ref cascade }
+  - { name: eligibility, invoke: !ref eligibility }

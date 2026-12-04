@@ -1,7 +1,7 @@
 import type { ResourceContext, ResourceInstance, RuntimeResource } from "@telorun/sdk";
 import { enteredFields, type GroupConfig, type GroupSpec } from "./entered-fields.js";
 import type { FieldSpec } from "./field-answer.js";
-import { modelSchema, type JsonSchema } from "./model-schema.js";
+import { declaredModel, modelSchema, type JsonSchema } from "./model-schema.js";
 
 /** What a call asks before it runs, as a renderer receives it. */
 export interface PromptSpec {
@@ -30,7 +30,7 @@ export async function create(resource: PromptResource, ctx: ResourceContext): Pr
   return {
     async provide() {
       const schema = modelSchema(resource.model, ctx, owner);
-      const { fields, groups } = await enteredFields(schema, resource.fields, resource.groups, ctx, owner, "model");
+      const { fields, groups } = await enteredFields(schema, declaredModel(resource.model, ctx, owner), resource.fields, resource.groups, ctx, owner, "model");
       return { schema, fields, groups, size: resource.size ?? null };
     },
   };

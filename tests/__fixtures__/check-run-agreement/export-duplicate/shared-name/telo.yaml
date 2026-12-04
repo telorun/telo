@@ -1,0 +1,5 @@
+# A kind and a shape may share an exported name: each list is its own namespace.
+kind: Telo.Library
+metadata: { name: ExportSharedName }
+imports: { A: ../a, C: ../c }
+exports: { kinds: [A.Table], resources: [C.Table] }

@@ -1,0 +1,73 @@
+# What `telo check` refuses before a rules app runs: an expression reading a
+# label its source does not answer, a source answering rows instead of
+# `{ samples }`, a recording rule whose samples do not fit its target, a record
+# target taking neither `time` nor `samples`, a saved rule naming its record
+# target inline, and two rules or two groups claiming
+# one name, which the kernel refuses too.
+kind: Telo.Application
+metadata:
+  name: AlertRulesRefused
+  version: 1.0.0
+  description: Static refusals of rules and groups.
+imports: { Assert: ../../assert }
+targets: [!ref sampleField, !ref queryLabel, !ref rowsSource, !ref recordMisfit, !ref recordTargetContract, !ref ruleNames, !ref groupNames, !ref inlineRecord]
+---
+kind: Assert.Manifest
+metadata: { name: sampleField }
+source: ./__fixtures__/refused/sample-field.yaml
+expect:
+  errors: [{ code: CEL_UNKNOWN_FIELD, message: "'sample.labels.servce' is not defined (available: service, shard)" }]
+---
+kind: Assert.Manifest
+metadata: { name: queryLabel }
+source: ./__fixtures__/refused/query-label.yaml
+expect:
+  errors: [{ code: CEL_UNKNOWN_FIELD, message: '"worker" is not declared here (declared: service)' }]
+---
+kind: Assert.Manifest
+metadata: { name: rowsSource }
+source: ./__fixtures__/refused/rows-source.yaml
+expect:
+  errors: [{ code: REFERENCE_OUTPUT_MISMATCH, message: "at 'rules[0].source'" }]
+---
+kind: Assert.Manifest
+metadata: { name: recordMisfit }
+source: ./__fixtures__/refused/record-misfit.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "at 'rules[0].source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: type mismatch — the source's output is 'string', the member it fills expects 'integer'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "at 'rules[1].source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/region" }
+---
+kind: Assert.Manifest
+metadata: { name: recordTargetContract }
+source: ./__fixtures__/refused/record-target-contract.yaml
+expect:
+  errors:
+    - { code: CONTRACT_SLOT_INPUTS_UNDECLARED, message: "passes 'samples' to Telo.Sequence 'keep' from the output of 'source'" }
+    - { code: CONTRACT_SLOT_INPUTS_UNDECLARED, message: "passes 'time' to Telo.Sequence 'keep' itself" }
+---
+kind: Assert.Manifest
+metadata: { name: ruleNames }
+source: ./__fixtures__/refused/rule-names.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/first at 'rules[0]': holds two rules with one name" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/first at 'rules[1]': holds two rules with one name" }
+  runFails: RESOURCE_RULE_VIOLATED
+---
+kind: Assert.Manifest
+metadata: { name: groupNames }
+source: ./__fixtures__/refused/group-names-consumer.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/first: claims a group name another group on the same store claims" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/second: claims a group name another group on the same store claims" }
+  runFails: 'AlertRules.RuleGroup "second" claims the group name "checks" another group on the same store claims'
+---
+kind: Assert.Manifest
+metadata: { name: inlineRecord }
+source: ./__fixtures__/refused/inline-record.yaml
+expect:
+  errors: [{ code: CONTRACT_INPUTS_MISMATCH, message: "/group/rules/0/record must be string" }]

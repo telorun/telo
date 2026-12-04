@@ -1,0 +1,55 @@
+{
+  "title": "Aggregation",
+  "description": "How a view aggregates an instrument's measurements: exactly one of these keys. `drop` exports nothing; `sum` adds; `lastValue` keeps the latest; the two histograms count measurements into buckets and always record the minimum and maximum.",
+  "type": "object",
+  "properties": {
+    "drop": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "sum": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "lastValue": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "explicitBucketHistogram": {
+      "type": "object",
+      "required": [
+        "boundaries"
+      ],
+      "properties": {
+        "boundaries": {
+          "description": "Upper bounds of the buckets, strictly increasing; a last bucket above the highest bound is implied.",
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "base2ExponentialBucketHistogram": {
+      "type": "object",
+      "properties": {
+        "maxSize": {
+          "description": "Most buckets kept for the positive range and for the negative range each; 160 when omitted.",
+          "type": "integer",
+          "minimum": 2,
+          "default": 160
+        },
+        "maxScale": {
+          "description": "The finest scale the histogram starts at, lowered as values spread; 20 when omitted.",
+          "type": "integer",
+          "minimum": -10,
+          "maximum": 20,
+          "default": 20
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

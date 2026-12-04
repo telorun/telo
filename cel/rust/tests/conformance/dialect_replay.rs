@@ -39,7 +39,7 @@ use super::conformance_value::{
 use super::language_replay::type_declaration;
 
 pub const CATALOG_FILE: &str = "catalog.json";
-pub const CATALOG_ROWS: usize = 219;
+pub const CATALOG_ROWS: usize = 221;
 pub const TYPES_FILE: &str = "types.json";
 pub const TYPES_ROWS: usize = 75;
 
@@ -74,8 +74,9 @@ fn text_value(text: &str) -> CelValue {
     CelValue::String(text.into())
 }
 
-/// The conformance handler set: each of the nine host-backed functions answers with its
-/// own name and each argument's conformance text.
+/// The conformance handler set, by each host-backed function's declared result: one returning
+/// `string` answers its own name and each argument's conformance text, one returning `map`
+/// the one-entry map of its name to the list of its arguments as it received them.
 pub fn conformance_handlers() -> CelCatalogHandlers {
     type One = Arc<dyn Fn(&str) -> Result<String, CatalogRefusal> + Send + Sync>;
     let one = |name: &'static str| -> One { Arc::new(move |text| conformance_answer(name, &[&text_value(text)])) };
@@ -92,6 +93,9 @@ pub fn conformance_handlers() -> CelCatalogHandlers {
         json: Some(Arc::new(|value| conformance_answer("json", &[value]))),
         join_path: Some(Arc::new(|base, relative| {
             conformance_answer("joinPath", &[&text_value(base), &text_value(relative)])
+        })),
+        plain_schema: Some(Arc::new(|schema| {
+            Ok(CelValue::Record([("plainSchema", CelValue::List(vec![schema.clone()].into()))].into_iter().collect()))
         })),
     }
 }

@@ -14,7 +14,7 @@ const schema = {
 function context(redacted: string[]): ResourceContextImpl {
   const moduleContext = { addRedactedValues: (texts: Iterable<string>) => redacted.push(...texts) };
   return new ResourceContextImpl(
-    { getAnalysisRegistry: () => ({ schemaForId: () => undefined }) } as never,
+    { getAnalysisRegistry: () => ({ schemaForId: () => undefined, canonicalSchemaIn: (schema: unknown) => schema }) } as never,
     moduleContext as never,
     { name: "route" },
   );

@@ -1,0 +1,129 @@
+kind: Telo.Application
+metadata:
+  name: UiTimeSeriesChartTest
+  version: 1.0.0
+  description: |
+    A page draws a time series chart over the series a query answers, as a
+    renderer receives it: the series, the range and the label as delegated
+    values, every default filled, the zoom's parameter names kept. Refused by
+    `telo check`: a series member the answer lacks, series read from something
+    that is not a list, a label over a series member that is not declared, a
+    range end read from a string with no date format, and a zoom naming a bad
+    query parameter.
+imports: { Probe: ./__fixtures__/probe, Ui: ../, Assert: ../../assert }
+targets:
+  - !ref main
+  - !ref refused
+---
+kind: Telo.JsonSchema
+metadata: { name: Answer }
+schema:
+  type: object
+  required: [series]
+  properties:
+    series:
+      type: array
+      items:
+        type: object
+        required: [labels, points]
+        properties:
+          labels: { type: object, additionalProperties: { type: string } }
+          points:
+            type: array
+            items:
+              type: object
+              required: [time, value]
+              properties: { time: { type: string, format: date-time }, value: { type: number } }
+---
+kind: Ui.Page
+metadata: { name: monitor }
+path: /monitor
+query: { from: { type: string, format: date-time } }
+children:
+  - type: query
+    query:
+      kind: Ui.Query
+      model: !ref Answer
+      query:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+      url:
+        path: /api/answer
+        queryParams: { from: !cel "query.from", to: !cel "query.to" }
+    content:
+      - type: composite
+        ref:
+          kind: Ui.TimeSeriesChart
+          series: !cel "data.series"
+          label: !cel "series.labels.host"
+          from: !cel "query.from"
+          mode: area
+          stacked: true
+          format: bytes
+          unit: B
+          zoom: { from: from, to: to }
+      - type: composite
+        ref:
+          kind: Ui.TimeSeriesChart
+          series: !cel "data.series"
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: page
+    invoke: { kind: Probe.Invoke, target: !ref monitor }
+    inputs: { request: { headers: {} } }
+  - name: configured
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        cel.bind(c, steps.page.result.children[0].content[0], {
+          'type': c.type,
+          'series': c.series,
+          'label': c.label,
+          'from': c.from,
+          'to': c.to,
+          'mode': c.mode,
+          'stacked': c.stacked,
+          'format': c.format,
+          'unit': c.unit.text,
+          'zoom': c.zoom,
+          'fill': c.fill
+        })
+      expected:
+        type: time-series-chart
+        series: { expression: data.series, chain: { root: data, path: [series] } }
+        label: { expression: series.labels.host, chain: { root: series, path: [labels, host] } }
+        from: { expression: query.from, chain: { root: query, path: [from] } }
+        to: null
+        mode: area
+        stacked: true
+        format: bytes
+        unit: B
+        zoom: { from: from, to: to }
+        fill: false
+  - name: defaults
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        cel.bind(c, steps.page.result.children[0].content[1], {
+          'label': c.label, 'from': c.from, 'to': c.to, 'mode': c.mode, 'stacked': c.stacked,
+          'format': c.format, 'unit': c.unit, 'zoom': c.zoom
+        })
+      expected: { label: null, from: null, to: null, mode: line, stacked: false, format: number, unit: null, zoom: null }
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/invalid/time-series-chart/telo.yaml
+expect:
+  errors:
+    - code: CEL_UNKNOWN_FIELD
+      message: "Ui.View/seriesTypo: !cel: 'data.sereis' is not defined (available: title, series)"
+    - code: CEL_TYPE_ERROR
+      message: "Ui.View/seriesNotList: CEL at 'content.content[0].ref.series' reads 'data.title', declared 'string', but the field expects 'array'."
+    - code: CEL_UNKNOWN_FIELD
+      message: "Ui.View/labelTypo: !cel: 'series.lables' is not defined (available: labels, points)"
+    - code: CEL_TYPE_ERROR
+      message: "Ui.View/fromNotDate: CEL at 'content.content[0].ref.from': 'data.title' is a string with no format; the field takes a string of format date-time."
+    - code: SCHEMA_VIOLATION
+      message: "Ui.View/zoomBadName: /content/content/0/ref/zoom/from must match pattern \"^[A-Za-z][A-Za-z0-9_-]*$\""

@@ -1,0 +1,17 @@
+kind: Telo.Library
+metadata:
+  name: UiDerivedModel
+  version: 1.0.0
+  description: Test fixture exporting a kind whose declarations are the input of an invocable without its `time`.
+exports: { kinds: [Recording] }
+---
+kind: Telo.Definition
+metadata:
+  name: Recording
+  description: A data shape that stands for the input of the invocable `source`, without `time`.
+capability: Telo.Type
+schema:
+  type: object
+  required: [source]
+  properties: { source: { x-telo-ref: { kind: Telo.Invocable, use: schema } } }
+  x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }

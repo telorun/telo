@@ -1,0 +1,7 @@
+units:
+  kernel: Added
+body: "`ctx.invoke` takes `holderInputs`, the arguments a reference slot's holder passes
+  its target itself, merged with the author's inputs before the dispatch; a member both
+  write is refused as `ERR_INPUT_INVALID`. A kind whose `x-telo-text-values-from` names
+  a binding no covering `x-telo-context` region declares is refused at registration
+  (`ERR_TEXT_VALUES_INVALID`)."

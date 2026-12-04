@@ -18,7 +18,7 @@ import { celSelfView } from "../../evaluation-context.js";
 import { declarationOfInstance, outermostDeclarationOf } from "../../instance-declaration.js";
 import type { ModuleContext } from "../../module-context.js";
 import { refuseExpansionConstructs } from "../../expansion-refusals.js";
-import { crossedDeclaration, forwardedValue, type WrittenScope } from "./reference-crossing.js";
+import { crossedDeclaration, crossesBorrowed, forwardedValue, type WrittenScope } from "../../reference-crossing.js";
 import { refuseWrittenStamps } from "../../metadata-stamp-refusals.js";
 
 /**
@@ -58,10 +58,48 @@ export interface InstanceExpansionInputs {
 }
 
 const bindingsOf = new WeakMap<object, () => Record<string, unknown>>();
+const instancesOf = new WeakMap<object, LoopInstance>();
 
 /** The loop bindings a compiled expression was closed over, as a CEL scope. */
 export function closedBindingsOf(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" ? bindingsOf.get(value)?.() : undefined;
+}
+
+/** What a resource, a reference or an expression stands as in a binding written into an
+ *  expression: a value no CEL literal spells, so a read reaching it is refused. */
+class NotData {
+  constructor(readonly held: unknown) {}
+}
+
+function asData(value: unknown): unknown {
+  if (value === null || typeof value !== "object") return value;
+  if (isResolvedReference(value) || isCompiledValue(value) || isTaggedSentinel(value) || declarationOfInstance(value) !== undefined) {
+    return new NotData(value);
+  }
+  if (Array.isArray(value)) return value.map(asData);
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, asData(item)]));
+}
+
+/**
+ * The loop bindings a compiled expression was closed over, as a delegated
+ * expression has them written in: each binding's `key`, `index` and `value` as
+ * data — a resource, a reference or an expression held anywhere in the value
+ * left as no literal spells, never its published reading.
+ */
+export function writtenLoopBindingsOf(value: unknown): Record<string, Record<string, unknown>> | undefined {
+  const instance = value && typeof value === "object" ? instancesOf.get(value) : undefined;
+  if (!instance) return undefined;
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const frame of instance) {
+    out[frame.binding.name] = {
+      ...(frame.element.key !== undefined ? { key: frame.element.key } : {}),
+      index: BigInt(frame.element.index),
+      value: asData(frame.element.view ?? frame.element.value),
+    };
+  }
+  return out;
 }
 
 /**
@@ -97,6 +135,7 @@ function closeOverBindings(value: CompiledValue, instance: LoopInstance): Compil
     },
   };
   bindingsOf.set(closed, get);
+  instancesOf.set(closed, instance);
   return closed;
 }
 
@@ -121,12 +160,16 @@ export function expandTemplateInstance(inputs: InstanceExpansionInputs): Templat
     aliasesByModule: inputs.analysis.aliasesByModule,
     readDeclaration: inputs.analysis.readDeclaration,
     declarationAt: (value, at) => {
-      if (isResolvedReference(value)) {
-        const declaration = crossedDeclaration(value, at.holder, inputs.instanceScope);
-        return { declaration, module: declaration ? manifestModuleOf(declaration) : undefined };
-      }
-      const declaration = outermostDeclarationOf(value) ?? declarationOfInstance(value);
-      return declaration ? { declaration, module: manifestModuleOf(declaration) } : undefined;
+      const reference = isResolvedReference(value);
+      const declaration = reference
+        ? crossedDeclaration(value, at.holder, inputs.instanceScope)
+        : (outermostDeclarationOf(value) ?? declarationOfInstance(value));
+      if (!declaration) return reference ? { declaration, module: undefined } : undefined;
+      return {
+        declaration,
+        module: manifestModuleOf(declaration),
+        ...(crossesBorrowed(value, at.holder, inputs.instanceScope) ? { borrowed: true as const } : {}),
+      };
     },
     emitted: (value, instance, forward) => {
       if (forward) {
@@ -188,7 +231,8 @@ function cloneForRewrite(value: unknown): unknown {
  * An inline declaration an EMITTED item holds at a reference slot becomes a
  * `resources:` entry of its own, named by the place it is written and the
  * element it was emitted for (`emittedIdentity`, the name the analysis keys
- * it on), and the slot its reference. One written outside an emitted item was
+ * it on), and the slot its reference — at any depth, an inline declaration an
+ * extracted one holds included. One written outside an emitted item was
  * extracted when the definition loaded.
  */
 function withExtractedInlines(
@@ -204,19 +248,20 @@ function withExtractedInlines(
   if (emittedEntries.size === 0) return expansion;
 
   const entries = [...resources];
-  const queue = [...emittedEntries];
+  // Each entry to read, with the place in the expanded body it is written at.
+  const queue: { at: number; written: (string | number)[] }[] = [...emittedEntries].map((at) => ({ at, written: ["resources", at] }));
   for (let q = 0; q < queue.length; q++) {
-    const at = queue[q]!;
+    const { at, written } = queue[q]!;
     const entry = inputs.stampDeclaringModule(cloneForRewrite(entries[at])) as ResourceManifest;
     let rewritten = false;
     for (const site of inputs.referenceSitesOf(entry)) {
       if (site.refs.length === 0 || !site.holder || site.key === undefined) continue;
       if (site.refs.some((ref) => ref.slot.uses.includes("schema"))) continue;
       if (!isInline(site.data)) continue;
-      const name = emittedInlineName(expansion, ["resources", at, ...site.keys]);
+      const name = emittedInlineName(expansion, [...written, ...site.keys]);
       if (!name) continue;
       const inline = site.data;
-      refuseWrittenStamps(inline, `the inline ${inline.kind} at '${pathText(["resources", at, ...site.keys])}'`);
+      refuseWrittenStamps(inline, `the inline ${inline.kind} at '${pathText([...written, ...site.keys])}'`);
       (site.holder as Record<string | number, unknown>)[site.key] = resolvedReference(inline.kind, name);
       entries.push(
         inputs.stampDeclaringModule({
@@ -233,7 +278,7 @@ function withExtractedInlines(
           },
         }),
       );
-      queue.push(entries.length - 1);
+      queue.push({ at: entries.length - 1, written: [...written, ...site.keys] });
       rewritten = true;
     }
     if (rewritten) entries[at] = entry;

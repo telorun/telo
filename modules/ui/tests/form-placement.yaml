@@ -1,0 +1,38 @@
+kind: Telo.Application
+metadata:
+  name: UiFormPlacementTest
+  version: 1.0.0
+  description: |
+    A form's write reads every root bound where the form is placed: inside a
+    query node `form` and `data` in `onSubmit.inputs` and `autosave.inputs`,
+    `form` in `record.key` and `initialValues`, and in the destination and the
+    toast of a press beside it. Outside a query those roots are withheld naming
+    the holder, and each input is held to the mutation's input model.
+imports: { Assert: ../../assert }
+targets:
+  - !ref placed
+  - !ref refused
+---
+kind: Assert.Manifest
+metadata: { name: placed }
+source: ./__fixtures__/form-placement/telo.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/invalid/form-placement/telo.yaml
+expect:
+  errors:
+    - code: CEL_UNKNOWN_IDENTIFIER
+      message: "Ui.Page/outside: !cel: 'form' is not available here — Ui.Page/outside withholds it: a form reads only the roots bound where it is placed"
+    - code: CEL_UNKNOWN_IDENTIFIER
+      message: "Ui.Page/outside: !cel: 'data' is not available here — Ui.Page/outside withholds it: a form reads only the roots bound where it is placed"
+    - code: CEL_UNKNOWN_IDENTIFIER
+      message: "Ui.Page/outside: !cel: 'form' is not available here — Ui.Page/outside withholds it: a form reads only the roots bound where it is placed"
+    - code: CEL_UNKNOWN_IDENTIFIER
+      message: "Ui.Page/outside: !cel: 'data' is not available here — Ui.Page/outside withholds it: a form reads only the roots bound where it is placed"
+    - code: CEL_TYPE_ERROR
+      message: "Ui.Page/inside: CEL at 'children[0].content[0].ref.onSubmit.inputs.threshold' reads 'form.group', declared 'string', but saveRule's declared inputType expects 'integer'."
+    - code: CONTRACT_INPUTS_MISMATCH
+      message: "Ui.Page/inside: inputs at 'children[0].content[1].ref.autosave.inputs' do not satisfy saveRule's declared inputType: / is missing required property 'group'"
+  runFails: "'form' is not available here — Ui.Page/outside withholds it: a form reads only the roots bound where it is placed"

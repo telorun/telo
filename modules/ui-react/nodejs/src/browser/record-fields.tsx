@@ -1,5 +1,5 @@
-import { useContext, useMemo, type ReactNode } from "react";
-import { useClockPlace } from "./clock-site.js";
+import { useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { clockBindings, useClockPlace, useClockSite } from "./clock-site.js";
 import type { Option, Semantics } from "../contract/ui-react-controls.js";
 import { holds, type Binding } from "./delegated.js";
 import { extendRoots, type Roots } from "./scope.js";
@@ -10,13 +10,17 @@ import { isDay, rangeLongerThan, readKeptRange, type DayRange, type HeldRange, t
 import { useStep } from "./control-size.js";
 import { useControls } from "./effective-controls.js";
 import { optionKey, useChosenOptions, useOptionPages, type OptionSourceSpec } from "./option-source.js";
+import { resolveRequest, type AddressWire } from "./address-wire.js";
+import { useHost } from "./host.js";
+import { ParsedText, parsedEntryOf, sameParsed, type FormatAnswer, type ParseAnswer, type ParsedEntry } from "./parsed-text.js";
 import { Picker } from "./picker.js";
 import { issuePlace, issueText, problemOf } from "./problem-details.js";
-import { RendererContext } from "./renderer-context.js";
+import { RendererContext, underMount } from "./renderer-context.js";
 import type { SurfaceSpec } from "./surface.js";
 import { findingText, labelFor, useSay, useText, type Say, type ValueLabel, type WireText } from "./texts.js";
+import { requestErrorOf, unansweredError } from "./ui-error.js";
 import type { ChangeKind } from "./typing-pause.js";
-import { plainTypes, validate, type JsonSchema } from "./validation.js";
+import { equal, plainTypes, validate, type JsonSchema } from "./validation.js";
 
 /** The text warning of a range longer than its limit, by unit. */
 export const LONGER_THAN: Record<LengthUnit, string> = {
@@ -30,7 +34,7 @@ export const LONGER_THAN: Record<LengthUnit, string> = {
 /** One field of a record being entered, as the page document says: tagged by
  *  `type`, drawn while `visible` holds, in the group it names. */
 export interface Field {
-  type: "input" | "choice" | "picker" | "dateRange";
+  type: "input" | "choice" | "picker" | "dateRange" | "parsedText" | "object" | "keyValue";
   property: string;
   label: WireText;
   /** Drawn under the control as its hint. */
@@ -49,6 +53,97 @@ export interface Field {
   maximumLength?: RangeLength;
   warnLongerThan?: RangeLength;
   weekNumbers?: boolean;
+  /** Where a parsed-text field's typed text is read into its value. */
+  parse?: AddressWire;
+  /** Where a parsed-text field's held value is written as its text. */
+  format?: AddressWire;
+  /** An object field's nested record: the shape it is held to beside its property's, and its own fields and groups. */
+  model?: JsonSchema;
+  fields?: Field[];
+  groups?: Group[];
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** A value a field holds that its control cannot enter — one of another branch of a union — drawn read-only and sent as it is. */
+export class HeldValue {
+  constructor(readonly value: unknown) {}
+}
+
+/** One row of a key-value field: the typed key and what its value's control holds. */
+export interface EntryRow {
+  key: string;
+  value: unknown;
+}
+
+const SCALAR_TYPES = ["string", "number", "integer", "boolean"];
+
+/** Whether a union branch is one a control can enter: a plain value or a list of them. */
+function enterable(branch: JsonSchema): boolean {
+  const types = plainTypes(branch);
+  if (types.length === 0) return Array.isArray(branch.enum);
+  if (types.join() === "array") return isRecord(branch.items) && enterable(branch.items as JsonSchema);
+  return types.every((type) => SCALAR_TYPES.includes(type));
+}
+
+/** What a control enters of a property: a union (`anyOf`, no `type`) with exactly one branch it can enter is read as that branch beside the union's own keywords, any other property as itself. */
+export function viewOf(schema: JsonSchema): JsonSchema {
+  if (schema.type !== undefined || !Array.isArray(schema.anyOf)) return schema;
+  const branches = (schema.anyOf as unknown[]).filter(isRecord).filter((branch) => enterable(branch as JsonSchema)) as JsonSchema[];
+  if (branches.length !== 1) return schema;
+  const { anyOf: _union, ...own } = schema;
+  return { ...own, ...branches[0] };
+}
+
+/** Whether a stored value is of the branch a control enters. */
+function ofBranch(value: unknown, branch: JsonSchema): boolean {
+  const types = plainTypes(branch);
+  if (types.length === 0) return Array.isArray(branch.enum) && branch.enum.some((allowed: unknown) => equal(allowed, value));
+  return types.some((type) =>
+    type === "array" ? Array.isArray(value) : type === "integer" ? Number.isInteger(value) : type === "number" ? typeof value === "number" : typeof value === type,
+  );
+}
+
+const valueSchemaOf = (property: JsonSchema): JsonSchema => (isRecord(property.additionalProperties) ? (property.additionalProperties as JsonSchema) : {});
+
+/** The control of each row's value, as an input field of the key-value field's own label and control. */
+const memberOf = (field: Field): Field => ({ type: "input", property: field.property, label: field.label, control: field.control ?? "auto" });
+
+/** The key of a field's place — a path of properties, a nested field's under the object field holding it — in the maps of errors and touched fields. */
+export const placeKey = (path: readonly string[]): string => path.map((segment) => segment.replace(/~/g, "~0").replace(/\//g, "~1")).join("/");
+
+/** Every place a set of fields draws, nested ones included. */
+export function placeKeys(fields: readonly Field[], prefix: readonly string[] = []): string[] {
+  return fields.flatMap((field) => [placeKey([...prefix, field.property]), ...(field.type === "object" ? placeKeys(field.fields ?? [], [...prefix, field.property]) : [])]);
+}
+
+/** The place an issue's path within the record lands on: the deepest field it
+ *  names, descending through object fields while the path still names one. */
+export function landing(fields: readonly Field[], path: readonly string[]): string[] | undefined {
+  const field = fields.find((each) => each.property === path[0]);
+  if (!field) return undefined;
+  const inner = field.type === "object" && path.length > 1 ? landing(field.fields ?? [], path.slice(1)) : undefined;
+  return [field.property, ...(inner ?? [])];
+}
+
+/** The parsed-text entries a set of fields holds, nested ones included. */
+export function parsedEntriesOf(fields: readonly Field[], values: EnteredValues): ParsedEntry[] {
+  return fields.flatMap((field) =>
+    field.type === "parsedText"
+      ? [values[field.property] as ParsedEntry]
+      : field.type === "object"
+        ? parsedEntriesOf(field.fields ?? [], values[field.property] as EnteredValues)
+        : [],
+  );
+}
+
+/** The schema a kept value is read back against: an object field's property held to its model too. */
+export function heldSchema(schema: JsonSchema, fields: readonly Field[]): JsonSchema {
+  const nested = fields.filter((field) => field.type === "object" && schema.properties?.[field.property] !== undefined);
+  if (nested.length === 0) return schema;
+  const properties = { ...schema.properties };
+  for (const field of nested) properties[field.property] = { allOf: [properties[field.property], field.model] };
+  return { ...schema, properties };
 }
 
 /** A date range field's entry, every member filled. */
@@ -202,8 +297,18 @@ const chosenOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : 
 
 /** What a control shows for a stored value. */
 function entered(value: unknown, field: Field, schema: JsonSchema): unknown {
+  if (field.type === "keyValue") {
+    const member = memberOf(field);
+    const element = valueSchemaOf(schema);
+    return isRecord(value) ? Object.entries(value).map(([key, each]): EntryRow => ({ key, value: entered(each, member, element) })) : [];
+  }
+  if (field.type === "object") return enteredValues(field.model!, field.fields!, isRecord(value) ? value : undefined);
   if (field.type === "choice" || field.type === "picker") return chosenOf(value);
   if (field.type === "dateRange") return enteredRange(value, field);
+  if (field.type === "parsedText") return parsedEntryOf(value);
+  const view = viewOf(schema);
+  if (view !== schema && value !== null && value !== undefined && !ofBranch(value, view)) return new HeldValue(value);
+  schema = view;
   const widget = widgetOf(field, schema);
   if (widget === "options" || widget === "tags" || widget === "multiselect") {
     const items = itemsOf(schema);
@@ -221,6 +326,9 @@ function entered(value: unknown, field: Field, schema: JsonSchema): unknown {
   return String(value);
 }
 
+/** What the control of a field's property holds with nothing entered: where a held value was removed. */
+export const emptyEntry = (field: Field, schema: JsonSchema): unknown => entered(undefined, field, viewOf(schema));
+
 /** One typed item of a list, as the type its `items` declare. Text that is no
  *  value of that type is kept as typed, for validation to refuse. */
 function storedItem(text: string, items: JsonSchema): unknown {
@@ -228,21 +336,42 @@ function storedItem(text: string, items: JsonSchema): unknown {
   if (widget === "checkbox") return text === "true" ? true : text === "false" ? false : text;
   if (widget === "number") return Number.isNaN(Number(text)) ? text : Number(text);
   // The field stands for the item's type alone; its label is never read.
-  return stored(text, { type: "input", property: "", label: { message: [], lang: "und" }, control: "auto" }, items);
+  return stored(text, { type: "input", property: "", label: { message: [], lang: "und" }, control: "auto" }, items, {});
 }
 
 /** The value sent for what a control holds; `undefined` leaves the property out. */
-function stored(value: unknown, field: Field, schema: JsonSchema): unknown {
+function stored(value: unknown, field: Field, schema: JsonSchema, roots: Roots): unknown {
+  if (value instanceof HeldValue) return value.value;
+  if (field.type === "keyValue") {
+    const member = memberOf(field);
+    const element = valueSchemaOf(schema);
+    const text = plainTypes(viewOf(element)).includes("string");
+    const map: Record<string, unknown> = {};
+    for (const row of value as EntryRow[]) {
+      if (row.key === "") continue;
+      const each = stored(row.value, member, element, roots);
+      // An emptied text value is the empty text; any other emptied value leaves its entry out.
+      if (each !== undefined) map[row.key] = each;
+      else if (text) map[row.key] = "";
+    }
+    return Object.keys(map).length > 0 ? map : undefined;
+  }
+  if (field.type === "object") {
+    const nested = value as EnteredValues;
+    return enteredRecord(field.model!, shownFields(field.model!, field.fields!, nested, roots, field.groups), nested, {}, roots);
+  }
   if (field.type === "choice" || field.type === "picker") {
     const chosen = value as unknown[];
     if (isList(schema)) return chosen.length > 0 ? chosen : undefined;
     return chosen[0];
   }
+  if (field.type === "parsedText") return (value as ParsedEntry).value;
   if (field.type === "dateRange") {
     const range = value as RangeValue;
     if (range.from === "" && range.to === "") return undefined;
     return { ...(range.from !== "" ? { from: range.from } : {}), ...(range.to !== "" ? { to: range.to } : {}) };
   }
+  schema = viewOf(schema);
   const widget = widgetOf(field, schema);
   if (widget === "options" || widget === "tags" || widget === "multiselect") {
     const items = itemsOf(schema);
@@ -272,8 +401,8 @@ export function enteredValues(schema: JsonSchema, fields: Field[], record?: Reco
 
 /** The values a form keeps — in the address or a store — for what the fields
  *  hold: as the record sends them, but a date range as it was chosen. */
-export function keptRecord(schema: JsonSchema, fields: Field[], values: EnteredValues): Record<string, unknown> {
-  const record = enteredRecord(schema, fields, values);
+export function keptRecord(schema: JsonSchema, fields: Field[], values: EnteredValues, roots: Roots = {}): Record<string, unknown> {
+  const record = enteredRecord(schema, fields, values, {}, roots);
   for (const field of fields) {
     if (field.type !== "dateRange") continue;
     const kept = keptRange(values[field.property] as RangeValue);
@@ -285,7 +414,13 @@ export function keptRecord(schema: JsonSchema, fields: Field[], values: EnteredV
 
 /** Whether two sets of entered values hold the same in every field. */
 export function sameValues(fields: Field[], a: EnteredValues, b: EnteredValues): boolean {
-  return fields.every((field) => JSON.stringify(a[field.property]) === JSON.stringify(b[field.property]));
+  return fields.every((field) =>
+    field.type === "parsedText"
+      ? sameParsed(a[field.property] as ParsedEntry | undefined, b[field.property] as ParsedEntry | undefined)
+      : field.type === "object"
+        ? sameValues(field.fields!, a[field.property] as EnteredValues, b[field.property] as EnteredValues)
+        : JSON.stringify(a[field.property]) === JSON.stringify(b[field.property]),
+  );
 }
 
 /**
@@ -293,10 +428,16 @@ export function sameValues(fields: Field[], a: EnteredValues, b: EnteredValues):
  * the type the model declares, over `held`. A field with no value — an empty
  * control, a list with nothing in it — is left out.
  */
-export function enteredRecord(schema: JsonSchema, fields: Field[], values: EnteredValues, held: Record<string, unknown> = {}): Record<string, unknown> {
+export function enteredRecord(
+  schema: JsonSchema,
+  fields: Field[],
+  values: EnteredValues,
+  held: Record<string, unknown> = {},
+  roots: Roots = {},
+): Record<string, unknown> {
   const record = { ...held };
   for (const field of fields) {
-    const value = stored(values[field.property], field, propertyOf(schema, field));
+    const value = stored(values[field.property], field, propertyOf(schema, field), roots);
     if (value === undefined) delete record[field.property];
     else record[field.property] = value;
   }
@@ -315,7 +456,7 @@ export function shownFields(
   roots: Roots = {},
   groups: Group[] = [],
 ): Field[] {
-  const scope = extendRoots(roots, { values: enteredRecord(schema, fields, values) }, { values: schema });
+  const scope = extendRoots(roots, { values: enteredRecord(schema, fields, values, {}, roots) }, { values: schema });
   const hiddenGroups = new Set(groups.filter((group) => !holds(group.visible, scope)).map((group) => group.name));
   return fields.filter((field) => holds(field.visible, scope) && (field.group === undefined || !hiddenGroups.has(field.group)));
 }
@@ -335,24 +476,67 @@ export function hiddenFindings(
     .map((finding) => `${text(labels.get(finding.path[0])!)}: ${say(finding.text.key, finding.text.values)}`);
 }
 
-/** What is wrong with a record, by shown field: what the model refuses of its
- *  property, and a date range that starts after it ends. A property no field
- *  shows is the API's to judge. */
+/** What the model refuses of the hidden fields inside each shown object field
+ *  — nested ones, as a hidden field of the form is — read for under the form. */
+export function nestedHiddenFindings(
+  shown: Field[],
+  record: Record<string, unknown>,
+  values: EnteredValues,
+  say: Say,
+  text: (label: WireText) => string,
+  roots: Roots,
+): string[] {
+  return shown.flatMap((field) => {
+    if (field.type !== "object") return [];
+    const nested = values[field.property] as EnteredValues;
+    const inner = shownFields(field.model!, field.fields!, nested, roots, field.groups);
+    const held = isRecord(record[field.property]) ? (record[field.property] as Record<string, unknown>) : {};
+    return [
+      ...hiddenFindings(field.model!, field.fields!.filter((each) => !inner.includes(each)), held, say, text),
+      ...nestedHiddenFindings(inner, held, nested, say, text, roots),
+    ];
+  });
+}
+
+/** What is wrong with a record, by place: what the model refuses of a shown
+ *  field's property, a date range that starts after it ends, and text a
+ *  parsed-text field's route refused; an object field's nested record is held
+ *  to its own model the same way, each finding keyed by the nested field's
+ *  place. A property no field shows is the API's to judge. */
 export function fieldFindings(
   schema: JsonSchema,
   fields: Field[],
   record: Record<string, unknown>,
   values: EnteredValues,
   say: Say,
+  roots: Roots = {},
+  prefix: readonly string[] = [],
 ): Record<string, string> {
-  const shown = new Set(fields.map((field) => field.property));
   const invalid: Record<string, string> = {};
   for (const field of fields) {
+    const key = placeKey([...prefix, field.property]);
     const range = field.type === "dateRange" ? (values[field.property] as RangeValue | undefined) : undefined;
-    if (range && range.from !== "" && range.to !== "" && range.from > range.to) invalid[field.property] = say("rangeStartsAfterEnd");
+    if (range && range.from !== "" && range.to !== "" && range.from > range.to) invalid[key] = say("rangeStartsAfterEnd");
+    const parsed = field.type === "parsedText" ? (values[field.property] as ParsedEntry | undefined) : undefined;
+    if (parsed?.phase === "refused" && parsed.error !== undefined) invalid[key] = parsed.error;
+    if (field.type === "keyValue") {
+      const seen = new Set<string>();
+      for (const row of values[field.property] as EntryRow[]) {
+        if (row.key === "") invalid[key] ??= say("emptyKey");
+        else if (seen.has(row.key)) invalid[key] ??= say("duplicateKey");
+        seen.add(row.key);
+      }
+    }
+    if (field.type === "object") {
+      const nested = values[field.property] as EnteredValues;
+      const inner = shownFields(field.model!, field.fields!, nested, roots, field.groups);
+      const held = isRecord(record[field.property]) ? (record[field.property] as Record<string, unknown>) : {};
+      for (const [place, message] of Object.entries(fieldFindings(field.model!, inner, held, nested, say, roots, [...prefix, field.property]))) invalid[place] ??= message;
+    }
   }
   for (const finding of validate(schema, record)) {
-    if (shown.has(finding.path[0])) invalid[finding.path[0]] ??= say(finding.text.key, finding.text.values);
+    const at = landing(fields, finding.path);
+    if (at) invalid[placeKey([...prefix, ...at])] ??= say(finding.text.key, finding.text.values);
   }
   return invalid;
 }
@@ -365,18 +549,19 @@ export interface Refusal {
   other: string[];
 }
 
-/** Each issue lands on the field its pointer's first segment after `/body`
- *  names — `period` for `/body/period/from` — worded as the browser's own
- *  validation words it; the rest are said under the form, by their path. */
+/** Each issue lands on the field its pointer names after `/body` — `period`
+ *  for `/body/period/from`, the nested `expr` of an object field `inputs` for
+ *  `/body/inputs/expr` — worded as the browser's own validation words it, each
+ *  place keyed by `placeKey`; the rest are said under the form, by their path. */
 export function refusalOf(body: unknown, fields: Field[], say: Say): Refusal {
-  const shown = new Set(fields.map((field) => field.property));
   const problem = problemOf(body);
   const byField: Record<string, string> = {};
   const other: string[] = [];
   for (const issue of problem.issues) {
     const { inBody, path } = issuePlace(issue);
     const text = issueText(issue);
-    if (inBody && shown.has(path[0])) byField[path[0]] ??= say(text.key, text.values);
+    const at = inBody ? landing(fields, path) : undefined;
+    if (at) byField[placeKey(at)] ??= say(text.key, text.values);
     else other.push(findingText({ path, text }, say));
   }
   if (problem.issues.length === 0) other.push(problem.detail ?? say("recordRefused"));
@@ -392,10 +577,12 @@ interface FieldsProps {
   values: EnteredValues;
   /** The roots in scope, `values` among them: what option sources read. */
   roots: Roots;
-  /** What is wrong with a field, by property. */
+  /** What is wrong with a field, by place: its property, `inputs/expr` for the field `expr` nested in the object field `inputs`. */
   errors: Record<string, string>;
-  /** A field's value changed: by a choice, which is whole when it is made, or by typing. */
-  onChange: (property: string, value: unknown, how: ChangeKind) => void;
+  /** The properties of the object fields these fields are nested in, outermost first. */
+  prefix?: readonly string[];
+  /** A field's value changed: by a choice, which is whole when it is made, or by typing. `within` names the nested field an object field's value changed at. */
+  onChange: (property: string, value: unknown, how: ChangeKind, within?: string[]) => void;
   /** Typed text is meant: Enter, leaving a field, releasing a slider. */
   onCommit?: () => void;
 }
@@ -557,6 +744,108 @@ function Input({ semantics, field, schema, value, onChange, onType, onCommit }: 
   }
 }
 
+const PARSE_ANSWER: JsonSchema = { type: "object", required: ["value"] };
+const FORMAT_ANSWER: JsonSchema = { type: "object", required: ["text"], properties: { text: { type: "string" } } };
+
+/**
+ * One request of a parsed-text field's route contract: `POST` the body to the
+ * address, a 2xx answering the member `key`. A 400 whose issue points at
+ * `/body/<member sent>` is worded as the browser's own validation words it;
+ * any other failure as its problem's detail, or what its status stands for.
+ */
+async function parsedRequest(
+  request: { fetch: (url: string, init: RequestInit) => Promise<Response>; prefix: string; roots: Roots; say: Say },
+  address: AddressWire,
+  body: Record<string, unknown>,
+  answer: JsonSchema,
+): Promise<{ answer: Record<string, unknown> } | { refused: string }> {
+  const { say } = request;
+  const resolved = resolveRequest(address, request.roots, "parsed text field");
+  if (!resolved.ok) return { refused: resolved.error.message };
+  let response: Response;
+  try {
+    response = await request.fetch(underMount(request.prefix, resolved.address), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    return { refused: unansweredError(error, say).message! };
+  }
+  let read: unknown;
+  let json = true;
+  try {
+    read = await response.json();
+  } catch {
+    json = false;
+  }
+  if (!response.ok) {
+    const sent = Object.keys(body)[0];
+    const issue = response.status === 400 ? problemOf(read).issues.find((each) => issuePlace(each).inBody && issuePlace(each).path.join("/") === sent) : undefined;
+    if (issue) {
+      const text = issueText(issue);
+      return { refused: say(text.key, text.values) };
+    }
+    return { refused: requestErrorOf(response.status, read, say).message! };
+  }
+  if (!json) return { refused: say("answerNotJson") };
+  if (read === null || typeof read !== "object" || Array.isArray(read)) return { refused: say("answerNotObject") };
+  const findings = validate(answer, read, [], { formats: false });
+  if (findings.length > 0) return { refused: say("answerNotModel", { detail: findingText(findings[0], say) }) };
+  return { answer: read as Record<string, unknown> };
+}
+
+/** A parsed-text field's control: the text the viewer edits, read into the
+ *  property's value by the field's `parse` route and written from a held value
+ *  by its `format` route. Only the value is the record's. */
+function ParsedTextInput({ semantics, field, roots, value, onChange, onType, onCommit }: ControlProps) {
+  const host = useHost();
+  const { prefix } = useContext(RendererContext);
+  const say = useSay();
+  const control = useControls();
+  const entry = value as ParsedEntry;
+  const latest = useRef({ entry, roots, say, onChange, onType });
+  latest.current = { entry, roots, say, onChange, onType };
+  const machine = useRef<ParsedText>(undefined);
+  useEffect(() => {
+    const request = () => ({ fetch: host.fetch.bind(host), prefix, roots: latest.current.roots, say: latest.current.say });
+    const parsedText = new ParsedText(latest.current.entry, {
+      parse: async (text): Promise<ParseAnswer> => {
+        const outcome = await parsedRequest(request(), field.parse!, { text }, PARSE_ANSWER);
+        return "refused" in outcome ? outcome : { value: outcome.answer.value };
+      },
+      format: async (held): Promise<FormatAnswer> => {
+        const outcome = await parsedRequest(request(), field.format!, { value: held }, FORMAT_ANSWER);
+        return "refused" in outcome ? outcome : { text: outcome.answer.text as string };
+      },
+      changed: (next, how) => (how === "typed" ? latest.current.onType : latest.current.onChange)(next),
+    });
+    machine.current = parsedText;
+    parsedText.follow(latest.current.entry);
+    return () => {
+      parsedText.dispose();
+      machine.current = undefined;
+    };
+  }, []);
+  const entryKey = JSON.stringify(entry);
+  useEffect(() => machine.current?.follow(latest.current.entry), [entryKey]);
+  const TextInput = control("TextInput");
+  return (
+    <TextInput
+      {...semantics}
+      name={field.property}
+      part="input"
+      type="text"
+      value={entry.text}
+      onChange={(text) => machine.current?.type(text)}
+      onCommit={() => {
+        machine.current?.commit();
+        onCommit();
+      }}
+    />
+  );
+}
+
 /** A date range field's control: its arrows and the trigger opening its presets
  *  and calendar. A choice resolves the days at once, which then stay as they
  *  are until the next choice, so the clock never moves what is entered. */
@@ -584,16 +873,98 @@ function DateRangeField({ semantics, field, schema, value, onChange }: ControlPr
   );
 }
 
+/** A value a control cannot enter, read-only, with the button that removes it so the control takes its place. */
+function HeldValueView({ id, value, onRemove }: { id: string; value: HeldValue; onRemove: () => void }) {
+  const say = useSay();
+  const step = useStep();
+  return (
+    <span data-telo-part="held-value" id={id} aria-readonly="true">
+      <code>{JSON.stringify(value.value)}</code>
+      <button data-telo-part="entry-remove" data-size={step} type="button" onClick={onRemove}>
+        {say("removeEntry")}
+      </button>
+    </span>
+  );
+}
+
+/** A key-value field's rows: a typed key, the value's control and a button removing the row, then the button adding one. */
+function KeyValueInput({ id, field, schema, roots, rows, invalid, onChange, onCommit }: Pick<FieldsProps, "roots" | "onCommit"> & { id: string; field: Field; schema: JsonSchema; rows: EntryRow[]; invalid: boolean; onChange: (rows: EntryRow[], how: ChangeKind) => void }) {
+  const say = useSay();
+  const step = useStep();
+  const control = useControls();
+  const TextInput = control("TextInput");
+  const member = memberOf(field);
+  const element = valueSchemaOf(schema);
+  const update = (at: number, next: Partial<EntryRow>, how: ChangeKind) => onChange(rows.map((row, index) => (index === at ? { ...row, ...next } : row)), how);
+  const semantics = (at: number, label: string): Semantics => ({ size: step, id: `${id}-${at}-${label}`, label: say(label === "key" ? "entryKey" : "entryValue"), invalid, required: false, disabled: false });
+  return (
+    <div data-telo-part="entries" id={id}>
+      {rows.map((row, at) => (
+        <div key={at} data-telo-part="entry">
+          <TextInput {...semantics(at, "key")} part="input" type="text" name={`${field.property}-key`} value={row.key} onChange={(key) => update(at, { key }, "typed")} onCommit={onCommit} />
+          {row.value instanceof HeldValue ? (
+            <HeldValueView id={`${id}-${at}-value`} value={row.value} onRemove={() => update(at, { value: emptyEntry(member, element) }, "choice")} />
+          ) : (
+            <Input
+              semantics={semantics(at, "value")}
+              field={member}
+              schema={viewOf(element)}
+              roots={roots}
+              value={row.value}
+              onChange={(value) => update(at, { value }, "choice")}
+              onType={(value) => update(at, { value }, "typed")}
+              onCommit={() => onCommit?.()}
+            />
+          )}
+          <button data-telo-part="entry-remove" data-size={step} type="button" onClick={() => onChange(rows.filter((_, index) => index !== at), "choice")}>
+            {say("removeEntry")}
+          </button>
+        </div>
+      ))}
+      <button data-telo-part="entry-add" data-size={step} type="button" onClick={() => onChange([...rows, { key: "", value: emptyEntry(member, element) }], "choice")}>
+        {say("addEntry")}
+      </button>
+    </div>
+  );
+}
+
+/** An object field's nested fields, drawn in a fieldset of their own: they read
+ *  and write the nested record, which is `values` for their conditions and
+ *  option sources. */
+function ObjectInput({ id, field, value, roots, errors, prefix, onChange, onCommit }: Pick<FieldsProps, "id" | "roots" | "errors" | "onChange" | "onCommit"> & { field: Field; value: EnteredValues; prefix: readonly string[] }) {
+  const { model, fields, groups = [] } = field;
+  const reads = useMemo(() => clockBindings([fields!.map((each) => each.visible), groups.map((group) => group.visible)]), [fields, groups]);
+  useClockSite(reads.length > 0, () => shownFields(model!, fields!, value, roots, groups).map((each) => each.property).join("\u0000"));
+  const shown = shownFields(model!, fields!, value, roots, groups);
+  const nested = extendRoots(roots, { values: enteredRecord(model!, shown, value, {}, roots) }, { values: model });
+  return (
+    <Fields
+      id={id}
+      schema={model!}
+      fields={shown}
+      groups={groups}
+      values={value}
+      roots={nested}
+      errors={errors}
+      prefix={[...prefix, field.property]}
+      onChange={(property, next, how, within = []) => onChange(field.property, { ...value, [property]: next }, how, [property, ...within])}
+      onCommit={onCommit}
+    />
+  );
+}
+
 /** One labelled field. */
-function FieldControl({ id, schema, field, values, roots, errors, onChange, onCommit }: Omit<FieldsProps, "fields" | "groups"> & { field: Field }) {
+function FieldControl({ id, schema, field, values, roots, errors, prefix = [], onChange, onCommit }: Omit<FieldsProps, "fields" | "groups"> & { field: Field }) {
   useClockPlace([field.label, field.description]);
   const text = useText();
   const say = useSay();
   const name = text(field.label);
-  const property = propertyOf(schema, field);
-  const error = errors[field.property];
-  const controlId = `${id}-${field.property}`;
+  const declared = propertyOf(schema, field);
+  const property = viewOf(declared);
   const value = values[field.property];
+  // A held value whose text could not be written is said on the field, as a refused text is.
+  const error = errors[placeKey([...prefix, field.property])] ?? (field.type === "parsedText" ? (value as ParsedEntry).error : undefined);
+  const controlId = `${id}-${field.property}`;
   const set = (next: unknown) => onChange(field.property, next, "choice");
   const type = (next: unknown) => onChange(field.property, next, "typed");
   const commit = () => onCommit?.();
@@ -609,6 +980,7 @@ function FieldControl({ id, schema, field, values, roots, errors, onChange, onCo
     disabled: false,
   };
   const props: ControlProps = { semantics, field, schema: property, roots, value, onChange: set, onType: type, onCommit: commit };
+  const nestedRecord = field.type === "object" || field.type === "keyValue";
   const ownLabel = field.type === "input" && ["checkbox", "switch"].includes(widgetOf(field, property));
   const label = (
     <label data-telo-part="label" htmlFor={controlId}>
@@ -618,8 +990,18 @@ function FieldControl({ id, schema, field, values, roots, errors, onChange, onCo
   return (
     // Leaving a field commits what was typed in it.
     <div data-telo-part="field" data-invalid={error ? "true" : undefined} onBlur={commit}>
-      {!ownLabel && field.type !== "dateRange" && label}
-      {field.type === "choice" ? (
+      {!ownLabel && field.type !== "dateRange" && !nestedRecord && label}
+      {field.type === "object" ? (
+        <fieldset data-telo-part="field-group" id={controlId} aria-describedby={semantics.describedBy}>
+          <legend data-telo-part="field-group-label">{name}</legend>
+          <ObjectInput id={controlId} field={field} value={value as EnteredValues} roots={roots} errors={errors} prefix={prefix} onChange={onChange} onCommit={onCommit} />
+        </fieldset>
+      ) : field.type === "keyValue" ? (
+        <fieldset data-telo-part="field-group" aria-describedby={semantics.describedBy}>
+          <legend data-telo-part="field-group-label">{name}</legend>
+          <KeyValueInput id={controlId} field={field} schema={property} roots={roots} rows={value as EntryRow[]} invalid={error !== undefined} onChange={set} onCommit={onCommit} />
+        </fieldset>
+      ) : field.type === "choice" ? (
         <Choice {...props} />
       ) : field.type === "picker" ? (
         <Picker
@@ -635,6 +1017,10 @@ function FieldControl({ id, schema, field, values, roots, errors, onChange, onCo
         />
       ) : field.type === "dateRange" ? (
         <DateRangeField {...props} />
+      ) : field.type === "parsedText" ? (
+        <ParsedTextInput {...props} />
+      ) : value instanceof HeldValue ? (
+        <HeldValueView id={controlId} value={value} onRemove={() => set(emptyEntry(field, declared))} />
       ) : (
         <Input {...props} />
       )}

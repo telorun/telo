@@ -1,0 +1,7 @@
+units:
+  modules/metrics-sql: Added
+body: "MetricsSql.Maintenance announces every purge batch as PointsPurged by itself,
+  once per tier per transaction and inside the transaction removing the points: points
+  is what that batch removed, so one pass may announce several events for a tier. An
+  application handles it with a Domain.Handler and declares no emit, and a failing
+  handler rolls the batch back so its points and series stay until a later pass."

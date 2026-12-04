@@ -1,0 +1,57 @@
+kind: Telo.Application
+metadata:
+  name: AlertingUiConsoleTest
+  version: 1.0.0
+  description: |
+    The console placed on a page: its filter bar, the groups and the alerts with
+    the acknowledge and unacknowledge actions, a timeline chosen by alert id, the
+    silence form with the preview that follows it, the silences with an expire
+    action, and the receivers and the notification log, all read from the paths
+    below the base path.
+requires: { telo: ">=unreleased" }
+imports:
+  AlertingUi: ../
+  Ui: ../../ui
+  Probe: ../../ui/tests/__fixtures__/probe
+  Assert: ../../assert
+targets: [!ref main]
+---
+kind: AlertingUi.Admin
+metadata: { name: console }
+basePath: /api/alerting
+---
+kind: Ui.Page
+metadata: { name: alertsPage }
+path: /alerts
+title: Alerts
+children:
+  - { type: composite, ref: !ref console }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: read
+    invoke: { kind: Probe.Read, source: !ref console }
+  - name: show
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        filter: !cel "steps.read.result.node.children[0].fields.map(f, f.property)"
+        groups: !cel "{'url': steps.read.result.node.children[1].query.url.path.value, 'form': steps.read.result.node.children[1].query.form}"
+        alerts: !cel "steps.read.result.node.children[2].content[0].columns.map(c, c.header.text)"
+        rowActions: !cel "steps.read.result.node.children[2].content[0].rowActions.map(a, [a.label.text, a.mutation.method, a.mutation.url.path.value])"
+        timeline: !cel "steps.read.result.node.children[4].query.url.path.value"
+        silenceForm: !cel "{'fields': steps.read.result.node.children[5].fields.map(f, f.property), 'method': steps.read.result.node.children[5].onSubmit.mutation.method, 'url': steps.read.result.node.children[5].onSubmit.mutation.url.path.value}"
+        preview: !cel "{'body': steps.read.result.node.children[6].query.input.body.map.matchers.expression, 'url': steps.read.result.node.children[6].query.url.path.value}"
+        silences: !cel "steps.read.result.node.children[7].content[0].rowActions.map(a, [a.label.text, a.mutation.method, a.mutation.url.path.value])"
+        types: !cel "steps.read.result.node.children.map(c, c.type)"
+      expected:
+        types: [form, query, query, form, query, form, query, query, columns, query]
+        filter: [label, op, value, state]
+        groups: { form: AlertingUi/filter, url: /api/alerting/groups }
+        alerts: [Id, Alert, State, Summary, Labels, Receivers, Acknowledged by, Since]
+        rowActions: [[Acknowledge, PUT, /api/alerting/acknowledgement], [Unacknowledge, DELETE, /api/alerting/acknowledgement]]
+        timeline: /api/alerting/timeline
+        silenceForm: { fields: [label, op, value, duration, comment], method: POST, url: /api/alerting/silences }
+        preview: { body: '[{"label": form.label, "op": form.op, "value": form.value}]', url: /api/alerting/silences/preview }
+        silences: [[Expire, DELETE, /api/alerting/silences]]

@@ -1,0 +1,44 @@
+# An in-memory metrics store that refuses its first ingest calls, so a test can
+# watch a sender retry and the store keep each point once.
+kind: Telo.Library
+metadata:
+  name: FlakyStoreFixture
+  version: 1.0.0
+  description: An in-memory metrics store that fails its first ingests, and a report of what it holds, for tests.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../../metrics }
+exports: { kinds: [Store, Report] }
+---
+kind: Telo.Definition
+metadata:
+  name: Store
+  description: A memory store that raises on its first `failFirst` ingest calls and stores nothing from them.
+extends: Metrics.Store
+controllers: [pkg:telo/local/js?path=./flaky-store.mjs&local_path=./flaky-store.ts#Store]
+schema:
+  type: object
+  properties:
+    failFirst: { description: How many ingest calls fail before the store works., type: integer, minimum: 0, default: 0 }
+---
+kind: Telo.Definition
+metadata:
+  name: Report
+  description: Answers how many ingest calls failed and what the store holds.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./flaky-store.mjs&local_path=./flaky-store.ts#Report]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [failed, points, values, names]
+    properties:
+      failed: { type: integer }
+      points: { type: integer }
+      values: { type: array, items: { type: number } }
+      names: { type: array, items: { type: string } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }

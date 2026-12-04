@@ -9,6 +9,7 @@ import {
   type DefResolver,
 } from "./extends-resolution.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
+import { isJudgedDeclaration, JUDGED_DECLARATION_STAMP } from "./judged-declaration.js";
 import {
   stampLabel,
   withoutStamps,
@@ -94,6 +95,8 @@ interface Provenance {
   moduleGlobals: unknown;
   /** The module instance a dependency's copy belongs to (`metadata.importPath`). */
   importPath: unknown;
+  /** Whether it was drawn out of the declaration a judgement is about. */
+  judged: boolean;
 }
 
 /** Where a declaration is written: the top-level document (or template
@@ -129,10 +132,22 @@ interface Declaration extends Provenance {
    *  left inline there: a shape is resolved where it is written, never looked up
    *  as a sibling. */
   inBody?: true;
-  /** For a template body entry: the definition and the entry's index in it. */
-  bodyOf?: { definition: ResourceManifest; index: number };
+  /** For a template body entry, or an extraction from one: the definition, the
+   *  entry's index in it, and where in the entry it is written. */
+  bodyOf?: BodyPlace;
   /** Where it holds, over classes — absent wherever its holder holds. */
   presence?: unknown;
+}
+
+interface BodyPlace {
+  definition: ResourceManifest;
+  index: number;
+  keys?: readonly (string | number)[];
+}
+
+/** Where in a body entry a declaration extracted at `keys` of `current` is written. */
+function bodyPlaceBeneath(current: BodyPlace | undefined, keys: readonly (string | number)[]): BodyPlace | undefined {
+  return current && { ...current, keys: [...(current.keys ?? []), ...keys] };
 }
 
 /** What `metadata.xTeloOrigin` records: where an extracted declaration was
@@ -369,6 +384,7 @@ function normalizeAll<C>(
     module?: string,
     inBody?: true,
     held?: unknown,
+    bodyOf?: BodyPlace,
   ) => {
     if (into) into.push(manifest);
     else result.push(manifest);
@@ -380,6 +396,7 @@ function normalizeAll<C>(
       home: into,
       outside: outsideScopesOf(manifest),
       ...(inBody ? { inBody } : {}),
+      ...(bodyOf ? { bodyOf } : {}),
       ...(held !== undefined ? { presence: held } : {}),
       ...provenanceOf(manifest, module),
     });
@@ -406,6 +423,7 @@ function normalizeAll<C>(
       forwarded: current.forwarded,
       moduleGlobals: current.moduleGlobals,
       importPath: current.importPath,
+      judged: current.judged,
     };
 
     const scopes = declaredScopes(sites);
@@ -490,11 +508,11 @@ function normalizeAll<C>(
         inherit,
         outsideAt(site.keys, scope),
         entry.context,
-        current.bodyOf ? emittedName?.(current.bodyOf.definition, current.bodyOf.index, site.keys) : undefined,
+        current.bodyOf ? emittedName?.(current.bodyOf.definition, current.bodyOf.index, [...(current.bodyOf.keys ?? []), ...site.keys]) : undefined,
       );
       if (!manifest) continue;
       extractedAt.push(site.keys);
-      place(manifest, written, current.labelling, scope?.declarations ?? home, parentModule, current.inBody);
+      place(manifest, written, current.labelling, scope?.declarations ?? home, parentModule, current.inBody, undefined, bodyPlaceBeneath(current.bodyOf, site.keys));
     }
 
     if (SYSTEM_KINDS.has(resource.kind)) continue;
@@ -569,13 +587,13 @@ function normalizeAll<C>(
         inherit,
         outsideAt(site.keys, scope),
         outcome.context,
-        current.bodyOf ? emittedName?.(current.bodyOf.definition, current.bodyOf.index, site.keys) : undefined,
+        current.bodyOf ? emittedName?.(current.bodyOf.definition, current.bodyOf.index, [...(current.bodyOf.keys ?? []), ...site.keys]) : undefined,
       );
       if (only) (site.holder as Record<string | number, unknown>)[site.key!] = drawn.reference;
       else cuts.push({ holder: site.holder!, key: site.key!, condition, value: drawn.reference });
       drawnOut = drawnOut === undefined ? condition : ops.or(drawnOut, condition);
       const where = only ? held : ops.and(held, condition);
-      place(drawn.manifest, written, current.labelling, scope?.declarations ?? home, parentModule, current.inBody, where);
+      place(drawn.manifest, written, current.labelling, scope?.declarations ?? home, parentModule, current.inBody, where, bodyPlaceBeneath(current.bodyOf, site.keys));
     }
     if (drawnOut !== undefined) cutAt.push({ keys: site.keys, condition: only ? ops.always : drawnOut });
   }
@@ -631,6 +649,7 @@ function provenanceOf(manifest: ResourceManifest, module: string | undefined): P
     forwarded: isForwardedDeclaration(manifest),
     moduleGlobals: (manifest.metadata as { moduleGlobals?: unknown } | undefined)?.moduleGlobals,
     importPath: (manifest.metadata as { importPath?: unknown } | undefined)?.importPath,
+    judged: isJudgedDeclaration(manifest),
   };
 }
 
@@ -851,6 +870,7 @@ function buildManifest(
       ...(inherit.forwarded ? { forwardedInternal: true } : {}),
       ...(inherit.moduleGlobals !== undefined ? { moduleGlobals: inherit.moduleGlobals } : {}),
       ...(inherit.importPath !== undefined ? { importPath: inherit.importPath } : {}),
+      ...(inherit.judged ? { [JUDGED_DECLARATION_STAMP]: true } : {}),
       ...(invocationContext ? { xTeloInvocationContext: invocationContext } : {}),
       xTeloOrigin: origin,
     },

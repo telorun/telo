@@ -1,0 +1,4 @@
+kind: Telo.Application
+metadata: { name: LabelDependencyConsumer, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Lib: ./library }

@@ -6,7 +6,7 @@ import type {
   ResourceInstance,
   RuntimeResource,
 } from "@telorun/sdk";
-import { RuntimeError } from "@telorun/sdk";
+import { RuntimeError, type ResourceManifest } from "@telorun/sdk";
 import {
   controllerBearingAncestor,
   effectiveAuthorSchema,
@@ -29,6 +29,9 @@ import { refuseInvalidCallable, type DefinitionScopeHost } from "./callable-guar
 import { refuseThrowsOutsideCeiling } from "./throws-ceiling-guard.js";
 import { refuseInvalidObserves } from "./observes-guard.js";
 import { refuseInvalidCompletedWhen } from "./completed-when-guard.js";
+import { refuseInvalidOutputTo } from "./output-to-guard.js";
+import { refuseInvalidRestInputs } from "./rest-inputs-guard.js";
+import { refuseInvalidZoneAnnotations } from "./zone-annotation-guard.js";
 import { refuseInvalidCallsCoReferrers, type CoReferrerGuardHost } from "./calls-co-referrers-guard.js";
 import { createTemplateController, type TemplateHost } from "./resource-template-controller.js";
 import type { RefPositionHost } from "../../refuse-computed-ref-slots.js";
@@ -157,6 +160,9 @@ class ResourceDefinition implements ResourceInstance {
       resolveDef,
     );
     refuseInvalidCompletedWhen(this.resource, ownSchema, ctx);
+    refuseInvalidOutputTo(this.resource, ownSchema, ctx);
+    refuseInvalidRestInputs(this.resource, ownSchema);
+    refuseInvalidZoneAnnotations(this.resource as unknown as ResourceManifest, effectiveSchema);
     refuseInvalidCallsCoReferrers(
       this.resource as ResourceDefinitionManifest,
       canonicalExtends,

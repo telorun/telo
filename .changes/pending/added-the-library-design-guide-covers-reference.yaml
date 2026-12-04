@@ -1,0 +1,4 @@
+units:
+  apps/hub: Added
+body: The library design guide covers reference slots whose holder passes arguments
+  itself and paths read through a type.

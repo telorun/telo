@@ -1,0 +1,29 @@
+# Queries every label of which their operands keep: a percentile over the
+# runtime's dispatch histogram, grouped by its bucket bound, and a metric named
+# by its wire name, whose labels are open.
+kind: Telo.Application
+metadata: { name: LabelsAccepted, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../.., Store: ../memory-store }
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+---
+kind: Metrics.Query
+metadata: { name: p90 }
+source: !ref store
+expr:
+  call: histogram_quantile
+  args:
+    - 0.9
+    - aggregate: sum
+      by: [le, telo.resource.kind]
+      expr:
+        call: rate
+        args: [{ range: 5m, selector: { metric: !ref Metrics.dispatchDuration, component: bucket } }]
+---
+kind: Metrics.Query
+metadata: { name: byWireName }
+source: !ref store
+expr: { aggregate: sum, by: [anything], expr: { metric: other.app.requests } }

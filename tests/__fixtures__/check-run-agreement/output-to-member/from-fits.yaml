@@ -1,0 +1,12 @@
+# The items of an envelope handed through `outputTo` with `from: /items` to a
+# member typed as a list or a stream.
+kind: Telo.Application
+metadata: { name: OutputToFromFits, version: 1.0.0 }
+imports: { Acme: ../../output-to-member/kinds.yaml }
+targets:
+  - invoke: !ref recorder
+---
+kind: Acme.EnvelopeRecorder
+metadata: { name: recorder }
+source: { kind: Acme.Envelope }
+record: { kind: Acme.Sink }

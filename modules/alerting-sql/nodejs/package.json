@@ -1,0 +1,28 @@
+{
+  "name": "@telorun/alerting-sql",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Telo alerting-sql module — the SQL family's shared half of the alert manager's store: alerts, groups, silences, the notification log and the delivery queue, written against the Sql contracts and never an engine.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json"
+  },
+  "dependencies": {
+    "@telorun/sql": "workspace:*"
+  },
+  "devDependencies": {
+    "@telorun/sdk": "workspace:*",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "typescript": "^5.0.0"
+  }
+}

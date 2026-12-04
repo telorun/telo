@@ -1,0 +1,4 @@
+kind: Telo.Application
+metadata: { name: DuplicateBaseConsumer, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Lib: ./library }

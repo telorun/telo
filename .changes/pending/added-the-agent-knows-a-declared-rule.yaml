@@ -1,0 +1,4 @@
+units:
+  apps/authoring-agent: Added
+body: The agent knows a declared rule group is listed and refused as read-only before
+  any evaluator runs, so an application that only manages groups needs no evaluator.

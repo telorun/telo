@@ -52,7 +52,7 @@ export function canonicalKindSchema(m: ResourceManifest, scope: SchemaCompileSco
   const module = (m.metadata as { module?: string } | undefined)?.module;
   if (!module) return schema as Record<string, any>;
   const moduleScope = declaringModuleScope(module, scope.aliases, scope);
-  return canonicalShapeSchema(schema as Record<string, any>, module, (alias) => moduleScope.moduleForAlias(alias));
+  return canonicalShapeSchema(schema as Record<string, any>, module, (alias, name) => moduleScope.declaringModule(alias, name));
 }
 
 /** The kind documents' schemas, canonical in their declaring modules. */

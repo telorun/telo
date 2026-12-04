@@ -1,0 +1,510 @@
+# Declared groups read before any sync, a saved group under a declared name, the
+# hold: a declared row lives while an evaluator declaring it runs, is never leased by
+# one that does not, then is deleted with its alerts posted resolved, or replaced by
+# a save; and one group declared differently by two applications.
+kind: Telo.Application
+metadata:
+  name: AlertRulesDeclaredGroups
+  version: 1.0.0
+  description: Declared groups read before any sync, handed back by a saved group, held while declared, and declared twice differently.
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Timer: ../../timer, Assert: ../../assert }
+targets: [!ref unsynced, !ref handedBack, !ref heldWhileDeclared, !ref savedOverLapsed, !ref declaredTwice]
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.SetFeed
+metadata: { name: setFeed }
+feed: !ref feed
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: declared }
+store: !ref store
+name: declared
+interval: 100ms
+rules: [{ kind: AlertRules.AlertingRule, name: Quiet, source: { kind: Fixture.FeedSource, feed: !ref feed }, condition: !cel "sample.value > 1000.0", onNoData: ok }]
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: AlertRules.ListGroups
+metadata: { name: list }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: firstPass }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [ids]
+    properties: { ids: { type: array, items: { type: string } } }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: evaluator }, ruler: !ref ruler }
+targets: [!ref evaluator]
+steps:
+  - { name: evaluated, invoke: { kind: Fixture.AwaitEvaluation, store: !ref store }, inputs: { group: declared } }
+  - { name: listed, invoke: !ref list }
+outputs: { ids: !cel "flatten(steps.listed.result.groups.map(g, [g.id] + g.rules.map(r, r.id)))" }
+---
+kind: Telo.Sequence
+metadata: { name: unsynced }
+steps:
+  - { name: listed, invoke: !ref list }
+  - { name: whole, invoke: { kind: AlertRules.GetGroup, ruler: !ref ruler }, inputs: { group: declared } }
+  - { name: rule, invoke: { kind: AlertRules.GetRuleVersion, ruler: !ref ruler }, inputs: { group: declared, rule: Quiet } }
+  - name: save
+    try:
+      - name: saveOutcome
+        invoke: { kind: AlertRules.SaveGroup, ruler: !ref ruler }
+        inputs: { actor: { kind: user, id: ada }, group: { name: declared, interval: 1m, rules: [] } }
+    catch:
+      - { name: saveOutcome, value: !cel "error.code" }
+  - name: remove
+    try:
+      - name: removeOutcome
+        invoke: { kind: AlertRules.RemoveGroup, ruler: !ref ruler }
+        inputs: { group: declared, actor: { kind: user, id: ada } }
+    catch:
+      - { name: removeOutcome, value: !cel "error.code" }
+  - name: enable
+    try:
+      - name: enableOutcome
+        invoke: { kind: AlertRules.Enable, ruler: !ref ruler }
+        inputs: { group: declared, rules: [Quiet], actor: { kind: user, id: ada } }
+    catch:
+      - { name: enableOutcome, value: !cel "error.code" }
+  - name: disable
+    try:
+      - name: disableOutcome
+        invoke: { kind: AlertRules.Disable, ruler: !ref ruler }
+        inputs: { group: declared, rules: [Quiet], actor: { kind: user, id: ada } }
+    catch:
+      - { name: disableOutcome, value: !cel "error.code" }
+  - { name: synced, invoke: !ref firstPass }
+  - name: answers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        groups: !cel >-
+          steps.listed.result.groups.map(g, {'id': g.id == steps.whole.result.id && g.id.startsWith('rgp_'), 'name': g.name, 'declared': g.declared,
+            'version': g.version, 'digest': g.digest == steps.whole.result.digest && size(g.digest) == 64, 'interval': string(g.interval),
+            'lastEvaluation': g.lastEvaluation,
+            'rules': g.rules.map(r, [r.id == steps.rule.result.rule && r.id.startsWith('rul_'), r.name, r.enabled, r.health, r.lastError, r.lastEvaluatedAt, r.duration, r.pending, r.firing])})
+        whole: !cel "[steps.whole.result.declared, steps.whole.result.version, steps.whole.result.savedAt, steps.whole.result.actor, steps.whole.result.group]"
+        rule: !cel "[steps.rule.result.group == steps.whole.result.id, steps.rule.result.version, steps.rule.result.digest, steps.rule.result.savedAt, steps.rule.result.actor, steps.rule.result.definition]"
+        refused: !cel "[steps.saveOutcome.result, steps.removeOutcome.result, steps.enableOutcome.result, steps.disableOutcome.result]"
+        idsKept: !cel "steps.synced.result.ids == [steps.whole.result.id, steps.rule.result.rule]"
+      expected:
+        groups:
+          - { id: true, name: declared, declared: true, version: null, digest: true, interval: 0.1s, lastEvaluation: null, rules: [[true, Quiet, true, unknown, null, null, null, 0, 0]] }
+        whole: [true, null, null, null, null]
+        rule: [true, null, null, null, null, null]
+        refused: [GROUP_READ_ONLY, GROUP_READ_ONLY, GROUP_READ_ONLY, GROUP_READ_ONLY]
+        idsKept: true
+---
+# Two stores over one database: a group saved through one, then declared through the other.
+kind: Fixture.Store
+metadata: { name: savingStore }
+shared: handback
+---
+kind: Fixture.Store
+metadata: { name: declaringStore }
+shared: handback
+---
+kind: AlertRules.RuleGroup
+metadata: { name: handback }
+store: !ref declaringStore
+name: handback
+interval: 100ms
+rules: [{ kind: AlertRules.AlertingRule, name: Quiet, source: { kind: Fixture.FeedSource, feed: !ref feed }, condition: !cel "sample.value > 1000.0", onNoData: ok }]
+---
+kind: AlertRules.Ruler
+metadata: { name: savingRuler }
+store: !ref savingStore
+sources: { feed: { kind: Fixture.FeedSource, feed: !ref feed } }
+---
+kind: AlertRules.Ruler
+metadata: { name: declaringRuler }
+store: !ref declaringStore
+---
+kind: AlertRules.ListGroups
+metadata: { name: listDeclaring }
+ruler: !ref declaringRuler
+---
+kind: Telo.Sequence
+metadata: { name: declaringPass }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [groups]
+    properties: { groups: { type: array } }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: declaringEvaluator }, ruler: !ref declaringRuler }
+targets: [!ref declaringEvaluator]
+steps:
+  - { name: evaluated, invoke: { kind: Fixture.AwaitEvaluation, store: !ref declaringStore }, inputs: { group: handback } }
+  - { name: listed, invoke: !ref listDeclaring }
+outputs: { groups: !cel "steps.listed.result.groups.map(g, [g.name, g.declared, g.version, g.lastEvaluation != null])" }
+---
+kind: Telo.Sequence
+metadata: { name: handedBack }
+steps:
+  - name: saved
+    invoke: { kind: AlertRules.SaveGroup, ruler: !ref savingRuler }
+    inputs: { actor: { kind: user, id: ada }, group: { name: handback, interval: 1h, rules: [{ type: alerting, name: Saved, source: feed }] } }
+  - { name: whileSaved, invoke: !ref listDeclaring }
+  - { name: removed, invoke: { kind: AlertRules.RemoveGroup, ruler: !ref declaringRuler }, inputs: { group: handback, actor: { kind: user, id: ada } } }
+  - { name: afterRemoval, invoke: !ref listDeclaring }
+  - { name: synced, invoke: !ref declaringPass }
+  - name: listings
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        whileSaved: !cel "steps.whileSaved.result.groups.map(g, [g.name, g.declared, g.version, g.rules.map(r, r.name)])"
+        removed: !cel "steps.removed.result.version"
+        afterRemoval: !cel "steps.afterRemoval.result.groups.map(g, [g.name, g.declared, g.version, g.rules.map(r, r.name)])"
+        synced: !cel "steps.synced.result.groups"
+      expected:
+        whileSaved: [[handback, false, 1, [Saved]]]
+        removed: 1
+        afterRemoval: [[handback, true, null, [Quiet]]]
+        synced: [[handback, true, null, true]]
+---
+# Two applications over one database, each its own store and ruler: one declares
+# a firing group, the other does not; both run evaluators. Holds are cut to 15s.
+kind: Fixture.Store
+metadata: { name: storeA }
+shared: held
+hold: 15s
+---
+kind: Fixture.Store
+metadata: { name: storeB }
+shared: held
+hold: 15s
+---
+kind: AlertRules.RuleGroup
+metadata: { name: paging }
+store: !ref storeA
+name: paging
+interval: 100ms
+rules: [{ kind: AlertRules.AlertingRule, name: Firing, source: { kind: Fixture.FeedSource, feed: !ref feed } }]
+---
+kind: Fixture.Inbox
+metadata: { name: inboxA }
+---
+kind: Fixture.Inbox
+metadata: { name: inboxB }
+---
+kind: Fixture.Received
+metadata: { name: receivedB }
+inbox: !ref inboxB
+---
+kind: AlertRules.Ruler
+metadata: { name: rulerA }
+store: !ref storeA
+alertmanagers: [!ref inboxA]
+resendDelay: 1h
+---
+kind: AlertRules.Ruler
+metadata: { name: rulerB }
+store: !ref storeB
+alertmanagers: [!ref inboxB]
+resendDelay: 1h
+---
+kind: AlertRules.ListGroups
+metadata: { name: listB }
+ruler: !ref rulerB
+---
+kind: AlertRules.ListGroups
+metadata: { name: listA }
+ruler: !ref rulerA
+---
+# A runs longer than a hold, so a hold it did not renew would have lapsed under B.
+kind: Telo.Sequence
+metadata: { name: runA }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [firing, posted, listed, listedA]
+    properties: { firing: { type: array }, posted: { type: integer }, listed: { type: array }, listedA: { type: array } }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: evaluatorA }, ruler: !ref rulerA }
+targets: [!ref evaluatorA]
+steps:
+  - { name: evaluated, invoke: { kind: Fixture.AwaitEvaluation, store: !ref storeA }, inputs: { group: paging } }
+  - { name: outlast, invoke: { kind: Timer.Delay }, inputs: { duration: 21s } }
+  - { name: posted, invoke: !ref receivedB }
+  - { name: listed, invoke: !ref listB }
+  - { name: listedA, invoke: !ref listA }
+outputs:
+  firing: !cel "steps.evaluated.result.series.map(s, s.state)"
+  posted: !cel "steps.posted.result.calls"
+  listed: !cel "steps.listed.result.groups.map(g, [g.name, g.declared])"
+  listedA: !cel "steps.listedA.result.groups.map(g, g.rules.map(r, [r.name, r.health, r.lastError]))"
+---
+kind: Telo.Sequence
+metadata: { name: heldWhileDeclared }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: evaluatorB }, ruler: !ref rulerB }
+targets: [!ref evaluatorB]
+steps:
+  - { name: fed, invoke: !ref setFeed, inputs: { samples: [{ labels: { service: a }, value: 1 }] } }
+  - { name: declaredRun, invoke: !ref runA }
+  - { name: resolved, invoke: !ref receivedB }
+  - { name: polls, value: 0 }
+  - name: awaitResolved
+    while: !cel "steps.resolved.result.calls == 0 && steps.polls.result < 400"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+      - { name: resolved, invoke: !ref receivedB }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - { name: afterward, invoke: !ref listB }
+  # B's ruler declares no `paging`, so B never leases it and no evaluation of it fails.
+  - { name: history, invoke: { kind: Fixture.History, store: !ref storeB }, inputs: { group: paging } }
+  - name: held
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        whileRunning: !cel "steps.declaredRun.result"
+        resolved: !cel "flatten(steps.resolved.result.accepted.map(c, c.alerts.map(a, [a.labels.alertname, int(a.endsAt) - int(a.startsAt) < 3600000])))"
+        calls: !cel "steps.resolved.result.calls"
+        afterward: !cel "steps.afterward.result.groups"
+        leasedByB: !cel "steps.history.result.leased"
+        errorWrites: !cel "steps.history.result.errorWrites"
+      expected:
+        whileRunning: { firing: [firing], posted: 0, listed: [[paging, true]], listedA: [[[Firing, ok, null]]] }
+        resolved: [[Firing, true]]
+        calls: 1
+        afterward: []
+        leasedByB: 0
+        errorWrites: 0
+---
+# A declared row whose hold lapsed with no evaluator left to delete it: a save
+# under its name through another application's ruler replaces it.
+kind: Fixture.Store
+metadata: { name: lapsingStore }
+shared: lapsed
+hold: 1s
+---
+kind: Fixture.Store
+metadata: { name: replacingStore }
+shared: lapsed
+---
+kind: AlertRules.RuleGroup
+metadata: { name: lapsing }
+store: !ref lapsingStore
+name: lapsing
+interval: 100ms
+rules: [{ kind: AlertRules.AlertingRule, name: Firing, source: { kind: Fixture.FeedSource, feed: !ref feed } }]
+---
+kind: Fixture.Inbox
+metadata: { name: inboxC }
+---
+kind: Fixture.Inbox
+metadata: { name: inboxD }
+---
+kind: AlertRules.Ruler
+metadata: { name: lapsingRuler }
+store: !ref lapsingStore
+alertmanagers: [!ref inboxC]
+resendDelay: 1h
+---
+kind: AlertRules.Ruler
+metadata: { name: replacingRuler }
+store: !ref replacingStore
+alertmanagers: [!ref inboxD]
+sources: { feed: { kind: Fixture.FeedSource, feed: !ref feed } }
+resendDelay: 1h
+---
+kind: AlertRules.ListGroups
+metadata: { name: listReplacing }
+ruler: !ref replacingRuler
+---
+kind: Telo.Sequence
+metadata: { name: runLapsing }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: lapsingEvaluator }, ruler: !ref lapsingRuler }
+targets: [!ref lapsingEvaluator]
+steps:
+  - { name: evaluated, invoke: { kind: Fixture.AwaitEvaluation, store: !ref lapsingStore }, inputs: { group: lapsing } }
+---
+kind: Telo.Sequence
+metadata: { name: savedOverLapsed }
+steps:
+  - { name: fed, invoke: !ref setFeed, inputs: { samples: [{ labels: { service: a }, value: 1 }] } }
+  - { name: declaredRun, invoke: !ref runLapsing }
+  - { name: listed, invoke: !ref listReplacing }
+  - { name: polls, value: 0 }
+  - name: awaitLapsed
+    while: !cel "size(steps.listed.result.groups) > 0 && steps.polls.result < 100"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+      - { name: listed, invoke: !ref listReplacing }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: saved
+    invoke: { kind: AlertRules.SaveGroup, ruler: !ref replacingRuler }
+    inputs: { actor: { kind: user, id: ada }, group: { name: lapsing, interval: 1h, rules: [{ type: alerting, name: Saved, source: feed }] } }
+  - { name: posted, invoke: { kind: Fixture.Received, inbox: !ref inboxD } }
+  - { name: afterward, invoke: !ref listReplacing }
+  - name: replaced
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        saved: !cel "[steps.saved.result.version, steps.saved.result.changed]"
+        resolved: !cel "flatten(steps.posted.result.accepted.map(c, c.alerts.map(a, [a.labels.alertname, int(a.endsAt) - int(a.startsAt) < 3600000])))"
+        afterward: !cel "steps.afterward.result.groups.map(g, [g.name, g.declared, g.version])"
+      expected:
+        saved: [1, true]
+        resolved: [[Firing, true]]
+        afterward: [[lapsing, false, 1]]
+---
+# Two applications over one database declare one group differently, the newer
+# started after the older; holds are cut to 10s, so each evaluator renews its own at
+# every sync (5s) and a stopped one's lapses within 10s.
+kind: Fixture.Store
+metadata: { name: olderStore }
+shared: twice
+hold: 10s
+---
+kind: Fixture.Store
+metadata: { name: newerStore }
+shared: twice
+hold: 10s
+---
+kind: Fixture.Feed
+metadata: { name: quietFeed }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: olderTwice }
+store: !ref olderStore
+name: twice
+interval: 100ms
+rules:
+  - { kind: AlertRules.AlertingRule, name: Shared, source: { kind: Fixture.FeedSource, feed: !ref quietFeed }, onNoData: ok }
+  - { kind: AlertRules.AlertingRule, name: OnlyOld, source: { kind: Fixture.FeedSource, feed: !ref quietFeed }, onNoData: ok }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: newerTwice }
+store: !ref newerStore
+name: twice
+interval: 200ms
+rules:
+  - { kind: AlertRules.AlertingRule, name: Shared, source: { kind: Fixture.FeedSource, feed: !ref quietFeed }, onNoData: ok }
+  - { kind: AlertRules.AlertingRule, name: OnlyNew, source: { kind: Fixture.FeedSource, feed: !ref quietFeed }, onNoData: ok }
+---
+kind: AlertRules.Ruler
+metadata: { name: olderRuler }
+store: !ref olderStore
+---
+kind: AlertRules.Ruler
+metadata: { name: newerRuler }
+store: !ref newerStore
+---
+kind: AlertRules.ListGroups
+metadata: { name: listOlder }
+ruler: !ref olderRuler
+---
+kind: AlertRules.ListGroups
+metadata: { name: listNewer }
+ruler: !ref newerRuler
+---
+kind: Fixture.History
+metadata: { name: twiceHistory }
+store: !ref olderStore
+---
+# The newer evaluator runs about two and a half holds beside the older one.
+kind: Telo.Sequence
+metadata: { name: runNewer }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [writes, span, firstWrite, storedNewer, twoDeclarations, olderDigest, older, newer]
+    properties:
+      writes: { description: Writes changing the row's declaration or digest so far., type: integer }
+      span: { description: Milliseconds from the first such write to the last., type: integer }
+      firstWrite: { type: array }
+      storedNewer: { type: array }
+      twoDeclarations: { type: boolean }
+      olderDigest: { type: string }
+      older: { type: array }
+      newer: { type: array }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: newerEvaluator }, ruler: !ref newerRuler }
+targets: [!ref newerEvaluator]
+steps:
+  - { name: wanted, invoke: !ref listNewer }
+  - { name: outlast, invoke: { kind: Timer.Delay }, inputs: { duration: 25s } }
+  - { name: history, invoke: !ref twiceHistory, inputs: { group: twice } }
+  - { name: polls, value: 0 }
+  # A stalled event loop can let a hold lapse; the newer declaration takes the row back at its next sync.
+  - name: awaitNewer
+    while: !cel "steps.history.result.digest != steps.wanted.result.groups[0].digest && steps.polls.result < 200"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+      - { name: history, invoke: !ref twiceHistory, inputs: { group: twice } }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - { name: older, invoke: !ref listOlder }
+  - { name: newer, invoke: !ref listNewer }
+outputs:
+  writes: !cel "size(steps.history.result.writes)"
+  span: !cel "steps.history.result.writes[size(steps.history.result.writes) - 1].at - steps.history.result.writes[0].at"
+  firstWrite: !cel "[steps.history.result.writes[0].digest == steps.older.result.groups[0].digest, size(steps.history.result.writes[0].holds)]"
+  storedNewer: !cel "[steps.history.result.digest == steps.newer.result.groups[0].digest, steps.history.result.intervalMs]"
+  twoDeclarations: !cel "steps.older.result.groups[0].digest != steps.newer.result.groups[0].digest"
+  olderDigest: !cel "steps.older.result.groups[0].digest"
+  older: !cel "[string(steps.older.result.groups[0].interval), steps.older.result.groups[0].rules.map(r, r.name), steps.older.result.groups[0].rules[1].health]"
+  newer: !cel "[string(steps.newer.result.groups[0].interval), steps.newer.result.groups[0].rules.map(r, r.name), steps.newer.result.groups[0].rules[0].health]"
+---
+kind: Telo.Sequence
+metadata: { name: declaredTwice }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: olderEvaluator }, ruler: !ref olderRuler }
+targets: [!ref olderEvaluator]
+steps:
+  - { name: evaluated, invoke: { kind: Fixture.AwaitEvaluation, store: !ref olderStore }, inputs: { group: twice } }
+  - { name: overlap, invoke: !ref runNewer }
+  - { name: after, invoke: !ref twiceHistory, inputs: { group: twice } }
+  - { name: polls, value: 0 }
+  - name: awaitOlder
+    while: !cel "steps.after.result.digest != steps.overlap.result.olderDigest && steps.polls.result < 400"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+      - { name: after, invoke: !ref twiceHistory, inputs: { group: twice } }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: kept
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        # Here a sync writes once per declaration (a cut hold always has less than half left), the newer's adoption riding its first.
+        boundedWrites: !cel "steps.overlap.result.writes <= 2 * (steps.overlap.result.span / 5000 + 2) + 2"
+        storedNewer: !cel "steps.overlap.result.storedNewer"
+        twoDeclarations: !cel "steps.overlap.result.twoDeclarations"
+        older: !cel "steps.overlap.result.older"
+        newer: !cel "steps.overlap.result.newer"
+        firstWrite: !cel "steps.overlap.result.firstWrite"
+        # The older declaration takes the row back in one write that also drops the lapsed hold.
+        takenBack: !cel >-
+          steps.after.result.writes.filter(w, w.digestChanged).map(w, [w.digest == steps.overlap.result.olderDigest, size(w.holds)])[
+            size(steps.after.result.writes.filter(w, w.digestChanged)) - 1]
+        storedOlder: !cel "[steps.after.result.digest == steps.overlap.result.olderDigest, steps.after.result.intervalMs, size(steps.after.result.holds)]"
+      expected:
+        boundedWrites: true
+        storedNewer: [true, 200]
+        twoDeclarations: true
+        older: [0.1s, [Shared, OnlyOld], unknown]
+        newer: [0.2s, [Shared, OnlyNew], ok]
+        firstWrite: [true, 1]
+        takenBack: [true, 1]
+        storedOlder: [true, 100, 1]

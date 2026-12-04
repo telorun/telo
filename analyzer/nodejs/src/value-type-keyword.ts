@@ -110,6 +110,7 @@ export const ANNOTATION_KEYWORDS = [
   "x-telo-unbound-calls",
   "x-telo-value-schema-from",
   "x-telo-widget",
+  "x-telo-zone-enlists",
 ] as const;
 
 /** Folded into the kernel's validator cache key. Bump it with any change to the

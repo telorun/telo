@@ -102,7 +102,8 @@ import {
   type KindSchemas,
   type RuleShapeLookup,
 } from "./validate-resource-rules.js";
-import { isResolvedReference } from "./resolved-reference.js";
+import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
+import { markKindTest } from "./rule-kinds.js";
 import {
   declarationIdentityOf,
   manifestDeclarationKey,
@@ -114,7 +115,7 @@ import { resolveSlotUseAt } from "./call-graph.js";
 import type { RefUse } from "./ref-slot.js";
 import type { ReachableSpec } from "./resource-rule.js";
 import { walkReachable, type ReachEnv, type ReachableResult } from "./reachable-walk.js";
-import { importPathOf, importPathThrough, scopeReadAt } from "./scoped-name-resolver.js";
+import { importPathOf, importPathThrough, referenceLookup, scopeReadAt, type ReferenceName } from "./scoped-name-resolver.js";
 
 /**
  * The half of a definition registry both halves below need.
@@ -210,9 +211,7 @@ export type PeerBindingResult =
  *  2.5 rewrites a `!ref` into, or the sentinel itself where that pass has not
  *  run (a round-trip view). Both are read, so a rule means one thing whichever
  *  way the host loaded the manifest. */
-export interface ReferenceValue {
-  readonly name: string;
-  readonly alias?: string;
+export interface ReferenceValue extends ReferenceName {
   readonly kind?: string;
 }
 
@@ -266,9 +265,15 @@ export interface PeerBinderEnv {
     slotKinds: readonly string[],
     declarationKind: string,
   ) => boolean;
+  /** A declaration's kind as `slotAccepts` compares it: canonical, read in the
+   *  scope of the module that wrote it. Omitted, the kind as written. */
+  readonly kindOf?: (declaration: ResourceManifest) => string | undefined;
   /** A declaration as a rule reads it — each accessor field as its binding
    *  (`rule-declaration-view.ts`). Omitted, a declaration reads as written. */
   readonly viewOf?: (declaration: ResourceManifest) => ResourceManifest;
+  /** An inline declaration a referrer holds at a reference site, as a rule
+   *  reads it — read in `module`, the referrer's. Omitted, as written. */
+  readonly inlineOf?: (declaration: Record<string, unknown>, module: string | undefined) => unknown;
   /** What a `reachable:` walk reads beyond a binding. Omitted, the walk binds
    *  nothing. */
   readonly reach?: ReachEnv;
@@ -317,6 +322,7 @@ export function referenceValueOf(value: unknown): ReferenceValue | undefined {
       name: value.name,
       kind: value.kind,
       ...(value.alias !== undefined ? { alias: value.alias } : {}),
+      ...(value.bound !== undefined ? { bound: value.bound } : {}),
     };
   }
   return undefined;
@@ -409,6 +415,8 @@ interface EntryResolver {
   readonly siteAt: (path: string) => RefSite | undefined;
   readonly lookup: DeclarationLookup;
   readonly refuses: (site: RefSite, declaration: ResourceManifest) => boolean;
+  /** An inline declaration at a site, as the rule reads it. */
+  readonly inline: (declaration: Record<string, unknown>) => unknown;
 }
 
 /** One entry with the references INSIDE it resolved — the declaration itself for
@@ -418,8 +426,9 @@ function resolveEntry(value: unknown, at: string, resolver: EntryResolver): Entr
   if (own) {
     const reference = referenceValueOf(value);
     // An inline declaration (`{kind, …config}` with no name) is not a reference;
-    // it binds as written, exactly as any other non-reference entry does.
+    // it binds as written, a shape read as the shape it is.
     if (reference) return resolveReference(reference, own, at, resolver);
+    if (isInlineDeclaration(value)) return { ok: true, value: resolver.inline(value) };
   }
   if (!isObject(value)) return { ok: true, value };
 
@@ -435,7 +444,7 @@ function resolveEntry(value: unknown, at: string, resolver: EntryResolver): Entr
     }
     const reference = referenceValueOf(child);
     if (!reference) {
-      out[key] = child;
+      out[key] = isInlineDeclaration(child) ? resolver.inline(child) : child;
       continue;
     }
     const resolved = resolveReference(reference, site, `${at}.${key}`, resolver);
@@ -496,7 +505,13 @@ export class PeerBinder {
   /** `declaration` as a rule reads it. Every declaration a rule binds goes
    *  through here before anything scans it for dynamic values. */
   view<T extends ResourceManifest>(declaration: T): T {
-    return (this.env.viewOf?.(declaration) as T | undefined) ?? declaration;
+    const viewed = (this.env.viewOf?.(declaration) as T | undefined) ?? declaration;
+    // `satisfies` asks a bound declaration's kind through the slot-acceptance rule.
+    const accepts = this.env.slotAccepts;
+    const kind = this.env.kindOf ? this.env.kindOf(declaration) : viewed.kind;
+    return markKindTest(viewed, (kinds) =>
+      accepts && typeof kind === "string" && kind.length > 0 ? accepts(kinds, kind) : undefined,
+    );
   }
 
   /** How an entry's references are read, over one manifest's sites. */
@@ -517,6 +532,10 @@ export class PeerBinder {
         const kind = declaration.kind;
         if (typeof kind !== "string" || kind.length === 0) return false;
         return !accepts(site.kinds, kind);
+      },
+      inline: (declaration) => {
+        const module = (referrer.metadata as { module?: unknown } | undefined)?.module;
+        return this.env.inlineOf ? this.env.inlineOf(declaration, typeof module === "string" ? module : undefined) : declaration;
       },
     };
   }
@@ -982,6 +1001,8 @@ export function analyzerPeerBinder(
   /** What a `reachable:` walk reads beyond a binding. Omitted, a rule
    *  declaring one reports as unbound. */
   reach?: ReachEnv,
+  /** A bound declaration's canonical kind (`PeerBinderEnv.kindOf`). */
+  kindOf?: (declaration: ResourceManifest) => string | undefined,
 ): PeerBinder {
   const names = requests.names;
 
@@ -1005,6 +1026,17 @@ export function analyzerPeerBinder(
   const declarationOf: DeclarationLookup = (ref, from) => {
     const writer = from?.referrer;
     const writerModule = (writer?.metadata as { module?: unknown } | undefined)?.module;
+    // A binding names the declaration wherever the reference is read.
+    const lookup = referenceLookup(ref, undefined, () => undefined);
+    if (lookup?.by === "bound") {
+      const { module, importPath, within } = lookup;
+      if (within) return effective(names.resolve(ref.name, module, within));
+      return effective(
+        module !== undefined && writing?.isDependency(module)
+          ? writing.declaredIn(module, ref.name, importPath)
+          : names.inModule(ref.name, module, importPath),
+      );
+    }
     if (writing && typeof writerModule === "string" && writing.isDependency(writerModule)) {
       return effective(dependencyDeclaration(writing, ref, writer!, writerModule, from!.path));
     }
@@ -1086,7 +1118,9 @@ export function analyzerPeerBinder(
     refSitesOf,
     ...(slotAccepts ? { slotAccepts } : {}),
     ...(viewOf ? { viewOf } : {}),
+    inlineOf: (declaration, module) => reading(declaration, module),
     ...(reach ? { reach } : {}),
+    ...(kindOf ? { kindOf } : {}),
   });
 }
 

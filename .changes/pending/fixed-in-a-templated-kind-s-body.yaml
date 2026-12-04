@@ -1,0 +1,11 @@
+units:
+  analyzer: Fixed
+  kernel: Fixed
+body: "In a templated kind's body, an expression an emitted item holds at a delegated
+  field (`x-telo-eval: { mode: delegated }`) now reads the bindings of the loops around
+  it, as the documentation promised: `telo check` types `src.key`, `src.index` and
+  `src.value.<member>` there, and at creation each read is written into the expression
+  handed to the evaluator as that element's literal. Reading a binding whole, or a
+  resource or reference its value holds, is `CEL_UNKNOWN_IDENTIFIER` /
+  `ERR_CEL_UNKNOWN_IDENTIFIER`; before, every read of the binding was refused as an
+  unknown identifier."

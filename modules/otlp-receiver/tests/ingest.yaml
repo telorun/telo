@@ -1,0 +1,185 @@
+kind: Telo.Application
+metadata:
+  name: OtlpReceiverIngest
+  version: 1.0.0
+  description: |
+    OTLP metrics posted to a mounted receiver as JSON, as protobuf and gzipped:
+    stored once however often they are sent, answered with partial success for
+    series over a store's limit, with 503 and Retry-After while the store fails,
+    with 413 past the body bound and 400 for a body that is no export.
+requires: { telo: ">=unreleased" }
+imports:
+  OTLPReceiver: ../
+  Metrics: ../../metrics
+  Flaky: ./__fixtures__/flaky-store
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Flaky.Store
+metadata: { name: store }
+retention: 3650d
+---
+kind: Flaky.Store
+metadata: { name: flaky }
+retention: 3650d
+failFirst: 1
+---
+kind: Flaky.Store
+metadata: { name: limited }
+retention: 3650d
+maxSeriesPerMetric: 1
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19531 }
+    mounts:
+      - { path: /otlp, mount: { kind: OTLPReceiver.HttpEndpoint, store: !ref store, maxBodyBytes: 2048 } }
+      - { path: /flaky, mount: { kind: OTLPReceiver.HttpEndpoint, store: !ref flaky } }
+      - { path: /limited, mount: { kind: OTLPReceiver.HttpEndpoint, store: !ref limited } }
+targets:
+  - !ref server
+steps:
+  - name: json
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19531/otlp/v1/metrics", method: POST }
+    inputs:
+      body:
+        resourceMetrics:
+          - resource: { attributes: [{ key: service.name, value: { stringValue: worker } }] }
+            scopeMetrics:
+              - scope: { name: shop }
+                metrics:
+                  - name: shop.depth
+                    gauge: { dataPoints: [{ attributes: [{ key: queue, value: { stringValue: a } }], timeUnixNano: "2000000000", asDouble: 5 }] }
+  - name: jsonAgain
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19531/otlp/v1/metrics", method: POST }
+    inputs:
+      body:
+        resourceMetrics:
+          - resource: { attributes: [{ key: service.name, value: { stringValue: worker } }] }
+            scopeMetrics:
+              - scope: { name: shop }
+                metrics:
+                  - name: shop.depth
+                    gauge: { dataPoints: [{ attributes: [{ key: queue, value: { stringValue: a } }], timeUnixNano: "2000000000", asDouble: 5 }] }
+  - name: protobuf
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19531/otlp/v1/metrics", method: POST }
+    inputs:
+      headers: { content-type: application/x-protobuf }
+      bodyEncoding: base64
+      body: CkIKFQoTCgxzZXJ2aWNlLm5hbWUSAwoBYRIpCgMKAXMSIgoBbSodChsRAQAAAAAAAAAZAgAAAAAAAAAhAAAAAAAA+D8=
+  - name: gzip
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19531/otlp/v1/metrics", method: POST }
+    inputs:
+      headers: { content-type: application/json, content-encoding: gzip }
+      bodyEncoding: base64
+      body: H4sIAAAAAAAC/1WOwQ7CIAyG36XnZTHx5M5eNV70Yjx0rEHiBguUTV14dzumRimX/nxf6QSegote0Y7YGxWgOk/fDKoJkCWvI9PydKMHVBDID0ZRabEjKGDANmY4CGv1aWlhhJQuqYCgXP83Pwczn30ZB0J1P8A718+yoZ6v8oXGqLPSIOPBGcsLyaajozX3PVonxnr1OeJg2LpYt6JtZA+5c70AGCcP5fIAAAA=
+  - name: held
+    invoke: { kind: Flaky.Report, store: !ref store }
+    inputs: {}
+  - name: verifyStored
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        json: !cel "{'status': steps.json.result.status, 'body': steps.json.result.body}"
+        again: !cel "steps.jsonAgain.result.status"
+        protobufStatus: !cel "steps.protobuf.result.status"
+        gzipStatus: !cel "steps.gzip.result.status"
+        held: !cel "steps.held.result"
+      expected:
+        json: { status: 200, body: {} }
+        again: 200
+        protobufStatus: 200
+        gzipStatus: 200
+        # The JSON point, sent twice, counts once; the protobuf and gzipped ones are their own.
+        held: { failed: 0, points: 3, values: [1.5, 5, 9], names: [gz.depth, m, shop.depth] }
+
+  # A store failing: 503 with Retry-After, then the sender's retry is stored once.
+  - name: unavailable
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19531/flaky/v1/metrics", method: POST }
+    inputs:
+      body:
+        resourceMetrics:
+          - scopeMetrics: [{ scope: { name: shop }, metrics: [{ name: shop.depth, gauge: { dataPoints: [{ timeUnixNano: "2000000000", asDouble: 7 }] } }] }]
+  - name: retried
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19531/flaky/v1/metrics", method: POST }
+    inputs:
+      body:
+        resourceMetrics:
+          - scopeMetrics: [{ scope: { name: shop }, metrics: [{ name: shop.depth, gauge: { dataPoints: [{ timeUnixNano: "2000000000", asDouble: 7 }] } }] }]
+  - name: retriedAgain
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19531/flaky/v1/metrics", method: POST }
+    inputs:
+      body:
+        resourceMetrics:
+          - scopeMetrics: [{ scope: { name: shop }, metrics: [{ name: shop.depth, gauge: { dataPoints: [{ timeUnixNano: "2000000000", asDouble: 7 }] } }] }]
+  - name: heldFlaky
+    invoke: { kind: Flaky.Report, store: !ref flaky }
+    inputs: {}
+  - name: verifyRetry
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        first:
+          status: !cel "steps.unavailable.result.status"
+          retryAfter: !cel "steps.unavailable.result.headers['retry-after']"
+          body: !cel "steps.unavailable.result.body.code"
+        retried: !cel "steps.retried.result.status"
+        again: !cel "steps.retriedAgain.result.status"
+        held: !cel "steps.heldFlaky.result"
+      expected:
+        first: { status: 503, retryAfter: "1", body: 14 }
+        retried: 200
+        again: 200
+        held: { failed: 1, points: 1, values: [7], names: [shop.depth] }
+
+  # Two series of one metric against a store allowing one: the second is reported, not stored.
+  - name: overLimit
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19531/limited/v1/metrics", method: POST }
+    inputs:
+      body:
+        resourceMetrics:
+          - scopeMetrics:
+              - scope: { name: shop }
+                metrics:
+                  - name: shop.depth
+                    gauge:
+                      dataPoints:
+                        - { attributes: [{ key: queue, value: { stringValue: a } }], timeUnixNano: "2000000000", asDouble: 1 }
+                        - { attributes: [{ key: queue, value: { stringValue: b } }], timeUnixNano: "2000000000", asDouble: 2 }
+  - name: heldLimited
+    invoke: { kind: Flaky.Report, store: !ref limited }
+    inputs: {}
+  - name: verifyPartial
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.overLimit.result.status"
+        partial: !cel "steps.overLimit.result.body.partialSuccess.rejectedDataPoints"
+        held: !cel "steps.heldLimited.result.points"
+      expected: { status: 200, partial: "1", held: 1 }
+
+  # The body bound is checked on what the request carries.
+  - name: tooLarge
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19531/otlp/v1/metrics", method: POST }
+    inputs:
+      body:
+        resourceMetrics:
+          - scopeMetrics: [{ scope: { name: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx }, metrics: [] }]
+  - name: malformed
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19531/otlp/v1/metrics", method: POST }
+    inputs:
+      body: { resourceMetrics: [{ scopeMetrics: [{ metrics: [{ name: m, sum: { dataPoints: [{ timeUnixNano: "2", asDouble: 1 }] } }] }] }] }
+  - name: verifyRefusals
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        tooLarge: !cel "steps.tooLarge.result.status"
+        malformed:
+          status: !cel "steps.malformed.result.status"
+          code: !cel "steps.malformed.result.body.code"
+      expected: { tooLarge: 413, malformed: { status: 400, code: 3 } }

@@ -1,0 +1,12 @@
+# The record target's contract is open but does not declare `samples`: it would
+# receive a member it never says it reads.
+kind: Telo.Application
+metadata: { name: OutputToMemberOpenTarget, version: 1.0.0 }
+imports: { Acme: ../../output-to-member/kinds.yaml }
+targets:
+  - invoke: !ref recorder
+---
+kind: Acme.Recorder
+metadata: { name: recorder }
+source: { kind: Acme.Feed }
+record: { kind: Acme.OpenSink }

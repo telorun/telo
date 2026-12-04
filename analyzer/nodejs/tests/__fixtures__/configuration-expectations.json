@@ -446,6 +446,20 @@
       ]
     }
   ],
+  "tests/__fixtures__/check-run-agreement/zone-enlistment/template-dispatch-choice.yaml": [
+    {
+      "code": "ZONE_REQUIREMENT_UNSATISFIED",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/zone-enlistment/template-dispatch-choice.yaml",
+      "path": "targets[0].invoke",
+      "message": "`Template.Post` body entry `writer` requires a zone declaring atomic on SQLite.Connection 'otherDb', and the path `Template.Post` body entry `writer` → `Template.Post` body entry `change` → post → ZoneTemplateDispatchChoice.targets[0].invoke reaches the application's boot targets, which nothing encloses. the write must commit with the change around it. (when variables.shared is false)",
+      "configurations": [
+        {
+          "variables.shared": false
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/alternatives-facts.yaml": [
     {
       "code": "DUPLICATE_RESOURCE_NAME",
@@ -1328,7 +1342,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/dialect.yaml",
       "path": "connection",
-      "message": "Sql.Query/listNotes: reference at 'connection' → 'Run.Value' does not implement 'SQL.Connection' (known implementations: SQLite.Connection) (when variables.dialect is memory)",
+      "message": "Sql.Query/listNotes: reference at 'connection' → 'Run.Value' (capability 'Telo.Invocable') does not implement 'SQL.Connection' (known implementations: SQLite.Connection) (when variables.dialect is memory)",
       "configurations": [
         {
           "variables.dialect": "memory"
@@ -1976,19 +1990,6 @@
           "variables.flag2": false
         }
       ]
-    },
-    {
-      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
-      "severity": 1,
-      "file": "tests/__fixtures__/configurations/kind-output-to-shape-choice.yaml",
-      "path": "schema.properties.source.x-telo-ref.outputTo",
-      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.source' declares 'outputTo: { slot: /verifier, member: presentation }', but the input contract of 'KindOutputToShape.Verifier', which '/verifier' accepts, declares no member 'presentation'. (when variables.flag1 is false and variables.flag2 is true)",
-      "configurations": [
-        {
-          "variables.flag1": false,
-          "variables.flag2": true
-        }
-      ]
     }
   ],
   "tests/__fixtures__/configurations/kind-signature-union-shapes-choice.yaml": [
@@ -2114,7 +2115,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice-reversed.yaml",
       "path": "target.to",
-      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' does not implement 'NamedShapeAliasKindChoice.Journal' — it declares 'Telo.Invocable' (when variables.flag1 is false)",
+      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Journal' (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -2126,7 +2127,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice-reversed.yaml",
       "path": "target.to",
-      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' does not implement 'NamedShapeAliasKindChoice.Store' — it declares 'Telo.Invocable' (when variables.flag1 is true)",
+      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Store' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2140,7 +2141,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice.yaml",
       "path": "target.to",
-      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' does not implement 'NamedShapeAliasKindChoice.Journal' — it declares 'Telo.Invocable' (when variables.flag1 is false)",
+      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Journal' (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -2152,7 +2153,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice.yaml",
       "path": "target.to",
-      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' does not implement 'NamedShapeAliasKindChoice.Store' — it declares 'Telo.Invocable' (when variables.flag1 is true)",
+      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Store' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2564,7 +2565,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/reference-kind-choice.yaml",
       "path": "targets[1].then",
-      "message": "Telo.Application/ReferenceKindChoice: reference at 'targets[1].then' → 'Telo.LogTraceSink' does not implement 'Telo.Runnable' (known implementations: Telo.Sequence); 'Telo.LogTraceSink' does not implement 'Telo.Service' — it declares 'Telo.Sink' (when variables.flag1 is true)",
+      "message": "Telo.Application/ReferenceKindChoice: reference at 'targets[1].then' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' (known implementations: Telo.Sequence); 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' (known implementations: Telo.Target) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2589,7 +2590,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/reference-kind-referent-choice.yaml",
       "path": "targets[1]",
-      "message": "Telo.Application/ReferenceKindReferentChoice: reference at 'targets[1]' → 'Telo.LogTraceSink' does not implement 'Telo.Runnable' (known implementations: Telo.Sequence); 'Telo.LogTraceSink' does not implement 'Telo.Service' — it declares 'Telo.Sink' (when variables.flag1 is true)",
+      "message": "Telo.Application/ReferenceKindReferentChoice: reference at 'targets[1]' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' (known implementations: Telo.Sequence); 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' (known implementations: Telo.Target) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3703,7 +3704,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-inline-slot-kind-choice.yaml",
       "path": "handler",
-      "message": "ShapeInlineSlotKindChoice.Route/route: reference at 'handler' → 'Telo.Value' does not implement 'Telo.Service' (known implementations: ShapeInlineSlotKindChoice.Route) (when variables.flag1 is false)",
+      "message": "ShapeInlineSlotKindChoice.Route/route: reference at 'handler' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' (known implementations: Telo.Target, ShapeInlineSlotKindChoice.Route) (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3815,7 +3816,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-way-slot-choice.yaml",
       "path": "s.next.x",
-      "message": "ShapeWaySlotChoice.Route/route: reference at 's.next.x' → 'Telo.Value' does not implement 'Telo.Service' (known implementations: ShapeWaySlotChoice.Route) (when variables.flag1 is true)",
+      "message": "ShapeWaySlotChoice.Route/route: reference at 's.next.x' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' (known implementations: Telo.Target, ShapeWaySlotChoice.Route) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3897,7 +3898,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/sink-attachment-reference-choice.yaml",
       "path": "targets[0].then",
-      "message": "Telo.Application/SinkAttachmentReferenceChoice: reference at 'targets[0].then' → 'Telo.LogTraceSink' does not implement 'Telo.Runnable' (known implementations: Telo.Sequence); 'Telo.LogTraceSink' does not implement 'Telo.Service' — it declares 'Telo.Sink' (when variables.flag1 is true)",
+      "message": "Telo.Application/SinkAttachmentReferenceChoice: reference at 'targets[0].then' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' (known implementations: Telo.Sequence); 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' (known implementations: Telo.Target) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4779,6 +4780,32 @@
     }
   ],
   "tests/__fixtures__/configurations/zones/kinds/telo.yaml": [],
+  "tests/__fixtures__/configurations/zones/template-entry.yaml": [
+    {
+      "code": "ZONE_REQUIREMENT_UNSATISFIED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/zones/template-entry.yaml",
+      "path": "targets[0].invoke",
+      "message": "`ZoneTemplateEntryChoice.Guard` body entry `inner` requires a ZoneChoiceKinds.Zone zone, and the path `ZoneTemplateEntryChoice.Guard` body entry `inner` → guarded → named → ZoneTemplateEntryChoice.targets[0].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the zone. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "ZONE_REQUIREMENT_UNSATISFIED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/zones/template-entry.yaml",
+      "path": "targets[1].invoke",
+      "message": "`ZoneTemplateEntryChoice.Guard` body entry `inner` requires a ZoneChoiceKinds.Zone zone, and the path `ZoneTemplateEntryChoice.Guard` body entry `inner` → the inline ZoneTemplateEntryChoice.Guard → inline → ZoneTemplateEntryChoice.targets[1].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the zone. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/zones/violation.yaml": [
     {
       "code": "ZONE_ATTRIBUTE_VIOLATED",

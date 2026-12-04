@@ -1,0 +1,19 @@
+kind: Telo.Application
+metadata: { name: BogusField, version: 1.0.0, description: An integration reading a field the notification does not have. }
+imports: { Alerting: ../../../, Fixture: ../memory-store }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page: { invoke: !ref pager, inputs: { text: !cel "notification.bogus" } }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall }

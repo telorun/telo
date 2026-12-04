@@ -1,0 +1,8 @@
+# Re-exports the owner's shape, declaring none of its own.
+kind: Telo.Library
+metadata:
+  name: ShapeReExportLib
+  version: 1.0.0
+  description: Fixture library re-exporting a named shape it imports.
+imports: { Own: ../own }
+exports: { resources: [Own.Item] }

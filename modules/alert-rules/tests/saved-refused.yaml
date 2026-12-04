@@ -1,0 +1,146 @@
+# A group saved at run time is refused as `telo check` refuses the same group
+# declared: each finding is one RULE_INVALID issue at its place in the input.
+kind: Telo.Application
+metadata:
+  name: AlertRulesSavedRefused
+  version: 1.0.0
+  description: The findings a saved group is refused with.
+lang: en
+imports:
+  AlertRules: ../
+  Fixture: ./__fixtures__/memory-store
+  Metrics: ../../metrics
+  MetricsStore: ../../metrics/tests/__fixtures__/memory-store
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.FeedSource
+metadata: { name: feedSource }
+feed: !ref feed
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+sources: { feed: !ref feedSource, requestsByCode: !ref requestsByCode }
+recordTargets: { byCode: !ref writeByCode }
+---
+kind: MetricsStore.Store
+metadata: { name: points }
+retention: 1d
+---
+kind: Metrics.Gauge
+metadata: { name: requests }
+name: test.requests
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [code], properties: { code: { type: string } } }
+---
+# A gauge whose `code` is a number, which the text codes the query answers do not fit.
+kind: Metrics.Gauge
+metadata: { name: byCode }
+name: test.requests_by_code
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [code], properties: { code: { type: integer } } }
+---
+kind: Metrics.Query
+metadata: { name: requestsByCode }
+source: !ref points
+expr: { aggregate: sum, by: [code], expr: { metric: !ref requests } }
+---
+kind: Metrics.Write
+metadata: { name: writeByCode }
+store: !ref points
+instrument: !ref byCode
+---
+kind: AlertRules.SaveGroup
+metadata: { name: save }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: label
+    try:
+      - name: labelOutcome
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          group: { name: g, interval: 1m, rules: [{ type: alerting, name: a, source: feed, condition: "sample.labels.servce == 'x'" }] }
+    catch:
+      - { name: labelOutcome, value: !cel "error.data.issues" }
+  - name: secret
+    try:
+      - name: secretOutcome
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          group: { name: g, interval: 1m, rules: [{ type: alerting, name: a, source: feed, condition: "secrets.x == 'y'" }] }
+    catch:
+      - { name: secretOutcome, value: !cel "error.data.issues" }
+  - name: unknownSource
+    try:
+      - name: unknownSourceOutcome
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          group: { name: g, interval: 1m, rules: [{ type: alerting, name: a, source: nowhere }] }
+    catch:
+      - { name: unknownSourceOutcome, value: !cel "error.data.issues" }
+  - name: misfit
+    try:
+      - name: misfitOutcome
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          group: { name: g, interval: 1m, rules: [{ type: recording, name: r, source: requestsByCode, record: byCode }] }
+    catch:
+      - { name: misfitOutcome, value: !cel "error.data.issues" }
+  - name: ruleNames
+    try:
+      - name: ruleNamesOutcome
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          group: { name: g, interval: 1m, rules: [{ type: alerting, name: a, source: feed }, { type: alerting, name: a, source: feed }] }
+    catch:
+      - { name: ruleNamesOutcome, value: !cel "error.data.issues" }
+  - name: inline
+    try:
+      - name: inlineOutcome
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          # Computed, so only the save sees the inline source.
+          group: !cel "{'name': 'g', 'interval': duration('1m'), 'rules': [{'type': 'alerting', 'name': 'a', 'source': dyn({'kind': 'Metrics.Query', 'source': 'points', 'expr': {'metric': 'requests'}})}]}"
+    catch:
+      - { name: inlineOutcome, value: !cel "{'code': error.code, 'pointers': error.data.issues.map(i, i.pointer)}" }
+  - name: issues
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        label: !cel "steps.labelOutcome.result"
+        secret: !cel "steps.secretOutcome.result"
+        unknownSource: !cel "steps.unknownSourceOutcome.result"
+        misfit: !cel "steps.misfitOutcome.result"
+        ruleNames: !cel "steps.ruleNamesOutcome.result"
+        inline: !cel "steps.inlineOutcome.result"
+      expected:
+        label:
+          - { pointer: "/group/rules/0/condition", code: CEL_UNKNOWN_FIELD, message: "AlertRules.RuleGroup: !cel: 'sample.labels.servce' is not defined (available: service, shard)" }
+        secret:
+          - { pointer: "/group/rules/0/condition", code: CEL_UNKNOWN_IDENTIFIER, message: "AlertRules.RuleGroup: !cel: 'secrets' is not available here: the declaration is a stored document, whose expressions read only the bindings its kind declares and `clock`" }
+        unknownSource:
+          - { pointer: "/group/rules/0/source", code: UNRESOLVED_REFERENCE, message: "'/ruler/sources/nowhere' of AlertRules.GroupSaver 'save→operation' reaches no declaration to fill this slot with." }
+        misfit:
+          - { pointer: "/group/rules/0/source", code: CONTRACT_INPUTS_MISMATCH, message: "AlertRules.RuleGroup: at 'rules[0].source', Metrics.Query 'requestsByCode' produces at '/samples' what Metrics.Write 'writeByCode' at 'record' cannot take as its 'samples' input: /: no alternative matches — /: value type mismatch — the source's output is 'Telo.Stream', the member it fills expects 'array'; <of>/labels/code: type mismatch — the source's output is 'string', the member it fills expects 'integer'." }
+        ruleNames:
+          - { pointer: "/group/rules/0", code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup at 'rules[0]': holds two rules with one name; a rule's name is its identity within the group." }
+          - { pointer: "/group/rules/1", code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup at 'rules[1]': holds two rules with one name; a rule's name is its identity within the group." }
+        inline: { code: ERR_INPUT_INVALID, pointers: [/group/rules/0/source] }

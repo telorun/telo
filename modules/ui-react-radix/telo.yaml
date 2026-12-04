@@ -13,7 +13,7 @@ metadata:
     accessible primitives.
     Picked by one theme reference; a theme of another module can take its
     controls whole and give them a look of its own.
-requires: { telo: ">=0.142.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - versions: ">=0.14.0 <=0.14.0"
     requires: { telo: "<0.142.0" }

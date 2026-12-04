@@ -1,0 +1,81 @@
+kind: Telo.Application
+metadata: { name: PreparedApp }
+lang: pl
+imports:
+  Acme:
+    source: ../kinds
+    resources: { borrowed: !ref appRegional }
+targets:
+  - invoke: !ref appEvaluator
+  - invoke: !ref blueprint
+  - !ref scopedRun
+---
+# The same template, a member of a scope, prepares while the scope runs.
+kind: Telo.Sequence
+metadata: { name: scopedRun }
+with:
+  - kind: Acme.Outer
+    metadata: { name: scopedBlueprint }
+    label: scoped
+    source: !ref appRegional
+    board: !ref appBoard
+steps:
+  - { name: run, invoke: !ref scopedBlueprint }
+---
+kind: Acme.Source
+metadata: { name: appSource }
+---
+# Lent to the library, whose kinds are not spelled until the import exists.
+kind: Telo.Value
+metadata: { name: appRegional }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [window, region]
+    properties: { window: { type: string }, region: { type: string } }
+value: !cel "inputs"
+---
+# Its contract, not its kind's, reaches a duration through a named shape.
+kind: Telo.JsonSchema
+metadata: { name: Window }
+schema: { type: object, properties: { span: { x-telo-type: Telo.Duration } } }
+---
+kind: Telo.Value
+metadata: { name: appTimed }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { window: { $ref: "telo://Self/Window" } } }
+value: !cel "inputs"
+---
+kind: Acme.Board
+metadata: { name: appBoard }
+---
+kind: Acme.Rule
+metadata: { name: appRule }
+name: dup
+source: !ref appSource
+board: !ref appBoard
+---
+kind: Acme.Group
+metadata: { name: appGroup }
+name: dup
+board: !ref appBoard
+---
+kind: Acme.Evaluator
+metadata: { name: appEvaluator }
+label: app
+source: !ref appSource
+board: !ref appBoard
+---
+kind: Acme.Outer
+metadata: { name: blueprint }
+label: blueprint
+source: !ref appRegional
+board: !ref appBoard
+---
+kind: Acme.Evaluator
+metadata: { name: timedEvaluator }
+label: timed
+source: !ref appTimed
+board: !ref appBoard

@@ -17,10 +17,9 @@ RFC 2119.
 `Telo.LogTraceSink` built-in. `OTLP.TraceSink` is a module (§6.3) and its
 section is normative for OTLP export only.
 
-**Out of scope:** metrics. There is no metrics signal: a counter or a histogram
-is an aggregation over spans — a count of `execute_tool` spans, a distribution
-of their durations — computed by the backend that receives them. Sampling is
-not specified; every finished span is exported.
+**Out of scope:** metrics, which are their own signal ([metrics.md](./metrics.md));
+a metric point recorded inside a span names it as an exemplar. Sampling is not
+specified; every finished span is exported.
 
 **Relationship to logging.** Identifier formats are the logging specification's
 (`logging.md` §7.1): a trace id is 32 lowercase hex characters, a span id 16,

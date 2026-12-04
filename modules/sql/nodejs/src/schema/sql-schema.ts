@@ -105,6 +105,28 @@ export function rendersLockSkipping(value: unknown): value is SqlLockSchema {
   return isSqlSchema(value) && typeof (value as SqlLockSchema).skipLockedClause === "function";
 }
 
+/**
+ * A schema instance that renders membership in a list of texts bound as ONE
+ * value, whatever its length: a consumer matching a column against a list a
+ * caller supplies would otherwise bind one parameter per item and fail past the
+ * engine's bound-parameter limit.
+ */
+export interface SqlTextListSchema extends SqlSchema {
+  /**
+   * A condition true when `expression` (statement text — a quoted column or
+   * another expression of type text) equals one of `values`, the list bound as a
+   * single value; false for an empty list. NULL `expression` matches nothing.
+   */
+  textInList(expression: string, values: readonly string[]): SqlFragments;
+}
+
+/** True when a schema instance renders a single-value text list membership. An
+ *  engine module older than the member does not, and a consumer matching a list
+ *  of any length must refuse it rather than bind one parameter per item. */
+export function rendersTextListMembership(value: unknown): value is SqlTextListSchema {
+  return isSqlSchema(value) && typeof (value as SqlTextListSchema).textInList === "function";
+}
+
 /** The membership half of {@link SqlSchema.qualifiedTableName}, shared by the
  *  engines: `table` must be one `listed` declares. */
 export function assertListedTable(

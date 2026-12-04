@@ -1,0 +1,100 @@
+kind: Telo.Application
+metadata:
+  name: MetricsScopes
+  version: 1.0.0
+  description: |
+    Instruments are scoped by the module declaring them: two libraries each
+    declaring `cache.hits` export two streams, one per library, and a query
+    naming one by reference reads only its own; a library imported twice exports
+    one stream for its one declaration.
+requires: { telo: ">=unreleased" }
+imports:
+  Metrics: ../
+  Store: ./__fixtures__/memory-store
+  Timer: ../../timer
+  Stream: ../../stream
+  Assert: ../../assert
+  CacheA: ./__fixtures__/scopes/cache-a
+  CacheB: ./__fixtures__/scopes/cache-b
+  TwiceOne: ./__fixtures__/scopes/twice
+  TwiceTwo: ./__fixtures__/scopes/twice
+metrics:
+  sinks:
+    - { kind: Metrics.StoreSink, store: !ref store, interval: 1s }
+targets: [!ref test]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+---
+kind: Metrics.Query
+metadata: { name: hitsOfA }
+source: !ref store
+expr: { metric: !ref CacheA.hits }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: hitA
+    invoke: { kind: Metrics.Record, instrument: !ref CacheA.hits }
+    inputs: { value: 1 }
+  - name: hitB
+    invoke: { kind: Metrics.Record, instrument: !ref CacheB.hits }
+    inputs: { value: 2 }
+  - name: missOne
+    invoke: { kind: Metrics.Record, instrument: !ref TwiceOne.misses }
+    inputs: { value: 1 }
+  - name: missTwo
+    invoke: { kind: Metrics.Record, instrument: !ref TwiceTwo.misses }
+    inputs: { value: 2 }
+  - name: hits
+    invoke: { kind: Metrics.Series, source: !ref store }
+    inputs:
+      match: [{ metric: cache.hits }]
+      start: !cel "clock.now - duration('1h')"
+      end: !cel "clock.now + duration('1h')"
+  - name: misses
+    invoke: { kind: Metrics.Series, source: !ref store }
+    inputs:
+      match: [{ metric: cache.misses }]
+      start: !cel "clock.now - duration('1h')"
+      end: !cel "clock.now + duration('1h')"
+  - { name: polls, value: 0 }
+  - name: untilExported
+    while: !cel "(size(steps.hits.result.series) < 2 || size(steps.misses.result.series) < 1) && steps.polls.result < 200"
+    do:
+      - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+      - name: hits
+        invoke: { kind: Metrics.Series, source: !ref store }
+        inputs:
+          match: [{ metric: cache.hits }]
+          start: !cel "clock.now - duration('1h')"
+          end: !cel "clock.now + duration('1h')"
+      - name: misses
+        invoke: { kind: Metrics.Series, source: !ref store }
+        inputs:
+          match: [{ metric: cache.misses }]
+          start: !cel "clock.now - duration('1h')"
+          end: !cel "clock.now + duration('1h')"
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: verifyHits
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.hits.result.series.map(s, s.otel_scope_name)"
+      expected: [CacheA, CacheB]
+  - name: verifyMisses
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.misses.result.series.map(s, {'target': s.job + '/' + string(s.instance != ''), 'name': s['__name__'], 'scope': s.otel_scope_name})"
+      expected: [{ target: MetricsScopes/true, name: cache.misses, scope: TwiceLib }]
+  - name: ofA
+    invoke: !ref hitsOfA
+    inputs: { time: !cel "clock.now" }
+  - name: ofAItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.ofA.result.samples" }
+  - name: verifyOfA
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.ofAItems.result.items.map(i, i.value)"
+      expected: [1]

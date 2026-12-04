@@ -1,0 +1,10 @@
+# Imports a library whose kind requires a zone naming neither a kind nor any
+# attribute.
+kind: Telo.Application
+metadata: { name: ZoneRequiresNeither, version: 1.0.0 }
+imports: { Bad: ./requires-neither }
+targets:
+  - invoke: !ref vague
+---
+kind: Bad.Vague
+metadata: { name: vague }

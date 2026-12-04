@@ -1,0 +1,12 @@
+# The author's map writes `samples`, which the recorder fills from its source.
+kind: Telo.Application
+metadata: { name: OutputToMemberWrittenTwice, version: 1.0.0 }
+imports: { Acme: ../../output-to-member/kinds.yaml }
+targets:
+  - invoke: !ref recorder
+---
+kind: Acme.Recorder
+metadata: { name: recorder }
+source: { kind: Acme.Feed }
+record: { kind: Acme.Sink }
+inputs: { samples: [] }

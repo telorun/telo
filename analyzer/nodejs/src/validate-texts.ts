@@ -41,6 +41,7 @@
  * and one union per catalog's closure, memoized per module — linear in what the
  * closure writes. Browser-safe.
  */
+import { isUntrustedJudgement, untrustedJudgementLang } from "./judged-declaration.js";
 import type { SchemaValidationOutcome } from "./schema-validation.js";
 import { listRequests, type DeclarationRequests } from "./declaration-requests.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
@@ -112,7 +113,13 @@ import {
 } from "./text-slot.js";
 import { BUILTIN_ERROR_TEXT_LANG, builtinErrorCodes, messageIdentity, readText, type Text } from "@telorun/sdk";
 import { builtinTranslationCatalogs } from "./builtin-translations.js";
-import { judgeDataValues, judgeDeclaredValues } from "./text-values.js";
+import {
+  dataTextValues,
+  judgeDeclaredValues,
+  judgeSourcedValues,
+  scopeSourceValues,
+  type SourcedValues,
+} from "./text-values.js";
 import { textParametersOf, type LibraryTextParameter } from "./text-parameter.js";
 import { importTextParameters } from "./import-inputs.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
@@ -152,6 +159,13 @@ export interface TextPassOptions {
   ) => { kind: MessageValueKind; describe: string } | undefined;
   /** The schema the plain chain at `path` of `manifest` reads, when it is one. */
   readonly producedSchemaAt?: (manifest: ResourceManifest, path: string) => Record<string, any> | undefined;
+  /** What the scope path `segments` (`sample/labels`) names in the CEL scope in
+   *  force at `path` of `manifest`, or undefined where that is not known. */
+  readonly scopeSourceAt?: (
+    manifest: ResourceManifest,
+    path: string,
+    segments: readonly string[],
+  ) => Record<string, any> | undefined;
   /** The declaration that wrote the value at `path` of `manifest` when it is not
    *  `manifest`'s own module — a template body's literal in a forward view. */
   readonly writerAt?: (manifest: ResourceManifest, path: string) => ResourceManifest | undefined;
@@ -231,6 +245,7 @@ export class TextLanguageScope {
 
   /** The `lang:` of the module that wrote `manifest`. */
   langOf(manifest: ResourceManifest): string | null {
+    if (isUntrustedJudgement(manifest)) return untrustedJudgementLang();
     return this.langOfModule(this.moduleOf(manifest));
   }
 }
@@ -299,6 +314,7 @@ export interface TextReaderOptions {
   readonly accepts: TextPassOptions["accepts"];
   readonly valueKindAt?: TextPassOptions["valueKindAt"];
   readonly producedSchemaAt?: TextPassOptions["producedSchemaAt"];
+  readonly scopeSourceAt?: TextPassOptions["scopeSourceAt"];
   readonly writerAt?: TextPassOptions["writerAt"];
   readonly bodyWroteWhole?: TextPassOptions["bodyWroteWhole"];
   /** The text parameters of the library a `Telo.Import` reaches. */
@@ -536,7 +552,7 @@ export function textReader(options: TextReaderOptions): (manifest: ResourceManif
           if (judgedPaths.has(at)) continue;
           judgedPaths.add(at);
           extents.push(path);
-          if (site.valuesFrom) extents.push([...writing.base, ...site.valuesFrom.path]);
+          for (const source of site.valuesFrom ?? []) if ("path" in source) extents.push([...writing.base, ...source.path]);
           const bodyWritten = (place: string) => options.bodyWroteWhole?.(manifest, place) === true;
           if (site.fragment === "TextCatalog") {
             if (!judged || bodyWritten(at)) continue;
@@ -560,7 +576,17 @@ export function textReader(options: TextReaderOptions): (manifest: ResourceManif
           // values come from may still be the consumer's.
           const own = bodyWritten(at);
           const ownValues =
-            own && !!site.valuesFrom && bodyWritten(renderValuePath([...writing.base, ...site.valuesFrom.path]));
+            own &&
+            !!site.valuesFrom &&
+            site.valuesFrom.every((source) => "path" in source && bodyWritten(renderValuePath([...writing.base, ...source.path])));
+          const sourced = (): SourcedValues[] =>
+            site.valuesFrom!.map((source) => {
+              if ("path" in source) {
+                return { label: `'${renderValuePath([...writing.base, ...source.path])}'`, values: dataTextValues(source.schema), data: true };
+              }
+              const schema = options.scopeSourceAt?.(manifest, at, source.scope);
+              return { label: `'${source.scope.join("/")}'`, values: schema ? scopeSourceValues(source.scope, schema) : undefined };
+            });
           if (site.fragment === "Message") {
             if (!judged) continue;
             const read = judgeMessage(site.value);
@@ -573,7 +599,7 @@ export function textReader(options: TextReaderOptions): (manifest: ResourceManif
               }
             }
             if (read.message && site.valuesFrom && !ownValues) {
-              for (const problem of judgeDataValues(read.message, site.valuesFrom.schema, [...writing.base, ...site.valuesFrom.path])) {
+              for (const problem of judgeSourcedValues(read.message, sourced())) {
                 found(1, problemDiagnostic(problem, manifest, path, "the message"));
               }
             }
@@ -596,7 +622,7 @@ export function textReader(options: TextReaderOptions): (manifest: ResourceManif
             }
           }
           if (text.text && site.valuesFrom && !ownValues) {
-            for (const problem of judgeDataValues(text.text.message, site.valuesFrom.schema, [...writing.base, ...site.valuesFrom.path])) {
+            for (const problem of judgeSourcedValues(text.text.message, sourced())) {
               found(1, problemDiagnostic(problem, manifest, path, "the text"));
             }
           }

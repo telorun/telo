@@ -1,0 +1,5 @@
+units:
+  modules/metrics: Added
+body: "Metrics.PointsPurged is announced once per tier per purge transaction: points is
+  what that transaction removed, and one maintenance pass may announce several events
+  for a tier."

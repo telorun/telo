@@ -1,0 +1,26 @@
+# A templated kind whose body writes a named-shape reference at a field typing a
+# CEL context: it resolves in the defining module's scope, and one naming
+# nothing is a reference finding.
+kind: Telo.Library
+metadata: { name: Wrap }
+imports: { Acme: ./kinds, Sp: ./shapes }
+exports: { kinds: [Echo] }
+---
+kind: Telo.Definition
+metadata: { name: Echo }
+capability: Telo.Provider
+schema: { type: object }
+provide: !ref resolved
+resources:
+  - kind: Acme.Route
+    metadata: { name: resolved }
+    fields: { window: { $ref: "telo://Sp/Window" } }
+    reply: !cel "body.window.length"
+  - kind: Acme.Route
+    metadata: { name: undeclared }
+    fields: { window: { $ref: "telo://Sp/Nope" } }
+    reply: !cel "string(body.window)"
+  - kind: Acme.Route
+    metadata: { name: unknownAuthority }
+    fields: { window: { $ref: "telo://Nada/Window" } }
+    reply: !cel "string(body.window)"

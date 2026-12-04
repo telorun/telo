@@ -12,12 +12,15 @@ import type {
   ResourceInstance,
   RuntimeResource,
 } from "@telorun/sdk";
-import { RuntimeError } from "@telorun/sdk";
+import { RuntimeError, type ResourceManifest } from "@telorun/sdk";
 import { refuseInvalidCallable, type DefinitionScopeHost } from "./callable-guard.js";
 import { refuseThrowsOutsideCeiling } from "./throws-ceiling-guard.js";
 import { registeredKindOf } from "./resource-definition-controller.js";
 import { refuseInvalidObserves } from "./observes-guard.js";
 import { refuseInvalidCompletedWhen } from "./completed-when-guard.js";
+import { refuseInvalidOutputTo } from "./output-to-guard.js";
+import { refuseInvalidRestInputs } from "./rest-inputs-guard.js";
+import { refuseInvalidZoneAnnotations } from "./zone-annotation-guard.js";
 import { refuseInvalidCallsCoReferrers, type CoReferrerGuardHost } from "./calls-co-referrers-guard.js";
 import {
   forgetRegisteredDefinition,
@@ -123,6 +126,14 @@ class ResourceAbstract implements ResourceInstance {
       resolveDef,
     );
     refuseInvalidCompletedWhen(this.resource, this.resource.schema, ctx);
+    refuseInvalidOutputTo(this.resource, this.resource.schema, ctx);
+    refuseInvalidRestInputs(this.resource, this.resource.schema);
+    refuseInvalidZoneAnnotations(
+      this.resource as unknown as ResourceManifest,
+      effectiveAuthorSchema(this.resource as unknown as ResourceDefinition, resolveDef) as
+        | Record<string, unknown>
+        | undefined,
+    );
     // Recorded with the canonical kind `extends` names in THIS scope: an alias
     // belongs to the file that wrote it, and what the abstract means along the
     // chain is the analysis registry's answer folded through that kind.

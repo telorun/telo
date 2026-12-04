@@ -28,6 +28,7 @@ import {
 
 export type { SlotKindResolver } from "./value-schema-slot.js";
 import { isResolvedReference } from "./resolved-reference.js";
+import type { ReferenceName } from "./scoped-name-resolver.js";
 
 export interface ValueSchemaFromProblem {
   /** Where the annotation is written, from the definition document
@@ -49,7 +50,7 @@ const ANNOTATED_FIELDS = ["schema", "inputType", "outputType"] as const;
  */
 export function namedContractShape(
   typeField: unknown,
-): { name: string; alias?: string } | undefined {
+): ReferenceName | undefined {
   if (typeof typeField === "string") return typeField.length > 0 ? { name: typeField } : undefined;
   const tagged = refSentinelTarget(typeField);
   if (tagged) return { name: tagged.name, alias: tagged.alias };
@@ -58,7 +59,9 @@ export function namedContractShape(
   if (field.schema !== undefined || field.type !== undefined || field.properties !== undefined) {
     return undefined;
   }
-  if (isResolvedReference(field)) return { name: field.name, alias: field.alias };
+  if (isResolvedReference(field)) {
+    return { name: field.name, alias: field.alias, ...(field.bound ? { bound: field.bound } : {}) };
+  }
   const canonical = parseCanonicalTypeSchemaId(field.$ref);
   return canonical ? { name: canonical.typeName } : undefined;
 }

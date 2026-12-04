@@ -25,6 +25,7 @@ whatever its ecosystem provides.
 | `SqlInstantSchema` / `rendersCurrentInstant` | A schema instance that also renders the current instant, and the guard a consumer recording database time refuses others with. |
 | `SqlInstantArithmeticSchema` / `rendersInstantArithmetic` | A schema instance that also renders the current instant shifted by a duration and a bound timestamp, and the guard a consumer needing those refuses others with. |
 | `SqlLockSchema` / `rendersLockSkipping` | A schema instance that also renders the lock-skipping clause of a row selection, and the guard a consumer claiming rows concurrently refuses others with. |
+| `SqlTextListSchema` / `rendersTextListMembership` | A schema instance that also renders a test of membership in a list of texts bound as one value, and the guard a consumer matching a list of any length refuses others with. |
 | `storeDurationNanos` / `storeTimestampNanos` / `utcInstantText` / `signedSecondsText` | For an engine implementing the instant members: read the `Telo.Duration` / `Telo.Timestamp` a controller is handed, and spell either as bound text at the engine's precision. |
 | `readInt64Column` / `readTimestampColumn` | Read a 64-bit integer column and a timestamp column whatever form the engine's driver hands them over in. |
 | `SqlFragments` / `sqlComparison` / `sqlWhere` | Build the fragments-and-values argument of `executeTemplate`: statement text with a bound value in every gap, one null-aware comparison, and the `WHERE` joiner. |
@@ -207,6 +208,32 @@ DELETE FROM <table> WHERE id IN (SELECT id FROM <table> WHERE … ORDER BY … L
 PostgreSQL refuses the clause beside `DISTINCT`, `GROUP BY`, an aggregate or
 `UNION`, so the selection stays a plain row selection. A consumer refuses a
 schema instance without the member (`rendersLockSkipping`).
+
+## The schema instance renders text list membership
+
+A consumer matching a column against a list its caller supplies (the names a
+caller may claim) must not bind one parameter per item — every engine caps the
+parameters of a statement, and a long list would fail past it — and must not
+spell the engine's way around that. The engine's `Schema` instance renders it:
+
+```ts
+interface SqlTextListSchema extends SqlSchema {
+  /** `expression` equals one of `values`, the list bound as one value; false when empty. */
+  textInList(expression: string, values: readonly string[]): SqlFragments;
+}
+```
+
+`expression` is statement text — a quoted column or another text expression —
+and the returned fragments hold exactly one bound value. The consumer appends
+them where a condition goes (`SqlFragments.append`):
+
+| Engine | Rendered | Bound value |
+| --- | --- | --- |
+| PostgreSQL | `<expression> = ANY(CAST(? AS text[]))` | the list as an array |
+| SQLite | `<expression> IN (SELECT value FROM json_each(?))` | the list as JSON array text |
+
+A NULL `expression` matches nothing. A consumer refuses a schema instance
+without the member (`rendersTextListMembership`).
 
 ## Reading integers and instants back
 

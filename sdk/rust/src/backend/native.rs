@@ -20,6 +20,8 @@ use crate::{guard, ControllerError};
 use crate::function_controller::{wire as function_wire, Function, FunctionContext};
 use crate::logging::SeverityNumber;
 use crate::{CancellationToken, InvokeContext};
+use crate::meter::Meter;
+use super::off_meter::OffMeter;
 use crate::{Controller, ControllerContext, DataValidator, ResourceContext, Result, Timestamp};
 
 pub use telorun_abi::TeloController as Vtable;
@@ -94,7 +96,19 @@ impl ResourceContext for NativeResourceContext {
     fn now(&self) -> Result<Timestamp> {
         system_now()
     }
+
+    /// The Rust kernel does not implement the metrics signal and refuses `metrics:`,
+    /// so no metric sink is ever attached there: every measurement is one the
+    /// kernel would discard, and an observable callback is never asked for.
+    fn meter(&self) -> Result<Box<dyn Meter>> {
+        Ok(Box::new(OffMeter))
+    }
+
+    fn controller_meter(&self) -> Result<Box<dyn Meter>> {
+        Ok(Box::new(OffMeter))
+    }
 }
+
 
 /// JSON Schema validator over the `jsonschema` crate.
 pub struct NativeDataValidator {

@@ -1,0 +1,24 @@
+# A choice decides one gauge's name and whether another is declared: the
+# duplicate holds in some configurations only.
+kind: Telo.Application
+metadata: { name: CoDeclaredChoice }
+imports: { Co: ./kinds }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  flag2: { env: FLAG_2, type: boolean, default: false }
+---
+kind: Co.Gauge
+metadata: { name: first }
+name: main
+---
+kind: Co.Gauge
+metadata: { name: second }
+name: !if
+  if: !cel "variables.flag1"
+  then: Main
+  else: other
+---
+!if
+metadata: { name: third }
+if: !cel "variables.flag2"
+then: { kind: Co.Gauge, name: main }

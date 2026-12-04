@@ -1,0 +1,6 @@
+units:
+  analyzer: Added
+body: A schema expression's `stringify` operator types every property of its operand as
+  text, keeping a property whose schema admits only strings, requiredness and
+  closedness; an open object now carries the type of its undeclared properties through
+  `pick`, `omit`, `merge` and `either`.

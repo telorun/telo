@@ -4,5 +4,10 @@
   "representation": "instance",
   "binding": "bytes",
   "encoding": "base64url",
+  "plainSchema": {
+    "type": "string",
+    "contentEncoding": "base64url",
+    "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$"
+  },
   "description": "Raw bytes. Filled by reference (an `!include-bytes` embed, a resource output, a CEL expression) or written inline as base64url text without padding, and the runtime asserts the value really is a byte buffer."
 }

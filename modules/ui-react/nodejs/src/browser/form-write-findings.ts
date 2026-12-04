@@ -1,12 +1,12 @@
 import { chainOf, type Binding } from "./delegated.js";
 import { issuePlace, issueText, problemOf } from "./problem-details.js";
-import type { Field } from "./record-fields.js";
+import { landing, placeKey, type Field } from "./record-fields.js";
 import { findingText, type Say } from "./texts.js";
 import type { Finding } from "./validation.js";
 
 /** What a write refuses of a form's record: by the field it lands on, and the rest. */
 export interface PlacedFindings {
-  /** Each wording, by the property of the shown field it lands on. */
+  /** Each wording, by the place (`placeKey`) of the field it lands on, a nested field of an object field included. */
   byField: Record<string, string[]>;
   /** Every other finding, worded with its path, for the write's answer region. */
   other: string[];
@@ -20,13 +20,14 @@ function fieldOf(inputs: Record<string, Binding>, input: string | undefined, sho
   return shown.has(chain.path[0]) ? chain.path[0] : undefined;
 }
 
-function place(found: { input: string | undefined; field: string; whole: string }[], inputs: Record<string, Binding>, fields: Field[]): PlacedFindings {
+function place(found: { input: string | undefined; rest: string[]; field: string; whole: string }[], inputs: Record<string, Binding>, fields: Field[]): PlacedFindings {
   const shown = new Set(fields.map((field) => field.property));
   const placed: PlacedFindings = { byField: {}, other: [] };
-  for (const { input, field, whole } of found) {
+  for (const { input, rest, field, whole } of found) {
     const property = fieldOf(inputs, input, shown);
     if (property === undefined) placed.other.push(whole);
-    else (placed.byField[property] ??= []).push(field);
+    // An input bound to an object field's whole record lands on the nested field its path goes on to name.
+    else (placed.byField[placeKey(landing(fields, [property, ...rest])!)] ??= []).push(field);
   }
   return placed;
 }
@@ -38,7 +39,7 @@ function place(found: { input: string | undefined; field: string; whole: string 
  */
 export function placedFindings(findings: Finding[], inputs: Record<string, Binding>, shown: Field[], say: Say): PlacedFindings {
   return place(
-    findings.map((finding) => ({ input: finding.path[0], field: say(finding.text.key, finding.text.values), whole: findingText(finding, say) })),
+    findings.map((finding) => ({ input: finding.path[0], rest: finding.path.slice(1), field: say(finding.text.key, finding.text.values), whole: findingText(finding, say) })),
     inputs,
     shown,
   );
@@ -50,8 +51,8 @@ export function placedIssues(body: unknown, inputs: Record<string, Binding>, sho
   const found = problem.issues.map((issue) => {
     const { inBody, path } = issuePlace(issue);
     const text = issueText(issue);
-    return { input: inBody ? path[0] : undefined, field: say(text.key, text.values), whole: findingText({ path, text }, say) };
+    return { input: inBody ? path[0] : undefined, rest: path.slice(1), field: say(text.key, text.values), whole: findingText({ path, text }, say) };
   });
   const placed = place(found, inputs, shown);
-  return { byField: Object.fromEntries(Object.entries(placed.byField).map(([property, messages]) => [property, messages[0]])), other: placed.other };
+  return { byField: Object.fromEntries(Object.entries(placed.byField).map(([place, messages]) => [place, messages[0]])), other: placed.other };
 }

@@ -1,0 +1,8 @@
+units:
+  kernel: Fixed
+  analyzer: Fixed
+body: "A reference is resolved where it was written, across modules: an execution zone's
+  key pointer crossing `!ref <Alias>.<name>` now correlates on what that module names (a
+  mismatched transaction is refused before the app runs, and two isolated imports of one
+  library are two targets), and a template body forwarding a reference read off another
+  module's declaration hands its entry the instance that module meant."

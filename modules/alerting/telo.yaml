@@ -1,0 +1,1139 @@
+kind: Telo.Library
+metadata:
+  name: Alerting
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Reliability]
+  description: >-
+    An alert manager any workflow, rule or external system posts alerts to:
+    deduplicates them by labels, routes them through a tree of matchers, groups
+    and paces notifications, mutes them with silences, inhibition and time
+    windows, lets people acknowledge them, escalates the unacknowledged and
+    delivers each notification at least once, in order, from any number of
+    replicas.
+requires: { telo: ">=0.133.0" }
+# One instance per application, so each event is one event whichever module
+# announces it and whichever handles it.
+lifecycle: shared
+imports: { DomainEvents: ../domain-events }
+exports:
+  kinds: [Manager, StoredManager, Store, Receiver, EscalationPolicy, TimeInterval, PostAlerts, ListAlerts, ListAlertGroups, Silence, ExpireSilence, ListSilences, Acknowledge, Unacknowledge, ListNotifications, Dispatcher]
+  resources: [Route, Matcher, InhibitRule, PostableAlert, Notification, AlertFired, AlertResolved, AlertAcknowledged, SilenceCreated, SilenceExpired, NotificationSent, NotificationFailed, AlertsPurged]
+  # The store and manager contracts a backend implements; docs/store-contract.md.
+  code:
+    - specifier: "@telorun/alerting"
+      format: js
+      path: ./nodejs/alerting.mjs
+      source: ./nodejs/src/index.ts
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Matcher
+  description: A condition on one label of an alert; an absent label reads as the empty string.
+schema:
+  type: object
+  additionalProperties: false
+  required: [label, op, value]
+  properties:
+    label: { description: The label compared., type: string, minLength: 1 }
+    op: { description: "Equal, not equal, matches or does not match the pattern.", enum: ["=", "!=", "=~", "!~"] }
+    value: { description: "The value compared, or an RE2 pattern matching the whole value.", type: string }
+  if: { properties: { op: { enum: ["=~", "!~"] } } }
+  then: { properties: { value: { format: regex } } }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: PostableAlert
+  description: An alert as a producer posts it; its labels are its identity.
+schema:
+  type: object
+  additionalProperties: false
+  required: [labels]
+  properties:
+    labels:
+      description: What the alert is about (`alertname`, `service`, `severity`); two posts with equal labels are one alert.
+      type: object
+      minProperties: 1
+      additionalProperties: { type: string }
+    annotations:
+      description: Text about the alert (`summary`, `runbook`), replaced by each post.
+      type: object
+      additionalProperties: { type: string }
+    startsAt: { description: "When it started; omitted, when first posted.", x-telo-type: Telo.Timestamp }
+    endsAt: { description: "When it resolves; a past instant resolves it now, and omitted it resolves unless posted again within the manager's `resolveTimeout`.", x-telo-type: Telo.Timestamp }
+    generatorURL: { description: A link to what produced the alert., type: string }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: InhibitRule
+  description: Mutes alerts matching the target matchers while an alert matching the source matchers fires with the same `equal` labels.
+schema:
+  type: object
+  additionalProperties: false
+  required: [sourceMatchers, targetMatchers]
+  properties:
+    sourceMatchers: { type: array, minItems: 1, items: { $ref: "telo://Self/Matcher" } }
+    targetMatchers: { type: array, minItems: 1, items: { $ref: "telo://Self/Matcher" } }
+    equal:
+      description: Labels the source and the target must share; absent on both counts as equal.
+      type: array
+      items: { type: string, minLength: 1 }
+      default: []
+---
+# Alerting.Route — the routing tree; docs/routing.md. A child takes its parent's
+# receiver, groupBy and intervals unless it sets its own; `escalation` is never inherited.
+kind: Telo.JsonSchema
+metadata:
+  name: Route
+  description: >-
+    A node of the routing tree: which alerts it takes, how it groups them, how
+    often it notifies, when it stays quiet and who it tells.
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    matchers: { description: Every matcher must hold for an alert to take this route., type: array, items: { $ref: "telo://Self/Matcher" } }
+    continue: { description: "After this route matches, try its later siblings too.", type: boolean, default: false }
+    groupBy:
+      description: "Labels whose values make a group; `...` groups by every label. Empty puts every alert of the route in one group."
+      type: array
+      items: { type: string, minLength: 1 }
+    groupWait: { description: How long a new group waits for more alerts before its first notification; default 30s., x-telo-type: { name: Telo.Duration, minimum: 0s } }
+    groupInterval: { description: How long a group waits before telling of changes; default 5m., x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+    repeatInterval:
+      description: "How long before an unchanged, unacknowledged group is told again, and the pause between escalation rounds. Default 4h."
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+    muteTimeIntervals:
+      description: Windows during which the route tells nobody.
+      type: array
+      items: { x-telo-ref: { kind: Self.TimeInterval, use: dependency } }
+    activeTimeIntervals:
+      description: Windows outside which the route tells nobody.
+      type: array
+      items: { x-telo-ref: { kind: Self.TimeInterval, use: dependency } }
+    receiver: { description: Who the route's notifications go to; required on the root route., x-telo-ref: { kind: Self.Receiver, use: call } }
+    escalation: { description: "Who else is told, in turn, while this route's groups go unacknowledged; not inherited by child routes.", x-telo-ref: { kind: Self.EscalationPolicy, use: dependency } }
+    routes: { description: "Child routes, tried in order; the first that matches takes the alert unless it sets `continue`.", type: array, items: { $ref: "telo://Self/Route" } }
+---
+kind: Telo.Abstract
+metadata:
+  name: Manager
+  description: >-
+    An alert manager: takes alerts, lists them and their groups, silences and
+    acknowledges them. Implemented here and by alert managers reached over the
+    network.
+capability: Telo.Provider
+---
+kind: Telo.Abstract
+metadata:
+  name: Store
+  description: >-
+    Durable storage for an alert manager: alerts, their groups, silences, the
+    notification log and the delivery queue, in transactions a manager's change
+    and its event handlers share, with leases so several replicas never flush a
+    group or send a notification twice.
+capability: Telo.Provider
+schema:
+  type: object
+  properties:
+    retention:
+      title: Retention
+      description: How long what has ended is kept before it is purged; each defaults to 120h.
+      type: object
+      additionalProperties: false
+      properties:
+        resolvedAlerts: { description: How long a resolved alert is kept once its groups have told of it., x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+        silences: { description: How long a silence is kept after it ends., x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+        notifications: { description: How long a notification log entry is kept., x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+      default: {}
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Notification
+  description: What a receiver is handed for one notification of a group.
+schema:
+  type: object
+  additionalProperties: false
+  required: [status, receiver, groupLabels, commonLabels, commonAnnotations, alerts, externalUrl]
+  properties:
+    status: { description: "`firing` while an unacknowledged alert fires, `acknowledged` when every firing alert is acknowledged, else `resolved`.", enum: [firing, acknowledged, resolved] }
+    receiver: { description: The receiver's name., type: string }
+    groupLabels: { description: The labels the group is keyed by., type: object, additionalProperties: { type: string } }
+    commonLabels: { description: The labels every alert of the notification shares., type: object, additionalProperties: { type: string } }
+    commonAnnotations: { description: The annotations every alert of the notification shares., type: object, additionalProperties: { type: string } }
+    externalUrl: { description: "The manager's `externalUrl`; null when unset.", type: [string, "null"], format: uri }
+    alerts:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [id, fingerprint, status, acknowledged, labels, annotations, startsAt, endsAt, generatorURL]
+        properties:
+          id: { type: string }
+          fingerprint: { type: string }
+          status: { enum: [firing, resolved] }
+          acknowledged: { type: boolean }
+          labels: { type: object, additionalProperties: { type: string } }
+          annotations: { type: object, additionalProperties: { type: string } }
+          startsAt: { x-telo-type: Telo.Timestamp }
+          endsAt: { description: When it resolved; null while it fires., anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+          generatorURL: { type: string }
+---
+kind: Telo.Definition
+metadata:
+  name: Receiver
+  description: >-
+    Delivers alert notifications through any invocable — mail, SMS, chat, a
+    webhook — with inputs computed from the notification. One call hands one
+    notification to one named integration and returns null; an unknown
+    integration is refused and a failing target's error passes through.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#Receiver]
+schema:
+  type: object
+  additionalProperties: false
+  required: [integrations]
+  properties:
+    integrations:
+      title: Integrations
+      description: By name; the manager hands each every notification it plans for it, and a failing one is retried on its own.
+      type: object
+      minProperties: 1
+      propertyNames: { pattern: "^[a-z_][A-Za-z0-9_]*$" }
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [invoke]
+        properties:
+          invoke:
+            title: Target
+            description: What delivers the notification.
+            x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs }
+          inputs:
+            title: Inputs
+            description: The target's inputs over `notification`.
+            type: object
+            additionalProperties: true
+            default: {}
+            x-telo-context:
+              type: object
+              properties: { notification: { $ref: "telo://Self/Notification" } }
+          sendResolved: { description: Also tell when alerts this integration was told of resolve., type: boolean, default: false }
+          sendAcknowledged: { description: Also tell when alerts this integration was told of are acknowledged., type: boolean, default: false }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [notification, integration]
+    properties:
+      notification: { $ref: "telo://Self/Notification" }
+      integration: { description: The name of the integration to deliver through., type: string }
+outputType: { kind: Telo.JsonSchema, schema: { type: "null" } }
+throws:
+  codes:
+    INTEGRATION_NOT_FOUND:
+      description: The receiver declares no integration of that name.
+      data:
+        type: object
+        additionalProperties: false
+        required: [integration]
+        properties: { integration: { type: string } }
+---
+kind: Telo.Definition
+metadata:
+  name: EscalationPolicy
+  description: >-
+    Escalation for unacknowledged alerts: tells each step's receivers once its
+    delay has passed since a group's first notification, then runs the steps
+    again a given number of times. Acknowledging or resolving stops it.
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#EscalationPolicy]
+schema:
+  type: object
+  additionalProperties: false
+  required: [steps]
+  properties:
+    steps:
+      title: Steps
+      description: Fired in the order of their `after`.
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required: [after, receivers]
+        properties:
+          after: { description: How long after the escalation starts the step fires., x-telo-type: { name: Telo.Duration, minimum: 0s } }
+          receivers:
+            type: array
+            minItems: 1
+            items: { x-telo-ref: { kind: Self.Receiver, use: call } }
+    repeat:
+      title: Repeat
+      description: "How many more times the steps run after the last one, each round starting the route's `repeatInterval` after the previous."
+      type: integer
+      minimum: 0
+      default: 0
+---
+kind: Telo.Definition
+metadata:
+  name: TimeInterval
+  description: >-
+    A recurring window, such as business hours or a weekly maintenance slot:
+    times of day, weekdays, days of the month, months and years, read in a
+    time zone. Routes stay quiet inside a mute window or outside an active one.
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#TimeInterval]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    times:
+      description: "Times of day, `start` inclusive and `end` exclusive (`24:00` the end of the day); an `end` before `start` spans midnight."
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [start, end]
+        properties:
+          start: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+          end: { type: string, pattern: "^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$" }
+    weekdays:
+      description: "Days or `from:to` ranges (`monday:friday`); a range may wrap past Sunday."
+      type: array
+      items: { type: string, pattern: "^(sunday|monday|tuesday|wednesday|thursday|friday|saturday)(:(sunday|monday|tuesday|wednesday|thursday|friday|saturday))?$" }
+    daysOfMonth:
+      description: "Days or ranges (`1:7`); a negative day counts from the month's end (`-1` its last)."
+      type: array
+      items: { type: string, pattern: "^-?([1-9]|[12][0-9]|3[01])(:-?([1-9]|[12][0-9]|3[01]))?$" }
+    months:
+      description: "Months by name or number, or ranges (`june:august`)."
+      type: array
+      items: { type: string, pattern: "^(january|february|march|april|may|june|july|august|september|october|november|december|[1-9]|1[0-2])(:(january|february|march|april|may|june|july|august|september|october|november|december|[1-9]|1[0-2]))?$" }
+    years:
+      description: Years or ranges (`2026:2027`).
+      type: array
+      items: { type: string, pattern: "^[0-9]{4}(:[0-9]{4})?$" }
+    location: { description: The time zone the window is read in., type: string, format: time-zone, default: UTC }
+---
+kind: Telo.Definition
+metadata:
+  name: StoredManager
+  description: >-
+    An alert manager kept in a store of the application: deduplicates posted
+    alerts, routes and groups them, mutes them with silences and inhibit rules,
+    keeps acknowledgements and resolves alerts their producer stops posting.
+    A dispatcher flushes its groups and delivers its notifications.
+extends: Self.Manager
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#StoredManager]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store, route]
+  properties:
+    store:
+      title: Store
+      description: Where alerts, groups, silences and notifications are kept.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+    route: { title: Route, description: The root of the routing tree; it takes every alert its matchers admit., $ref: "telo://Self/Route" }
+    inhibitRules:
+      title: Inhibit rules
+      type: array
+      items: { $ref: "telo://Self/InhibitRule" }
+      default: []
+    resolveTimeout:
+      title: Resolve timeout
+      description: How long an alert posted without `endsAt` fires unless posted again.
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+      default: 5m
+    externalUrl:
+      title: External URL
+      description: The address people reach the alerts at, handed to receivers as `notification.externalUrl`.
+      x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
+  x-telo-resource-rules:
+    - condition: !cel "has(self.route.receiver)"
+      code: ALERTING_ROUTE_RECEIVER_MISSING
+      message: has a root route with no `receiver` — every alert needs somewhere to go, so name one on `route`.
+---
+kind: DomainEvents.Event
+metadata:
+  name: AlertFired
+  description: Announced when an alert starts firing — first posted, or posted again after it resolved.
+schema:
+  type: object
+  additionalProperties: false
+  required: [alert, fingerprint, labels, annotations, startsAt]
+  properties:
+    alert: { type: string }
+    fingerprint: { type: string }
+    labels: { type: object, additionalProperties: { type: string } }
+    annotations: { type: object, additionalProperties: { type: string } }
+    startsAt: { x-telo-type: Telo.Timestamp }
+---
+kind: DomainEvents.Event
+metadata:
+  name: AlertResolved
+  description: "Announced when a firing alert resolves: `posted` by its producer with a past end, or `ended` when its end passed."
+schema:
+  type: object
+  additionalProperties: false
+  required: [alert, fingerprint, labels, startsAt, endsAt, reason]
+  properties:
+    alert: { type: string }
+    fingerprint: { type: string }
+    labels: { type: object, additionalProperties: { type: string } }
+    startsAt: { x-telo-type: Telo.Timestamp }
+    endsAt: { x-telo-type: Telo.Timestamp }
+    reason: { enum: [posted, ended] }
+---
+kind: DomainEvents.Event
+metadata:
+  name: AlertAcknowledged
+  description: Announced when a firing alert is acknowledged, with who acknowledged it.
+schema:
+  type: object
+  additionalProperties: false
+  required: [alert, fingerprint, labels, actor, comment, at]
+  properties:
+    alert: { type: string }
+    fingerprint: { type: string }
+    labels: { type: object, additionalProperties: { type: string } }
+    actor:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties: { kind: { enum: [user, system] }, id: { type: string } }
+    comment: { anyOf: [{ type: string }, { type: "null" }] }
+    at: { x-telo-type: Telo.Timestamp }
+---
+kind: DomainEvents.Event
+metadata: { name: SilenceCreated, description: Announced when a silence is created. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [silence, matchers, startsAt, endsAt, createdBy, comment]
+  properties:
+    silence: { type: string }
+    matchers: { type: array, items: { $ref: "telo://Self/Matcher" } }
+    startsAt: { x-telo-type: Telo.Timestamp }
+    endsAt: { x-telo-type: Telo.Timestamp }
+    createdBy: { type: string }
+    comment: { type: string }
+---
+kind: DomainEvents.Event
+metadata:
+  name: SilenceExpired
+  description: "Announced when a silence stops muting: expired on `requested`, or `ended` when its end passed."
+schema:
+  type: object
+  additionalProperties: false
+  required: [silence, matchers, endsAt, reason]
+  properties:
+    silence: { type: string }
+    matchers: { type: array, items: { $ref: "telo://Self/Matcher" } }
+    endsAt: { x-telo-type: Telo.Timestamp }
+    reason: { enum: [requested, ended] }
+---
+kind: DomainEvents.Event
+metadata:
+  name: NotificationSent
+  description: Announced when an integration took a notification.
+schema:
+  type: object
+  additionalProperties: false
+  required: [notification, group, receiver, integration, status, attempt]
+  properties:
+    notification: { type: string }
+    group: { type: string }
+    receiver: { type: string }
+    integration: { description: The integration's name on the receiver., type: string }
+    status: { enum: [firing, acknowledged, resolved] }
+    attempt: { type: integer, minimum: 1 }
+---
+kind: DomainEvents.Event
+metadata:
+  name: NotificationFailed
+  description: Announced when an attempt to deliver a notification failed, saying whether it is tried again.
+schema:
+  type: object
+  additionalProperties: false
+  required: [notification, group, receiver, integration, status, attempt, error, retrying]
+  properties:
+    notification: { type: string }
+    group: { type: string }
+    receiver: { type: string }
+    integration: { type: string }
+    status: { enum: [firing, acknowledged, resolved] }
+    attempt: { type: integer, minimum: 1 }
+    error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties: { code: { type: string }, message: { type: string } }
+    retrying: { type: boolean }
+---
+kind: DomainEvents.Event
+metadata:
+  name: AlertsPurged
+  description: Announced when retention removed resolved alerts, ended silences or notification log entries, with how many of each.
+schema:
+  type: object
+  additionalProperties: false
+  required: [alerts, silences, notifications]
+  properties:
+    alerts: { type: integer, minimum: 0 }
+    silences: { type: integer, minimum: 0 }
+    notifications: { type: integer, minimum: 0 }
+---
+kind: Telo.Definition
+metadata:
+  name: PostAlerts
+  description: >-
+    Posts alerts to a manager: a new label set starts firing, a repeated one
+    stays firing and is updated, and one with a past `endsAt` resolves. Answers
+    each alert's id and state, in order.
+capability: Telo.Invocable
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [alerts]
+    properties: { alerts: { type: array, items: { $ref: "telo://Self/PostableAlert" } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [alerts]
+    properties:
+      alerts:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, fingerprint, status]
+          properties: { id: { type: string }, fingerprint: { type: string }, status: { enum: [firing, resolved] } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  properties:
+    manager: { title: Manager, x-telo-ref: { kind: Self.Manager, use: dependency } }
+resources:
+  - kind: Self.AlertPoster
+    metadata: { name: operation }
+    manager: !cel "self.manager"
+    alertFired: { kind: DomainEvents.Emit, event: !ref AlertFired }
+    alertResolved: { kind: DomainEvents.Emit, event: !ref AlertResolved }
+invoke: !ref operation
+---
+# Not exported: the code behind PostAlerts, announcing each change inside its transaction.
+kind: Telo.Definition
+metadata:
+  name: AlertPoster
+  description: Posts alerts to a manager and announces each alert that fires or resolves inside the posting transaction.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#AlertPoster]
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager, alertFired, alertResolved]
+  properties:
+    manager: { x-telo-ref: { kind: Self.Manager, use: dependency } }
+    alertFired:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /manager/store
+        atomic: a failing handler rolls the change back, so what a handler kept of it would describe a change the store does not hold
+        noSuspend: the change's transaction stays open while handlers run
+    alertResolved:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /manager/store
+        atomic: a failing handler rolls the change back, so what a handler kept of it would describe a change the store does not hold
+        noSuspend: the change's transaction stays open while handlers run
+---
+kind: Telo.Definition
+metadata:
+  name: ListAlerts
+  description: >-
+    Lists a manager's alerts with their state — active, silenced, inhibited,
+    acknowledged or resolved — filtered by label matchers, state and receiver.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#ListAlerts]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      filter: { description: Every matcher must hold for an alert to be listed., type: array, items: { $ref: "telo://Self/Matcher" } }
+      active: { description: List firing alerts nothing mutes; default true., type: boolean }
+      silenced: { description: List silenced alerts; default true., type: boolean }
+      inhibited: { description: List inhibited alerts; default true., type: boolean }
+      resolved: { description: List resolved alerts still kept; default false., type: boolean }
+      receiver: { description: List only alerts routed to this receiver., type: string }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [alerts]
+    properties:
+      alerts:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, fingerprint, labels, annotations, startsAt, endsAt, updatedAt, generatorURL, receivers, status]
+          properties:
+            id: { type: string }
+            fingerprint: { type: string }
+            labels: { type: object, additionalProperties: { type: string } }
+            annotations: { type: object, additionalProperties: { type: string } }
+            startsAt: { x-telo-type: Telo.Timestamp }
+            endsAt: { description: When it resolves or resolved., x-telo-type: Telo.Timestamp }
+            updatedAt: { x-telo-type: Telo.Timestamp }
+            generatorURL: { type: string }
+            receivers: { type: array, items: { type: string } }
+            status:
+              type: object
+              additionalProperties: false
+              required: [state, silencedBy, inhibitedBy, acknowledged]
+              properties:
+                state: { enum: [active, suppressed, resolved] }
+                silencedBy: { type: array, items: { type: string } }
+                inhibitedBy: { description: The firing alerts inhibiting it., type: array, items: { type: string } }
+                acknowledged:
+                  anyOf:
+                    - type: object
+                      additionalProperties: false
+                      required: [actor, comment, at]
+                      properties:
+                        actor:
+                          type: object
+                          additionalProperties: false
+                          required: [kind, id]
+                          properties: { kind: { enum: [user, system] }, id: { type: string } }
+                        comment: { anyOf: [{ type: string }, { type: "null" }] }
+                        at: { x-telo-type: Telo.Timestamp }
+                    - { type: "null" }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  properties:
+    manager: { title: Manager, x-telo-ref: { kind: Self.Manager, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: ListAlertGroups
+  description: Lists a manager's alert groups — the alerts each route groups together — with their firing alerts, filtered by label matchers and receiver.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#ListAlertGroups]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      filter: { description: Every matcher must hold for an alert to be listed; a group with none listed is left out., type: array, items: { $ref: "telo://Self/Matcher" } }
+      receiver: { type: string }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [groups]
+    properties:
+      groups:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, labels, receiver, alerts]
+          properties:
+            id: { type: string }
+            labels: { type: object, additionalProperties: { type: string } }
+            receiver: { type: string }
+            alerts:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, fingerprint, labels, annotations, startsAt, endsAt, updatedAt, generatorURL, receivers, status]
+                properties:
+                  id: { type: string }
+                  fingerprint: { type: string }
+                  labels: { type: object, additionalProperties: { type: string } }
+                  annotations: { type: object, additionalProperties: { type: string } }
+                  startsAt: { x-telo-type: Telo.Timestamp }
+                  endsAt: { description: When it resolves or resolved., x-telo-type: Telo.Timestamp }
+                  updatedAt: { x-telo-type: Telo.Timestamp }
+                  generatorURL: { type: string }
+                  receivers: { type: array, items: { type: string } }
+                  status:
+                    type: object
+                    additionalProperties: false
+                    required: [state, silencedBy, inhibitedBy, acknowledged]
+                    properties:
+                      state: { enum: [active, suppressed, resolved] }
+                      silencedBy: { type: array, items: { type: string } }
+                      inhibitedBy: { description: The firing alerts inhibiting it., type: array, items: { type: string } }
+                      acknowledged:
+                        anyOf:
+                          - type: object
+                            additionalProperties: false
+                            required: [actor, comment, at]
+                            properties:
+                              actor:
+                                type: object
+                                additionalProperties: false
+                                required: [kind, id]
+                                properties: { kind: { enum: [user, system] }, id: { type: string } }
+                              comment: { anyOf: [{ type: string }, { type: "null" }] }
+                              at: { x-telo-type: Telo.Timestamp }
+                          - { type: "null" }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  properties:
+    manager: { title: Manager, x-telo-ref: { kind: Self.Manager, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: Silence
+  description: >-
+    Creates a silence muting every alert its matchers match between `startsAt`
+    and `endsAt`, with who made it and why. Answers its id; refuses a silence
+    that ends before it starts, ends in the past or would mute every alert.
+capability: Telo.Invocable
+throws:
+  codes:
+    SILENCE_INVALID:
+      description: The silence ends before it starts or in the past, or its matchers match every alert.
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties: { reason: { type: string } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [matchers, endsAt, createdBy, comment]
+    properties:
+      matchers: { type: array, minItems: 1, items: { $ref: "telo://Self/Matcher" } }
+      startsAt: { description: "Omitted, now.", x-telo-type: Telo.Timestamp }
+      endsAt: { x-telo-type: Telo.Timestamp }
+      createdBy: { type: string, minLength: 1 }
+      comment: { type: string }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [id], properties: { id: { type: string } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  properties:
+    manager: { title: Manager, x-telo-ref: { kind: Self.Manager, use: dependency } }
+resources:
+  - kind: Self.SilenceCreator
+    metadata: { name: operation }
+    manager: !cel "self.manager"
+    silenceCreated: { kind: DomainEvents.Emit, event: !ref SilenceCreated }
+invoke: !ref operation
+---
+# Not exported: the code behind Silence.
+kind: Telo.Definition
+metadata:
+  name: SilenceCreator
+  description: Creates a silence and announces it inside the creating transaction.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#SilenceCreator]
+throws:
+  codes:
+    SILENCE_INVALID:
+      description: The silence ends before it starts or in the past, or its matchers match every alert.
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties: { reason: { type: string } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager, silenceCreated]
+  properties:
+    manager: { x-telo-ref: { kind: Self.Manager, use: dependency } }
+    silenceCreated:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /manager/store
+        atomic: a failing handler rolls the change back, so what a handler kept of it would describe a change the store does not hold
+        noSuspend: the change's transaction stays open while handlers run
+---
+kind: Telo.Definition
+metadata:
+  name: ExpireSilence
+  description: Ends an active or pending silence now. Raises when no such silence exists or it has already ended.
+capability: Telo.Invocable
+throws:
+  codes:
+    SILENCE_NOT_FOUND:
+      description: No active or pending silence has the id.
+      data:
+        type: object
+        additionalProperties: false
+        required: [silence]
+        properties: { silence: { type: string } }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [id], properties: { id: { type: string } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  properties:
+    manager: { title: Manager, x-telo-ref: { kind: Self.Manager, use: dependency } }
+resources:
+  - kind: Self.SilenceExpirer
+    metadata: { name: operation }
+    manager: !cel "self.manager"
+    silenceExpired: { kind: DomainEvents.Emit, event: !ref SilenceExpired }
+invoke: !ref operation
+---
+# Not exported: the code behind ExpireSilence.
+kind: Telo.Definition
+metadata:
+  name: SilenceExpirer
+  description: Ends a silence and announces it inside the ending transaction.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#SilenceExpirer]
+throws:
+  codes:
+    SILENCE_NOT_FOUND:
+      description: No active or pending silence has the id.
+      data:
+        type: object
+        additionalProperties: false
+        required: [silence]
+        properties: { silence: { type: string } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager, silenceExpired]
+  properties:
+    manager: { x-telo-ref: { kind: Self.Manager, use: dependency } }
+    silenceExpired:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /manager/store
+        atomic: a failing handler rolls the change back, so what a handler kept of it would describe a change the store does not hold
+        noSuspend: the change's transaction stays open while handlers run
+---
+kind: Telo.Definition
+metadata:
+  name: ListSilences
+  description: "Lists a manager's silences with their state — pending, active or expired — filtered by matchers on the silences' own matchers."
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#ListSilences]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      filter: { description: "Each must match the value of a silence's matcher on the same label.", type: array, items: { $ref: "telo://Self/Matcher" } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [silences]
+    properties:
+      silences:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, matchers, startsAt, endsAt, createdBy, comment, updatedAt, status]
+          properties:
+            id: { type: string }
+            matchers: { type: array, items: { $ref: "telo://Self/Matcher" } }
+            startsAt: { x-telo-type: Telo.Timestamp }
+            endsAt: { x-telo-type: Telo.Timestamp }
+            createdBy: { type: string }
+            comment: { type: string }
+            updatedAt: { x-telo-type: Telo.Timestamp }
+            status:
+              type: object
+              additionalProperties: false
+              required: [state]
+              properties: { state: { enum: [pending, active, expired] } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  properties:
+    manager: { title: Manager, x-telo-ref: { kind: Self.Manager, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: Acknowledge
+  description: >-
+    Acknowledges firing alerts — one by id, or every one its matchers match —
+    on behalf of a person or a system, which stops their escalation and repeat
+    notifications until they resolve or are unacknowledged. Answers the alerts
+    newly acknowledged.
+capability: Telo.Invocable
+throws:
+  codes:
+    ALERT_NOT_FOUND:
+      description: No firing alert has the id.
+      data: { type: object, additionalProperties: false, required: [alert], properties: { alert: { type: string } } }
+    ACKNOWLEDGEMENT_UNSUPPORTED: { description: The manager cannot acknowledge alerts. }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [actor]
+    properties:
+      alert: { description: The id of one firing alert., type: string }
+      matchers: { description: Every firing alert these match., type: array, minItems: 1, items: { $ref: "telo://Self/Matcher" } }
+      actor:
+        description: Who acts.
+        type: object
+        additionalProperties: false
+        required: [kind, id]
+        properties: { kind: { enum: [user, system] }, id: { type: string, minLength: 1 } }
+      comment: { type: string }
+    oneOf: [{ required: [alert] }, { required: [matchers] }]
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [acknowledged], properties: { acknowledged: { type: array, items: { type: string } } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  properties:
+    manager: { title: Manager, x-telo-ref: { kind: Self.Manager, use: dependency } }
+resources:
+  - kind: Self.Acknowledger
+    metadata: { name: operation }
+    manager: !cel "self.manager"
+    alertAcknowledged: { kind: DomainEvents.Emit, event: !ref AlertAcknowledged }
+invoke: !ref operation
+---
+# Not exported: the code behind Acknowledge.
+kind: Telo.Definition
+metadata:
+  name: Acknowledger
+  description: Acknowledges alerts and announces each inside the acknowledging transaction.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#Acknowledger]
+throws:
+  codes:
+    ALERT_NOT_FOUND:
+      description: No firing alert has the id.
+      data: { type: object, additionalProperties: false, required: [alert], properties: { alert: { type: string } } }
+    ACKNOWLEDGEMENT_UNSUPPORTED: { description: The manager cannot acknowledge alerts. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager, alertAcknowledged]
+  properties:
+    manager: { x-telo-ref: { kind: Self.Manager, use: dependency } }
+    alertAcknowledged:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /manager/store
+        atomic: a failing handler rolls the change back, so what a handler kept of it would describe a change the store does not hold
+        noSuspend: the change's transaction stays open while handlers run
+---
+kind: Telo.Definition
+metadata:
+  name: Unacknowledge
+  description: >-
+    Withdraws the acknowledgement of firing alerts — one by id, or every one
+    its matchers match — so their escalation and repeat notifications resume.
+    Answers the alerts no longer acknowledged.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#Unacknowledge]
+throws:
+  codes:
+    ALERT_NOT_FOUND:
+      description: No firing alert has the id.
+      data: { type: object, additionalProperties: false, required: [alert], properties: { alert: { type: string } } }
+    ACKNOWLEDGEMENT_UNSUPPORTED: { description: The manager cannot acknowledge alerts. }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [actor]
+    properties:
+      alert: { description: The id of one firing alert., type: string }
+      matchers: { description: Every firing alert these match., type: array, minItems: 1, items: { $ref: "telo://Self/Matcher" } }
+      actor:
+        description: Who acts.
+        type: object
+        additionalProperties: false
+        required: [kind, id]
+        properties: { kind: { enum: [user, system] }, id: { type: string, minLength: 1 } }
+      comment: { type: string }
+    oneOf: [{ required: [alert] }, { required: [matchers] }]
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [unacknowledged], properties: { unacknowledged: { type: array, items: { type: string } } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  properties:
+    manager: { title: Manager, x-telo-ref: { kind: Self.Manager, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: ListNotifications
+  description: >-
+    Pages through a manager's notification log, newest first: every
+    notification it made, who it went to, its state and how many attempts it
+    took, filtered by group and receiver.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#ListNotifications]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      group: { type: string }
+      receiver: { description: A receiver's name., type: string }
+      limit: { type: integer, minimum: 1, maximum: 1000, default: 100 }
+      cursor: { description: The `next` of the previous page., type: string }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [notifications]
+    properties:
+      notifications:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, group, receiver, integration, status, alerts, state, attempts, lastError, createdAt, updatedAt, sentAt]
+          properties:
+            id: { type: string }
+            group: { type: string }
+            receiver: { type: string }
+            integration: { type: string }
+            status: { enum: [firing, acknowledged, resolved] }
+            alerts: { type: array, items: { type: string } }
+            state: { description: "`pending` until an attempt succeeds, `failed` once retries are exhausted or the integration is not declared.", enum: [pending, sent, failed] }
+            attempts: { type: integer }
+            lastError:
+              anyOf:
+                - { type: object, additionalProperties: false, required: [code, message], properties: { code: { type: string }, message: { type: string } } }
+                - { type: "null" }
+            createdAt: { x-telo-type: Telo.Timestamp }
+            updatedAt: { x-telo-type: Telo.Timestamp }
+            sentAt: { anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+      next: { description: Present when more entries follow., type: string }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  properties:
+    manager: { title: Manager, x-telo-ref: { kind: Self.StoredManager, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: Dispatcher
+  description: >-
+    Flushes a manager's alert groups when they are due and delivers their
+    notifications at least once, in order per group, receiver and integration, with
+    retries and backoff; resolves alerts nobody re-posts, ends silences and
+    purges past retention. Any number of replicas share the work.
+capability: Telo.Service
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  properties:
+    manager:
+      title: Manager
+      description: The manager whose groups and notifications this dispatches.
+      x-telo-ref: { kind: Self.StoredManager, use: dependency }
+    concurrency:
+      title: Concurrency
+      description: The most groups flushed and notifications delivered at once by this replica.
+      type: integer
+      minimum: 1
+      maximum: 64
+      default: 4
+resources:
+  - kind: Self.DispatchLoop
+    metadata: { name: loop }
+    manager: !cel "self.manager"
+    concurrency: !cel "self.concurrency"
+    alertResolved: { kind: DomainEvents.Emit, event: !ref AlertResolved }
+    silenceExpired: { kind: DomainEvents.Emit, event: !ref SilenceExpired }
+    notificationSent: { kind: DomainEvents.Emit, event: !ref NotificationSent }
+    notificationFailed: { kind: DomainEvents.Emit, event: !ref NotificationFailed }
+    alertsPurged: { kind: DomainEvents.Emit, event: !ref AlertsPurged }
+targets: [!ref loop]
+---
+# Not exported: the code behind Dispatcher.
+kind: Telo.Definition
+metadata:
+  name: DispatchLoop
+  description: Runs a manager's dispatch passes and announces each change a pass makes inside its transaction.
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#DispatchLoop]
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager, alertResolved, silenceExpired, notificationSent, notificationFailed, alertsPurged]
+  properties:
+    manager: { x-telo-ref: { kind: Self.StoredManager, use: dependency } }
+    concurrency: { type: integer, minimum: 1, maximum: 64, default: 4 }
+    alertResolved:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /manager/store
+        atomic: a failing handler rolls the change back, so what a handler kept of it would describe a change the store does not hold
+        noSuspend: the change's transaction stays open while handlers run
+    silenceExpired:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /manager/store
+        atomic: a failing handler rolls the change back, so what a handler kept of it would describe a change the store does not hold
+        noSuspend: the change's transaction stays open while handlers run
+    notificationSent:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /manager/store
+        atomic: a failing handler rolls the change back, so what a handler kept of it would describe a change the store does not hold
+        noSuspend: the change's transaction stays open while handlers run
+    notificationFailed:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /manager/store
+        atomic: a failing handler rolls the change back, so what a handler kept of it would describe a change the store does not hold
+        noSuspend: the change's transaction stays open while handlers run
+    alertsPurged:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /manager/store
+        atomic: a failing handler rolls the change back, so what a handler kept of it would describe a change the store does not hold
+        noSuspend: the change's transaction stays open while handlers run

@@ -1,6 +1,7 @@
 /**
- * The single reader of the two execution-zone annotations —
- * `x-telo-provides-zone` and `x-telo-requires-zone` (see
+ * The single reader of the execution-zone annotations —
+ * `x-telo-provides-zone`, `x-telo-requires-zone`, `x-telo-violates-zone` and
+ * `x-telo-zone-enlists` (see
  * `kernel/specs/execution-zones.md`). The analyzer's zone projection, the
  * kernel's `withZone` / `requireZone`, and any editor surface all recognise a
  * zone slot here and nowhere else, the same one-accessor rule `ref-slot.ts`
@@ -23,6 +24,15 @@
  *     zone: Self.Transaction
  *     key: [/connection, /transaction/connection]  # ordered, first hit wins
  *     reason: the statement would execute outside any transaction
+ *
+ *   x-telo-requires-zone:                          # kindless: any zone keyed on
+ *     key: /queue/connection                       # the target that declares
+ *     attributes: [atomic]                         # every listed attribute
+ *     reason: the message would commit without the work that sent it
+ *
+ *   x-telo-zone-enlists: /connection               # at a kind's schema root: a
+ *                                                  # zone keyed on an instance is
+ *                                                  # keyed on what this names too
  */
 
 import { ZONE_ATTRIBUTES, type ZoneAttributes } from "@telorun/sdk";
@@ -39,6 +49,7 @@ import {
 const PROVIDES = "x-telo-provides-zone";
 const REQUIRES = "x-telo-requires-zone";
 const VIOLATES = "x-telo-violates-zone";
+const ENLISTS = "x-telo-zone-enlists";
 
 /** A body slot that establishes the declaring kind's zone when dispatched
  *  through. The zone's identity is always the declaring kind — the annotation
@@ -64,8 +75,9 @@ export interface ProvidesZoneSlot {
 export interface RequiresZoneSlot {
   /** The providing kind, alias-qualified as authored (`Self.Transaction`,
    *  `<Alias>.<Kind>`) on a written document — canonical `<module>.<Kind>` on
-   *  the registered copy, derived in the declaring scope. */
-  zone: string;
+   *  the registered copy, derived in the declaring scope. Absent = kindless:
+   *  any zone keyed on the target whose slot declares every listed attribute. */
+  zone?: string;
   /** Ordered self-relative JSON pointers tried in order, first hit winning; a
    *  pointer may traverse a `!ref` into the referenced resource's own field.
    *  Empty = uncorrelated. */
@@ -149,7 +161,8 @@ export function readRequiresZone(node: Record<string, any> | undefined): Require
   if (typeof raw === "string" && raw) return { zone: raw, key: [], attributes: [] };
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const obj = raw as Record<string, unknown>;
-  if (typeof obj.zone !== "string" || !obj.zone) return undefined;
+  const zone = typeof obj.zone === "string" && obj.zone ? obj.zone : undefined;
+  if (obj.zone !== undefined && zone === undefined) return undefined;
   // One filter for both spellings — see `isPointer`.
   const key = (Array.isArray(obj.key) ? obj.key : [obj.key]).filter(isPointer);
   // Unknown names are dropped here and reported by `validate-zone-slots`, the
@@ -159,7 +172,9 @@ export function readRequiresZone(node: Record<string, any> | undefined): Require
   const attributes = (Array.isArray(obj.attributes) ? obj.attributes : []).filter(
     (a): a is string => typeof a === "string" && ZONE_ATTRIBUTES.has(a),
   );
-  const slot: RequiresZoneSlot = { zone: obj.zone, key, attributes };
+  // A requirement naming neither a kind nor a guarantee asks for nothing.
+  if (zone === undefined && attributes.length === 0) return undefined;
+  const slot: RequiresZoneSlot = { ...(zone !== undefined ? { zone } : {}), key, attributes };
   if (typeof obj.reason === "string") slot.reason = obj.reason;
   return slot;
 }
@@ -209,6 +224,25 @@ export function hasRequiresZone(node: Record<string, any> | undefined): boolean 
 }
 
 /**
+ * The resources a kind ENLISTS into a zone keyed on one of its instances: a
+ * schema-root `x-telo-zone-enlists`, one self-relative pointer or an ordered
+ * list, each resolved from the instance where it was written, as a requirement
+ * key is. A zone keyed on the instance is keyed on each resource a pointer
+ * resolves to as well, so a store-generic module keys its zone on the store and
+ * the store says which connection its work runs on. Malformed entries are
+ * dropped here and reported by `validate-zone-slots`.
+ */
+export function readZoneEnlists(node: Record<string, any> | undefined): string[] {
+  const raw = node?.[ENLISTS];
+  return (Array.isArray(raw) ? raw : [raw]).filter(isPointer);
+}
+
+/** True when the node carries `x-telo-zone-enlists` in any shape, valid or not. */
+export function hasZoneEnlists(node: Record<string, any> | undefined): boolean {
+  return node?.[ENLISTS] !== undefined;
+}
+
+/**
  * `annotationHolder` with its requires-zone kind name mapped through `map`, in
  * whichever shape it is written — a copy, or the holder itself when nothing
  * maps: the derivation-side twin of {@link readRequiresZone}, mirroring
@@ -240,6 +274,13 @@ export const providesZoneReads: ReadReporter = ({ value }) => {
     ? [{ kind: "reference", keys: placeAt([], pointer), transitive: false, reads: READS_IDENTITY }]
     : [];
 };
+
+/** What `x-telo-zone-enlists` reads: each pointer, which may cross a
+ *  reference — a zone keyed on the resource is told apart by what they name. */
+export const zoneEnlistsReads: ReadReporter = ({ value }) =>
+  (Array.isArray(value) ? value : [value])
+    .filter((pointer): pointer is string => typeof pointer === "string")
+    .map((pointer) => ({ kind: "reference", keys: crossingPlace(pointer), transitive: true, reads: pointerReads([pointer]) }));
 
 /** What `x-telo-requires-zone` reads: whoever reaches the resource — in each,
  *  the scope at the slot reaching it, where the zone it runs in is provided —

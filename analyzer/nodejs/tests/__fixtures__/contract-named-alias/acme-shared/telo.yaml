@@ -1,0 +1,13 @@
+# Shared behaviour of a family of engines, written against the contract.
+kind: Telo.Library
+metadata: { name: AcmeShared }
+imports: { Acme: ../acme-contract }
+exports: { kinds: [Store] }
+---
+kind: Telo.Abstract
+metadata: { name: Store }
+extends: Acme.Store
+schema:
+  type: object
+  required: [retention]
+  properties: { retention: { type: string } }

@@ -1,0 +1,80 @@
+# A recording rule writes its source's samples at each evaluation, at the
+# aligned instant less the group's query offset, and an alerting rule after it in
+# the same group reads what it wrote in that same evaluation.
+kind: Telo.Application
+metadata:
+  name: AlertRulesRecording
+  version: 1.0.0
+  description: Recorded series at aligned instants, visible to the rules after the recording rule.
+lang: en
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: raw }
+---
+kind: Fixture.Feed
+metadata: { name: derived }
+---
+kind: Fixture.SetFeed
+metadata: { name: setRaw }
+feed: !ref raw
+---
+kind: Fixture.FeedWrites
+metadata: { name: writes }
+feed: !ref derived
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+kind: AlertRules.RuleGroup
+metadata: { name: pipeline }
+store: !ref store
+name: pipeline
+interval: 100ms
+queryOffset: 50ms
+rules:
+  - kind: AlertRules.RecordingRule
+    name: Doubled
+    source: { kind: Fixture.FeedSource, feed: !ref raw }
+    inputs: { scale: 2 }
+    record: { kind: Fixture.FeedRecord, feed: !ref derived }
+  - kind: AlertRules.AlertingRule
+    name: DoubledHigh
+    source: { kind: Fixture.FeedSource, feed: !ref derived }
+    condition: !cel "sample.value > 10.0"
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - name: set
+    invoke: !ref setRaw
+    inputs: { samples: [{ labels: { service: a }, value: 6 }] }
+  - { name: evaluation, invoke: !ref evaluated, inputs: { group: pipeline } }
+  - { name: written, invoke: !ref writes }
+  - name: recorded
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        aligned: !cel "steps.written.result.writes.all(w, w.time % 100 == 50)"
+        atEvaluation: !cel "steps.written.result.writes.filter(w, w.time == steps.evaluation.result.at - 50).map(w, w.samples)"
+        rules: !cel "steps.evaluation.result.rules.map(r, [r.name, r.health])"
+        firedInRecordingEvaluation: !cel "steps.evaluation.result.series.map(s, [s.state, s.value, steps.written.result.writes.filter(w, size(w.samples) == 1)[0].time + 50 == s.activeAt])"
+      expected:
+        aligned: true
+        atEvaluation: [[{ labels: { service: a }, value: 12 }]]
+        rules: [[Doubled, ok], [DoubledHigh, ok]]
+        firedInRecordingEvaluation: [[firing, 12, true]]

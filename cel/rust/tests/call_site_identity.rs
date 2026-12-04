@@ -73,7 +73,7 @@ fn answers_every_call_of_the_library_and_the_catalog_the_same_cold_as_warm() {
         }
     }
     assert_eq!(differences, Vec::<String>::new());
-    assert_eq!(functions.len(), 300);
+    assert_eq!(functions.len(), 301);
 }
 
 /// One site, several argument types, each with Node's answer.

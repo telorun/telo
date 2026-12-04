@@ -1,0 +1,25 @@
+# A metric sink unwound last, writing asynchronously into a store it holds,
+# which closes when it is unwound.
+kind: Telo.Application
+metadata: { name: MetricSinkStoreApp, version: 1.0.0 }
+metrics:
+  sinks:
+    - { kind: Self.StoringSink, store: !ref store, interval: 60s }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/sink.mjs#store]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: StoringSink }
+extends: Telo.MetricSink
+controllers: [pkg:telo/local/js?path=./nodejs/sink.mjs#sink]
+schema:
+  type: object
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }
+---
+kind: Self.Store
+metadata: { name: store }

@@ -1,0 +1,17 @@
+# A connection and the holder naming it, both exported: a key pointer crossing
+# `!ref ZoneLib.holder` continues in this module, where `!ref conn` was written.
+kind: Telo.Library
+metadata:
+  name: ZoneLib
+  version: 1.0.0
+  description: Fixture library exporting a connection and a holder naming it.
+imports: { Kinds: ../../../root-zone/kinds, SQLite: ../../../../../../modules/sqlite }
+exports: { resources: [conn, holder] }
+---
+kind: SQLite.Connection
+metadata: { name: conn }
+file: ":memory:"
+---
+kind: Kinds.Holder
+metadata: { name: holder }
+connection: !ref conn

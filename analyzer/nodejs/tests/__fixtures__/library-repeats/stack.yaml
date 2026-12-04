@@ -1,0 +1,29 @@
+# A library declaring the holder and both consumers itself.
+kind: Telo.Library
+metadata: { name: Stack }
+imports: { Acme: ./kinds.yaml, Views: ./views.yaml }
+exports: { resources: [holder, api, board] }
+---
+kind: Acme.Item
+metadata: { name: cpu }
+label: CPU
+---
+kind: Acme.Item
+metadata: { name: disk }
+label: Disk
+---
+kind: Acme.Holder
+metadata: { name: holder }
+items: { load: !ref cpu, space: !ref disk }
+---
+kind: Acme.Relay
+metadata: { name: relay }
+holder: !ref holder
+---
+kind: Views.Api
+metadata: { name: api }
+holder: !ref holder
+---
+kind: Views.Board
+metadata: { name: board }
+relay: !ref relay

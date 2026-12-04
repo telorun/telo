@@ -1,0 +1,106 @@
+# An unacknowledged group's steps reach their receivers; an acknowledgement stops it and
+# a child route does not inherit it. When each step and round is due is planFlush's unit
+# test: a stalled process could merge any rounds spaced closely enough for a test.
+kind: Telo.Application
+metadata:
+  name: AlertingEscalation
+  version: 1.0.0
+  description: An escalation policy reaching its steps' receivers, stopped by an acknowledgement and not inherited.
+imports:
+  Alerting: ../
+  Fixture: ./__fixtures__/memory-store
+  Timer: ../../timer
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+---
+kind: Alerting.Receiver
+metadata: { name: primary }
+integrations:
+  page: { invoke: !ref pager, inputs: { to: !cel "notification.receiver", alert: !cel "notification.groupLabels.alertname" } }
+---
+kind: Alerting.Receiver
+metadata: { name: lead }
+integrations:
+  page: { invoke: !ref pager, inputs: { to: !cel "notification.receiver", alert: !cel "notification.groupLabels.alertname" } }
+---
+kind: Alerting.Receiver
+metadata: { name: director }
+integrations:
+  page: { invoke: !ref pager, inputs: { to: !cel "notification.receiver", alert: !cel "notification.groupLabels.alertname" } }
+---
+kind: Alerting.EscalationPolicy
+metadata: { name: ladder }
+steps:
+  - { after: 11s, receivers: [!ref lead] }
+  - { after: 11500ms, receivers: [!ref director] }
+repeat: 1
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route:
+  receiver: !ref primary
+  escalation: !ref ladder
+  groupBy: [alertname]
+  groupWait: 0s
+  groupInterval: 100ms
+  repeatInterval: 11s
+  routes: [{ matchers: [{ label: team, op: "=", value: child }] }]
+---
+kind: Alerting.PostAlerts
+metadata: { name: post }
+manager: !ref manager
+---
+kind: Fixture.Received
+metadata: { name: paged }
+inbox: !ref pager
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Alerting.Dispatcher
+    metadata: { name: dispatcher }
+    manager: !ref manager
+targets: [!ref dispatcher]
+steps:
+  - name: acked
+    invoke: !ref post
+    inputs: { alerts: [{ labels: { alertname: Acked }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - { name: paged, invoke: !ref paged }
+  - { name: polls, value: 0 }
+  - name: untilAckedPaged
+    while: !cel "size(steps.paged.result.accepted) < 1 && steps.polls.result < 300"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: paged, invoke: !ref paged }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: acknowledged
+    invoke: { kind: Alerting.Acknowledge, manager: !ref manager }
+    inputs: { alert: !cel "steps.acked.result.alerts[0].id", actor: { kind: user, id: ada } }
+  - name: escalated
+    invoke: !ref post
+    inputs:
+      alerts:
+        - { labels: { alertname: Escalated }, endsAt: "2999-01-01T00:00:00Z" }
+        - { labels: { alertname: Child, team: child }, endsAt: "2999-01-01T00:00:00Z" }
+  - { name: polls, value: 0 }
+  - name: untilDirector
+    while: !cel "!steps.paged.result.accepted.exists(p, p.to == 'director') && steps.polls.result < 500"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+      - { name: paged, invoke: !ref paged }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: escalations
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        reached: !cel "['lead', 'director'].map(r, steps.paged.result.accepted.exists(p, p.to == r && p.alert == 'Escalated'))"
+        onlyUnacknowledged: !cel "steps.paged.result.accepted.filter(p, p.to != 'primary').all(p, p.alert == 'Escalated')"
+        inherited: !cel "steps.paged.result.accepted.exists(p, p.to == 'primary' && p.alert == 'Child')"
+      expected: { reached: [true, true], onlyUnacknowledged: true, inherited: true }

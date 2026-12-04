@@ -40,10 +40,12 @@ const CONDITIONAL_KEYS = ["then", "else"] as const;
  * conditional's branches, a document-local `$ref` (against the document the node
  * sits in) and a named shape (`external`, entered as a document of its own) — or
  * undefined when it holds none. Each node is visited once, so a recursive shape ends.
+ * A member of the value itself named in `omit` is not walked.
  */
 export function liveValueIn(
   schema: unknown,
   external?: ExternalSchemaResolver,
+  omit: readonly string[] = [],
 ): LiveValueNode | undefined {
   if (!isNode(schema)) return undefined;
   const visited = new Set<Node>();
@@ -60,6 +62,7 @@ export function liveValueIn(
       }
     }
     for (const [name, child] of Object.entries(isNode(node.properties) ? node.properties : {})) {
+      if (path.length === 0 && omit.includes(name)) continue;
       const found = walk(child, root, [...path, name]);
       if (found) return found;
     }

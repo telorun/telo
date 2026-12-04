@@ -5,6 +5,7 @@
   { "field": "moduleGlobals", "holds": "the inputs and metadata of the module that declared a forwarded document" },
   { "field": "exportedKinds", "holds": "the kinds an import's library exports" },
   { "field": "reExportedKinds", "holds": "the kinds an import's library re-exports" },
+  { "field": "reExportedResources", "holds": "the module declaring each instance or shape an import's library re-exports" },
   { "field": "exportedEnvironments", "holds": "the evaluation environments an import's library exports" },
   { "field": "forwardedExport", "holds": "that a library's exported instance was forwarded to its importer" },
   { "field": "forwardedInternal", "holds": "that a library's own resource was forwarded to its importer" },
@@ -34,5 +35,6 @@
   { "field": "xTeloNeed", "holds": "what a need's stand-in declaration asks for" },
   { "field": "xTeloEnclosing", "holds": "that a module graph node is a template's enclosing resource" },
   { "field": "xTeloGraphChoice", "holds": "the choice a module graph node draws" },
-  { "field": "xTeloGraphFamily", "holds": "the family a module graph node draws" }
+  { "field": "xTeloGraphFamily", "holds": "the family a module graph node draws" },
+  { "field": "xTeloJudged", "holds": "that a declaration is the one a declaration judgement was asked about" }
 ]

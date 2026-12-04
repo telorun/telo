@@ -1,0 +1,38 @@
+# What `telo check` refuses before an alerting app runs: an integration reading a
+# member the notification does not have, inputs that do not fit the target, and
+# an `externalUrl` that is not an http or https URL, which the kernel refuses too.
+kind: Telo.Application
+metadata:
+  name: AlertingRefused
+  version: 1.0.0
+  description: Static refusals of receivers and of a manager's externalUrl.
+imports: { Assert: ../../assert }
+targets: [!ref bogusField, !ref inputsMismatch, !ref urlScheme, !ref urlText]
+---
+kind: Assert.Manifest
+metadata: { name: bogusField }
+source: ./__fixtures__/refused/bogus-field.yaml
+expect:
+  errors: [{ code: CEL_UNKNOWN_FIELD, message: "'notification.bogus' is not defined" }]
+---
+kind: Assert.Manifest
+metadata: { name: inputsMismatch }
+source: ./__fixtures__/refused/inputs-mismatch.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "is missing required property 'alerts'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "'alert' is not allowed" }
+---
+kind: Assert.Manifest
+metadata: { name: urlScheme }
+source: ./__fixtures__/refused/url-scheme.yaml
+expect:
+  errors: [{ code: URL_INVALID, message: "its scheme must be one of http, https" }]
+  runFails: URL_INVALID
+---
+kind: Assert.Manifest
+metadata: { name: urlText }
+source: ./__fixtures__/refused/url-text.yaml
+expect:
+  errors: [{ code: URL_INVALID, message: "does not begin with a scheme" }]
+  runFails: URL_INVALID

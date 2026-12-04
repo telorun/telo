@@ -1,0 +1,306 @@
+kind: Telo.Application
+metadata:
+  name: AlertingHttpApi
+  version: 1.0.0
+  description: |
+    The Alertmanager v2 API served over a stored manager, called as amtool and
+    Grafana call it: alerts posted as a JSON list, listed and grouped with
+    matcher filters and state switches, silenced, the silence updated and
+    expired, receivers and status, and the acknowledgement extension. Each
+    refusal has Alertmanager's status and body, and a posted alert is announced
+    as it is from any producer.
+imports:
+  AlertingHttp: ../
+  Alerting: ../../alerting
+  Fixture: ../../alerting/tests/__fixtures__/memory-store
+  Domain: ../../domain-events
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+retention: { resolvedAlerts: 1h, silences: 1h, notifications: 1h }
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+---
+kind: Fixture.Inbox
+metadata: { name: events }
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page:
+    invoke: !ref pager
+    inputs: { status: !cel "notification.status" }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall, groupBy: [alertname], groupWait: 0s, groupInterval: 1h, repeatInterval: 1h }
+---
+kind: Fixture.Received
+metadata: { name: announcements }
+inbox: !ref events
+---
+kind: Domain.Handler
+metadata: { name: onFired }
+event: !ref Alerting.AlertFired
+invoke: !ref events
+inputs: !cel "event"
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:19535
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19535 }
+    mounts:
+      - path: /alertmanager
+        mount: { kind: AlertingHttp.Api, manager: !ref manager }
+        authentication: { anonymous: allow }
+targets: [!ref server]
+steps:
+  # What amtool sends for `alert add`: a JSON list, the generatorURL left empty.
+  - name: post
+    invoke: !ref call
+    inputs:
+      url: /alertmanager/api/v2/alerts
+      method: POST
+      headers: { content-type: application/json }
+      body: >-
+        [{"labels":{"alertname":"Down","service":"api","severity":"critical"},"annotations":{"summary":"api is down"},
+        "startsAt":"2026-01-01T00:00:00.000Z","endsAt":"2099-01-01T00:00:00.000Z","generatorURL":""},
+        {"labels":{"alertname":"Slow","service":"web","severity":"warning"},
+        "startsAt":"2026-01-01T00:00:00.000Z","endsAt":"2099-01-01T00:00:00.000Z"}]
+  - name: postNotAList
+    invoke: !ref call
+    inputs: { url: /alertmanager/api/v2/alerts, method: POST, headers: { content-type: application/json }, body: '{"labels":{}}' }
+  - name: postNoLabels
+    invoke: !ref call
+    inputs: { url: /alertmanager/api/v2/alerts, method: POST, headers: { content-type: application/json }, body: '[{"labels":{}}]' }
+  - name: alerts
+    invoke: !ref call
+    inputs: { url: /alertmanager/api/v2/alerts }
+  - name: filtered
+    invoke: !ref call
+    inputs: { url: '/alertmanager/api/v2/alerts?filter=alertname%3D%22Down%22&filter=service%3D~%22a.*%22&receiver=on.*' }
+  - name: otherReceiver
+    invoke: !ref call
+    inputs: { url: '/alertmanager/api/v2/alerts?receiver=nobody' }
+  - name: badFilter
+    invoke: !ref call
+    inputs: { url: '/alertmanager/api/v2/alerts?filter=alertname' }
+  - name: groups
+    invoke: !ref call
+    inputs: { url: /alertmanager/api/v2/alerts/groups }
+  # What amtool sends for `silence add`.
+  - name: silence
+    invoke: !ref call
+    inputs:
+      url: /alertmanager/api/v2/silences
+      method: POST
+      headers: { content-type: application/json }
+      body: >-
+        {"matchers":[{"name":"service","value":"api","isRegex":false,"isEqual":true}],
+        "startsAt":"2026-01-01T00:00:00.000Z","endsAt":"2099-01-01T00:00:00.000Z","createdBy":"amtool","comment":"deploy"}
+  - name: silenceInvalid
+    invoke: !ref call
+    inputs:
+      url: /alertmanager/api/v2/silences
+      method: POST
+      headers: { content-type: application/json }
+      body: >-
+        {"matchers":[{"name":"service","value":"","isRegex":true}],
+        "startsAt":"2026-01-01T00:00:00.000Z","endsAt":"2099-01-01T00:00:00.000Z","createdBy":"amtool","comment":"all"}
+  - name: afterSilence
+    invoke: !ref call
+    inputs: { url: '/alertmanager/api/v2/alerts?silenced=false' }
+  - name: onlySilenced
+    invoke: !ref call
+    inputs: { url: '/alertmanager/api/v2/alerts?active=false&inhibited=false' }
+  - name: silences
+    invoke: !ref call
+    inputs: { url: '/alertmanager/api/v2/silences?filter=service%3D%22api%22' }
+  - name: oneSilence
+    invoke: !ref call
+    inputs: { url: !interpolate "/alertmanager/api/v2/silence/${{ steps.silence.result.body.silenceID }}" }
+  - name: noSuchSilence
+    invoke: !ref call
+    inputs: { url: /alertmanager/api/v2/silence/sil_missing }
+  # An update names the silence's id: the old one ends and a new one stands in its place.
+  - name: update
+    invoke: !ref call
+    inputs:
+      url: /alertmanager/api/v2/silences
+      method: POST
+      headers: { content-type: application/json }
+      body: !interpolate >-
+        {"id":"${{ steps.silence.result.body.silenceID }}","matchers":[{"name":"service","value":"api","isRegex":false}],
+        "startsAt":"2026-01-01T00:00:00.000Z","endsAt":"2098-01-01T00:00:00.000Z","createdBy":"amtool","comment":"longer deploy"}
+  - name: afterUpdate
+    invoke: !ref call
+    inputs: { url: /alertmanager/api/v2/silences }
+  - name: expire
+    invoke: !ref call
+    inputs: { url: !interpolate "/alertmanager/api/v2/silence/${{ steps.update.result.body.silenceID }}", method: DELETE }
+  - name: expireAgain
+    invoke: !ref call
+    inputs: { url: !interpolate "/alertmanager/api/v2/silence/${{ steps.update.result.body.silenceID }}", method: DELETE }
+  - name: receivers
+    invoke: !ref call
+    inputs: { url: /alertmanager/api/v2/receivers }
+  - name: status
+    invoke: !ref call
+    inputs: { url: /alertmanager/api/v2/status }
+  # The acknowledgement extension.
+  - name: acknowledge
+    invoke: !ref call
+    inputs:
+      url: /alertmanager/api/v2/acknowledgements
+      method: POST
+      headers: { content-type: application/json }
+      body: !interpolate '{"alert":"${{ steps.alerts.result.body.filter(a, a.labels.alertname == ''Down'')[0].id }}","comment":"looking"}'
+  - name: acknowledged
+    invoke: !ref call
+    inputs: { url: '/alertmanager/api/v2/alerts?filter=alertname%3D%22Down%22' }
+  - name: acknowledgeUnknown
+    invoke: !ref call
+    inputs: { url: /alertmanager/api/v2/acknowledgements, method: POST, headers: { content-type: application/json }, body: '{"alert":"alt_missing"}' }
+  - name: acknowledgeNamesNothing
+    invoke: !ref call
+    inputs: { url: /alertmanager/api/v2/acknowledgements, method: POST, headers: { content-type: application/json }, body: '{"comment":"x"}' }
+  - name: unacknowledge
+    invoke: !ref call
+    inputs: { url: !interpolate "/alertmanager/api/v2/acknowledgements/${{ steps.alerts.result.body.filter(a, a.labels.alertname == 'Down')[0].id }}", method: DELETE }
+  - name: acknowledgeByMatchers
+    invoke: !ref call
+    inputs:
+      url: /alertmanager/api/v2/acknowledgements
+      method: POST
+      headers: { content-type: application/json }
+      body: '{"matchers":[{"name":"severity","value":"warn.*","isRegex":true}]}'
+  - name: announced
+    invoke: !ref announcements
+  - name: verifyPosts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        post: { status: !cel "steps.post.result.status", body: !cel "steps.post.result.body" }
+        postNotAList: { status: !cel "steps.postNotAList.result.status", body: !cel "steps.postNotAList.result.body" }
+        postNoLabels: !cel "steps.postNoLabels.result.status"
+        announced: !cel "sort(steps.announced.result.accepted.map(e, e.labels.alertname))"
+      expected:
+        post: { status: 200, body: "" }
+        postNotAList: { status: 400, body: the body must be a list of alerts }
+        postNoLabels: 400
+        announced: [Down, Slow]
+  - name: verifyAlerts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        alerts: !cel >-
+          {'Down': steps.alerts.result.body.filter(a, a.labels.alertname == 'Down').map(a, {'labels': a.labels, 'annotations': a.annotations, 'startsAt': a.startsAt, 'endsAt': a.endsAt,
+          'receivers': a.receivers, 'status': a.status, 'hasFingerprint': size(a.fingerprint) == 16, 'generatorURL': has(a.generatorURL)})[0],
+          'Slow': steps.alerts.result.body.filter(a, a.labels.alertname == 'Slow').map(a, {'labels': a.labels, 'annotations': a.annotations, 'startsAt': a.startsAt, 'endsAt': a.endsAt,
+          'receivers': a.receivers, 'status': a.status, 'hasFingerprint': size(a.fingerprint) == 16, 'generatorURL': has(a.generatorURL)})[0]}
+        filtered: !cel "steps.filtered.result.body.map(a, a.labels.alertname)"
+        otherReceiver: !cel "steps.otherReceiver.result.body"
+        badFilter: !cel "steps.badFilter.result.status"
+        groups: !cel "sort(steps.groups.result.body.map(g, g.labels.alertname + '/' + g.receiver.name + '/' + g.alerts.map(a, a.labels.service)[0]))"
+      expected:
+        alerts:
+          Down:
+            labels: { alertname: Down, service: api, severity: critical }
+            annotations: { summary: api is down }
+            startsAt: "2026-01-01T00:00:00.000Z"
+            endsAt: "2099-01-01T00:00:00.000Z"
+            receivers: [{ name: oncall }]
+            status: { state: active, silencedBy: [], inhibitedBy: [], mutedBy: [] }
+            hasFingerprint: true
+            generatorURL: false
+          Slow:
+            labels: { alertname: Slow, service: web, severity: warning }
+            annotations: {}
+            startsAt: "2026-01-01T00:00:00.000Z"
+            endsAt: "2099-01-01T00:00:00.000Z"
+            receivers: [{ name: oncall }]
+            status: { state: active, silencedBy: [], inhibitedBy: [], mutedBy: [] }
+            hasFingerprint: true
+            generatorURL: false
+        filtered: [Down]
+        otherReceiver: []
+        badFilter: 400
+        groups: [Down/oncall/api, Slow/oncall/web]
+  - name: verifySilences
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        silence: { status: !cel "steps.silence.result.status", id: !cel "steps.silence.result.body.silenceID.startsWith('sil_')" }
+        silenceInvalid: { status: !cel "steps.silenceInvalid.result.status", body: !cel "steps.silenceInvalid.result.body" }
+        afterSilence: !cel "steps.afterSilence.result.body.map(a, a.labels.service)"
+        onlySilenced: !cel "steps.onlySilenced.result.body.map(a, {'service': a.labels.service, 'state': a.status.state, 'by': a.status.silencedBy == [steps.silence.result.body.silenceID]})"
+        silences: !cel "steps.silences.result.body.map(s, {'id': s.id == steps.silence.result.body.silenceID, 'status': s.status, 'matchers': s.matchers, 'createdBy': s.createdBy, 'comment': s.comment, 'endsAt': s.endsAt})"
+        oneSilence: !cel "steps.oneSilence.result.body.comment"
+        noSuchSilence: { status: !cel "steps.noSuchSilence.result.status" }
+        update: { status: !cel "steps.update.result.status", replaced: !cel "steps.update.result.body.silenceID != steps.silence.result.body.silenceID" }
+        afterUpdate: !cel "sort(steps.afterUpdate.result.body.map(s, s.comment + ':' + s.status.state))"
+        expire: !cel "steps.expire.result.status"
+        expireAgain: !cel "steps.expireAgain.result.status"
+      expected:
+        silence: { status: 200, id: true }
+        silenceInvalid: { status: 400, body: "the silence cannot be created: every matcher matches an absent label, so the silence would mute every alert" }
+        afterSilence: [web]
+        onlySilenced: [{ service: api, state: suppressed, by: true }]
+        silences:
+          - id: true
+            status: { state: active }
+            matchers: [{ name: service, value: api, isRegex: false, isEqual: true }]
+            createdBy: amtool
+            comment: deploy
+            endsAt: "2099-01-01T00:00:00.000Z"
+        oneSilence: deploy
+        noSuchSilence: { status: 404 }
+        update: { status: 200, replaced: true }
+        afterUpdate: ["deploy:expired", "longer deploy:active"]
+        expire: 200
+        expireAgain: 404
+  - name: verifyServer
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        receivers: !cel "steps.receivers.result.body"
+        cluster: !cel "steps.status.result.body.cluster"
+        uptime: !cel "steps.status.result.body.uptime.endsWith('Z')"
+      expected:
+        receivers: [{ name: oncall }]
+        cluster: { name: "", status: disabled, peers: [] }
+        uptime: true
+  - name: verifyAcknowledgements
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        acknowledge: { status: !cel "steps.acknowledge.result.status", count: !cel "size(steps.acknowledge.result.body.acknowledged)" }
+        acknowledged: !cel "{'actor': steps.acknowledged.result.body[0].status.acknowledged.actor, 'comment': steps.acknowledged.result.body[0].status.acknowledged.comment}"
+        unknown: !cel "{'status': steps.acknowledgeUnknown.result.status, 'code': steps.acknowledgeUnknown.result.body.code, 'type': steps.acknowledgeUnknown.result.headers['content-type'].startsWith('application/problem+json')}"
+        namesNothing: !cel "{'status': steps.acknowledgeNamesNothing.result.status, 'code': steps.acknowledgeNamesNothing.result.body.code}"
+        unacknowledge: { status: !cel "steps.unacknowledge.result.status", count: !cel "size(steps.unacknowledge.result.body.unacknowledged)" }
+        byMatchers: !cel "size(steps.acknowledgeByMatchers.result.body.acknowledged)"
+      expected:
+        acknowledge: { status: 200, count: 1 }
+        acknowledged: { actor: { kind: system, id: http }, comment: looking }
+        unknown: { status: 404, code: ALERT_NOT_FOUND, type: true }
+        namesNothing: { status: 400, code: ERR_INPUT_INVALID }
+        unacknowledge: { status: 200, count: 1 }
+        byMatchers: 1

@@ -98,7 +98,7 @@ import { STEP_GUARD_FIELDS, STEP_GUARDED_BRANCHES } from "./step-guards.js";
 import { parseCelSource } from "./cel-environment.js";
 import { stepNamesReadBy, stepRecordBodies, stepRecordNames } from "./cel-scope.js";
 import { contractReads } from "./invocation-contract.js";
-import { narrowingAt } from "./key-door.js";
+import { invariantDeclarations, narrowingAt } from "./key-door.js";
 import type { ChoiceReading } from "./choice-reading.js";
 import {
   isAlternatives,
@@ -118,6 +118,7 @@ import { assignmentKey, type Assignment } from "./configuration-dimensions.js";
 import type { ConditionedNameIndex } from "./conditioned-name-index.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
+import { isModuleInstanceDeclaration } from "./declaration-requests.js";
 import { isOptionalResourceInput } from "./resource-input.js";
 import { observedStateRead } from "./validate-observed-state.js";
 import { ownSitesOf, type OwnSite, type OwnSiteSchemas } from "./own-check-sites.js";
@@ -718,6 +719,28 @@ const readsIds = new WeakMap<object, number>();
 let nextReadsId = 0;
 
 /** A reader's identity, as a number. */
+const moduleOf = (m: ResourceManifest): unknown => (m.metadata as { module?: unknown } | undefined)?.module;
+
+/** The names of each module's instance declarations some configuration varies,
+ *  by module, once per union. */
+const varyingModuleNamesOf = new WeakMap<ConditionedExpansion, ReadonlyMap<unknown, ReadonlySet<string>>>();
+function varyingModuleNames(union: ConditionedExpansion): ReadonlyMap<unknown, ReadonlySet<string>> {
+  let known = varyingModuleNamesOf.get(union);
+  if (!known) {
+    const invariant = invariantDeclarations(union);
+    const out = new Map<unknown, Set<string>>();
+    for (const d of union.declarations) {
+      const name = d.manifest.metadata?.name;
+      if (typeof name !== "string" || invariant.has(d) || !isModuleInstanceDeclaration(d.manifest)) continue;
+      const names = out.get(moduleOf(d.manifest));
+      if (!names) out.set(moduleOf(d.manifest), new Set([name]));
+      else names.add(name);
+    }
+    varyingModuleNamesOf.set(union, (known = out));
+  }
+  return known;
+}
+
 function readsIdOf(reads: object): number {
   let id = readsIds.get(reads);
   if (id === undefined) readsIds.set(reads, (id = nextReadsId++));
@@ -1589,6 +1612,10 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
         readonly at?: Keys;
       }
     | { readonly referred: ConditionedDeclaration; readonly reads: ReferrerReads }
+    /** Every declaration of the module declaring `coDeclaredOf` some
+     *  configuration varies, identified; in each other one, the places `reads`
+     *  names. One no configuration varies is the same in every key. */
+    | { readonly coDeclaredOf: ConditionedDeclaration; readonly reads: ReferrerReads }
     | { readonly resolved: ConditionedDeclaration; readonly reads: ReferentReads; readonly transitive: boolean }
     /** A scope member a reference resolved to, as the union holds it, near
      *  the declaration holding the reference: read as places of the
@@ -1709,6 +1736,16 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
         }
         if (!once(target, next.reads)) continue;
         readIn(target, next.reads(referentAt(target, wit)), next.transitive ? { reads: next.reads, transitive: true } : undefined);
+        continue;
+      }
+      if ("coDeclaredOf" in next) {
+        const module = moduleOf(next.coDeclaredOf.manifest);
+        for (const name of varyingModuleNames(union).get(module) ?? []) {
+          for (const target of identify(name)) {
+            if (target === next.coDeclaredOf || !once(target, `coDeclared ${readsIdOf(next.reads)}`)) continue;
+            readIn(target, next.reads({ ...referentAt(target, wit), slots: [] }));
+          }
+        }
         continue;
       }
       if ("referred" in next) {
@@ -5349,6 +5386,10 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     };
     for (const keys of declared.places) readPlace(keys);
     for (const target of declared.targets ?? []) follow(target);
+    // Every other declaration of its module, which a co-declared rule binds.
+    for (const reads of declared.coDeclared ?? []) {
+      classes.push(...namedReadClasses([{ coDeclaredOf: declaration, reads }], wit, ownReads));
+    }
     // The functions its expressions call, read as a module call reads its callee.
     if (declared.calls && declared.calls.length > 0) {
       classes.push(...nameReadClasses(declared.calls.map((q) => q.slice(q.indexOf(".") + 1)), wit, callablePlaces, true).classes);

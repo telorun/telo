@@ -71,7 +71,7 @@ export function configuredNamedShapes(
     if (typeof module !== "string" || typeof name !== "string") continue;
     if (!m.schema || typeof m.schema !== "object") continue;
     const moduleScope = declaringModuleScope(module, scope.aliases, scope);
-    const moduleForAlias = (alias: string) => moduleScope.moduleForAlias(alias);
+    const declaringModule = (alias: string, name: string) => moduleScope.declaringModule(alias, name);
     declared.push({
       module,
       name,
@@ -80,10 +80,10 @@ export function configuredNamedShapes(
         withCanonicalRefSentinels(
           shapeSchemaWithCanonicalKinds(m.schema as Record<string, any>, moduleScope),
           module,
-          moduleForAlias,
+          declaringModule,
         ) as Record<string, any>,
         module,
-        moduleForAlias,
+        declaringModule,
       ),
     });
   }
@@ -120,7 +120,7 @@ export function libraryNamedShapes(
           canonical ??= withCanonicalRefSentinels(
             shapeSchemaWithCanonicalKinds(doc.schema as Record<string, any>, scope),
             library.module,
-            (alias) => scope.moduleForAlias(alias),
+            (alias, name) => scope.declaringModule(alias, name),
           ) as Record<string, any>;
           return canonical;
         },

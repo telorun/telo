@@ -1,0 +1,49 @@
+# The first boot: a group saved over a source answering `shard`, evaluated healthy.
+kind: Telo.Application
+metadata: { name: AlertRulesContractChangeSaving, version: 1.0.0, description: Saves a group over the first source contract. }
+lang: en
+variables:
+  stateFile: { env: ALERT_RULES_STATE_FILE, type: string, x-telo-type: Telo.HostPath }
+imports: { AlertRules: ../../../, Fixture: ../memory-store, Assert: ../../../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+file: !cel "variables.stateFile"
+reset: true
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.FeedSource
+metadata: { name: feedSource }
+feed: !ref feed
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+sources: { feed: !ref feedSource }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+# The save is a scope member, a templated operation preparing the group from its body.
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: evaluator }, ruler: !ref ruler }
+  - { kind: AlertRules.SaveGroup, metadata: { name: save }, ruler: !ref ruler }
+targets: [!ref evaluator]
+steps:
+  - name: saved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group: { name: shards, interval: 100ms, rules: [{ type: alerting, name: ShardOne, source: feed, condition: "sample.labels.shard == 1" }] }
+  - { name: evaluation, invoke: !ref evaluated, inputs: { group: shards } }
+  - name: healthy
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.evaluation.result.rules"
+      expected: [{ name: ShardOne, enabled: true, health: ok, lastError: null }]

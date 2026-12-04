@@ -1,0 +1,79 @@
+kind: Telo.Library
+metadata:
+  name: AlertingSql
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Storage]
+  description: >-
+    An alert manager's state kept in the application's own database: alerts,
+    their groups, silences and the notification log in four tables, with
+    deliveries in a named queue table. Every change and the handlers it
+    announces share one transaction, and any number of replicas lease groups
+    and claim deliveries without flushing or sending twice.
+requires: { telo: ">=0.133.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: "Before this release a kernel does not key a zone on a store to the store's connection, so an event handler's statements run outside the change's transaction."
+imports: { Sql: ../sql, Alerting: ../alerting }
+exports:
+  kinds: [Store]
+  # The controller every engine module re-exports under its own Store, so the
+  # implementation is one module scope across engines.
+  code:
+    - specifier: "@telorun/alerting-sql"
+      format: js
+      path: ./nodejs/alerting-sql.mjs
+      source: ./nodejs/src/index.ts
+---
+# An alert store over a connection, a schema, four tables and a queue table. The tables
+# are listed in the engine Schema, which creates and migrates them, so the store issues no DDL.
+kind: Telo.Abstract
+metadata:
+  name: Store
+  description: >-
+    A durable alert store in four tables of the application's own database —
+    alerts, alert groups, silences and the notification log — with deliveries
+    kept in a queue table the application names. Changes run in transactions
+    their event handlers join, and replicas lease groups and claim deliveries
+    under fenced leases.
+extends: Alerting.Store
+schema:
+  type: object
+  required: [connection, schema, alerts, groups, silences, notifications, deliveries]
+  # A zone keyed on the store is keyed on its connection, so a handler's
+  # statements on that connection join the change's transaction.
+  x-telo-zone-enlists: /connection
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's tables live on.
+      x-telo-ref: { kind: Sql.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: >-
+        The engine schema that lists the store's tables, the queue table included. It creates
+        and migrates them and renders their names; the store issues no DDL.
+      x-telo-ref: { kind: Sql.Schema, use: dependency }
+    alerts:
+      title: Alerts table
+      description: The table holding every alert, declared with the engine module's own alert table kind.
+      x-telo-ref: { kind: Sql.Table, use: dependency }
+    groups:
+      title: Alert groups table
+      description: The table holding every alert group and its lease, declared with the engine module's own group table kind.
+      x-telo-ref: { kind: Sql.Table, use: dependency }
+    silences:
+      title: Silences table
+      description: The table holding every silence, declared with the engine module's own silence table kind.
+      x-telo-ref: { kind: Sql.Table, use: dependency }
+    notifications:
+      title: Notifications table
+      description: The table holding the notification log, declared with the engine module's own notification table kind.
+      x-telo-ref: { kind: Sql.Table, use: dependency }
+    deliveries:
+      title: Deliveries queue table
+      description: >-
+        The queue table notifications are delivered through, declared with the engine's queue module.
+        The store keeps its deliveries there under its own queue name, which no queue of that table can claim.
+      x-telo-ref: { kind: Sql.Table, use: dependency }

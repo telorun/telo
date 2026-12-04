@@ -143,7 +143,7 @@ export interface CatalogPlaceholderOptions {
 
 export interface RegisterCatalogOptions extends CatalogPlaceholderOptions {
   /**
-   * The implementations of the nine host-backed functions. Each may be left out — the
+   * The implementations of the ten host-backed functions. Each may be left out — the
    * registration is still made, so an expression calling it still type-checks, and
    * evaluating one answers an `unbound_function` error naming the function. That is what
    * a consumer which only ever CHECKS (an analyzer, an editor) needs.

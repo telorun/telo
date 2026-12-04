@@ -1,0 +1,429 @@
+# The SQL alert store's behaviour, once, for every engine. A run supplies a
+# connection and three stores on it — `store` (resolved alerts and silences kept
+# 300ms, the log 1h), `shared` and `guarded` (the default retention) — each with
+# tables of its own, plus an `outbox` queue on the same connection and the table
+# `alerting_fired (name text)`. The application starts `dispatcher`, the two
+# dispatchers of `shared` and the guarded store's, and lists every table in the
+# engine's schema.
+kind: Telo.Library
+metadata:
+  name: AlertingSqlBehaviourSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the alert store's behaviour over one connection and three
+    stores, run unchanged by every engine.
+imports:
+  Sql: ../../../../sql
+  Alerting: ../../../../alerting
+  Fixture: ../../../../alerting/tests/__fixtures__/memory-store
+  Domain: ../../../../domain-events
+  QueueSql: ../../../../queue-sql
+  Queues: ../../../../queue
+  Timer: ../../../../timer
+  Assert: ../../../../assert
+resources:
+  connection:
+    kind: Sql.Connection
+    description: The connection the stores' tables live on.
+  store:
+    kind: Alerting.Store
+    description: A store that purges resolved alerts and silences 300ms after they end.
+  shared: { kind: Alerting.Store, description: A store two dispatchers deliver from. }
+  guarded:
+    kind: Alerting.Store
+    description: A store whose alerts a handler may refuse.
+  outbox:
+    kind: QueueSql.Queue
+    description: >-
+      Named `outbox` on the connection, retention 1h, message `{ name: string }`,
+      required. No worker serves it.
+exports:
+  resources: [livesItsWholeLife, deliversOnce, rollsBackWithItsHandlers, handlersJoinTheChange, announced]
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+---
+kind: Fixture.Inbox
+metadata: { name: events }
+---
+kind: Fixture.Received
+metadata: { name: paged }
+inbox: !ref pager
+---
+kind: Fixture.Received
+metadata: { name: announcements }
+inbox: !ref events
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page:
+    invoke: !ref pager
+    sendResolved: true
+    inputs:
+      status: !cel "notification.status"
+      group: !cel "notification.groupLabels"
+      alerts: !cel "sort(notification.alerts.map(a, a.labels.service + ':' + a.status))"
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+resolveTimeout: 1500ms
+route: { receiver: !ref oncall, groupBy: [alertname], groupWait: 0s, groupInterval: 200ms, repeatInterval: 1h }
+---
+kind: Alerting.PostAlerts
+metadata: { name: post }
+manager: !ref manager
+---
+kind: Domain.Handler
+metadata: { name: onFired }
+event: !ref Alerting.AlertFired
+when: !cel "event.labels.alertname == 'HighLatency'"
+invoke: !ref events
+inputs: !cel "event"
+---
+kind: Domain.Handler
+metadata: { name: onResolved }
+event: !ref Alerting.AlertResolved
+when: !cel "event.labels.alertname == 'HighLatency'"
+invoke: !ref events
+inputs: !cel "event"
+---
+kind: Domain.Handler
+metadata: { name: onAcknowledged }
+event: !ref Alerting.AlertAcknowledged
+invoke: !ref events
+inputs: !cel "event"
+---
+kind: Domain.Handler
+metadata: { name: onSilenced }
+event: !ref Alerting.SilenceCreated
+invoke: !ref events
+inputs: !cel "event"
+---
+kind: Domain.Handler
+metadata: { name: onSilenceExpired }
+event: !ref Alerting.SilenceExpired
+invoke: !ref events
+inputs: !cel "event"
+---
+kind: Domain.Handler
+metadata: { name: onPurged }
+event: !ref Alerting.AlertsPurged
+invoke: !ref events
+inputs: !cel "event"
+---
+# One alert group's life: two alerts are one notification; an acknowledgement and
+# a silence send nothing; one alert resolved by a past `endsAt` and the other by
+# the `resolveTimeout` each tell the receiver; a short silence ends on its own;
+# retention then purges what ended, every purge announced once. A stall cannot fold
+# the two resolutions into one notification: the second is posted once the first is told.
+kind: Telo.Sequence
+metadata: { name: livesItsWholeLife }
+with:
+  - kind: Alerting.Dispatcher
+    metadata: { name: dispatcher }
+    manager: !ref manager
+targets: [!ref dispatcher]
+steps:
+  - name: posted
+    invoke: !ref post
+    inputs:
+      alerts:
+        - { labels: { alertname: HighLatency, service: api }, endsAt: "2999-01-01T00:00:00Z" }
+        - { labels: { alertname: HighLatency, service: db }, endsAt: "2999-01-01T00:00:00Z" }
+  - { name: paged, invoke: !ref paged }
+  - { name: polls, value: 0 }
+  - name: firstPage
+    while: !cel "size(steps.paged.result.accepted) < 1 && steps.polls.result < 300"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: paged, invoke: !ref paged }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: acknowledged
+    invoke: { kind: Alerting.Acknowledge, manager: !ref manager }
+    inputs:
+      alert: !cel "steps.posted.result.alerts[0].id"
+      actor: { kind: user, id: ada }
+  - name: silenced
+    invoke: { kind: Alerting.Silence, manager: !ref manager }
+    inputs:
+      matchers: [{ label: service, op: "=", value: db }]
+      endsAt: "2999-01-01T00:00:00Z"
+      createdBy: ada
+      comment: maintenance
+  - name: unsilenced
+    invoke: { kind: Alerting.ExpireSilence, manager: !ref manager }
+    inputs: { id: !cel "steps.silenced.result.id" }
+  - name: briefly
+    invoke: { kind: Alerting.Silence, manager: !ref manager }
+    inputs:
+      matchers: [{ label: service, op: "=", value: cache }]
+      endsAt: !cel "clock.now + duration('300ms')"
+      createdBy: ada
+      comment: brief
+  - name: resolvedByPost
+    invoke: !ref post
+    inputs:
+      alerts: [{ labels: { alertname: HighLatency, service: api }, endsAt: "2000-01-01T00:00:00Z" }]
+  - { name: paged, invoke: !ref paged }
+  - { name: polls, value: 0 }
+  - name: untilPostResolutionTold
+    while: !cel "size(steps.paged.result.accepted) < 2 && steps.polls.result < 300"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: paged, invoke: !ref paged }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: resolvedByTimeout
+    invoke: !ref post
+    inputs:
+      alerts: [{ labels: { alertname: HighLatency, service: db } }]
+  - { name: polls, value: 0 }
+  - name: untilResolved
+    while: !cel "size(steps.paged.result.accepted) < 3 && steps.polls.result < 400"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: paged, invoke: !ref paged }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: pages
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.paged.result"
+      expected:
+        calls: 3
+        accepted:
+          - { status: firing, group: { alertname: HighLatency }, alerts: ["api:firing", "db:firing"] }
+          - { status: firing, group: { alertname: HighLatency }, alerts: ["api:resolved", "db:firing"] }
+          - { status: resolved, group: { alertname: HighLatency }, alerts: ["db:resolved"] }
+  # A delivery is settled as sent after its receiver returns, so the last page can be seen first.
+  - { name: log, invoke: { kind: Alerting.ListNotifications, manager: !ref manager } }
+  - { name: polls, value: 0 }
+  - name: untilSettled
+    while: !cel "steps.log.result.notifications.exists(n, n.state == 'pending') && steps.polls.result < 300"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: log, invoke: { kind: Alerting.ListNotifications, manager: !ref manager } }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: logged
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "sort(steps.log.result.notifications.map(n, n.status + ':' + n.state))"
+      expected: ["firing:sent", "firing:sent", "resolved:sent"]
+  - { name: kept, invoke: { kind: Alerting.ListAlerts, manager: !ref manager }, inputs: { resolved: true } }
+  - { name: silences, invoke: { kind: Alerting.ListSilences, manager: !ref manager } }
+  - { name: polls, value: 0 }
+  - name: untilPurged
+    while: !cel "(size(steps.kept.result.alerts) > 0 || size(steps.silences.result.silences) > 0) && steps.polls.result < 400"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: kept, invoke: { kind: Alerting.ListAlerts, manager: !ref manager }, inputs: { resolved: true } }
+      - { name: silences, invoke: { kind: Alerting.ListSilences, manager: !ref manager } }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - { name: settle, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+  - { name: handled, invoke: !ref announcements }
+  - name: purgedOnce
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        alerts: !cel "sum(steps.handled.result.accepted.filter(e, has(e.notifications)).map(e, e.alerts))"
+        silences: !cel "sum(steps.handled.result.accepted.filter(e, has(e.notifications)).map(e, e.silences))"
+      expected: { alerts: 2, silences: 2 }
+---
+kind: Assert.Events
+metadata: { name: announced }
+filter: [{ type: "*.Invoked" }]
+expect:
+  - { event: onFired.Invoked, times: 2 }
+  - { event: onResolved.Invoked, times: 1, payload: { inputs: { reason: posted, labels: { service: api } } } }
+  - { event: onResolved.Invoked, times: 1, payload: { inputs: { reason: ended, labels: { service: db } } } }
+  - { event: onAcknowledged.Invoked, times: 1, payload: { inputs: { actor: { kind: user, id: ada } } } }
+  - { event: onSilenced.Invoked, times: 1, payload: { inputs: { createdBy: ada, comment: maintenance } } }
+  - { event: onSilenced.Invoked, times: 1, payload: { inputs: { comment: brief } } }
+  - { event: onSilenceExpired.Invoked, times: 1, payload: { inputs: { reason: requested } } }
+---
+kind: Fixture.Inbox
+metadata: { name: sharedPager }
+---
+kind: Fixture.Received
+metadata: { name: sharedPaged }
+inbox: !ref sharedPager
+---
+kind: Alerting.Receiver
+metadata: { name: sharedOncall }
+integrations:
+  page:
+    invoke: !ref sharedPager
+    inputs: { alerts: !cel "sort(notification.alerts.map(a, a.labels.service))" }
+---
+kind: Alerting.StoredManager
+metadata: { name: sharedManager }
+store: !ref shared
+route: { receiver: !ref sharedOncall, groupWait: 0s, groupInterval: 100ms, repeatInterval: 1h }
+---
+kind: Alerting.PostAlerts
+metadata: { name: sharedPost }
+manager: !ref sharedManager
+---
+# Two dispatchers on one store: each flush of the group is delivered once.
+kind: Telo.Sequence
+metadata: { name: deliversOnce }
+with:
+  - kind: Alerting.Dispatcher
+    metadata: { name: dispatcherA }
+    manager: !ref sharedManager
+  - kind: Alerting.Dispatcher
+    metadata: { name: dispatcherB }
+    manager: !ref sharedManager
+targets: [!ref dispatcherA, !ref dispatcherB]
+steps:
+  - name: first
+    invoke: !ref sharedPost
+    inputs: { alerts: [{ labels: { alertname: Down, service: a }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - { name: paged, invoke: !ref sharedPaged }
+  - { name: polls, value: 0 }
+  - name: untilFirst
+    while: !cel "size(steps.paged.result.accepted) < 1 && steps.polls.result < 300"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: paged, invoke: !ref sharedPaged }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: second
+    invoke: !ref sharedPost
+    inputs: { alerts: [{ labels: { alertname: Down, service: b }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - { name: paged, invoke: !ref sharedPaged }
+  - { name: polls, value: 0 }
+  - name: untilSecond
+    while: !cel "size(steps.paged.result.accepted) < 2 && steps.polls.result < 300"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: paged, invoke: !ref sharedPaged }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - { name: settle, invoke: { kind: Timer.Delay }, inputs: { duration: 400ms } }
+  - { name: finalPaged, invoke: !ref sharedPaged }
+  - name: onceEach
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.finalPaged.result"
+      expected: { calls: 2, accepted: [{ alerts: [a] }, { alerts: [a, b] }] }
+---
+kind: Fixture.Inbox
+metadata: { name: guardedPager }
+---
+kind: Alerting.Receiver
+metadata: { name: guardedOncall }
+integrations:
+  page:
+    invoke: !ref guardedPager
+    inputs: { alerts: !cel "sort(notification.alerts.map(a, a.labels.service))" }
+---
+kind: Alerting.StoredManager
+metadata: { name: guardedManager }
+store: !ref guarded
+route: { receiver: !ref guardedOncall, groupWait: 0s, groupInterval: 100ms, repeatInterval: 1h }
+---
+kind: Alerting.PostAlerts
+metadata: { name: guardedPost }
+manager: !ref guardedManager
+---
+kind: Sql.Command
+metadata: { name: recordStatement }
+connection: !ref connection
+---
+# Records a fired alert on the store's connection and in the outbox queue there:
+# both join the change's transaction, through the store enlisting its connection.
+kind: Domain.Handler
+metadata: { name: recordFired }
+event: !ref Alerting.AlertFired
+when: !cel "event.labels.alertname.startsWith('Recorded')"
+inputs: !cel "event"
+invoke:
+  kind: Telo.Sequence
+  steps:
+    - name: record
+      invoke: !ref recordStatement
+      inputs:
+        sql: !sql "INSERT INTO alerting_fired (name) VALUES (${{ inputs.labels.alertname }})"
+    - name: announce
+      invoke: { kind: QueueSql.Enqueue, queue: !ref outbox }
+      inputs:
+        id: !cel "inputs.labels.alertname"
+        message: { name: !cel "inputs.labels.alertname" }
+---
+kind: Domain.Handler
+metadata: { name: refuseAlert }
+event: !ref Alerting.AlertFired
+when: !cel "event.labels.alertname.endsWith('Refused')"
+inputs: !cel "event"
+invoke:
+  kind: Telo.Sequence
+  inputType: !ref Alerting.AlertFired
+  steps:
+    - { name: refuse, throw: { code: ALERT_REFUSED, message: refused } }
+---
+# A handler that throws rolls the alert it was announced from back.
+kind: Telo.Sequence
+metadata: { name: rollsBackWithItsHandlers }
+with:
+  - kind: Alerting.Dispatcher
+    metadata: { name: dispatcherGuarded }
+    manager: !ref guardedManager
+targets: [!ref dispatcherGuarded]
+steps:
+  - name: committed
+    invoke: !ref guardedPost
+    inputs: { alerts: [{ labels: { alertname: Committed, service: a }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - name: refused
+    try:
+      - name: attempt
+        invoke: !ref guardedPost
+        inputs: { alerts: [{ labels: { alertname: Refused, service: b }, endsAt: "2999-01-01T00:00:00Z" }] }
+    catch:
+      - { name: attempt, value: !cel "error.code" }
+  - name: failed
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.attempt.result", expected: ERR_DOMAIN_EVENT_HANDLER_FAILED }
+  - { name: alerts, invoke: { kind: Alerting.ListAlerts, manager: !ref guardedManager } }
+  - name: keptOnlyCommitted
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.alerts.result.alerts.map(a, a.labels.alertname)", expected: [Committed] }
+---
+# A handler's statement and outbox message on the store's connection commit with
+# the alert, and roll back with it when another handler throws.
+kind: Telo.Sequence
+metadata: { name: handlersJoinTheChange }
+steps:
+  - name: committed
+    invoke: !ref guardedPost
+    inputs: { alerts: [{ labels: { alertname: RecordedCommitted, service: c }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - name: refused
+    try:
+      - name: attempt
+        invoke: !ref guardedPost
+        inputs: { alerts: [{ labels: { alertname: RecordedRefused, service: d }, endsAt: "2999-01-01T00:00:00Z" }] }
+    catch:
+      - { name: attempt, value: !cel "error.code" }
+  - name: rows
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs:
+      sql: SELECT name, CAST(count(*) AS INTEGER) AS n FROM alerting_fired GROUP BY name ORDER BY name
+  - name: alerts
+    invoke: { kind: Alerting.ListAlerts, manager: !ref guardedManager }
+  - name: committedMessage
+    invoke: { kind: Queues.Status, queue: !ref outbox }
+    inputs: { id: RecordedCommitted }
+  - name: refusedMessage
+    invoke: { kind: Queues.Status, queue: !ref outbox }
+    inputs: { id: RecordedRefused }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        failed: !cel "steps.attempt.result"
+        rows: !cel "steps.rows.result.rows"
+        alerts: !cel "steps.alerts.result.alerts.map(a, a.labels.alertname).filter(n, n.startsWith('Recorded'))"
+        messages: !cel "[steps.committedMessage.result.state, steps.refusedMessage.result.state]"
+      expected:
+        failed: ERR_DOMAIN_EVENT_HANDLER_FAILED
+        rows: [{ name: RecordedCommitted, n: 1 }]
+        alerts: [RecordedCommitted]
+        messages: [pending, unknown]

@@ -10,6 +10,10 @@ export class AliasResolver {
   private readonly reExportedKinds = new Map<string, string>();
   /** Aliases crossing no import boundary, whose module's names are never gated. */
   private readonly ungated = new Set<string>();
+  /** `${alias}.${name}` → the module DECLARING an instance or named shape the
+   *  import re-exports (`exports.resources: [Alias.Name]`), followed through every
+   *  re-exporting hop. */
+  private readonly reExportedResources = new Map<string, string>();
   /** `${alias}.${suffix}` → canonical `<owningModule>.<Name>` of each evaluation
    *  environment an import exports, its re-exports resolved to their owner. */
   private readonly exportedEnvironments = new Map<string, string>();
@@ -63,6 +67,20 @@ export class AliasResolver {
    *  (owned by a module the alias's target imports, possibly several hops away). */
   registerKindReExport(alias: string, suffix: string, canonicalKind: string): void {
     this.reExportedKinds.set(`${alias}.${suffix}`, canonicalKind);
+  }
+
+  /** Register that `<alias>.<name>` re-exports an instance or named shape
+   *  `ownerModule` declares, however many re-exporting hops away. */
+  registerResourceReExport(alias: string, name: string, ownerModule: string): void {
+    this.reExportedResources.set(`${alias}.${name}`, ownerModule);
+  }
+
+  /** The module declaring the instance or named shape `name` reached through
+   *  `alias`: the owner its re-export entries lead to, else the alias's target.
+   *  A named shape's canonical id is `telo:<this module>/<name>`, so a
+   *  re-exported shape keeps its owner's identity. */
+  declaringModule(alias: string, name: string): string | undefined {
+    return this.reExportedResources.get(`${alias}.${name}`) ?? this.importAliases.get(alias);
   }
 
   /** Real module name an alias points at (e.g. "Console" → "console"), or undefined.

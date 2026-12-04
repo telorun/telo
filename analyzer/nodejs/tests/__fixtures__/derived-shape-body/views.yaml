@@ -1,0 +1,57 @@
+# A form whose model is derived from a source: one the body names, one the
+# consumer forwards, and one per evaluator source reached through two references.
+kind: Telo.Library
+metadata: { name: AcmeViews }
+imports: { Acme: ./base.yaml }
+exports: { kinds: [Fixed, Single, Admin] }
+---
+kind: Telo.Value
+metadata: { name: fixedSource }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [time], properties: { time: { type: string }, n: { type: integer }, at: { type: object } } }
+value: { samples: [] }
+---
+kind: Telo.Definition
+metadata: { name: Fixed }
+capability: Telo.Mount
+schema:
+  type: object
+  properties: { fields: { type: array, items: { type: string } } }
+resources:
+  - kind: Acme.Form
+    metadata: { name: form }
+    model: { kind: Acme.Derived, source: !ref fixedSource }
+    fields: !cel "self.fields"
+---
+kind: Telo.Definition
+metadata: { name: Single }
+capability: Telo.Mount
+schema:
+  type: object
+  properties:
+    source: { x-telo-ref: { kind: Telo.Invocable, use: dependency } }
+    fields: { type: array, items: { type: string } }
+resources:
+  - kind: Acme.Form
+    metadata: { name: form }
+    model: { kind: Acme.Derived, source: !cel "self.source" }
+    fields: !cel "self.fields"
+---
+kind: Telo.Definition
+metadata: { name: Admin }
+capability: Telo.Mount
+schema:
+  type: object
+  properties:
+    api: { x-telo-ref: { kind: Acme.Api, use: dependency } }
+    fields: { type: object, additionalProperties: { type: array, items: { type: string } } }
+resources:
+  - !for-each
+    metadata: { name: forms }
+    in: !cel "self.api.evaluator.sources"
+    as: src
+    emit:
+      kind: Acme.Form
+      model: { kind: Acme.Derived, source: !cel "self.api.evaluator.sources[src.key]" }
+      fields: !cel "self.fields[src.key]"

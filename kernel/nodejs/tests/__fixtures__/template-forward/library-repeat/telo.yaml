@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata: { name: LibraryRepeatApp, version: 1.0.0 }
+imports:
+  Acme: ./kinds
+  Stack: ./stack
+  Borrowing: { source: ./borrowing, resources: { holder: !ref holder } }
+  Open: { source: ./borrowing, resources: { holder: !ref Stack.holder } }
+---
+kind: Acme.Item
+metadata: { name: user }
+label: User
+---
+kind: Acme.Holder
+metadata: { name: holder }
+items: { who: !ref user }
+---
+kind: Telo.Sequence
+metadata: { name: collect }
+steps:
+  - { name: stackApi, invoke: !ref Stack.api }
+  - { name: stackBoard, invoke: !ref Stack.board }
+  - { name: borrowingApi, invoke: !ref Borrowing.api }
+  - { name: borrowingBoard, invoke: !ref Borrowing.board }
+  - { name: openApi, invoke: !ref Open.api }
+  - { name: openBoard, invoke: !ref Open.board }
+outputs:
+  stackApi: !cel "steps.stackApi.result.labels"
+  stackBoard: !cel "steps.stackBoard.result.labels"
+  borrowingApi: !cel "steps.borrowingApi.result.labels"
+  borrowingBoard: !cel "steps.borrowingBoard.result.labels"
+  openApi: !cel "steps.openApi.result.labels"
+  openBoard: !cel "steps.openBoard.result.labels"

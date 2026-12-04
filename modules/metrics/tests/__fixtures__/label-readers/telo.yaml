@@ -1,0 +1,77 @@
+# A reader of a query's samples, typed from its output contract: a misspelled
+# label in a condition, and an annotation placeholder for a label the query's
+# grouping drops.
+kind: Telo.Application
+metadata: { name: LabelReaders, version: 1.0.0 }
+lang: en
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../.., Store: ../memory-store }
+---
+kind: Telo.Definition
+metadata: { name: Rule }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./rule.mjs#Rule]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source: { x-telo-ref: { kind: Metrics.Query, use: call } }
+    condition:
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          sample: { x-telo-context-ref-from: source/outputType/samples/*, x-telo-context-eval: runtime }
+    annotations:
+      type: object
+      x-telo-context:
+        type: object
+        properties:
+          sample: { x-telo-context-ref-from: source/outputType/samples/*, x-telo-context-eval: runtime }
+      additionalProperties:
+        $ref: "telo://manifest#/$defs/Text"
+        x-telo-text-values-from: [sample/labels, sample/value]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+---
+kind: Metrics.Counter
+metadata: { name: ordersFailed }
+name: shop.orders.failed
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason, region]
+    properties: { reason: { type: string }, region: { type: string } }
+---
+kind: Self.Rule
+metadata: { name: failures }
+source:
+  kind: Metrics.Query
+  source: !ref store
+  expr: { aggregate: sum, by: [reason], expr: { metric: !ref ordersFailed } }
+condition: !cel "sample.labels.reasn == 'payment'"
+annotations: { summary: "{$region} failed for {$reason}" }
+---
+# `job` and `instance` are labels of every raw series, text whatever else is declared.
+kind: Self.Rule
+metadata: { name: targetReads }
+source:
+  kind: Metrics.Query
+  source: !ref store
+  expr: { metric: !ref ordersFailed }
+condition: !cel "sample.labels.job == 'shop/api' && sample.labels.instance != ''"
+---
+# ... and gone once the query groups them away.
+kind: Self.Rule
+metadata: { name: groupedTargetReads }
+source:
+  kind: Metrics.Query
+  source: !ref store
+  expr: { aggregate: sum, by: [reason], expr: { metric: !ref ordersFailed } }
+condition: !cel "sample.labels.instance == 'a'"

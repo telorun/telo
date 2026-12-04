@@ -23,7 +23,7 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "CrudUi.Admin/editKey: /edit must NOT have additional properties ('labell' is not allowed)"
     - code: REFERENCE_KIND_MISMATCH
-      message: "CrudUi.Admin/createDestination: reference at 'create.to' → 'Ui.LocalStore' does not implement 'Ui.Destination' (known implementations: Ui.Navigate, Ui.OpenPage)"
+      message: "CrudUi.Admin/createDestination: reference at 'create.to' → 'Ui.LocalStore' (capability 'Telo.Provider') does not implement 'Ui.Destination' (known implementations: Ui.Navigate, Ui.OpenPage)"
     - code: SCHEMA_VIOLATION
       message: "CrudUi.Admin/editNoDestination: /edit is missing required property 'to'"
     - code: SCHEMA_VIOLATION

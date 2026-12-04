@@ -1,0 +1,15 @@
+# A slot whose outputTo names a sibling that is no reference slot.
+kind: Telo.Library
+metadata: { name: OutputToNonSlotLib }
+imports: { Run: ../../../../../modules/run }
+exports: { kinds: [Relay] }
+---
+kind: Telo.Definition
+metadata: { name: Relay, description: A relay handing its source's answer to a field that is plain text. }
+extends: Run.Value
+schema:
+  type: object
+  properties:
+    source: { x-telo-ref: { kind: Telo.Executable, use: call, outputTo: { slot: /note, member: body } } }
+    note: { type: string }
+base: { value: relay }

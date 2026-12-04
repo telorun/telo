@@ -11,12 +11,14 @@ import {
   createCancellationSource,
   deriveContext,
   getRefIdentity,
-  plainSchemaOf,
+  plainSchemaWithShapes,
   resolveRefInstance,
+  type RefResolveContext,
   type CancellationSource,
   type ControllerPolicy,
   type EvaluationContext as IEvaluationContext,
   type InvokeByNameOptions,
+  type BootTarget,
   type InvokeContext,
   type LoadOptions,
   type ModuleContext,
@@ -24,6 +26,7 @@ import {
   type OpenSpan,
   type OpenSpanOptions,
   type TraceCarrier,
+  type Meter,
   type ResourceDefinition,
   type ResourceHandle,
   type RuntimeSeam,
@@ -36,8 +39,11 @@ import {
   type NeedObservation,
   type NeedResolution,
   type CoReferrer,
+  type PrepareDeclarationOptions,
+  type PreparedDeclarationResult,
   refSentinelTarget,
   parseCanonicalTypeSchemaId,
+  parseTeloTypeRef,
   canonicalTypeSchemaId,
   timestampMillis,
   type CelTimestamp,
@@ -54,6 +60,7 @@ import { EffectScope } from "./effect-scope.js";
 import { declarationOfInstance } from "./instance-declaration.js";
 import { authoredDeclarationOf, declarationScopeOf } from "./declaration-scope.js";
 import type { DispatchCaller, DispatchingContext } from "./failure-location.js";
+import { startBootEntries } from "./boot-entries.js";
 import {
   decodePlainLiterals,
   declaredScalarPaths,
@@ -82,6 +89,7 @@ import {
   type AnalysisRegistry,
   type EffectiveKind,
   readApplicationSourceSlot,
+  pointerSegments,
 } from "@telorun/analyzer";
 import { isRefSentinel } from "@telorun/templating";
 import { ZoneContext } from "./zone-context.js";
@@ -129,11 +137,14 @@ import { policyFingerprint } from "./runtime-registry.js";
 import { KernelRuntimeSeam } from "./runtime-seam.js";
 import { describeValue, SchemaValidator } from "./schema-validator.js";
 import { schemaRefusalData } from "./schema-value-issues.js";
+import { withHolderInputs } from "./holder-inputs.js";
 import { acceptsBy, buildMembersValues, membersEntryText, membersIssues } from "./members-values.js";
 import type { LateTexts } from "./text-records.js";
 import type { RunRedaction } from "./scope-run-redaction.js";
 import { INBOUND_ABANDONED, INBOUND_COMPLETED, rootOwner } from "./held-streams.js";
 import { refuseWrittenStamps } from "./metadata-stamp-refusals.js";
+import { boundScopeOf } from "./declaration-scope.js";
+import { isPlainMapping, referenceScopeOf, resolveInScope, type ReferenceScope, type WrittenScope } from "./reference-crossing.js";
 
 
 /** How long a resource's teardown waits for its in-flight detached tasks before
@@ -345,23 +356,28 @@ export class ResourceContextImpl implements ResourceContext {
     return this.validator.compile(schema, { persist: false });
   }
 
-  readPlainEncoded(value: unknown, schema: Record<string, any>): unknown {
+  readPlainEncoded(value: unknown, written: Record<string, any>, options?: { validated?: boolean }): unknown {
     const schemaForRef = (ref: string) =>
       (this.validator.getSchema(ref) as Record<string, any> | undefined) ??
       this.kernel.getAnalysisRegistry().schemaForId(ref);
-    let reading = this.plainReadings.get(schema);
+    let reading = this.plainReadings.get(written);
     if (!reading) {
+      // A named shape is referenced as its writer wrote it, so it is read in
+      // this resource's module scope — a template body's in its defining module's.
+      const canonical = this.analysisView.canonicalSchemaIn(written, this.metadata);
       reading = {
-        decodes: plainSchemaOf(schema) !== schema,
-        members: reachesMembersSlot(schema, schemaForRef),
-        scalars: declaredScalarPaths(schema, schemaForRef),
+        schema: canonical,
+        decodes: plainSchemaWithShapes(canonical, schemaForRef).decodes,
+        members: reachesMembersSlot(canonical, schemaForRef),
+        scalars: declaredScalarPaths(canonical, schemaForRef),
       };
-      this.plainReadings.set(schema, reading);
+      this.plainReadings.set(written, reading);
     }
+    const { schema } = reading;
     // Nothing to decode: the text already IS the value, and the transport has
     // validated it against this schema, so only the declared scalars move.
-    if (!reading.decodes) return normalizeDeclaredScalars(value, reading.scalars);
-    const decoded = decodePlainLiterals(value, schema, schemaForRef);
+    if (!reading.decodes && options?.validated !== false) return normalizeDeclaredScalars(value, reading.scalars);
+    const decoded = reading.decodes ? decodePlainLiterals(value, schema, schemaForRef) : value;
     // A value of a type with members (a URL) is built and held to its slot's arguments
     // as at a contract boundary: one that does not build is `ERR_INPUT_INVALID` carrying
     // the type's entry. A built one joins no redaction set — one per request would grow
@@ -390,7 +406,12 @@ export class ResourceContextImpl implements ResourceContext {
 
   private readonly plainReadings = new WeakMap<
     object,
-    { decodes: boolean; members: boolean; scalars: readonly DeclaredScalarPath[] }
+    {
+      schema: Record<string, any>;
+      decodes: boolean;
+      members: boolean;
+      scalars: readonly DeclaredScalarPath[];
+    }
   >();
 
   registerSchema(name: string, schema: object): void {
@@ -411,11 +432,20 @@ export class ResourceContextImpl implements ResourceContext {
     const module = this.metadata.module;
     const id = parseCanonicalTypeSchemaId(name)
       ? name
-      : !name.includes(".") && typeof module === "string"
-        ? canonicalTypeSchemaId(module, name)
-        : undefined;
+      : parseTeloTypeRef(name)
+        ? this.writtenShapeId(name)
+        : !name.includes(".") && typeof module === "string"
+          ? canonicalTypeSchemaId(module, name)
+          : undefined;
     const own = id === undefined ? undefined : (this.validator.getSchema(id) ?? this.analysisView.shapeLookup(id));
     return own ?? this.validator.getSchema(name);
+  }
+
+  /** The canonical id of a `telo://<Self|Alias>/<Type>` reference this
+   *  resource's module writes, or undefined when its scope names no module. */
+  private writtenShapeId(ref: string): string | undefined {
+    const canonical = this.analysisView.canonicalSchemaIn({ $ref: ref }, this.metadata).$ref;
+    return parseCanonicalTypeSchemaId(canonical) ? canonical : undefined;
   }
 
   registerTypeRules(name: string, rules: TypeRule[]): void {
@@ -624,11 +654,8 @@ export class ResourceContextImpl implements ResourceContext {
       effectiveKind: (kind) => this.kernel.getAnalysisRegistry().effectiveKind(kind),
       resolveDefinitionIn: (kind, module) =>
         this.kernel.getAnalysisRegistry().resolveDefinitionIn(kind, module),
-      resolveLocalInstance: (name) => this.resolveLocalInstance(name),
-      resolveLocalManifest: (name) =>
-        this.contextForName(name).resourceInstances.get(name)?.resource as
-          | Record<string, unknown>
-          | undefined,
+      scope: this.owningContext as unknown as WrittenScope,
+      readDeclaration: (declaration) => this.readAcrossReference(declaration),
     });
   }
 
@@ -775,6 +802,22 @@ export class ResourceContextImpl implements ResourceContext {
     return this.owningContext.traceCarrier(ctx);
   }
 
+  #meter: Meter | undefined;
+  #controllerMeter: Meter | undefined;
+
+  /** Instruments under the scope of the module declaring this resource. */
+  get meter(): Meter {
+    const module = this.metadata?.module;
+    return (this.#meter ??= this.kernel.meterForModule(
+      typeof module === "string" ? module : this.kernel.moduleNameDeclaringKind(this.#resolvedKind),
+    ));
+  }
+
+  /** Instruments under the scope of the module declaring this resource's kind. */
+  get controllerMeter(): Meter {
+    return (this.#controllerMeter ??= this.kernel.meterForModule(this.kernel.moduleNameDeclaringKind(this.#resolvedKind)));
+  }
+
   invoke<TInputs>(
     kind: string,
     name: string,
@@ -784,7 +827,7 @@ export class ResourceContextImpl implements ResourceContext {
     return (this.contextForName(name) as unknown as DispatchingContext).invoke(
       kind,
       name,
-      inputs,
+      options?.holderInputs ? withHolderInputs(inputs, options.holderInputs, kind, name) : inputs,
       options?.ctx,
       this.dispatchCaller(),
     );
@@ -862,7 +905,18 @@ export class ResourceContextImpl implements ResourceContext {
    * scope that declared the holder, where the reference was written.
    */
   resolveDeclaredManifest(name: string, alias?: string, holder?: ResourceManifest): ResourceManifest | undefined {
-    if (holder === undefined) return this.owningContext.resolveDeclaredManifest?.(name, alias);
+    if (holder === undefined) {
+      const own = this.owningContext.resolveDeclaredManifest?.(name, alias);
+      const handedOn = this.handedOnDeclaration(name, alias);
+      if (handedOn === undefined) return own;
+      if (own !== undefined && own !== handedOn) {
+        throw new RuntimeError(
+          "ERR_REF_UNRESOLVED",
+          `[${this.metadata.name}] '${alias ? `${alias}.` : ""}${name}' names one resource where this resource wrote it and another where the value forwarded into it was written. Read the reference with the declaration holding it, ctx.resolveDeclaredManifest(name, alias, holder).`,
+        );
+      }
+      return handedOn;
+    }
     const scope = declarationScopeOf(holder);
     if (!scope) {
       throw new RuntimeError(
@@ -871,6 +925,54 @@ export class ResourceContextImpl implements ResourceContext {
       );
     }
     return scope.resolveDeclaredManifest?.(name, alias);
+  }
+
+  /** The context references this resource wrote are resolved in. */
+  referenceScope(): ReferenceScope | undefined {
+    return referenceScopeOf(this.owningContext);
+  }
+
+  /** The manifest this context's resource is created from. */
+  #creationManifest: ResourceManifest | undefined;
+
+  /** Kernel-internal: the manifest the resource is created from, so a reference
+   *  a template forward handed into it is found where it was bound. */
+  bindCreationManifest(manifest: ResourceManifest): void {
+    this.#creationManifest = manifest;
+  }
+
+  /**
+   * The declaration a reference this resource holds by `(name, alias)` names
+   * where it was WRITTEN, for one a template forward handed on bound to the
+   * scope that wrote it; undefined when the resource holds no such reference.
+   */
+  private handedOnDeclaration(name: string, alias: string | undefined): ResourceManifest | undefined {
+    const manifest = this.#creationManifest;
+    if (!manifest) return undefined;
+    let found: ResourceManifest | undefined;
+    const visit = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        for (const item of value) visit(item);
+        return;
+      }
+      if (isResolvedReference(value)) {
+        const scope = boundScopeOf(value) as WrittenScope | undefined;
+        if (!scope || value.name !== name || (value.alias ?? undefined) !== alias) return;
+        const declaration = scope.resolveDeclaredManifest?.(name, alias);
+        if (found !== undefined && declaration !== found) {
+          throw new RuntimeError(
+            "ERR_REF_UNRESOLVED",
+            `[${this.metadata.name}] '${alias ? `${alias}.` : ""}${name}' was handed into this resource from two places it names different resources in. Read the reference with the declaration holding it, ctx.resolveDeclaredManifest(name, alias, holder).`,
+          );
+        }
+        found = declaration;
+        return;
+      }
+      if (!isPlainMapping(value)) return;
+      for (const item of Object.values(value)) visit(item);
+    };
+    visit(manifest);
+    return found;
   }
 
   /** The named shape a contract field of `holder` names, read from the
@@ -926,7 +1028,10 @@ export class ResourceContextImpl implements ResourceContext {
       }
       return guard(candidate);
     };
-    return resolveRefInstance(normalized, this, refusingNeeds, describe, expects);
+    // A reference handed on past the declaration that wrote it (a template
+    // forward) resolves where it was written, never in this resource's scope.
+    const bound = referenceScopeOf(boundScopeOf(normalized));
+    return resolveRefInstance(normalized, bound ? boundRefContext(bound) : this, refusingNeeds, describe, expects);
   }
 
   /** The observations this resource owes, set by the kernel at `create()`. */
@@ -1026,6 +1131,49 @@ export class ResourceContextImpl implements ResourceContext {
     compareObservation(this.outermostNeed(needPath), fulfilment.type, shape?.features ?? [], checked);
   }
 
+  #synthesizedSchemaAt: ((place: readonly string[]) => Record<string, unknown> | undefined) | undefined;
+  readonly #synthesizedSchemas = new Map<string, Record<string, unknown> | undefined>();
+
+  /** Kernel-internal: how the schema a value of this resource synthesizes is
+   *  read, bound before `create()`. */
+  bindSynthesizedSchemas(reader: (place: readonly string[]) => Record<string, unknown> | undefined): void {
+    this.#synthesizedSchemaAt = reader;
+  }
+
+  resolveSynthesizedSchema(pointer: string): Record<string, unknown> | undefined {
+    const label = `${this.#resolvedKind ?? "resource"} '${(this.metadata?.name as string) ?? "<unnamed>"}'`;
+    const place = pointer === "" ? [] : pointerSegments(pointer);
+    if (place === undefined) {
+      throw new RuntimeError(
+        "ERR_INVALID_VALUE",
+        `${label}: '${pointer}' is not a JSON Pointer into this resource's declaration.`,
+      );
+    }
+    const reader = this.#synthesizedSchemaAt;
+    if (!reader) {
+      throw new RuntimeError(
+        "ERR_RESOURCE_IDENTITY_UNBOUND",
+        `${label}: synthesized schemas are unavailable before the resource is created`,
+      );
+    }
+    if (!this.#synthesizedSchemas.has(pointer)) this.#synthesizedSchemas.set(pointer, reader(place));
+    return this.#synthesizedSchemas.get(pointer);
+  }
+
+  prepareDeclaration(text: string, options?: PrepareDeclarationOptions): Promise<PreparedDeclarationResult> {
+    return this.kernel.prepareDeclaration(
+      {
+        label: `${this.#resolvedKind ?? "resource"} '${(this.metadata?.name as string) ?? "<unnamed>"}'`,
+        kind: this.#resolvedKind ?? "",
+        context: this.owningContext,
+        declaration: this.#manifest as unknown as ResourceManifest | undefined,
+        effects: this.effects,
+      },
+      text,
+      options,
+    );
+  }
+
   resolveCoReferrers(slot: string): CoReferrer[] {
     const label = `${this.#resolvedKind ?? "resource"} '${(this.metadata?.name as string) ?? "<unnamed>"}'`;
     const manifest = this.#manifest;
@@ -1093,6 +1241,16 @@ export class ResourceContextImpl implements ResourceContext {
 
   async run(name: string) {
     await this.contextForName(name).run(name);
+  }
+
+  /** Starts boot entries in order through the owning context's run path, this
+   *  resource the caller a failure is located in — a `Telo.Target`'s run. */
+  async startBootEntries(entries: readonly BootTarget[], ctx: InvokeContext): Promise<void> {
+    const caller = this.dispatchCaller();
+    if (!caller) {
+      throw new RuntimeError("ERR_FATAL", "boot entries started before the resource's kind was resolved");
+    }
+    await startBootEntries(this.owningContext as EvaluationContext, entries, caller, ctx);
   }
 
   /** Report what this resource has observed. Configured state stays on
@@ -1653,3 +1811,17 @@ export class ResourceContextImpl implements ResourceContext {
     })() as unknown as T;
   }
 }
+
+/** The reference lookup of `scope`, for a reference bound to it. */
+function boundRefContext(scope: ReferenceScope): RefResolveContext {
+  const lookup = (name: string, alias?: string) =>
+    resolveInScope(alias === undefined ? { name } : { name, alias }, scope);
+  return {
+    moduleContext: {
+      resolveImportedInstance: (alias: string, name: string) => lookup(name, alias),
+      getInstance: (name: string) => lookup(name),
+    } as unknown as RefResolveContext["moduleContext"],
+    resolveLocalInstance: (name) => lookup(name),
+  };
+}
+

@@ -1,0 +1,111 @@
+kind: Telo.Application
+metadata:
+  name: UiKeyValueRefusalsTest
+  version: 1.0.0
+  description: |
+    What a key-value field refuses on a form, a prompt and an object field's
+    nested form — a property that is a scalar or an object with fixed members,
+    and a map of objects — and a bare name over a union of two scalar
+    branches, statically and again when the owner is first read.
+imports: { Assert: ../../assert }
+targets:
+  - !ref unionTwoScalars
+  - !ref keyValueFormScalar
+  - !ref keyValueFormFixed
+  - !ref keyValueFormObjects
+  - !ref keyValuePromptScalar
+  - !ref keyValuePromptFixed
+  - !ref keyValuePromptObjects
+  - !ref keyValueObjectfieldScalar
+  - !ref keyValueObjectfieldFixed
+  - !ref keyValueObjectfieldObjects
+---
+kind: Assert.Manifest
+metadata: { name: keyValueFormScalar }
+source: ./__fixtures__/invalid/key-value-form-scalar/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/subject at 'fields[0]': required by Ui.KeyValueField — enters a property that is not a map"
+  runFails: "Ui.Form 'subject': 'fields[0]' enters a property that is not a map ('tag')"
+---
+kind: Assert.Manifest
+metadata: { name: keyValueFormFixed }
+source: ./__fixtures__/invalid/key-value-form-fixed/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/subject at 'fields[0]': required by Ui.KeyValueField — enters a property that is not a map"
+  runFails: "Ui.Form 'subject': 'fields[0]' enters a property that is not a map ('meta')"
+---
+kind: Assert.Manifest
+metadata: { name: keyValueFormObjects }
+source: ./__fixtures__/invalid/key-value-form-objects/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/subject at 'fields[0]': required by Ui.KeyValueField — asks for a control the map's values cannot be entered with"
+  runFails: "Ui.Form 'subject': 'fields[0]' asks for a control the map's values cannot be entered with ('auto' for 'labels')"
+---
+kind: Assert.Manifest
+metadata: { name: keyValuePromptScalar }
+source: ./__fixtures__/invalid/key-value-prompt-scalar/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Prompt/subject at 'fields[0]': required by Ui.KeyValueField — enters a property that is not a map"
+  runFails: "Ui.Prompt 'subject': 'fields[0]' enters a property that is not a map ('tag')"
+---
+kind: Assert.Manifest
+metadata: { name: keyValuePromptFixed }
+source: ./__fixtures__/invalid/key-value-prompt-fixed/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Prompt/subject at 'fields[0]': required by Ui.KeyValueField — enters a property that is not a map"
+  runFails: "Ui.Prompt 'subject': 'fields[0]' enters a property that is not a map ('meta')"
+---
+kind: Assert.Manifest
+metadata: { name: keyValuePromptObjects }
+source: ./__fixtures__/invalid/key-value-prompt-objects/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Prompt/subject at 'fields[0]': required by Ui.KeyValueField — asks for a control the map's values cannot be entered with"
+  runFails: "Ui.Prompt 'subject': 'fields[0]' asks for a control the map's values cannot be entered with ('auto' for 'labels')"
+---
+kind: Assert.Manifest
+metadata: { name: keyValueObjectfieldScalar }
+source: ./__fixtures__/invalid/key-value-objectfield-scalar/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.ObjectField/subject_fields_0 at 'fields[0].fields[0]': required by Ui.KeyValueField — enters a property that is not a map"
+  runFails: "Ui.ObjectField 'subject_fields_0': 'fields[0]' enters a property that is not a map ('tag')"
+---
+kind: Assert.Manifest
+metadata: { name: keyValueObjectfieldFixed }
+source: ./__fixtures__/invalid/key-value-objectfield-fixed/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.ObjectField/subject_fields_0 at 'fields[0].fields[0]': required by Ui.KeyValueField — enters a property that is not a map"
+  runFails: "Ui.ObjectField 'subject_fields_0': 'fields[0]' enters a property that is not a map ('meta')"
+---
+kind: Assert.Manifest
+metadata: { name: keyValueObjectfieldObjects }
+source: ./__fixtures__/invalid/key-value-objectfield-objects/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.ObjectField/subject_fields_0 at 'fields[0].fields[0]': required by Ui.KeyValueField — asks for a control the map's values cannot be entered with"
+  runFails: "Ui.ObjectField 'subject_fields_0': 'fields[0]' asks for a control the map's values cannot be entered with ('auto' for 'labels')"
+---
+kind: Assert.Manifest
+metadata: { name: unionTwoScalars }
+source: ./__fixtures__/invalid/union-two-scalars/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/subject at 'fields[0]': lists a property no control can enter"
+  runFails: "Ui.Form 'subject': 'fields[0]' lists a property no control can enter ('size')"

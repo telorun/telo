@@ -1,0 +1,178 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesUiApiTest
+  version: 1.0.0
+  description: |
+    The JSON API a rule manager page reads, over a ruler holding a declared
+    group and a saved one: the groups and the flat rules list, a rule disabled
+    and enabled again, a declared group refusing both, the versions that changed
+    a rule, a preview of a rule over a past range, and the refusals for what
+    does not exist or cannot be previewed.
+requires: { telo: ">=unreleased" }
+imports:
+  AlertRulesUi: ../
+  AlertRules: ../../alert-rules
+  Fixture: ../../alert-rules/tests/__fixtures__/memory-store
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.FeedSource
+metadata: { name: feedSource }
+feed: !ref feed
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: declared }
+store: !ref store
+name: declared
+interval: 1h
+rules: [{ kind: AlertRules.AlertingRule, name: Quiet, source: { kind: Fixture.FeedSource, feed: !ref feed }, condition: !cel "sample.value > 1000.0" }]
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:19548/rules
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [!ref manager]
+sources: { feed: !ref feedSource }
+resendDelay: 1h
+---
+kind: AlertRules.SaveGroup
+metadata: { name: save }
+ruler: !ref ruler
+---
+kind: AlertRulesUi.Api
+metadata: { name: api }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19548 }
+    mounts:
+      - { path: /rules, mount: !ref api, authentication: { anonymous: allow } }
+targets: [!ref server]
+steps:
+  - name: setFeed
+    invoke: { kind: Fixture.SetFeed, feed: !ref feed }
+    inputs: { samples: [{ labels: { service: api }, value: 5 }] }
+  - name: first
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group:
+        name: checkout
+        interval: 1h
+        rules:
+          - { type: alerting, name: Failing, source: feed, condition: "sample.value > 1.0" }
+          - { type: alerting, name: Other, source: feed, condition: "sample.value > 100.0" }
+  - name: second
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: bob }
+      expectedVersion: 1
+      group:
+        name: checkout
+        interval: 1h
+        rules:
+          - { type: alerting, name: Failing, source: feed, condition: "sample.value > 2.0", for: 5m }
+          - { type: alerting, name: Other, source: feed, condition: "sample.value > 100.0" }
+  - name: third
+    invoke: !ref save
+    inputs:
+      actor: { kind: system, id: deploy }
+      expectedVersion: 2
+      group:
+        name: checkout
+        interval: 1h
+        rules:
+          - { type: alerting, name: Failing, source: feed, condition: "sample.value > 2.0", for: 5m }
+          - { type: alerting, name: Other, source: feed, condition: "sample.value > 200.0" }
+  - { name: groups, invoke: !ref call, inputs: { url: /groups } }
+  - { name: rules, invoke: !ref call, inputs: { url: /rules } }
+  - name: disable
+    invoke: !ref call
+    inputs: { url: /rules/disable, method: POST, headers: { content-type: application/json }, body: { group: checkout, rule: Failing } }
+  - { name: disabled, invoke: !ref call, inputs: { url: /rules } }
+  - name: enable
+    invoke: !ref call
+    inputs: { url: /rules/enable, method: POST, headers: { content-type: application/json }, body: { group: checkout, rule: Failing } }
+  - { name: enabled, invoke: !ref call, inputs: { url: /rules } }
+  - name: declaredDisable
+    invoke: !ref call
+    inputs: { url: /rules/disable, method: POST, headers: { content-type: application/json }, body: { group: declared, rule: Quiet } }
+  - name: declaredEnable
+    invoke: !ref call
+    inputs: { url: /rules/enable, method: POST, headers: { content-type: application/json }, body: { group: declared, rule: Quiet } }
+  - { name: versions, invoke: !ref call, inputs: { url: /versions, query: { group: checkout, rule: Failing } } }
+  - { name: otherVersions, invoke: !ref call, inputs: { url: /versions, query: { group: checkout, rule: Other } } }
+  - { name: declaredVersions, invoke: !ref call, inputs: { url: /versions, query: { group: declared, rule: Quiet } } }
+  - { name: unknownGroup, invoke: !ref call, inputs: { url: /versions, query: { group: missing, rule: Quiet } } }
+  - name: preview
+    invoke: !ref call
+    inputs:
+      url: /preview
+      method: POST
+      headers: { content-type: application/json }
+      body: { group: checkout, rule: Failing, start: "2026-01-01T00:00:00Z", end: "2026-01-01T03:00:00Z" }
+  - name: backwards
+    invoke: !ref call
+    inputs:
+      url: /preview
+      method: POST
+      headers: { content-type: application/json }
+      body: { group: checkout, rule: Failing, start: "2026-01-01T03:00:00Z", end: "2026-01-01T00:00:00Z" }
+  - name: answers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        groups: !cel "steps.groups.result.body.groups.map(g, [g.name, g.declared, g.version, g.interval, g.rules])"
+        rules: !cel "steps.rules.result.body.rules.map(r, [r.group, r.rule, r.declared, r.enabled])"
+        disable: !cel "[steps.disable.result.status, steps.disable.result.body]"
+        disabled: !cel "steps.disabled.result.body.rules.filter(r, r.rule == 'Failing').map(r, r.enabled)"
+        enable: !cel "[steps.enable.result.status, steps.enable.result.body]"
+        enabled: !cel "steps.enabled.result.body.rules.filter(r, r.rule == 'Failing').map(r, r.enabled)"
+        declaredDisable: !cel "[steps.declaredDisable.result.status, steps.declaredDisable.result.body.code]"
+        declaredEnable: !cel "[steps.declaredEnable.result.status, steps.declaredEnable.result.body.code]"
+        versions: !cel "steps.versions.result.body.versions.map(v, [v.version, v.savedBy, v.source, v.condition, v.for])"
+        otherVersions: !cel "steps.otherVersions.result.body.versions.map(v, [v.version, v.savedBy, v.condition])"
+        declaredVersions: !cel "steps.declaredVersions.result.body"
+        unknownGroup: !cel "[steps.unknownGroup.result.status, steps.unknownGroup.result.body.code]"
+        preview: !cel >-
+          [steps.preview.result.status, steps.preview.result.body.evaluations, steps.preview.result.body.failed,
+           steps.preview.result.body.alerts.map(a, [a.labels, a.value, a.activeAt, a.firedAt, a.resolvedAt])]
+        backwards: !cel "[steps.backwards.result.status, steps.backwards.result.body.code]"
+      expected:
+        groups: [[checkout, false, 3, 3600s, 2], [declared, true, null, 3600s, 1]]
+        rules: [[checkout, Failing, false, true], [checkout, Other, false, true], [declared, Quiet, true, true]]
+        disable: [200, { changed: [Failing] }]
+        disabled: [false]
+        enable: [200, { changed: [Failing] }]
+        enabled: [true]
+        declaredDisable: [403, GROUP_READ_ONLY]
+        declaredEnable: [403, GROUP_READ_ONLY]
+        versions: [[2, "user:bob", feed, "sample.value > 2.0", 300s], [1, "user:ada", feed, "sample.value > 1.0", 0s]]
+        otherVersions: [[3, "system:deploy", "sample.value > 200.0"], [1, "user:ada", "sample.value > 100.0"]]
+        declaredVersions: { versions: [] }
+        unknownGroup: [404, GROUP_NOT_FOUND]
+        preview: [200, 4, 0, [[{ alertname: Failing, service: api }, "5", "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z", null]]]
+        backwards: [400, PREVIEW_INVALID]

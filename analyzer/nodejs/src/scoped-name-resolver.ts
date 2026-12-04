@@ -1,4 +1,5 @@
 import type { ResourceManifest } from "@telorun/sdk";
+import type { ReferenceBinding } from "./resolved-reference.js";
 import { scopeAddress, scopeSiteKey, type ScopeAddress, type ScopeSite } from "./scope-address.js";
 import { keysUnder, scopeEncloses, type DeclaredScope } from "./scope-declarations.js";
 import { declarationAddress, declaringScopeOf, scopesDeclaredBy } from "./scope-members.js";
@@ -230,30 +231,98 @@ export function resolveScopedName<T>(
   return candidates.find((candidate) => moduleOf(candidate) === fromModule);
 }
 
+/** A reference as a reader resolves it: its name, the import alias it is
+ *  written through, and the binding resolution gave it. */
+export interface ReferenceName {
+  readonly name: string;
+  readonly alias?: string;
+  readonly bound?: ReferenceBinding;
+}
+
 /**
- * What a `{ name, alias? }` reference written in `fromModule` (inside `within`
- * when given) names. A bare name, or one through `Self`, is the resolver's
- * scoped read; a name through an import alias is the module-level declaration
- * of the module that alias reaches in `fromModule`'s own alias table, as the
- * kernel resolves it — never another module's resource that shares the name.
+ * The one lookup a reference IS — the resolution seam every reader of what a
+ * reference names goes through, so a binding is honoured before any alias or
+ * bare-name lookup:
+ *  - `bound` — the reference carries a binding: the declaration of its name in
+ *    the binding's scope (a scope member) or module instance, among every
+ *    declaration the reader holds, wherever the reader stands;
+ *  - `scoped` — a bare name, or one through `Self`: scope first, innermost
+ *    out, then the module;
+ *  - `imported` — a name through an import alias: the module-level declaration
+ *    of the module that alias reaches in `fromModule`'s own alias table, of the
+ *    instance `writer`'s import reaches.
+ * Undefined when the alias reaches no module.
  */
-export function resolveReference<T>(
-  resolver: Pick<ScopedNameResolver<T>, "resolve" | "inModule">,
-  ref: { readonly name: string; readonly alias?: string },
+export type ReferenceLookup =
+  | {
+      readonly by: "bound";
+      readonly name: string;
+      readonly module: string | undefined;
+      readonly importPath: readonly string[] | undefined;
+      readonly within: ScopeSite | undefined;
+    }
+  | { readonly by: "scoped"; readonly name: string; readonly fromModule: string | undefined; readonly within: ScopeSite | undefined }
+  | { readonly by: "imported"; readonly name: string; readonly module: string; readonly importPath: readonly string[] };
+
+export function referenceLookup(
+  ref: ReferenceName,
   fromModule: string | undefined,
   moduleForAlias: (alias: string) => string | undefined,
   within?: ScopeSite,
   /** The declaration the reference is written in — whose module instance an
    *  alias is an import of. */
   writer?: unknown,
-): T | undefined {
-  if (ref.alias === undefined || ref.alias === "Self") {
-    return resolver.resolve(ref.name, fromModule, within);
+): ReferenceLookup | undefined {
+  const bound = ref.bound;
+  if (bound) {
+    return { by: "bound", name: ref.name, module: bound.module, importPath: bound.importPath, within: bound.scope };
   }
-  const target = moduleForAlias(ref.alias);
-  return target === undefined
+  if (ref.alias === undefined || ref.alias === "Self") return { by: "scoped", name: ref.name, fromModule, within };
+  const module = moduleForAlias(ref.alias);
+  return module === undefined
     ? undefined
-    : resolver.inModule(ref.name, target, importPathThrough(writer, ref.alias));
+    : { by: "imported", name: ref.name, module, importPath: importPathThrough(writer, ref.alias) };
+}
+
+/** The two questions a {@link ReferenceLookup} is answered by. */
+export type ReferenceResolver<T> = Pick<ScopedNameResolver<T>, "resolve" | "inModule">;
+
+/**
+ * What a reference written in `fromModule` (inside `within` when given) names,
+ * by {@link referenceLookup}: a bare name in `resolver`'s scoped read, an
+ * aliased one among its module-level declarations, and a bound one in
+ * `boundIn` — every declaration the reader holds, `resolver` itself unless the
+ * reader splits its populations.
+ */
+export function resolveReference<T>(
+  resolver: ReferenceResolver<T>,
+  ref: ReferenceName,
+  fromModule: string | undefined,
+  moduleForAlias: (alias: string) => string | undefined,
+  within?: ScopeSite,
+  writer?: unknown,
+  boundIn: ReferenceResolver<T> = resolver,
+): T | undefined {
+  const lookup = referenceLookup(ref, fromModule, moduleForAlias, within, writer);
+  return lookup === undefined ? undefined : answerLookup(lookup, resolver, boundIn);
+}
+
+/** {@link resolveReference}'s answer to one lookup. */
+export function answerLookup<T>(
+  lookup: ReferenceLookup,
+  resolver: ReferenceResolver<T>,
+  boundIn: ReferenceResolver<T> = resolver,
+): T | undefined {
+  switch (lookup.by) {
+    case "scoped":
+      return resolver.resolve(lookup.name, lookup.fromModule, lookup.within);
+    case "imported":
+      return resolver.inModule(lookup.name, lookup.module, lookup.importPath);
+    case "bound":
+      return lookup.within
+        ? boundIn.resolve(lookup.name, lookup.module, lookup.within)
+        : boundIn.inModule(lookup.name, lookup.module, lookup.importPath);
+  }
 }
 
 /** Of a module's declarations of one name, the one of the instance at

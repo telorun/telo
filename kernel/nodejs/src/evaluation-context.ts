@@ -108,6 +108,7 @@ import { spanAttributesOf } from "./instance-span-attributes.js";
 import { censorSensitiveMembers, defineCensoredEntries } from "./sensitive-member-censor.js";
 import { spanRecordOf, type FinishedSpan } from "./span-export.js";
 import type { KernelTracer } from "./tracing.js";
+import type { KernelMeter } from "./metrics/kernel-meter.js";
 import { settleDisplayMessage, type ErrorDataValidator } from "./declared-display-messages.js";
 import {
   classifyInitFailures,
@@ -122,6 +123,7 @@ import {
   diagnoseObservedStateAccess,
 } from "./observed-state.js";
 import { isResolvedReference } from "@telorun/analyzer";
+import { handleOfInstance } from "./resource-handle.js";
 
 export { resourceKey };
 
@@ -629,6 +631,10 @@ function buildWalker(value: unknown): Walker {
   // prototype, because a branded value (a decoded instant, a duration, a uint) is
   // a plain object and a rebuild drops the symbol its brand lives under — CEL then
   // reads a decoded instant as a `map` and no overload takes it.
+  // A live instance a template forward placed in the tree is passed by
+  // reference too: one created as a plain object would otherwise be rebuilt
+  // without its handle, and nothing could read the declaration behind it.
+  if (value !== null && typeof value === "object" && handleOfInstance(value)) return () => value;
   if (isCelRecord(value)) {
     const entries = Object.entries(value as Record<string, unknown>).map(
       ([k, v]) => [k, compileWalker(v)] as const,
@@ -898,6 +904,8 @@ export class EvaluationContext implements IEvaluationContext {
    * and receives every finished span for the attached trace sinks.
    */
   tracer?: KernelTracer;
+  /** Per-kernel meter, shared like the tracer: records every dispatch while metrics are on. */
+  meter?: KernelMeter;
 
   /** The clock this context's expansions read: its own when the kernel set one, else its
    *  parent's, else the host's. */
@@ -1042,6 +1050,11 @@ export class EvaluationContext implements IEvaluationContext {
   /** Record that an instance has started. Republished so a read that arrives
    *  before the resource reports gets the "still running" message rather than
    *  the "never started" one. */
+  /** Whether an instance has started — its `run()` pending or returned. */
+  hasStarted(instance: object): boolean {
+    return startedInstances.has(instance);
+  }
+
   private async markStarted(name: string, instance: ResourceInstance): Promise<void> {
     if (startedInstances.has(instance)) return;
     startedInstances.add(instance);
@@ -1277,6 +1290,30 @@ export class EvaluationContext implements IEvaluationContext {
     return undefined;
   }
 
+  /** Whether the declaration a bare `name` resolves to, in the order
+   *  {@link resolveDeclaredManifest} reads, is one this context borrows. */
+  isBorrowed(name: string): boolean {
+    let node: EvaluationContext | undefined = this;
+    while (node) {
+      if (node.declaredManifests.has(name)) return node.borrowedResources.has(name);
+      node = node.parent as EvaluationContext | undefined;
+    }
+    return false;
+  }
+
+  /** Whether `instance` is bound, here or in an enclosing context, as one
+   *  the context borrows. */
+  borrowsInstance(instance: unknown): boolean {
+    let node: EvaluationContext | undefined = this;
+    while (node) {
+      for (const name of node.borrowedResources) {
+        if (node.resourceInstances.get(name)?.instance === instance) return true;
+      }
+      node = node.parent as EvaluationContext | undefined;
+    }
+    return false;
+  }
+
   /** Every name this context itself declares, with its declaration, in the
    *  order the declarations were registered — a borrowed resource input is the
    *  importer's declaration and is left out. */
@@ -1323,6 +1360,7 @@ export class EvaluationContext implements IEvaluationContext {
       effectiveKind?: (kind: string) => EffectiveKind | undefined;
       errorDataValidator?: ErrorDataValidator;
       failureGraph?: () => LoadedGraph | undefined;
+      meter?: KernelMeter;
     };
     if (this.effectiveKind && !inheriting.effectiveKind) {
       inheriting.effectiveKind = this.effectiveKind;
@@ -1333,6 +1371,7 @@ export class EvaluationContext implements IEvaluationContext {
     if (this.failureGraph && !inheriting.failureGraph) {
       inheriting.failureGraph = this.failureGraph;
     }
+    if (this.meter && !inheriting.meter) inheriting.meter = this.meter;
     if (this.tracer && !child.tracer) {
       child.tracer = this.tracer;
     }
@@ -2640,6 +2679,35 @@ export class EvaluationContext implements IEvaluationContext {
     if (record) tracer.finish(record);
   }
 
+  /** Count a dispatch in `telo.dispatch.active` while metrics are on; the start time `measureDispatchEnd` reads. */
+  private measureDispatchStart(kind: string, name: string): number | undefined {
+    if (!this.meter?.enabled) return undefined;
+    this.meter.dispatchStarted(kind, name);
+    return performance.now();
+  }
+
+  /** Record a dispatch's `telo.dispatch.duration`, exemplified by its own span when traced. */
+  private measureDispatchEnd(
+    kind: string,
+    name: string,
+    since: number | undefined,
+    outcome: SpanOutcome,
+    errorType: string | undefined,
+    traceId: string | undefined,
+    spanCounter: number | undefined,
+  ): void {
+    if (since === undefined || !this.meter) return;
+    const spanId = traceId !== undefined && spanCounter !== undefined ? formatSpanCounter(spanCounter) : undefined;
+    this.meter.dispatchEnded(
+      kind,
+      name,
+      (performance.now() - since) / 1000,
+      outcome,
+      errorType,
+      spanId !== undefined ? { traceId: traceId!, spanId } : undefined,
+    );
+  }
+
   /** The attributes the runtime puts on every dispatch span. */
   private dispatchSpanAttributes(kind: string, name: string): Record<string, unknown> {
     return { "telo.resource.kind": kind, "telo.resource.name": name };
@@ -2684,10 +2752,13 @@ export class EvaluationContext implements IEvaluationContext {
     // The exported half of the span: identity, timing, outcome and attributes —
     // never inputs, outputs or scope. Declared attributes are read off the
     // values at the contract's marked properties.
+    // `telo.dispatch.*` (`kernel/specs/metrics.md` §6), measured from the gate below.
+    let measuredSince: number | undefined;
     const finish = (
       outcome: SpanOutcome,
       extra: { outputs?: unknown; errorType?: string; cancellationReason?: string } = {},
     ) => {
+      this.measureDispatchEnd(kind, name, measuredSince, outcome, extra.errorType, traceId, invocationId);
       if (!tracing || !this.tracer?.exporting) return;
       this.exportSpan({
         name: `invoke ${name}`,
@@ -2800,6 +2871,7 @@ export class EvaluationContext implements IEvaluationContext {
       streamOwnerOf(ambient)?.releaseProvisional();
     }
 
+    measuredSince = this.measureDispatchStart(kind, name);
     // Pre-dispatch gate: a sub-invoke reached after the tree was cancelled is
     // refused without ever touching the controller.
     if (token.isCancelled) {
@@ -3189,10 +3261,12 @@ export class EvaluationContext implements IEvaluationContext {
       : undefined;
     const rootScope = tracing && parentInvocationId === undefined ? this.traceRootScope() : undefined;
     const startTime = tracing ? nowUnixNano() : undefined;
+    let measuredSince: number | undefined;
     const finish = (
       outcome: "ok" | "failed" | "cancelled",
       extra: { errorType?: string; cancellationReason?: string } = {},
     ) => {
+      this.measureDispatchEnd(kind, name, measuredSince, outcome, extra.errorType, traceId, invocationId);
       if (!tracing) return;
       this.exportSpan({
         name: `run ${name}`,
@@ -3237,6 +3311,7 @@ export class EvaluationContext implements IEvaluationContext {
       tracing ? { invocationId, parentInvocationId, traceId, owner: own } : { owner: own },
     );
 
+    measuredSince = this.measureDispatchStart(kind, name);
     // Refuse a target reached after the boot run was cancelled.
     if (token.isCancelled) {
       own.produce();

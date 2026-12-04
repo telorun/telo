@@ -1,4 +1,5 @@
-import { CelEnvironment } from "@telorun/cel";
+import { CelEnvironment, registerFunctionCatalog } from "@telorun/cel";
+import { plainSchemaOfValue } from "@telorun/sdk";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseAllDocuments } from "yaml";
@@ -13,7 +14,9 @@ const docs = parseAllDocuments(readFileSync(new URL("../../telo.yaml", import.me
   customTags: [{ tag: "!cel", resolve: (text: string) => text }, { tag: "!ref", resolve: (text: string) => text }],
 }).map((doc) => doc.toJS());
 const body: string = docs.find((doc) => doc.kind === "Telo.Function" && doc.metadata?.name === "controlFits")!.body;
+// The catalog's `plainSchema` is the host's: the SDK's plain form, as the analyzer binds it.
 const environment = new CelEnvironment();
+registerFunctionCatalog(environment, { handlers: { plainSchema: plainSchemaOfValue as never } });
 
 describe("which control fits which property", () => {
   it.each(rows)("$name (the controllers' fit)", (row) => {

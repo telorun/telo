@@ -1,0 +1,44 @@
+# A holder handing its source's output to its verifier as the verifier's
+# `presentation` input.
+kind: Telo.Library
+metadata:
+  name: AcmeKinds
+  version: 1.0.0
+  description: Fixture library whose holder hands a source's output to a verifier.
+exports: { kinds: [Source, Count, Verifier, Holder] }
+---
+kind: Telo.Abstract
+metadata: { name: Source }
+capability: Telo.Invocable
+---
+kind: Telo.Definition
+metadata: { name: Count }
+extends: Self.Source
+controllers: [pkg:telo/local/js?path=./probe.mjs#Count]
+outputType: { kind: Telo.JsonSchema, schema: { type: integer } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Verifier }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Verifier]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [presentation]
+    properties: { presentation: { type: string } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source, verifier]
+  properties:
+    source:
+      x-telo-ref: { kind: Self.Source, use: call, outputTo: { slot: /verifier, member: presentation } }
+    verifier: { x-telo-ref: { kind: Self.Verifier, use: call } }

@@ -1,0 +1,92 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesUiAdminTest
+  version: 1.0.0
+  description: |
+    The rule manager placed on a page: the groups, the rules with enable and
+    disable (each pressable only for a saved group's rule in the other state),
+    the rule chosen for its versions, and the preview form with the preview
+    that follows it, all read from the paths below the base path.
+requires: { telo: ">=unreleased" }
+imports:
+  AlertRulesUi: ../
+  AlertRules: ../../alert-rules
+  Fixture: ../../alert-rules/tests/__fixtures__/memory-store
+  Ui: ../../ui
+  Probe: ../../ui/tests/__fixtures__/probe
+  Assert: ../../assert
+targets: [!ref main]
+---
+kind: Telo.Value
+metadata: { name: scalarSource }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [time, threshold], properties: { time: { x-telo-type: Telo.Timestamp }, threshold: { type: integer } } }
+value: { samples: [] }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+sources: { scalar: !ref scalarSource }
+---
+kind: AlertRulesUi.Api
+metadata: { name: rulesApi }
+ruler: !ref ruler
+---
+kind: AlertRulesUi.Admin
+metadata: { name: rules }
+api: !ref rulesApi
+basePath: /api/rules
+---
+kind: Ui.Page
+metadata: { name: rulesPage }
+path: /rules
+title: Rules
+children:
+  - { type: composite, ref: !ref rules }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: read
+    invoke: { kind: Probe.Read, source: !ref rules }
+  - name: show
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        types: !cel "steps.read.result.node.children.map(c, c.type)"
+        groups: !cel "[steps.read.result.node.children[0].query.url.path.value, steps.read.result.node.children[0].content[0].columns.map(c, c.header.text)]"
+        rules: !cel "[steps.read.result.node.children[1].query.url.path.value, steps.read.result.node.children[1].content[0].columns.map(c, c.header.text)]"
+        rowActions: !cel >-
+          steps.read.result.node.children[1].content[0].rowActions.map(a,
+            [a.label.text, a.mutation.method, a.mutation.url.path.value, a.enabled.map(e, e.condition.expression)])
+        ruleChoice: !cel "steps.read.result.node.children[2].fields.map(f, f.property)"
+        versions: !cel "{'form': steps.read.result.node.children[3].query.form, 'url': steps.read.result.node.children[3].query.url.path.value}"
+        previewChoice: !cel "steps.read.result.node.children[7].fields.map(f, f.property)"
+        edit: !cel >-
+          {'url': steps.read.result.node.children[4].query.url.path.value, 'form': steps.read.result.node.children[4].query.form,
+           'drawn': steps.read.result.node.children[4].content.map(c, [c.type, c.visible.expression])}
+        createChoice: !cel "steps.read.result.node.children[5].fields.map(f, [f.property, f.type])"
+        create: !cel >-
+          {'url': steps.read.result.node.children[6].query.url.path.value,
+           'drawn': steps.read.result.node.children[6].content.map(c, [c.type, c.visible.expression])}
+        preview: !cel >-
+          {'form': steps.read.result.node.children[8].query.form, 'body': steps.read.result.node.children[8].query.input.body.map.start.expression,
+           'url': steps.read.result.node.children[8].query.url.path.value}
+      expected:
+        types: [query, query, form, query, query, form, query, form, query]
+        groups: [/api/rules/groups, [Group, Version, Interval, Rules, Health, Last evaluated]]
+        rules: [/api/rules/rules, [Group, Rule, Enabled, Health, Last error, Pending, Firing, Last evaluated]]
+        rowActions:
+          - [Enable, POST, /api/rules/rules/enable, ["!row.declared", "!row.enabled"]]
+          - [Disable, POST, /api/rules/rules/disable, ["!row.declared", "row.enabled"]]
+        ruleChoice: [group, rule]
+        versions: { form: AlertRulesUi/ruleChoice, url: /api/rules/versions }
+        edit: { url: "/api/rules/groups/{group}/rules/{rule}", form: AlertRulesUi/ruleChoice, drawn: [[form, 'data.source == "scalar"']] }
+        createChoice: [[group, input], [source, choice]]
+        create: { url: "/api/rules/groups/{group}", drawn: [[form, '!data.declared && form.source == "scalar"']] }
+        previewChoice: [group, rule, start, end]
+        preview: { form: AlertRulesUi/previewChoice, body: form.start, url: /api/rules/preview }

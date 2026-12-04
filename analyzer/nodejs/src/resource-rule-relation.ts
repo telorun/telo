@@ -1,3 +1,4 @@
+import { importerDefResolver } from "./extends-resolution.js";
 /**
  * RESOURCE RULES AS A RELATION GROUP: a kind's `x-telo-resource-rules` judged
  * per declaration, from the places its rules read and — by name — in the
@@ -14,6 +15,7 @@
  * Browser-safe.
  */
 import { inFamily } from "./analysis-families.js";
+import { isJudgementPeer, judgedWithheld } from "./judged-declaration.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import type { ModuleCallDispatch } from "@telorun/templating";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
@@ -40,12 +42,14 @@ import {
   reportUnexercisedRule,
   ruleExercised,
   type CoReferrer,
+  type CoDeclaredGroup,
   type CoReferrerGroup,
   type ResourceRuleDiagnostic,
 } from "./validate-resource-rules.js";
 import { compareCodePoints, type FindingOrder, type Place } from "./finding-order.js";
 import { FALSE, type Condition, type ConditionSpace } from "./presence-condition.js";
 import { kindSatisfies } from "./validate-references.js";
+import { declarationAddress } from "./scope-members.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -146,6 +150,12 @@ export function binderOf(door: RuleDoor): PeerBinder {
     (declaration) => views.of(declaration),
     writing,
     reachEnvOf(door, writing.isDependency),
+    (declaration) => {
+      if (typeof declaration.kind !== "string") return undefined;
+      const definition = definitionInScope(defs, declaration.kind, declaration.metadata, aliases, aliasesByModule);
+      const module = (definition?.metadata as { module?: string } | undefined)?.module;
+      return definition && module ? `${module}.${String(definition.metadata?.name)}` : undefined;
+    },
   );
 }
 
@@ -208,6 +218,23 @@ function reachEnvOf(door: RuleDoor, isDependency: (module: string) => boolean): 
   };
 }
 
+/** The canonical kind `m` is declared as, when a rule of the kind `declaring`
+ *  coded as `rule` judges it — its kind or a descendant inheriting its rules. */
+function judgedKind(
+  door: RuleDoor,
+  m: ResourceManifest,
+  rule: ResourceRule,
+  declaring: string,
+  ruleDef: DefResolver,
+): string | undefined {
+  const declared = door.declared({ identityOnly: true, kind: m.kind, metadata: (m.metadata ?? {}) as Record<string, unknown> });
+  if (declared.status !== "ok") return undefined;
+  const holds = declaredResourceRules(declared.definition, ruleDef).some(
+    (group) => kindOf(group.declarer) === declaring && group.rules.some((each) => each.code === rule.code),
+  );
+  return holds ? (declared.resolvedKind ?? m.kind) : undefined;
+}
+
 /** The groups a `coReferrers:` rule binds, built once per (declaring kind and
  *  rule, slot, target) for every request set — one per analysis, or per key. */
 const coReferrerGroupsOf = new WeakMap<DeclarationRequests, Map<string, readonly CoReferrer[]>>();
@@ -227,20 +254,18 @@ function coReferrerGroups(door: RuleDoor, declarer: ResourceDefinition, ruleDef:
   if (!cache) coReferrerGroupsOf.set(door.requests, (cache = new Map()));
   const groups = cache;
   const declaring = kindOf(declarer);
-  const judged = new Map<string, boolean>();
-  const judgedBy = (m: ResourceManifest, rule: ResourceRule): boolean => {
-    // A kind is spelled in its declaring module's aliases.
-    const key = `${(m.metadata as { module?: string } | undefined)?.module ?? ""}\0${m.kind}\0${rule.code}`;
+  const judged = new Map<string, string | null>();
+  // The canonical kind `m` is judged as when `rule` judges it — the binder
+  // reads it so, whichever module's aliases spell it.
+  const judgedAs = (m: ResourceManifest, rule: ResourceRule): string | undefined => {
+    // A kind is spelled in its declaring module's aliases; a judgement's peer
+    // is judged where another forwarded declaration is not.
+    const key = `${(m.metadata as { module?: string } | undefined)?.module ?? ""}\0${m.kind}\0${rule.code}\0${isJudgementPeer(m)}`;
     const known = judged.get(key);
-    if (known !== undefined) return known;
-    const declared = door.declared({ identityOnly: true, kind: m.kind, metadata: (m.metadata ?? {}) as Record<string, unknown> });
-    const holds =
-      declared.status === "ok" &&
-      declaredResourceRules(declared.definition, ruleDef).some(
-        (group) => kindOf(group.declarer) === declaring && group.rules.some((each) => each.code === rule.code),
-      );
-    judged.set(key, holds);
-    return holds;
+    if (known !== undefined) return known ?? undefined;
+    const kind = judgedKind(door, m, rule, declaring, ruleDef);
+    judged.set(key, kind ?? null);
+    return kind;
   };
   return (rule, self, target, slot) => {
     const key = `${declaring}#${rule.code}\0${slot}\0${nodeIdFor(target)}`;
@@ -249,14 +274,63 @@ function coReferrerGroups(door: RuleDoor, declarer: ResourceDefinition, ruleDef:
       const seen = new Set<ResourceManifest>();
       const found: CoReferrer[] = [];
       for (const referrer of door.requests.referrersOf(target)) {
-        if (referrer.path !== slot || seen.has(referrer.manifest) || !judgedBy(referrer.manifest, rule)) continue;
+        if (referrer.path !== slot || seen.has(referrer.manifest)) continue;
+        const kind = judgedAs(referrer.manifest, rule);
+        if (kind === undefined) continue;
         seen.add(referrer.manifest);
-        found.push({ manifest: referrer.manifest, kind: referrer.manifest.kind });
+        found.push({ manifest: referrer.manifest, kind });
       }
       groups.set(key, (group = found));
     }
     const own = nodeIdFor(self);
-    return group.filter((other) => nodeIdFor(other.manifest) !== own);
+    return group.filter((other) => nodeIdFor(other.manifest) !== own && !judgedWithheld(other.manifest));
+  };
+}
+
+/** The sets a `coDeclared:` rule binds, built once per (declaring kind and
+ *  rule, module) for every request set. */
+const coDeclaredGroupsOf = new WeakMap<DeclarationRequests, Map<string, readonly { key: string; member: CoReferrer }[]>>();
+
+/** The key one declaration of a module is told apart by: a scope member by its
+ *  place, anything else by module and name — so the copies an analysis holds of
+ *  one declaration (an isolated library imported twice) are one. */
+const declarationKeyOf = (m: ResourceManifest): string =>
+  declarationAddress(m)?.key ?? JSON.stringify([(m.metadata as { module?: unknown } | undefined)?.module, m.metadata?.name]);
+
+/**
+ * The declarations a rule of `declarer` judges in the module declaring `self`,
+ * `self` left out: each declaration of the module whose kind is the declaring
+ * kind or a descendant inheriting its rules. An analysis-only view binds none
+ * and is in no set, since the runtime attributes what it stands for to the
+ * module defining its template.
+ */
+export function coDeclaredGroups(door: RuleDoor, declarer: ResourceDefinition, ruleDef: DefResolver): CoDeclaredGroup {
+  let cache = coDeclaredGroupsOf.get(door.requests);
+  if (!cache) coDeclaredGroupsOf.set(door.requests, (cache = new Map()));
+  const groups = cache;
+  const declaring = kindOf(declarer);
+  return (rule, self) => {
+    const module = (self.metadata as { module?: unknown } | undefined)?.module;
+    if (typeof module !== "string") return [];
+    const own = door.declared({ identityOnly: true, kind: self.kind, metadata: (self.metadata ?? {}) as Record<string, unknown> });
+    if (own.status === "ok" && own.analysisOnly) return [];
+    const key = `${declaring}#${rule.code}\0${module}`;
+    let group = groups.get(key);
+    if (!group) {
+      const seen = new Set<string>();
+      const found: { key: string; member: CoReferrer }[] = [];
+      for (const m of door.requests.declaredInModule(module)) {
+        const at = declarationKeyOf(m);
+        if (seen.has(at)) continue;
+        const kind = judgedKind(door, m, rule, declaring, ruleDef);
+        if (kind === undefined) continue;
+        seen.add(at);
+        found.push({ key: at, member: { manifest: m, kind } });
+      }
+      groups.set(key, (group = found));
+    }
+    const ownKey = declarationKeyOf(self);
+    return group.filter((each) => each.key !== ownKey && !judgedWithheld(each.member.manifest)).map((each) => each.member);
   };
 }
 
@@ -296,12 +370,15 @@ export function resourceRuleFindings(identity: DeclarationIdentity, door: RuleDo
   const declared = door.declared(identity);
   if (declared.status !== "ok") return [];
   const { defs, aliases } = door;
-  const ruleDef: DefResolver = (k) => defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k);
+  const ruleDef: DefResolver = importerDefResolver(defs, aliases);
   const groups = declaredResourceRules(declared.definition, ruleDef);
   if (groups.length === 0) return [];
   const definition = declared.definition as unknown as ResourceManifest;
   const module = (definition.metadata as { module?: string } | undefined)?.module;
   const subject = door.subject();
+  // The kind as its declaring module's aliases resolve it, which a judgement's
+  // library peer cannot be read by through the analysed modules' aliases.
+  const subjectKind = declared.resolvedKind ?? subject.kind;
   reportRuleEvaluation("resourceRules", false);
   const binder = binderOf(door);
   const out: RelationFinding[] = [];
@@ -317,9 +394,10 @@ export function resourceRuleFindings(identity: DeclarationIdentity, door: RuleDo
       door.moduleNames(declarerIdentity),
       door.functions(group.declarer),
       binder,
-      subject.kind,
+      subjectKind,
       coReferrerGroups(door, group.declarer, ruleDef),
       declarationTypingOf(door),
+      coDeclaredGroups(door, group.declarer, ruleDef),
     );
     for (const report of reportResourceRules(subject, declarer, findings, !declarerModule || door.rootModules.has(declarerModule))) {
       if (report.evaluationFailure) {
@@ -348,7 +426,7 @@ export function resourceRuleFindings(identity: DeclarationIdentity, door: RuleDo
           key: `${module}.${definitionName}#${rule.code}`,
           rule: rule.code,
           module,
-          exercised: ruleExercised(subject, rule, binder, subject.kind),
+          exercised: ruleExercised(subject, rule, binder, subjectKind),
           report: describedAt(definition, reportUnexercisedRule(definition, rule)),
         }),
         judgedAt: "",

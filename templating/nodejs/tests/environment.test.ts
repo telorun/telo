@@ -1,6 +1,7 @@
 import { celTimestamp, isCelTimestamp, Stream } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
-import { buildCelEnvironment } from "../src/cel/environment.js";
+import { catalogKnownLibraries, catalogLibraryMembers, isCelError } from "@telorun/cel";
+import { buildCelEnvironment, celFunctionCatalog, DIALECT_SUPPLIED_LIBRARIES } from "../src/cel/environment.js";
 
 /**
  * The realm guard that stood here is **gone**, and its premise with it: it asserted that
@@ -145,5 +146,51 @@ describe("buildCelEnvironment", () => {
     expect(env.evaluate("md5('x')")).toBe("md5(x)");
     expect(env.evaluate("hmac('sha256', 'k', 'm')")).toBe("sha256:k:m");
     expect(env.evaluate("base64Encode('hi')")).toBe("b64(hi)");
+  });
+});
+
+describe("DIALECT_SUPPLIED_LIBRARIES", () => {
+  // A literal per parameter type a supplied function's signature names; a type missing here
+  // fails the test, so a new member is given an argument rather than skipped.
+  const SAMPLE: Readonly<Record<string, string>> = { map: "{'type': 'string'}", string: "'a'", dyn: "1" };
+  const callOf = (signature: string): string => {
+    const [, name, parameters] = /^([A-Za-z_][A-Za-z0-9_]*)\((.*)\):/.exec(signature)!;
+    const args = parameters!.split(",").map((type) => type.trim()).filter(Boolean).map((type) => {
+      const sample = SAMPLE[type.replace(/<.*$/, "")];
+      if (sample === undefined) throw new Error(`no sample argument for '${type}' in ${signature}`);
+      return sample;
+    });
+    return `${name}(${args.join(", ")})`;
+  };
+  const hostBacked = celFunctionCatalog().filter((entry) => entry.hostBacked);
+
+  it("names only libraries the catalog holds, at a version it holds", () => {
+    const known = new Map(catalogKnownLibraries().map((library) => [library.name, library.versions]));
+    for (const [name, version] of Object.entries(DIALECT_SUPPLIED_LIBRARIES)) {
+      expect(known.get(name), name).toContain(version);
+    }
+  });
+
+  it("answers every member with no handler given, and leaves every other host-backed function to the host", () => {
+    const env = buildCelEnvironment();
+    const members = new Set(
+      Object.entries(DIALECT_SUPPLIED_LIBRARIES).flatMap(([name, version]) => catalogLibraryMembers(name, version)),
+    );
+    expect(members.size).toBeGreaterThan(0);
+    for (const entry of hostBacked) {
+      for (const signature of entry.signatures) {
+        if (!members.has(entry.name)) continue;
+        const answer = env.evaluate(callOf(signature));
+        expect(isCelError(answer), signature).toBe(false);
+      }
+    }
+    // Every other host-backed function written as a global call is the throwing stub.
+    const others = hostBacked
+      .filter((entry) => !members.has(entry.name))
+      .flatMap((entry) => entry.signatures.filter((signature) => signature.startsWith(`${entry.name}(`)));
+    expect(others.length).toBeGreaterThan(0);
+    for (const signature of others) {
+      expect(() => env.evaluate(callOf(signature)), signature).toThrow("is not available in this environment");
+    }
   });
 });

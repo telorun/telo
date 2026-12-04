@@ -1,0 +1,23 @@
+# …and the kernel refuses the read when it creates the card.
+kind: Telo.Application
+metadata: { name: LoopRefsApp, version: 1.0.0 }
+imports: { Lib: ./lib, Deleg: ../../kinds }
+targets: [!ref main]
+---
+kind: Deleg.Card
+metadata: { name: other }
+body: { note: other }
+---
+kind: Lib.Deck
+metadata: { name: deck }
+sources: { alpha: { title: First, handler: !ref other } }
+---
+kind: Deleg.Read
+metadata: { name: readDeck }
+source: !ref deck
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: deck
+    invoke: !ref readDeck

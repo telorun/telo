@@ -1,0 +1,263 @@
+# An in-memory rule store for the tests, plus a source whose samples a test sets,
+# an alert manager and a record target that keep what they were handed, a wait for
+# a group's next evaluation, and a group's write and lease history.
+kind: Telo.Library
+metadata:
+  name: AlertRulesMemoryFixture
+  version: 1.0.0
+  description: An in-memory rule store, a settable sample source, recording targets and an evaluation wait, for tests.
+imports: { AlertRules: ../../.. }
+exports: { kinds: [Store, Feed, SetFeed, FeedSource, FeedRecord, FeedWrites, AwaitHang, Inbox, Received, AwaitEvaluation, History] }
+---
+kind: Telo.Definition
+metadata:
+  name: Store
+  description: Keeps groups, versions and series in memory; a transaction that throws leaves nothing behind. With `file`, a later boot reads what an earlier one kept.
+extends: AlertRules.Store
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Store]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    file: { description: Where the state is kept between boots; omitted, it lives only in memory., x-telo-type: Telo.HostPath }
+    reset: { description: Start empty even when `file` holds a state., type: boolean, default: false }
+    shared: { description: "The name of a database every store of that name works on, as two applications share one store's tables.", type: string }
+    hold: { description: "Cuts each hold of a declared group to this long after each write, so a test sees one lapse.", x-telo-type: Telo.Duration }
+---
+kind: Telo.Definition
+metadata:
+  name: Feed
+  description: Holds the samples a feed source answers, or makes it fail.
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Feed]
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata:
+  name: SetFeed
+  description: Replaces the samples a feed holds; `fail` makes its sources fail, and `hang` hold each call until it is cancelled, until set again.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#SetFeed]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { samples: { type: array, items: { type: object } }, fail: { type: boolean }, hang: { type: boolean } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [feed]
+  properties: { feed: { x-telo-ref: { kind: Self.Feed, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: FeedSource
+  description: Answers `{ samples }`, a feed's samples, each scaled by `scale`; fails with FEED_FAILED while the feed is set to fail.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#FeedSource]
+throws: { codes: { FEED_FAILED: { description: The feed is set to fail. } } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time]
+    properties: { time: { x-telo-type: Telo.Timestamp }, scale: { type: number, default: 1 } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [samples]
+    properties:
+      samples:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [labels, value]
+          properties:
+            labels:
+              type: object
+              additionalProperties: false
+              required: [service]
+              properties: { service: { type: string }, shard: { type: integer } }
+            value: { type: number }
+schema:
+  type: object
+  additionalProperties: false
+  required: [feed]
+  properties: { feed: { x-telo-ref: { kind: Self.Feed, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: FeedRecord
+  description: A record target writing samples into a feed, so a later rule reads them; keeps each write's instant and samples.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#FeedRecord]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time, samples]
+    properties:
+      time: { x-telo-type: Telo.Timestamp }
+      samples:
+        anyOf:
+          - type: array
+            items: { type: object, required: [labels, value], properties: { labels: { type: object, additionalProperties: false, properties: { service: { type: string } } }, value: {} } }
+          - x-telo-type:
+              name: Telo.Stream
+              of: { type: object, required: [labels, value], properties: { labels: { type: object, additionalProperties: false, properties: { service: { type: string } } }, value: {} } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [feed]
+  properties: { feed: { x-telo-ref: { kind: Self.Feed, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: FeedWrites
+  description: Answers every write a feed took through a record target, in order, each instant in ms.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#FeedWrites]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [writes]
+    properties:
+      writes:
+        type: array
+        items: { type: object, additionalProperties: false, required: [time, samples], properties: { time: { type: integer }, samples: { type: array, items: { type: object } } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [feed]
+  properties: { feed: { x-telo-ref: { kind: Self.Feed, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: AwaitHang
+  description: Waits until a source of the feed holds a call because the feed is set to hang; fails after 10s.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#AwaitHang]
+schema:
+  type: object
+  additionalProperties: false
+  required: [feed]
+  properties: { feed: { x-telo-ref: { kind: Self.Feed, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: Inbox
+  description: Records every call's inputs; fails its first `failFirst` calls with INBOX_UNAVAILABLE.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Inbox]
+throws:
+  codes: { INBOX_UNAVAILABLE: { description: One of the first failFirst calls. } }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { alerts: { type: array } } } }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { failFirst: { type: integer, minimum: 0, default: 0 } }
+---
+kind: Telo.Definition
+metadata:
+  name: Received
+  description: Answers how many calls an inbox took and the inputs of each one it accepted, in order.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Received]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [calls, accepted]
+    properties: { calls: { type: integer }, accepted: { type: array, items: { type: object } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [inbox]
+  properties: { inbox: { x-telo-ref: { kind: Self.Inbox, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: AwaitEvaluation
+  description: >-
+    Waits until a group has been evaluated at an instant after the call, then
+    answers that evaluation's instant (ms), its rules and its series, each with
+    its `activeAt` and `firedAt` (ms); fails after 10s.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#AwaitEvaluation]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [at, rules, series]
+    properties:
+      at: { type: integer }
+      rules: { type: array, items: { type: object } }
+      series:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [rule, labels, annotations, state, value, activeAt, firedAt]
+          properties:
+            rule: { type: string }
+            labels: { type: object, additionalProperties: { type: string } }
+            annotations: { type: object, additionalProperties: { type: string } }
+            state: { enum: [pending, firing] }
+            value: {}
+            activeAt: { type: integer }
+            firedAt: { description: "-1 while pending.", type: integer }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: History
+  description: >-
+    Answers a group's stored digest, interval (ms) and hold digests now, every write
+    that changed its declaration or digest on the store's database, how many writes
+    left a rule's health `error`, and how many leases of it this store took.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#History]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [digest, intervalMs, holds, writes, errorWrites, leased]
+    properties:
+      digest: { description: Empty with no row., type: string }
+      intervalMs: { description: 0 with no row., type: integer }
+      holds: { type: array, items: { type: string } }
+      writes:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [at, digest, digestChanged, holds]
+          properties: { at: { type: integer }, digest: { type: string }, digestChanged: { type: boolean }, holds: { type: array, items: { type: string } } }
+      errorWrites: { type: integer }
+      leased: { type: integer }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }

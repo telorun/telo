@@ -1,0 +1,5 @@
+# Imports a kind naming a text's values by an undeclared binding: the kernel
+# refuses the kind when the import registers it.
+kind: Telo.Application
+metadata: { name: TextValuesScopeSourceApp, version: 1.0.0 }
+imports: { Kinds: ../scope-source-lib }

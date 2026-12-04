@@ -63,6 +63,7 @@ const sidebars: SidebarsConfig = {
         },
         { type: "doc", id: "docs/guides/logging", label: "Logging" },
         { type: "doc", id: "docs/guides/tracing", label: "Tracing" },
+        { type: "doc", id: "docs/guides/metrics", label: "Metrics" },
       ],
     },
     {
@@ -117,6 +118,7 @@ const sidebars: SidebarsConfig = {
         { type: "doc", id: "docs/extend/reference-slot-outputs", label: "Reference Slot Outputs" },
         { type: "doc", id: "docs/extend/browser-entries", label: "Browser Entries" },
         { type: "doc", id: "docs/extend/path-templates", label: "Path Templates" },
+        { type: "doc", id: "docs/extend/synthesized-schemas", label: "Synthesized Schemas" },
         { type: "doc", id: "docs/extend/controller-protocol", label: "Controller Protocol" },
         {
           type: "doc",
@@ -236,6 +238,7 @@ const sidebars: SidebarsConfig = {
                 { type: "doc", id: "kernel/specs/durable-execution", label: "Durable Execution" },
                 { type: "doc", id: "kernel/specs/logging", label: "Logging" },
                 { type: "doc", id: "kernel/specs/tracing", label: "Tracing" },
+                { type: "doc", id: "kernel/specs/metrics", label: "Metrics" },
                 { type: "doc", id: "kernel/specs/module-artifact", label: "Module Artifact" },
                 { type: "doc", id: "kernel/specs/registry-mirrors", label: "Registry and Source Mirrors" },
                 { type: "doc", id: "kernel/specs/application-arguments", label: "Application Arguments" },

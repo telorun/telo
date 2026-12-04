@@ -1,0 +1,139 @@
+# A series answers a stream of samples for the instant its caller passes; a
+# rule calls the series it names, passing `time` itself, and reads each sample.
+kind: Telo.Library
+metadata: { name: Acme, lang: en }
+exports: { kinds: [Series, WindowedSeries, IntegerTimeSeries, Snapshot, Rule, Probe, Peek, Baseline] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Sample }
+schema:
+  type: object
+  required: [labels, value]
+  properties:
+    labels: { type: object, required: [service], properties: { service: { type: string }, region: { type: string } } }
+    value: { type: number }
+---
+kind: Telo.Definition
+metadata: { name: Series }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+inputType:
+  type: object
+  required: [time]
+  properties: { time: { x-telo-type: Telo.Timestamp } }
+outputType: { x-telo-type: { name: Telo.Stream, of: { $ref: "telo://Self/Sample" } } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: WindowedSeries }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+inputType:
+  type: object
+  required: [time, window]
+  properties: { time: { x-telo-type: Telo.Timestamp }, window: { type: string } }
+outputType: { x-telo-type: { name: Telo.Stream, of: { $ref: "telo://Self/Sample" } } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: IntegerTimeSeries }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+inputType: { type: object, required: [time], properties: { time: { type: integer } } }
+outputType: { x-telo-type: { name: Telo.Stream, of: { $ref: "telo://Self/Sample" } } }
+schema: { type: object, additionalProperties: false }
+---
+# Answers one sample, no collection.
+kind: Telo.Definition
+metadata: { name: Snapshot }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+inputType: { type: object, properties: { time: { x-telo-type: Telo.Timestamp } } }
+outputType: { $ref: "telo://Self/Sample" }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Rule }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source:
+      x-telo-ref:
+        kind: Telo.Invocable
+        use: call
+        inputs: /inputs
+        inputType: { type: object, properties: { time: { x-telo-type: Telo.Timestamp } } }
+    inputs: { type: object, default: {} }
+    condition:
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          sample: { x-telo-context-ref-from: source/outputType/*, x-telo-context-eval: runtime }
+    annotations:
+      type: object
+      x-telo-context:
+        type: object
+        properties:
+          sample: { x-telo-context-ref-from: source/outputType/*, x-telo-context-eval: runtime }
+      additionalProperties:
+        $ref: "telo://manifest#/$defs/Text"
+        x-telo-text-values-from: [sample/labels, sample/value]
+---
+# A member past `*`: the labels of each sample.
+kind: Telo.Definition
+metadata: { name: Probe }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    source: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    check:
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          labels: { x-telo-context-ref-from: source/outputType/*/labels, x-telo-context-eval: runtime }
+---
+# `*` over a type that is no collection keeps the node's own keywords.
+kind: Telo.Definition
+metadata: { name: Peek }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    source: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    check:
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          item:
+            x-telo-context-ref-from: source/outputType/*
+            x-telo-context-eval: runtime
+            type: object
+            properties: { known: { type: string } }
+            additionalProperties: false
+---
+# A value held to the type past the slot: each sample's labels.
+kind: Telo.Definition
+metadata: { name: Baseline }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    source: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    labels: { x-telo-value-schema-from: /source/outputType/*/labels }

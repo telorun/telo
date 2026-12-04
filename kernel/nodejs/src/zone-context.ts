@@ -4,12 +4,18 @@
  * Everything a `ResourceContext` needs to open a zone declared by one of its
  * own slots, and to assert it is inside one: annotation resolution in the
  * kind's *declaring* scope, correlation-pointer resolution over the resource's
- * own (Phase-5-injected) manifest, `extends`-aware kind matching, and the
+ * own (Phase-5-injected) manifest by the one reference crossing, `extends`-aware kind matching, and the
  * ambient-stack search.
  *
  * It lives beside `resource-handle.ts` rather than inside `resource-context.ts`
  * because it is a subsystem with its own state, not a few accessors: the
  * context delegates and keeps its own file about the resource lifecycle.
+ *
+ * **A zone is keyed on a list.** A providing slot's key pointer names one
+ * instance; the kind of each instance a zone is keyed on may enlist more
+ * (`x-telo-zone-enlists`), each pointer walked from that instance by the same
+ * crossing, breadth-first, a visited set ending a cycle. A requirement or
+ * `zonesFor` matches when its instance is any of them.
  *
  * **Resolution is memoized per annotated field.** Everything a match needs —
  * the resolved zone kind, the accepted-kind set, and the correlation handle —
@@ -22,26 +28,25 @@ import {
   RuntimeError,
   UNCANCELLABLE_CONTEXT,
   deriveContext,
-  getRefIdentity,
   sameResource,
   type InvokeContext,
   type ResourceDefinition,
   type ResourceHandle,
   type ResourceInstance,
+  type ResourceManifest,
   type OpenZoneAttributes,
   type ZoneAttributes,
   type ZoneEntry,
-  refSentinelTarget,
 } from "@telorun/sdk";
 import {
-  isResolvedReference,
   readProvidesZone,
   readRequiresZone,
+  readZoneEnlists,
   type EffectiveKind,
   type RequiresZoneSlot,
 } from "@telorun/analyzer";
-import { isRefSentinel } from "@telorun/templating";
 import { ambientInvokeContext, runWithAmbientContext } from "./evaluation-context.js";
+import { crossReferences, crossedInstance, type WrittenScope } from "./reference-crossing.js";
 import { handleOfInstance } from "./resource-handle.js";
 
 /** What the owning context supplies. Structural, so `ResourceContext` stays the
@@ -62,20 +67,21 @@ export interface ZoneHost {
   effectiveKind(kind: string): EffectiveKind | undefined;
   /** The definition for a kind resolved in `module`'s alias scope. */
   resolveDefinitionIn(kind: string, module?: string): ResourceDefinition | undefined;
-  /** A sibling instance by name, scope-local first. */
-  resolveLocalInstance(name: string): ResourceInstance | undefined;
-  /** A sibling's manifest by name, scope-local first — for a key pointer that
-   *  traverses a `!ref` into the referenced resource's own field. */
-  resolveLocalManifest(name: string): Record<string, unknown> | undefined;
+  /** The context the resource's own references are resolved in — its owning
+   *  context, the scope its declaration was written in. */
+  readonly scope: WrittenScope;
+  /** A declaration as a read across a reference sees it. */
+  readDeclaration(declaration: ResourceManifest): ResourceManifest;
 }
 
 /** Everything a requirement match needs, resolved once per annotated field. */
 interface ResolvedRequirement {
   requirement: RequiresZoneSlot;
-  /** Canonical kind the requirement names. */
-  requiredKind: string;
+  /** Canonical kind the requirement names; absent for a kindless one. */
+  requiredKind?: string;
   /** Does an open zone's kind satisfy this requirement — is it the required
-   *  kind, or does it transitively `extends` it (Liskov acceptance)? Memoized
+   *  kind, or does it transitively `extends` it (Liskov acceptance)? Kindless,
+   *  does the zone its kind provides declare every listed attribute? Memoized
    *  per entry kind, so the walk up the chain happens once. */
   accepts: (entryKind: string) => boolean;
   /** The instance the key pointers resolved to; absent = uncorrelated. */
@@ -88,8 +94,8 @@ export class ZoneContext {
   readonly #requirements = new Map<string, ResolvedRequirement>();
   /** The requirement at the kind's schema root, resolved once. */
   #rootRequirement: ResolvedRequirement | undefined;
-  /** Slot → resolved correlation handle for a providing slot. */
-  readonly #providers = new Map<string, { key?: ResourceHandle }>();
+  /** Slot → the handles a zone that slot provides is keyed on, in order. */
+  readonly #providers = new Map<string, readonly ResourceHandle[]>();
   /** Providing kind → what the zone it provides declares about its contents.
    *  Keyed by kind rather than by slot because the question a caller asks is
    *  about an OPEN zone, which is reached by its entry's kind. */
@@ -104,14 +110,15 @@ export class ZoneContext {
     fn: (ctx: InvokeContext, entry: ZoneEntry) => Promise<T>,
     base?: InvokeContext,
   ): Promise<T> {
-    const provider = this.resolveProvider(slot);
+    const keys = this.resolveProvider(slot);
     // Every field derived: kind = the declaring kind, provider = this resource,
-    // key = the annotation's pointer over this resource's own manifest — which
-    // is the runtime half of why a schema cannot claim another module's zone.
+    // keys = the annotation's pointer over this resource's own manifest, then
+    // what each key's kind enlists — which is the runtime half of why a schema
+    // cannot claim another module's zone.
     const entry: ZoneEntry = Object.freeze({
       kind: this.#host.resolvedKind,
       provider: this.#host.self,
-      ...(provider.key ? { key: provider.key } : {}),
+      ...(keys.length > 0 ? { keys } : {}),
     });
     const from = base ?? ambientInvokeContext() ?? UNCANCELLABLE_CONTEXT;
     const derived = deriveContext(from, { zones: [...(from.zones ?? []), entry] });
@@ -127,9 +134,12 @@ export class ZoneContext {
       ? ` on ${resolved.keyHandle.ref.kind} '${resolved.keyHandle.ref.name}'`
       : "";
     const reason = resolved.requirement.reason ? `: ${resolved.requirement.reason}` : "";
+    const wanted = resolved.requiredKind
+      ? `${resolved.requiredKind} zone`
+      : `zone declaring ${resolved.requirement.attributes.join(", ")}`;
     throw new InvokeError(
       "ERR_ZONE_REQUIRED",
-      `${this.#host.resolvedKind} '${this.#host.resourceName}': no ${resolved.requiredKind} zone open${where}${reason}`,
+      `${this.#host.resolvedKind} '${this.#host.resourceName}': no ${wanted} open${where}${reason}`,
     );
   }
 
@@ -145,7 +155,7 @@ export class ZoneContext {
     const out: ZoneEntry[] = [];
     for (let i = zones.length - 1; i >= 0; i--) {
       const entry = zones[i]!;
-      if (entry.key && sameResource(entry.key, handle)) out.push(entry);
+      if (keyedOn(entry, handle)) out.push(entry);
     }
     return out;
   }
@@ -166,7 +176,7 @@ export class ZoneContext {
   /**
    * What the zone a kind provides declares, read off that kind's own schema.
    *
-   * NOT off the entry: a `ZoneEntry` is three identities precisely so it stays
+   * NOT off the entry: a `ZoneEntry` is identities only precisely so it stays
    * ABI-serializable and no module can read another's private state off the
    * stack, and an attributes field on it would trade that away for every zone.
    * The kernel is the one place the declaring kind's schema is already
@@ -210,7 +220,7 @@ export class ZoneContext {
 
   // ── resolution ────────────────────────────────────────────────────────────
 
-  private resolveProvider(slot: string): { key?: ResourceHandle } {
+  private resolveProvider(slot: string): readonly ResourceHandle[] {
     const cached = this.#providers.get(slot);
     if (cached) return cached;
     const provides = readProvidesZone(this.slotSchema(slot));
@@ -222,10 +232,43 @@ export class ZoneContext {
           `schema disagree`,
       );
     }
-    const key = provides.key ? this.resolveCorrelationHandle([provides.key]) : undefined;
-    const resolved = key ? { key } : {};
-    this.#providers.set(slot, resolved);
-    return resolved;
+    const key = provides.key ? this.resolveCorrelationInstance([provides.key]) : undefined;
+    const keys = key ? Object.freeze(this.enlisted(key)) : [];
+    this.#providers.set(slot, keys);
+    return keys;
+  }
+
+  /**
+   * The handles a zone keyed on `key` is keyed on: `key`'s, then breadth-first
+   * each instance an `x-telo-zone-enlists` pointer of a keyed instance's kind
+   * reaches, walked from that instance by the one crossing. An instance reached
+   * twice is walked once, so a cycle ends.
+   */
+  private enlisted(key: ResourceInstance): ResourceHandle[] {
+    const host = this.#host;
+    const handles: ResourceHandle[] = [];
+    const queue: ResourceInstance[] = [];
+    const seen = new Set<string>();
+    const add = (instance: ResourceInstance): void => {
+      const handle = handleOfInstance(instance as object);
+      if (!handle || seen.has(handle.id)) return;
+      seen.add(handle.id);
+      handles.push(handle);
+      queue.push(instance);
+    };
+    add(key);
+    for (let i = 0; i < queue.length; i++) {
+      const instance = queue[i]!;
+      const kind = handles[i]!.ref.kind;
+      for (const pointer of readZoneEnlists(host.effectiveKind(kind)?.schema as Record<string, any> | undefined)) {
+        const keys = pointerKeys(pointer);
+        if (!keys) continue;
+        const crossed = crossReferences(instance, keys, host.scope, host.readDeclaration);
+        const next = crossed ? crossedInstance(crossed, host.scope) : undefined;
+        if (next) add(next);
+      }
+    }
+    return handles;
   }
 
   private resolveRequirement(field: string | undefined): ResolvedRequirement {
@@ -245,11 +288,14 @@ export class ZoneContext {
           `and its schema disagree`,
       );
     }
-    const requiredKind = this.resolveZoneKind(requirement.zone);
+    const requiredKind = requirement.zone !== undefined ? this.resolveZoneKind(requirement.zone) : undefined;
     const resolved: ResolvedRequirement = {
       requirement,
-      requiredKind,
-      accepts: this.acceptancePredicate(requiredKind),
+      ...(requiredKind !== undefined ? { requiredKind } : {}),
+      accepts:
+        requiredKind !== undefined
+          ? this.acceptancePredicate(requiredKind)
+          : this.attributePredicate(requirement.attributes),
       // When no pointer resolves, the requirement discharges uncorrelated — any
       // zone of the right type. Inventing a correlation the manifest does not
       // state would manufacture failures from a guess.
@@ -267,9 +313,7 @@ export class ZoneContext {
     for (let i = zones.length - 1; i >= 0; i--) {
       const entry = zones[i]!;
       if (!resolved.accepts(entry.kind)) continue;
-      if (resolved.keyHandle && !(entry.key && sameResource(entry.key, resolved.keyHandle))) {
-        continue;
-      }
+      if (resolved.keyHandle && !keyedOn(entry, resolved.keyHandle)) continue;
       return entry;
     }
     return undefined;
@@ -340,6 +384,20 @@ export class ZoneContext {
     };
   }
 
+  /** Acceptance for a kindless requirement: the zone the entry's kind provides
+   *  declares every listed attribute. Cached per entry kind once it resolves. */
+  private attributePredicate(attributes: readonly string[]): (entryKind: string) => boolean {
+    const verdicts = new Map<string, boolean>();
+    return (entryKind: string): boolean => {
+      const known = verdicts.get(entryKind);
+      if (known !== undefined) return known;
+      const declared = this.attributesOfKind(entryKind);
+      const verdict = attributes.every((name) => name in declared);
+      if (this.#attributes.has(entryKind)) verdicts.set(entryKind, verdict);
+      return verdict;
+    };
+  }
+
   private extendsChainReaches(entryKind: string, requiredKind: string): boolean {
     let current: string | undefined = entryKind;
     const seen = new Set<string>();
@@ -357,65 +415,45 @@ export class ZoneContext {
   /** First pointer that resolves to a live instance wins — the manifest-level
    *  transcription of a controller's own `a ?? b` derivation. */
   private resolveCorrelationHandle(pointers: readonly string[]): ResourceHandle | undefined {
+    const instance = this.resolveCorrelationInstance(pointers);
+    return instance ? handleOfInstance(instance as object) : undefined;
+  }
+
+  private resolveCorrelationInstance(pointers: readonly string[]): ResourceInstance | undefined {
     for (const pointer of pointers) {
-      const handle = this.resolveKeyPointer(pointer);
-      if (handle) return handle;
+      const instance = this.resolveKeyPointer(pointer);
+      if (instance) return instance;
     }
     return undefined;
   }
 
-  private resolveKeyPointer(pointer: string): ResourceHandle | undefined {
-    const segments = pointer.split("/").filter((s) => s.length > 0);
-    if (segments.length === 0) return undefined;
-    let manifest: Record<string, unknown> | undefined = this.#host.manifest;
-    let value: unknown;
-    for (let i = 0; i < segments.length; i++) {
-      if (i > 0) {
-        // A pointer may traverse a `!ref` into the referenced resource's own
-        // manifest: read field → resolve reference → read field. Purely
-        // mechanical — no kind is named here.
-        const name = this.referencedName(value);
-        manifest = name ? this.#host.resolveLocalManifest(name) : undefined;
-        if (!manifest) return undefined;
-      }
-      value = manifest[segments[i]!];
-      if (value === undefined || value === null) return undefined;
-    }
-    return this.handleOfValue(value);
-  }
-
   /**
-   * The LOCAL name a reference value points at, in any of its three shapes.
-   *
-   * A cross-module `!ref Alias.name` yields undefined: it names an instance in
-   * another module's scope, and this resolver is scope-local, so taking the
-   * bare name would bind to whatever local resource happened to share it.
-   * Leaving it uncorrelated is the under-approximating direction. The analyzer's
-   * `refName` holds the identical rule, so the two halves agree about what a
-   * traversing pointer means.
+   * The instance a key pointer names: the pointer is walked by THE crossing
+   * (`reference-crossing.ts`) from the resource's own manifest, each hop
+   * resolved where it was written, and its end is the instance the final value
+   * resolves to in its writer's scope. Nothing resolving leaves it uncorrelated.
    */
-  private referencedName(value: unknown): string | undefined {
-    if (value === null || typeof value !== "object") return undefined;
-    const id = getRefIdentity(value as object) ?? handleOfInstance(value as object)?.ref;
-    if (id) return id.name;
-    if (isRefSentinel(value)) {
-      const target = refSentinelTarget(value)!;
-      return target.alias === undefined ? target.name : undefined;
-    }
-    if (!isResolvedReference(value)) return undefined;
-    if (value.alias !== undefined && value.alias !== "Self") return undefined;
-    return value.name;
+  private resolveKeyPointer(pointer: string): ResourceInstance | undefined {
+    const keys = pointerKeys(pointer);
+    if (!keys) return undefined;
+    const host = this.#host;
+    const crossed = crossReferences(host.manifest, keys, host.scope, host.readDeclaration, host.manifest);
+    const instance = crossed ? crossedInstance(crossed, host.scope) : undefined;
+    return instance && handleOfInstance(instance as object) ? instance : undefined;
   }
+}
 
-  /** The handle a pointer's terminal value identifies: a live instance's own
-   *  handle, or the handle of the instance a reference resolves to. */
-  private handleOfValue(value: unknown): ResourceHandle | undefined {
-    if (value === null || typeof value !== "object") return undefined;
-    const direct = handleOfInstance(value as object);
-    if (direct) return direct;
-    const name = this.referencedName(value);
-    if (!name) return undefined;
-    const instance = this.#host.resolveLocalInstance(name);
-    return instance ? handleOfInstance(instance as object) : undefined;
-  }
+/** Whether a zone entry is keyed on `handle`. */
+function keyedOn(entry: ZoneEntry, handle: ResourceHandle): boolean {
+  return entry.keys?.some((key) => sameResource(key, handle)) ?? false;
+}
+
+/** A self-relative JSON Pointer's segments, or undefined when it is none. */
+function pointerKeys(pointer: string): string[] | undefined {
+  if (!pointer.startsWith("/")) return undefined;
+  const keys = pointer
+    .slice(1)
+    .split("/")
+    .map((segment) => segment.replace(/~1/g, "/").replace(/~0/g, "~"));
+  return keys.length === 0 || keys.some((key) => key.length === 0) ? undefined : keys;
 }

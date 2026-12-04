@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: UiInvalidPlainFormStreamApp, version: 1.0.0 }
+imports: { Lib: ../plain-form, Probe: ../../probe }
+targets:
+  - invoke: !ref read
+---
+kind: Probe.Read
+metadata: { name: read }
+source: !ref Lib.streamWildcard

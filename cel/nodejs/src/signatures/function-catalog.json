@@ -382,6 +382,21 @@
       "hostBacked": false
     },
     {
+      "name": "plainSchema",
+      "signature": "plainSchema(map): map",
+      "signatures": [
+        "plainSchema(map): map"
+      ],
+      "category": "json",
+      "summary": "The plain JSON form of a schema, at every depth: each type the host holds as a richer value stands as the schema of the JSON its values are written in.",
+      "deterministic": true,
+      "hostBacked": true,
+      "library": {
+        "name": "plainSchema",
+        "version": 1
+      }
+    },
+    {
       "name": "joinPath",
       "signature": "string.joinPath(string): string",
       "signatures": [

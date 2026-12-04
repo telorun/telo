@@ -239,6 +239,8 @@ export function refFieldEntryOf(
   };
   if (slot.useCases) entry.useCases = slot.useCases;
   if (slot.inputs !== undefined) entry.inputs = slot.inputs;
+  if (slot.inputType) entry.inputType = slot.inputType;
+  if (slot.restInputs) entry.restInputs = slot.restInputs;
   if (slot.completedWhen !== undefined) entry.completedWhen = slot.completedWhen;
   if (slot.valueBranches.length > 0) entry.valueBranches = slot.valueBranches;
   if (node["x-telo-context"]) entry.context = node["x-telo-context"] as Record<string, any>;
@@ -261,6 +263,8 @@ export function refSlotOfEntry(entry: RefFieldEntry): RefSlot {
   };
   if (entry.useCases) slot.useCases = entry.useCases;
   if (entry.inputs !== undefined) slot.inputs = entry.inputs;
+  if (entry.inputType) slot.inputType = entry.inputType;
+  if (entry.restInputs) slot.restInputs = entry.restInputs;
   if (entry.completedWhen !== undefined) slot.completedWhen = entry.completedWhen;
   if (entry.throwsThrough) slot.throwsThrough = true;
   if (entry.outputType) slot.outputType = entry.outputType;
@@ -1009,6 +1013,38 @@ export function enclosingProperty(ref: ReachRef, pointer: string): EnclosedPrope
   return propertyOfEnclosing(ref.enclosing, ref.enclosingIn, pointer, ref.enclosingLookup);
 }
 
+/** A member of a slot's target input that a sibling slot's `outputTo` fills
+ *  with its own target's output, and the key of that sibling. */
+export interface FedMember {
+  readonly member: string;
+  readonly from: string;
+}
+
+/** The members of `ref`'s target input its holder fills from a sibling slot's
+ *  output: every property of the enclosing object whose `x-telo-ref` declares
+ *  `outputTo` naming this slot. Read from the kind's schema, so a member is fed
+ *  whether or not the sibling holds a value. */
+export function fedMembers(ref: ReachRef): FedMember[] {
+  const own = ref.fieldKeys[ref.fieldKeys.length - 1];
+  if (typeof own !== "string") return [];
+  const out: FedMember[] = [];
+  for (const declaration of ref.enclosing) {
+    const properties = declaration.properties;
+    if (!properties || typeof properties !== "object") continue;
+    for (const [key, written] of Object.entries(properties as Record<string, unknown>)) {
+      if (key === own || !written || typeof written !== "object") continue;
+      const node = written as Record<string, any>;
+      const slot =
+        readRefSlot(node) ??
+        (typeof node.$ref === "string" ? readRefSlot(followSchemaReferences(node, ref.enclosingIn, ref.enclosingLookup).node) : undefined);
+      const outputTo = slot?.outputTo;
+      if (!outputTo || outputTo.slot !== `/${own.replace(/~/g, "~0").replace(/\//g, "~1")}`) continue;
+      if (!out.some((fed) => fed.member === outputTo.member && fed.from === key)) out.push({ member: outputTo.member, from: key });
+    }
+  }
+  return out;
+}
+
 function propertyOfEnclosing(
   enclosing: readonly Record<string, any>[],
   document: Record<string, any>,
@@ -1152,6 +1188,8 @@ export function siteRefEntry(site: ReachSite): RefFieldEntry {
     for (const use of slot.uses) if (!entry.uses.includes(use)) entry.uses.push(use);
     if (slot.useCases && !entry.useCases) entry.useCases = slot.useCases;
     if (slot.inputs !== undefined && entry.inputs === undefined) entry.inputs = slot.inputs;
+    if (slot.inputType && !entry.inputType) entry.inputType = slot.inputType;
+    if (slot.restInputs && !entry.restInputs) entry.restInputs = slot.restInputs;
     if (slot.completedWhen !== undefined && entry.completedWhen === undefined) entry.completedWhen = slot.completedWhen;
     if (context && !entry.context) entry.context = context;
     if (slot.inline) entry.inline = true;

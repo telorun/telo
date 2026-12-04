@@ -26,7 +26,7 @@ import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } f
 import { expansionBody, expansionTagOf, isExpansionSentinel } from "@telorun/templating";
 import type { DefinitionRegistry } from "../definition-registry.js";
 import { isKindDocument } from "../kind-declaration.js";
-import { filesOf, importTarget, kindDocumentIn, moduleNameOf } from "../loaded-kind-scope.js";
+import { exportOwner, filesOf, importTarget, kindDocumentIn, moduleNameOf } from "../loaded-kind-scope.js";
 import type { LoadedFile, LoadedGraph, LoadedModule } from "../loaded-types.js";
 import { isModuleKind } from "../module-kinds.js";
 import { reachedModuleSources } from "../module-origin.js";
@@ -331,7 +331,7 @@ class ModuleStage {
         const ref = parts?.shape !== undefined ? parseTeloTypeRef(parts.shape) : null;
         if (ref) {
           const own = ref.authority === "Self" || ref.authority === moduleNameOf(mod);
-          const target = own ? mod : importTarget(this.graph, mod, ref.authority);
+          const target = own ? mod : exportOwner(this.graph, mod, ref.authority, ref.typeName);
           const name = target ? moduleNameOf(target) : undefined;
           const pointer = parts!.pointer === "#" ? "" : parts!.pointer;
           out[key] = name ? `${canonicalTypeSchemaId(name, ref.typeName)}${pointer}` : child;
@@ -348,7 +348,7 @@ class ModuleStage {
       const alias = typeRef ? typeRef.authority : dot > 0 ? written.slice(0, dot) : undefined;
       const name = typeRef ? typeRef.typeName : dot > 0 ? written.slice(dot + 1) : written;
       const own = alias === undefined || alias === "Self" || alias === moduleNameOf(mod);
-      const target = own ? mod : importTarget(this.graph, mod, alias!);
+      const target = own ? mod : exportOwner(this.graph, mod, alias!, name);
       const moduleName = target ? moduleNameOf(target) : undefined;
       return moduleName ? canonicalTypeSchemaId(moduleName, name) : undefined;
     };

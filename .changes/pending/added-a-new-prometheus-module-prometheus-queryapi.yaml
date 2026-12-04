@@ -1,0 +1,7 @@
+units:
+  modules/prometheus: Added
+body: "A new prometheus module: Prometheus.QueryApi is a mount serving the Prometheus
+  HTTP API (query, query_range, series, labels, label values, metadata, exemplars,
+  buildinfo) over a metric source for Grafana and promtool, and Prometheus.Source reads
+  any Prometheus-API server as a Metrics.Source; one import also gives the instruments
+  and every query kind."

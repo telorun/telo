@@ -53,6 +53,7 @@ import type { StandIns } from "./stand-in-findings.js";
 import { registerTeloKeywords } from "./value-type-keyword.js";
 import { valueTypeDefaultFiller } from "./value-type-defaults.js";
 import { schemaIfJudgement } from "./schema-if-judgement.js";
+import { countValidatorCompile, dropAfterJudgement, keepsValidator } from "./validator-cache.js";
 
 const Ajv = (AjvModule as any).default ?? AjvModule;
 
@@ -264,6 +265,16 @@ export function judgedSchemaIssues(
 }
 
 const ajv = createAjv("analysis");
+
+/** `schema` compiled on this module's instance `on`, counted, and dropped from
+ *  it after a judgement when no cache may keep it. */
+function compiledOn(on: SchemaAjv, schema: Record<string, any>): ReturnType<SchemaAjv["compile"]> {
+  const validate = on.compile(schema);
+  countValidatorCompile();
+  if (!keepsValidator(schema)) dropAfterJudgement(() => on.removeSchema(schema));
+  return validate;
+}
+
 const compiledSchemaValidators = new WeakMap<Record<string, any>, ReturnType<typeof ajv.compile>>();
 
 /** Does `schema` compile as-authored? Tells a malformed module schema (the author's
@@ -350,14 +361,14 @@ export function validateAgainstSchema(data: unknown, schema: Record<string, any>
   let validate = compiledSchemaValidators.get(schema);
   if (!validate) {
     try {
-      validate = ajv.compile(schema);
+      validate = compiledOn(ajv, schema);
     } catch (err) {
       // A malformed original is the module author's, already reported once at the
       // definition as `SCHEMA_COMPILE_ERROR`; only a fault of ours is thrown.
       if (schemaCompiles(schema)) throw err;
       return finishedValidation([]);
     }
-    compiledSchemaValidators.set(schema, validate);
+    if (keepsValidator(schema)) compiledSchemaValidators.set(schema, validate);
   }
   const compiled = validate;
   return withinValueDepth(data, () =>
@@ -409,6 +420,7 @@ export function validateAgainstSchemaWithShapes(
   let compiled: ReturnType<SchemaAjv["compile"]>;
   try {
     compiled = host.compile(schema);
+    countValidatorCompile();
   } catch (error) {
     // A pattern RE2 refuses is the author's, reported where the entry is declared.
     if (error instanceof SchemaPatternError) return finishedValidation([]);
@@ -483,16 +495,19 @@ export function validateAgainstSchemaWithDefaults(
   let validate = defaultFillingValidators.get(schema);
   if (!validate) {
     try {
-      validate = defaultFillingAjv.compile(schema);
+      validate = compiledOn(defaultFillingAjv, schema);
     } catch (err) {
       if (schemaCompiles(schema)) throw err;
       return finishedValidation([]);
     }
-    defaultFillingValidators.set(schema, validate);
+    if (keepsValidator(schema)) defaultFillingValidators.set(schema, validate);
   }
   const compiled = validate;
   let filler = defaultFillers.get(schema);
-  if (filler === undefined) defaultFillers.set(schema, (filler = valueTypeDefaultFiller(schema, undefined, ifJudgement()) ?? null));
+  if (filler === undefined) {
+    filler = valueTypeDefaultFiller(schema, undefined, ifJudgement()) ?? null;
+    if (keepsValidator(schema)) defaultFillers.set(schema, filler);
+  }
   const fill = filler;
   return withinValueDepth(data, () => {
     const copy = structuredClone(data);

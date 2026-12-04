@@ -11,9 +11,13 @@
 //! `declares_name_field` takes the kind's author schema rather than a
 //! definition and a resolver: this kernel refuses `extends`, so a kind's own
 //! schema is its author schema.
+//!
+//! A resolved reference may carry a binding (`bound`) to the declaration it
+//! names, written by resolution only; no reader here honours one yet.
 
 use std::collections::HashSet;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::manifest_navigation::resolve_schema_pointer;
@@ -26,6 +30,48 @@ pub fn is_resolved_reference(value: &Value) -> bool {
     value.get(RESOLVED_REFERENCE_MARKER).and_then(Value::as_bool) == Some(true)
         && value.get("kind").is_some_and(Value::is_string)
         && value.get("name").is_some_and(Value::is_string)
+}
+
+/// The member a resolved reference carries its binding under.
+pub const REFERENCE_BINDING_MEMBER: &str = "bound";
+
+/// A declaration's place: its module, and the scope declaring it when it is a
+/// scope member.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScopeAddress {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<ScopeSite>,
+    pub member: String,
+}
+
+/// A scope: its holder's address and the holder's scope field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScopeSite {
+    pub holder: Box<ScopeAddress>,
+    pub field: String,
+}
+
+/// The declaration a resolved reference is bound to: its module, the module
+/// instance, and for a scope member its scope.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReferenceBinding {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import_path: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<ScopeSite>,
+}
+
+/// The binding a resolved reference carries, if any.
+pub fn reference_binding_of(value: &Value) -> Option<ReferenceBinding> {
+    if !is_resolved_reference(value) {
+        return None;
+    }
+    serde_json::from_value(value.get(REFERENCE_BINDING_MEMBER)?.clone()).ok()
 }
 
 /// True when an author wrote the marker key themselves.
@@ -77,6 +123,22 @@ mod tests {
         let written = json!({ "kind": "fx.Named", "name": "house" });
         assert!(is_resolved_reference(&marked));
         assert!(!is_resolved_reference(&written));
+    }
+
+    #[test]
+    fn reads_a_binding_in_the_node_spelling() {
+        let bound = json!({
+            "__ref": true, "kind": "", "name": "check",
+            "bound": {
+                "module": "Acme", "importPath": ["Acme"],
+                "scope": { "holder": { "module": "Acme", "member": "run" }, "field": "with" }
+            }
+        });
+        let binding = reference_binding_of(&bound).expect("a binding");
+        assert_eq!(binding.module.as_deref(), Some("Acme"));
+        assert_eq!(binding.import_path, Some(vec!["Acme".to_string()]));
+        assert_eq!(serde_json::to_value(&binding).unwrap(), bound["bound"]);
+        assert_eq!(reference_binding_of(&json!({ "__ref": true, "kind": "k", "name": "n" })), None);
     }
 
     #[test]

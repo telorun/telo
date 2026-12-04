@@ -1,0 +1,6 @@
+units:
+  modules/domain-events: Added
+body: "The guide to handling a library's events covers announcing an event another
+  module declares: a contract library declared lifecycle: shared, the announcing kind's
+  template body holding one inline emit per event, and the warning at a handler no emit
+  names."

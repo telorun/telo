@@ -1,0 +1,97 @@
+# Key-value fields over a property that is no map — a scalar and an object with
+# fixed members — and over a map whose values are objects, on a form, a prompt
+# and an object field.
+kind: Telo.Library
+metadata:
+  name: UiInvalidKeyValue
+  version: 1.0.0
+  description: Test fixture exporting forms, prompts and object fields whose key-value field enters a property that is no map or a map of objects.
+imports: { Ui: ../../../../ }
+exports: { resources: [formScalar, formFixed, formObjects, promptScalar, promptFixed, promptObjects, objectfieldScalar, objectfieldFixed, objectfieldObjects] }
+---
+kind: Telo.JsonSchema
+metadata: { name: ScalarModel }
+schema: { type: object, properties: { tag: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: FixedModel }
+schema:
+  type: object
+  properties:
+    meta: { type: object, properties: { a: { type: string } }, additionalProperties: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: ObjectsModel }
+schema:
+  type: object
+  properties: { labels: { type: object, additionalProperties: { type: object } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema: { type: object, properties: { inner: { type: object } } }
+---
+kind: Ui.Form
+metadata: { name: formScalar }
+model: !ref ScalarModel
+fields:
+  - { kind: Ui.KeyValueField, property: tag }
+---
+kind: Ui.Prompt
+metadata: { name: promptScalar }
+model: !ref ScalarModel
+fields:
+  - { kind: Ui.KeyValueField, property: tag }
+---
+kind: Ui.Form
+metadata: { name: objectfieldScalar }
+model: !ref Outer
+fields:
+  - kind: Ui.ObjectField
+    property: inner
+    model: !ref ScalarModel
+    fields:
+      - { kind: Ui.KeyValueField, property: tag }
+---
+kind: Ui.Form
+metadata: { name: formFixed }
+model: !ref FixedModel
+fields:
+  - { kind: Ui.KeyValueField, property: meta }
+---
+kind: Ui.Prompt
+metadata: { name: promptFixed }
+model: !ref FixedModel
+fields:
+  - { kind: Ui.KeyValueField, property: meta }
+---
+kind: Ui.Form
+metadata: { name: objectfieldFixed }
+model: !ref Outer
+fields:
+  - kind: Ui.ObjectField
+    property: inner
+    model: !ref FixedModel
+    fields:
+      - { kind: Ui.KeyValueField, property: meta }
+---
+kind: Ui.Form
+metadata: { name: formObjects }
+model: !ref ObjectsModel
+fields:
+  - { kind: Ui.KeyValueField, property: labels }
+---
+kind: Ui.Prompt
+metadata: { name: promptObjects }
+model: !ref ObjectsModel
+fields:
+  - { kind: Ui.KeyValueField, property: labels }
+---
+kind: Ui.Form
+metadata: { name: objectfieldObjects }
+model: !ref Outer
+fields:
+  - kind: Ui.ObjectField
+    property: inner
+    model: !ref ObjectsModel
+    fields:
+      - { kind: Ui.KeyValueField, property: labels }

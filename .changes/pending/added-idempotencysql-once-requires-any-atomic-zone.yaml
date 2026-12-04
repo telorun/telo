@@ -1,0 +1,5 @@
+units:
+  modules/idempotency-sql: Added
+body: "`IdempotencySql.Once` requires any `atomic` zone keyed on the ledger's connection
+  instead of a `Sql.Transaction` zone, so a store's change that enlists that connection
+  satisfies it as a transaction does."

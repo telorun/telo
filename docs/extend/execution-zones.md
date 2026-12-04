@@ -79,7 +79,9 @@ The object form carries that pointer as `key` beside the zone's **attributes**
 
 On a resource's field, **or at your kind's schema root**. The string form
 (`x-telo-requires-zone: Self.Batch`) names the zone kind and asserts nothing
-else. The object form adds:
+else. The object form names it as `zone`, or leaves it out and names
+`attributes` instead — *any* zone keyed on the target that declares them (below).
+It adds:
 
 - **`key`** — one self-relative JSON pointer or an ordered list tried in order,
   first hit winning. A pointer may traverse a `!ref` into the referenced
@@ -87,8 +89,8 @@ else. The object form adds:
   *uncorrelated* — any zone of the right kind satisfies it.
 - **`reason`** — optional; the runtime consequence, quoted after the path in
   diagnostics.
-- **`attributes`** — optional; the attributes (below) the satisfying zone must
-  declare.
+- **`attributes`** — the attributes (below) the satisfying zone must declare;
+  required when `zone` is left out.
 
 **Field or root?** A field requirement applies only when that field is set —
 `Sql.Command.transaction` means "*when you name a transaction, one must be
@@ -103,6 +105,62 @@ body omits the attribute you actually depend on. `Durable.Sleep` requires
 `Durable.Run` *with `replayed`*, because a workflow kind whose body does not
 declare that is a region nothing replays, and parking inside it parks against
 nothing.
+
+**Ask for what you depend on, not for whose region it is.** An outbox enqueue
+needs its message written in the same database transaction as the change it
+announces; it does not care whether a `Sql.Transaction` opened that transaction
+or a store's own change did. So `QueueSql.Enqueue` requires no kind at all:
+
+```yaml
+x-telo-requires-zone:
+  key: /queue/connection
+  attributes: [atomic]
+  reason: the message would be stored apart from the data written in the same transaction
+```
+
+Any zone keyed on the queue's connection whose slot declares `atomic` satisfies
+it — a transaction, or a store's change whose zone reaches that connection
+through [enlistment](#a-zone-keyed-on-a-store-reaches-its-connection).
+
+## A zone keyed on a store reaches its connection
+
+A module that is generic over a store keys its zone on the store — it holds a
+store, never the connection behind it, and must not name one. A handler running
+inside that zone writes on a connection. `x-telo-zone-enlists`, at a kind's
+schema root, joins the two: a zone keyed on an instance of the kind is also
+keyed on each resource the pointers reach from that instance.
+
+```yaml
+kind: Telo.Definition
+metadata: { name: Store }
+schema:
+  type: object
+  x-telo-zone-enlists: /connection
+  properties:
+    connection: { x-telo-ref: { kind: Sql.Connection, use: dependency } }
+```
+
+A zone the generic module provides with `key: /manager/store` is then keyed on
+the store and on its connection, so a statement or an enqueue on that connection
+inside the zone joins it, and both commit or roll back with the change.
+
+- The value is one self-relative pointer or an ordered list; every pointer that
+  resolves is enlisted.
+- Its first hop must be a reference property of your kind. A pointer may then
+  cross that reference into the referenced resource's own field, resolved where
+  it was written; it never crosses a need.
+- It is transitive: what an enlisted resource's kind enlists is enlisted too,
+  each resource once.
+- A child extending your kind without `base:` inherits it; a `base:` child
+  declares its own.
+
+At runtime the zone's entry carries every handle it is keyed on, in order, and
+`zonesFor(instance)` answers a zone whenever the instance is among them.
+
+A store that opens its own transaction for such a zone must bind it on the
+connection: a statement on a connection that an `atomic` zone is keyed on, when
+nothing opened a transaction of that zone there, is refused
+(`ERR_SQL_ZONE_FOREIGN`) rather than run outside it.
 
 ## Why a key is a list
 
@@ -171,8 +229,12 @@ enforcement; static analysis moves the failure earlier for the paths it can see.
   check, the one desk where it is fixable.
 - **`ZONE_PROVIDER_UNRESOLVED`** (error) — the zone name resolves to no kind.
 - **`ZONE_ANNOTATION_INVALID`** (error) — an annotation neither half can read: a
-  `provides` value that is not `true` or a pointer, a `requires` object with no
-  `zone`, or a correlation key that is not a self-relative JSON Pointer. These
+  `provides` value that is not `true` or a pointer, a `requires` object naming
+  neither a `zone` nor any `attributes`, a correlation key that is not a
+  self-relative JSON Pointer, or an `x-telo-zone-enlists` that is not at the
+  schema root, is not pointers, or starts at a field that is no reference. A
+  kind registering one is refused at start (`ERR_ZONE_ANNOTATION_INVALID`), a
+  dependency's included. These
   are reported rather than tolerated because the two annotations fail in
   opposite directions — an unreadable requirement is silently unenforced, an
   unreadable provision invents failures — and a bare-name key would be read by
@@ -324,7 +386,7 @@ minted entry (what a provider with private state keys its own map on).
 
 For the undeclared ambient case — a statement with **no** `transaction:` still
 joins an open one — there is no annotation to read, so the provider asks for
-zones correlated on an instance it holds and lets its own map discriminate:
+zones keyed on an instance it holds and lets its own map discriminate:
 
 ```ts
 const entry = zone ?? this.ctx.zonesFor(this).find((e) => this.#executors.has(e));

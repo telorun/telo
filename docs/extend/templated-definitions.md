@@ -260,8 +260,16 @@ targets:
 
 - **The source** (`in:`) is a bare `self.<path>` or `<binding>.value.<path>`
   whose schema is a list or a map; the consumer writes it literally, so every
-  element is known before boot. A computed source is `REPEAT_COMPUTED` at the
-  consumer's key, a map key that is an integer (`"2024"`) `REPEAT_NUMERIC_KEY`.
+  element is known before boot. The path may continue past a reference
+  (`self.api.evaluator.sources`), read off the declaration the reference names
+  in the module that wrote it — a library's own declaration for an instance the
+  library declares, and for one of its `resources:` inputs the declaration its
+  importer supplied (an application's own is read by `telo check`; one supplied
+  from another library is left to the run) — and may index a map by an
+  enclosing loop's key or a list by its index
+  (`self.groups[group.key]`); a source that is neither is `REPEAT_SOURCE_INVALID`.
+  A computed source is `REPEAT_COMPUTED` at the consumer's key, a map key that is
+  an integer (`"2024"`) `REPEAT_NUMERIC_KEY`.
 - **The binding** is `each`, or the name `as:` gives: a record of `value` (the
   element, typed from the source), `index`, and `key` for a map source only. It
   is in scope in every expression the `emit:` holds, including those the
@@ -270,6 +278,27 @@ targets:
   `self.<path>` does; anything else is CEL, whose values are data. A name an
   enclosing loop, a CEL global or the emitted kind already binds is
   `BINDING_NAME_RESERVED`.
+- **A forward may index by a binding.** `self.<path>[<binding>.key]` reads the
+  member of a map under the element's key, `self.<path>[<binding>.index]` the
+  item of a list at its index — the spelling of a family member reference — and
+  the path may continue past either. It is still a bare forward: the entry is
+  handed the consumer's value untouched, references included, and checked as its
+  own field, and where the consumer's map has no such key or its list no such
+  item the entry is handed nothing, as for an unset `self.<path>`. Any other index
+  (`[self.pick]`, `[src.value]`) is CEL, so at or above a reference slot it is
+  `REF_SLOT_COMPUTED`.
+
+  ```yaml
+  resources:
+    - !for-each
+      metadata: { name: forms }
+      in: !cel "self.api.evaluator.sources"
+      as: src
+      emit:
+        kind: Self.Form
+        source: !cel "self.api.evaluator.sources[src.key]"
+        fields: !cel "self.labels[src.key]"
+  ```
 - **Numbers read as the schema declares them.** In an expression, `self` and a
   binding's `value` hold each declared `integer` as an integer and each `number`
   as a double, whatever the consumer's YAML looked like, so `self.factor * 10`
@@ -290,12 +319,13 @@ targets:
   is chosen it contributes **nothing to its container** — no list item, no
   field or map entry, no declaration — and a field the schema requires is then
   a violation. It reads `self`, a loop's binding, a declaration a reference names
-  (as written, its kind's defaults filled, in the consumer's own module only),
-  `module.<field>` or the module's own inputs. At a `resources:` entry the tag
+  (as written, its kind's defaults filled, in the module that wrote the
+  reference, or what an importer supplied for a resource input, as for a
+  repeat's source), `module.<field>` or the module's own inputs. At a `resources:` entry the tag
   carries the entry's `metadata` and each branch is one unnamed declaration, so
   the entry's name is the same whatever is chosen. A value the consumer
-  computes, or one read across a reference into another module, is
-  `BRANCH_UNDECIDABLE` at the consumer's value.
+  computes, or one read across a reference into another module's declaration
+  (an export it imports), is `BRANCH_UNDECIDABLE` at the consumer's value.
 
 ```yaml
 resources:
@@ -332,8 +362,11 @@ collections it holds, in written order. What the body starts is computed from
 the expanded `targets:`: an inline declaration, or one an element emits, is
 created with the body's entries and started in order, one per element. An
 expression an emitted item holds keeps its loop's binding wherever it is later
-evaluated, and an inline declaration inside an emitted item is created once per
-element, named by where it is written and the element it was emitted for. What
+evaluated: in a delegated field, handed to an evaluator outside the kernel, each
+read of the binding's `key`, `index` or a data member of its `value` is written in
+as that element's literal, and a read of the whole binding, or of a resource or
+reference it holds, is `CEL_UNKNOWN_IDENTIFIER`. An inline declaration inside an
+emitted item is created once per element, named by where it is written and the element it was emitted for. What
 the expansion refuses (a choice reading anything nothing before boot decides, a
 computed source, an integer-like key, a `targets:` list naming no entry in this
 instance) is refused together, under the codes `telo check` reports, as one

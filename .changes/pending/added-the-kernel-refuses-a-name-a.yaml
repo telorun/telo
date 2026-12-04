@@ -1,0 +1,9 @@
+units:
+  kernel: Added
+body: The kernel refuses a name a kind holds to a computed schema
+  (x-telo-property-name-of) that the schema does not declare as
+  ERR_PROPERTY_NAME_UNDECLARED when it creates the resource, and a malformed
+  x-telo-synthesized-schema or x-telo-property-name-of as ERR_SYNTHESIZED_SCHEMA_INVALID
+  / ERR_PROPERTY_NAME_OF_INVALID when a kind or a Telo.JsonSchema is registered; an
+  output contract typed by x-telo-value-schema-from from a synthesizing node is
+  validated against the synthesized schema.

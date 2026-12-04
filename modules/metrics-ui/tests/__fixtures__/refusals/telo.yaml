@@ -1,0 +1,43 @@
+# An expression field over a string property, in a form, in a prompt and in an object field.
+kind: Telo.Library
+metadata:
+  name: MetricsUiRefusals
+  version: 1.0.0
+  description: Test fixture exporting a form whose expression field enters a string property.
+requires: { telo: ">=unreleased" }
+imports: { MetricsUi: ../../../, Ui: ../../../../ui }
+exports: { resources: [ruleForm, rulePrompt, nestedForm] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Rule }
+schema:
+  type: object
+  additionalProperties: false
+  required: [expr]
+  properties: { expr: { type: string } }
+---
+kind: Ui.Form
+metadata: { name: ruleForm }
+model: !ref Rule
+fields:
+  - { kind: MetricsUi.ExpressionField, property: expr, basePath: /api/metrics }
+---
+kind: Ui.Prompt
+metadata: { name: rulePrompt }
+model: !ref Rule
+fields:
+  - { kind: MetricsUi.ExpressionField, property: expr, basePath: /api/metrics }
+---
+kind: Telo.JsonSchema
+metadata: { name: Holder }
+schema: { type: object, properties: { rule: { type: object } } }
+---
+kind: Ui.Form
+metadata: { name: nestedForm }
+model: !ref Holder
+fields:
+  - kind: Ui.ObjectField
+    property: rule
+    model: !ref Rule
+    fields:
+      - { kind: MetricsUi.ExpressionField, property: expr, basePath: /api/metrics }

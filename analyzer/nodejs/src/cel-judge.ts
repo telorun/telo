@@ -12,6 +12,7 @@
  *
  * Browser-safe.
  */
+import { isUntrustedJudgement } from "./judged-declaration.js";
 import { chainReadsTimeVarying, createdPerScopeRun } from "./clock-root.js";
 import { rootMemberReads, type CelEnvironment, type CelType, type RootMemberRead } from "@telorun/cel";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
@@ -31,8 +32,9 @@ import { accessorFields, accessorProblems, misplacedPathMessage, readsOnlySelf }
 import { isDelegatedExpression } from "./delegated-binding.js";
 import { unsuppliedFunctionReason } from "./cel-environment-document.js";
 import type { AliasResolver } from "./alias-resolver.js";
-import { renderChain } from "./callable-flags.js";
+import { auditFlagsOf, renderChain } from "./callable-flags.js";
 import { parseCelSource, valueBrandHint } from "./cel-environment.js";
+import { delegatedLoopBindings } from "./delegated-scope.js";
 import { chainNodeOf, slotOriginsOf, type SlotOrigin } from "./cel-slot-origin.js";
 import { forwardedSchemaOf } from "./cel-schema-node.js";
 import { accessChains } from "./cel-access-chains.js";
@@ -569,7 +571,7 @@ export class CelJudge {
         // Each module call carries its callee's derived flags, so the
         // policies below read `deterministic === false` for a module call as
         // they do for a catalog one.
-        moduleCallFlags,
+        moduleCallFlags: auditFlagsOf(moduleCallFlags),
         // `scopeFor` registers every kernel global (none in a parameter scope,
         // which replaces them) and every name the site's context declares —
         // a template body entry's the nested kind's, with `self` — so a root
@@ -681,7 +683,9 @@ export class CelJudge {
       if (!(isModuleKind(m.kind as string) && path.startsWith("imports."))) {
         const unboundReason = delegatedTo !== undefined
           ? `the expression is delegated to \`${delegatedTo}\`, which evaluates it where no module's functions are bound`
-          : pathCrossesNestedResource(m, path)
+          : isUntrustedJudgement(m)
+            ? "the declaration is a stored document, whose expressions call no module's functions"
+            : pathCrossesNestedResource(m, path)
             ? undefined
             : unboundCallReason(this.unboundSchema, path);
         diagnostics.push(
@@ -796,43 +800,46 @@ export class CelJudge {
         }
       }
 
-      // What a delegated site reads of `variables` is what each read's literal path reaches,
-      // written into the expression: a read of the whole is refused, and so is a path that ends
-      // at, above or beneath a node no CEL literal spells.
+      // What a delegated site reads of `variables` and of a loop's binding is what each read's
+      // literal path reaches, written into the expression: a read of the whole is refused, and so
+      // is a path that ends at, above or beneath a node no CEL literal spells.
       if (delegated) {
-        const variableNodes = withheldNodes(effectiveContext, ["variables"]);
-        const reportedNodes = new Set<WithheldNode>();
-        let wholeReported = false;
-        for (const expression of expressions) {
-          const tree = parseCelSource(expression, siteModuleNames)?.root;
-          if (!tree) continue;
-          for (const read of rootMemberReads(tree, "variables")) {
-            if (read.whole) {
-              if (wholeReported) continue;
-              wholeReported = true;
-              diagnostics.push({
-                severity: DiagnosticSeverity.Error,
-                code: "CEL_UNKNOWN_IDENTIFIER",
-                source: SOURCE,
-                message:
-                  `${m.kind}/${resource.name}: !${engineName}: reads \`variables\` as a whole; every value an expression delegated to ` +
-                  `'${delegatedTo ?? "its evaluator"}' reads is written into what it is handed, so name the variable (\`variables.<name>\`).`,
-                data: { resource, filePath, path },
-              });
-              continue;
-            }
-            for (const node of variableNodes) {
-              if (reportedNodes.has(node) || !readMeetsWithheld(read, node)) continue;
-              reportedNodes.add(node);
-              const finding: AnalysisDiagnostic = {
-                severity: DiagnosticSeverity.Error,
-                code: "CEL_UNKNOWN_IDENTIFIER",
-                source: SOURCE,
-                message: `${m.kind}/${resource.name}: !${engineName}: ${withheldMessage(node, withholderOf(variant, node))}`,
-                data: { resource, filePath, path },
-              };
-              namesItsWithholder.add(finding);
-              diagnostics.push(finding);
+        for (const root of ["variables", ...delegatedLoopBindings(effectiveContext)]) {
+          const rootNodes = withheldNodes(effectiveContext, [root]);
+          const reportedNodes = new Set<WithheldNode>();
+          let wholeReported = false;
+          for (const expression of expressions) {
+            const tree = parseCelSource(expression, siteModuleNames)?.root;
+            if (!tree) continue;
+            for (const read of rootMemberReads(tree, root)) {
+              if (read.whole) {
+                if (wholeReported) continue;
+                wholeReported = true;
+                diagnostics.push({
+                  severity: DiagnosticSeverity.Error,
+                  code: "CEL_UNKNOWN_IDENTIFIER",
+                  source: SOURCE,
+                  message:
+                    `${m.kind}/${resource.name}: !${engineName}: reads \`${root}\` as a whole; every value an expression delegated to ` +
+                    `'${delegatedTo ?? "its evaluator"}' reads is written into what it is handed, so name ` +
+                    (root === "variables" ? "the variable (`variables.<name>`)." : `the member it reads (\`${root}.<member>\`).`),
+                  data: { resource, filePath, path },
+                });
+                continue;
+              }
+              for (const node of rootNodes) {
+                if (reportedNodes.has(node) || !readMeetsWithheld(read, node)) continue;
+                reportedNodes.add(node);
+                const finding: AnalysisDiagnostic = {
+                  severity: DiagnosticSeverity.Error,
+                  code: "CEL_UNKNOWN_IDENTIFIER",
+                  source: SOURCE,
+                  message: `${m.kind}/${resource.name}: !${engineName}: ${withheldMessage(node, withholderOf(variant, node))}`,
+                  data: { resource, filePath, path },
+                };
+                namesItsWithholder.add(finding);
+                diagnostics.push(finding);
+              }
             }
           }
         }
@@ -1114,7 +1121,7 @@ function quotedAt(
   return { message: quoted.message, data: { ...data, ...quoteData(quoted) } };
 }
 
-/** Whether a read of `variables` reaches a withheld node: its path ends at, above or beneath it;
+/** Whether a read of a root reaches a withheld node beneath it: its path ends at, above or beneath it;
  *  a presence test never reads the value it asks about, so only a path beneath counts. */
 function readMeetsWithheld(read: RootMemberRead, node: WithheldNode): boolean {
   const location = node.location.slice(1);

@@ -52,6 +52,7 @@ export const DOCUMENT_STAGES = [
   "hostPathDefaults",
   "kindHostPathDefaults",
   "logging",
+  "metricViews",
   "moduleMetadata",
   "kindMetadata",
   "extends",

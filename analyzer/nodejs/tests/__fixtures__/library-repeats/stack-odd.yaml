@@ -1,0 +1,33 @@
+# A library whose relay reaches a holder keyed by an integer-like key.
+kind: Telo.Library
+metadata: { name: OddStack }
+imports: { Acme: ./kinds.yaml, Views: ./views.yaml }
+exports: { resources: [oddHolder, api, board] }
+---
+kind: Acme.Item
+metadata: { name: cpu }
+label: CPU
+---
+kind: Acme.Item
+metadata: { name: disk }
+label: Disk
+---
+kind: Acme.Holder
+metadata: { name: holder }
+items: { load: !ref cpu }
+---
+kind: Acme.Holder
+metadata: { name: oddHolder }
+items: { load: !ref cpu, "2024": !ref disk }
+---
+kind: Acme.Relay
+metadata: { name: relay }
+holder: !ref oddHolder
+---
+kind: Views.Api
+metadata: { name: api }
+holder: !ref holder
+---
+kind: Views.Board
+metadata: { name: board }
+relay: !ref relay

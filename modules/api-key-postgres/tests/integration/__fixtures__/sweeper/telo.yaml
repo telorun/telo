@@ -5,11 +5,12 @@ metadata:
   description: >-
     One process of the concurrent-sweep test: a store named `main` with a
     one-second retention over a shared table, called once after a pause and
-    kept alive long enough for its sweep to run several passes.
+    kept alive until the table is empty, so its sweep runs as many passes as it needs.
 imports:
   Keys: ../../../..
   ApiKey: ../../../../../api-key
   Postgres: ../../../../../postgres
+  Sql: ../../../../../sql
   Timer: ../../../../../timer
 variables:
   dbHost: { env: DB_HOST, type: string }
@@ -18,7 +19,7 @@ targets:
   - !ref appSchema
   - { name: pause, invoke: !ref pause, inputs: { duration: 1s } }
   - { name: firstCall, invoke: !ref list, inputs: { owner: { type: user, id: nobody } } }
-  - { name: alive, invoke: !ref pause, inputs: { duration: 4s } }
+  - !ref untilSwept
 ---
 kind: Postgres.Connection
 metadata: { name: db }
@@ -59,3 +60,19 @@ store: !ref store
 ---
 kind: Timer.Delay
 metadata: { name: pause }
+---
+kind: Sql.Query
+metadata: { name: count }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: untilSwept }
+steps:
+  - { name: left, invoke: !ref count, inputs: { sql: "SELECT count(*)::int AS n FROM api_keys" } }
+  - { name: polls, value: 0 }
+  - name: sweeping
+    while: !cel "steps.left.result.rows[0].n > 0 && steps.polls.result < 300"
+    do:
+      - { name: wait, invoke: !ref pause, inputs: { duration: 100ms } }
+      - { name: left, invoke: !ref count, inputs: { sql: "SELECT count(*)::int AS n FROM api_keys" } }
+      - { name: polls, value: !cel "steps.polls.result + 1" }

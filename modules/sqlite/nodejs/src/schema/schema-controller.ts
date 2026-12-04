@@ -7,9 +7,10 @@ import {
   type DeclaredTable,
   type ReclaimPolicy,
   type SqlConnection,
-  type SqlFragments,
+  SqlFragments,
   type SqlInstantArithmeticSchema,
   type SqlLockSchema,
+  type SqlTextListSchema,
 } from "@telorun/sql";
 import { SqliteSchemaDriver } from "./sqlite-schema-driver.js";
 import {
@@ -40,7 +41,7 @@ interface SqliteSchemaManifest {
  * SQLite has exactly one namespace, so unlike the PostgreSQL kind there is no
  * `schema:` field to name and nothing to create.
  */
-class SqliteSchemaResource implements SqlInstantArithmeticSchema, SqlLockSchema {
+class SqliteSchemaResource implements SqlInstantArithmeticSchema, SqlLockSchema, SqlTextListSchema {
   constructor(
     private readonly manifest: SqliteSchemaManifest,
     private readonly ctx: ResourceContext,
@@ -86,6 +87,11 @@ class SqliteSchemaResource implements SqlInstantArithmeticSchema, SqlLockSchema 
 
   skipLockedClause(): string {
     return SQLITE_SKIP_LOCKED_CLAUSE;
+  }
+
+  /** The list bound as one JSON array text, read back as rows by `json_each`. */
+  textInList(expression: string, values: readonly string[]): SqlFragments {
+    return new SqlFragments().text(`${expression} IN (SELECT value FROM json_each(`).value(JSON.stringify(values)).text("))");
   }
 
   async run(): Promise<void> {

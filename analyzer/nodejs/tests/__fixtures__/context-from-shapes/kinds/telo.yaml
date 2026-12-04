@@ -1,0 +1,22 @@
+kind: Telo.Library
+metadata: { name: Acme }
+exports: { kinds: [Route] }
+---
+# `body` is typed from the property map under `fields`, each a JSON Schema the
+# route's writer wrote.
+kind: Telo.Definition
+metadata: { name: Route }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    fields: { type: object, additionalProperties: { type: object } }
+    reply:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          body: { x-telo-context-from: fields, type: object, properties: {}, additionalProperties: false }

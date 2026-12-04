@@ -1,0 +1,25 @@
+kind: Telo.Application
+metadata: { name: SampleField, version: 1.0.0, description: A condition reading a label the source does not answer. }
+lang: en
+imports: { AlertRules: ../../../, Fixture: ../memory-store }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: checks }
+store: !ref store
+name: checks
+interval: 1m
+rules:
+  - kind: AlertRules.AlertingRule
+    name: Typo
+    source: { kind: Fixture.FeedSource, feed: !ref feed }
+    condition: !cel "sample.labels.servce == 'a'"

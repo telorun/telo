@@ -72,7 +72,11 @@ with `in`, or with a computed first key (`variables[row.key]`) — is
 variable read whole or by a computed key (`variables.config[row.key]`) is written whole.
 A value with no CEL literal (a `Telo.Url`, a stream) is refused where the path reaches
 it, ends above it or goes beneath it (`variables.config.url.host`), and a sibling of it
-stays readable. Everything else the kernel holds — `secrets`, `resources`,
+stays readable. Inside a templated kind's body, an expression an emitted item holds
+reads the bindings of the loops around it (`src.key`, `src.index`, `src.value.title`) the
+same way: each read is written in as the literal of that member's value, a binding read
+whole is `CEL_UNKNOWN_IDENTIFIER`, and so is a read reaching a resource or reference the
+value holds. Everything else the kernel holds — `secrets`, `resources`,
 `ports`, `request`, `inputs`, `steps`, `self`, `module` — is
 `CEL_UNKNOWN_IDENTIFIER`, and no environment can admit it.
 
@@ -123,7 +127,7 @@ or an `environment` beside another mode, is `EVAL_ENVIRONMENT_INVALID`.
 | `[!cel "row.id"]` | `{ list: [{ expression: … }] }` |
 | `muted`, or any structure holding no expression | `{ value: … }` |
 
-`expression` is canonical CEL source with each `variables` read written in as the literal its path reaches, and is
+`expression` is canonical CEL source with each `variables` read, and each read of a loop binding, written in as the literal its path reaches, and is
 never folded into a value, so `{ value }` means exactly "written as a literal".
 `chain` is present exactly when the expression is a plain member chain, for a
 decision that needs the place a value comes from. `location` is where the expression

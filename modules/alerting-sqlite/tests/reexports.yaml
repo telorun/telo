@@ -1,0 +1,74 @@
+kind: Telo.Application
+metadata:
+  name: AlertingSqliteReexports
+  version: 1.0.0
+  description: One import of this module is enough to build a manager, post an alert and list it, with no import of the alerting module.
+imports:
+  Alerting: ../
+  SQLite: ../../sqlite
+  QueueSqlite: ../../queue-sqlite
+  Assert: ../../assert
+targets: [!ref schema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Alerting.AlertTable
+metadata: { name: alerts }
+table: alerting_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: groups }
+table: alerting_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: silences }
+table: alerting_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: notifications }
+table: alerting_notifications
+---
+kind: QueueSqlite.Table
+metadata: { name: deliveries }
+table: alerting_deliveries
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref alerts, !ref groups, !ref silences, !ref notifications, !ref deliveries]
+---
+kind: Alerting.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref schema
+alerts: !ref alerts
+groups: !ref groups
+silences: !ref silences
+notifications: !ref notifications
+deliveries: !ref deliveries
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref nobody, groupWait: 1h }
+---
+kind: Alerting.Receiver
+metadata: { name: nobody }
+integrations:
+  page:
+    invoke: { kind: Telo.Value, value: !cel "{}" }
+    inputs: {}
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: posted
+    invoke: { kind: Alerting.PostAlerts, manager: !ref manager }
+    inputs: { alerts: [{ labels: { alertname: Down, service: api }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - name: listed
+    invoke: { kind: Alerting.ListAlerts, manager: !ref manager }
+  - name: stored
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.listed.result.alerts.map(a, a.labels.service)", expected: [api] }

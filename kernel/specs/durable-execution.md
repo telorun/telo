@@ -100,7 +100,7 @@ never received the enclosing path keys its records as though it were the only bo
 in the run (§5.1).
 
 **It is its own member, not a zone-entry payload.** The durable zone IS a real
-zone and rides the landed stack, but a `ZoneEntry` is three identities *because*
+zone and rides the landed stack, but a `ZoneEntry` holds identities only *because*
 that keeps it ABI-serializable and stops any controller reading another module's
 open state off the stack. A live object with methods on the entry would trade
 that property away for every zone, durable or not — and the payload rule

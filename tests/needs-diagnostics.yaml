@@ -60,7 +60,7 @@ metadata: { name: fulfilmentAsTarget }
 source: ./__fixtures__/needs/diagnostics/target.yaml
 expect:
   errors:
-    - { code: REFERENCE_KIND_MISMATCH, message: "it declares 'Telo.Provider'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "(capability 'Telo.Provider')" }
 ---
 # A need type its author deprecated warns where a fulfilment of it is declared.
 kind: Assert.Manifest

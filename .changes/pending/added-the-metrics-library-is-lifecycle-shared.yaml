@@ -1,0 +1,4 @@
+units:
+  modules/metrics: Added
+body: "The metrics library is lifecycle: shared, so PointsPurged is one event for the
+  whole application whichever store backend announces it and wherever it is handled."

@@ -1,0 +1,203 @@
+kind: Telo.Application
+metadata:
+  name: MetricsQuerying
+  version: 1.0.0
+  description: |
+    Gauge samples written to a store, read back through a declared query, an
+    evaluation per call, a range evaluation and the series lookups; a required
+    label recorded empty, read back as an empty string, and an optional one left
+    out; a query failing at evaluation, one reading past the source's bounds and a
+    range query with more steps than a range may evaluate.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../, Store: ./__fixtures__/memory-store, Stream: ../../stream, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 3650d
+---
+kind: Store.Store
+metadata: { name: small }
+retention: 3650d
+maxSeries: 1
+---
+kind: Metrics.Gauge
+metadata: { name: failureRate }
+name: test.failure_rate
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock] } }
+---
+kind: Metrics.Query
+metadata: { name: totalFailureRate }
+source: !ref store
+expr: { aggregate: sum, expr: { metric: !ref failureRate } }
+---
+kind: Metrics.Gauge
+metadata: { name: outcome }
+name: test.outcome
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { type: string }, region: { type: string } }
+---
+kind: Metrics.Query
+metadata: { name: outcomes }
+source: !ref store
+expr: { metric: !ref outcome }
+---
+kind: Metrics.Evaluate
+metadata: { name: evaluate }
+source: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: first
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.5 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: second
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:01:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.75 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: third
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:02:00Z"
+      samples: [{ labels: { reason: payment }, value: 1 }, { labels: { reason: stock }, value: 0.5 }]
+  - name: smallWrite
+    invoke: { kind: Metrics.Write, store: !ref small, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.5 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: total
+    invoke: !ref totalFailureRate
+    inputs: { time: "2026-01-01T00:02:00Z" }
+  - name: totalItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.total.result.samples" }
+  - name: verifyTotal
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.totalItems.result.items", expected: [{ labels: {}, value: 1.5 }] }
+  - name: emptyReason
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref outcome }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples: [{ labels: { reason: "" }, value: 1 }]
+  - name: outcomesRead
+    invoke: !ref outcomes
+    inputs: { time: "2026-01-01T00:00:00Z" }
+  - name: outcomeItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.outcomesRead.result.samples" }
+  - name: verifyOutcomes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.outcomeItems.result.items"
+      expected: [{ labels: { instance: "", job: "", otel_scope_name: MetricsQuerying, otel_scope_version: 1.0.0, reason: "" }, value: 1 }]
+  - name: peaks
+    invoke: !ref evaluate
+    inputs:
+      time: "2026-01-01T00:02:30Z"
+      expr:
+        call: sort_desc
+        args:
+          - aggregate: max
+            by: [reason]
+            expr: { call: max_over_time, args: [{ range: 5m, selector: { metric: test.failure_rate } }] }
+  - name: peakItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.peaks.result.samples" }
+  - name: verifyPeaks
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.peakItems.result.items"
+      expected: [{ labels: { reason: payment }, value: 1 }, { labels: { reason: stock }, value: 0.5 }]
+  - name: trend
+    invoke: { kind: Metrics.EvaluateRange, source: !ref store }
+    inputs:
+      start: "2026-01-01T00:00:00Z"
+      end: "2026-01-01T00:02:00Z"
+      step: 1m
+      expr:
+        binary: "*"
+        left: { metric: test.failure_rate, matchers: [{ label: reason, op: "=", value: payment }] }
+        right: 100
+  - name: verifyTrend
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.trend.result.series.map(s, {'labels': s.labels, 'values': s.points.map(p, p.value)})"
+      expected: [{ labels: { otel_scope_name: MetricsQuerying, otel_scope_version: 1.0.0, reason: payment }, values: [50, 75, 100] }]
+  - name: series
+    invoke: { kind: Metrics.Series, source: !ref store }
+    inputs: { match: [{ metric: test.failure_rate }], start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:05:00Z" }
+  - name: verifySeries
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.series.result.series"
+      expected:
+        - { __name__: test.failure_rate, otel_scope_name: MetricsQuerying, otel_scope_version: 1.0.0, reason: payment }
+        - { __name__: test.failure_rate, otel_scope_name: MetricsQuerying, otel_scope_version: 1.0.0, reason: stock }
+  - name: labelNames
+    invoke: { kind: Metrics.LabelNames, source: !ref store }
+    inputs: { start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:05:00Z" }
+  - name: verifyLabelNames
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.labelNames.result.names", expected: [__name__, otel_scope_name, otel_scope_version, reason] }
+  - name: reasons
+    invoke: { kind: Metrics.LabelValues, source: !ref store }
+    inputs: { label: reason, start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:05:00Z" }
+  - name: verifyReasons
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.reasons.result.values", expected: [payment, stock] }
+  - name: metadata
+    invoke: { kind: Metrics.Metadata, source: !ref store }
+    inputs: { metric: test.failure_rate }
+  - name: verifyMetadata
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.metadata.result", expected: { test.failure_rate: [{ type: gauge, help: "", unit: "" }] } }
+  - name: manyToMany
+    try:
+      - name: manyToManyTry
+        invoke: !ref evaluate
+        inputs:
+          time: "2026-01-01T00:02:00Z"
+          expr: { binary: +, on: [otel_scope_name], left: { metric: test.failure_rate }, right: { metric: test.failure_rate } }
+      - { name: manyToManyOutcome, value: admitted }
+    catch:
+      - { name: manyToManyOutcome, value: !cel "error.code" }
+  - name: verifyManyToMany
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.manyToManyOutcome.result", expected: ERR_METRICS_EXPRESSION_INVALID }
+  - name: tooLarge
+    try:
+      - name: tooLargeTry
+        invoke: { kind: Metrics.Evaluate, source: !ref small }
+        inputs: { time: "2026-01-01T00:00:00Z", expr: { metric: test.failure_rate } }
+      - { name: tooLargeOutcome, value: admitted }
+    catch:
+      - { name: tooLargeOutcome, value: !cel "error.code" }
+  - name: verifyTooLarge
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.tooLargeOutcome.result", expected: ERR_METRICS_QUERY_TOO_LARGE }
+  - name: tooManySteps
+    try:
+      - name: tooManyStepsTry
+        invoke: { kind: Metrics.EvaluateRange, source: !ref store }
+        inputs: { start: "2026-01-01T00:00:00Z", end: "2026-01-31T00:00:00Z", step: 1ms, expr: { metric: test.failure_rate } }
+      - { name: tooManyStepsOutcome, value: admitted }
+    catch:
+      - { name: tooManyStepsOutcome, value: !cel "error.code" }
+  - name: verifyTooManySteps
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.tooManyStepsOutcome.result", expected: ERR_METRICS_QUERY_TOO_LARGE }

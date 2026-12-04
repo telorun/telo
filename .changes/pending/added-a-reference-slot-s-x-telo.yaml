@@ -1,0 +1,12 @@
+units:
+  analyzer: Added
+body: "A reference slot's `x-telo-ref` can declare `inputType`, the arguments its holder
+  passes the target itself: `telo check` judges a call site's `inputs:` map together
+  with them against the target's contract, refusing a member written in both, a required
+  input neither supplies (`CONTRACT_SLOT_INPUTS_UNSATISFIABLE`) and a malformed
+  `inputType` (`X_TELO_REF_INVALID_INPUT_TYPE`). A path that lands on a type field reads
+  the rest through that type — a name a member, `*` the element of a list or the item of
+  a stream — in `x-telo-context-ref-from`, `x-telo-value-schema-from` and
+  `x-telo-context-from`, and `outputType` / `outputTo` compare a stream by its item.
+  `x-telo-text-values-from` takes a list of sources, each a relative pointer or a
+  binding in scope (`sample/labels`), merged in order."

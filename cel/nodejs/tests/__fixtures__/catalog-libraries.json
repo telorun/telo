@@ -33,6 +33,11 @@
       "json"
     ]
   },
+  "plainSchema": {
+    "1": [
+      "plainSchema"
+    ]
+  },
   "random": {
     "1": [
       "uuidv1",

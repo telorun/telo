@@ -26,7 +26,7 @@ import {
   type CelEnvironment,
 } from "@telorun/cel";
 import { builtinEngines } from "../src/builtins.js";
-import { buildCelEnvironment, buildCelLanguageEnvironment, type CelHandlers } from "../src/cel/environment.js";
+import { buildCelEnvironment, buildCelLanguageEnvironment } from "../src/cel/environment.js";
 import {
   EVALUATION_NOW_KEY,
   MODULE_CALL_DISPATCH_KEY,
@@ -168,10 +168,11 @@ function frameArgs(name: string, args: unknown[]): string {
   }
 }
 
-/** The conformance handler set: each host handler answers with its own name and
- *  the typed-frame text of every argument it was handed. It is defined only over
- *  values the typed frame writes. */
-export const CONFORMANCE_HANDLERS: CelHandlers = {
+/** The conformance handler set, by each handler's declared result: one returning `string`
+ *  answers its own name and the typed-frame text of every argument it was handed (defined
+ *  only over values the typed frame writes), one returning `map` the one-entry map of its
+ *  name to the list of its arguments as it received them. */
+export const CONFORMANCE_HANDLERS: CelCatalogHandlers = {
   sha256: (...args) => frameArgs("sha256", args),
   md5: (...args) => frameArgs("md5", args),
   sha1: (...args) => frameArgs("sha1", args),
@@ -181,6 +182,7 @@ export const CONFORMANCE_HANDLERS: CelHandlers = {
   base64Decode: (...args) => frameArgs("base64Decode", args),
   json: (...args) => frameArgs("json", args),
   joinPath: (...args) => frameArgs("joinPath", args),
+  plainSchema: (...args) => ({ plainSchema: args }),
 };
 
 /**

@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: RestInputsLiveApp }
+imports: { Lib: ./live-lib }
+targets:
+  - name: call
+    invoke: !ref Lib.caller

@@ -1,6 +1,6 @@
 //! The standard library as an environment lists it: every function `definitions()`
 //! answers by default (207) and with optional types (214), field for field, and every
-//! constant — and with the function catalog beside it, 300 with optional types and 293
+//! constant — and with the function catalog beside it, 301 with optional types and 294
 //! without.
 //!
 //! No Node test file is the twin of this one. Every row is the Node build's
@@ -316,7 +316,7 @@ type ListingRow = (
     Option<&'static str>,
 );
 
-const NODE_CATALOG_LISTING: [ListingRow; 300] = [
+const NODE_CATALOG_LISTING: [ListingRow; 301] = [
     ("!", "!(bool): bool", None, &["bool"], "bool", true, false, Some("standard-library"), None),
     ("!=", "!=(optional<A>, optional<A>): bool", None, &["optional<A>", "optional<A>"], "bool", true, false, Some("standard-library"), None),
     ("!=", "!=(int, int): bool", None, &["int", "int"], "bool", true, false, Some("standard-library"), None),
@@ -529,6 +529,7 @@ const NODE_CATALOG_LISTING: [ListingRow; 300] = [
     ("or", "optional<A>.or(optional<A>): optional<A>", Some("optional<A>"), &["optional<A>"], "optional<A>", true, false, Some("standard-library"), None),
     ("orValue", "optional<A>.orValue(A): A", Some("optional<A>"), &["A"], "A", true, false, Some("standard-library"), None),
     ("parseJson", "parseJson(string): dyn", None, &["string"], "dyn", true, false, Some("function-catalog"), Some("Parse a JSON string into a value (numbers come back as doubles).")),
+    ("plainSchema", "plainSchema(map<dyn, dyn>): map<dyn, dyn>", None, &["map<dyn, dyn>"], "map<dyn, dyn>", true, true, Some("function-catalog"), Some("The plain JSON form of a schema, at every depth: each type the host holds as a richer value stands as the schema of the JSON its values are written in.")),
     ("range", "range(int): list<int>", None, &["int"], "list<int>", true, false, Some("function-catalog"), Some("Integers [0, n-1] (empty for n <= 0); materializes indices for an unknown-length list.")),
     ("regexExtract", "regexExtract(string, string): string", None, &["string", "string"], "string", true, false, Some("function-catalog"), Some("First whole match of a regex (RE2 syntax), or '' when there is none.")),
     ("regexExtract", "regexExtract(string, string, string): string", None, &["string", "string", "string"], "string", true, false, Some("function-catalog"), Some("First whole match of a regex (RE2 syntax), or '' when there is none.")),
@@ -644,10 +645,10 @@ fn lists_the_library_and_the_catalog_together_as_node_does() {
     };
     let expected: Vec<FunctionDefinition> = NODE_CATALOG_LISTING.iter().map(listed_with_catalog).collect();
     assert_eq!(with_catalog(true), expected);
-    assert_eq!(expected.len(), 300);
+    assert_eq!(expected.len(), 301);
     let optional_only: Vec<&str> = NODE_FUNCTIONS.iter().filter(|row| row.0).map(|row| row.2).collect();
     let without: Vec<FunctionDefinition> =
         expected.into_iter().filter(|row| !optional_only.contains(&row.signature.as_str())).collect();
     assert_eq!(with_catalog(false), without);
-    assert_eq!(without.len(), 293);
+    assert_eq!(without.len(), 294);
 }

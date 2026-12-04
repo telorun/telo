@@ -1,0 +1,87 @@
+# Destinations placed inside a templated kind's body: each is typed from the
+# entry whose slot holds it — inline, nested two declarations deep, or named and
+# referenced by a sibling — and withheld where that entry binds nothing.
+kind: Telo.Library
+metadata: { name: Acme }
+exports: { kinds: [Destination, Go, Listing, Page, Holder, Screen] }
+---
+kind: Telo.Abstract
+metadata: { name: Destination }
+capability: Telo.Invocable
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    properties:
+      row:
+        x-telo-context-from-referrer: row
+        x-telo-context-withheld: a destination reads only the roots bound where it is written.
+  properties: { href: { type: string, x-telo-eval: runtime } }
+---
+kind: Telo.Definition
+metadata: { name: Go }
+extends: Self.Destination
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema: { type: object, properties: { label: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Listing }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    press:
+      x-telo-ref: { kind: Self.Destination, use: call }
+      x-telo-context:
+        type: object
+        properties:
+          row: { type: object, properties: { id: { type: string } }, required: [id], additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Page }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties: { link: { x-telo-ref: { kind: Self.Destination, use: call } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties: { content: { x-telo-ref: { kind: Self.Listing, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Screen }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { link: { type: string } }
+resources:
+  - kind: Self.Listing
+    metadata: { name: posts }
+    press: { kind: Self.Go, href: !cel "row.id" }
+  - kind: Self.Listing
+    metadata: { name: typo }
+    press: { kind: Self.Go, href: !cel "row.nope" }
+  - kind: Self.Page
+    metadata: { name: home }
+    link: { kind: Self.Go, href: !cel "row.id" }
+  - kind: Self.Holder
+    metadata: { name: holder }
+    content: { kind: Self.Listing, press: { kind: Self.Go, href: !cel "row.id" } }
+  - kind: Self.Go
+    metadata: { name: shared }
+    href: !cel "row.id"
+  - { kind: Self.Listing, metadata: { name: archive }, press: !ref shared }
+  - { kind: Self.Page, metadata: { name: about }, link: !ref shared }
+  - kind: Self.Go
+    metadata: { name: orphan }
+    href: !cel "row.id"
+  - kind: Self.Listing
+    metadata: { name: forwarded }
+    press: { kind: Self.Go, href: !cel "self.link" }
+invoke: !ref posts

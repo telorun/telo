@@ -1,0 +1,15 @@
+units:
+  analyzer: Added
+  kernel: Added
+body: "A reference slot's holder may hand its target only the members that target
+  declares: every member a slot's `x-telo-ref` `inputType` names, and the member a
+  sibling's `outputTo` fills, must be declared by the target's resolved input contract,
+  whether it is closed, open or absent — `CONTRACT_SLOT_INPUTS_UNDECLARED` at the slot,
+  refused at load too. So a slot may accept any kind (`Telo.Executable`) and still have
+  every flow checked at the declaration. Breaking: `X_TELO_REF_INVALID_OUTPUT_TO` no
+  longer reads a target kind's input contract — it refuses only a value that is not `{
+  slot, member }` and a pointer naming no sibling reference slot, now also in an
+  imported library (at the `imports:` entry) and when the kernel registers the kind
+  (`ERR_X_TELO_REF_INVALID_OUTPUT_TO`); an `inputType` member a closed contract lacks
+  moves from `CONTRACT_INPUTS_MISMATCH` to the new code, and one sent to an open
+  contract that does not declare it is now refused."

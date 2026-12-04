@@ -1,5 +1,6 @@
 use crate::error::ControllerError;
 use crate::invoke_context::InvokeContext;
+use crate::meter::Meter;
 use crate::Value;
 use crate::Timestamp;
 
@@ -65,6 +66,19 @@ pub trait ResourceContext {
     /// no session (the Rust kernel's `abi=telo-3`, which refuses a shifted clock) answers
     /// the system clock.
     fn now(&self) -> Result<Timestamp>;
+
+    /// Instruments recorded under the scope of the module declaring this resource,
+    /// exported through the root Application's `metrics.sinks`. The meter
+    /// outlives the call that returned it: create instruments here or later, and
+    /// record from `invoke`. Mirrors the JS-side `ctx.meter`. A host that does not
+    /// implement the metrics signal (the Rust kernel, which refuses `metrics:`)
+    /// answers a meter whose instruments record nothing.
+    fn meter(&self) -> Result<Box<dyn Meter>>;
+
+    /// As [`ResourceContext::meter`], under the scope of the module declaring this
+    /// resource's kind: what a controller records about its own behaviour. Mirrors
+    /// the JS-side `ctx.controllerMeter`.
+    fn controller_meter(&self) -> Result<Box<dyn Meter>>;
 }
 
 /// Schema/type validator. Returned by `ResourceContext::create_type_validator`.

@@ -17,6 +17,7 @@ use telo_templating::{
     SPLICE_KEY,
 };
 use telo_analyzer::system_kinds::{is_module_document, skips_ref_resolution, DEFINITION, JSON_SCHEMA};
+use telo_analyzer::export_duplicates::{export_duplicate_code, export_duplicate_sentence, export_duplicates};
 use telo_analyzer::inline_imports::IMPORT;
 use telo_analyzer::schema_validation::SCHEMA_NESTING_EXCEEDED;
 use telo_analyzer::{
@@ -143,7 +144,7 @@ pub fn load_module(
         definitions.insert(definition.name.clone(), definition);
     }
 
-    let (exported_kinds, exported_resources) = read_exports(&documents[0], &loaded.source)?;
+    let (exported_kinds, exported_resources) = read_exports(&documents[0], &loaded.source, &module_name)?;
 
     let context = Rc::new(ModuleContext {
         name: module_name,
@@ -234,6 +235,7 @@ const UNSUPPORTED_MODULE_FIELDS: &[(&str, &str)] = &[
     ("resources", "resource inputs supplied by the importer"),
     ("needs", "needs, which a host or an importer supplies"),
     ("tracing", "exporting trace spans"),
+    ("metrics", "exporting metrics"),
     ("translations", "the application's translations"),
     ("timeZone", "the application's default time zone"),
 ];
@@ -577,10 +579,23 @@ fn reject_malformed_import_entries(module_doc: &Value) -> Result<(), KernelError
 fn read_exports(
     module_doc: &Value,
     source: &str,
+    module_name: &str,
 ) -> Result<(Option<HashSet<String>>, HashSet<String>), KernelError> {
     let exports = module_doc.get("exports");
     let kinds = read_export_list(exports, "kinds", source)?;
     let resources = read_export_list(exports, "resources", source)?.unwrap_or_default();
+    // One name exported twice resolves to one entry only; `telo check` reports the same.
+    if let Some(duplicate) = export_duplicates(exports).first() {
+        return Err(KernelError::new(
+            format!("ERR_{}", export_duplicate_code(duplicate)),
+            format!(
+                "Library '{module_name}' exports.{}[{}]: {}",
+                duplicate.list,
+                duplicate.index,
+                export_duplicate_sentence(duplicate)
+            ),
+        ));
+    }
     for name in &resources {
         // `<Alias>.<name>` re-exports another module's instance. Detected by the
         // dot rather than left to fail later as "declares no such resource",

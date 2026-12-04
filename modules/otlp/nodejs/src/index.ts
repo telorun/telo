@@ -3,3 +3,4 @@
 // state is one module scope.
 export * as OtlpSinkController from "./otlp-sink-controller.js";
 export * as OtlpTraceSinkController from "./otlp-trace-sink-controller.js";
+export * as OtlpMetricSinkController from "./otlp-metric-sink-controller.js";

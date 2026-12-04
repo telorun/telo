@@ -1,0 +1,95 @@
+# Any invocable taking `{ time, samples }` is a record target: here a sequence
+# writing each recorded sample as a row of a SQLite table, at the instant the
+# evaluation recorded it.
+kind: Telo.Application
+metadata:
+  name: AlertRulesSequenceRecordTarget
+  version: 1.0.0
+  description: A sequence over SQLite as a recording rule's target, with no rule-specific module.
+lang: en
+imports:
+  AlertRules: ../
+  Fixture: ./__fixtures__/memory-store
+  Sql: ../../sql
+  SQLite: ../../sqlite
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Telo.Sequence
+metadata: { name: keepCounts }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [time, samples]
+    properties:
+      time: { x-telo-type: Telo.Timestamp }
+      samples:
+        type: array
+        items:
+          type: object
+          required: [labels, value]
+          properties: { labels: { type: object, required: [service], properties: { service: { type: string } } }, value: { type: number } }
+steps:
+  - name: insert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: >-
+        INSERT INTO counts (at, service, n)
+        SELECT ?, json_extract(value, '$.labels.service'), json_extract(value, '$.value') FROM json_each(?)
+      bindings: [!cel "string(inputs.time)", !cel "json(inputs.samples)"]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.SetFeed
+metadata: { name: setFeed }
+feed: !ref feed
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+kind: AlertRules.RuleGroup
+metadata: { name: kept }
+store: !ref store
+name: kept
+interval: 100ms
+rules:
+  - kind: AlertRules.RecordingRule
+    name: Counts
+    source: { kind: Fixture.FeedSource, feed: !ref feed }
+    record: !ref keepCounts
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - name: table
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "CREATE TABLE counts (at TEXT NOT NULL, service TEXT NOT NULL, n REAL NOT NULL)" }
+  - { name: set, invoke: !ref setFeed, inputs: { samples: [{ labels: { service: a }, value: 2 }, { labels: { service: b }, value: 3 }] } }
+  - { name: evaluation, invoke: !ref evaluated, inputs: { group: kept } }
+  - name: rows
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT service, n FROM counts WHERE at = (SELECT max(at) FROM counts) ORDER BY service" }
+  - name: kept
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { rows: !cel "steps.rows.result.rows", health: !cel "steps.evaluation.result.rules.map(r, r.health)" }
+      expected: { rows: [{ service: a, n: 2 }, { service: b, n: 3 }], health: [ok] }

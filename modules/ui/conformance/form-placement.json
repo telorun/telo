@@ -1,0 +1,28 @@
+{
+  "description": "What a content tree under a query node that follows a form reads as `form`: the record its drawn `data` was read for, one snapshot per answer, never a newer settled record. Each row is a sequence of steps over a followed form with a `group` choice (the request is `/groups/{group}`) and a typed `note` (the request does not read it); a step names what happened and, in `shows`, the texts the tree draws right after it, in the order `form.group`, `form.note`, `data.name`.",
+  "rows": [
+    {
+      "name": "the tree reads the form and the answer of the same read",
+      "steps": [
+        { "pick": "north", "answer": "Ada", "shows": ["north", "", "Ada"] }
+      ]
+    },
+    {
+      "name": "a form that moves on keeps the drawn snapshot until the new read answers",
+      "steps": [
+        { "pick": "north", "answer": "Ada", "shows": ["north", "", "Ada"] },
+        { "pick": "south", "shows": ["north", "", "Ada"] },
+        { "answer": "Grace", "shows": ["south", "", "Grace"] }
+      ]
+    },
+    {
+      "name": "a settled change the request does not read leaves the snapshot as it was",
+      "steps": [
+        { "pick": "north", "answer": "Ada", "shows": ["north", "", "Ada"] },
+        { "type": "kept", "shows": ["north", "", "Ada"] },
+        { "pick": "south", "shows": ["north", "", "Ada"] },
+        { "answer": "Grace", "shows": ["south", "kept", "Grace"] }
+      ]
+    }
+  ]
+}

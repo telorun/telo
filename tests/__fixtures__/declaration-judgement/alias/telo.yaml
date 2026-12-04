@@ -1,0 +1,19 @@
+# The library imported under an alias other than its name, so a kind spelled
+# canonically (`Acme.Job`) names no alias of this module.
+kind: Telo.Application
+metadata: { name: AliasApp, version: 1.0.0 }
+lang: en
+imports: { Lib: ../lib/telo.yaml }
+---
+kind: Lib.Handler
+metadata: { name: greeter }
+---
+kind: Lib.Board
+metadata: { name: board }
+---
+kind: Lib.Job
+metadata: { name: nightly }
+handler: !ref greeter
+board: !ref board
+name: nightly
+args: { id: "1" }

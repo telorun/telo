@@ -92,6 +92,36 @@ describe("x-telo-ref outputType", () => {
     );
   });
 
+  it("compares a stream by its item", () => {
+    const sampleStream = (value: Record<string, unknown>) => ({
+      "x-telo-type": { name: "Telo.Stream", of: { type: "object", required: ["value"], properties: { value } } },
+    });
+    const streamOf = (value: Record<string, unknown>) => {
+      const manifests = [
+        { kind: "Telo.Application", metadata: { name: "app", source: "telo.yaml" } },
+        {
+          ...joinerDef,
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              source: { "x-telo-ref": { kind: "Telo.Invocable", use: "call", outputType: sampleStream({ type: "number" }) } },
+            },
+          },
+        },
+        { ...producerDef(undefined), outputType: sampleStream(value) },
+        { kind: "srv.Producer", metadata: { name: "producer", source: "telo.yaml" } },
+        { kind: "srv.Joiner", metadata: { name: "joiner", source: "telo.yaml" }, source: makeTaggedSentinel("ref", "producer") },
+      ] as unknown as ResourceManifest[];
+      return new StaticAnalyzer()
+        .analyze(withSyntheticPositions(manifests))
+        .filter((d) => d.code === "REFERENCE_OUTPUT_MISMATCH")
+        .map((d) => d.message);
+    };
+    expect(streamOf({ type: "number" })).toEqual([]);
+    expect(streamOf({ type: "string" })).toEqual([expect.stringContaining("value")]);
+  });
+
   it("gives no verdict for a target declaring no output contract", () => {
     expect(mismatches(undefined)).toEqual([]);
   });
@@ -107,5 +137,21 @@ describe("x-telo-ref outputType", () => {
       },
     } as unknown as ResourceManifest);
     expect(issues.map((i) => i.code)).toEqual(["X_TELO_REF_INVALID_OUTPUT_TYPE"]);
+  });
+
+  it("refuses an inputType that is not an object schema declaring its members", () => {
+    const issues = (inputType: unknown) =>
+      validateRefSlotDeclarations({
+        kind: "Telo.Definition",
+        metadata: { name: "Thing", module: "test" },
+        capability: "Telo.Invocable",
+        schema: {
+          type: "object",
+          properties: { slot: { "x-telo-ref": { kind: "Telo.Invocable", use: "call", inputType } } },
+        },
+      } as unknown as ResourceManifest).map((i) => i.code);
+    expect(issues("time")).toEqual(["X_TELO_REF_INVALID_INPUT_TYPE"]);
+    expect(issues({ type: "object" })).toEqual(["X_TELO_REF_INVALID_INPUT_TYPE"]);
+    expect(issues({ type: "object", properties: { time: { type: "string" } } })).toEqual([]);
   });
 });

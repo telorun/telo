@@ -1,0 +1,4 @@
+kind: Telo.Application
+metadata: { name: GroupNamesConsumer, version: 1.0.0, description: Runs a library's evaluator over two groups of one name on one store. }
+imports: { Lib: ./group-names-library }
+targets: [!ref Lib.evaluator]

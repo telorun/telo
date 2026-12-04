@@ -8,14 +8,20 @@
  * it was written from its provenance (`schema-provenance.ts`) — one lookup,
  * no document walked. A node of Telo's own vocabulary is not reported (the
  * built-in vocabulary converts with no report, which a test holds), nor is a
- * dependency's, which its own check reports. A node with no provenance, a
- * type name the resolver gave that the environment does not register, and an
- * unresolved reference no reference finding reports are internal errors.
+ * dependency's, which its own check reports. An unresolved reference is the
+ * reference pass's; a `telo://` one no reference finding covers is reported
+ * here, at its node, once. A node with no provenance, a type name the resolver gave that the
+ * environment does not register, and any other unresolved reference no
+ * reference finding reports are internal errors.
  * Browser-safe.
  */
 import type { CelEnvironment, UnjudgedSchemaNode } from "@telorun/cel";
 import type { ResourceManifest } from "@telorun/sdk";
+import { parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
 import { expansionTagLabel } from "@telorun/templating";
+import { authoredSchemaRef } from "./authored-schema-refs.js";
+import { undeclaredShapeMessage, unknownAuthorityMessage } from "./named-shape-references.js";
+import { schemaReferenceParts } from "./schema-reference.js";
 import { isModuleKind } from "./module-kinds.js";
 import { BUILT_IN, placePath, schemaPlaceOf, type WrittenSchemaPlace } from "./schema-provenance.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
@@ -48,10 +54,12 @@ const REFERENCE_CODES: ReadonlySet<string> = new Set([
 
 /** An unresolved reference an engine registration met: a reference finding's
  *  to report, held to the analysis's whole set by
- *  {@link assertReferencesReported}. */
+ *  {@link unreportedReferenceFindings}. */
 export interface UnresolvedSchemaReference {
   readonly place: WrittenSchemaPlace;
   readonly registration: string;
+  /** The schema node holding the reference. */
+  readonly node: Schema;
 }
 
 /**
@@ -96,7 +104,7 @@ export function unjudgedSchemaFindings(
         }
         if (place === BUILT_IN || !declaredInEntry(place.manifest, rootModules)) continue;
         if (node.reason === "reference-unresolved") {
-          unresolved.push({ place, registration: report.name });
+          unresolved.push({ place, registration: report.name, node: target });
           continue;
         }
         const diagnostic = findingAt(place, node);
@@ -108,6 +116,31 @@ export function unjudgedSchemaFindings(
   return [...out.values()];
 }
 
+/** The reference finding at a `telo://<Alias>/<Type>` reference no registered
+ *  shape answers: its authority named no module, or its module declares no
+ *  such shape. Undefined for any other reference. */
+function shapeReferenceFinding(place: WrittenSchemaPlace, node: Schema): AnalysisDiagnostic | undefined {
+  const written = authoredSchemaRef(node) ?? node.$ref;
+  if (typeof written !== "string") return undefined;
+  const parsed = parseTeloTypeRef(schemaReferenceParts(written).shape);
+  if (!parsed) return undefined;
+  const { manifest } = place;
+  const metadata = manifest.metadata as { name?: unknown; source?: unknown } | undefined;
+  const name = String(metadata?.name);
+  const label = `${manifest.kind}/${name}`;
+  const canonical = parseCanonicalTypeSchemaId(schemaReferenceParts(String(node.$ref)).shape);
+  const message = canonical
+    ? undeclaredShapeMessage(label, written, canonical.moduleName, canonical.typeName)
+    : unknownAuthorityMessage(label, written, parsed.authority);
+  return {
+    severity: DiagnosticSeverity.Error,
+    code: canonical ? "SCHEMA_TYPE_REF_UNRESOLVED" : "SCHEMA_TYPE_REF_UNKNOWN_ALIAS",
+    source: "telo-analyzer",
+    message,
+    data: { resource: { kind: manifest.kind, name }, filePath: metadata?.source as string | undefined, path: `${placePath(place.keys)}.$ref` },
+  };
+}
+
 /** Whether `manifest` is declared in one of the entry's own modules. */
 function declaredInEntry(manifest: ResourceManifest, rootModules: ReadonlySet<string>): boolean {
   if (isModuleKind(manifest.kind)) return rootModules.has(String(manifest.metadata?.name));
@@ -115,21 +148,30 @@ function declaredInEntry(manifest: ResourceManifest, rootModules: ReadonlySet<st
   return typeof module !== "string" || rootModules.has(module);
 }
 
-/** Every unresolved reference is one a reference finding of `reported` — the
- *  analysis's whole set — reports at its place or beneath it; any other is an
- *  internal error. */
-export function assertReferencesReported(
+/** The reference finding at each unresolved reference no reference finding of
+ *  `reported` — the analysis's whole set — reports at its place or beneath it,
+ *  once per place; one that is no `telo://` shape reference is an internal
+ *  error. */
+export function unreportedReferenceFindings(
   unresolved: readonly UnresolvedSchemaReference[],
   reported: readonly AnalysisDiagnostic[],
-): void {
-  if (unresolved.length === 0) return;
+): AnalysisDiagnostic[] {
+  if (unresolved.length === 0) return [];
   const findings = referenceFindingPlaces(reported);
-  for (const { place, registration } of unresolved) {
+  const out = new Map<string, AnalysisDiagnostic>();
+  for (const { place, registration, node } of unresolved) {
     if (coversPlace(findings, place)) continue;
-    throw new Error(
-      `internal: the reference at '${placePath(place.keys)}' of ${place.manifest.kind}/${String(place.manifest.metadata?.name)} was left unresolved for '${registration}', and no reference finding reports it`,
-    );
+    const finding = shapeReferenceFinding(place, node);
+    if (!finding) {
+      throw new Error(
+        `internal: the reference at '${placePath(place.keys)}' of ${place.manifest.kind}/${String(place.manifest.metadata?.name)} was left unresolved for '${registration}', and no reference finding reports it`,
+      );
+    }
+    const data = finding.data as { filePath?: string; path?: string };
+    const key = `${data.filePath}\0${String(finding.code)}\0${data.path}`;
+    if (!out.has(key)) out.set(key, finding);
   }
+  return [...out.values()];
 }
 
 function referenceFindingPlaces(reported: readonly AnalysisDiagnostic[]): Set<string> {

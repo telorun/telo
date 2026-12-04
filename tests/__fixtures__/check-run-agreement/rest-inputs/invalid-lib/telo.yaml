@@ -1,0 +1,19 @@
+# A slot whose restInputs names no source of the remaining inputs.
+kind: Telo.Library
+metadata: { name: RestInputsInvalidLib }
+imports: { Run: ../../../../../modules/run }
+exports: { kinds: [Caller] }
+---
+kind: Telo.Definition
+metadata: { name: Caller, description: Calls its source with the time. }
+extends: Run.Value
+schema:
+  type: object
+  properties:
+    source:
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputType: { type: object, properties: { time: { type: string } } }
+        restInputs: rows
+base: { value: called }

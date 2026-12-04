@@ -88,7 +88,6 @@ const MILLIS_RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
  */
 const generationOneTimestamp: PlainEncoding = {
   form: "RFC 3339 text with exactly three fractional digits (2026-01-15T09:30:00.000Z)",
-  schema: { type: "string", format: "date-time" },
   decode(text) {
     return MILLIS_RFC3339.test(text) ? timestampEncoding.decode(text) : undefined;
   },

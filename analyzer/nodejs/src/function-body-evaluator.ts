@@ -82,12 +82,12 @@ export class FunctionBodyEvaluators {
   private entryFor(caller: ResourceManifest, qualified: string): ModuleFunction | undefined {
     const flags = this.flags.ofCall(caller, qualified);
     if (!flags) return undefined;
-    if (flags.hostBacked) {
+    if (flags.needsRuntimeHost) {
       // The catalog's own posture for a host-backed function: present, and
       // failing when called, since the analyzer has no host to run it on.
       return () => {
         throw new Error(
-          `'${qualified}' needs the runtime's host (${renderChain(flags.hostBackedVia)}) and ` +
+          `'${qualified}' needs the runtime's host (${renderChain(flags.needsRuntimeHostVia)}) and ` +
             "cannot run at telo check",
         );
       };

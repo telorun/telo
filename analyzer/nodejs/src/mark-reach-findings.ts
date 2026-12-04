@@ -363,6 +363,7 @@ export function markReachFindings(inputs: MarkReachInputs): PassTable {
       callables: () => base.callables(),
       catchScope: () => base.catchScope(),
       referrersOf: (m) => base.referrersOf(m),
+      declaredInModule: (module) => base.declaredInModule(module),
     };
     return { requests, looked };
   };

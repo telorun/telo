@@ -1,0 +1,109 @@
+kind: Telo.Application
+metadata:
+  name: MetricsRecording
+  version: 1.0.0
+  description: |
+    Instruments recorded from a manifest, an observable collected through its
+    `observe` invocable, and the application's own metrics flowing into a store
+    through `Metrics.StoreSink`; gauge samples written straight to the store with
+    `Metrics.Write`, which stores a repeated series and instant once.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../, Store: ./__fixtures__/memory-store, Timer: ../../timer, Assert: ../../assert }
+metrics:
+  sinks:
+    - { kind: Metrics.StoreSink, store: !ref store, interval: 1s }
+targets: [!ref test]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+maxSeriesPerMetric: 100
+---
+kind: Metrics.Counter
+metadata: { name: ordersFailed }
+name: test.orders.failed
+unit: "{order}"
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock, timeout] } }
+---
+kind: Metrics.Histogram
+metadata: { name: latency }
+name: test.latency
+unit: s
+---
+kind: Metrics.Gauge
+metadata: { name: failureRate }
+name: test.failure_rate
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock, timeout] } }
+---
+kind: Telo.Value
+metadata: { name: depths }
+value: { measurements: [{ attributes: { queue: orders }, value: 3 }, { attributes: { queue: mail }, value: 1 }] }
+---
+kind: Metrics.ObservableGauge
+metadata: { name: queueDepth }
+name: test.queue.depth
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [queue]
+    properties: { queue: { type: string } }
+observe: !ref depths
+---
+kind: Store.Held
+metadata: { name: held }
+store: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: failed
+    invoke: { kind: Metrics.Record, instrument: !ref ordersFailed }
+    inputs: { value: 2, attributes: { reason: payment } }
+  - name: timed
+    invoke: { kind: Metrics.Record, instrument: !ref latency }
+    inputs: { value: 0.25 }
+  - name: written
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.5 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: verifyWritten
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.written.result", expected: { accepted: 2, duplicates: 0, rejected: 0 } }
+  - name: rewritten
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.5 }]
+  - name: verifyRewritten
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.rewritten.result", expected: { accepted: 0, duplicates: 1, rejected: 0 } }
+  - name: holds
+    invoke: !ref held
+  - { name: polls, value: 0 }
+  - name: untilExported
+    while: !cel "size(steps.holds.result.names.filter(n, n.startsWith('test.'))) < 4 && steps.polls.result < 200"
+    do:
+      - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+      - name: holds
+        invoke: !ref held
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: verifyNames
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.holds.result.names.filter(n, n.startsWith('test.'))"
+      expected: [test.failure_rate, test.latency, test.orders.failed, test.queue.depth]

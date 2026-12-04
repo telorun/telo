@@ -1,0 +1,14 @@
+# The engine imported under the contract's own name.
+kind: Telo.Application
+metadata: { name: ContractNamedAlias }
+imports: { Acme: ./acme-engine }
+---
+kind: Acme.Store
+metadata: { name: store }
+label: main
+file: data.db
+retention: 7d
+---
+kind: Acme.Write
+metadata: { name: write }
+store: !ref store

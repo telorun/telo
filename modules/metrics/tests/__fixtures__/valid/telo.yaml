@@ -1,0 +1,98 @@
+# Every instrument kind and the recording kinds used as documented: checks clean.
+kind: Telo.Application
+metadata: { name: MetricsValid, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../.., Store: ../memory-store }
+targets: [!ref main]
+---
+kind: Metrics.Counter
+metadata: { name: ordersFailed }
+name: shop.orders.failed
+unit: "{order}"
+description: Orders whose checkout failed.
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock, timeout] } }
+---
+kind: Metrics.UpDownCounter
+metadata: { name: inFlight }
+name: shop.orders.in_flight
+unit: "{order}"
+---
+kind: Metrics.Histogram
+metadata: { name: checkoutSeconds }
+name: shop.checkout.duration
+unit: s
+boundaries: [0.1, 0.5, 1, 5]
+---
+kind: Metrics.Gauge
+metadata: { name: failureRate }
+name: shop.checkout.failure_rate
+unit: "{order}/s"
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock, timeout] } }
+---
+kind: Telo.Value
+metadata: { name: queueDepths }
+value: { measurements: [{ attributes: { queue: orders }, value: 3 }] }
+---
+kind: Metrics.ObservableGauge
+metadata: { name: queueDepth }
+name: shop.queue.depth
+unit: "{message}"
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [queue]
+    properties: { queue: { type: string } }
+observe: !ref queueDepths
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+downsampling: [{ resolution: 5m, after: 2d, retention: 180d }]
+maxSeriesPerMetric: 100
+---
+kind: Metrics.Counter
+metadata: { name: unusedCounter }
+name: shop.unused
+---
+kind: Telo.Sequence
+metadata: { name: record }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [reason]
+    properties: { reason: { enum: [payment, stock, timeout] } }
+steps:
+  - name: failed
+    invoke: { kind: Metrics.Record, instrument: !ref ordersFailed }
+    inputs: { value: 1, attributes: { reason: !cel "inputs.reason" } }
+  - name: left
+    invoke: { kind: Metrics.Record, instrument: !ref inFlight }
+    inputs: { value: -1 }
+  - name: timed
+    invoke: { kind: Metrics.Record, instrument: !ref checkoutSeconds }
+    inputs: { value: 0.25 }
+  - name: rate
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: !cel "clock.now"
+      samples: [{ labels: { reason: payment }, value: 0.5 }]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: go, invoke: !ref record, inputs: { reason: payment } }

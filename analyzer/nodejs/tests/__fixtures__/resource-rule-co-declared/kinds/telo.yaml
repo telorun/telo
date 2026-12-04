@@ -1,0 +1,36 @@
+# A gauge carries a name unique, ASCII case-insensitively, among the gauges its
+# module declares. `Tagged` inherits the rule, `Renamed` (a `base:` child) does not.
+kind: Telo.Library
+metadata: { name: CoDeclKinds }
+exports: { kinds: [Gauge, Tagged, Renamed, Other] }
+---
+kind: Telo.Definition
+metadata: { name: Gauge }
+capability: Telo.Provider
+controllers: [pkg:npm/none@0.0.0]
+schema:
+  type: object
+  properties: { name: { type: string } }
+  x-telo-resource-rules:
+    - coDeclared: true
+      condition: !cel "!coDeclared.exists(o, o.name.lowerAscii() == self.name.lowerAscii())"
+      code: GAUGE_NAME_DUPLICATE
+      message: another gauge this module declares already holds this name.
+---
+kind: Telo.Definition
+metadata: { name: Tagged }
+extends: Self.Gauge
+schema: { type: object, properties: { tag: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Renamed }
+extends: Self.Gauge
+schema: { type: object, properties: { alias: { type: string } } }
+base: { name: !cel "self.alias" }
+---
+# Judged by no gauge rule, though it holds a name.
+kind: Telo.Definition
+metadata: { name: Other }
+capability: Telo.Provider
+controllers: [pkg:npm/none@0.0.0]
+schema: { type: object, properties: { name: { type: string } } }

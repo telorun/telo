@@ -1,0 +1,51 @@
+# A query groups a table's columns; the labels it answers with are synthesized
+# from its expression.
+kind: Telo.Library
+metadata: { name: Acme, lang: en }
+exports: { kinds: [Table, Query], resources: [Expression] }
+---
+kind: Telo.Definition
+metadata: { name: Table }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Table]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { columns: { x-telo-ref: { kind: Telo.Type, use: schema } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Expression }
+schema:
+  oneOf:
+    - type: object
+      required: [scan]
+      additionalProperties: false
+      properties: { scan: { x-telo-ref: { kind: Self.Table, use: dependency } } }
+      x-telo-synthesized-schema: { from: 0/scan/columns }
+    - type: object
+      required: [group, of]
+      additionalProperties: false
+      properties:
+        group:
+          type: array
+          items: { type: string, x-telo-property-name-of: { from: 2/of } }
+        of: { $ref: "telo://Self/Expression" }
+      x-telo-synthesized-schema: { pick: { from: 0/of }, names: { at: 0/group } }
+---
+kind: Telo.Definition
+metadata: { name: Query }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Query]
+inputType: { type: object, properties: { labels: { type: object } } }
+outputType:
+  type: object
+  required: [labels, value]
+  additionalProperties: false
+  properties:
+    labels: { type: object, x-telo-value-schema-from: /expr }
+    value: { type: number }
+schema:
+  type: object
+  additionalProperties: false
+  required: [expr]
+  properties: { expr: { $ref: "telo://Self/Expression" } }

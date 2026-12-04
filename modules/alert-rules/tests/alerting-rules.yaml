@@ -1,0 +1,130 @@
+# An alerting rule: a sample for which the condition holds is pending, fires
+# once it has held for `for`, carries labels and annotations computed from the
+# sample, and resolves — posted with `endsAt` at that evaluation — once it stops
+# holding. A sample under the threshold is "ok", never "no data". Asserted by
+# relations, since a stalled event loop moves which evaluation instants run; `for`
+# is longer than such a stall, so the first evaluation seen is still pending.
+kind: Telo.Application
+metadata:
+  name: AlertRulesAlerting
+  version: 1.0.0
+  description: Pending, firing and resolving alerts of one alerting rule.
+lang: en
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.SetFeed
+metadata: { name: setFeed }
+feed: !ref feed
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+kind: Fixture.Received
+metadata: { name: received }
+inbox: !ref manager
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+kind: AlertRules.RuleGroup
+metadata: { name: checks }
+store: !ref store
+name: checks
+interval: 100ms
+rules:
+  - kind: AlertRules.AlertingRule
+    name: HighValue
+    source: { kind: Fixture.FeedSource, feed: !ref feed }
+    condition: !cel "sample.value > 5.0"
+    for: 12s
+    labels:
+      severity: !cel "sample.value > 10.0 ? 'critical' : 'warning'"
+      team: !interpolate "team-${{ sample.labels.service }}"
+    annotations: { summary: "{$service} at {$value}" }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [!ref manager]
+resendDelay: 1h
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - name: set
+    invoke: !ref setFeed
+    inputs: { samples: [{ labels: { service: a }, value: 7 }, { labels: { service: b }, value: 1 }] }
+  - { name: first, invoke: !ref evaluated, inputs: { group: checks } }
+  - name: pending
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.first.result.series.map(s, {'rule': s.rule, 'labels': s.labels, 'annotations': s.annotations, 'state': s.state, 'value': s.value})"
+      expected:
+        - rule: HighValue
+          labels: { alertname: HighValue, service: a, severity: warning, team: team-a }
+          annotations: { summary: a at 7 }
+          state: pending
+          value: 7
+  - { name: later, invoke: !ref evaluated, inputs: { group: checks } }
+  - { name: polls, value: 0 }
+  - name: untilFiring
+    while: !cel "steps.later.result.series.all(s, s.state != 'firing') && steps.polls.result < 400"
+    do:
+      - { name: later, invoke: !ref evaluated, inputs: { group: checks } }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: firing
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.later.result.series.map(s, [s.state, s.activeAt == steps.first.result.series[0].activeAt, s.firedAt - s.activeAt >= 12000])"
+      expected: [[firing, true, true]]
+  - { name: fired, invoke: !ref received }
+  - name: posted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.fired.result"
+      expected:
+        calls: 1
+        accepted:
+          - alerts:
+              - labels: { alertname: HighValue, service: a, severity: warning, team: team-a }
+                annotations: { summary: a at 7 }
+                startsAt: !cel "steps.later.result.series[0].firedAt"
+                endsAt: !cel "steps.later.result.series[0].firedAt + 4 * 3600000"
+  - name: clear
+    invoke: !ref setFeed
+    inputs: { samples: [{ labels: { service: a }, value: 2 }] }
+  - { name: cleared, invoke: !ref evaluated, inputs: { group: checks } }
+  - { name: resolved, invoke: !ref received }
+  # Resolved at the first evaluation reading the cleared sample: after the last
+  # one seen firing, no later than the one seen cleared, on the interval.
+  - name: resolvedPosted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        series: !cel "steps.cleared.result.series"
+        calls: !cel "steps.resolved.result.calls"
+        last: !cel "steps.resolved.result.accepted[1].alerts.map(a, {'labels': a.labels, 'annotations': a.annotations, 'startsAt': a.startsAt})"
+        endsAt: !cel "steps.resolved.result.accepted[1].alerts.map(a, a.endsAt > steps.later.result.at && a.endsAt <= steps.cleared.result.at && int(a.endsAt) % 100 == 0)"
+        rules: !cel "steps.cleared.result.rules"
+      expected:
+        series: []
+        calls: 2
+        last:
+          - labels: { alertname: HighValue, service: a, severity: warning, team: team-a }
+            annotations: { summary: a at 7 }
+            startsAt: !cel "steps.later.result.series[0].firedAt"
+        endsAt: [true]
+        rules: [{ name: HighValue, enabled: true, health: ok, lastError: null }]

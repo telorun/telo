@@ -1,0 +1,8 @@
+units:
+  modules/ui: Added
+body: Ui.KeyValueField enters a map property as key-value rows
+  (UI_KEY_VALUE_PROPERTY_INVALID; wire type keyValue; keyed texts entryKey, entryValue,
+  addEntry, removeEntry, duplicateKey and emptyKey in every served language).
+  Ui.controlFits judges a union with exactly one fitting branch as that branch, so a
+  bare name, "*" and Ui.InputField enter it. Ui.Match gains additionalProperties and
+  propertyNames. New conformance/held-values.json.

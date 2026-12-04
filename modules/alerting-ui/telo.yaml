@@ -1,0 +1,827 @@
+kind: Telo.Library
+metadata:
+  name: AlertingUi
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Reliability]
+  description: >-
+    An alert console page from one declaration: firing alerts filtered by label
+    and state, an alert's timeline from firing to resolution, acknowledge buttons,
+    silences created with a preview of the alerts they would mute, and the receivers
+    and notification log. A JSON API over the alert manager serves the page.
+requires: { telo: ">=unreleased" }
+imports: { Alerting: ../alerting, Ui: ../ui, Http: ../http-server }
+exports: { kinds: [Api, Admin] }
+---
+kind: Telo.JsonSchema
+metadata: { name: AlertRow, description: One alert as the console lists it. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [id, name, summary, labels, startsAt, state, receivers, silencedBy, inhibitedBy, acknowledgedBy]
+  properties:
+    id: { type: string }
+    name: { type: string, description: The alert's `alertname` label; empty when it has none. }
+    summary: { type: string, description: The alert's `summary` annotation; empty when it has none. }
+    labels: { type: object, additionalProperties: { type: string } }
+    startsAt: { type: string, format: date-time }
+    state: { enum: [active, silenced, inhibited, acknowledged, resolved], description: "What the alert is now; an acknowledged alert is `acknowledged` whatever else mutes it." }
+    receivers: { type: string, description: "The receivers the alert routes to, joined by commas." }
+    silencedBy: { type: array, items: { type: string } }
+    inhibitedBy: { type: array, items: { type: string } }
+    acknowledgedBy: { type: string, description: Who acknowledged it; empty when nobody did. }
+---
+kind: Telo.JsonSchema
+metadata: { name: AlertsAnswer, description: The alerts a filter selects. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [alerts]
+  properties: { alerts: { type: array, items: { $ref: "telo://Self/AlertRow" } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: GroupsAnswer, description: "The alert groups a filter selects, each with the alerts it holds." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [groups]
+  properties:
+    groups:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [id, labels, receiver, count, alerts]
+        properties:
+          id: { type: string }
+          labels: { type: object, additionalProperties: { type: string } }
+          receiver: { type: string }
+          count: { type: integer }
+          alerts: { type: string, description: "The names of the group's alerts, joined by commas." }
+---
+kind: Telo.JsonSchema
+metadata: { name: TimelineAnswer, description: What happened to one alert. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [entries]
+  properties:
+    entries:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [event, at, detail]
+        properties:
+          event: { enum: [fired, notified, acknowledged, resolved] }
+          at: { type: string, format: date-time }
+          detail: { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: AcknowledgedAnswer, description: The alerts an acknowledgement changed. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [acknowledged]
+  properties: { acknowledged: { type: array, items: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: UnacknowledgedAnswer, description: The alerts an unacknowledgement changed. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [unacknowledged]
+  properties: { unacknowledged: { type: array, items: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: SilenceRow, description: One silence as the console lists it. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [id, matchers, startsAt, endsAt, createdBy, comment, state]
+  properties:
+    id: { type: string }
+    matchers: { type: string, description: The silence's matchers written as `label="value"`, joined by commas. }
+    startsAt: { type: string, format: date-time }
+    endsAt: { type: string, format: date-time }
+    createdBy: { type: string }
+    comment: { type: string }
+    state: { enum: [pending, active, expired] }
+---
+kind: Telo.JsonSchema
+metadata: { name: SilencesAnswer, description: The silences a manager holds. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [silences]
+  properties: { silences: { type: array, items: { $ref: "telo://Self/SilenceRow" } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: SilenceCreated, description: The silence a request created. }
+schema: { type: object, additionalProperties: false, required: [id], properties: { id: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: SilenceExpired, description: The silence a request ended. }
+schema: { type: object, additionalProperties: false, required: [id], properties: { id: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: ReceiversAnswer, description: The receivers alerts are routed to. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [receivers]
+  properties: { receivers: { type: array, items: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: NotificationsAnswer, description: The newest notifications of the log. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [notifications, next]
+  properties:
+    notifications:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [id, group, receiver, integration, status, state, attempts, error, createdAt, updatedAt]
+        properties:
+          id: { type: string }
+          group: { type: string }
+          receiver: { type: string }
+          integration: { type: string }
+          status: { enum: [firing, acknowledged, resolved] }
+          state: { enum: [pending, sent, failed] }
+          attempts: { type: integer }
+          error: { type: string, description: The last failure's message; empty when there was none. }
+          createdAt: { type: string, format: date-time }
+          updatedAt: { type: string, format: date-time }
+    next: { type: string, description: The cursor of the next page; empty on the last. }
+---
+kind: Telo.JsonSchema
+metadata: { name: AcknowledgeInput, description: An alert to acknowledge. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [alert]
+  properties: { alert: { type: string, minLength: 1 }, comment: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: UnacknowledgeInput, description: An alert whose acknowledgement to withdraw. }
+schema: { type: object, additionalProperties: false, required: [alert], properties: { alert: { type: string, minLength: 1 } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: ExpireInput, description: A silence to end. }
+schema: { type: object, additionalProperties: false, required: [id], properties: { id: { type: string, minLength: 1 } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: MatcherInput, description: A condition on one label. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [label, op, value]
+  properties:
+    label: { type: string, minLength: 1 }
+    op: { enum: ["=", "!=", "=~", "!~"] }
+    value: { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: PreviewRequest, description: The matchers of a silence about to be created. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [matchers]
+  properties: { matchers: { type: array, minItems: 1, items: { $ref: "telo://Self/MatcherInput" } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: SilenceRequest, description: "A silence to create, lasting `duration` from now." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [matchers, duration]
+  properties:
+    matchers: { type: array, minItems: 1, items: { $ref: "telo://Self/MatcherInput" } }
+    duration: { type: string, pattern: "^[0-9]+(ms|s|m|h)$" }
+    comment: { type: string }
+---
+kind: Telo.Definition
+metadata:
+  name: Api
+  description: >-
+    Serves what an alert console page reads below the path it is mounted at:
+    grouped and flat alerts filtered by label and state, an alert's timeline,
+    acknowledgement and its withdrawal, silences with a preview of the alerts a
+    silence would mute, receivers and the notification log. Every route answers
+    JSON over the alerting operations, acting as the request's principal.
+capability: Telo.Mount
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  examples:
+    - { manager: !ref manager }
+  properties:
+    manager:
+      title: Manager
+      description: The alert manager every request is answered by; its store keeps the notification log.
+      x-telo-ref: { kind: Alerting.StoredManager, use: dependency }
+mount: !ref api
+resources:
+  - { kind: Alerting.ListAlertGroups, metadata: { name: listGroups }, manager: !cel "self.manager" }
+  - { kind: Alerting.ListAlerts, metadata: { name: listAlerts }, manager: !cel "self.manager" }
+  - { kind: Alerting.Acknowledge, metadata: { name: acknowledge }, manager: !cel "self.manager" }
+  - { kind: Alerting.Unacknowledge, metadata: { name: unacknowledge }, manager: !cel "self.manager" }
+  - { kind: Alerting.Silence, metadata: { name: silence }, manager: !cel "self.manager" }
+  - { kind: Alerting.ExpireSilence, metadata: { name: expireSilence }, manager: !cel "self.manager" }
+  - { kind: Alerting.ListSilences, metadata: { name: listSilences }, manager: !cel "self.manager" }
+  - { kind: Alerting.ListNotifications, metadata: { name: listNotifications }, manager: !cel "self.manager" }
+  - kind: Telo.Sequence
+    metadata: { name: groupsRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [filter, state]
+        properties:
+          filter: { type: array, items: { type: object, additionalProperties: false, required: [label, op, value], properties: { label: { type: string, minLength: 1 }, op: { enum: ["=", "!=", "=~", "!~"] }, value: { type: string } } } }
+          state: { enum: [all, active, silenced, inhibited, acknowledged] }
+    steps:
+      - name: found
+        invoke: !ref listGroups
+        inputs: { filter: !cel "inputs.filter" }
+      - name: kept
+        value: !cel >-
+          steps.found.result.groups.map(g, {
+            'id': g.id,
+            'labels': g.labels,
+            'receiver': g.receiver,
+            'alerts': g.alerts.filter(a,
+              inputs.state == 'all'
+              || (inputs.state == 'active' && a.status.state == 'active')
+              || (inputs.state == 'silenced' && size(a.status.silencedBy) > 0)
+              || (inputs.state == 'inhibited' && size(a.status.inhibitedBy) > 0)
+              || (inputs.state == 'acknowledged' && a.status.acknowledged != null))
+          }).filter(g, size(g.alerts) > 0)
+    outputs:
+      groups: !cel >-
+        steps.kept.result.map(g, {
+          'id': g.id,
+          'labels': g.labels,
+          'receiver': g.receiver,
+          'count': size(g.alerts),
+          'alerts': join(g.alerts.map(a, 'alertname' in a.labels ? a.labels['alertname'] : a.id), ', ')
+        })
+  - kind: Telo.Sequence
+    metadata: { name: alertsRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [filter, state]
+        properties:
+          filter: { type: array, items: { type: object, additionalProperties: false, required: [label, op, value], properties: { label: { type: string, minLength: 1 }, op: { enum: ["=", "!=", "=~", "!~"] }, value: { type: string } } } }
+          state: { enum: [all, active, silenced, inhibited, acknowledged, resolved] }
+    steps:
+      - name: found
+        invoke: !ref listAlerts
+        inputs: { filter: !cel "inputs.filter", resolved: !cel "inputs.state == 'resolved'" }
+    outputs:
+      alerts: !cel >-
+        steps.found.result.alerts.filter(a,
+          inputs.state == 'all'
+          || (inputs.state == 'active' && a.status.state == 'active')
+          || (inputs.state == 'silenced' && size(a.status.silencedBy) > 0)
+          || (inputs.state == 'inhibited' && size(a.status.inhibitedBy) > 0)
+          || (inputs.state == 'acknowledged' && a.status.acknowledged != null)
+          || (inputs.state == 'resolved' && a.status.state == 'resolved')).map(a, {
+          'id': a.id,
+          'name': 'alertname' in a.labels ? a.labels['alertname'] : '',
+          'summary': 'summary' in a.annotations ? a.annotations['summary'] : '',
+          'labels': a.labels,
+          'startsAt': a.startsAt,
+          'state': a.status.state == 'resolved' ? 'resolved'
+            : a.status.acknowledged != null ? 'acknowledged'
+            : size(a.status.silencedBy) > 0 ? 'silenced'
+            : size(a.status.inhibitedBy) > 0 ? 'inhibited' : 'active',
+          'receivers': join(a.receivers, ', '),
+          'silencedBy': a.status.silencedBy,
+          'inhibitedBy': a.status.inhibitedBy,
+          'acknowledgedBy': a.status.acknowledged != null ? a.status.acknowledged.actor.id : ''
+        })
+  - kind: Telo.Sequence
+    metadata: { name: timelineRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [alert], properties: { alert: { type: string } } }
+    throws:
+      codes:
+        ALERT_NOT_FOUND:
+          description: No alert has the id.
+          data: { type: object, additionalProperties: false, required: [alert], properties: { alert: { type: string } } }
+    steps:
+      - { name: found, invoke: !ref listAlerts, inputs: { resolved: true } }
+      - name: matching
+        value: !cel "steps.found.result.alerts.filter(a, a.id == inputs.alert)"
+      - name: refuse
+        if: !cel "size(steps.matching.result) == 0"
+        then:
+          - name: missing
+            throw:
+              code: ALERT_NOT_FOUND
+              message: !interpolate "No alert has the id ${{ inputs.alert }}."
+              data: { alert: !cel "inputs.alert" }
+      - { name: log, invoke: !ref listNotifications, inputs: { limit: 1000 } }
+    outputs:
+      entries: !cel >-
+        [{'event': 'fired', 'at': steps.matching.result[0].startsAt, 'detail': 'Started firing.'}]
+        + reverse(steps.log.result.notifications.filter(n, inputs.alert in n.alerts)).map(n, {
+          'event': 'notified',
+          'at': n.state == 'sent' && n.sentAt != null ? n.sentAt : n.createdAt,
+          'detail': n.receiver + '/' + n.integration + ' (' + n.status + '): ' + n.state
+            + (n.lastError != null ? ', ' + n.lastError.message : '')
+        })
+        + (steps.matching.result[0].status.acknowledged != null
+          ? [{'event': 'acknowledged',
+              'at': steps.matching.result[0].status.acknowledged.at,
+              'detail': 'By ' + steps.matching.result[0].status.acknowledged.actor.id
+                + (steps.matching.result[0].status.acknowledged.comment != null && steps.matching.result[0].status.acknowledged.comment != ''
+                  ? ': ' + steps.matching.result[0].status.acknowledged.comment : '')}]
+          : [])
+        + (steps.matching.result[0].status.state == 'resolved'
+          ? [{'event': 'resolved', 'at': steps.matching.result[0].endsAt, 'detail': 'Resolved.'}]
+          : [])
+  - kind: Telo.Sequence
+    metadata: { name: receiversRoute }
+    steps:
+      - { name: found, invoke: !ref listAlerts, inputs: { resolved: true } }
+      - { name: log, invoke: !ref listNotifications, inputs: { limit: 1000 } }
+    outputs:
+      receivers: !cel >-
+        sort(distinct(flatten(steps.found.result.alerts.map(a, a.receivers))
+          + steps.log.result.notifications.map(n, n.receiver)))
+  - kind: Http.Api
+    metadata: { name: api }
+    catches:
+      - when: !cel "error.code == 'ALERT_NOT_FOUND' || error.code == 'SILENCE_NOT_FOUND'"
+        status: 404
+        content: { application/problem+json: {} }
+      - when: !cel "error.code == 'ACKNOWLEDGEMENT_UNSUPPORTED'"
+        status: 501
+        content: { application/problem+json: {} }
+      - when: !cel "error.code == 'SILENCE_INVALID'"
+        status: 422
+        content: { application/problem+json: {} }
+    routes:
+      - request:
+          method: GET
+          path: /groups
+          schema:
+            query:
+              type: object
+              properties:
+                label: { type: string, minLength: 1 }
+                op: { enum: ["=", "!=", "=~", "!~"] }
+                value: { type: string }
+                state: { enum: [all, active, silenced, inhibited, acknowledged] }
+        handler: !ref groupsRoute
+        inputs:
+          filter: !cel >-
+            has(request.query.label)
+              ? [{'label': request.query.label, 'op': has(request.query.op) ? request.query.op : '=', 'value': has(request.query.value) ? request.query.value : ''}]
+              : []
+          state: !cel "has(request.query.state) ? request.query.state : 'all'"
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: GET
+          path: /alerts
+          schema:
+            query:
+              type: object
+              properties:
+                label: { type: string, minLength: 1 }
+                op: { enum: ["=", "!=", "=~", "!~"] }
+                value: { type: string }
+                state: { enum: [all, active, silenced, inhibited, acknowledged, resolved] }
+        handler: !ref alertsRoute
+        inputs:
+          filter: !cel >-
+            has(request.query.label)
+              ? [{'label': request.query.label, 'op': has(request.query.op) ? request.query.op : '=', 'value': has(request.query.value) ? request.query.value : ''}]
+              : []
+          state: !cel "has(request.query.state) ? request.query.state : 'all'"
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: GET
+          path: /timeline
+          schema: { query: { type: object, required: [alert], properties: { alert: { type: string, minLength: 1 } } } }
+        handler: !ref timelineRoute
+        inputs: { alert: !cel "request.query.alert" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: PUT
+          path: /acknowledgement
+          schema:
+            body: { type: object, additionalProperties: false, required: [alert], properties: { alert: { type: string, minLength: 1 }, comment: { type: string } } }
+        handler: !ref acknowledge
+        inputs:
+          alert: !cel "request.body.alert"
+          actor: !cel >-
+            request.principal != null
+              ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject}
+              : {'kind': 'system', 'id': 'ui'}
+          comment: !cel "has(request.body.comment) ? request.body.comment : ''"
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: DELETE
+          path: /acknowledgement
+          schema: { query: { type: object, required: [alert], properties: { alert: { type: string, minLength: 1 } } } }
+        handler: !ref unacknowledge
+        inputs:
+          alert: !cel "request.query.alert"
+          actor: !cel >-
+            request.principal != null
+              ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject}
+              : {'kind': 'system', 'id': 'ui'}
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request: { method: GET, path: /silences }
+        handler: !ref listSilences
+        inputs: {}
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  silences: !cel >-
+                    result.silences.map(s, {
+                      'id': s.id,
+                      'matchers': join(s.matchers.map(m, m.label + m.op + '"' + m.value + '"'), ', '),
+                      'startsAt': s.startsAt,
+                      'endsAt': s.endsAt,
+                      'createdBy': s.createdBy,
+                      'comment': s.comment,
+                      'state': s.status.state
+                    })
+      - request:
+          method: POST
+          path: /silences
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              required: [matchers, duration]
+              properties:
+                matchers:
+                  type: array
+                  minItems: 1
+                  items: { type: object, additionalProperties: false, required: [label, op, value], properties: { label: { type: string, minLength: 1 }, op: { enum: ["=", "!=", "=~", "!~"] }, value: { type: string } } }
+                duration: { type: string, pattern: "^[0-9]+(ms|s|m|h)$" }
+                comment: { type: string }
+        handler: !ref silence
+        inputs:
+          matchers: !cel "request.body.matchers"
+          endsAt: !cel "clock.now + duration(request.body.duration)"
+          createdBy: !cel "request.principal != null ? request.principal.subject : 'ui'"
+          comment: !cel "has(request.body.comment) ? request.body.comment : ''"
+        returns:
+          - status: 201
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: POST
+          path: /silences/preview
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              required: [matchers]
+              properties:
+                matchers:
+                  type: array
+                  minItems: 1
+                  items: { type: object, additionalProperties: false, required: [label, op, value], properties: { label: { type: string, minLength: 1 }, op: { enum: ["=", "!=", "=~", "!~"] }, value: { type: string } } }
+        handler: !ref alertsRoute
+        inputs:
+          filter: !cel "request.body.matchers"
+          state: all
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: DELETE
+          path: /silences
+          schema: { query: { type: object, required: [id], properties: { id: { type: string, minLength: 1 } } } }
+        handler: !ref expireSilence
+        inputs: { id: !cel "request.query.id" }
+        returns:
+          - status: 200
+            content: { application/json: { body: { id: !cel "request.query.id" } } }
+      - request: { method: GET, path: /receivers }
+        handler: !ref receiversRoute
+        inputs: {}
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: GET
+          path: /notifications
+          schema:
+            query:
+              type: object
+              properties:
+                receiver: { type: string, minLength: 1 }
+                group: { type: string, minLength: 1 }
+                limit: { type: string, pattern: "^[0-9]+$" }
+                cursor: { type: string, minLength: 1 }
+        handler: !ref listNotifications
+        inputs: !cel >-
+          compact({
+            'receiver': has(request.query.receiver) ? request.query.receiver : null,
+            'group': has(request.query.group) ? request.query.group : null,
+            'limit': has(request.query.limit) ? int(request.query.limit) : 50,
+            'cursor': has(request.query.cursor) ? request.query.cursor : null
+          })
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  notifications: !cel >-
+                    result.notifications.map(n, {
+                      'id': n.id,
+                      'group': n.group,
+                      'receiver': n.receiver,
+                      'integration': n.integration,
+                      'status': n.status,
+                      'state': n.state,
+                      'attempts': n.attempts,
+                      'error': n.lastError != null ? n.lastError.message : '',
+                      'createdAt': n.createdAt,
+                      'updatedAt': n.updatedAt
+                    })
+                  next: !cel "has(result.next) ? result.next : ''"
+---
+kind: Telo.JsonSchema
+metadata: { name: AlertFilterInput, description: What the console's filter bar enters. }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    label: { type: string, minLength: 1, title: Label, description: A label name to match; empty selects every alert. }
+    op: { enum: ["=", "!=", "=~", "!~"], default: "=", title: Comparison }
+    value: { type: string, title: Value }
+    state: { enum: [all, active, silenced, inhibited, acknowledged], default: all, title: State }
+---
+kind: Telo.JsonSchema
+metadata: { name: TimelineInput, description: The alert whose timeline the console shows. }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { alert: { type: string, minLength: 1, title: Alert id, description: The id of an alert in the list above. } }
+---
+kind: Telo.JsonSchema
+metadata: { name: SilenceInput, description: What the console's silence form enters. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [label, op, value, duration]
+  properties:
+    label: { type: string, minLength: 1, title: Label, description: The label the silence matches. }
+    op: { enum: ["=", "!=", "=~", "!~"], default: "=", title: Comparison }
+    value: { type: string, minLength: 1, title: Value }
+    duration: { enum: [15m, 1h, 4h, 12h, 24h, 72h, 168h], default: 1h, title: Lasts }
+    comment: { type: string, title: Comment }
+---
+kind: Telo.Definition
+metadata:
+  name: Admin
+  description: >-
+    An alert console drawn on a page: a filter bar by label and state, the alert
+    groups and the alerts with acknowledge and unacknowledge on each, the
+    timeline of one alert, a silence form previewing the alerts it would mute
+    beside the silences with an expire button, and the receivers and the
+    notification log.
+capability: Telo.Provider
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [basePath]
+  examples:
+    - { basePath: /api/alerting }
+  properties:
+    basePath:
+      title: Base path
+      description: The app-relative path an `AlertingUi.Api` is mounted at.
+      type: string
+resources:
+  - kind: Ui.Form
+    metadata: { name: filter }
+    model: !ref AlertFilterInput
+    state: { key: alertingFilter, address: true }
+  - kind: Ui.Form
+    metadata: { name: timelineChoice }
+    model: !ref TimelineInput
+    state: { key: alertingTimeline, address: true }
+  - kind: Ui.Form
+    metadata: { name: silenceForm }
+    model: !ref SilenceInput
+    fields: [label, op, value, duration, comment]
+    afterSubmit: again
+    onSubmit:
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref SilenceRequest
+        outputModel: !ref SilenceCreated
+        url: !cel "self.basePath + '/silences'"
+        invalidates:
+          - !cel "self.basePath + '/silences/preview'"
+          - !cel "self.basePath + '/alerts'"
+          - !cel "self.basePath + '/groups'"
+      inputs:
+        matchers: !cel "[{'label': values.label, 'op': values.op, 'value': values.value}]"
+        duration: !cel "values.duration"
+        comment: !cel "values.comment"
+      label: Create silence
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      type: stack
+      children:
+        - { type: composite, ref: !ref filter }
+        - type: query
+          query:
+            kind: Ui.Query
+            form: !ref filter
+            model: !ref GroupsAnswer
+            url:
+              path: !cel "self.basePath + '/groups'"
+              queryParams: { label: !cel "form.label", op: !cel "form.op", value: !cel "form.value", state: !cel "form.state" }
+          content:
+            - type: list
+              heading: Alert groups
+              rows: !cel "data.groups"
+              columns:
+                - { header: Group, value: !cel "string(row.labels)" }
+                - { header: Receiver, value: !cel "row.receiver" }
+                - { header: Alerts, value: !cel "row.alerts" }
+                - { header: Count, value: !cel "string(row.count)" }
+        - type: query
+          query:
+            kind: Ui.Query
+            form: !ref filter
+            model: !ref AlertsAnswer
+            url:
+              path: !cel "self.basePath + '/alerts'"
+              queryParams: { label: !cel "form.label", op: !cel "form.op", value: !cel "form.value", state: !cel "form.state" }
+          content:
+            - type: list
+              heading: Alerts
+              rows: !cel "data.alerts"
+              columns:
+                - { header: Id, value: !cel "row.id" }
+                - { header: Alert, value: !cel "row.name" }
+                - { header: State, value: !cel "row.state" }
+                - { header: Summary, value: !cel "row.summary" }
+                - { header: Labels, value: !cel "string(row.labels)" }
+                - { header: Receivers, value: !cel "row.receivers" }
+                - { header: Acknowledged by, value: !cel "row.acknowledgedBy" }
+                - { type: time, header: Since, value: !cel "row.startsAt" }
+              rowActions:
+                - mutation:
+                    kind: Ui.Mutation
+                    inputModel: !ref AcknowledgeInput
+                    outputModel: !ref AcknowledgedAnswer
+                    method: PUT
+                    url: !cel "self.basePath + '/acknowledgement'"
+                    invalidates:
+                      - !cel "self.basePath + '/alerts'"
+                      - !cel "self.basePath + '/groups'"
+                      - !cel "self.basePath + '/timeline'"
+                  inputs: { alert: !cel "row.id" }
+                  label: Acknowledge
+                  enabled:
+                    - condition: !cel "row.state == 'active' || row.state == 'silenced' || row.state == 'inhibited'"
+                      message: Already acknowledged or resolved.
+                - mutation:
+                    kind: Ui.Mutation
+                    inputModel: !ref UnacknowledgeInput
+                    outputModel: !ref UnacknowledgedAnswer
+                    method: DELETE
+                    url: { path: !cel "self.basePath + '/acknowledgement'", queryParams: { alert: !cel "input.alert" } }
+                    invalidates:
+                      - !cel "self.basePath + '/alerts'"
+                      - !cel "self.basePath + '/groups'"
+                      - !cel "self.basePath + '/timeline'"
+                  inputs: { alert: !cel "row.id" }
+                  label: Unacknowledge
+                  enabled:
+                    - condition: !cel "row.state == 'acknowledged'"
+                      message: Not acknowledged.
+        - { type: composite, ref: !ref timelineChoice }
+        - type: query
+          query:
+            kind: Ui.Query
+            form: !ref timelineChoice
+            model: !ref TimelineAnswer
+            url:
+              path: !cel "self.basePath + '/timeline'"
+              queryParams: { alert: !cel "form.alert" }
+          content:
+            - type: list
+              heading: Timeline
+              rows: !cel "data.entries"
+              columns:
+                - { type: time, header: When, value: !cel "row.at" }
+                - { header: Event, value: !cel "row.event" }
+                - { header: Detail, value: !cel "row.detail" }
+        - { type: composite, ref: !ref silenceForm }
+        - type: query
+          query:
+            kind: Ui.Query
+            form: !ref silenceForm
+            model: !ref AlertsAnswer
+            url: !cel "self.basePath + '/silences/preview'"
+            input:
+              method: POST
+              model: !ref PreviewRequest
+              body:
+                matchers: !cel "[{'label': form.label, 'op': form.op, 'value': form.value}]"
+          content:
+            - type: list
+              heading: Alerts this silence would mute
+              rows: !cel "data.alerts"
+              columns:
+                - { header: Alert, value: !cel "row.name" }
+                - { header: State, value: !cel "row.state" }
+                - { header: Labels, value: !cel "string(row.labels)" }
+        - type: query
+          query:
+            kind: Ui.Query
+            model: !ref SilencesAnswer
+            url: !cel "self.basePath + '/silences'"
+          content:
+            - type: list
+              heading: Silences
+              rows: !cel "data.silences"
+              columns:
+                - { header: Id, value: !cel "row.id" }
+                - { header: Matchers, value: !cel "row.matchers" }
+                - { header: State, value: !cel "row.state" }
+                - { header: Comment, value: !cel "row.comment" }
+                - { header: Created by, value: !cel "row.createdBy" }
+                - { type: time, header: Ends, value: !cel "row.endsAt" }
+              rowActions:
+                - mutation:
+                    kind: Ui.Mutation
+                    inputModel: !ref ExpireInput
+                    outputModel: !ref SilenceExpired
+                    method: DELETE
+                    url: { path: !cel "self.basePath + '/silences'", queryParams: { id: !cel "input.id" } }
+                    invalidates:
+                      - !cel "self.basePath + '/silences/preview'"
+                      - !cel "self.basePath + '/alerts'"
+                      - !cel "self.basePath + '/groups'"
+                  inputs: { id: !cel "row.id" }
+                  label: Expire
+                  enabled:
+                    - condition: !cel "row.state != 'expired'"
+                      message: Already expired.
+        - type: columns
+          children:
+            - type: query
+              query:
+                kind: Ui.Query
+                model: !ref ReceiversAnswer
+                url: !cel "self.basePath + '/receivers'"
+              content:
+                - { type: list, heading: Receivers, rows: !cel "data.receivers", columns: [{ header: Name, value: !cel "row" }] }
+        - type: query
+          query:
+            kind: Ui.Query
+            model: !ref NotificationsAnswer
+            url: !cel "self.basePath + '/notifications'"
+          content:
+            - type: list
+              heading: Notifications
+              rows: !cel "data.notifications"
+              columns:
+                - { type: time, header: When, value: !cel "row.updatedAt" }
+                - { header: Receiver, value: !cel "row.receiver" }
+                - { header: Integration, value: !cel "row.integration" }
+                - { header: Status, value: !cel "row.status" }
+                - { header: Delivery, value: !cel "row.state" }
+                - { header: Attempts, value: !cel "string(row.attempts)" }
+                - { header: Error, value: !cel "row.error" }
+provide: !ref view

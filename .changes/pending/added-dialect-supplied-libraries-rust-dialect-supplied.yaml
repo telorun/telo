@@ -1,0 +1,6 @@
+units:
+  templating: Added
+body: "`DIALECT_SUPPLIED_LIBRARIES` (Rust `dialect_supplied_libraries()`): the catalog
+  libraries Telo's dialect answers itself under every host, `{ plainSchema: 1 }`,
+  declared once as data in the `{ name: version }` form of
+  `Telo.CelEnvironment.libraries`."

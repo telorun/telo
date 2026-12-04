@@ -1,0 +1,11 @@
+# An isolated library an application imports twice: each import is an instance
+# of one declaration, under one scope.
+kind: Telo.Library
+metadata: { name: TwiceLib, version: 2.0.0, description: Counts cache misses as cache.misses. }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../.. }
+exports: { kinds: [], resources: [misses] }
+---
+kind: Metrics.Counter
+metadata: { name: misses }
+name: cache.misses

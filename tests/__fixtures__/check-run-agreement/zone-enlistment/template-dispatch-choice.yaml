@@ -1,0 +1,29 @@
+# The template dispatch of `template-dispatch.yaml` in an application holding a
+# choice: which connection the writer is handed is chosen by `shared`, and where
+# it is `otherDb` the requirement reaches the boot targets.
+kind: Telo.Application
+metadata: { name: ZoneTemplateDispatchChoice, version: 1.0.0 }
+imports: { Kinds: ./kinds, Template: ./template, SQLite: ../../../../modules/sqlite }
+variables: { shared: { env: SHARED, type: boolean, default: false } }
+targets:
+  - invoke: !ref post
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Connection
+metadata: { name: otherDb }
+file: ":memory:"
+---
+kind: Kinds.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: Template.Post
+metadata: { name: post }
+store: !ref store
+connection: !if
+  if: !cel "variables.shared"
+  then: !ref db
+  else: !ref otherDb

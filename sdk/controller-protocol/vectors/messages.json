@@ -764,6 +764,100 @@
       }
     },
     {
+      "message": "Meter.Create",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "scope": "module",
+        "name": "acme.orders.placed",
+        "type": "counter",
+        "unit": "{order}",
+        "description": "Orders placed."
+      }
+    },
+    {
+      "message": "Meter.Create",
+      "part": "response",
+      "body": {
+        "instrument": "m1"
+      }
+    },
+    {
+      "message": "Meter.Enabled",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "enabled": true
+      }
+    },
+    {
+      "message": "Meter.Observe",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "callback": "cb1"
+      }
+    },
+    {
+      "message": "Meter.Observe",
+      "part": "response",
+      "body": {
+        "observations": [
+          {
+            "value": 3,
+            "attributes": {
+              "acme.queue": "orders"
+            }
+          },
+          {
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "message": "Meter.Record",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "instrument": "m1",
+        "value": 1,
+        "attributes": {
+          "acme.channel": "web",
+          "acme.retried": false
+        }
+      }
+    },
+    {
+      "message": "Meter.Register",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "instrument": "m2",
+        "callback": "cb1"
+      }
+    },
+    {
+      "message": "Meter.Register",
+      "part": "response",
+      "body": {
+        "registration": "r1"
+      }
+    },
+    {
+      "message": "Meter.Unregister",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "registration": "r1"
+      }
+    },
+    {
+      "message": "Meter.Unregister",
+      "part": "response",
+      "body": {}
+    },
+    {
       "message": "Module.ControllerFile",
       "part": "request",
       "body": {
@@ -1146,6 +1240,81 @@
       }
     },
     {
+      "message": "Schema.Synthesized",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "pointer": "/expr"
+      }
+    },
+    {
+      "message": "Schema.Synthesized",
+      "part": "response",
+      "body": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "message": "Declaration.Prepare",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "text": "kind: Acme.Rule\nmetadata: { name: errorRate }\nwhen: !cel \"sample.value > 0.5\"\n",
+        "references": {
+          "/source": "/sources/metrics"
+        }
+      }
+    },
+    {
+      "message": "Declaration.Prepare",
+      "part": "response",
+      "body": {
+        "diagnostics": [],
+        "declaration": {
+          "handle": "d1",
+          "manifest": {
+            "kind": "Acme.Rule",
+            "metadata": {
+              "name": "errorRate"
+            }
+          }
+        }
+      }
+    },
+    {
+      "message": "Declaration.Prepare",
+      "part": "response",
+      "body": {
+        "diagnostics": [
+          {
+            "pointer": "/when",
+            "code": "CEL_UNKNOWN_IDENTIFIER",
+            "message": "Acme.Rule/errorRate: unknown identifier 'secrets'.",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "message": "Declaration.Release",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "declaration": "d1"
+      }
+    },
+    {
       "message": "Schema.Validate",
       "part": "request",
       "body": {
@@ -1180,7 +1349,7 @@
       "message": "Session.Hello",
       "part": "request",
       "body": {
-        "generation": 10,
+        "generation": 11,
         "kernel": {
           "telo": "0.103.2",
           "runtime": {
@@ -1194,7 +1363,7 @@
       "message": "Session.Hello",
       "part": "response",
       "body": {
-        "generation": 10,
+        "generation": 11,
         "controller": {
           "telo": "0.103.2",
           "runtime": {
@@ -1646,14 +1815,30 @@
           "traceId": "0af7651916cd43dd8448eb211c80319c"
         },
         "entry": {
-          "kind": "Sql.Transaction",
+          "kind": "Acme.Operation",
           "provider": {
             "id": "h1",
             "ref": {
-              "kind": "Http.Server",
-              "name": "api"
+              "kind": "Acme.Operation",
+              "name": "operation"
             }
-          }
+          },
+          "keys": [
+            {
+              "id": "h2",
+              "ref": {
+                "kind": "Acme.Store",
+                "name": "store"
+              }
+            },
+            {
+              "id": "h3",
+              "ref": {
+                "kind": "Acme.Connection",
+                "name": "db"
+              }
+            }
+          ]
         }
       }
     },
@@ -1763,6 +1948,36 @@
   ],
   "invalid": [
     {
+      "name": "a zone entry whose keys are one handle rather than a list",
+      "message": "Zone.Open",
+      "part": "response",
+      "body": {
+        "context": {
+          "cancellation": {
+            "source": "c1"
+          }
+        },
+        "entry": {
+          "kind": "Acme.Transaction",
+          "provider": {
+            "id": "h1",
+            "ref": {
+              "kind": "Acme.Transaction",
+              "name": "tx"
+            }
+          },
+          "keys": {
+            "id": "h2",
+            "ref": {
+              "kind": "Acme.Connection",
+              "name": "db"
+            }
+          }
+        }
+      },
+      "pointer": "/entry/keys"
+    },
+    {
       "name": "a handshake whose generation is text",
       "message": "Session.Hello",
       "part": "request",
@@ -1799,7 +2014,7 @@
       "message": "Session.Hello",
       "part": "request",
       "body": {
-        "generation": 10,
+        "generation": 11,
         "kernel": {
           "telo": "0.103.2",
           "runtime": {
@@ -2220,6 +2435,68 @@
         "peer": ""
       },
       "pointer": "/peer"
+    },
+    {
+      "name": "an instrument of a kind OpenTelemetry does not define",
+      "message": "Meter.Create",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "scope": "module",
+        "name": "acme.orders.placed",
+        "type": "summary"
+      },
+      "pointer": "/type"
+    },
+    {
+      "name": "an instrument under a scope that is neither the instance's module nor its controller's",
+      "message": "Meter.Create",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "scope": "application",
+        "name": "acme.orders.placed",
+        "type": "counter"
+      },
+      "pointer": "/scope"
+    },
+    {
+      "name": "an attribute holding an object",
+      "message": "Meter.Record",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "instrument": "m1",
+        "value": 1,
+        "attributes": {
+          "acme.order": {
+            "id": "42"
+          }
+        }
+      },
+      "pointer": "/attributes/acme.order"
+    },
+    {
+      "name": "a reference handed over as a number rather than an instance",
+      "message": "Declaration.Prepare",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "text": "kind: Acme.Rule\n",
+        "references": {
+          "/source": 1
+        }
+      },
+      "pointer": "/references/~1source"
+    },
+    {
+      "name": "a release naming no declaration",
+      "message": "Declaration.Release",
+      "part": "request",
+      "body": {
+        "instance": "h1"
+      },
+      "pointer": ""
     }
   ]
 }

@@ -1,0 +1,203 @@
+# A group saved over HTTP is read at the edge against `AlertRules.GroupDefinition`:
+# its durations arrive as text and reach the save as durations, and text that is
+# no duration is refused before any operation runs, at its place in the body. A
+# rule's `inputs` are read against its source's contract instead: a range written
+# as text reaches the source as a duration, so the rule evaluates and previews,
+# and text the contract cannot read is RULE_INVALID at its place in the group.
+# The API reference lists the save body with its durations as text.
+kind: Telo.Application
+metadata:
+  name: AlertRulesHttpSavedInputs
+  version: 1.0.0
+  description: A saved group's durations and its rules' inputs, read over HTTP.
+lang: en
+imports:
+  AlertRulesHttp: ../
+  AlertRules: ../../alert-rules
+  Fixture: ../../alert-rules/tests/__fixtures__/memory-store
+  Metrics: ../../metrics
+  MetricsStore: ../../metrics/tests/__fixtures__/memory-store
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: MetricsStore.Store
+metadata: { name: points }
+retention: 1d
+---
+kind: Metrics.Gauge
+metadata: { name: errors }
+name: test.errors
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [route], properties: { route: { type: string } } }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+# What a rule's `inputs.expr` names, evaluated at the rule's instant.
+kind: Telo.Sequence
+metadata: { name: errorsOver }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [time]
+    properties:
+      time: { x-telo-type: Telo.Timestamp }
+      expr: { $ref: "telo://Metrics/Expression", default: { metric: test.errors } }
+steps:
+  - name: evaluated
+    invoke: { kind: Metrics.Evaluate, source: !ref points }
+    inputs: { time: !cel "inputs.time", expr: !cel "inputs.expr" }
+outputs:
+  samples: !cel "steps.evaluated.result.samples"
+---
+# One sample labelled with the minutes of the window it receives.
+kind: Telo.Sequence
+metadata: { name: spanned }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [time]
+    properties:
+      time: { x-telo-type: Telo.Timestamp }
+      window: { type: object, required: [span], properties: { span: { x-telo-type: Telo.Duration } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [samples]
+    properties:
+      samples:
+        type: array
+        items:
+          type: object
+          required: [labels, value]
+          properties: { labels: { type: object, required: [minutes], properties: { minutes: { type: string } } }, value: { type: number } }
+steps:
+  - { name: minutes, value: !cel "inputs.window.span.getMinutes()" }
+outputs: { samples: !cel "[{'labels': {'minutes': string(steps.minutes.result)}, 'value': 1.0}]" }
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:19547
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [!ref manager]
+sources: { errors: !ref errorsOver, spanned: !ref spanned }
+---
+kind: AlertRulesHttp.Api
+metadata: { name: rulesApi }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: evaluator }, ruler: !ref ruler }
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19547 }
+    openapi: { info: { title: Rules, version: 1.0.0 } }
+    mounts:
+      - { path: /prometheus, mount: !ref rulesApi, authentication: { anonymous: allow } }
+      - { path: /docs, mount: { kind: Http.Reference }, authentication: { anonymous: allow } }
+targets: [!ref evaluator, !ref server]
+steps:
+  - name: written
+    invoke: { kind: Metrics.Write, store: !ref points, instrument: !ref errors }
+    inputs:
+      time: !cel "clock.now"
+      samples: [{ labels: { route: /orders }, value: 7 }]
+  - name: rated
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json }
+      body:
+        group:
+          name: rates
+          interval: 100ms
+          rules:
+            - type: alerting
+              name: ErrorsHigh
+              source: errors
+              inputs: { expr: { call: max_over_time, args: [{ range: 300s, selector: { metric: test.errors } }] } }
+              condition: sample.value > 5.0
+  - { name: evaluation, invoke: !ref evaluated, inputs: { group: rates } }
+  - name: saved
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json }
+      body:
+        group:
+          name: spans
+          interval: 30s
+          rules: [{ type: alerting, name: Span, source: spanned, inputs: { window: { span: 300s } }, for: 5m }]
+  - name: previewed
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups/preview
+      method: POST
+      headers: { content-type: application/json }
+      body: { rule: { group: spans, name: Span }, start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:00:00Z" }
+  - name: soon
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json }
+      body: { group: { name: soon, interval: soon, rules: [] } }
+  - name: badInputs
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json }
+      body:
+        group:
+          name: bad
+          interval: 30s
+          rules: [{ type: alerting, name: Span, source: spanned, inputs: { window: { span: 5 minutes } } }]
+  - { name: reference, invoke: !ref call, inputs: { url: /docs/openapi.json } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        rated: !cel "steps.rated.result.status"
+        evaluated: !cel "steps.evaluation.result.series.map(s, [s.rule, s.labels.route, s.state])"
+        saved: !cel "[steps.saved.result.status, steps.saved.result.body.version]"
+        previewed: !cel "[steps.previewed.result.status, steps.previewed.result.body.alerts.map(a, a.labels)]"
+        soon: !cel "[steps.soon.result.status, steps.soon.result.body.code, steps.soon.result.body.data.issues[0].pointer]"
+        badInputs: !cel "[steps.badInputs.result.status, steps.badInputs.result.body.code, steps.badInputs.result.body.data.issues.map(i, i.pointer)]"
+        interval: !cel >-
+          steps.reference.result.body.components.schemas[replace(
+          steps.reference.result.body.paths['/prometheus/api/v1/rule-groups'].post.requestBody.content['application/json'].schema.properties.group['$ref'],
+          '#/components/schemas/', '')].properties.interval.type
+      expected:
+        rated: 200
+        evaluated: [[ErrorsHigh, /orders, firing]]
+        saved: [200, 1]
+        previewed: [200, [{ alertname: Span, minutes: "5" }]]
+        soon: [400, ERR_INPUT_INVALID, /body/group/interval]
+        badInputs: [422, RULE_INVALID, [/group/rules/0/inputs/window/span]]
+        interval: string

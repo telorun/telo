@@ -147,6 +147,15 @@ steps:
   - name: parseRoundTrip
     invoke: { kind: Assert.Equals }
     inputs: { actual: !cel "json(parseJson('{\"n\":42}'))", expected: '{"n":42}' }
+  - name: plainSchemaLowersEveryDepth
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "plainSchema({'type': 'object', 'properties': {'at': {'title': 'When', 'x-telo-type': 'Telo.Timestamp'}, 'link': {'x-telo-type': {'name': 'Telo.Url'}}}})"
+      expected:
+        type: object
+        properties:
+          at: { title: When, type: string, format: date-time }
+          link: { type: string, format: uri }
 ---
 kind: Telo.Sequence
 metadata: { name: encoding }

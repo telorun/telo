@@ -67,8 +67,8 @@ export function resolveSchemaTypeRefs(
   for (const r of resources) {
     const ownModule = (r.metadata as { module?: string } | undefined)?.module;
     const resolver = moduleAliasScope(r.metadata, aliases, aliasesByModule);
-    const resolveAuthority = (authority: string): string | undefined =>
-      authority === "Self" ? ownModule : resolver?.moduleForAlias(authority);
+    const resolveAuthority = (authority: string, typeName: string): string | undefined =>
+      authority === "Self" ? ownModule : resolver?.declaringModule(authority, typeName);
     for (const field of SCHEMA_FIELDS) {
       canonicalizeInPlace((r as Record<string, unknown>)[field], resolveAuthority, ownModule, true);
     }
@@ -79,7 +79,8 @@ export function resolveSchemaTypeRefs(
     // in the module the document declares.
     if (isModuleKind(r.kind)) {
       const declared = ownModule ?? (r.metadata as { name?: string } | undefined)?.name;
-      const authority = (name: string) => (name === "Self" ? declared : resolver?.moduleForAlias(name));
+      const authority = (alias: string, typeName: string) =>
+        alias === "Self" ? declared : resolver?.declaringModule(alias, typeName);
       for (const field of ["variables", "secrets"]) {
         const block = (r as Record<string, unknown>)[field];
         if (!block || typeof block !== "object" || Array.isArray(block)) continue;
@@ -144,8 +145,8 @@ export function registeredDefinitionForms<T extends object>(
   const metadata = (definition as { metadata?: { module?: string } }).metadata;
   const ownModule = metadata?.module;
   const resolver = moduleAliasScope(metadata, aliases, aliasesByModule);
-  const resolveAuthority = (authority: string): string | undefined =>
-    authority === "Self" ? ownModule : resolver?.moduleForAlias(authority);
+  const resolveAuthority = (authority: string, typeName: string): string | undefined =>
+    authority === "Self" ? ownModule : resolver?.declaringModule(authority, typeName);
   const kinds = resolver ? withCanonicalAnnotationKinds(definition, resolver) : definition;
   let copy: Record<string, unknown> | undefined = kinds === definition ? undefined : { ...(kinds as Record<string, unknown>) };
   for (const field of [...SCHEMA_FIELDS, ...SIGNATURE_FIELDS]) {
@@ -164,7 +165,7 @@ export function registeredDefinitionForms<T extends object>(
 
 function canonicalTypeRefStrings(
   value: unknown,
-  resolveAuthority: (authority: string) => string | undefined,
+  resolveAuthority: ShapeModuleResolver,
   /** Whether a `!ref` here names a shape — in a contract or a signature. */
   shapeRefs: boolean,
 ): unknown {
@@ -172,7 +173,7 @@ function canonicalTypeRefStrings(
   if (isTaggedSentinel(value)) {
     const target = shapeRefs ? refSentinelTarget(value) : undefined;
     if (!target || (target.indexes?.length ?? 0) > 0) return value;
-    const module = resolveAuthority(target.alias ?? "Self");
+    const module = resolveAuthority(target.alias ?? "Self", target.name);
     return module ? { $ref: canonicalTypeSchemaId(module, target.name) } : value;
   }
   if (Array.isArray(value)) {
@@ -190,7 +191,7 @@ function canonicalTypeRefStrings(
   if (typeof ref === "string") {
     const { shape, pointer } = schemaReferenceParts(ref);
     const parsed = parseTeloTypeRef(shape);
-    const module = parsed ? resolveAuthority(parsed.authority) : undefined;
+    const module = parsed ? resolveAuthority(parsed.authority, parsed.typeName) : undefined;
     if (parsed && module) {
       copy = { ...value, $ref: `${canonicalTypeSchemaId(module, parsed.typeName)}${pointer === "#" ? "" : pointer}` };
     }
@@ -202,6 +203,11 @@ function canonicalTypeRefStrings(
   }
   return copy ?? value;
 }
+
+/** The module declaring the named shape `typeName` reached through `alias` in
+ *  the writer's scope — the owner a re-export leads to, else the alias's target
+ *  (`AliasResolver.declaringModule`). */
+export type ShapeModuleResolver = (alias: string, typeName: string) => string | undefined;
 
 /** The slice of the definition registry that tells a named shape's kind. */
 export interface ShapeKindSource {
@@ -217,7 +223,7 @@ export interface ShapeKindSource {
  */
 function stampShapeReferences(
   value: unknown,
-  resolveAuthority: (authority: string) => string | undefined,
+  resolveAuthority: ShapeModuleResolver,
   ownModule: string | undefined,
   namesShape: (kind: string) => boolean,
 ): void {
@@ -233,7 +239,8 @@ function stampShapeReferences(
     if ((Array.isArray(value.indexes) && value.indexes.length > 0) || !namesShape(value.kind)) return;
     // Stamped already, in its writer's scope: the id travels with the reference.
     if (parseCanonicalTypeSchemaId((value as { $ref?: unknown }).$ref)) return;
-    const module = value.alias === undefined || value.alias === "Self" ? ownModule : resolveAuthority(value.alias);
+    const module =
+      value.alias === undefined || value.alias === "Self" ? ownModule : resolveAuthority(value.alias, value.name);
     if (module) (value as unknown as Record<string, unknown>).$ref = canonicalTypeSchemaId(module, value.name);
     return;
   }
@@ -251,12 +258,12 @@ function stampShapeReferences(
 export function canonicalShapeSchema(
   schema: Record<string, any>,
   ownModule: string,
-  moduleForAlias: (alias: string) => string | undefined,
+  declaringModule: ShapeModuleResolver,
 ): Record<string, any> {
   const copy = plainCopy(schema) as Record<string, any>;
   canonicalizeInPlace(
     copy,
-    (authority) => (authority === "Self" ? ownModule : moduleForAlias(authority)),
+    (authority, typeName) => (authority === "Self" ? ownModule : declaringModule(authority, typeName)),
     ownModule,
     false,
   );
@@ -277,7 +284,7 @@ export { authoredSchemaRef, carryAuthoredSchemaRef } from "./authored-schema-ref
 
 function canonicalizeInPlace(
   value: unknown,
-  resolveAuthority: (authority: string) => string | undefined,
+  resolveAuthority: ShapeModuleResolver,
   ownModule: string | undefined,
   // The type field's OWN value is a declared reference slot (`x-telo-ref:
   // Telo.Type`), with its own reference validation and its own editor picker.
@@ -297,7 +304,7 @@ function canonicalizeInPlace(
   const { shape, pointer } = typeof obj.$ref === "string" ? schemaReferenceParts(obj.$ref) : { shape: undefined, pointer: "#" };
   const parsed = parseTeloTypeRef(shape);
   if (parsed) {
-    const module = resolveAuthority(parsed.authority);
+    const module = resolveAuthority(parsed.authority, parsed.typeName);
     if (module) {
       recordAuthoredSchemaRef(obj, obj.$ref as string);
       obj.$ref = `${canonicalTypeSchemaId(module, parsed.typeName)}${pointer === "#" ? "" : pointer}`;
@@ -308,7 +315,7 @@ function canonicalizeInPlace(
   // a `$ref` beside other keywords is ordinary JSON Schema.
   const named = resolvedRefInSchema(obj);
   if (named) {
-    const module = named.alias === undefined ? ownModule : resolveAuthority(named.alias);
+    const module = named.alias === undefined ? ownModule : resolveAuthority(named.alias, named.name);
     // An unresolvable alias is left exactly as written: `validateReferences`
     // is what reports a reference that names nothing, and guessing a module
     // here would turn a typo into a `$ref` that resolves to the wrong shape.
@@ -350,12 +357,12 @@ function canonicalizeInPlace(
 export function withCanonicalRefSentinels(
   value: unknown,
   ownModule: string | undefined,
-  resolveModule: (alias: string) => string | undefined,
+  resolveModule: ShapeModuleResolver,
 ): unknown {
   const target = refSentinelTarget(value);
   if (target) {
     const module =
-      target.alias === undefined || target.alias === "Self" ? ownModule : resolveModule(target.alias);
+      target.alias === undefined || target.alias === "Self" ? ownModule : resolveModule(target.alias, target.name);
     return module ? { $ref: canonicalTypeSchemaId(module, target.name) } : value;
   }
   if (Array.isArray(value)) {

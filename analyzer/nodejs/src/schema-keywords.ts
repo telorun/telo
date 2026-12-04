@@ -272,8 +272,14 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
   "x-telo-requires-zone": {
     title: "Requires zone",
     description:
-      "This resource must be reached through the named providing kind's body, optionally correlated through an ordered pointer list.",
+      "This resource must be reached through the named providing kind's body — or, with `attributes` and no `zone`, through any zone declaring them — optionally correlated through an ordered pointer list.",
     anyOf: [{ type: "string" }, { type: "object" }],
+  },
+  "x-telo-zone-enlists": {
+    title: "Zone enlists",
+    description:
+      "At a kind's schema root: a zone keyed on an instance of this kind is also keyed on what these self-relative pointers name (`/connection`), so work on that resource joins the zone.",
+    anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
   },
   "x-telo-widget": {
     title: "Editor widget",

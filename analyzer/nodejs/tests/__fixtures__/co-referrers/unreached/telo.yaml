@@ -1,0 +1,30 @@
+# `onJoined` is reached by `announce`; nothing announces `Left`, so `onLeft` is
+# never called.
+kind: Telo.Application
+metadata: { name: UnreachedListeners }
+imports: { Co: ../kinds }
+targets:
+  - invoke: !ref announce
+    inputs: { userId: u1 }
+---
+kind: Co.Topic
+metadata: { name: Joined }
+schema: { type: object }
+---
+kind: Co.Topic
+metadata: { name: Left }
+schema: { type: object }
+---
+kind: Co.Announce
+metadata: { name: announce }
+topic: !ref Joined
+---
+kind: Co.Listener
+metadata: { name: onJoined }
+topic: !ref Joined
+invoke: { kind: Co.Guarded }
+---
+kind: Co.Listener
+metadata: { name: onLeft }
+topic: !ref Left
+invoke: { kind: Co.Guarded }

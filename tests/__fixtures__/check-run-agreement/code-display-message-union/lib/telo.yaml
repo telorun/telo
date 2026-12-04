@@ -1,0 +1,20 @@
+# A code's display message naming a data property typed as a number or the text
+# of a non-finite one: every value it admits is a string or a number.
+kind: Telo.Library
+metadata: { name: CodeDisplayMessageUnion }
+lang: en
+exports: { kinds: [Sample] }
+---
+kind: Telo.Abstract
+metadata: { name: Sample }
+capability: Telo.Invocable
+throws:
+  codes:
+    OUT_OF_RANGE:
+      description: The sample is outside the range.
+      displayMessage: "The sample {$value} is out of range."
+      data:
+        type: object
+        required: [value]
+        properties:
+          value: { anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }] }

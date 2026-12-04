@@ -86,6 +86,14 @@ describe("linking a kind's schema", () => {
     expect(at(linked, tree.properties.children.items)).toBe(tree);
   });
 
+  it("links a shape an import re-exports to the module declaring it, through every hop", () => {
+    const re = moduleOf("AcmeRe", [], { imports: { Dispatch: dispatch }, exportedResources: ["Dispatch.Tree"] });
+    const re2 = moduleOf("AcmeRe2", [], { imports: { Re: re }, exportedResources: ["Re.Tree"] });
+    const app = moduleOf("AcmeApp", [], { imports: { Re2: re2 } });
+    const linked = linker.link({ properties: { tree: { $ref: "telo://Re2/Tree#/properties/children" } } }, app);
+    expect(at(linked, linked.properties.tree).type).toBe("array");
+  });
+
   it("leaves a reference to nothing loaded as written", () => {
     const schema = {
       properties: {

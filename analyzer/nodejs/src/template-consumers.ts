@@ -5,7 +5,8 @@
  * holding an expansion construct gets that body expanded by what the consumer
  * wrote, through the one expansion the kernel also runs at the instance's
  * `init()` (`template-consumer-expansion.ts`). This file is the analyzer's
- * seams: a reference resolved by name through the scoped name resolver, and an
+ * seams: a reference resolved by name through the scoped name resolver (a
+ * dependency's resource input through what its importer supplied), and an
  * emitted item's forwarded value as a marker the forward views are built over.
  *
  * What the consumer is owed is reported where it wrote it: `REPEAT_COMPUTED`,
@@ -25,12 +26,16 @@ import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
 import { isModuleKind } from "./module-kinds.js";
 import { isKindDocumentOrImport } from "./system-kinds.js";
 import { namedShapeReading } from "./named-shape-reading.js";
+import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { isInjectedDeclaration } from "./resource-input.js";
+import { NOT_AN_INPUT, type ResourceInputBinding } from "./resource-input-binding.js";
 import { declarationOf, resolveReferenceOutcome, type NameResolution } from "./reference-resolution.js";
+import { importPathOf } from "./scoped-name-resolver.js";
 import {
   createConsumerExpander,
   forwardMarker,
+  selfForwardMarker,
   moduleOf,
   type ConsumerExpansion,
   type ConsumerLift,
@@ -80,6 +85,10 @@ export interface TemplateConsumerInputs {
   /** LIFTED: each consumer expanded over every configuration at once — its
    *  values the union's, every choice inside them an option node. */
   readonly lift?: ConsumerLift;
+  /** For a dependency's consumers: what a library's resource input names, the
+   *  declaration its importer supplied — read when that is one of the analysed
+   *  modules', left to the run otherwise. */
+  readonly resourceInputs?: ResourceInputBinding<ResourceManifest>;
 }
 
 /** Expand every consumer's runner body. */
@@ -97,13 +106,24 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
     ...(inputs.shapes ? { shapes: inputs.shapes } : {}),
     aliases,
     aliasesByModule,
-    declarationAt: (value, at, consumer) => {
-      if (!isResolvedReference(value)) return undefined;
-      const scope = moduleAliasScope(consumer.metadata, aliases, aliasesByModule);
+    declarationAt: (value, at) => {
+      // A dependency's declaration as written still holds the `!ref`.
+      const reference = isResolvedReference(value) ? value : refSentinelTarget(value);
+      if (!reference) return undefined;
+      const module = moduleOf(at.holder);
+      if (inputs.resourceInputs && (reference.alias === undefined || reference.alias === "Self")) {
+        const supplied = inputs.resourceInputs.bound(reference.name, module, importPathOf(at.holder));
+        if (supplied !== NOT_AN_INPUT) {
+          return supplied
+            ? { declaration: supplied, module: moduleOf(supplied), borrowed: true }
+            : { declaration: undefined, module: undefined, undecided: true };
+        }
+      }
+      const scope = moduleAliasScope(at.holder.metadata, aliases, aliasesByModule);
       const declaration = declarationOf(resolveReferenceOutcome(
         names,
-        value as { name: string; alias?: string },
-        moduleOf(at.holder),
+        reference,
+        module,
         (alias) => scope?.moduleForAlias(alias),
         undefined,
         at.holder,
@@ -111,7 +131,8 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
       return { declaration, module: declaration ? moduleOf(declaration) : undefined };
     },
     readDeclaration: namedShapeReading(listRequests(manifests)),
-    emitted: (value, _instance, forward) => (forward ? forwardMarker(forward) : value),
+    emitted: (value, _instance, forward, self) =>
+      forward ? forwardMarker(forward) : self ? selfForwardMarker(value, self) : value,
     decidedValue: (holder, source) => inputs.decidedValue(holder, source),
     ...(inputs.lift ? { lift: inputs.lift } : {}),
     judgesTargets:

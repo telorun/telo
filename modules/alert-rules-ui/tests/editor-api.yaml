@@ -1,0 +1,186 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesUiEditorApiTest
+  version: 1.0.0
+  description: |
+    The rule editor's routes: a group created by its settings, a rule typed as
+    PromQL saved whole and stored as the expression tree, a rename, a stale
+    If-Match refused with the group unchanged, an If-Match past any version
+    refused as a bad header, racing unconditional adds losing
+    no rule, a refused rule pointing into the body, a declared group refused,
+    and a one-rule delete keeping the group's settings.
+requires: { telo: ">=unreleased" }
+imports:
+  AlertRulesUi: ../
+  AlertRules: ../../alert-rules
+  Fixture: ../../alert-rules/tests/__fixtures__/memory-store
+  Metrics: ../../metrics
+  MetricsStore: ../../metrics/tests/__fixtures__/memory-store
+  MetricsUi: ../../metrics-ui
+  Run: ../../run
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: MetricsStore.Store
+metadata: { name: points }
+retention: 1d
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: declared }
+store: !ref store
+name: declared
+interval: 1h
+rules:
+  - kind: AlertRules.AlertingRule
+    name: Quiet
+    source: { kind: Metrics.Evaluate, source: !ref points }
+    inputs: { expr: { metric: x } }
+    condition: !cel "type(sample.value) == double && sample.value > 1000.0"
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:19550/rules
+timeout: 120000
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Run.Projection
+metadata: { name: racing }
+collection: !cel "['r1', 'r2', 'r3']"
+concurrency: 3
+steps:
+  - name: added
+    invoke: !ref call
+    inputs:
+      url: !interpolate "/groups/ops/rules/${{ item }}"
+      method: PUT
+      headers: { content-type: application/json }
+      body: !cel "{'type': 'alerting', 'name': item, 'source': 'metrics', 'inputs': {'expr': {'metric': 'x'}}, 'condition': 'type(sample.value) == double && sample.value > 1.0'}"
+outputs: { rule: !cel "item", status: !cel "steps.added.result.status" }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+sources: { metrics: { kind: Metrics.Evaluate, source: !ref points } }
+---
+kind: AlertRules.GetGroup
+metadata: { name: getGroup }
+ruler: !ref ruler
+---
+kind: AlertRulesUi.Api
+metadata: { name: api }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19550 }
+    mounts:
+      - { path: /rules, mount: !ref api, authentication: { anonymous: allow } }
+targets: [!ref server]
+steps:
+  - name: created
+    invoke: !ref call
+    inputs: { url: /groups/ops, method: PUT, headers: { content-type: application/json }, body: '{"interval":"1h","queryOffset":"30s","limit":10}' }
+  - { name: parsed, invoke: { kind: MetricsUi.ParseExpression }, inputs: { text: "rate(x[5m]) > 1" } }
+  - name: added
+    invoke: !ref call
+    inputs:
+      url: /groups/ops/rules/High
+      method: PUT
+      headers: { content-type: application/json }
+      body: !cel "{'type': 'alerting', 'name': 'High', 'source': 'metrics', 'inputs': {'expr': steps.parsed.result.expr}, 'condition': 'type(sample.value) == double && sample.value > 0.0'}"
+  - { name: stored, invoke: !ref getGroup, inputs: { group: ops } }
+  - { name: read, invoke: !ref call, inputs: { url: /groups/ops/rules/High } }
+  - name: renamed
+    invoke: !ref call
+    inputs:
+      url: /groups/ops/rules/High
+      method: PUT
+      headers: { content-type: application/json, if-match: '"2"' }
+      body: '{"type":"alerting","name":"Higher","source":"metrics","inputs":{"expr":{"metric":"x"}},"condition":"type(sample.value) == double && sample.value > 5.0","for":"5m"}'
+  - name: stale
+    invoke: !ref call
+    inputs:
+      url: /groups/ops/rules/Higher
+      method: PUT
+      headers: { content-type: application/json, if-match: '"2"' }
+      body: '{"type":"alerting","name":"Higher","source":"metrics","inputs":{"expr":{"metric":"y"}},"condition":"type(sample.value) == double && sample.value > 9.0"}'
+  - name: hugeIfMatch
+    invoke: !ref call
+    inputs:
+      url: /groups/ops/rules/Higher
+      method: PUT
+      headers: { content-type: application/json, if-match: '"99999999999999999999"' }
+      body: '{"type":"alerting","name":"Higher","source":"metrics","inputs":{"expr":{"metric":"y"}},"condition":"type(sample.value) == double && sample.value > 9.0"}'
+  - name: invalid
+    invoke: !ref call
+    inputs:
+      url: /groups/ops/rules/Higher
+      method: PUT
+      headers: { content-type: application/json }
+      body: '{"type":"alerting","name":"Higher","source":"metrics","inputs":{"expr":{"metric":"x"}},"condition":"sample.value >"}'
+  - name: declaredWrite
+    invoke: !ref call
+    inputs:
+      url: /groups/declared/rules/Quiet
+      method: PUT
+      headers: { content-type: application/json }
+      body: '{"type":"alerting","name":"Quiet","source":"metrics","inputs":{"expr":{"metric":"x"}}}'
+  - { name: afterRefusals, invoke: !ref getGroup, inputs: { group: ops } }
+  - { name: race, invoke: !ref racing }
+  - { name: afterRace, invoke: !ref getGroup, inputs: { group: ops } }
+  - { name: deleted, invoke: !ref call, inputs: { url: /groups/ops/rules/Higher, method: DELETE } }
+  - { name: missingDelete, invoke: !ref call, inputs: { url: /groups/ops/rules/Higher, method: DELETE } }
+  - { name: afterDelete, invoke: !ref call, inputs: { url: /groups/ops } }
+  - name: editor
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        created: !cel "[steps.created.result.status, steps.created.result.headers['etag'], steps.created.result.body]"
+        added: !cel "[steps.added.result.status, steps.added.result.headers['etag'], steps.added.result.body.version]"
+        stored: !cel "steps.stored.result.group != null ? steps.stored.result.group.rules.map(r, r.inputs) : []"
+        read: !cel "[steps.read.result.status, steps.read.result.headers['etag'], steps.read.result.body.name, steps.read.result.body.condition]"
+        renamed: !cel "[steps.renamed.result.status, steps.renamed.result.body.version]"
+        stale: !cel "[steps.stale.result.status, steps.stale.result.body.code]"
+        hugeIfMatch: !cel "[steps.hugeIfMatch.result.status, steps.hugeIfMatch.result.body.code]"
+        invalid: !cel "[steps.invalid.result.status, steps.invalid.result.body.code, steps.invalid.result.body.data.issues.map(x, x.pointer)]"
+        declaredWrite: !cel "[steps.declaredWrite.result.status, steps.declaredWrite.result.body.code]"
+        afterRefusals: !cel "[steps.afterRefusals.result.version, steps.afterRefusals.result.group != null ? steps.afterRefusals.result.group.rules.map(r, [r.name, r.condition, string(r['for'])]) : []]"
+        race: !cel >-
+          cel.bind(kept, steps.afterRace.result.group != null ? steps.afterRace.result.group.rules.map(r, r.name) : [],
+            [steps.race.result.all(a, a.status == 200 || a.status == 409),
+             steps.race.result.filter(a, a.status == 200).all(a, a.rule in kept)])
+        deleted: !cel "[steps.deleted.result.status, steps.missingDelete.result.status, steps.missingDelete.result.body.code]"
+        afterDelete: !cel >-
+          [steps.afterDelete.result.body.group != null ? string(steps.afterDelete.result.body.group.queryOffset) : '',
+           steps.afterDelete.result.body.group != null ? steps.afterDelete.result.body.group.limit : 0,
+           steps.afterDelete.result.body.group != null ? steps.afterDelete.result.body.group.rules.map(r, r.name).exists(n, n == 'Higher') : true]
+      expected:
+        created: [200, '"1"', { version: 1, changed: true }]
+        added: [200, '"2"', 2]
+        stored:
+          - expr:
+              binary: ">"
+              left: { call: rate, args: [{ selector: { metric: x }, range: 300s }] }
+              right: 1
+        read: [200, '"2"', High, "type(sample.value) == double && sample.value > 0.0"]
+        renamed: [200, 3]
+        stale: [412, PRECONDITION_FAILED]
+        hugeIfMatch: [400, ERR_INPUT_INVALID]
+        invalid: [400, RULE_INVALID, [/body/condition]]
+        declaredWrite: [403, GROUP_READ_ONLY]
+        afterRefusals: [3, [[Higher, "type(sample.value) == double && sample.value > 5.0", 300s]]]
+        race: [true, true]
+        deleted: [200, 404, RULE_NOT_FOUND]
+        afterDelete: [30s, 10, false]

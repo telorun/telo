@@ -61,12 +61,20 @@ export const TEXT_RECORD_FRAGMENT = "TextRecord";
 /** The language a module writes in when it declares no `lang:`. */
 export const UNDETERMINED_LANGUAGE = "und";
 
+/** One source of `x-telo-text-values-from`: a relative pointer or a scope path. */
+const TEXT_VALUES_SOURCE_PATTERN = "^((0|[1-9][0-9]*)(/.*)?|[A-Za-z_][A-Za-z0-9_]*(/[^/]+)*)$";
+
 /** What each annotation's value must be, as JSON Schema — the data-schema
  *  annotation vocabulary's entries, validated where each annotation is read. */
 export const TEXT_ANNOTATION_VALUE_SCHEMAS: Readonly<Record<string, Record<string, unknown>>> = {
   [TEXT_CONTEXT_ANNOTATION]: { type: "string", minLength: 1 },
   [TEXT_VALUES_FOR_ANNOTATION]: { type: "string", pattern: "^/" },
-  [TEXT_VALUES_FROM_ANNOTATION]: { type: "string", pattern: "^(0|[1-9][0-9]*)(/.*)?$" },
+  [TEXT_VALUES_FROM_ANNOTATION]: {
+    anyOf: [
+      { type: "string", pattern: TEXT_VALUES_SOURCE_PATTERN },
+      { type: "array", minItems: 1, items: { type: "string", pattern: TEXT_VALUES_SOURCE_PATTERN } },
+    ],
+  },
 };
 
 export type TextFragment = typeof MESSAGE_FRAGMENT | typeof TEXT_FRAGMENT | typeof TEXT_CATALOG_FRAGMENT;
@@ -180,10 +188,40 @@ export interface TextSite {
   /** What `x-telo-text-values` declares at the slot: the values its reader
    *  formats the text with. Absent when the slot declares nothing. */
   readonly declaredValues?: Readonly<Record<string, unknown>>;
-  /** What `x-telo-text-values-from` names: the schema the values are the
-   *  required properties of (`undefined` when nothing is written there), and
-   *  where it lies in the walked value. */
-  readonly valuesFrom?: { readonly path: ValuePath; readonly schema: unknown };
+  /** What `x-telo-text-values-from` names, source by source in written order:
+   *  a relative pointer's data schema (`undefined` when nothing is written
+   *  there) and where it lies in the walked value, or a scope path, which only
+   *  a reader of the CEL scope at the text can type. */
+  readonly valuesFrom?: readonly TextValuesSource[];
+}
+
+/** One source of a text's values. */
+export type TextValuesSource =
+  | { readonly path: ValuePath; readonly schema: unknown }
+  | { readonly scope: readonly string[] };
+
+/** One written source of `x-telo-text-values-from`: a relative pointer from the
+ *  object holding the text, or a scope path `<binding>[/<member>…]` naming a
+ *  node of the CEL scope in force at the text. */
+export type TextValuesSourceSpec =
+  | { readonly relative: { readonly up: number; readonly segments: readonly string[] } }
+  | { readonly scope: readonly string[] };
+
+const SCOPE_PATH = /^[A-Za-z_][A-Za-z0-9_]*(\/[^/]+)*$/;
+
+/** The sources `x-telo-text-values-from` names, in written order: one source or
+ *  a non-empty list. Undefined when the value is malformed. */
+export function textValuesSourcesOf(value: unknown): readonly TextValuesSourceSpec[] | undefined {
+  const written = typeof value === "string" ? [value] : Array.isArray(value) && value.length > 0 ? value : undefined;
+  if (!written) return undefined;
+  const out: TextValuesSourceSpec[] = [];
+  for (const entry of written) {
+    const relative = relativePointerOf(entry);
+    if (relative) out.push({ relative });
+    else if (typeof entry === "string" && SCOPE_PATH.test(entry)) out.push({ scope: entry.split("/") });
+    else return undefined;
+  }
+  return out;
 }
 
 /** One node holding a message's values, paired with the text it names. */
@@ -298,18 +336,26 @@ export function relativePointerOf(pointer: unknown): { up: number; segments: str
   return { up: Number(match[1]), segments: match[2] ? pointerSegments(match[2])! : [] };
 }
 
-/** What `x-telo-text-values-from` names from the object holding the text: `up`
- *  levels out, then the pointer. Undefined when there is no annotation, or it
- *  climbs past what the walk holds. */
-function valuesFromAt(pointer: unknown, holder: Holder | undefined): TextSite["valuesFrom"] {
-  const relative = relativePointerOf(pointer);
-  if (!relative) return undefined;
-  let at = holder;
-  for (let level = 0; level < relative.up && at; level++) at = at.outer;
-  if (!at) return undefined;
-  let schema: unknown = at.value;
-  for (const segment of relative.segments) schema = isPlainObject(schema) ? schema[segment] : undefined;
-  return { path: [...at.path, ...relative.segments], schema };
+/** What `x-telo-text-values-from` names, each relative pointer read from the
+ *  object holding the text (`up` levels out, then the pointer). Undefined when
+ *  there is no annotation, or a pointer climbs past what the walk holds. */
+function valuesFromAt(annotation: unknown, holder: Holder | undefined): TextSite["valuesFrom"] {
+  const specs = textValuesSourcesOf(annotation);
+  if (!specs) return undefined;
+  const sources: TextValuesSource[] = [];
+  for (const spec of specs) {
+    if ("scope" in spec) {
+      sources.push({ scope: spec.scope });
+      continue;
+    }
+    let at = holder;
+    for (let level = 0; level < spec.relative.up && at; level++) at = at.outer;
+    if (!at) return undefined;
+    let schema: unknown = at.value;
+    for (const segment of spec.relative.segments) schema = isPlainObject(schema) ? schema[segment] : undefined;
+    sources.push({ path: [...at.path, ...spec.relative.segments], schema });
+  }
+  return sources;
 }
 
 /**

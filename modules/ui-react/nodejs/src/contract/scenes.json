@@ -196,7 +196,20 @@
         "chatLoadEarlier": {"message":["Load earlier messages"],"lang":"en"},
         "splitShow": {"message":["Show ",{"placeholder":"label"}],"lang":"en"},
         "splitHide": {"message":["Hide ",{"placeholder":"label"}],"lang":"en"},
-        "rowActionsMenu": {"message":["Actions"],"lang":"en"}
+        "rowActionsMenu": {"message":["Actions"],"lang":"en"},
+        "chartEmpty": {"message":["No data in this range."],"lang":"en"},
+        "chartPlot": {"message":["Chart of ",{"placeholder":"count"}," series. Left and right arrows move the readout, plus and minus zoom, Escape clears it."],"lang":"en"},
+        "chartSeries": {"message":["Series"],"lang":"en"},
+        "chartReadout": {"message":["Readout"],"lang":"en"},
+        "chartNoValue": {"message":["No value"],"lang":"en"},
+        "chartSeriesUntitled": {"message":["Series ",{"placeholder":"number"}],"lang":"en"},
+        "chartResetZoom": {"message":["Reset zoom"],"lang":"en"},
+        "entryKey": {"message":["Key"],"lang":"en"},
+        "entryValue": {"message":["Value"],"lang":"en"},
+        "addEntry": {"message":["Add entry"],"lang":"en"},
+        "removeEntry": {"message":["Remove entry"],"lang":"en"},
+        "duplicateKey": {"message":["Another entry has this key"],"lang":"en"},
+        "emptyKey": {"message":["A key is required"],"lang":"en"}
       }
     }
   },
@@ -1930,6 +1943,7 @@
           "query": {},
           "width": "contained",
           "children": [
+            {"type": "time-series-chart", "series": {"value": [{"labels": {"host": "a"}, "points": [{"time": "2026-11-05T10:00:00Z", "value": 1}, {"time": "2026-11-05T10:10:00Z", "value": 2}]}]}, "label": null, "from": null, "to": null, "mode": "area", "stacked": false, "format": "number", "unit": null, "zoom": null, "fill": false},
             {
               "type": "filters",
               "basePath": "/api/todos",
@@ -6029,6 +6043,752 @@
         }
       ]
     },
-    {"name":"every part a size reaches, at each of the five steps: a badge and a button drawn at xs, sm, md, lg and xl","path":"/","app":{"specVersion":1,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Home"],"lang":"en"},"layout":"main"}],"layout":"main","stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},"layouts":{"main":{"specVersion":1,"id":"main","width":"contained","header":[{"type":"navbar","title":{"message":["Scenes"],"lang":"en"},"start":[],"end":[],"navigation":{"items":[{"type":"page","key":"home","path":"/","text":{"message":["Home"],"lang":"en"}}]},"placement":{"type":"header","compact":{"type":"overlay","surface":{"type":"drawer","side":"start","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}},"fill":false}],"footer":[]}},"pages":{"/":{"specVersion":1,"title":{"message":["Home"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"badge","text":{"message":["Badge xs"],"lang":"en"},"size":"xs"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press xs"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"xs"},"fill":false},{"type":"badge","text":{"message":["Badge sm"],"lang":"en"},"size":"sm"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press sm"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"sm"},"fill":false},{"type":"badge","text":{"message":["Badge md"],"lang":"en"},"size":"md"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press md"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"md"},"fill":false},{"type":"badge","text":{"message":["Badge lg"],"lang":"en"},"size":"lg"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press lg"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"lg"},"fill":false},{"type":"badge","text":{"message":["Badge xl"],"lang":"en"},"size":"xl"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press xl"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"xl"},"fill":false}]}},"responses":{},"steps":[{"expect":{"attributes":[{"of":{"part":"badge","text":"Badge xs"},"name":"data-size","value":"xs"},{"of":{"part":"badge","text":"Badge sm"},"name":"data-size","value":"sm"},{"of":{"part":"badge","text":"Badge md"},"name":"data-size","value":"md"},{"of":{"part":"badge","text":"Badge lg"},"name":"data-size","value":"lg"},{"of":{"part":"badge","text":"Badge xl"},"name":"data-size","value":"xl"},{"of":{"part":"button","text":"Press xs"},"name":"data-size","value":"xs"},{"of":{"part":"button","text":"Press sm"},"name":"data-size","value":"sm"},{"of":{"part":"button","text":"Press md"},"name":"data-size","value":"md"},{"of":{"part":"button","text":"Press lg"},"name":"data-size","value":"lg"},{"of":{"part":"button","text":"Press xl"},"name":"data-size","value":"xl"}]}}]}
+    {
+      "name": "time series charts: lines with gaps and a lone point, a stacked area, an empty one; the readout moved by the keyboard, a zoom reset, a series hidden and a drag started",
+      "path": "/",
+      "app": {
+        "specVersion": 1,
+        "title": {
+          "message": [
+            "Scenes"
+          ],
+          "lang": "en"
+        },
+        "lang": "en",
+        "pages": [
+          {
+            "path": "/",
+            "title": {
+              "message": [
+                "Home"
+              ],
+              "lang": "en"
+            },
+            "layout": "main"
+          }
+        ],
+        "layout": "main",
+        "stylesheets": [],
+        "controls": {
+          "stylesheets": {},
+          "sets": []
+        },
+        "compactBelow": "40rem"
+      },
+      "layouts": {
+        "main": {
+          "specVersion": 1,
+          "id": "main",
+          "width": "contained",
+          "header": [
+            {
+              "type": "navbar",
+              "title": {
+                "message": [
+                  "Scenes"
+                ],
+                "lang": "en"
+              },
+              "start": [],
+              "end": [],
+              "navigation": {
+                "items": [
+                  {
+                    "type": "page",
+                    "key": "home",
+                    "path": "/",
+                    "text": {
+                      "message": [
+                        "Home"
+                      ],
+                      "lang": "en"
+                    }
+                  }
+                ]
+              },
+              "placement": {
+                "type": "header",
+                "compact": {
+                  "type": "overlay",
+                  "surface": {
+                    "type": "drawer",
+                    "side": "start",
+                    "size": "medium",
+                    "modal": true,
+                    "dismiss": {
+                      "escape": true,
+                      "outside": true,
+                      "closeButton": true
+                    }
+                  }
+                }
+              },
+              "fill": false
+            }
+          ],
+          "footer": []
+        }
+      },
+      "pages": {
+        "/": {
+          "specVersion": 1,
+          "title": {
+            "message": [
+              "Home"
+            ],
+            "lang": "en"
+          },
+          "lang": "en",
+          "query": {},
+          "width": "full",
+          "children": [
+            {
+              "type": "time-series-chart",
+              "series": {
+                "value": [
+                  {
+                    "labels": {
+                      "host": "a"
+                    },
+                    "points": [
+                      {
+                        "time": "2026-11-05T10:00:00Z",
+                        "value": 1
+                      },
+                      {
+                        "time": "2026-11-05T10:10:00Z",
+                        "value": 2
+                      },
+                      {
+                        "time": "2026-11-05T10:20:00Z",
+                        "value": "NaN"
+                      },
+                      {
+                        "time": "2026-11-05T10:30:00Z",
+                        "value": 4
+                      },
+                      {
+                        "time": "2026-11-05T10:40:00Z",
+                        "value": 5
+                      },
+                      {
+                        "time": "2026-11-05T10:50:00Z",
+                        "value": "+Inf"
+                      },
+                      {
+                        "time": "2026-11-05T10:60:00Z",
+                        "value": 7
+                      }
+                    ]
+                  },
+                  {
+                    "labels": {
+                      "host": "b"
+                    },
+                    "points": [
+                      {
+                        "time": "2026-11-05T10:00:00Z",
+                        "value": 2
+                      },
+                      {
+                        "time": "2026-11-05T10:10:00Z",
+                        "value": 2
+                      },
+                      {
+                        "time": "2026-11-05T10:20:00Z",
+                        "value": 3
+                      },
+                      {
+                        "time": "2026-11-05T10:30:00Z",
+                        "value": 3
+                      },
+                      {
+                        "time": "2026-11-05T10:40:00Z",
+                        "value": 4
+                      },
+                      {
+                        "time": "2026-11-05T10:50:00Z",
+                        "value": 4
+                      },
+                      {
+                        "time": "2026-11-05T10:60:00Z",
+                        "value": 5
+                      }
+                    ]
+                  }
+                ]
+              },
+              "label": {
+                "expression": "series.labels.host",
+                "chain": {
+                  "root": "series",
+                  "path": [
+                    "labels",
+                    "host"
+                  ]
+                }
+              },
+              "from": null,
+              "to": null,
+              "mode": "line",
+              "stacked": false,
+              "format": "number",
+              "unit": null,
+              "zoom": null,
+              "fill": false
+            },
+            {
+              "type": "time-series-chart",
+              "series": {
+                "value": [
+                  {
+                    "labels": {
+                      "host": "a"
+                    },
+                    "points": [
+                      {
+                        "time": "2026-11-05T10:00:00Z",
+                        "value": 1
+                      },
+                      {
+                        "time": "2026-11-05T10:10:00Z",
+                        "value": 2
+                      },
+                      {
+                        "time": "2026-11-05T10:20:00Z",
+                        "value": "NaN"
+                      },
+                      {
+                        "time": "2026-11-05T10:30:00Z",
+                        "value": 4
+                      },
+                      {
+                        "time": "2026-11-05T10:40:00Z",
+                        "value": 5
+                      },
+                      {
+                        "time": "2026-11-05T10:50:00Z",
+                        "value": "+Inf"
+                      },
+                      {
+                        "time": "2026-11-05T10:60:00Z",
+                        "value": 7
+                      }
+                    ]
+                  },
+                  {
+                    "labels": {
+                      "host": "b"
+                    },
+                    "points": [
+                      {
+                        "time": "2026-11-05T10:00:00Z",
+                        "value": 2
+                      },
+                      {
+                        "time": "2026-11-05T10:10:00Z",
+                        "value": 2
+                      },
+                      {
+                        "time": "2026-11-05T10:20:00Z",
+                        "value": 3
+                      },
+                      {
+                        "time": "2026-11-05T10:30:00Z",
+                        "value": 3
+                      },
+                      {
+                        "time": "2026-11-05T10:40:00Z",
+                        "value": 4
+                      },
+                      {
+                        "time": "2026-11-05T10:50:00Z",
+                        "value": 4
+                      },
+                      {
+                        "time": "2026-11-05T10:60:00Z",
+                        "value": 5
+                      }
+                    ]
+                  }
+                ]
+              },
+              "label": null,
+              "from": null,
+              "to": null,
+              "mode": "area",
+              "stacked": true,
+              "format": "bytes",
+              "unit": {
+                "message": [
+                  "req/s"
+                ],
+                "lang": "en"
+              },
+              "zoom": null,
+              "fill": false
+            },
+            {
+              "type": "time-series-chart",
+              "series": {
+                "value": []
+              },
+              "label": null,
+              "from": null,
+              "to": null,
+              "mode": "line",
+              "stacked": false,
+              "format": "number",
+              "unit": null,
+              "zoom": null,
+              "fill": false
+            }
+          ]
+        }
+      },
+      "responses": {},
+      "steps": [
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "time-series-chart"
+              },
+              {
+                "part": "time-series-legend"
+              },
+              {
+                "part": "time-series-legend-item"
+              },
+              {
+                "part": "time-series-plot"
+              },
+              {
+                "part": "time-series-grid"
+              },
+              {
+                "part": "time-series-axis"
+              },
+              {
+                "part": "time-series-line"
+              },
+              {
+                "part": "time-series-area"
+              },
+              {
+                "part": "time-series-empty"
+              }
+            ],
+            "absent": [
+              {
+                "part": "time-series-readout"
+              },
+              {
+                "part": "time-series-cursor"
+              },
+              {
+                "part": "time-series-reset"
+              }
+            ],
+            "attributes": [
+              {
+                "of": {
+                  "part": "time-series-chart",
+                  "index": 0
+                },
+                "name": "data-mode",
+                "value": "line"
+              },
+              {
+                "of": {
+                  "part": "time-series-chart",
+                  "index": 1
+                },
+                "name": "data-mode",
+                "value": "area"
+              }
+            ]
+          }
+        },
+        {
+          "key": "ArrowRight",
+          "on": {
+            "part": "time-series-plot",
+            "index": 0
+          }
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "time-series-readout"
+              },
+              {
+                "part": "time-series-readout-time"
+              },
+              {
+                "part": "time-series-readout-item"
+              },
+              {
+                "part": "time-series-cursor"
+              }
+            ],
+            "text": [
+              {
+                "of": {
+                  "part": "time-series-readout-item",
+                  "index": 0
+                },
+                "value": "a1"
+              }
+            ]
+          }
+        },
+        {
+          "key": "ArrowRight",
+          "on": {
+            "part": "time-series-plot",
+            "index": 0
+          }
+        },
+        {
+          "key": "ArrowRight",
+          "on": {
+            "part": "time-series-plot",
+            "index": 0
+          }
+        },
+        {
+          "expect": {
+            "text": [
+              {
+                "of": {
+                  "part": "time-series-readout-item",
+                  "index": 0
+                },
+                "value": "aNo value"
+              }
+            ]
+          }
+        },
+        {
+          "click": {
+            "part": "time-series-legend-item",
+            "text": "host=a"
+          }
+        },
+        {
+          "expect": {
+            "attributes": [
+              {
+                "of": {
+                  "part": "time-series-legend-item",
+                  "text": "host=a"
+                },
+                "name": "aria-pressed",
+                "value": "false"
+              }
+            ],
+            "absent": [
+              {
+                "part": "time-series-readout-item",
+                "text": "host=a"
+              }
+            ]
+          }
+        },
+        {
+          "key": "+",
+          "on": {
+            "part": "time-series-plot",
+            "index": 0
+          }
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "time-series-reset"
+              }
+            ]
+          }
+        },
+        {
+          "click": {
+            "part": "time-series-reset"
+          }
+        },
+        {
+          "expect": {
+            "absent": [
+              {
+                "part": "time-series-reset"
+              }
+            ]
+          }
+        },
+        {
+          "press": {
+            "part": "time-series-plot",
+            "index": 0
+          }
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "time-series-selection"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {"name":"every part a size reaches, at each of the five steps: a badge and a button drawn at xs, sm, md, lg and xl","path":"/","app":{"specVersion":1,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Home"],"lang":"en"},"layout":"main"}],"layout":"main","stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},"layouts":{"main":{"specVersion":1,"id":"main","width":"contained","header":[{"type":"navbar","title":{"message":["Scenes"],"lang":"en"},"start":[],"end":[],"navigation":{"items":[{"type":"page","key":"home","path":"/","text":{"message":["Home"],"lang":"en"}}]},"placement":{"type":"header","compact":{"type":"overlay","surface":{"type":"drawer","side":"start","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}},"fill":false}],"footer":[]}},"pages":{"/":{"specVersion":1,"title":{"message":["Home"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"badge","text":{"message":["Badge xs"],"lang":"en"},"size":"xs"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press xs"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"xs"},"fill":false},{"type":"badge","text":{"message":["Badge sm"],"lang":"en"},"size":"sm"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press sm"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"sm"},"fill":false},{"type":"badge","text":{"message":["Badge md"],"lang":"en"},"size":"md"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press md"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"md"},"fill":false},{"type":"badge","text":{"message":["Badge lg"],"lang":"en"},"size":"lg"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press lg"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"lg"},"fill":false},{"type":"badge","text":{"message":["Badge xl"],"lang":"en"},"size":"xl"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press xl"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"xl"},"fill":false}]}},"responses":{},"steps":[{"expect":{"attributes":[{"of":{"part":"badge","text":"Badge xs"},"name":"data-size","value":"xs"},{"of":{"part":"badge","text":"Badge sm"},"name":"data-size","value":"sm"},{"of":{"part":"badge","text":"Badge md"},"name":"data-size","value":"md"},{"of":{"part":"badge","text":"Badge lg"},"name":"data-size","value":"lg"},{"of":{"part":"badge","text":"Badge xl"},"name":"data-size","value":"xl"},{"of":{"part":"button","text":"Press xs"},"name":"data-size","value":"xs"},{"of":{"part":"button","text":"Press sm"},"name":"data-size","value":"sm"},{"of":{"part":"button","text":"Press md"},"name":"data-size","value":"md"},{"of":{"part":"button","text":"Press lg"},"name":"data-size","value":"lg"},{"of":{"part":"button","text":"Press xl"},"name":"data-size","value":"xl"}]}}]},
+    {
+      "name": "key-value rows over a record: a value of another branch held read-only beside the entered one, a row added with no key and refused",
+      "path": "/",
+      "app": {
+        "specVersion": 1,
+        "title": {
+          "message": [
+            "Scenes"
+          ],
+          "lang": "en"
+        },
+        "lang": "en",
+        "pages": [
+          {
+            "path": "/",
+            "title": {
+              "message": [
+                "Fields"
+              ],
+              "lang": "en"
+            },
+            "layout": "main"
+          }
+        ],
+        "layout": "main",
+        "stylesheets": [],
+        "controls": {
+          "stylesheets": {},
+          "sets": []
+        },
+        "compactBelow": "40rem"
+      },
+      "layouts": {
+        "main": {
+          "specVersion": 1,
+          "id": "main",
+          "width": "contained",
+          "header": [
+            {
+              "type": "navbar",
+              "title": {
+                "message": [
+                  "Scenes"
+                ],
+                "lang": "en"
+              },
+              "start": [],
+              "end": [],
+              "navigation": {
+                "items": [
+                  {
+                    "type": "page",
+                    "key": "fields",
+                    "path": "/",
+                    "text": {
+                      "message": [
+                        "Fields"
+                      ],
+                      "lang": "en"
+                    }
+                  }
+                ]
+              },
+              "placement": {
+                "type": "header",
+                "compact": {
+                  "type": "overlay",
+                  "surface": {
+                    "type": "drawer",
+                    "side": "start",
+                    "size": "md",
+                    "modal": true,
+                    "dismiss": {
+                      "escape": true,
+                      "outside": true,
+                      "closeButton": true
+                    }
+                  }
+                }
+              },
+              "fill": false
+            }
+          ],
+          "footer": []
+        }
+      },
+      "pages": {
+        "/": {
+          "specVersion": 1,
+          "title": {
+            "message": [
+              "Fields"
+            ],
+            "lang": "en"
+          },
+          "lang": "en",
+          "query": {},
+          "width": "contained",
+          "children": [
+            {
+              "type": "form",
+              "id": "scene-keyvalue",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "summary": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "propertyNames": {
+                      "pattern": "^[a-z]+$"
+                    }
+                  },
+                  "annotations": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "record": null,
+              "initialValues": {
+                "expression": "{'summary': {'k': 'v'}, 'labels': {'team': 'ops'}, 'annotations': {'runbook': 'wiki', 'links': {'a': 'b'}}}"
+              },
+              "unsaved": "confirm",
+              "afterSubmit": "close",
+              "fields": [
+                {
+                  "type": "input",
+                  "property": "summary",
+                  "label": {
+                    "message": [
+                      "Summary"
+                    ],
+                    "lang": "en"
+                  },
+                  "description": null,
+                  "labels": [],
+                  "control": "auto"
+                },
+                {
+                  "type": "keyValue",
+                  "property": "labels",
+                  "label": {
+                    "message": [
+                      "Labels"
+                    ],
+                    "lang": "en"
+                  },
+                  "description": null,
+                  "control": "auto"
+                },
+                {
+                  "type": "keyValue",
+                  "property": "annotations",
+                  "label": {
+                    "message": [
+                      "Annotations"
+                    ],
+                    "lang": "en"
+                  },
+                  "description": null,
+                  "control": "auto"
+                }
+              ],
+              "groups": [],
+              "state": {
+                "address": false,
+                "store": {
+                  "type": "memory"
+                },
+                "fields": []
+              },
+              "onSubmit": null,
+              "autosave": null,
+              "onSuccess": [],
+              "onFailure": [],
+              "clearAnswerOn": []
+            }
+          ]
+        }
+      },
+      "responses": {},
+      "steps": [
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "entries"
+              },
+              {
+                "part": "entry"
+              },
+              {
+                "part": "entry-add"
+              },
+              {
+                "part": "entry-remove"
+              },
+              {
+                "part": "held-value"
+              }
+            ]
+          }
+        },
+        {
+          "click": {
+            "part": "entry-add",
+            "index": 0
+          }
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "field-error",
+                "text": "A key is required"
+              }
+            ]
+          }
+        }
+      ]
+    }
   ]
 }

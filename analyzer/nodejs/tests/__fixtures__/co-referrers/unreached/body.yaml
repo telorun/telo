@@ -1,0 +1,16 @@
+# The announce sits in a library kind's template body, naming a declaration of a
+# module that library imports, which the analysis cannot place from here.
+kind: Telo.Application
+metadata: { name: BodyAnnounce }
+imports: { Co: ../kinds, Topic: ./topic, Relay: ./relay }
+targets:
+  - invoke: !ref relayer
+    inputs: { userId: u1 }
+---
+kind: Relay.Relayer
+metadata: { name: relayer }
+---
+kind: Co.Listener
+metadata: { name: onJoined }
+topic: !ref Topic.Joined
+invoke: { kind: Co.Guarded }

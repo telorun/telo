@@ -92,9 +92,9 @@ export function moduleFunctionListing(
         ...(flags
           ? {
               deterministic: flags.deterministic,
-              hostBacked: flags.hostBacked,
+              hostBacked: flags.needsRuntimeHost,
               nondeterministicVia: [...flags.nondeterministicVia],
-              hostBackedVia: [...flags.hostBackedVia],
+              hostBackedVia: [...flags.needsRuntimeHostVia],
             }
           : {}),
       });

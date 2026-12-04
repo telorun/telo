@@ -1,8 +1,8 @@
 # A holder handing a source's output to a verifier as its `presentation`
-# input. The verifier's input contract names `Presentation`, which declares the
-# member only where flag1 holds; the sibling slot is written through
-# `VerifierSlot`, a reference slot only where flag2 holds. Each refusal holds
-# where its shape says so.
+# input. The sibling slot is written through `VerifierSlot`, a reference slot
+# only where flag2 holds, so the kind's refusal holds where flag2 is false.
+# What the verifier's contract declares is the declarations' to judge, never
+# the kind's: `Presentation` declares the member only where flag1 holds.
 kind: Telo.Application
 metadata: { name: KindOutputToShape }
 variables:

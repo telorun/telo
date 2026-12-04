@@ -1,0 +1,31 @@
+kind: Telo.Library
+metadata:
+  name: LibraryRepeatStack
+  version: 1.0.0
+  description: Test fixture, a library declaring a holder and both consumers of it.
+imports: { Acme: ../kinds }
+exports: { resources: [holder, api, board] }
+---
+kind: Acme.Item
+metadata: { name: cpu }
+label: CPU
+---
+kind: Acme.Item
+metadata: { name: disk }
+label: Disk
+---
+kind: Acme.Holder
+metadata: { name: holder }
+items: { load: !ref cpu, space: !ref disk }
+---
+kind: Acme.Relay
+metadata: { name: relay }
+holder: !ref holder
+---
+kind: Acme.Api
+metadata: { name: api }
+holder: !ref holder
+---
+kind: Acme.Board
+metadata: { name: board }
+relay: !ref relay

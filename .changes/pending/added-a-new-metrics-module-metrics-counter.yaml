@@ -1,0 +1,11 @@
+units:
+  modules/metrics: Added
+body: "A new metrics module: Metrics.Counter, UpDownCounter, Histogram and Gauge declare
+  an instrument by a durable name, unit and closed attribute set, and Metrics.Record
+  records to it with inputs typed from the instrument, so telo check refuses an
+  undeclared attribute, a value outside an attribute's allowed set and a negative count.
+  ObservableCounter, ObservableUpDownCounter and ObservableGauge are read through an
+  observe invocable on every collection. A telo.-prefixed name is refused. Metrics.Store
+  and Metrics.Source are the abstracts a storage backend extends, with the store write
+  contract exported as @telorun/metrics; Metrics.StoreSink writes the application's own
+  metrics into a store and Metrics.Write writes gauge samples."

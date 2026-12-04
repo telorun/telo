@@ -1,0 +1,30 @@
+{
+  "name": "Declaration.Release",
+  "direction": "controller-to-kernel",
+  "spec": "7. Resolution & schema",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Release a prepared declaration: its handle addresses nothing afterwards. Releasing one already released does nothing; the asking instance's teardown releases every one it left.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "declaration": {
+        "description": "The handle `Declaration.Prepare` answered.",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "instance",
+      "declaration"
+    ],
+    "additionalProperties": false
+  },
+  "response": null,
+  "errors": [],
+  "synchronous": false,
+  "reentrant": false
+}

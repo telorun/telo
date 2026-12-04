@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata: { name: ExportSharedNameConsumer }
+imports: { Lib: ./shared-name }
+targets:
+  - { name: echoed, invoke: !ref echo, inputs: { rows: 3 } }
+---
+kind: Telo.Value
+metadata: { name: echo }
+inputType: !ref Lib.Table
+outputType: !ref Lib.Table
+value: !cel "inputs"

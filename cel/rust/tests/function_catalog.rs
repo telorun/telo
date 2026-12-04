@@ -92,7 +92,7 @@ fn refuses_an_argument_written_as_a_literal_at_check_naming_the_call_as_written(
 
 /// `(name, signature, signatures, category, deterministic, host-backed, guards its
 /// literals)`, as Node's `functionCatalog()` answers each, in its order.
-const NODE_CATALOG: [(&str, &str, &[&str], &str, bool, bool, bool); 67] = [
+const NODE_CATALOG: [(&str, &str, &[&str], &str, bool, bool, bool); 68] = [
     ("join", "join(list, string): string", &["join(list, string): string"], "collection", true, false, false),
     ("keys", "keys(map): list", &["keys(map): list"], "collection", true, false, false),
     ("values", "values(map): list", &["values(map): list"], "collection", true, false, false),
@@ -124,6 +124,7 @@ const NODE_CATALOG: [(&str, &str, &[&str], &str, bool, bool, bool); 67] = [
     ("avg", "avg(list): dyn", &["avg(list): dyn"], "math", true, false, false),
     ("json", "json(dyn): string", &["json(dyn): string"], "json", true, true, false),
     ("parseJson", "parseJson(string): dyn", &["parseJson(string): dyn"], "json", true, false, false),
+    ("plainSchema", "plainSchema(map): map", &["plainSchema(map): map"], "json", true, true, false),
     ("joinPath", "string.joinPath(string): string", &["string.joinPath(string): string"], "string", true, true, false),
     ("base64Encode", "base64Encode(string): string", &["base64Encode(string): string"], "encoding", true, true, false),
     ("base64Decode", "base64Decode(string): string", &["base64Decode(string): string"], "encoding", true, true, false),
@@ -191,7 +192,7 @@ fn lists_the_catalog_as_node_does() {
         .collect();
     assert_eq!(listed, expected);
     assert!(function_catalog().iter().all(|entry| !entry.summary.is_empty()));
-    assert_eq!(catalog_signatures().len(), 86);
+    assert_eq!(catalog_signatures().len(), 87);
 }
 
 #[test]

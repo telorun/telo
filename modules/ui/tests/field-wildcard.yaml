@@ -1,0 +1,104 @@
+kind: Telo.Application
+metadata:
+  name: UiFieldWildcardTest
+  version: 1.0.0
+  description: |
+    The `*` entry of a form's or a prompt's `fields`: every property no other
+    entry enters, in declaration order, arriving as concrete fields; a model
+    that is a derived declaration is read as the shape it stands for.
+imports:
+  Ui: ..
+  Derived: ./__fixtures__/derived-model
+  Assert: ../../assert
+  Probe: ./__fixtures__/probe
+targets: [!ref main]
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  required: [title, owner]
+  properties:
+    title: { type: string, title: Title }
+    owner: { type: string }
+    watchers: { type: array, items: { type: string } }
+    "*": { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema: { type: object, additionalProperties: false, required: [x, y], properties: { x: { type: integer }, y: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Size }
+schema: { type: object, additionalProperties: false, required: [width], properties: { width: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RecorderInput }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    time: { type: string }
+    at: { $ref: "telo://Self/Point" }
+    n: { type: integer }
+---
+kind: Telo.Value
+metadata: { name: recorder }
+inputType: !ref RecorderInput
+value: !cel "inputs.n"
+---
+kind: Ui.Form
+metadata: { name: everything }
+model: !ref Task
+fields: ["*"]
+---
+kind: Ui.Form
+metadata: { name: beside }
+model: !ref Task
+fields:
+  - { kind: Ui.InputField, property: watchers, control: tags }
+  - "*"
+---
+kind: Ui.Form
+metadata: { name: starProperty }
+model: !ref Task
+fields:
+  - { kind: Ui.InputField, property: "*" }
+  - title
+  - owner
+---
+kind: Ui.Prompt
+metadata: { name: prompt }
+model: !ref Task
+fields: ["*"]
+---
+kind: Ui.Form
+metadata: { name: derived }
+model: { kind: Derived.Recording, source: !ref recorder }
+fields:
+  - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Point, parse: /api/point/parse, format: /api/point/format }
+  - "*"
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: everything
+    invoke: { kind: Probe.Read, source: !ref everything }
+  - name: beside
+    invoke: { kind: Probe.Read, source: !ref beside }
+  - name: starProperty
+    invoke: { kind: Probe.Read, source: !ref starProperty }
+  - name: prompt
+    invoke: { kind: Probe.Read, source: !ref prompt }
+  - name: derived
+    invoke: { kind: Probe.Read, source: !ref derived }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'everything': steps.everything.result.node.fields.map(f, f.property), 'beside': steps.beside.result.node.fields.map(f, [f.property, f.type]), 'starProperty': steps.starProperty.result.node.fields.map(f, f.property), 'prompt': steps.prompt.result.fields.map(f, f.property), 'derived': steps.derived.result.node.fields.map(f, [f.property, f.type])}"
+      expected:
+        everything: [title, owner, watchers, "*"]
+        beside: [[watchers, input], [title, input], [owner, input], ["*", input]]
+        starProperty: ["*", title, owner]
+        prompt: [title, owner, watchers, "*"]
+        derived: [[at, parsedText], [n, input]]

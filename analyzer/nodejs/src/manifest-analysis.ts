@@ -37,6 +37,7 @@ import { normalizeInlineResources } from "./normalize-inline-resources.js";
 import { listResolution } from "./reference-resolution.js";
 import { resolveRefSentinels } from "./resolve-ref-sentinels.js";
 import { findManifest } from "./find-manifest.js";
+import { DeclarationCrossing } from "./declaration-crossing.js";
 import {
   buildModuleGraph,
   type BuildModuleGraphOptions,
@@ -65,7 +66,8 @@ import {
   type GraphConfigurations,
 } from "./graph-configurations.js";
 import { inputRequirements, requirementDimensions } from "./input-requirements.js";
-import { importPathThrough, manifestNames } from "./scoped-name-resolver.js";
+import { answerLookup, importPathThrough, manifestNames, referenceLookup } from "./scoped-name-resolver.js";
+import type { ReferenceBinding } from "./resolved-reference.js";
 
 /** An answer kept for the exact `(deps, options)` objects it was built from. */
 interface Memo<T> {
@@ -92,6 +94,7 @@ export interface ManifestRef {
   kind?: string;
   name?: string;
   alias?: string;
+  bound?: ReferenceBinding;
 }
 
 export class ManifestAnalysis {
@@ -104,6 +107,7 @@ export class ManifestAnalysis {
   private catchLadderMemo: CatchLadder | undefined;
   private requirementsMemo: ContractRequirements | null | undefined;
   private choiceReadingMemo: ChoiceReading | undefined;
+  private crossingMemo: DeclarationCrossing | undefined;
 
   constructor(
     readonly manifests: ResourceManifest[],
@@ -126,10 +130,19 @@ export class ManifestAnalysis {
    *  them. */
   get celScope(): CelScopeQuery {
     return (this.celScopeQuery ??= new CelScopeQuery(
-      listRequests(this.manifests, { referrersOf: (m) => referrerSlotsOf(this.callGraph, m) }),
+      listRequests(this.manifests, {
+        referrersOf: (m) => referrerSlotsOf(this.callGraph, m),
+        derivedShapes: this.ctx.defs.derivedShapeLookup,
+      }),
       { ...this.ctx, caughtDataAt: (m, path) => this.catchLadder.caughtDataAt(m, path) },
       moduleCallNamesByModule(this.manifests),
     ));
+  }
+
+  /** What a pointer into a declaration of record reaches across references,
+   *  and where a declaration of record is judged. Built on first use. */
+  get crossing(): DeclarationCrossing {
+    return (this.crossingMemo ??= new DeclarationCrossing(this.manifests, this.ctx, this.moduleDocuments));
   }
 
   /** What calls what. Built on first use and kept, so the projection and any
@@ -240,7 +253,7 @@ export class ManifestAnalysis {
           direction,
           manifest as Record<string, any>,
           deps.definition(manifest.kind, (manifest.metadata as { module?: string } | undefined)?.module),
-          analyzerContractScope(this.ctx.defs, this.ctx.aliases, this.scopes, listRequests(this.manifests)),
+          analyzerContractScope(this.ctx.defs, this.ctx.aliases, this.scopes, listRequests(this.manifests, { derivedShapes: this.ctx.defs.derivedShapeLookup })),
         )?.schema,
       expressionType: (manifest, path, engine, source) => {
         if (engine !== CEL_ENGINE) return producedTypeName(producedTypeOf(engine));
@@ -261,7 +274,7 @@ export class ManifestAnalysis {
     const libraries = new Map<string, ResourceManifest[]>();
     for (const doc of this.moduleDocuments) libraries.set(doc.module, doc.manifests);
     return (this.catchLadderMemo = new CatchLadder(
-      listRequests(this.manifests),
+      listRequests(this.manifests, { derivedShapes: this.ctx.defs.derivedShapeLookup }),
       this.ctx.defs,
       this.ctx.aliases,
       buildCelEnvironment(),
@@ -356,7 +369,7 @@ export class ManifestAnalysis {
         this.ctx.defs,
         this.ctx.aliases,
         this.scopes,
-        listRequests(this.manifests),
+        listRequests(this.manifests, { derivedShapes: this.ctx.defs.derivedShapeLookup }),
       ),
     )?.schema;
   }
@@ -377,7 +390,7 @@ export class ManifestAnalysis {
       this.ctx.defs,
       this.ctx.aliases,
       this.scopes,
-      listRequests(this.manifests),
+      listRequests(this.manifests, { derivedShapes: this.ctx.defs.derivedShapeLookup }),
     );
     return referenceOutputRefusal(
       slot,
@@ -398,6 +411,8 @@ export class ManifestAnalysis {
   private resolveRef(ref: ManifestRef): ResourceManifest | undefined {
     if (!ref.name) return undefined;
     const names = manifestNames(this.manifests);
+    const lookup = referenceLookup({ name: ref.name, ...(ref.bound ? { bound: ref.bound } : {}) }, undefined, () => undefined);
+    if (lookup?.by === "bound") return answerLookup(lookup, names);
     const targetModule = ref.alias ? this.ctx.aliases.moduleForAlias?.(ref.alias) : undefined;
     // Several candidates the kind cannot choose between resolve to nothing:
     // typing a call site against the wrong resource's contract is worse than

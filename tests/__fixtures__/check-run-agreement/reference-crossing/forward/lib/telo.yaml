@@ -1,0 +1,25 @@
+# A templated kind whose body entry is handed the connection its holder names:
+# `self.holder.connection` crosses the holder the consumer declared, so the
+# reference read there was written in the consumer's module, not this one.
+kind: Telo.Library
+metadata:
+  name: ForwardLib
+  version: 1.0.0
+  description: Fixture kind forwarding a referenced resource's connection into a body entry.
+imports: { Kinds: ../../../root-zone/kinds, Sql: ../../../../../../modules/sql }
+exports: { kinds: [Probe] }
+---
+kind: Telo.Definition
+metadata: { name: Probe, description: Runs one query on the connection its holder names. }
+capability: Telo.Invocable
+schema:
+  type: object
+  additionalProperties: false
+  required: [holder]
+  properties: { holder: { x-telo-ref: { kind: Kinds.Holder, use: schema } } }
+resources:
+  - kind: Sql.Query
+    metadata: { name: query }
+    connection: !cel "self.holder.connection"
+invoke: !ref query
+inputs: { sql: "SELECT 1 AS one" }

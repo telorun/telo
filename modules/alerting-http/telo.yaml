@@ -1,0 +1,125 @@
+kind: Telo.Library
+metadata:
+  name: AlertingHttp
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Transport]
+  description: >-
+    Serves an application's alert manager over the Alertmanager HTTP API so
+    amtool, Grafana and Prometheus servers post alerts to it, list alerts and
+    groups, and manage silences unchanged, and drives any server that speaks that
+    API, an Alertmanager or another application, as an alert manager. One import
+    also gives the operations that post, list, silence and acknowledge.
+requires: { telo: ">=0.133.0" }
+imports: { Alerting: ../alerting, HttpClient: ../http-client }
+exports:
+  kinds: [Api, Manager, Alerting.PostAlerts, Alerting.ListAlerts, Alerting.ListAlertGroups, Alerting.Silence, Alerting.ExpireSilence, Alerting.ListSilences, Alerting.Acknowledge, Alerting.Unacknowledge]
+  resources: [Alerting.PostableAlert, Alerting.Matcher]
+---
+kind: Telo.Definition
+metadata:
+  name: Api
+  description: >-
+    Serves the Alertmanager v2 HTTP API below the path it is mounted at: post
+    alerts, list alerts and alert groups, create, read and expire silences,
+    receivers and status, with Alertmanager's wire shapes and filters. Adds
+    acknowledgement under /api/v2/acknowledgements. Every change goes through
+    the alerting operations, so its events are announced as for any producer.
+capability: Telo.Mount
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  examples:
+    - { manager: !ref manager }
+  properties:
+    manager:
+      title: Manager
+      description: The alert manager every request is answered by.
+      x-telo-ref: { kind: Alerting.Manager, use: dependency }
+mount: !ref routes
+resources:
+  - kind: Alerting.PostAlerts
+    metadata: { name: postAlerts }
+    manager: !cel "self.manager"
+  - kind: Alerting.ListAlerts
+    metadata: { name: listAlerts }
+    manager: !cel "self.manager"
+  - kind: Alerting.ListAlertGroups
+    metadata: { name: listAlertGroups }
+    manager: !cel "self.manager"
+  - kind: Alerting.Silence
+    metadata: { name: silence }
+    manager: !cel "self.manager"
+  - kind: Alerting.ExpireSilence
+    metadata: { name: expireSilence }
+    manager: !cel "self.manager"
+  - kind: Alerting.ListSilences
+    metadata: { name: listSilences }
+    manager: !cel "self.manager"
+  - kind: Alerting.Acknowledge
+    metadata: { name: acknowledge }
+    manager: !cel "self.manager"
+  - kind: Alerting.Unacknowledge
+    metadata: { name: unacknowledge }
+    manager: !cel "self.manager"
+  - kind: Self.Routes
+    metadata: { name: routes }
+    manager: !cel "self.manager"
+    postAlerts: !ref postAlerts
+    listAlerts: !ref listAlerts
+    listAlertGroups: !ref listAlertGroups
+    silence: !ref silence
+    expireSilence: !ref expireSilence
+    listSilences: !ref listSilences
+    acknowledge: !ref acknowledge
+    unacknowledge: !ref unacknowledge
+---
+# Not exported: the code behind Api.
+kind: Telo.Definition
+metadata:
+  name: Routes
+  description: Registers the Alertmanager v2 routes on the server and answers each through the alerting operations.
+capability: Telo.Mount
+controllers: [pkg:telo/local/js?path=./nodejs/alerting-http.mjs&local_path=./nodejs/src/index.ts#Routes]
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager, postAlerts, listAlerts, listAlertGroups, silence, expireSilence, listSilences, acknowledge, unacknowledge]
+  properties:
+    manager: { x-telo-ref: { kind: Alerting.Manager, use: dependency } }
+    postAlerts: { x-telo-ref: { kind: Alerting.PostAlerts, use: call } }
+    listAlerts: { x-telo-ref: { kind: Alerting.ListAlerts, use: call } }
+    listAlertGroups: { x-telo-ref: { kind: Alerting.ListAlertGroups, use: call } }
+    silence: { x-telo-ref: { kind: Alerting.Silence, use: call } }
+    expireSilence: { x-telo-ref: { kind: Alerting.ExpireSilence, use: call } }
+    listSilences: { x-telo-ref: { kind: Alerting.ListSilences, use: call } }
+    acknowledge: { x-telo-ref: { kind: Alerting.Acknowledge, use: call } }
+    unacknowledge: { x-telo-ref: { kind: Alerting.Unacknowledge, use: call } }
+---
+kind: Telo.Definition
+metadata:
+  name: Manager
+  description: >-
+    An alert manager reached over the Alertmanager HTTP API, through an HTTP
+    client that carries its address, credential and timeout. Works against an
+    Alertmanager or another application serving the API; acknowledgement works
+    only against the latter and is refused otherwise.
+extends: Alerting.Manager
+controllers: [pkg:telo/local/js?path=./nodejs/alerting-http.mjs&local_path=./nodejs/src/index.ts#Manager]
+schema:
+  type: object
+  additionalProperties: false
+  required: [client, url]
+  examples:
+    - { client: !ref remote, url: /alertmanager }
+  properties:
+    client:
+      title: Client
+      description: The HTTP client every request goes through; it carries the credential, headers and timeout.
+      x-telo-ref: { kind: HttpClient.Client, use: dependency }
+    url:
+      title: URL
+      description: Where the server is reached, an absolute URL or a path joined to the client's `baseUrl`; the API's `/api/v2/…` paths are appended to it.
+      type: string

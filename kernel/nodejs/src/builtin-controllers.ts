@@ -29,6 +29,7 @@ const BUILTIN_CONTROLLERS: Readonly<Record<string, () => Promise<ControllerInsta
   // The trace sink every runtime can offer with no collector: spans as log
   // records, read wherever the logs already go.
   "Telo.LogTraceSink": () => import("./controllers/tracing/log-trace-sink-controller.js"),
+  "Telo.LogMetricSink": () => import("./controllers/metrics/log-metric-sink-controller.js"),
   // Data shapes are a kernel concern for the same reason: every kind with an
   // invocation contract declares one, so `inputType:` must be writable without
   // first importing a module.
@@ -39,6 +40,9 @@ const BUILTIN_CONTROLLERS: Readonly<Record<string, () => Promise<ControllerInsta
   // The step grammar is core, so the kind that runs a list of steps needs no
   // import either.
   "Telo.Sequence": () => import("./controllers/sequence/sequence-controller.js"),
+  // A startable unit in the Application's `targets:` grammar, so a library can
+  // export one boot entry for its whole stack.
+  "Telo.Target": () => import("./controllers/target/target-controller.js"),
   // Value shaping is core too: a handler returning a CEL-shaped value needs no
   // import.
   "Telo.Value": () => import("./controllers/value/value-controller.js"),

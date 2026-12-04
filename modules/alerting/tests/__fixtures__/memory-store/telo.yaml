@@ -1,0 +1,49 @@
+# An in-memory alerting store for the tests, with transactions that roll back, plus
+# an inbox integration that records what it was handed and can fail its first calls.
+kind: Telo.Library
+metadata:
+  name: AlertingMemoryFixture
+  version: 1.0.0
+  description: An in-memory alerting store and a recording notification inbox, for tests.
+imports: { Alerting: ../../.. }
+exports: { kinds: [Store, Inbox, Received] }
+---
+kind: Telo.Definition
+metadata:
+  name: Store
+  description: Keeps alerts, groups, silences, notifications and deliveries in memory; a transaction that throws leaves nothing behind.
+extends: Alerting.Store
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Store]
+---
+kind: Telo.Definition
+metadata:
+  name: Inbox
+  description: Records every call's inputs; fails its first `failFirst` calls with INBOX_UNAVAILABLE.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Inbox]
+throws:
+  codes: { INBOX_UNAVAILABLE: { description: One of the first failFirst calls. } }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { failFirst: { type: integer, minimum: 0, default: 0 } }
+---
+kind: Telo.Definition
+metadata:
+  name: Received
+  description: Answers how many calls an inbox took and the inputs of each one it accepted, in order.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Received]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [calls, accepted]
+    properties: { calls: { type: integer }, accepted: { type: array, items: { type: object } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [inbox]
+  properties: { inbox: { x-telo-ref: { kind: Self.Inbox, use: dependency } } }

@@ -1,0 +1,224 @@
+kind: Telo.Application
+metadata:
+  name: MetricsPostgresSuite
+  version: 1.0.0
+  description: |
+    The SQL metrics store's behaviour suite against a real PostgreSQL: points of
+    every OTLP type stored once, a series limit, queries over the store, rollup
+    by two maintenance replicas, expiry in batches each announced once, and a
+    purge a failing handler rolls back until a later pass purges it.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Suite:
+    source: ../../../metrics-sql/tests/__fixtures__/behaviour-suite
+    resources:
+      connection: !ref db
+      store: !ref store
+      limited: !ref limited
+      tiered: !ref tiered
+      guarded: !ref guarded
+      bulk: !ref bulk
+  Postgres: ../../../postgres
+  Metrics: ../..
+  Domain: ../../../domain-events
+  Sql: ../../../sql
+  Assert: ../../../assert
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets:
+  - !ref appSchema
+  - !ref pointIndexes
+  - !ref suite
+  - !ref purgesAnnounced
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Metrics.SeriesTable
+metadata: { name: series }
+table: metric_series
+---
+kind: Metrics.PointTable
+metadata: { name: points }
+table: metric_points
+---
+kind: Metrics.SeriesTable
+metadata: { name: limitedSeries }
+table: limited_series
+---
+kind: Metrics.PointTable
+metadata: { name: limitedPoints }
+table: limited_points
+---
+kind: Metrics.SeriesTable
+metadata: { name: tieredSeries }
+table: tiered_series
+---
+kind: Metrics.PointTable
+metadata: { name: tieredPoints }
+table: tiered_points
+---
+kind: Metrics.SeriesTable
+metadata: { name: guardedSeries }
+table: guarded_series
+---
+kind: Metrics.PointTable
+metadata: { name: guardedPoints }
+table: guarded_points
+---
+kind: Metrics.SeriesTable
+metadata: { name: bulkSeries }
+table: bulk_series
+---
+kind: Metrics.PointTable
+metadata: { name: bulkPoints }
+table: bulk_points
+---
+kind: Postgres.Table
+metadata: { name: purgeLog }
+table: purge_log
+columns:
+  tier: { type: text, nullable: false }
+  points: { type: integer, nullable: false }
+---
+kind: Postgres.Table
+metadata: { name: purgeRefusals }
+table: purge_refusals
+columns: { armed: { type: integer, nullable: false } }
+---
+kind: Postgres.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref series, !ref points, !ref limitedSeries, !ref limitedPoints, !ref tieredSeries, !ref tieredPoints, !ref guardedSeries, !ref guardedPoints, !ref bulkSeries, !ref bulkPoints, !ref purgeLog, !ref purgeRefusals]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref appSchema
+series: !ref series
+points: !ref points
+retention: 3650d
+---
+kind: Metrics.Store
+metadata: { name: limited }
+connection: !ref db
+schema: !ref appSchema
+series: !ref limitedSeries
+points: !ref limitedPoints
+retention: 3650d
+maxSeriesPerMetric: 2
+---
+kind: Metrics.Store
+metadata: { name: tiered }
+connection: !ref db
+schema: !ref appSchema
+series: !ref tieredSeries
+points: !ref tieredPoints
+retention: 2s
+downsampling:
+  - { resolution: 1m, after: 1s, retention: 3650d }
+---
+kind: Metrics.Store
+metadata: { name: guarded }
+connection: !ref db
+schema: !ref appSchema
+series: !ref guardedSeries
+points: !ref guardedPoints
+retention: 1s
+---
+kind: Metrics.Store
+metadata: { name: bulk }
+connection: !ref db
+schema: !ref appSchema
+series: !ref bulkSeries
+points: !ref bulkPoints
+retention: 1s
+---
+kind: Domain.Handler
+metadata: { name: logPurge }
+event: !ref Metrics.PointsPurged
+invoke: { kind: Sql.Command, connection: !ref db }
+inputs:
+  sql: !sql "INSERT INTO purge_log (tier, points) VALUES (${{ event.tier }}, ${{ event.points }})"
+---
+# Refuses the guarded store's seven-point purge batch while `purge_refusals` holds a
+# row, so its transaction — and what the other handlers wrote in it — rolls back.
+kind: Domain.Handler
+metadata: { name: refusePurge }
+event: !ref Metrics.PointsPurged
+when: !cel "event.points == 7"
+inputs: !cel "event"
+invoke:
+  kind: Telo.Sequence
+  inputType: !ref Metrics.PointsPurged
+  steps:
+    - name: armed
+      invoke: { kind: Sql.Query, connection: !ref db }
+      inputs: { sql: SELECT CAST(COUNT(*) AS INTEGER) AS n FROM purge_refusals }
+    - name: refusal
+      if: !cel "steps.armed.result.rows[0].n > 0"
+      then:
+        - { name: refuse, throw: { code: PURGE_REFUSED, message: refused } }
+---
+# One event per purge batch: the tiered store's nine raw points in one, the bulk
+# store's 1200 in batches of 500, 500 and 200, and the guarded store's batch reaching
+# the handler that refuses it on more than one pass.
+kind: Assert.Events
+metadata: { name: purgesAnnounced }
+filter:
+  - { type: "*.Invoked" }
+  - { type: "*.InvokeRejected" }
+expect:
+  - { event: logPurge.Invoked, times: 1, payload: { inputs: { tier: raw, points: 9 } } }
+  - { event: logPurge.Invoked, times: 2, payload: { inputs: { tier: raw, points: 500 } } }
+  - { event: logPurge.Invoked, times: 1, payload: { inputs: { tier: raw, points: 200 } } }
+  - { event: refusePurge.InvokeRejected, payload: { code: PURGE_REFUSED, inputs: { tier: raw, points: 7 } } }
+  - { event: refusePurge.InvokeRejected, payload: { code: PURGE_REFUSED, inputs: { tier: raw, points: 7 } } }
+---
+# The maintenance services, the tiered store's twice, run while the suite's sequences do, in order.
+kind: Telo.Sequence
+metadata: { name: suite }
+with:
+  - kind: Metrics.Maintenance
+    metadata: { name: tieredMaintenance }
+    store: !ref tiered
+  - kind: Metrics.Maintenance
+    metadata: { name: tieredReplica }
+    store: !ref tiered
+  - kind: Metrics.Maintenance
+    metadata: { name: guardedMaintenance }
+    store: !ref guarded
+  - kind: Metrics.Maintenance
+    metadata: { name: bulkMaintenance }
+    store: !ref bulk
+targets: [!ref tieredMaintenance, !ref tieredReplica, !ref guardedMaintenance, !ref bulkMaintenance]
+steps:
+  - { name: ingestsEveryType, invoke: !ref Suite.ingestsEveryType }
+  - { name: limitsSeries, invoke: !ref Suite.limitsSeries }
+  - { name: answersQueries, invoke: !ref Suite.answersQueries }
+  - { name: rollsUpAndExpires, invoke: !ref Suite.rollsUpAndExpires }
+  - { name: keepsPointsAHandlerRefuses, invoke: !ref Suite.keepsPointsAHandlerRefuses }
+  - { name: purgesOnceTheHandlerRelents, invoke: !ref Suite.purgesOnceTheHandlerRelents }
+  - { name: purgesInBatches, invoke: !ref Suite.purgesInBatches }
+---
+# The point table carries the store's two indexes: the unique one ingest and reads
+# seek by, and the one maintenance finds due work by.
+kind: Telo.Sequence
+metadata: { name: pointIndexes }
+steps:
+  - name: indexes
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT indexname AS name FROM pg_indexes WHERE tablename = 'metric_points' AND indexname LIKE 'metrics_%' ORDER BY indexname" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.indexes.result.rows"
+      expected: [{ name: metrics_metric_points_maintenance }, { name: metrics_metric_points_point }]

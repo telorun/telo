@@ -18,9 +18,10 @@ import { isStandInDeclaration } from "./choice-expansion.js";
 import { isForwardedDeclaration, isForwardedExport } from "./forwarded-declaration.js";
 import { scopeAddress, type ScopeAddress, type ScopeSite } from "./scope-address.js";
 import {
-  importPathThrough,
   MANIFEST_READING,
+  referenceLookup,
   ScopedNameResolver,
+  type ReferenceName,
   type ScopedResolution,
 } from "./scoped-name-resolver.js";
 import { isKindDocumentOrImport } from "./system-kinds.js";
@@ -129,23 +130,34 @@ export function listResolution(
 }
 
 /**
- * What a `{ name, alias? }` reference written in `fromModule` (inside `within`
- * when given) names — `resolveReference`'s rule over a {@link NameResolution}:
- * a bare name, or one through `Self`, the scoped read; one through an import
- * alias, the module-level declaration of the module that alias reaches in
- * `fromModule`'s own alias table, of the instance `writer`'s import reaches.
+ * What a reference written in `fromModule` (inside `within` when given) names —
+ * the seam's lookup (`referenceLookup`) over a {@link NameResolution}: a bound
+ * reference where its binding locates it, a bare name or one through `Self`
+ * the scoped read, one through an import alias the module-level declaration of
+ * the module that alias reaches in `fromModule`'s own alias table, of the
+ * instance `writer`'s import reaches. A bound reference is answered by
+ * `boundIn`, every declaration the reader holds — `resolution` unless the
+ * reader splits its populations.
  */
 export function resolveReferenceOutcome(
   resolution: NameResolution,
-  ref: { readonly name: string; readonly alias?: string },
+  ref: ReferenceName,
   fromModule: string | undefined,
   moduleForAlias: (alias: string) => string | undefined,
   within?: ScopeSite,
   writer?: unknown,
+  boundIn: NameResolution = resolution,
 ): ResolutionOutcome {
-  if (ref.alias === undefined || ref.alias === "Self") return resolution.locate(ref.name, fromModule, within);
-  const target = moduleForAlias(ref.alias);
-  return target === undefined
-    ? UNRESOLVED
-    : resolution.inModule(ref.name, target, importPathThrough(writer, ref.alias));
+  const lookup = referenceLookup(ref, fromModule, moduleForAlias, within, writer);
+  if (lookup === undefined) return UNRESOLVED;
+  switch (lookup.by) {
+    case "scoped":
+      return resolution.locate(lookup.name, lookup.fromModule, lookup.within);
+    case "imported":
+      return resolution.inModule(lookup.name, lookup.module, lookup.importPath);
+    case "bound":
+      return lookup.within
+        ? boundIn.locate(lookup.name, lookup.module, lookup.within)
+        : boundIn.inModule(lookup.name, lookup.module, lookup.importPath);
+  }
 }

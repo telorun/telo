@@ -1,0 +1,15 @@
+# Boundaries computed at load: only the kernel's load can judge them.
+kind: Telo.Application
+metadata: { name: InvalidViewApp }
+variables:
+  boundaries:
+    env: BOUNDARIES
+    type: array
+    items: { type: number }
+    default: [1, 1, 2]
+metrics:
+  views:
+    - instrument: telo.dispatch.duration
+      aggregation:
+        explicitBucketHistogram:
+          boundaries: !cel "variables.boundaries"

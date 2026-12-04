@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata:
+  name: AlertingTimeIntervals
+  version: 1.0.0
+  description: |
+    Mute and active windows are read in their own time zone: under a clock shifted
+    to 09:30 UTC on a Monday, a 09:00-10:00 window in UTC holds and the same window
+    in Europe/Warsaw (11:30 there) does not.
+imports: { Test: ../../test }
+targets: [!ref shifted]
+---
+kind: Test.Suite
+metadata: { name: shifted }
+include: ["__fixtures__/time-intervals/*.yaml"]
+# The fixture IS the test, so the default fixture exclusion is dropped.
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2026-06-01T09:30:00Z" }

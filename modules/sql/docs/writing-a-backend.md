@@ -159,6 +159,14 @@ falling back to the unzoned executor would run the statement outside the
 transaction it asked for. A loud failure is strictly better than silently
 non-transactional writes.
 
+The same holds for a statement that passes no zone. A zone keyed on the
+connection — directly, or through a store whose kind enlists it
+(`x-telo-zone-enlists`) — that declares `atomic` and that this connection never
+opened a transaction for means a store meant to bind it and did not: the base
+throws `ERR_SQL_ZONE_FOREIGN` rather than run the statement on the pool. With no
+zone keyed on the connection the statement runs on the pool; with a bound one,
+on its transaction.
+
 ## Lifecycle
 
 - **Construction builds; nothing observable happens.** No sockets opened as a

@@ -1,0 +1,19 @@
+# A selector reading a gauge's buckets: only a histogram has a component.
+kind: Telo.Library
+metadata: { name: ComponentInvalid, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../.., Store: ../../memory-store }
+exports: { resources: [depthBuckets] }
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+---
+kind: Metrics.Gauge
+metadata: { name: depth }
+name: test.depth
+---
+kind: Metrics.Query
+metadata: { name: depthBuckets }
+source: !ref store
+expr: { metric: !ref depth, component: bucket }

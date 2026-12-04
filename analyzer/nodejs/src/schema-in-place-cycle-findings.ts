@@ -86,8 +86,8 @@ export function schemaInPlaceCycleFindings(kinds: readonly ResourceManifest[], s
   const canonicalIn = (schema: Schema, module: string | undefined): Schema => {
     if (!module) return schema;
     const moduleScope = declaringModuleScope(module, scope.aliases, compileScope);
-    const moduleForAlias = (alias: string) => moduleScope.moduleForAlias(alias);
-    return canonicalShapeSchema(withCanonicalRefSentinels(schema, module, moduleForAlias) as Schema, module, moduleForAlias);
+    const declaringModule = (alias: string, name: string) => moduleScope.declaringModule(alias, name);
+    return canonicalShapeSchema(withCanonicalRefSentinels(schema, module, declaringModule) as Schema, module, declaringModule);
   };
 
   const documents: Document[] = [];

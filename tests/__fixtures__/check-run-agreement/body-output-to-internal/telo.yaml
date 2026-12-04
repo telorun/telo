@@ -1,0 +1,8 @@
+# A consumer of the composition: its check reports the library's finding, and
+# the kernel refuses the verifier's input at dispatch.
+kind: Telo.Application
+metadata: { name: BodyOutputToInternal, version: 1.0.0 }
+imports: { Composed: ./composed }
+targets:
+  - name: piped
+    invoke: !ref Composed.pipe

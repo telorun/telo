@@ -235,7 +235,7 @@ export class AnalysisRegistry {
     const written = (doc as { context?: Record<string, any> }).context;
     const context =
       written && typeof written === "object"
-        ? canonicalShapeSchema(written, owner, (alias) => scope.moduleForAlias(alias))
+        ? canonicalShapeSchema(written, owner, (alias, name) => scope.declaringModule(alias, name))
         : undefined;
     if (context) inheritSchemaPlaces(context, written);
     const shape = readCelEnvironment(
@@ -345,6 +345,17 @@ export class AnalysisRegistry {
     });
   }
 
+  /** A copy of `schema` — a schema a declaration of `metadata.module` writes —
+   *  with every named-shape reference it holds made canonical in that module's
+   *  alias scope, as the analysis reads it. A reference the scope cannot answer
+   *  stays as written. */
+  canonicalSchemaIn(schema: Record<string, any>, metadata: { module?: unknown }): Record<string, any> {
+    const module = metadata.module;
+    if (typeof module !== "string") return schema;
+    const scope = moduleAliasScope(metadata, this.aliases, this.aliasesByModule);
+    return canonicalShapeSchema(schema, module, (alias, name) => scope.declaringModule(alias, name));
+  }
+
   /** The named shape registered under a canonical `telo:<module>/<Type>` id by
    *  the last analysis, or undefined. */
   schemaForId(id: string): Record<string, any> | undefined {
@@ -355,6 +366,12 @@ export class AnalysisRegistry {
    *  so the kernel reaches the sites `telo check` reads. */
   get shapeLookup(): NamedShapeLookup {
     return this.configuredShapes ?? this.defs.shapeLookup;
+  }
+
+  /** The derived named shapes the analysis registered, by canonical id
+   *  (`DeclarationRequests.derivedShapes`). */
+  get derivedShapeLookup(): NamedShapeLookup {
+    return this.defs.derivedShapeLookup;
   }
 
   /**
@@ -685,6 +702,12 @@ export class AnalysisRegistry {
    *  {@link resolveDefinition} resolves it. The definition itself is as written. */
   effectiveKind(kind: string): EffectiveKind | undefined {
     return this.effectiveKindOf(this.resolveDefinition(kind));
+  }
+
+  /** Drops every validator this registry compiled, for a reconcile that
+   *  registers its definitions again. */
+  dropCompiledValidators(): void {
+    this._context().definitions?.dropCompiledValidators();
   }
 
   /** {@link effectiveKind} for a definition this registry holds. */

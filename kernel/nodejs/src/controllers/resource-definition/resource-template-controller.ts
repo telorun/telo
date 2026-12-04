@@ -19,7 +19,8 @@ import {
   schemaDefaults,
   schemaIfJudgement,
   shapeNodeValidator,
-  SELF_PATH,
+  forwardKeys,
+  readForwardPath,
   holdsTemplateConstructs,
   isWithinSlot,
   stepValueSlots,
@@ -52,7 +53,7 @@ import {
 import { declarationOfInstance } from "../../instance-declaration.js";
 import type { ModuleContext } from "../../module-context.js";
 import { declaringContextOf } from "./declaring-context.js";
-import { forwardedValue } from "./reference-crossing.js";
+import { forwardedValue } from "../../reference-crossing.js";
 import {
   closedBindingsOf,
   expandTemplateInstance,
@@ -455,26 +456,41 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           // step engine reads a NUMBER it finds there as one the author wrote,
           // so a result resolved here would be converted as a literal.
           if (isWithinSlot(valueSlots, path)) return value;
+          // A bare `self.<path>` (e.g. a `connection: !ref` passed down) is
+          // resolved by navigating the resource directly, each index read off
+          // the loop binding the expression was closed over. Going through CEL
+          // would re-emit the value through CEL's output type-checker, which
+          // rejects live resource instances (unrecognized class constructors) —
+          // so the connection a consumer wired in could never reach a child's
+          // slot. Complex self expressions (string building) still evaluate via
+          // CEL, where they yield CEL-safe scalars.
+          const forward =
+            typeof value.source === "string" ? readForwardPath(value.source) : undefined;
+          const keys =
+            forward?.root === "self"
+              ? forwardKeys(forward, (name) => {
+                  const bound = closedBindingsOf(value)?.[name] as
+                    | { key?: string; index: bigint }
+                    | undefined;
+                  return bound && { ...(bound.key !== undefined ? { key: bound.key } : {}), index: bound.index };
+                })
+              : undefined;
+          if (keys) {
+            const self = getSelf();
+            provenance?.graft(segments, provenanceAlong(self, selfProvenance(), keys));
+            return forwardedValue(
+              self,
+              keys,
+              ctx,
+              (declaration) => refPositions.readAcrossReference(declaration),
+              resource,
+            );
+          }
           if (isDeferredPath(deferred, path) && referencesBeyondSelf(value)) return value;
           // A read of `resources` may name a sibling entry, which exists only once
           // the entries are created: the child's own creation evaluates it, in
           // the context holding the body's record.
           if (readsResources(value)) return value;
-          // A pure `self.<path>` access (e.g. a `connection: !ref` passed down) is
-          // resolved by navigating the resource directly. Going through CEL would
-          // re-emit the value through CEL's output type-checker, which rejects live
-          // resource instances (unrecognized class constructors) — so the connection
-          // a consumer wired in could never reach a child's slot. Complex self
-          // expressions (string building) still evaluate via CEL, where they yield
-          // CEL-safe scalars.
-          const selfPath =
-            typeof value.source === "string" ? value.source.trim().match(SELF_PATH) : null;
-          if (selfPath) {
-            const self = getSelf();
-            const keys = selfPath[1]!.split(".").slice(1);
-            provenance?.graft(segments, provenanceAlong(self, selfProvenance(), keys));
-            return forwardedValue(self, keys, ctx, (declaration) => refPositions.readAcrossReference(declaration));
-          }
           provenance?.markComputed(segments);
           // CEL cannot read a member off a live instance, and a ref slot holds
           // one after Phase-5 injection. `celSelfView` replaces each with its

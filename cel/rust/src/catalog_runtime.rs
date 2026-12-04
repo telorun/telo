@@ -6,10 +6,10 @@
 //! at `2ee5ef49` under Node v24.21.0 (V8 13.6.233.17-node.53, ICU 78.3, tz 2026c), with
 //! d3-format 3.1.2, `uuid` 14.0.1 and re2js 2.8.3.
 //!
-//! **Nine functions are the host's** — the four hashes, `hmac`, the two base64 string
-//! conversions, `json` and `joinPath` — supplied through [`CelCatalogHandlers`]. One left
-//! out still registers, and a call answers `unbound_function` naming the function. A
-//! handler answers its text or a [`CatalogRefusal`], which becomes an error value of the
+//! **Ten functions are the host's** — the four hashes, `hmac`, the two base64 string
+//! conversions, `json`, `joinPath` and `plainSchema` — supplied through [`CelCatalogHandlers`].
+//! One left out still registers, and a call answers `unbound_function` naming the function. A
+//! handler answers its value or a [`CatalogRefusal`], which becomes an error value of the
 //! refusal's own code, ranged over the call, its message as the handler wrote it.
 //!
 //! **A refusal is worded here, in one voice** — `<function>: <what is wrong>` — and turned
@@ -101,7 +101,7 @@ impl std::fmt::Display for CatalogRefusal {
 
 impl std::error::Error for CatalogRefusal {}
 
-/// The nine functions the host answers for, each optional. A refusal a handler answers is
+/// The ten functions the host answers for, each optional. A refusal a handler answers is
 /// the call's error value, so its message is written in the catalog's voice.
 #[derive(Clone, Default)]
 #[allow(clippy::type_complexity)]
@@ -117,6 +117,8 @@ pub struct CelCatalogHandlers {
     pub json: Option<Arc<dyn Fn(&CelValue) -> Result<String, CatalogRefusal> + Send + Sync>>,
     /// Joins a relative path onto a base with the host's path rules.
     pub join_path: Option<Arc<dyn Fn(&str, &str) -> Result<String, CatalogRefusal> + Send + Sync>>,
+    /// The plain JSON form of a schema, in the host's own vocabulary.
+    pub plain_schema: Option<Arc<dyn Fn(&CelValue) -> Result<CelValue, CatalogRefusal> + Send + Sync>>,
 }
 
 impl std::fmt::Debug for CelCatalogHandlers {
@@ -132,6 +134,7 @@ impl std::fmt::Debug for CelCatalogHandlers {
             .field("base64_decode", &held(self.base64_decode.is_some()))
             .field("json", &held(self.json.is_some()))
             .field("join_path", &held(self.join_path.is_some()))
+            .field("plain_schema", &held(self.plain_schema.is_some()))
             .finish()
     }
 }
@@ -2054,9 +2057,10 @@ fn slice_call(args: &[CelValue]) -> Outcome {
     Ok(sliced(&args[0], start, end)?)
 }
 
-/// The host's nine, by dispatch key and the function's name, in Node's order.
-const HOSTED: [(&str, &str); 9] = [
+/// The host's ten, by dispatch key and the function's name, in Node's order.
+const HOSTED: [(&str, &str); 10] = [
     ("json(dyn)", "json"),
+    ("plainSchema(map<dyn, dyn>)", "plainSchema"),
     ("string.joinPath(string)", "joinPath"),
     ("base64Encode(string)", "base64Encode"),
     ("base64Decode(string)", "base64Decode"),
@@ -2068,7 +2072,7 @@ const HOSTED: [(&str, &str); 9] = [
 ];
 
 /// Every dispatch key in Node's table order.
-const KEYS: [&str; 86] = [
+const KEYS: [&str; 87] = [
     "join(list<dyn>, string)",
     "keys(map<dyn, dyn>)",
     "values(map<dyn, dyn>)",
@@ -2112,6 +2116,7 @@ const KEYS: [&str; 86] = [
     "avg(list<dyn>)",
     "json(dyn)",
     "parseJson(string)",
+    "plainSchema(map<dyn, dyn>)",
     "string.joinPath(string)",
     "base64Encode(string)",
     "base64Decode(string)",
@@ -2285,7 +2290,14 @@ fn hosted(name: &'static str, handlers: &CelCatalogHandlers) -> CelImplementatio
                 answered(ctx, name, args, outcome)
             })
         }
-        other => unreachable!("{other} is not one of the host's nine"),
+        "plainSchema" => {
+            let Some(handler) = handlers.plain_schema.clone() else { return unbound() };
+            Arc::new(move |ctx: &CelCallContext, args: &[CelValue]| {
+                let outcome = arity(args, 1).and_then(|()| handler(&args[0]).map_err(Failure::Refused));
+                answered(ctx, name, args, outcome)
+            })
+        }
+        other => unreachable!("{other} is not one of the host's ten"),
     }
 }
 

@@ -1,3 +1,4 @@
+import { importerDefResolver } from "./extends-resolution.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { recordDocumentPlaces } from "./schema-provenance.js";
 import { isExpansionSentinel } from "@telorun/templating";
@@ -210,6 +211,10 @@ export function registerDefinitions(
         for (const [suffix, canonical] of Object.entries(reExportedKinds)) {
           resolver.registerKindReExport(alias, suffix, canonical);
         }
+        const reExportedResources = ((m.metadata as any)?.reExportedResources ?? {}) as Record<string, string>;
+        for (const [name, owner] of Object.entries(reExportedResources)) {
+          resolver.registerResourceReExport(alias, name, owner);
+        }
         const environments = (m.metadata as { exportedEnvironments?: Record<string, string> }).exportedEnvironments;
         if (environments) resolver.registerEnvironmentExports(alias, environments);
       }
@@ -281,7 +286,7 @@ export function registerDefinitions(
     }
     // Read against what is registered so far, so a parent declared later in
     // the set is not yet known here.
-    const capability = inheritedCapability(def, (k) => defs.resolve(scopeResolver.resolveKind(k) ?? k) ?? defs.resolve(k));
+    const capability = inheritedCapability(def, importerDefResolver(defs, scopeResolver));
     for (const problem of scopeOpenedByProblems(def, capability)) {
       slotDiagnostics.push(at("SCOPE_OPENED_BY_INVALID", `${m.kind} ${problem.message}`, problem.path));
     }

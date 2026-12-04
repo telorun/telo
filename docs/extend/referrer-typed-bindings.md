@@ -84,6 +84,15 @@ refused. For a value that exists only where a referrer binds it, that is
 `x-telo-context-withheld` beside the annotation (below): typed where a
 referrer's scope holds the path, refused everywhere else.
 
+**Referrers inside a template body.** A resource written as an entry of a
+templated kind's `resources:` (inline at a sibling's slot, nested inside another
+inline declaration, or named and referenced by a sibling's `!ref`) is typed from
+the entries that reference it, each read in its own kind's scope at that slot.
+The kind's own check judges the body this way, and a consumer judges what it
+forwards through its view of each entry, so a chart or a destination placed in a
+composite's body reads the `data`, `query` or `row` its holder binds, exactly as
+on a page. An entry nothing in the body references keeps the node's own reading.
+
 **Misuse.** Written outside a binding's subtree, or beside another
 `x-telo-context-from*` on the same node, the annotation is
 `CONTEXT_FROM_REFERRER_INVALID`. A value that is not a path is

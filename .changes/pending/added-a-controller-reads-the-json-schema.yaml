@@ -1,0 +1,6 @@
+units:
+  kernel: Added
+  sdk: Added
+body: A controller reads the JSON Schema a place in its own declaration synthesizes
+  through `ctx.resolveSynthesizedSchema(pointer)` (controller protocol message
+  `Schema.Synthesized`), computed by the reader `telo check` types with.

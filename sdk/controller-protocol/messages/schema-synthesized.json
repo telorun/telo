@@ -1,0 +1,41 @@
+{
+  "name": "Schema.Synthesized",
+  "direction": "controller-to-kernel",
+  "spec": "7. Resolution & schema",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "The JSON Schema the value at a place in the asking instance's own declaration stands for under its kind's `x-telo-synthesized-schema` — what a tree-shaped value's result holds — read as static analysis reads it.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "pointer": {
+        "description": "A JSON Pointer into the instance's declaration (`/expr`).",
+        "type": "string"
+      }
+    },
+    "required": [
+      "instance",
+      "pointer"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "The synthesized schema, or nothing where no node synthesizes.",
+    "type": "object",
+    "properties": {
+      "schema": {
+        "description": "The JSON Schema."
+      }
+    },
+    "additionalProperties": false
+  },
+  "errors": [
+    "ERR_INVALID_VALUE"
+  ],
+  "synchronous": true,
+  "reentrant": false
+}

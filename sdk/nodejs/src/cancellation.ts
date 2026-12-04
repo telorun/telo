@@ -40,19 +40,19 @@ export interface CancellationToken {
 }
 
 /**
- * One open execution zone — see `kernel/specs/execution-zones.md`. Three
- * identities and nothing else: no provider-private payload rides here (a
- * provider keys its own map on the entry), so the contract stays serializable
- * across the ABI and another module's open transaction is never readable from
- * the ambient stack.
+ * One open execution zone — see `kernel/specs/execution-zones.md`. Identities
+ * and nothing else: no provider-private payload rides here (a provider keys its
+ * own map on the entry), so the contract stays serializable across the ABI and
+ * another module's open transaction is never readable from the ambient stack.
  */
 export interface ZoneEntry {
   /** Canonical `<module>.<Kind>` of the providing kind — what a requirement names. */
   readonly kind: string;
   readonly provider: ResourceHandle;
-  /** The instance the provider's correlation-key pointer resolved to.
-   *  Absent = uncorrelated zone. */
-  readonly key?: ResourceHandle;
+  /** The instances the zone is keyed on: the one the provider's correlation-key
+   *  pointer resolved to first, then each resource its kind enlists
+   *  (`x-telo-zone-enlists`), breadth-first. Absent or empty = uncorrelated. */
+  readonly keys?: readonly ResourceHandle[];
 }
 
 /**
@@ -82,7 +82,7 @@ export interface InvokeContext {
    * (`kernel/specs/durable-execution.md`).
    *
    * **Its own member, not a `ZoneEntry` payload.** The durable zone IS a real
-   * zone and rides the stack above, but an entry is three identities *because*
+   * zone and rides the stack above, but an entry is identities only *because*
    * that keeps it ABI-serializable and stops any controller reading another
    * module's open state off the stack. A run handle is a live object with
    * methods, and hanging it on the entry would trade that property away for

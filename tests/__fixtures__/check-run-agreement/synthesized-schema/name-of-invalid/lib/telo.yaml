@@ -1,0 +1,12 @@
+# A named shape naming a property list on a node that holds no string.
+kind: Telo.Library
+metadata: { name: PropertyNameOfInvalidLib }
+exports: { resources: [Grouping] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Grouping }
+schema:
+  type: object
+  properties:
+    of: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    group: { type: integer, x-telo-property-name-of: { from: 1/of } }

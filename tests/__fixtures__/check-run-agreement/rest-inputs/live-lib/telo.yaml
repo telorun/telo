@@ -1,0 +1,36 @@
+# A slot leaving its target's remaining inputs to per-call data, wired to a
+# target whose remaining member is a live stream.
+kind: Telo.Library
+metadata: { name: RestInputsLiveLib }
+imports: { Run: ../../../../../modules/run }
+exports: { resources: [caller] }
+---
+kind: Telo.Definition
+metadata: { name: Caller, description: Calls its source with the time; the rest of each call arrives as data. }
+extends: Run.Value
+schema:
+  type: object
+  required: [source]
+  properties:
+    source:
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputType: { type: object, properties: { time: { type: string } } }
+        restInputs: data
+base: { value: called }
+---
+kind: Telo.Value
+metadata: { name: echo }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      time: { type: string }
+      body: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+value: done
+---
+kind: Self.Caller
+metadata: { name: caller }
+source: !ref echo

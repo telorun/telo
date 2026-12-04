@@ -21,7 +21,7 @@ source: ./__fixtures__/outside-transaction.yaml
 expect:
   errors:
     - code: ZONE_REQUIREMENT_UNSATISFIED
-      message: "requires a SQL.Transaction zone on SQLite.Connection 'db'"
+      message: "requires a zone declaring atomic on SQLite.Connection 'db'"
   runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"
 ---
 kind: Assert.Manifest
@@ -30,7 +30,7 @@ source: ./__fixtures__/foreign-connection.yaml
 expect:
   errors:
     - code: ZONE_REQUIREMENT_UNSATISFIED
-      message: "requires a SQL.Transaction zone on SQLite.Connection 'db'"
+      message: "requires a zone declaring atomic on SQLite.Connection 'db'"
   runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"
 ---
 kind: Assert.Manifest

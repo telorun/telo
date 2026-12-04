@@ -1,0 +1,6 @@
+units:
+  modules/ui-react: Added
+body: A form's `onSubmit.inputs` and `autosave.inputs` read every root bound where it is
+  placed, `form` included, and `form` joins the roots a form, a destination and a toast
+  read; inside a query node's `content`, `form` is the record the drawn `data` was read
+  for.

@@ -154,9 +154,10 @@ function localName(source: string): string | undefined {
   return source.slice(0, dot) === "Self" ? source.slice(dot + 1) : undefined;
 }
 
-/** The local name a resolved `{kind, name, alias?}` reference names. */
+/** The local name a resolved `{kind, name, alias?}` reference names; none for
+ *  one bound to the declaration it names. */
 function resolvedLocalName(value: unknown): string | undefined {
-  if (!isResolvedReference(value)) return undefined;
+  if (!isResolvedReference(value) || value.bound) return undefined;
   if (value.alias !== undefined && value.alias !== "Self") return undefined;
   return value.name;
 }

@@ -1,0 +1,29 @@
+# A control that fits no duration, and `*` over a stream: a property is judged as the JSON its values are written in.
+kind: Telo.Library
+metadata:
+  name: UiInvalidPlainForm
+  version: 1.0.0
+  description: Test fixture exporting a form asking for a slider over a duration property and a form whose `*` entry covers a stream property.
+imports: { Ui: ../../../../ }
+exports: { resources: [durationSlider, streamWildcard] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Alert }
+schema:
+  type: object
+  properties: { for: { x-telo-type: { name: Telo.Duration, minimum: 0s } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Feed }
+schema: { type: object, properties: { source: { x-telo-type: Telo.Stream } } }
+---
+kind: Ui.Form
+metadata: { name: durationSlider }
+model: !ref Alert
+fields:
+  - { kind: Ui.InputField, property: for, control: slider }
+---
+kind: Ui.Form
+metadata: { name: streamWildcard }
+model: !ref Feed
+fields: ["*"]

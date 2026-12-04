@@ -717,7 +717,7 @@ fn refuses_a_list_at_the_element_v8s_comparisons_reach_first() {
     assert_eq!(differing, Vec::<u32>::new());
 }
 
-// --- the host's nine ----------------------------------------------------------------------
+// --- the host's ten -----------------------------------------------------------------------
 
 #[test]
 fn answers_a_host_call_with_no_handler_by_naming_the_function() {
@@ -732,6 +732,7 @@ fn answers_a_host_call_with_no_handler_by_naming_the_function() {
         ("base64Decode('a')", "error unbound_function [0, 17] base64Decode() is supplied by the host, and this environment was given no implementation for it"),
         ("json(1)", "error unbound_function [0, 7] json() is supplied by the host, and this environment was given no implementation for it"),
         ("'a'.joinPath('b')", "error unbound_function [0, 17] joinPath() is supplied by the host, and this environment was given no implementation for it"),
+        ("plainSchema({})", "error unbound_function [0, 15] plainSchema() is supplied by the host, and this environment was given no implementation for it"),
     ] {
         assert_eq!(answered(&environment, source), node, "{source}");
     }

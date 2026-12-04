@@ -1,0 +1,47 @@
+# The kinds the indexed-forward fixtures wire: a source, an evaluator holding a
+# map of them, an API holding the evaluator, a form and a caption.
+kind: Telo.Library
+metadata: { name: Acme }
+exports: { kinds: [Source, Evaluator, Api, Form, Caption] }
+---
+kind: Telo.Definition
+metadata: { name: Source }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#source"]
+schema: { type: object, properties: { label: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Evaluator }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#evaluator"]
+schema:
+  type: object
+  properties:
+    sources:
+      type: object
+      additionalProperties: { x-telo-ref: { kind: Self.Source, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Api }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#api"]
+schema:
+  type: object
+  properties: { evaluator: { x-telo-ref: { kind: Self.Evaluator, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Form }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#form"]
+schema:
+  type: object
+  required: [source, fields]
+  properties:
+    source: { x-telo-ref: { kind: Self.Source, use: dependency } }
+    fields: { type: array, items: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Caption }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#caption"]
+schema: { type: object, properties: { text: { type: string } } }

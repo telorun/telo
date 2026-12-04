@@ -45,8 +45,8 @@
     {
       "id": "operate",
       "title": "Operate",
-      "description": "Running an application well: logs and traces, tests for a manifest, and changing a schema over time.",
-      "examples": ["observability", "testing-a-manifest", "schema-evolution"]
+      "description": "Running an application well: logs and traces, metrics and alerts, tests for a manifest, and changing a schema over time.",
+      "examples": ["observability", "monitoring", "testing-a-manifest", "schema-evolution"]
     },
     {
       "id": "extend",

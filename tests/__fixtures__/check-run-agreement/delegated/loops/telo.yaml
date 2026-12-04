@@ -1,0 +1,59 @@
+# A delegated expression an emitted item holds arrives with its loops' bindings
+# written in, one literal per member: a map's key, a list's index, a member's data.
+kind: Telo.Application
+metadata: { name: DelegatedLoops, version: 1.0.0 }
+imports: { Deleg: ../kinds, Assert: ../../../../../modules/assert }
+targets: [!ref main]
+---
+kind: Telo.Definition
+metadata: { name: Deck }
+capability: Telo.Provider
+schema:
+  type: object
+  properties:
+    sources: { type: object, additionalProperties: { type: object, properties: { title: { type: string } } } }
+    rows: { type: array, items: { type: string } }
+resources:
+  - kind: Deleg.Card
+    metadata: { name: card }
+    body:
+      props:
+        ...: !for-each
+          in: !cel "self.sources"
+          as: src
+          key: !cel "src.key"
+          emit:
+            visible: !cel "data.title == src.key"
+            title: !interpolate "${{ src.value.title }} #${{ src.index }}"
+        rows:
+          - !for-each
+            in: !cel "self.rows"
+            as: row
+            emit: !cel "data.title + row.value + string(row.index)"
+provide: !ref card
+---
+kind: Self.Deck
+metadata: { name: deck }
+sources: { alpha: { title: First }, beta: { title: Second } }
+rows: [x, y]
+---
+kind: Deleg.Read
+metadata: { name: readDeck }
+source: !ref deck
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: deck
+    invoke: !ref readDeck
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        alpha: !cel "cel.bind(m, steps.deck.result.props.map.alpha.map, {'visible': m.visible.expression, 'title': m.title.expression})"
+        beta: !cel "cel.bind(m, steps.deck.result.props.map.beta.map, {'visible': m.visible.expression, 'title': m.title.expression})"
+        rows: !cel "steps.deck.result.props.map.rows.list.map(r, r.expression)"
+      expected:
+        alpha: { visible: 'data.title == "alpha"', title: 'string("First") + " #" + string(0)' }
+        beta: { visible: 'data.title == "beta"', title: 'string("Second") + " #" + string(1)' }
+        rows: ['data.title + "x" + string(0)', 'data.title + "y" + string(1)']

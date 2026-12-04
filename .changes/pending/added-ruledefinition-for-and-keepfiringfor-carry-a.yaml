@@ -1,0 +1,4 @@
+units:
+  modules/alert-rules: Added
+body: RuleDefinition.for and keepFiringFor carry a title and a description naming the
+  duration form, such as 5m or 1h30m.

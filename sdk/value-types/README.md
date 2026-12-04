@@ -29,6 +29,7 @@ An entry declares **how the value is represented** and nothing about any runtime
 | `celType`        | `json` only, optional: the CEL type a value carries when JSON Schema cannot name it. |
 | `binding`        | `instance` only: a stable symbolic key each runtime maps to its own identity.  |
 | `encoding`       | Non-live `instance` only, required: the symbolic name of the one plain JSON form. |
+| `plainSchema`    | Non-live `instance` only, required beside `encoding`: the JSON Schema of the text its encoding writes, the type's [plain JSON form](#plain-json-form). |
 | `fromHost`       | `json` over `string` only: the anchor a host-supplied relative path resolves against. Makes the type a host path. |
 | `live`           | An instance whose consumption has effects, so it is exempt from validation.    |
 | `members`        | Non-live `instance` only: the members a value holds, each a JSON Schema. They are the CEL fields of its type, its object authoring form beside its text, and — through `x-telo-sensitive: true` — what of it is redacted. Its encoding must build a value from them. |
@@ -187,6 +188,36 @@ entries — texts read to their members or refused with their reason, objects of
 members built or refused — which the Node and Rust codecs both run. A subdirectory,
 so the entry copy, which reads this directory's own `*.json`, never takes it for an
 entry.
+
+## Plain JSON form
+
+The plain JSON form of a schema is the schema of the JSON a value it declares is
+written in: what a document for a reader outside the kernel (an OpenAPI document, a
+browser renderer's bindings) shows. It has one definition, at every depth of the
+schema:
+
+- a non-live `instance` node is its entry's `plainSchema`, the node's other keywords
+  kept, `x-telo-type` and its arguments dropped;
+- a `json` node is its `base` type (a written `type` kept), with `format: uint64` where
+  its values are CEL uints (`Telo.Uint64`);
+- a `live` node is left as written, as is a node naming no value type.
+
+Lowering is idempotent. CEL reaches it as `plainSchema(map): map`, in the catalog
+library `plainSchema` v1; the SDKs as `plainSchemaOf` (Node) and `plain_schema_of`
+(`telorun-sdk-core`). Each entry's `plainSchema`:
+
+| type             | `plainSchema` |
+| ---------------- | ------------- |
+| `Telo.Bytes`     | `{ type: string, contentEncoding: base64url, pattern: "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$" }` — the pattern is unpadded base64url, a length of 1 mod 4 refused |
+| `Telo.Timestamp` | `{ type: string, format: date-time }` |
+| `Telo.Duration`  | `{ type: string, pattern: … }` — the `cel-duration` grammar |
+| `Telo.Url`       | `{ type: string, format: uri }` |
+
+Every pattern is valid in both RE2 and ECMA-262. `plain-schemas/vectors.json` pins the
+form for both runtimes: lowering rows (each `expect` re-lowered to itself) and, per
+entry, texts with whether the encoding reads each and whether the `plainSchema`
+accepts it — a text the encoding reads and the schema refuses fails both runners. A
+subdirectory, like `encodings/`, so the entry copy never reads it.
 
 CEL's `string(duration)` — and so a duration in an `!interpolate` hole — renders
 through `cel-duration`, and `string(timestamp)` through `rfc3339`, so each reads the

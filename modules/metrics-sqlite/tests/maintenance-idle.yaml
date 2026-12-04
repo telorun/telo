@@ -1,0 +1,98 @@
+kind: Telo.Application
+metadata:
+  name: MetricsMaintenanceIdle
+  version: 1.0.0
+  description: |
+    Maintenance passes over many series with nothing due change no row of the
+    database, and a point that falls due is still rolled up, purged and its
+    series removed by a later pass.
+imports: { Metrics: ../, SQLite: ../../sqlite, Sql: ../../sql, Timer: ../../timer, Assert: ../../assert }
+targets: [!ref schema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Metrics.SeriesTable
+metadata: { name: series }
+table: metric_series
+---
+kind: Metrics.PointTable
+metadata: { name: points }
+table: metric_points
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref series, !ref points]
+---
+# A one-second tier keeps the pass interval at one second; nothing recent is due for it for an hour.
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref schema
+series: !ref series
+points: !ref points
+retention: 1d
+downsampling:
+  - { resolution: 1s, after: 1h, retention: 1d }
+---
+kind: Metrics.Gauge
+metadata: { name: level }
+name: idle.level
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [id]
+    properties: { id: { type: string } }
+---
+kind: Sql.Query
+metadata: { name: read }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Metrics.Maintenance
+    metadata: { name: maintenance }
+    store: !ref store
+targets: [!ref maintenance]
+steps:
+  - name: recent
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref level }
+    inputs:
+      time: !cel "clock.now"
+      samples: !cel "range(50).map(i, {'labels': {'id': string(i)}, 'value': 1.5})"
+  # `total_changes()` counts every row this connection has inserted, updated or deleted.
+  - name: before
+    invoke: !ref read
+    inputs: { sql: SELECT total_changes() AS n }
+  - { name: idle, invoke: { kind: Timer.Delay }, inputs: { duration: 3000ms } }
+  - name: after
+    invoke: !ref read
+    inputs: { sql: SELECT total_changes() AS n }
+  - name: verifyIdle
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.after.result.rows", expected: !cel "steps.before.result.rows" }
+  - name: expired
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref level }
+    inputs: { time: "2026-01-01T00:00:00Z", samples: [{ labels: { id: old }, value: 1.5 }] }
+  - name: held
+    invoke: !ref read
+    inputs: { sql: SELECT CAST(COUNT(*) AS INTEGER) AS n FROM metric_series }
+  - name: drain
+    while: !cel "steps.held.result.rows[0].n > 50"
+    maxIterations: 400
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 50ms } }
+      - name: held
+        invoke: !ref read
+        inputs: { sql: SELECT CAST(COUNT(*) AS INTEGER) AS n FROM metric_series }
+  - name: points
+    invoke: !ref read
+    inputs: { sql: "SELECT CAST(tier AS INTEGER) AS tier, CAST(COUNT(*) AS INTEGER) AS n FROM metric_points GROUP BY tier" }
+  - name: verifyPurged
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.points.result.rows", expected: [{ tier: 0, n: 50 }] }

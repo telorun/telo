@@ -17,6 +17,21 @@ export type DefResolver = (
   from?: ResourceDefinition,
 ) => ResourceDefinition | undefined;
 
+/** The resolver of kinds in an importer's alias scope. A kind read off a
+ *  registered definition (`from`) is already canonical — the registry holds
+ *  `extends` resolved in the module that wrote it — so it is looked up as it is
+ *  and never run through the importer's aliases, which may map the same name
+ *  elsewhere (an alias named after a contract module). */
+export function importerDefResolver(
+  defs: { resolve(kind: string): ResourceDefinition | undefined },
+  aliases: { resolveKind(kind: string): string | undefined },
+): DefResolver {
+  return (kind, from) =>
+    from
+      ? (defs.resolve(kind) ?? defs.resolve(aliases.resolveKind(kind) ?? kind))
+      : (defs.resolve(aliases.resolveKind(kind) ?? kind) ?? defs.resolve(kind));
+}
+
 /** The template-body / controller fields a definition may carry. Kept local
  *  because `ResourceDefinition` intentionally types only the stable surface;
  *  template bodies are read structurally. */
@@ -151,12 +166,13 @@ export function inheritedCapability(
 export function effectiveAuthorSchema(
   def: ResourceDefinition | undefined,
   resolve: DefResolver,
+  seen: ReadonlySet<ResourceDefinition> = new Set(),
 ): Record<string, any> {
   const own = (body(def).schema ?? {}) as Record<string, any>;
   const parent = resolveParent(def, resolve);
-  if (!parent) return own;
+  if (!parent || (def && seen.has(def))) return own;
   if (body(def).base) return own;
-  const parentSchema = effectiveAuthorSchema(parent, resolve);
+  const parentSchema = effectiveAuthorSchema(parent, resolve, new Set(seen).add(def!));
   const merged = withJoinedRootContext(mergeTypeSchemas([parentSchema, own]) as Record<string, any>, [parentSchema, own]);
   for (const annotation of RULE_ANNOTATIONS) {
     const joined = joinInheritedRules(parentSchema[annotation], own[annotation]);
@@ -379,11 +395,12 @@ export function mappingFieldFor(direction: ContractDirection): "inputs" | "resul
 export function effectiveStatusSchema(
   def: ResourceDefinition | undefined,
   resolve: DefResolver,
+  seen: ReadonlySet<ResourceDefinition> = new Set(),
 ): Record<string, any> | undefined {
   const own = body(def).status;
   const parent = resolveParent(def, resolve);
-  if (!parent) return own;
-  const parentStatus = effectiveStatusSchema(parent, resolve);
+  if (!parent || (def && seen.has(def))) return own;
+  const parentStatus = effectiveStatusSchema(parent, resolve, new Set(seen).add(def!));
   if (body(def).base) return parentStatus;
   if (!parentStatus) return own;
   if (!own) return parentStatus;

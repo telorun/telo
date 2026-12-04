@@ -1,0 +1,61 @@
+# Readers of a query's labels, which are text whatever the instrument's
+# attributes declare: arithmetic on an integer attribute's label is refused,
+# converting it with `int(...)` and comparing a string enum's label are not, and
+# a metric named by its wire name has text labels.
+kind: Telo.Application
+metadata: { name: LabelTyping, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../.., Store: ../memory-store }
+---
+kind: Telo.Definition
+metadata: { name: Rule }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./rule.mjs#Rule]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source: { x-telo-ref: { kind: Metrics.Query, use: call } }
+    condition:
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          sample: { x-telo-context-ref-from: source/outputType/samples/*, x-telo-context-eval: runtime }
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+---
+kind: Metrics.Counter
+metadata: { name: responses }
+name: shop.responses
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [code, reason]
+    properties: { code: { type: integer }, cached: { type: boolean }, reason: { enum: [a, b] } }
+---
+kind: Metrics.Query
+metadata: { name: byCode }
+source: !ref store
+expr: { metric: !ref responses }
+---
+kind: Self.Rule
+metadata: { name: arithmetic }
+source: !ref byCode
+condition: !cel "sample.labels.code + 1 > 500"
+---
+kind: Self.Rule
+metadata: { name: converted }
+source: !ref byCode
+condition: !cel "int(sample.labels.code) >= 500 && sample.labels.reason == 'a'"
+---
+kind: Self.Rule
+metadata: { name: wireName }
+source: { kind: Metrics.Query, source: !ref store, expr: { metric: other.app.requests } }
+condition: !cel "sample.labels.anything + 1 > 0"

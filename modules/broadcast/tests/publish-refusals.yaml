@@ -37,7 +37,7 @@ steps:
   - name: wrongType
     try:
       - name: publishWrongType
-        inputs: { message: !cel "{'text': 7}" }
+        inputs: { message: !cel "{'text': dyn(7)}" }
         invoke: !ref publish
       - name: wrongTypeAccepted
         throw: { code: NOT_REFUSED, message: a message of the wrong type was sent }

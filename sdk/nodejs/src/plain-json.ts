@@ -26,9 +26,11 @@
  * a boundary accepts.
  */
 import { isCelDuration, isCelMap, isCelRecord, isCelTimestamp, isCelUint } from "./cel-value-identity.js";
+import { hostValueOf } from "./cel-host-value.js";
 import { InvokeError } from "./invoke-error.js";
 import { PLAIN_ENCODINGS, requirePlainEncoding } from "./plain-encoding.js";
-import { membersEntryOfValue, plainEncodingOf } from "./value-type.js";
+import { membersEntryOfValue, plainEncodingOf, valueTypeOf, X_TELO_TYPE } from "./value-type.js";
+import { parseCanonicalTypeSchemaId } from "./type-schema-ref.js";
 
 const bytesEncoding = requirePlainEncoding("base64url", "The plain JSON writer");
 const timestampEncoding = requirePlainEncoding("rfc3339", "The plain JSON writer");
@@ -166,47 +168,225 @@ const SCHEMA_NODES = [
 ] as const;
 
 /**
- * The schema a reader outside Telo is given for a slot: every node declaring an
- * instance value type with a plain encoding is replaced by the schema of its
- * written text, keeping the node's own annotations (title, description). Nodes
- * declaring a `json` or `live` type are left as they are. Returns `schema` itself
- * when it declares no such node, so a caller can tell whether a slot reads
- * anything from its plain encoding.
+ * One schema node in its PLAIN JSON form — the one definition of what a value type
+ * stands as where its values are written as JSON, read from the value-type entries:
+ *
+ * - a non-live instance is its entry's `plainSchema` (the schema of the text its
+ *   encoding writes), keeping the node's other keywords (title, description);
+ * - a `json` type is its `base` — the written `type` kept where there is one —
+ *   with `format: uint64` where its values are CEL uints;
+ * - a live type is left as written.
+ *
+ * Either way `x-telo-type` and its arguments (a bound included) are dropped, and
+ * `child` answers the plain form of each sub-schema the node holds. A node is
+ * returned by identity wherever nothing beneath it changes, so the form is
+ * idempotent and an unchanged schema costs no allocation.
+ */
+export function plainSchemaNode<T>(schema: T, child: (sub: unknown) => unknown): T {
+  if (!isCelRecord(schema)) return schema;
+  const node = schema as Record<string, unknown>;
+  const entry = valueTypeOf(node);
+  if (entry && !entry.live) {
+    const { [X_TELO_TYPE]: annotation, ...rest } = node;
+    const plain =
+      entry.representation === "instance"
+        ? { ...rest, ...entry.plainSchema }
+        : { ...rest, type: rest.type ?? entry.base, ...(entry.celType === "uint" ? { format: "uint64" } : {}) };
+    return plainChildren(plain, child) as T;
+  }
+  return plainChildren(node, child) as T;
+}
+
+/**
+ * The schema a reader outside Telo is given for a slot: {@link plainSchemaNode} at
+ * every depth. A `$ref` is left as it is (see {@link plainSchemaWithShapes} to
+ * follow one). Returns `schema` itself when no node changes.
  */
 export function plainSchemaOf<T>(schema: T): T {
-  if (typeof schema !== "object" || schema === null || Array.isArray(schema)) return schema;
-  const node = schema as Record<string, unknown>;
-  const plain = plainEncodingOf(node);
-  if (plain) {
-    const { ["x-telo-type"]: annotation, ...rest } = node;
-    return { ...rest, ...plain.schema } as T;
+  return plainNode(schema, undefined);
+}
+
+/**
+ * {@link plainSchemaOf} over a CEL value — what the catalog's `plainSchema(map)`
+ * answers: the argument crosses the host seam ({@link hostValueOf}) and the plain
+ * form is a map a CEL expression reads.
+ */
+export function plainSchemaOfValue(value: unknown): unknown {
+  return plainSchemaOf(hostValueOf(value));
+}
+
+/** The named shape a `$ref` names — its base, without a fragment — or
+ *  undefined when the reference names none. */
+export type PlainShapeLookup = (ref: string) => Record<string, unknown> | undefined;
+
+/** A slot's plain schema with the named shapes it references. */
+export interface PlainSchemaWithShapes<T> {
+  readonly schema: T;
+  /** Every named shape the schema reaches, keyed by the `$id` each reference
+   *  now names: a shape reaching a plain-encoded node as its plain twin, any
+   *  other as it is. */
+  readonly shapes: Readonly<Record<string, Record<string, unknown>>>;
+  /** Whether the slot, or a shape it reaches, holds a node with a plain
+   *  encoding — whether it reads anything from its plain encoding. */
+  readonly decodes: boolean;
+}
+
+/**
+ * {@link plainSchemaOf}, following every `$ref` `lookup` answers. A named shape
+ * that reaches a node with a plain encoding — itself or through a shape it
+ * references — gets one plain twin under `<shape id>/plain`, and every
+ * reference to it names the twin, so a recursive shape stays a reference; any
+ * other shape is referenced by its id. Every `x-telo-*` annotation is left out
+ * of what it returns, since no reader outside Telo applies one. A shape's id is its `$id`, else the
+ * canonical `telo:<Module>/<Type>` a reference names it by, else
+ * `telo-ref:<the reference, percent-encoded>`. Each shape is read once.
+ */
+export function plainSchemaWithShapes<T>(schema: T, lookup: PlainShapeLookup): PlainSchemaWithShapes<T> {
+  interface Shape {
+    readonly bases: string[];
+    readonly schema: Record<string, unknown>;
+    readonly referrers: Set<Shape | undefined>;
+    reaches: boolean;
   }
+  const byBase = new Map<string, Shape | undefined>();
+  const bySchema = new Map<object, Shape>();
+  const pending: Shape[] = [];
+  const shapeOf = (ref: string): Shape | undefined => {
+    const base = ref.split("#")[0]!;
+    if (base === "") return undefined;
+    if (byBase.has(base)) return byBase.get(base);
+    const found = lookup(base);
+    let shape = found && bySchema.get(found);
+    if (found && !shape) {
+      shape = { bases: [], schema: found, referrers: new Set(), reaches: false };
+      bySchema.set(found, shape);
+      pending.push(shape);
+    }
+    shape?.bases.push(base);
+    byBase.set(base, shape);
+    return shape;
+  };
+  // Whether `document` holds a plain-encoded node itself; every shape it
+  // references records it (undefined for the slot's own schema) as a referrer.
+  const holdsPlain = (document: unknown, holder: Shape | undefined): boolean => {
+    let found = false;
+    eachSchemaNode(document, (node) => {
+      if (plainEncodingOf(node)) {
+        found = true;
+        return false;
+      }
+      if (typeof node.$ref === "string") shapeOf(node.$ref)?.referrers.add(holder);
+      return true;
+    });
+    return found;
+  };
+
+  let rootReaches = holdsPlain(schema, undefined);
+  const reaching: Shape[] = [];
+  for (let shape = pending.shift(); shape; shape = pending.shift()) {
+    if (holdsPlain(shape.schema, shape)) reaching.push(shape);
+  }
+  for (const shape of reaching) shape.reaches = true;
+  for (let shape = reaching.shift(); shape; shape = reaching.shift()) {
+    for (const referrer of shape.referrers) {
+      if (referrer === undefined) rootReaches = true;
+      else if (!referrer.reaches) {
+        referrer.reaches = true;
+        reaching.push(referrer);
+      }
+    }
+  }
+  // A shape is named by its own `$id`, else by a canonical id a reference
+  // names it by, else by the first reference's text — kept free of a URI
+  // authority, which a validator would normalize away from the reference.
+  const ids = new Map<Shape, string>();
+  for (const shape of bySchema.values()) {
+    const own = shape.schema.$id;
+    const canonical = shape.bases.find((base) => parseCanonicalTypeSchemaId(base));
+    const id = typeof own === "string" ? own : (canonical ?? `telo-ref:${encodeURIComponent(shape.bases[0]!)}`);
+    ids.set(shape, shape.reaches ? `${id}/plain` : id);
+  }
+  const idOf = (shape: Shape) => ids.get(shape)!;
+  const rewrite = (ref: string): string | undefined => {
+    const target = shapeOf(ref);
+    if (!target) return undefined;
+    const hash = ref.indexOf("#");
+    return `${idOf(target)}${hash < 0 ? "" : ref.slice(hash)}`;
+  };
+  const documents: Record<string, Record<string, unknown>> = {};
+  for (const shape of bySchema.values()) {
+    documents[idOf(shape)] = { ...plainNode(shape.schema, rewrite), $id: idOf(shape) };
+  }
+  return { schema: plainNode(schema, rewrite), shapes: documents, decodes: rootReaches };
+}
+
+/** Calls `visit` on every schema node under `schema`, descending only where
+ *  `visit` answers true. */
+function eachSchemaNode(schema: unknown, visit: (node: Record<string, unknown>) => boolean): void {
+  if (typeof schema !== "object" || schema === null || Array.isArray(schema)) return;
+  const node = schema as Record<string, unknown>;
+  if (!visit(node)) return;
+  for (const key of SCHEMA_NODES) eachSchemaNode(node[key], visit);
+  for (const key of SCHEMA_LISTS) {
+    const list = node[key];
+    if (Array.isArray(list)) for (const item of list) eachSchemaNode(item, visit);
+  }
+  for (const key of SCHEMA_MAPS) {
+    const map = node[key];
+    if (typeof map === "object" && map !== null && !Array.isArray(map)) {
+      for (const child of Object.values(map)) eachSchemaNode(child, visit);
+    }
+  }
+  if (Array.isArray(node.items)) for (const item of node.items) eachSchemaNode(item, visit);
+}
+
+function plainNode<T>(schema: T, rewrite: ((ref: string) => string | undefined) | undefined): T {
+  const step = (sub: unknown): unknown => {
+    const plain = plainSchemaNode(sub, step);
+    if (!rewrite || !isCelRecord(plain)) return plain;
+    const node = plain as Record<string, unknown>;
+    let copy: Record<string, unknown> | undefined;
+    for (const key of Object.keys(node)) {
+      if (key.startsWith("x-telo-")) delete (copy ??= { ...node })[key];
+    }
+    if (typeof node.$ref === "string") {
+      const ref = rewrite(node.$ref);
+      if (ref !== undefined && ref !== node.$ref) (copy ??= { ...node }).$ref = ref;
+    }
+    return copy ?? node;
+  };
+  return step(schema) as T;
+}
+
+/** `node` with each sub-schema replaced by what `child` answers for it, copied only
+ *  where one changes. */
+function plainChildren(node: Record<string, unknown>, child: (sub: unknown) => unknown): Record<string, unknown> {
   let copy: Record<string, unknown> | undefined;
   const set = (key: string, next: unknown) => {
     if (next !== node[key]) (copy ??= { ...node })[key] = next;
   };
+  const mapList = (list: unknown[]) => {
+    const mapped = list.map(child);
+    return mapped.some((item, index) => item !== list[index]) ? mapped : list;
+  };
   for (const key of SCHEMA_NODES) {
-    if (node[key] !== undefined) set(key, plainSchemaOf(node[key]));
+    const held = node[key];
+    if (held === undefined) continue;
+    set(key, Array.isArray(held) ? (key === "items" ? mapList(held) : held) : child(held));
   }
   for (const key of SCHEMA_LISTS) {
     const list = node[key];
-    if (!Array.isArray(list)) continue;
-    const mapped = list.map((item) => plainSchemaOf(item));
-    if (mapped.some((item, index) => item !== list[index])) set(key, mapped);
+    if (Array.isArray(list)) set(key, mapList(list));
   }
   for (const key of SCHEMA_MAPS) {
     const map = node[key];
-    if (typeof map !== "object" || map === null || Array.isArray(map)) continue;
+    if (!isCelRecord(map)) continue;
     let mapCopy: Record<string, unknown> | undefined;
-    for (const [name, child] of Object.entries(map)) {
-      const next = plainSchemaOf(child);
-      if (next !== child) (mapCopy ??= { ...(map as Record<string, unknown>) })[name] = next;
+    for (const [name, held] of Object.entries(map)) {
+      const next = child(held);
+      if (next !== held) (mapCopy ??= { ...map })[name] = next;
     }
     if (mapCopy) set(key, mapCopy);
   }
-  if (Array.isArray(node.items)) {
-    const mapped = node.items.map((item) => plainSchemaOf(item));
-    if (mapped.some((item, index) => item !== (node.items as unknown[])[index])) set("items", mapped);
-  }
-  return (copy ?? node) as T;
+  return copy ?? node;
 }

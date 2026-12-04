@@ -1,0 +1,112 @@
+# An alert handler enqueuing on a queue of another connection than the store's:
+# the change's zone is keyed on the store and the connection it enlists, never
+# the queue's, so the enqueue has no zone around it.
+kind: Telo.Application
+metadata:
+  name: AlertingSqliteOutboxForeignConnection
+  version: 1.0.0
+  description: An alert handler enqueuing on another connection than the store's.
+imports:
+  Alerting: ../../
+  SQLite: ../../../sqlite
+  QueueSqlite: ../../../queue-sqlite
+  QueueSql: ../../../queue-sql
+  Domain: ../../../domain-events
+targets: [!ref schema, !ref otherSchema, !ref post]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Connection
+metadata: { name: otherDb }
+file: ":memory:"
+---
+kind: Alerting.AlertTable
+metadata: { name: alerts }
+table: alerting_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: groups }
+table: alerting_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: silences }
+table: alerting_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: notifications }
+table: alerting_notifications
+---
+kind: QueueSqlite.Table
+metadata: { name: deliveries }
+table: alerting_deliveries
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref alerts, !ref groups, !ref silences, !ref notifications, !ref deliveries]
+---
+kind: QueueSqlite.Table
+metadata: { name: outboxMessages }
+table: outbox_messages
+---
+kind: SQLite.Schema
+metadata: { name: otherSchema }
+connection: !ref otherDb
+tables: [!ref outboxMessages]
+---
+kind: QueueSqlite.Queue
+metadata: { name: outbox }
+connection: !ref otherDb
+schema: !ref otherSchema
+table: !ref outboxMessages
+name: outbox
+retention: 1h
+messageType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties: { name: { type: string } }
+---
+kind: Alerting.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref schema
+alerts: !ref alerts
+groups: !ref groups
+silences: !ref silences
+notifications: !ref notifications
+deliveries: !ref deliveries
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref nobody, groupWait: 1h }
+---
+kind: Alerting.Receiver
+metadata: { name: nobody }
+integrations:
+  page:
+    invoke: { kind: Telo.Value, value: !cel "{}" }
+    inputs: {}
+---
+kind: Domain.Handler
+metadata: { name: announce }
+event: !ref Alerting.AlertFired
+inputs: !cel "event"
+invoke:
+  kind: Telo.Sequence
+  steps:
+    - name: enqueue
+      invoke: { kind: QueueSql.Enqueue, queue: !ref outbox }
+      inputs: { message: { name: !cel "inputs.labels.alertname" } }
+---
+kind: Telo.Sequence
+metadata: { name: post }
+steps:
+  - name: attempt
+    invoke: { kind: Alerting.PostAlerts, manager: !ref manager }
+    inputs: { alerts: [{ labels: { alertname: Down, service: api }, endsAt: "2999-01-01T00:00:00Z" }] }

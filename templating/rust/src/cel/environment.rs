@@ -19,9 +19,14 @@ use telorun_cel::{
     CelEnvironmentOptions, FunctionDefinition, NominalTypeDefinition, RegisterCatalogOptions,
 };
 
+use std::sync::Arc;
+
+use telorun_cel_value::CelValue;
+use telorun_sdk_core::plain_schema_of;
+
 use crate::cel::value_types::register_value_types;
 
-/// The nine functions the host answers for — the engine's own seam, named here so a
+/// The ten functions the host answers for — the engine's own seam, named here so a
 /// consumer naming it need not name the engine.
 pub type CelHandlers = CelCatalogHandlers;
 
@@ -45,9 +50,13 @@ pub fn cel_builtin_functions() -> Vec<FunctionDefinition> {
     build_cel_language_environment().definitions().functions
 }
 
-/// Telo's dialect: the language, the function catalog over `handlers`, every value type's
-/// CEL face, and the live `Stream` type.
-pub fn build_cel_environment(handlers: CelHandlers) -> CelEnvironment {
+/// Telo's dialect: the language, the function catalog over `handlers` (its `plainSchema`
+/// handler the SDK's plain form of a schema unless `handlers` supplies one), every value
+/// type's CEL face, and the live `Stream` type.
+pub fn build_cel_environment(mut handlers: CelHandlers) -> CelEnvironment {
+    if handlers.plain_schema.is_none() {
+        handlers.plain_schema = Some(Arc::new(|schema: &CelValue| Ok(plain_schema_of(schema))));
+    }
     let mut environment = build_cel_language_environment();
     register_function_catalog(&mut environment, RegisterCatalogOptions { handlers, placeholders: catalog_placeholders(), ..RegisterCatalogOptions::default() });
     register_value_types(&mut environment);
@@ -78,6 +87,28 @@ pub fn catalog_placeholders() -> Vec<(String, String)> {
         .map(|(name, source)| {
             let text = source.as_str().unwrap_or_else(|| panic!("catalog-placeholders.json: {name} is not text"));
             (name.clone(), text.to_string())
+        })
+        .collect()
+}
+
+const DIALECT_SUPPLIED_LIBRARIES_TEXT: &str = include_str!("../../../nodejs/src/cel/dialect-supplied-libraries.json");
+
+/// The catalog libraries Telo's dialect answers itself under every host, as the pairs
+/// `catalog_function_supply` takes — read in place from the data the Node twin's
+/// `DIALECT_SUPPLIED_LIBRARIES` reads. `build_cel_environment` installs a real handler for
+/// each member, so an expression evaluated before boot may call them.
+pub fn dialect_supplied_libraries() -> Vec<(String, u32)> {
+    let held: serde_json::Value = serde_json::from_str(DIALECT_SUPPLIED_LIBRARIES_TEXT)
+        .unwrap_or_else(|cause| panic!("dialect-supplied-libraries.json is not JSON: {cause}"));
+    held.as_object()
+        .unwrap_or_else(|| panic!("dialect-supplied-libraries.json is not an object"))
+        .iter()
+        .map(|(name, version)| {
+            let version = version
+                .as_u64()
+                .and_then(|version| u32::try_from(version).ok())
+                .unwrap_or_else(|| panic!("dialect-supplied-libraries.json: {name} is not a version"));
+            (name.clone(), version)
         })
         .collect()
 }

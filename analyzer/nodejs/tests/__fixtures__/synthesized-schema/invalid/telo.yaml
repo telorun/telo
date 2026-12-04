@@ -1,0 +1,29 @@
+# Each annotation misplaced or malformed once, in a kind and in a named shape.
+kind: Telo.Library
+metadata: { name: Broken, lang: en }
+---
+kind: Telo.JsonSchema
+metadata: { name: Shape }
+schema:
+  type: object
+  properties:
+    pick: { type: object, x-telo-synthesized-schema: { from: 2/elsewhere } }
+    union:
+      anyOf:
+        - { type: object, x-telo-synthesized-schema: { schema: { type: object } } }
+        - { type: string }
+---
+kind: Telo.Definition
+metadata: { name: Kind }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    count: { type: integer }
+    plain: { type: object, x-telo-synthesized-schema: { from: 1/count } }
+    unknownKey: { type: object, x-telo-synthesized-schema: { omit: { from: 1/count }, names: [a], extra: true } }
+    notAString: { type: integer, x-telo-property-name-of: { schema: { type: object } } }
+    badNames:
+      type: string
+      x-telo-property-name-of: { pick: { schema: { type: object } }, names: { at: 1/count } }

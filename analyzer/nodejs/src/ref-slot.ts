@@ -22,9 +22,11 @@
  *     kind: [Telo.Invocable, Telo.Runnable]
  *     use: call
  *     inputs: /inputs
+ *     inputType: { … }                          # optional: the arguments the holder passes itself
+ *     restInputs: data                          # optional: the rest arrive per call as data
  *     completedWhen: /prompt                    # optional: a boolean sibling; true, the target obtains what the map leaves out
  *     outputType: { … }                         # optional: what the target must return
- *     outputTo: { slot: /verifier, member: x }  # optional: where the target's output goes
+ *     outputTo: { slot: /verifier, member: x }  # optional: where the target's output goes (`from:` a pointer into it)
  *     observes: [version, features]             # optional: need constraints it reports
  *     callsCoReferrers: { kind, slot }          # optional: dispatch calls the target's co-referrers
  */
@@ -113,6 +115,18 @@ export interface RefSlot {
    *  that carries this call's arguments. Replaces
    *  `x-telo-topology-role: inputs`. */
   inputs?: string;
+  /** A JSON Schema of the arguments the declaring resource passes the target
+   *  itself, beside the author's {@link RefSlot.inputs} map: a call site is
+   *  judged as both together against the target's input contract. Absent: the
+   *  holder passes nothing of its own. `validate-ref-slots.ts` reports a
+   *  malformed one. */
+  inputType?: Record<string, any>;
+  /** Where the target inputs neither {@link RefSlot.inputType} nor the
+   *  {@link RefSlot.inputs} map supplies come from: `data` — per call, as data
+   *  the holder judges itself, so a required one is not refused at the call
+   *  site, and every one must be serializable. Absent: they come from nowhere.
+   *  `validate-ref-slots.ts` reports any other value. */
+  restInputs?: RestInputs;
   /** JSON Pointer (same anchoring as {@link RefUseCases.by}) naming a boolean
    *  sibling: where it holds a literal `true`, the target obtains every input
    *  the {@link RefSlot.inputs} map leaves unbound before it runs, so a
@@ -144,7 +158,8 @@ export interface RefSlot {
   outputType?: Record<string, any>;
   /** Where the declaring resource hands this target's output: the member
    *  `member` of the input contract of the target at the sibling slot `slot`
-   *  (a JSON Pointer with {@link RefUseCases.by}'s anchoring). The output, null
+   *  (a JSON Pointer with {@link RefUseCases.by}'s anchoring) — the value at
+   *  `from` in the output, the whole output without it. That value, null
    *  removed — null meaning "nothing" — must fit that member. Absent: the
    *  output feeds nothing the analyzer checks. */
   outputTo?: RefOutputTo;
@@ -197,20 +212,38 @@ function readCoReferrerCall(raw: unknown): CoReferrerCall | undefined {
   return typeof kind === "string" && typeof slot === "string" ? { kind, slot } : undefined;
 }
 
+/** See {@link RefSlot.restInputs}. A closed set of sources. */
+export type RestInputs = "data";
+
+export const REST_INPUTS: readonly RestInputs[] = ["data"];
+
+export function isRestInputs(value: unknown): value is RestInputs {
+  return value === "data";
+}
+
 /** See {@link RefSlot.outputTo}. */
 export interface RefOutputTo {
   readonly slot: string;
   readonly member: string;
+  /** A JSON Pointer into the target's output naming the value handed over;
+   *  absent for the whole output (`""` is read as absent). */
+  readonly from?: string;
+}
+
+/** True for a JSON Pointer (RFC 6901), `""` included. */
+export function isJsonPointer(value: unknown): value is string {
+  return typeof value === "string" && /^(\/([^/~]|~[01])*)*$/.test(value);
 }
 
 /** The `outputTo` an annotation declares, or undefined for anything else —
- *  which `validate-ref-slots.ts` reports. */
+ *  which `output-to-slot.ts` reports. */
 export function readOutputTo(value: unknown): RefOutputTo | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const { slot, member } = value as Record<string, unknown>;
+  const { slot, member, from } = value as Record<string, unknown>;
   if (typeof slot !== "string" || !/^(\/([^/~]|~[01])+)+$/.test(slot)) return undefined;
   if (typeof member !== "string" || member.length === 0) return undefined;
-  return { slot, member };
+  if (from !== undefined && !isJsonPointer(from)) return undefined;
+  return from ? { slot, member, from } : { slot, member };
 }
 
 /** A constraint a need may state and a reference slot may observe. */
@@ -345,6 +378,8 @@ export function readRefSlot(node: Record<string, any> | undefined): RefSlot | un
   const uses = new Set<RefUse>();
   let useCases: RefUseCases | undefined;
   let inputs: string | undefined;
+  let inputType: Record<string, any> | undefined;
+  let restInputs: RestInputs | undefined;
   let completedWhen: string | undefined;
   let throwsThrough = false;
   let outputType: Record<string, any> | undefined;
@@ -362,6 +397,8 @@ export function readRefSlot(node: Record<string, any> | undefined): RefSlot | un
     for (const use of normalizeUses(obj.use)) uses.add(use);
     useCases ??= readUseCases(obj.use);
     if (typeof obj.inputs === "string") inputs ??= obj.inputs;
+    if (isHolderInputType(obj.inputType)) inputType ??= obj.inputType;
+    if (isRestInputs(obj.restInputs)) restInputs ??= obj.restInputs;
     if (typeof obj.completedWhen === "string") completedWhen ??= obj.completedWhen;
     if (obj.throwsThrough === true) throwsThrough = true;
     if (isSchemaObject(obj.outputType)) outputType ??= obj.outputType;
@@ -380,6 +417,8 @@ export function readRefSlot(node: Record<string, any> | undefined): RefSlot | un
   };
   if (useCases) slot.useCases = useCases;
   if (inputs !== undefined) slot.inputs = inputs;
+  if (inputType) slot.inputType = inputType;
+  if (restInputs) slot.restInputs = restInputs;
   if (completedWhen !== undefined) slot.completedWhen = completedWhen;
   if (throwsThrough) slot.throwsThrough = true;
   if (outputType) slot.outputType = outputType;
@@ -391,6 +430,17 @@ export function readRefSlot(node: Record<string, any> | undefined): RefSlot | un
 
 function isSchemaObject(value: unknown): value is Record<string, any> {
   return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/** An `inputType` the reader takes: a schema object naming the members the
+ *  holder passes under `properties`. */
+export function isHolderInputType(value: unknown): value is Record<string, any> {
+  return isSchemaObject(value) && isSchemaObject(value.properties);
+}
+
+/** The members a slot's holder passes itself, by name. */
+export function holderInputNames(slot: Pick<RefSlot, "inputType">): string[] {
+  return slot.inputType ? Object.keys(slot.inputType.properties as Record<string, unknown>) : [];
 }
 
 /** True when the node declares a reference slot in any accepted shape. The
@@ -415,6 +465,8 @@ export function refSlotAnnotation(slot: RefSlot): Record<string, unknown> {
   else if (slot.uses.length === 1) annotation.use = slot.uses[0];
   else if (slot.uses.length > 1) annotation.use = slot.uses;
   if (slot.inputs !== undefined) annotation.inputs = slot.inputs;
+  if (slot.inputType) annotation.inputType = slot.inputType;
+  if (slot.restInputs) annotation.restInputs = slot.restInputs;
   if (slot.completedWhen !== undefined) annotation.completedWhen = slot.completedWhen;
   if (slot.throwsThrough) annotation.throwsThrough = true;
   if (slot.outputType) annotation.outputType = slot.outputType;

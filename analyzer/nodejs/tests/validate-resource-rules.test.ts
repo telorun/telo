@@ -84,6 +84,20 @@ describe("resource rules — evaluation", () => {
     });
   });
 
+  it("calls plainSchema, which lowers a value type to the schema of its written text", () => {
+    const plain =
+      "{'title': 'Delay', 'type': 'string', 'pattern': r'^[-+]?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d|w))+)$'}";
+    const rules = (condition: string) => ({
+      type: "object",
+      "x-telo-resource-rules": [{ condition: cel(condition), code: "PLAIN", message: "is not plain" }],
+    });
+    const declared = resource({ field: { title: "Delay", "x-telo-type": { name: "Telo.Duration", minimum: "0s" } } });
+    expect(evaluateResourceRules(declared, rules(`plainSchema(self.field) == ${plain}`))).toEqual([]);
+    expect(evaluateResourceRules(declared, rules("plainSchema(self.field) == self.field"))).toMatchObject([
+      { kind: "violation", message: "is not plain" },
+    ]);
+  });
+
   it("correlates an element against itself, not against every other element", () => {
     const findings = evaluateResourceRules(
       resource({
@@ -329,7 +343,7 @@ describe("resource rules — declaration validation", () => {
     });
   });
 
-  it("rejects a host-backed function — the analyzer registers a throwing stub", () => {
+  it("rejects a function only the running host supplies, naming its library", () => {
     expect(
       declarationMessages({
         ...TABLE_SCHEMA,
@@ -337,7 +351,7 @@ describe("resource rules — declaration validation", () => {
           { condition: cel('sha256(self.ledger) != ""'), code: "C", message: "m" },
         ],
       })[0],
-    ).toMatch(/sha256\(\).*kernel supplies at boot/s);
+    ).toBe("Rule condition: 'sha256()' belongs to the 'hashing' library, which only the running host supplies, so the rule cannot run at telo check.");
   });
 
   it("rejects a non-deterministic function — a verdict that depends on when it ran", () => {

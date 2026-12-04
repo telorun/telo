@@ -187,6 +187,7 @@ export * as CollectionSourceController from "./collection-source.js";
 export * as ConversationSourceController from "./conversation-source.js";
 export * as ChatController from "./chat-controller.js";
 export * as SplitViewController from "./split-view-controller.js";
+export * as TimeSeriesChartController from "./time-series-chart-controller.js";
 export { IconButtonController, TextButtonController } from "./button-display.js";
 export * as CollectionPresentationController from "./collection-presentation.js";
 export * as ListingController from "./listing-controller.js";
@@ -203,6 +204,7 @@ export {
 export * as FormController from "./form-controller.js";
 export * as MutationController from "./mutation-controller.js";
 export * as PromptController from "./prompt-controller.js";
+export * as ObjectFieldController from "./object-field-controller.js";
 export * as FiltersController from "./filters-controller.js";
 export * as ComponentController from "./component-controller.js";
 export * as ComponentExportController from "./component-export-controller.js";
@@ -214,6 +216,8 @@ export {
   ChoiceFieldController,
   DateRangeFieldController,
   InputFieldController,
+  KeyValueFieldController,
+  ParsedTextFieldController,
   PickerFieldController,
 } from "./field-controllers.js";
 export { NavigateController, OpenPageController } from "./destination.js";

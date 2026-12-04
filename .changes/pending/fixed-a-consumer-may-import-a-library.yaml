@@ -1,0 +1,6 @@
+units:
+  analyzer: Fixed
+body: A consumer may import a library under the library's own module name even when a
+  templated kind's body declares an internal kind the library does not export; the
+  body's kinds are read in the library that wrote them, not gated by the importer's
+  alias.

@@ -228,6 +228,11 @@ to a plain one-table `SELECT … LIMIT n` inside `UPDATE … WHERE id IN (…)` 
 `DELETE … WHERE id IN (…)`; PostgreSQL refuses it beside `DISTINCT`,
 `GROUP BY`, an aggregate or `UNION`.
 
+A test that a text expression is one of a list renders as
+`<expression> = ANY(CAST(? AS text[]))`, the whole list bound as one array
+value, so a list of any length stays within the server's parameter limit; an
+empty list matches nothing.
+
 ### What a column's values arrive as
 
 A table's row projection says what type each column's values are, and a typed

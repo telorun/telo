@@ -106,6 +106,14 @@ export interface TextFindingsInputs {
   readonly bodyWriterOf: (view: ConditionedView) => ResourceManifest | undefined;
   /** The branches no configuration takes, each read once. */
   readonly deadBranches: readonly DeadBranchRun[];
+  /** What a scope path names at a place of `manifest`, as `witness` holds the
+   *  declarations its typing reads (`scope-path-schema.ts`). */
+  readonly scopeSourceAt?: (
+    manifest: ResourceManifest,
+    path: string,
+    segments: readonly string[],
+    witness: World,
+  ) => Record<string, any> | undefined;
 }
 
 function compareRank(a: Rank, b: Rank): number {
@@ -256,6 +264,13 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
       return facts ? inputs.valueKindOf(facts) : undefined;
     },
     producedSchemaAt: (manifest, path) => factsOf(manifest, path)?.produced,
+    scopeSourceAt: (manifest, path, segments) => {
+      if (!current || !inputs.scopeSourceAt) return undefined;
+      // The typing may cross references any choice decides: the reading holds
+      // at its witness alone.
+      record(space.assignment(current.witness.assignment));
+      return inputs.scopeSourceAt(manifest, path, segments, current.witness);
+    },
     writerAt: (manifest, path) => {
       const at = viewPlaces(manifest);
       return at && !forwarded(at.places, parseKeys(path), false) ? inputs.bodyWriterOf(at.view) : undefined;

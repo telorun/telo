@@ -688,12 +688,13 @@ now](filters.md#values-relative-to-now) a list of one `{ unit, offset }`.
 
 ## Nodes a renderer receives
 
-Composites and panes provide nodes of the `Ui.SpecNode` shape, which has four
+Composites and panes provide nodes of the `Ui.SpecNode` shape, which has five
 that are not written by hand in a page's tree:
 
 | `type` | Members | Is |
 | --- | --- | --- |
 | `chat` | `spec`, `basePath`, `header`, `placeholder`, `starters`, `show`, `buttons`, `composer`, `conversation`, `invalidates`, `style?`, `visible?` | the node [`Ui.Chat`](chat.md) provides, every member present |
 | `split` | `aside` — every member of a [`Ui.Aside`](split-view.md#the-aside) present — `content`, `style?`, `visible?` | the node [`Ui.SplitView`](split-view.md) provides |
+| `time-series-chart` | `series`, `label`, `from`, `to`, `mode`, `stacked`, `format`, `unit`, `zoom` | the node [`Ui.TimeSeriesChart`](time-series-chart.md) provides, every member present |
 | `navbar` | `title?`, `start`, `end`, `navigation`, `placement`, `visible?` | the node [`Ui.Navbar`](navigation.md#uinavbar) answers, every member but `title` present |
 | `navigation-column` | `navigation`, `state`, `visible?` | the node [`Ui.NavigationColumn`](navigation.md#uinavigationcolumn) answers, `state` `null` when the open groups are kept in memory |

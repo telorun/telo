@@ -1,0 +1,9 @@
+units:
+  analyzer: Fixed
+body: "A resource written inside a templated kind's body now reads the bindings its
+  referring entry binds: a node typed from its referrers (x-telo-context-from-referrer),
+  placed inline, nested or by !ref in another body entry, is typed from that entry's
+  scope rather than refused as withheld, so a composite's body can hold a chart in a
+  query node or a destination reading the row of the list that holds it. Where nothing
+  in the body binds the root, the read is still refused, naming the entry that lacks
+  it."

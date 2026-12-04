@@ -1,0 +1,5 @@
+units:
+  modules/queue-sqlite: Added
+body: "Requires the unreleased telo floor: an outbox enqueue or idempotency claim on a
+  store's own database connection now joins the store's transaction, as the zone rules
+  of this release describe."

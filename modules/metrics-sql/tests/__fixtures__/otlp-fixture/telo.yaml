@@ -1,0 +1,66 @@
+# Test fixture: hands a store OTLP-shaped metrics that no instrument produces (a
+# summary, an exponential histogram, a delta sum) and reads back the points it
+# holds exactly as stored, with every int64 as text.
+kind: Telo.Library
+metadata:
+  name: OtlpFixture
+  version: 1.0.0
+  description: Hands a metrics store OTLP points of every type and reads back what it stored, for tests.
+imports: { Metrics: ../../../../metrics }
+exports: { kinds: [Ingest, Read] }
+---
+kind: Telo.Definition
+metadata:
+  name: Ingest
+  description: Ingests the metrics of its input into the store and answers the counts the store reports.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./otlp-fixture.mjs&local_path=./otlp-fixture.ts#Ingest]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [scope, metrics]
+    properties:
+      scope: { type: object, additionalProperties: true }
+      metrics: { type: array, items: { type: object, additionalProperties: true } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [accepted, duplicates, rejected]
+    properties:
+      accepted: { type: integer }
+      duplicates: { type: integer }
+      rejected: { type: array, items: { type: object, additionalProperties: true } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Metrics.Store, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: Read
+  description: Reads every point of the named metrics in a window as the store holds them.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./otlp-fixture.mjs&local_path=./otlp-fixture.ts#Read]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [start, end]
+    properties:
+      names: { type: array, items: { type: string } }
+      start: { type: string }
+      end: { type: string }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [series]
+    properties: { series: { type: array, items: { type: object, additionalProperties: true } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Metrics.Store, use: dependency } } }

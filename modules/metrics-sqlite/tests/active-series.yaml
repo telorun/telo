@@ -1,0 +1,77 @@
+kind: Telo.Application
+metadata:
+  name: MetricsSqliteActiveSeries
+  version: 1.0.0
+  description: |
+    `maxSeriesPerMetric` counts the series that have a point in the last hour:
+    with a limit of two, a restarted replica's series are accepted once the
+    old instances have been silent for an hour, and a third active series is
+    refused.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets: [!ref appSchema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Metrics.SeriesTable
+metadata: { name: series }
+table: metric_series
+---
+kind: Metrics.PointTable
+metadata: { name: points }
+table: metric_points
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref series, !ref points]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref appSchema
+series: !ref series
+points: !ref points
+retention: 3650d
+maxSeriesPerMetric: 2
+---
+kind: Metrics.Gauge
+metadata: { name: depth }
+name: shop.depth
+---
+kind: Metrics.Write
+metadata: { name: write }
+store: !ref store
+instrument: !ref depth
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: oldReplicas
+    invoke: !ref write
+    inputs:
+      time: !cel "clock.now - duration('3h')"
+      samples: [{ labels: { job: api, instance: old-a }, value: 1 }, { labels: { job: api, instance: old-b }, value: 1 }]
+  - name: restartedReplicas
+    invoke: !ref write
+    inputs:
+      time: !cel "clock.now"
+      samples: [{ labels: { job: api, instance: new-a }, value: 1 }, { labels: { job: api, instance: new-b }, value: 1 }]
+  - name: thirdActive
+    invoke: !ref write
+    inputs:
+      time: !cel "clock.now"
+      samples: [{ labels: { job: api, instance: new-c }, value: 1 }]
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        oldReplicas: !cel "steps.oldReplicas.result"
+        restartedReplicas: !cel "steps.restartedReplicas.result"
+        thirdActive: !cel "steps.thirdActive.result"
+      expected:
+        oldReplicas: { accepted: 2, duplicates: 0, rejected: 0 }
+        restartedReplicas: { accepted: 2, duplicates: 0, rejected: 0 }
+        thirdActive: { accepted: 0, duplicates: 0, rejected: 1 }

@@ -24,7 +24,7 @@ export function importInputsSchema(
   documents: readonly ModuleDocuments[],
   /** Each module's import table, so a shape an entry names resolves in the
    *  library's own scope; absent, such a reference stays as written. */
-  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "moduleForAlias">>,
+  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "declaringModule">>,
 ): Record<string, any> | undefined {
   const found = libraryDocOf(importDoc, documents);
   if (!found) return undefined;
@@ -42,7 +42,7 @@ export function importInputsSchema(
 export function importInputsJoinSchema(
   importDoc: ResourceManifest,
   documents: readonly ModuleDocuments[],
-  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "moduleForAlias">>,
+  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "declaringModule">>,
 ): Record<string, any> | undefined {
   const found = libraryDocOf(importDoc, documents);
   if (!found) return undefined;
@@ -79,19 +79,19 @@ const BLOCKS = ["variables", "secrets"] as const;
 function blocksSchema(
   library: ResourceManifest,
   documentSet: ModuleDocuments,
-  aliasesByModule: ReadonlyMap<string, Pick<AliasResolver, "moduleForAlias">> | undefined,
+  aliasesByModule: ReadonlyMap<string, Pick<AliasResolver, "declaringModule">> | undefined,
   keep: (entry: Record<string, any>) => boolean,
   /** An expression is joined against a text parameter as a slot taking a text
    *  or the record of one, which its record branch alone admits. */
   joined = false,
 ): Record<string, any> {
-  const moduleForAlias = (alias: string): string | undefined =>
-    aliasesByModule?.get(documentSet.module)?.moduleForAlias(alias);
+  const declaringModule = (alias: string, name: string): string | undefined =>
+    aliasesByModule?.get(documentSet.module)?.declaringModule(alias, name);
   const inLibrary = (entry: Record<string, unknown>): Record<string, any> =>
     canonicalShapeSchema(
-      withCanonicalRefSentinels(entry, documentSet.module, moduleForAlias) as Record<string, any>,
+      withCanonicalRefSentinels(entry, documentSet.module, declaringModule) as Record<string, any>,
       documentSet.module,
-      moduleForAlias,
+      declaringModule,
     );
   const properties: Record<string, unknown> = {};
   for (const block of BLOCKS) {

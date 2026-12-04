@@ -134,6 +134,7 @@ A runnable entry point; **never** imported.
 - `variables` / `secrets` — each binds `env:` and/or (variables) `arg:`, plus `type:`, optional `default:` and JSON Schema keywords. The command line belongs to the root Application (`telo run [options] <path> [arguments]`, read against `arg:` bindings); no controller reads argv. Spec `kernel/specs/application-arguments.md`.
 - `ports` — inbound ports a runner knows before boot, read as `ports.X`.
 - `logging` / `tracing` / `translations` / `timeZone` — Application-only; only sinks and catalogs listed here attach.
+- `metrics` — Application-only `{ sinks, views }`: each sink a `Telo.MetricSink` collected at its own interval; one attached sink turns metrics on, with none recording costs nothing; `views` shape the streams. A controller records through `ctx.meter`. Spec `kernel/specs/metrics.md`, guide `docs/guides/metrics.md`.
 - `needs`, `lang` — as on a Library. `exports` is forbidden.
 
 ### `kind: Telo.Library`
@@ -156,7 +157,7 @@ Loaded **only** as an imported dependency.
 - `Telo.Abstract` — a non-instantiable contract. To reuse a controller under a friendlier schema, `extends` the concrete kind with `base:`.
 - `Telo.NeedType` — a kind a module can ask for (`fields`, `parameters`, `version`, `features`, `supply: root`, `unique`). Kernel-declared ones: `Telo.PublicUrl` / `Telo.PublicHostPattern` (public addresses), `Telo.DesktopHost`, `Telo.DurableDirectory`, `Telo.GeneratedSecretKey` / `Telo.GeneratedPassword`. Guide `docs/extend/need-types.md`.
 - `Telo.CelEnvironment` — an evaluator outside the kernel (a browser renderer) that `x-telo-eval: { mode: delegated }` fields delegate to.
-- Built-in invocables: `Telo.Sequence` (ordered steps behind a contract, `with:` scope), `Telo.Value` (returns a CEL-shaped value), `Telo.OpenUrl` (asks the host to open a URL).
+- Built-in invocables: `Telo.Sequence` (ordered steps behind a contract, `with:` scope), `Telo.Value` (returns a CEL-shaped value), `Telo.OpenUrl` (asks the host to open a URL). `Telo.Target` is the built-in `Telo.Service` naming what to start, in order, in the `targets:` grammar; an instance starts at most once per kernel.
 
 ## Capabilities
 
@@ -179,11 +180,12 @@ Loaded **only** as an imported dependency.
 - **Observable side effects belong in `run()`, never `init()`.** `init()` may allocate but performs no externally visible I/O. Exception: a `Telo.Provider` may acquire external resources in `init()` when each acquisition's inverse releases it completely.
 - **`init()` and `run()` RETURN what undoes them** (a `ctx.effect(reason, body)` chain); there is no `teardown()`. Spec `kernel/specs/revertible-effects.md`.
 - **Configured state is pulled, observed state is pushed**: `snapshot()` returns configuration; `ctx.setStatus(...)` reports observed state against the declared `status:` block.
+- **A document a controller's own users wrote (a stored rule, a saved query) is prepared, never created**: `ctx.prepareDeclaration(text, { references })` judges it as `telo check` judges a declaration in the controller's module and answers its diagnostics plus, when none is an error, an evaluated handle the controller expands per call and releases. Spec `kernel/specs/controller-protocol.md` §7.9.
 - Controllers resolve a `!ref` slot with `ctx.resolveRef(...)`; read configuration through `ctx.env` or declared `variables` / `secrets` (never `process.env`); key shared in-process state by `ctx.kernelInstanceId`, never module-global; reach module files with `ctx.resolveModuleFile` / `ctx.resolveControllerFile`; read the time as `ctx.now()`, never `Date.now()`.
 - **Every inbound source takes a kernel hold while armed**, in `run()`; the app exits at zero holds.
 - **`inputs`/`outputs` are VALUES; `inputType`/`outputType` are SCHEMAS.** A contract resolves to the nearest along `extends` and replaces rather than merges. `throws:` is the contract's third part. A failure carries `message` (developer) and `displayMessage` (shown to a person). Spec `kernel/specs/invocation-contract.md`.
 - `ERR_DURABLE_SUSPENDED` is a signal, not an error: everything that catches rethrows it, as it does a cancellation.
-- **One import instead of two**: when a consumer should need one import, a library owns the wiring and exports **instances** (`exports.resources`), not another module's kinds.
+- **One import instead of two**: a backend re-exports the kinds, shapes and instances of each contract it implements, so configuring it takes one import (`modules/CLAUDE.md`); a library that owns the wiring exports **instances** (`exports.resources`), and one that runs services exports a `Telo.Target` naming them, so an application starts the stack with one `targets:` entry.
 
 ## x-telo-* Schema Annotations
 
@@ -199,7 +201,7 @@ Inside `Telo.Definition` schemas. Each annotation has ONE reader in the analyzer
 - `x-telo-resource-rules` / `x-telo-referrer-rules` — CEL rules over one resource / its referrers.
 - `x-telo-type` — what a value IS (`Telo.Url`, `Telo.Duration`, `Telo.HostPath`, `Telo.Stream`, …); a union with an instance branch uses `anyOf`, never `oneOf`.
 - Text shown to a person is typed `Text` (MessageFormat 2), with `x-telo-text-*` annotations; translations are `Telo.TextTranslations` / `Telo.KeyedTranslations`. Guide `docs/extend/text-records.md`.
-- Others: `x-telo-sensitive`, `x-telo-serializable`, `x-telo-retry-for`, `x-telo-span-attribute`, `x-telo-browser-export`, `x-telo-path-params-for`, `x-telo-application-source`, `x-telo-widget`, the zone trio (`x-telo-provides-zone` / `-requires-zone` / `-violates-zone`), and the function trio (`x-telo-context-parameters-from` / `-returns-from` / `-unbound-calls`).
+- Others: `x-telo-sensitive`, `x-telo-serializable`, `x-telo-retry-for`, `x-telo-span-attribute`, `x-telo-browser-export`, `x-telo-path-params-for`, `x-telo-application-source`, `x-telo-widget`, `x-telo-synthesized-schema` / `x-telo-property-name-of`, the zone trio (`x-telo-provides-zone` / `-requires-zone` / `-violates-zone`, plus `x-telo-zone-enlists`), and the function trio (`x-telo-context-parameters-from` / `-returns-from` / `-unbound-calls`).
 - Shared fragments live at `telo://manifest#/$defs/<Name>` (`Step`, `RetryPolicy`, `JsonSchema7`, `KindSchema`, `Text`, `Clock`, `Locale`, …), owned by the analyzer.
 
 ## Host paths and module files

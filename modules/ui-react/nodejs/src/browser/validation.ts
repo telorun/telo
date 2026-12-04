@@ -66,7 +66,8 @@ export interface Reading {
 
 /**
  * Check a value against a schema in the interpreted profile — `type`, `const`,
- * `enum`, `not`, `allOf`, `anyOf`, `required`, `properties`, `items`, the list
+ * `enum`, `not`, `allOf`, `anyOf`, `required`, `properties`,
+ * `additionalProperties` and `propertyNames` (schemas), `items`, the list
  * and string lengths, `uniqueItems`, `pattern`, `format` (`date`, `date-time`)
  * and the numeric bounds — interpreting the schema as data; no code is
  * generated. Every other keyword is left to the API. One evaluator answers a
@@ -120,6 +121,15 @@ export function validate(schema: JsonSchema, value: unknown, path: string[] = []
     }
     for (const [name, member] of Object.entries((schema.properties ?? {}) as Record<string, JsonSchema>)) {
       if (value[name] !== undefined) findings.push(...validate(member, value[name], [...path, name], reading));
+    }
+    const declared = (schema.properties ?? {}) as Record<string, JsonSchema>;
+    for (const [name, member] of Object.entries(value)) {
+      if (isObject(schema.additionalProperties) && !Object.hasOwn(declared, name)) {
+        findings.push(...validate(schema.additionalProperties, member, [...path, name], reading));
+      }
+      if (isObject(schema.propertyNames) && validate(schema.propertyNames, name, [...path, name], reading).length > 0) {
+        findings.push({ path: [...path, name], text: { key: "propertyNames", values: { propertyName: name } } });
+      }
     }
   }
   return findings;

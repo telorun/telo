@@ -1,0 +1,6 @@
+units:
+  modules/ui-react: Added
+  modules/ui-react-radix: Added
+body: The time series chart node is drawn as plain SVG with a legend, drag and keyboard
+  zoom, a hover and keyboard readout and fifteen new styled parts, in the built-in look
+  and in the Radix look.

@@ -1,0 +1,951 @@
+kind: Telo.Library
+metadata:
+  name: AlertRulesUi
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Reliability]
+  description: >-
+    A rule manager page from one declaration: every alerting and recording rule
+    group with its version and health, each rule's state and last error, enable and
+    disable buttons, version history, a preview of what a rule would have fired over a
+    past range, and forms to edit or add one rule at a time. Groups declared in a
+    manifest are read-only.
+requires: { telo: ">=unreleased" }
+imports: { AlertRules: ../alert-rules, Ui: ../ui, Http: ../http-server, DataModel: ../data-model }
+exports: { kinds: [Api, Admin] }
+---
+kind: Telo.JsonSchema
+metadata: { name: GroupsAnswer, description: Every rule group on the store. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [groups]
+  properties:
+    groups:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, declared, version, interval, lastEvaluatedAt, rules, health]
+        properties:
+          name: { type: string }
+          declared: { type: boolean, description: True for a group a manifest declares. }
+          version: { type: [integer, "null"], description: Null for a declared group. }
+          interval: { type: string, description: "The interval as text, `30s`." }
+          lastEvaluatedAt: { type: [string, "null"], format: date-time }
+          rules: { type: integer }
+          health: { enum: [unknown, ok, error], description: "`error` when a rule's is, else `unknown` when a rule's is, else `ok`." }
+---
+kind: Telo.JsonSchema
+metadata: { name: RulesAnswer, description: "Every rule of every group, with its health and alerts." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [rules]
+  properties:
+    rules:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [group, rule, declared, enabled, health, lastError, lastEvaluatedAt, pending, firing]
+        properties:
+          group: { type: string }
+          rule: { type: string }
+          declared: { type: boolean }
+          enabled: { type: boolean }
+          health: { enum: [unknown, ok, error] }
+          lastError: { type: string, description: The last evaluation's error; empty when there was none. }
+          lastEvaluatedAt: { type: [string, "null"], format: date-time }
+          pending: { type: integer }
+          firing: { type: integer }
+---
+kind: Telo.JsonSchema
+metadata: { name: VersionsAnswer, description: "The versions of a saved group that changed one rule, newest first." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [versions]
+  properties:
+    versions:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [version, savedAt, savedBy, source, condition, for]
+        properties:
+          version: { type: integer }
+          savedAt: { type: string, format: date-time }
+          savedBy: { type: string, description: "`<kind>:<id>` of the actor." }
+          source: { type: string }
+          condition: { type: string, description: Empty when the rule has none. }
+          for: { type: string, description: Empty when the rule has none. }
+---
+kind: Telo.JsonSchema
+metadata: { name: PreviewAnswer, description: What a rule would have done over a past range. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [evaluations, failed, lastError, truncated, alerts]
+  properties:
+    evaluations: { type: integer }
+    failed: { type: integer }
+    lastError: { type: string, description: Empty when no evaluation failed. }
+    truncated: { type: integer }
+    alerts:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [labels, value, activeAt, firedAt, resolvedAt]
+        properties:
+          labels: { type: object, additionalProperties: { type: string } }
+          value: { type: string }
+          activeAt: { type: string, format: date-time }
+          firedAt: { type: [string, "null"], format: date-time }
+          resolvedAt: { type: [string, "null"], format: date-time }
+---
+kind: Telo.JsonSchema
+metadata: { name: RuleSwitchInput, description: A rule to turn on or off. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [group, rule]
+  properties: { group: { type: string, minLength: 1 }, rule: { type: string, minLength: 1 } }
+---
+kind: Telo.JsonSchema
+metadata: { name: SwitchAnswer, description: The rules a switch changed. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [changed]
+  properties: { changed: { type: array, items: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: PreviewRequest, description: A rule to preview and the past range it runs over. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [group, rule, start, end]
+  properties:
+    group: { type: string, minLength: 1 }
+    rule: { type: string, minLength: 1 }
+    start: { type: string, format: date-time }
+    end: { type: string, format: date-time }
+---
+kind: Telo.Definition
+metadata:
+  name: Api
+  description: >-
+    Serves what a rule manager page reads below the path it is mounted at: rule
+    groups with health, a rule's state, versions and preview, and reading or
+    writing a group guarded by its version as an ETag. Every route answers JSON,
+    acting as the request's principal.
+capability: Telo.Mount
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  examples:
+    - { ruler: !ref ruler }
+  properties:
+    ruler:
+      title: Ruler
+      description: The ruler whose declared and saved groups are listed, switched and previewed.
+      x-telo-ref: { kind: AlertRules.Ruler, use: dependency }
+mount: !ref api
+resources:
+  - { kind: AlertRules.ListGroups, metadata: { name: listGroups }, ruler: !cel "self.ruler" }
+  - { kind: AlertRules.Enable, metadata: { name: enable }, ruler: !cel "self.ruler" }
+  - { kind: AlertRules.Disable, metadata: { name: disable }, ruler: !cel "self.ruler" }
+  - { kind: AlertRules.GetRuleVersion, metadata: { name: getRuleVersion }, ruler: !cel "self.ruler" }
+  - { kind: AlertRules.Preview, metadata: { name: preview }, ruler: !cel "self.ruler" }
+  - { kind: AlertRules.GetGroup, metadata: { name: getGroup }, ruler: !cel "self.ruler" }
+  - { kind: AlertRules.SaveGroup, metadata: { name: saveGroup }, ruler: !cel "self.ruler" }
+  - { kind: AlertRules.RemoveGroup, metadata: { name: removeGroup }, ruler: !cel "self.ruler" }
+  # The ruler's source and record-target keys, as collection rows.
+  - kind: Telo.Value
+    metadata: { name: sourceKeys }
+    value:
+      rows:
+        - !for-each
+          in: !cel "self.ruler.sources"
+          as: src
+          emit: { key: !cel "src.key" }
+  - kind: Telo.Value
+    metadata: { name: recordTargetKeys }
+    value:
+      rows:
+        - !for-each
+          in: !cel "self.ruler.recordTargets"
+          as: target
+          emit: { key: !cel "target.key" }
+  # Each write reads the group at the If-Match version (the current one without
+  # it), changes it and saves it expecting that version.
+  - kind: Telo.Sequence
+    metadata: { name: writeGroupRoute }
+    inputType: &writeInput
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [group, ifMatch, actor]
+        properties:
+          group: { type: string }
+          rule: { type: string }
+          definition: { $ref: "telo:AlertRules/RuleDefinition" }
+          settings: { type: object, additionalProperties: false, required: [interval], properties: { interval: { x-telo-type: Telo.Duration }, queryOffset: { x-telo-type: Telo.Duration }, limit: { type: integer } } }
+          ifMatch: { type: [integer, "null"] }
+          create: { type: boolean, description: "Adds `definition`, refusing a name the group holds." }
+          actor: { $ref: "telo:AlertRules/Actor" }
+    steps:
+      - name: read
+        try:
+          - name: current
+            invoke: !ref getGroup
+            inputs: !cel "{'group': inputs.group, ?'version': inputs.ifMatch != null ? optional.of(inputs.ifMatch) : optional.none()}"
+          - { name: found, value: true }
+        catch:
+          - name: absent
+            if: !cel "error.code == 'GROUP_NOT_FOUND' && inputs.ifMatch == null && has(inputs.settings)"
+            then: [{ name: found, value: false }]
+            else:
+              - name: stale
+                if: !cel "error.code == 'VERSION_NOT_FOUND'"
+                then: [{ name: refused, throw: { code: PRECONDITION_FAILED, message: !interpolate "rule group \"${{ inputs.group }}\" has no version ${{ inputs.ifMatch != null ? string(inputs.ifMatch) : '' }}" } }]
+                else: [{ name: again, rethrow: {} }]
+      - name: readOnly
+        if: !cel "steps.found.result && steps.current.result.group == null"
+        then: [{ name: refused, throw: { code: GROUP_READ_ONLY, message: !interpolate "rule group \"${{ inputs.group }}\" is declared in a manifest; change it there", data: { group: !cel "inputs.group" } } }]
+      - name: missingRule
+        if: !cel "has(inputs.rule) && !has(inputs.definition) && steps.found.result && steps.current.result.group != null && !steps.current.result.group.rules.exists(r, r.name == inputs.rule)"
+        then: [{ name: refused, throw: { code: RULE_NOT_FOUND, message: !interpolate "rule group \"${{ inputs.group }}\" has no rule \"${{ inputs.rule }}\"", data: { group: !cel "inputs.group", rule: !cel "inputs.rule" } } }]
+      - name: exists
+        if: !cel "has(inputs.create) && inputs.create && has(inputs.definition) && steps.found.result && steps.current.result.group != null && steps.current.result.group.rules.exists(r, r.name == inputs.definition.name)"
+        then: [{ name: refused, throw: { code: RULE_EXISTS, message: !interpolate "rule group \"${{ inputs.group }}\" already has a rule \"${{ inputs.definition.name }}\"", data: { group: !cel "inputs.group", rule: !cel "inputs.definition.name" } } }]
+      - name: changed
+        value: !cel >-
+          cel.bind(g, steps.found.result && steps.current.result.group != null ? steps.current.result.group : {'name': inputs.group, 'interval': inputs.settings.interval, 'rules': []},
+            has(inputs.settings)
+              ? {'name': g.name, 'interval': inputs.settings.interval, ?'queryOffset': inputs.settings.?queryOffset, ?'limit': inputs.settings.?limit, 'rules': g.rules}
+              : {'name': g.name, 'interval': g.interval, ?'queryOffset': g.?queryOffset, ?'limit': g.?limit,
+                 'rules': !has(inputs.definition) ? g.rules.filter(r, r.name != inputs.rule)
+                   : has(inputs.rule) && g.rules.exists(r, r.name == inputs.rule) ? g.rules.map(r, r.name == inputs.rule ? inputs.definition : r)
+                   : g.rules + [inputs.definition]})
+      - name: save
+        try:
+          - name: saved
+            invoke: !ref saveGroup
+            inputs: !cel "{'group': steps.changed.result, 'actor': inputs.actor, ?'expectedVersion': steps.found.result ? optional.of(steps.current.result.version) : optional.none()}"
+        catch:
+          - name: conflict
+            if: !cel "error.code == 'VERSION_CONFLICT' && inputs.ifMatch != null"
+            then: [{ name: refused, throw: { code: PRECONDITION_FAILED, message: !cel "error.message" } }]
+            else:
+              - name: invalid
+                if: !cel "error.code == 'RULE_INVALID' && has(inputs.definition)"
+                then:
+                  - name: refused
+                    throw:
+                      code: RULE_INVALID
+                      message: !cel "error.message"
+                      data:
+                        issues: !cel >-
+                          cel.bind(i, cel.bind(at, enumerate(steps.changed.result.rules).filter(p, p.value.name == inputs.definition.name), size(at) > 0 ? at[0].index : 0),
+                            error.data.issues.map(x, x.pointer.startsWith('/group/rules/' + string(i) + '/') || x.pointer == '/group/rules/' + string(i)
+                              ? {'pointer': '/body' + x.pointer.substring(size('/group/rules/' + string(i))), 'code': x.code, 'message': x.message}
+                              : x))
+                else: [{ name: again, rethrow: {} }]
+    outputs: { version: !cel "steps.saved.result.version", changed: !cel "steps.saved.result.changed" }
+  - kind: Telo.Sequence
+    metadata: { name: readRuleRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [group, rule], properties: { group: { type: string }, rule: { type: string } } }
+    steps:
+      - { name: current, invoke: !ref getGroup, inputs: { group: !cel "inputs.group" } }
+      - name: readOnly
+        if: !cel "steps.current.result.group == null"
+        then: [{ name: refused, throw: { code: GROUP_READ_ONLY, message: !interpolate "rule group \"${{ inputs.group }}\" is declared in a manifest; change it there", data: { group: !cel "inputs.group" } } }]
+      - name: found
+        value: !cel "steps.current.result.group != null ? steps.current.result.group.rules.filter(r, r.name == inputs.rule) : []"
+      - name: missing
+        if: !cel "size(steps.found.result) == 0"
+        then: [{ name: refused, throw: { code: RULE_NOT_FOUND, message: !interpolate "rule group \"${{ inputs.group }}\" has no rule \"${{ inputs.rule }}\"", data: { group: !cel "inputs.group", rule: !cel "inputs.rule" } } }]
+    outputs: { version: !cel "steps.current.result.version", rule: !cel "steps.found.result[0]" }
+  - kind: Telo.Sequence
+    metadata: { name: versionsRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [group, rule]
+        properties: { group: { type: string }, rule: { type: string } }
+    steps:
+      - name: current
+        invoke: !ref getRuleVersion
+        inputs: { group: !cel "inputs.group", rule: !cel "inputs.rule" }
+      - name: listed
+        value: !cel "steps.current.result.version == null ? [] : [steps.current.result]"
+      - name: next
+        value: !cel "steps.current.result.version == null ? 0 : steps.current.result.version - 1"
+      # The newest 50 versions of the group, each read once.
+      - name: earlier
+        while: !cel "steps.next.result > 0 && size(steps.listed.result) < 50"
+        do:
+          - name: read
+            try:
+              - name: version
+                invoke: !ref getRuleVersion
+                inputs: { group: !cel "inputs.group", rule: !cel "inputs.rule", version: !cel "steps.next.result" }
+              - { name: listed, value: !cel "steps.listed.result + [steps.version.result]" }
+            catch:
+              - name: absent
+                if: !cel "error.code != 'RULE_NOT_FOUND'"
+                then: [{ name: again, rethrow: {} }]
+          - { name: next, value: !cel "steps.next.result - 1" }
+    outputs:
+      versions: !cel >-
+        cel.bind(l, steps.listed.result,
+          enumerate(l).filter(p, p.index == size(l) - 1 || l[p.index + 1].digest != p.value.digest).map(p, {
+            'version': p.value.version,
+            'savedAt': p.value.savedAt,
+            'savedBy': p.value.actor != null ? p.value.actor.kind + ':' + p.value.actor.id : '',
+            'source': p.value.definition != null && type(p.value.definition.source) == string ? p.value.definition.source : '',
+            'condition': p.value.definition != null && has(p.value.definition.condition) ? p.value.definition.condition : '',
+            'for': p.value.definition != null && 'for' in p.value.definition ? string(p.value.definition['for']) : ''
+          }))
+  - kind: Http.Api
+    metadata: { name: api }
+    catches:
+      - { when: !cel "error.code == 'PREVIEW_INVALID'", status: 400, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'RULE_INVALID' && error.data.issues.exists(x, x.pointer.startsWith('/body'))", status: 400, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'PRECONDITION_FAILED'", status: 412, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'VERSION_CONFLICT'", status: 409, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'RULE_EXISTS'", status: 409, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'GROUP_READ_ONLY'", status: 403, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'GROUP_NOT_FOUND'", status: 404, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'RULE_NOT_FOUND'", status: 404, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'VERSION_NOT_FOUND'", status: 404, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'RULE_INVALID'", status: 422, content: { application/problem+json: {} } }
+    routes:
+      - request:
+          method: GET
+          path: /sources
+          schema:
+            query:
+              type: object
+              properties:
+                key.in: { type: array, items: { type: string } }
+                limit: { type: string }
+                cursor: { type: string }
+        handler: !ref sourceKeys
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "'key.in' in request.query ? result.rows.filter(r, r.key in request.query['key.in']) : result.rows"
+                  total: !cel "size('key.in' in request.query ? result.rows.filter(r, r.key in request.query['key.in']) : result.rows)"
+                  next: null
+      - request:
+          method: GET
+          path: /record-targets
+          schema:
+            query:
+              type: object
+              properties:
+                key.in: { type: array, items: { type: string } }
+                limit: { type: string }
+                cursor: { type: string }
+        handler: !ref recordTargetKeys
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "'key.in' in request.query ? result.rows.filter(r, r.key in request.query['key.in']) : result.rows"
+                  total: !cel "size('key.in' in request.query ? result.rows.filter(r, r.key in request.query['key.in']) : result.rows)"
+                  next: null
+      - request:
+          method: POST
+          path: "/groups/{group}/rules"
+          schema: { body: { $ref: "telo:AlertRules/RuleDefinition" } }
+        handler: !ref writeGroupRoute
+        inputs: { group: !cel "request.params.group", definition: !cel "request.body", create: true, ifMatch: null, actor: !cel "request.principal != null && request.principal.subject != '' ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject} : {'kind': 'system', 'id': 'ui'}" }
+        returns:
+          - status: 201
+            headers: { ETag: !cel "'\"' + string(result.version) + '\"'" }
+            content: { application/json: { body: !cel "result" } }
+      - request: { method: GET, path: "/groups/{group}" }
+        handler: !ref getGroup
+        inputs: { group: !cel "request.params.group" }
+        returns:
+          - status: 200
+            when: !cel "result.version != null"
+            headers: { ETag: !cel "'\"' + string(result.version) + '\"'" }
+            content: { application/json: { body: !cel "result" } }
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: PUT
+          path: "/groups/{group}"
+          schema:
+            headers: { type: object, properties: { if-match: { type: string, pattern: "^\"[1-9][0-9]{0,17}\"$", description: "The ETag of the group as it was read; the write is refused with 412 once the group has another version." } } }
+            body: { type: object, additionalProperties: false, required: [interval], properties: { interval: { x-telo-type: Telo.Duration }, queryOffset: { x-telo-type: Telo.Duration }, limit: { type: integer, minimum: 0 } } }
+        handler: !ref writeGroupRoute
+        inputs: { group: !cel "request.params.group", settings: !cel "request.body", ifMatch: !cel "'if-match' in request.headers ? int(request.headers['if-match'].substring(1, size(request.headers['if-match']) - 1)) : null", actor: !cel "request.principal != null && request.principal.subject != '' ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject} : {'kind': 'system', 'id': 'ui'}" }
+        returns:
+          - status: 200
+            headers: { ETag: !cel "'\"' + string(result.version) + '\"'" }
+            content: { application/json: { body: !cel "result" } }
+      - request: { method: DELETE, path: "/groups/{group}" }
+        handler: !ref removeGroup
+        inputs: { group: !cel "request.params.group", actor: !cel "request.principal != null && request.principal.subject != '' ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject} : {'kind': 'system', 'id': 'ui'}" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request: { method: GET, path: "/groups/{group}/rules/{rule}" }
+        handler: !ref readRuleRoute
+        inputs: { group: !cel "request.params.group", rule: !cel "request.params.rule" }
+        returns:
+          - status: 200
+            headers: { ETag: !cel "'\"' + string(result.version) + '\"'" }
+            content: { application/json: { body: !cel "result.rule" } }
+      - request:
+          method: PUT
+          path: "/groups/{group}/rules/{rule}"
+          schema:
+            headers: { type: object, properties: { if-match: { type: string, pattern: "^\"[1-9][0-9]{0,17}\"$", description: "The ETag of the group as it was read; the write is refused with 412 once the group has another version." } } }
+            body: { $ref: "telo:AlertRules/RuleDefinition" }
+        handler: !ref writeGroupRoute
+        inputs: { group: !cel "request.params.group", rule: !cel "request.params.rule", definition: !cel "request.body", ifMatch: !cel "'if-match' in request.headers ? int(request.headers['if-match'].substring(1, size(request.headers['if-match']) - 1)) : null", actor: !cel "request.principal != null && request.principal.subject != '' ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject} : {'kind': 'system', 'id': 'ui'}" }
+        returns:
+          - status: 200
+            headers: { ETag: !cel "'\"' + string(result.version) + '\"'" }
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: DELETE
+          path: "/groups/{group}/rules/{rule}"
+          schema:
+            headers: { type: object, properties: { if-match: { type: string, pattern: "^\"[1-9][0-9]{0,17}\"$", description: "The ETag of the group as it was read; the write is refused with 412 once the group has another version." } } }
+        handler: !ref writeGroupRoute
+        inputs: { group: !cel "request.params.group", rule: !cel "request.params.rule", ifMatch: !cel "'if-match' in request.headers ? int(request.headers['if-match'].substring(1, size(request.headers['if-match']) - 1)) : null", actor: !cel "request.principal != null && request.principal.subject != '' ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject} : {'kind': 'system', 'id': 'ui'}" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request: { method: GET, path: /groups }
+        handler: !ref listGroups
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  groups: !cel >-
+                    result.groups.map(g, {
+                      'name': g.name,
+                      'declared': g.declared,
+                      'version': g.version,
+                      'interval': string(g.interval),
+                      'lastEvaluatedAt': g.lastEvaluation != null ? g.lastEvaluation.at : null,
+                      'rules': size(g.rules),
+                      'health': g.rules.exists(r, r.health == 'error') ? 'error'
+                        : g.rules.exists(r, r.health == 'unknown') ? 'unknown' : 'ok'
+                    })
+      - request: { method: GET, path: /rules }
+        handler: !ref listGroups
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rules: !cel >-
+                    flatten(result.groups.map(g, g.rules.map(r, {
+                      'group': g.name,
+                      'rule': r.name,
+                      'declared': g.declared,
+                      'enabled': r.enabled,
+                      'health': r.health,
+                      'lastError': r.lastError != null ? r.lastError : '',
+                      'lastEvaluatedAt': r.lastEvaluatedAt,
+                      'pending': r.pending,
+                      'firing': r.firing
+                    })))
+      - request:
+          method: POST
+          path: /rules/enable
+          schema: { body: { type: object, additionalProperties: false, required: [group, rule], properties: { group: { type: string, minLength: 1 }, rule: { type: string, minLength: 1 } } } }
+        handler: !ref enable
+        inputs:
+          group: !cel "request.body.group"
+          rules: !cel "[request.body.rule]"
+          actor: !cel >-
+            request.principal != null && request.principal.subject != ''
+              ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject}
+              : {'kind': 'system', 'id': 'ui'}
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: POST
+          path: /rules/disable
+          schema: { body: { type: object, additionalProperties: false, required: [group, rule], properties: { group: { type: string, minLength: 1 }, rule: { type: string, minLength: 1 } } } }
+        handler: !ref disable
+        inputs:
+          group: !cel "request.body.group"
+          rules: !cel "[request.body.rule]"
+          actor: !cel >-
+            request.principal != null && request.principal.subject != ''
+              ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject}
+              : {'kind': 'system', 'id': 'ui'}
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: GET
+          path: /versions
+          schema:
+            query:
+              type: object
+              required: [group, rule]
+              properties: { group: { type: string, minLength: 1 }, rule: { type: string, minLength: 1 } }
+        handler: !ref versionsRoute
+        inputs: { group: !cel "request.query.group", rule: !cel "request.query.rule" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: POST
+          path: /preview
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              required: [group, rule, start, end]
+              properties:
+                group: { type: string, minLength: 1 }
+                rule: { type: string, minLength: 1 }
+                start: { x-telo-type: Telo.Timestamp }
+                end: { x-telo-type: Telo.Timestamp }
+        handler: !ref preview
+        inputs:
+          rule: { group: !cel "request.body.group", name: !cel "request.body.rule" }
+          start: !cel "request.body.start"
+          end: !cel "request.body.end"
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  evaluations: !cel "result.evaluations"
+                  failed: !cel "result.failed"
+                  lastError: !cel "result.lastError != null ? result.lastError : ''"
+                  truncated: !cel "result.truncated"
+                  alerts: !cel >-
+                    result.alerts.map(a, {
+                      'labels': a.labels,
+                      'value': string(a.value),
+                      'activeAt': a.activeAt,
+                      'firedAt': a.firedAt,
+                      'resolvedAt': a.resolvedAt
+                    })
+---
+kind: Telo.Definition
+metadata: { name: RuleFields, description: "A saved rule's definition without `source`, which the editor it is entered in fixes." }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema: { omit: { schema: { $ref: "telo:AlertRules/RuleDefinition" } }, names: [source] }
+---
+kind: Telo.Definition
+metadata: { name: RuleWriteInput, description: "A rule definition, and the group and rule name a write replaces it at." }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema:
+    add: { add: { schema: { $ref: "telo:AlertRules/RuleDefinition" } }, name: group, schema: { type: string, minLength: 1 }, required: true }
+    name: rule
+    schema: { type: string, minLength: 1 }
+    required: true
+---
+kind: Telo.Definition
+metadata: { name: RuleCreateInput, description: "A rule definition, and the group it is added to." }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema: { add: { schema: { $ref: "telo:AlertRules/RuleDefinition" } }, name: group, schema: { type: string, minLength: 1 }, required: true }
+---
+# Named, so the forms read it by reference.
+kind: Self.RuleFields
+metadata: { name: RuleEntry }
+---
+kind: Telo.JsonSchema
+metadata: { name: KeyRow, description: "A key of the ruler's sources or record targets." }
+schema: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string, title: Key } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RuleCreateChoice, description: The group a new rule is added to and the source it reads. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [group, source]
+  properties:
+    group: { type: string, minLength: 1, title: Group }
+    source: { type: string, minLength: 1, title: Source }
+---
+kind: Telo.JsonSchema
+metadata: { name: GroupAnswer, description: A rule group as read whole. }
+schema: { type: object, required: [declared], properties: { declared: { type: boolean } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RuleChoice, description: The rule whose versions the page shows. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [group, rule]
+  properties:
+    group: { type: string, minLength: 1, title: Group }
+    rule: { type: string, minLength: 1, title: Rule }
+---
+kind: Telo.JsonSchema
+metadata: { name: PreviewChoice, description: The rule the page previews and the past range it runs over. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [group, rule, start, end]
+  properties:
+    group: { type: string, minLength: 1, title: Group }
+    rule: { type: string, minLength: 1, title: Rule }
+    start: { type: string, format: date-time, title: From }
+    end: { type: string, format: date-time, title: Until }
+---
+kind: Telo.Definition
+metadata:
+  name: Admin
+  description: >-
+    A rule manager drawn on a page: the rule groups with health, each rule's
+    state with enable and disable buttons, a rule's version history and preview,
+    and forms to edit or add a rule. A group declared in a manifest is read-only.
+capability: Telo.Provider
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref rulesApi, basePath: /api/rules }
+  properties:
+    api:
+      title: API
+      description: The rule manager API the page reads and writes, whose ruler's sources the rule editor offers.
+      x-telo-ref: { kind: Self.Api, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+    sources:
+      title: Sources
+      description: >-
+        Fields for a source's arguments, by the ruler's source key, entered
+        before every other argument of that source. A source whose arguments
+        need no field of their own needs no entry.
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [fields]
+        properties:
+          fields:
+            title: Fields
+            description: The field kinds entering this source's arguments, top to bottom.
+            type: array
+            items: { type: object, x-telo-ref: { kind: Ui.Field, use: call } }
+  x-telo-resource-rules:
+    - resolve: [/api/ruler]
+      condition: !cel "!has(self.sources) || self.sources.all(k, k in self.api.ruler.?sources.orValue({}))"
+      code: ALERT_RULES_UI_SOURCE_UNKNOWN
+      message: names a source the ruler does not declare; key `sources` by the ruler's own source keys.
+resources:
+  - kind: Ui.CollectionOptions
+    metadata: { name: recordTargetOptions }
+    model: !ref KeyRow
+    value: !path "row.key"
+    label: !cel "row.key"
+    source:
+      kind: Ui.CollectionSource
+      basePath: !cel "self.basePath + '/record-targets'"
+      collection: { kind: DataModel.Collection, model: !ref KeyRow, key: key, query: { filters: [{ property: key, operator: in }], sort: [] } }
+  # One rule editor per ruler source, editing the rule `ruleChoice` names:
+  # the rule's own fields, and its `inputs` as one record over the source's
+  # arguments.
+  - !for-each
+    metadata: { name: ruleForms }
+    in: !cel "self.api.ruler.sources"
+    as: src
+    emit:
+      kind: Ui.Form
+      model: !ref RuleEntry
+      initialValues: !cel "data"
+      fields:
+        - type
+        - name
+        - kind: Ui.ObjectField
+          property: inputs
+          model: { kind: AlertRules.SourceInputType, source: !cel "self.api.ruler.sources[src.key]" }
+          fields:
+            - !for-each
+              in: !cel "self.sources[src.key].fields"
+              as: field
+              emit: !cel "field.value"
+            - "*"
+        - { kind: Ui.InputField, property: condition, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.InputField, property: for, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.InputField, property: keepFiringFor, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.InputField, property: onNoData, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.InputField, property: onError, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.KeyValueField, property: labels, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.KeyValueField, property: annotations, visible: !cel "values.type == 'alerting'" }
+        - kind: Ui.ChoiceField
+          property: record
+          visible: !cel "values.type == 'recording'"
+          options: !ref recordTargetOptions
+        - "*"
+      onSubmit:
+        mutation:
+          kind: Ui.Mutation
+          method: PUT
+          inputModel: { kind: Self.RuleWriteInput }
+          url: { path: !cel "self.basePath + '/groups/{group}/rules/{rule}'", pathParams: { group: !cel "input.group", rule: !cel "input.rule" } }
+          invalidates: [!cel "self.basePath + '/rules'", !cel "self.basePath + '/groups'", !cel "self.basePath + '/versions'"]
+        inputs:
+          group: !cel "form.group"
+          rule: !cel "form.rule"
+          type: !cel "values.type"
+          name: !cel "values.name"
+          source: !cel "src.key"
+          inputs: !cel "values.inputs"
+          condition: !cel "values.condition"
+          for: !cel "values['for']"
+          keepFiringFor: !cel "values.keepFiringFor"
+          onNoData: !cel "values.onNoData"
+          onError: !cel "values.onError"
+          labels: !cel "values.labels"
+          annotations: !cel "values.annotations"
+          record: !cel "values.record"
+  # One form per ruler source adding a rule to the group `ruleCreateChoice`
+  # names.
+  - !for-each
+    metadata: { name: ruleCreateForms }
+    in: !cel "self.api.ruler.sources"
+    as: src
+    emit:
+      kind: Ui.Form
+      model: !ref RuleEntry
+      afterSubmit: again
+      fields:
+        - type
+        - name
+        - kind: Ui.ObjectField
+          property: inputs
+          model: { kind: AlertRules.SourceInputType, source: !cel "self.api.ruler.sources[src.key]" }
+          fields:
+            - !for-each
+              in: !cel "self.sources[src.key].fields"
+              as: field
+              emit: !cel "field.value"
+            - "*"
+        - { kind: Ui.InputField, property: condition, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.InputField, property: for, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.InputField, property: keepFiringFor, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.InputField, property: onNoData, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.InputField, property: onError, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.KeyValueField, property: labels, visible: !cel "values.type == 'alerting'" }
+        - { kind: Ui.KeyValueField, property: annotations, visible: !cel "values.type == 'alerting'" }
+        - kind: Ui.ChoiceField
+          property: record
+          visible: !cel "values.type == 'recording'"
+          options: !ref recordTargetOptions
+        - "*"
+      onSubmit:
+        mutation:
+          kind: Ui.Mutation
+          method: POST
+          inputModel: { kind: Self.RuleCreateInput }
+          url: { path: !cel "self.basePath + '/groups/{group}/rules'", pathParams: { group: !cel "input.group" } }
+          invalidates: [!cel "self.basePath + '/rules'", !cel "self.basePath + '/groups'"]
+        inputs:
+          group: !cel "form.group"
+          type: !cel "values.type"
+          name: !cel "values.name"
+          source: !cel "src.key"
+          inputs: !cel "values.inputs"
+          condition: !cel "values.condition"
+          for: !cel "values['for']"
+          keepFiringFor: !cel "values.keepFiringFor"
+          onNoData: !cel "values.onNoData"
+          onError: !cel "values.onError"
+          labels: !cel "values.labels"
+          annotations: !cel "values.annotations"
+          record: !cel "values.record"
+  - kind: Ui.Form
+    metadata: { name: ruleCreateChoice }
+    model: !ref RuleCreateChoice
+    state: { key: alertRulesCreate, address: true }
+    fields:
+      - group
+      - kind: Ui.ChoiceField
+        property: source
+        options:
+          kind: Ui.CollectionOptions
+          model: !ref KeyRow
+          value: !path "row.key"
+          label: !cel "row.key"
+          source:
+            kind: Ui.CollectionSource
+            basePath: !cel "self.basePath + '/sources'"
+            collection: { kind: DataModel.Collection, model: !ref KeyRow, key: key, query: { filters: [{ property: key, operator: in }], sort: [] } }
+  - kind: Ui.Form
+    metadata: { name: ruleChoice }
+    model: !ref RuleChoice
+    state: { key: alertRulesRule, address: true }
+  - kind: Ui.Form
+    metadata: { name: previewChoice }
+    model: !ref PreviewChoice
+    state: { key: alertRulesPreview, address: true }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      type: stack
+      children:
+        - type: query
+          query:
+            kind: Ui.Query
+            model: !ref GroupsAnswer
+            url: !cel "self.basePath + '/groups'"
+          content:
+            - type: list
+              heading: Rule groups
+              rows: !cel "data.groups"
+              columns:
+                - { header: Group, value: !cel "row.name" }
+                - { header: Version, value: !cel "row.version != null ? string(row.version) : 'declared, read-only'" }
+                - { header: Interval, value: !cel "row.interval" }
+                - { header: Rules, value: !cel "string(row.rules)" }
+                - { header: Health, value: !cel "row.health" }
+                - { type: time, header: Last evaluated, value: !cel "row.lastEvaluatedAt" }
+        - type: query
+          query:
+            kind: Ui.Query
+            model: !ref RulesAnswer
+            url: !cel "self.basePath + '/rules'"
+          content:
+            - type: list
+              heading: Rules
+              rows: !cel "data.rules"
+              columns:
+                - { header: Group, value: !cel "row.group" }
+                - { header: Rule, value: !cel "row.rule" }
+                - { header: Enabled, value: !cel "row.enabled ? 'yes' : 'no'" }
+                - { header: Health, value: !cel "row.health" }
+                - { header: Last error, value: !cel "row.lastError" }
+                - { header: Pending, value: !cel "string(row.pending)" }
+                - { header: Firing, value: !cel "string(row.firing)" }
+                - { type: time, header: Last evaluated, value: !cel "row.lastEvaluatedAt" }
+              rowActions:
+                - mutation:
+                    kind: Ui.Mutation
+                    inputModel: !ref RuleSwitchInput
+                    outputModel: !ref SwitchAnswer
+                    url: !cel "self.basePath + '/rules/enable'"
+                    invalidates: [!cel "self.basePath + '/rules'", !cel "self.basePath + '/groups'"]
+                  inputs: { group: !cel "row.group", rule: !cel "row.rule" }
+                  label: Enable
+                  enabled:
+                    - { condition: !cel "!row.declared", message: Declared in a manifest; change it there. }
+                    - { condition: !cel "!row.enabled", message: Already enabled. }
+                - mutation:
+                    kind: Ui.Mutation
+                    inputModel: !ref RuleSwitchInput
+                    outputModel: !ref SwitchAnswer
+                    url: !cel "self.basePath + '/rules/disable'"
+                    invalidates: [!cel "self.basePath + '/rules'", !cel "self.basePath + '/groups'"]
+                  inputs: { group: !cel "row.group", rule: !cel "row.rule" }
+                  label: Disable
+                  enabled:
+                    - { condition: !cel "!row.declared", message: Declared in a manifest; change it there. }
+                    - { condition: !cel "row.enabled", message: Already disabled. }
+        - { type: composite, ref: !ref ruleChoice }
+        - type: query
+          query:
+            kind: Ui.Query
+            form: !ref ruleChoice
+            model: !ref VersionsAnswer
+            url:
+              path: !cel "self.basePath + '/versions'"
+              queryParams: { group: !cel "form.group", rule: !cel "form.rule" }
+          content:
+            - type: list
+              heading: Versions
+              rows: !cel "data.versions"
+              columns:
+                - { header: Version, value: !cel "string(row.version)" }
+                - { type: time, header: Saved, value: !cel "row.savedAt" }
+                - { header: Saved by, value: !cel "row.savedBy" }
+                - { header: Source, value: !cel "row.source" }
+                - { header: Condition, value: !cel "row.condition" }
+                - { header: For, value: !cel "row.for" }
+        - type: query
+          query:
+            kind: Ui.Query
+            form: !ref ruleChoice
+            model: !ref AlertRules.RuleDefinition
+            url:
+              path: !cel "self.basePath + '/groups/{group}/rules/{rule}'"
+              pathParams: { group: !cel "form.group", rule: !cel "form.rule" }
+          content:
+            - !for-each
+              in: !cel "self.api.ruler.sources"
+              as: src
+              emit: { type: composite, ref: !ref "ruleForms[src.key]", visible: !cel "data.source == src.key" }
+        - { type: composite, ref: !ref ruleCreateChoice }
+        - type: query
+          query:
+            kind: Ui.Query
+            form: !ref ruleCreateChoice
+            model: !ref GroupAnswer
+            url:
+              path: !cel "self.basePath + '/groups/{group}'"
+              pathParams: { group: !cel "form.group" }
+              queryParams: { source: !cel "form.source" }
+          content:
+            - !for-each
+              in: !cel "self.api.ruler.sources"
+              as: src
+              emit: { type: composite, ref: !ref "ruleCreateForms[src.key]", visible: !cel "!data.declared && form.source == src.key" }
+        - { type: composite, ref: !ref previewChoice }
+        - type: query
+          query:
+            kind: Ui.Query
+            form: !ref previewChoice
+            model: !ref PreviewAnswer
+            url: !cel "self.basePath + '/preview'"
+            input:
+              method: POST
+              model: !ref PreviewRequest
+              body: { group: !cel "form.group", rule: !cel "form.rule", start: !cel "form.start", end: !cel "form.end" }
+          content:
+            - type: list
+              heading: Preview
+              rows: !cel "data.alerts"
+              columns:
+                - { header: Labels, value: !cel "string(row.labels)" }
+                - { header: Value, value: !cel "row.value" }
+                - { type: time, header: Active, value: !cel "row.activeAt" }
+                - { type: time, header: Fired, value: !cel "row.firedAt" }
+                - { type: time, header: Resolved, value: !cel "row.resolvedAt" }
+provide: !ref view

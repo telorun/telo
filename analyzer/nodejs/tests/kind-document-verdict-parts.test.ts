@@ -1,47 +1,35 @@
 import { describe, expect, it } from "vitest";
-import type { ResourceDefinition } from "@telorun/sdk";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { observeDocumentStages } from "../src/cel-site-judgements.js";
 import { observeShapeVerdicts } from "../src/named-shape-reader.js";
 import { observeEvalModeBranchRenders } from "../src/eval-mode-branch-findings.js";
 import { loadGenerated } from "./configuration-cost-fixtures.js";
-import { outputToProblems, type OutputToReads } from "../src/output-to-slot.js";
+import { heldOutputToProblems, type OutputToReads } from "../src/output-to-slot.js";
 import { shapeValueSchemaFromProblems, valueSchemaFromProblems } from "../src/validate-value-schema-location.js";
 
 /** The two kind-document verdicts that may read a named shape: what each reads
  *  of a shape is a reading's answer, held where the reading says. */
 
 describe("outputTo of a kind", () => {
-  const definition = { kind: "Telo.Definition", metadata: { name: "Holder" } } as unknown as ResourceDefinition;
   const schema = {
     type: "object",
     properties: {
       source: { "x-telo-ref": { kind: "Source", use: "call", outputTo: { slot: "/target", member: "body" } } },
-      target: { "x-telo-ref": { kind: "Target", use: "call" } },
+      target: { $ref: "telo:Lib/Target" },
     },
   };
-  const resolve = () => ({ kind: "Telo.Definition", metadata: { name: "Target" } }) as unknown as ResourceDefinition;
 
-  it("holds each refusal where the reading of the contract it read holds", () => {
-    const contract = { $ref: "telo:Lib/Input" };
+  it("holds each refusal where the reading of the sibling it followed holds", () => {
     const reads: OutputToReads<string> = {
       everywhere: "all",
-      follow: (node, document, segments, at) => {
-        if (node !== contract) {
-          let at2: Record<string, any> | undefined = node;
-          for (const segment of segments) at2 = at2?.properties?.[segment];
-          return [{ node: at2, held: at }];
-        }
-        return [
-          { node: { type: "object", properties: { body: {} } }, held: `${at}&flag` },
-          { node: { type: "object", properties: {} }, held: `${at}&!flag` },
-        ];
-      },
-      inputContract: () => contract,
+      follow: (_node, _document, _segments, at) => [
+        { node: { "x-telo-ref": { kind: "Target", use: "call" } }, held: `${at}&flag` },
+        { node: { type: "string" }, held: `${at}&!flag` },
+      ],
     };
-    const problems = outputToProblems(definition, schema, resolve, reads);
+    const problems = heldOutputToProblems(schema, "'Holder'", "schema", reads);
     expect(problems.map((p) => p.held)).toEqual(["all&!flag"]);
-    expect(problems[0]!.message).toContain("declares no member 'body'");
+    expect(problems[0]!.message).toContain("'/target' is not a reference slot");
   });
 });
 
@@ -65,9 +53,10 @@ describe("x-telo-value-schema-from of a kind", () => {
 });
 
 /** `n` verifier kinds, each with an input contract naming a shape of its own
- *  that declares the `presentation` member — and a value-schema-from location
- *  its kind lacks — only where a choice of its own holds; one holder per
- *  verifier hands a source's output to it as that member. */
+ *  that declares a value-schema-from location its kind lacks only where a
+ *  choice of its own holds; one holder per verifier hands a source's output to
+ *  it through a slot a shape of its own declares a reference slot only where
+ *  the same choice holds. */
 function shapeVerdicts(n: number): string {
   const lines = ["kind: Telo.Application", "metadata: { name: ShapeVerdicts }", "variables:"];
   for (let i = 1; i <= n; i++) lines.push(`  flag${i}: { env: FLAG_${i}, type: boolean, default: false }`);
@@ -89,6 +78,13 @@ function shapeVerdicts(n: number): string {
       "  then: { type: object, properties: { presentation: { type: string }, value: { x-telo-value-schema-from: /absent } } }",
       "  else: { type: object, properties: { other: { type: string } } }",
       "---",
+      "kind: Telo.JsonSchema",
+      `metadata: { name: S${i} }`,
+      "schema: !if",
+      `  if: !cel "variables.flag${i}"`,
+      `  then: { x-telo-ref: { kind: Self.Verifier${i}, use: call } }`,
+      "  else: { type: string }",
+      "---",
       "kind: Telo.Definition",
       `metadata: { name: Verifier${i} }`,
       "capability: Telo.Invocable",
@@ -104,7 +100,7 @@ function shapeVerdicts(n: number): string {
       "  type: object",
       "  properties:",
       "    source: { x-telo-ref: { kind: Self.Source, use: call, outputTo: { slot: /verifier, member: presentation } } }",
-      `    verifier: { x-telo-ref: { kind: Self.Verifier${i}, use: call } }`,
+      `    verifier: { $ref: "telo://Self/S${i}" }`,
     );
   }
   return lines.join("\n") + "\n";

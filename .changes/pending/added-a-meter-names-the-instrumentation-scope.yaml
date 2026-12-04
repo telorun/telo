@@ -1,0 +1,7 @@
+units:
+  sdk: Added
+body: A `Meter` names the instrumentation scope it creates under as `scope` (`{ name,
+  version? }`, exported as `InstrumentScope`). The controller protocol's `Meter.Create`
+  gains the required `scope` field, `module` or `controller`, and a Rust controller
+  reads the second meter as `ResourceContext::controller_meter()`. Breaking for an
+  implementor of `ResourceContext` or `Meter`, which must now provide them.

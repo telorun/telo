@@ -1,4 +1,4 @@
-import { celScalarTypeOf, readValueTypeSlot, RuntimeError, type ResourceContext, type TextRecord } from "@telorun/sdk";
+import { plainSchemaNode, plainSchemaOf, RuntimeError, type ResourceContext, type TextRecord } from "@telorun/sdk";
 import { labelsOf, schemaText, textContextOf, type ValueLabel } from "./spec-texts.js";
 
 export type JsonSchema = Record<string, any>;
@@ -8,16 +8,27 @@ const SCALARS = new Set(["string", "number", "integer", "boolean"]);
 // The same reading as `modelSchema` in modules/crud/nodejs/src/model-schema.ts; keep the two alike.
 /** The JSON Schema a `model:` slot names — a live shape, an inline declaration,
  *  a reference the registry holds, or a schema written in place. */
-export function modelSchema(model: unknown, ctx: ResourceContext, owner: string, slot = "model"): JsonSchema {
+export function modelSchema(model: unknown, ctx: ResourceContext, owner: string, slot = "model", own = true): JsonSchema {
+  const declared = declaredModel(model, ctx, owner, slot, own);
+  return closeSchema(declared, declared, ctx);
+}
+
+/** The JSON Schema a `model:` slot names as declared — the shape a derived
+ *  declaration there stands for first — each reference in it
+ *  kept, naming its shape by canonical identity (`telo:<Module>/<Shape>`). */
+export function declaredModel(model: unknown, ctx: ResourceContext, owner: string, slot = "model", own = true): JsonSchema {
+  // `own: false` reads another resource's slot, which this context's declaration does not hold.
+  const derived = own ? ctx.resolveSynthesizedSchema?.(`/${slot.split(".").join("/")}`) : undefined;
+  if (derived) return derived as JsonSchema;
   if (model && typeof model === "object") {
     const value = model as Record<string, any>;
-    if (value.schema && typeof value.schema === "object") return closeSchema(value.schema, value.schema, ctx);
+    if (value.schema && typeof value.schema === "object") return value.schema;
     const key = typeof value.$ref === "string" ? value.$ref : value.name;
     if (typeof key === "string") {
       const found = ctx.lookupSchema(key);
-      if (found) return closeSchema(found as JsonSchema, found, ctx);
+      if (found) return found as JsonSchema;
     } else if (value.type || value.properties) {
-      return closeSchema(value, value, ctx);
+      return value;
     }
   }
   throw new RuntimeError("ERR_REF_UNRESOLVED", `${owner}: '${slot}' does not name a data shape.`);
@@ -44,6 +55,16 @@ export function isScalar(property: JsonSchema): boolean {
 /** What a form control can enter: one plain value, or a list of them. The one
  *  definition every form's default field set and field check read. */
 export function isEnterable(property: JsonSchema): boolean {
+  return unionBranches(plainSchemaOf(property)).filter(isEnterableBranch).length === 1;
+}
+
+/** The nodes a fit is judged over: a union's branches (`anyOf` with no `type`), else the property itself. */
+export function unionBranches(property: JsonSchema): JsonSchema[] {
+  if (property.type !== undefined || !Array.isArray(property.anyOf)) return [property];
+  return property.anyOf.filter((branch: unknown): branch is JsonSchema => branch !== null && typeof branch === "object" && !Array.isArray(branch));
+}
+
+function isEnterableBranch(property: JsonSchema): boolean {
   if (isScalar(property)) return true;
   const types = plainTypes(property);
   const items = property.items;
@@ -207,7 +228,7 @@ export function mergedSchema(target: Shape | undefined, reader: ShapeReader): Js
 
 /** `node`, read in `document`, as a schema that needs nothing else to be read: every reference
  *  followed and inlined, a shape that leads back to itself kept finite as a local `$defs` entry,
- *  a value type and an untyped numeric enum in the plain `type` it stands for. The names of the
+ *  a value type in its plain JSON form and an untyped numeric enum in the plain `type` it stands for. The names of the
  *  entries come from the order the walk meets them, so the same shapes are the same text. */
 export function closeSchema(node: JsonSchema, document: JsonSchema, ctx: ResourceContext): JsonSchema {
   const closer = new SchemaCloser(ctx);
@@ -351,12 +372,10 @@ class SchemaCloser {
     return out;
   }
 
-  /** A value type that is a JSON scalar, and a numeric enum or constant, say their `type`; an unsigned one also its `format`, which is what puts a value in the representation it is declared in. */
-  private normalized(node: JsonSchema): JsonSchema {
-    const base = readValueTypeSlot(node)?.entry;
-    const unsigned = base?.representation === "json" && celScalarTypeOf(base) === "uint" && node.format === undefined;
-    if (node.type !== undefined) return unsigned ? { ...node, format: "uint64" } : node;
-    if (base?.representation === "json" && base.base !== undefined) return { ...node, type: base.base, ...(unsigned ? { format: "uint64" } : {}) };
+  /** A value type in its plain JSON form — what its values are written as, its `x-telo-type` dropped — and an untyped numeric enum or constant in the `type` it stands for. */
+  private normalized(source: JsonSchema): JsonSchema {
+    const node = plainSchemaNode(source, (sub) => sub);
+    if (node.type !== undefined) return node;
     const values: unknown[] | undefined = Array.isArray(node.enum) ? node.enum : "const" in node ? [node.const] : undefined;
     const numbers = values?.filter((value) => value !== null);
     if (!numbers || numbers.length === 0 || !numbers.every((value) => typeof value === "number")) return node;

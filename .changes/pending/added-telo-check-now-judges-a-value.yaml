@@ -1,0 +1,8 @@
+units:
+  analyzer: Added
+body: "telo check now judges a value a library's template body hands one of its own
+  internal resources at the consumer that writes it: a forwarded outputTo misfit, a
+  slot's kind and a rule reading through such a resource are refused before the app
+  runs, never confused with a consumer resource of the same name. A dispatch reaching a
+  re-exported instance and a handler naming the same instance through its owner are now
+  seen as one call target."

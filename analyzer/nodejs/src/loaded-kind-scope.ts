@@ -2,6 +2,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { isKindDocument } from "./kind-declaration.js";
 import type { LoadedGraph, LoadedModule } from "./loaded-types.js";
 import { isModuleKind } from "./module-kinds.js";
+import { parseExportEntry } from "./flatten-for-analyzer.js";
 
 /**
  * A written kind resolved over a LOADED graph, before any registry exists: the
@@ -30,6 +31,28 @@ export function importTarget(graph: LoadedKindScope, mod: LoadedModule, alias: s
   for (const file of filesOf(mod)) {
     const edge = graph.importEdges.get(file.source)?.get(alias);
     if (edge) return graph.modules.get(edge.targetSource);
+  }
+  return undefined;
+}
+
+/** The module declaring the instance or named shape `name` that `mod` reaches
+ *  through its import `alias`: the import's target, or — where its
+ *  `exports.resources` re-exports the name (`<Alias>.<name>`) — the module that
+ *  entry leads to, followed through every hop. The module a named shape's
+ *  canonical id names, as `AliasResolver.declaringModule` answers it. */
+export function exportOwner(graph: LoadedKindScope, mod: LoadedModule, alias: string, name: string): LoadedModule | undefined {
+  const seen = new Set<LoadedModule>();
+  let target = importTarget(graph, mod, alias);
+  while (target && !seen.has(target)) {
+    seen.add(target);
+    const doc = target.owner.manifests.find((m) => m && isModuleKind(m.kind)) as { exports?: { resources?: unknown } } | undefined;
+    const entries = Array.isArray(doc?.exports?.resources) ? (doc!.exports!.resources as unknown[]) : [];
+    const entry = entries
+      .filter((e): e is string => typeof e === "string")
+      .map(parseExportEntry)
+      .find((e) => e.name === name);
+    if (!entry?.alias || entry.alias === "Self") return target;
+    target = importTarget(graph, target, entry.alias);
   }
   return undefined;
 }

@@ -10,11 +10,13 @@ import {
   celUint,
   valueTypeOf,
 } from "@telorun/sdk";
-import { resolveSchemaReference } from "./schema-reference.js";
+import { declaredShapeOf } from "./derived-shape.js";
+import { resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
 import { AliasResolver, moduleScopedDefResolver, type ModuleScopes } from "./alias-resolver.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { isResolvedReference } from "./resolved-reference.js";
-import { scopeReadAt } from "./scoped-name-resolver.js";
+import { referenceLookup, scopeReadAt } from "./scoped-name-resolver.js";
+import type { ScopeSite } from "./scope-address.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import { DefinitionRegistry } from "./definition-registry.js";
 import {
@@ -59,6 +61,9 @@ export function analyzerContractScope(
     resolveIn: resolve.in,
     declarationsFor: () => declarations,
     projectionModules: projectionModules(defs, aliases, scopes),
+    // The registry's lookup, so a walk reads a shape some configuration varies
+    // as the key's environment holds it, as the validator does.
+    shapes: defs.shapeLookup,
   };
 }
 
@@ -78,6 +83,12 @@ export function projectionModules(
       const table = moduleAliasScope({ module }, aliases, scopes.aliasesByModule);
       return "moduleForAlias" in table && typeof table.moduleForAlias === "function"
         ? (table as AliasResolver).moduleForAlias(alias)
+        : undefined;
+    },
+    declaringModule(module, alias, name) {
+      const table = moduleAliasScope({ module }, aliases, scopes.aliasesByModule);
+      return "declaringModule" in table && typeof table.declaringModule === "function"
+        ? (table as AliasResolver).declaringModule(alias, name)
         : undefined;
     },
     effectiveKind: (definition) => defs.effectiveKindOf(definition as ResourceDefinition),
@@ -139,6 +150,9 @@ export interface ContractScope {
   /** How a projection hop reads the flattened list's module stamps. Absent,
    *  every reference resolves by name alone. */
   projectionModules?: ProjectionModules;
+  /** The named-shape lookup a schema walk crosses a canonical `$ref` through,
+   *  where the declarations answer none (`DeclarationRequests.shapes`). */
+  shapes?: NamedShapeLookup;
 }
 
 /** The fallback for a target that declares no contract: anything goes. Not
@@ -220,7 +234,7 @@ export interface NamedShapeScope {
   /** The declarations a module-and-name lookup asks by name. */
   readonly declarations: DeclarationRequests;
   /** The holder's import table, and each imported library's own declarations. */
-  readonly modules?: Pick<ProjectionModules, "moduleForAlias" | "libraries">;
+  readonly modules?: Pick<ProjectionModules, "declaringModule" | "libraries">;
 }
 
 /**
@@ -253,25 +267,37 @@ export function resolveNamedShape(
         ? holderMetadata.module
         : undefined;
 
+  // Through the resolution seam: a bound reference where its binding locates
+  // it, an alias in the module declaring the shape, a bare or `Self` name in the
+  // holder's module — reading a scope member's scope first, whatever
+  // module-level id the canonical pass stamped beside it.
+  const written = !stamped || isResolvedReference(typeField);
+  const lookup = referenceLookup(
+    named,
+    holderModule,
+    (alias) => scope.modules?.declaringModule(holderModule, alias, named.name),
+    written ? scopeReadAt(holder) : undefined,
+  );
+  if (lookup === undefined && !stamped) return undefined;
   let module = holderModule;
-  if (stamped) {
+  let within: ScopeSite | undefined;
+  if (lookup?.by === "bound") {
+    module = lookup.module;
+    within = lookup.within;
+  } else if (stamped) {
     module = stamped.moduleName;
-  } else if (named.alias !== undefined && named.alias !== "Self") {
-    module = scope.modules?.moduleForAlias(holderModule, named.alias);
-    if (module === undefined) return undefined;
+    if (lookup?.by === "scoped") within = lookup.within;
+  } else if (lookup?.by === "imported") {
+    module = lookup.module;
+  } else if (lookup?.by === "scoped") {
+    within = lookup.within;
   }
   const name = stamped?.typeName ?? named.name;
 
   const isShape = (candidate: Record<string, any> | undefined): boolean =>
     !!candidate &&
     isTypeKind(candidate.kind, scope.declarations) &&
-    !!candidate.schema &&
-    typeof candidate.schema === "object";
-  // A bare or `Self` name written in a scope member reads its scope first,
-  // whatever module-level id the canonical pass stamped beside it.
-  const written = !stamped || isResolvedReference(typeField);
-  const within =
-    written && (named.alias === undefined || named.alias === "Self") ? scopeReadAt(holder) : undefined;
+    declaredShapeOf(candidate, scope.declarations) !== undefined;
   const names = scope.declarations.names;
   const member = names.scopeMember(name, within);
   const declared = member
@@ -292,7 +318,7 @@ export function resolveNamedShape(
   if (!isShape(declared)) return undefined;
 
   const schema = resolveTypeFieldToSchema(
-    { schema: declared!.schema, extends: declared!.extends },
+    { schema: declaredShapeOf(declared, scope.declarations), extends: declared!.extends },
     scope.declarations,
     declared,
   );
@@ -323,6 +349,7 @@ export function valueSchemaHostOf(
       namedContractShape(value)
         ? resolveNamedShape(value, holder, shapes)?.schema
         : resolveTypeFieldToSchema(value, declared, holder),
+    ...(declared.shapes ?? scope.shapes ? { shapes: declared.shapes ?? scope.shapes } : {}),
   };
 }
 

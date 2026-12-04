@@ -20,10 +20,22 @@ import { DiagnosticSeverity, type AnalysisDiagnostic, type AnalysisContext } fro
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { isModuleKind } from "./module-kinds.js";
+import { inheritedCapability } from "./extends-resolution.js";
 import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { acceptsInline } from "./normalize-inline-resources.js";
-import { importPathThrough, MANIFEST_READING, scopeReadAt, ScopedNameResolver } from "./scoped-name-resolver.js";
+import {
+  answerLookup,
+  importPathThrough,
+  manifestNames,
+  MANIFEST_READING,
+  referenceLookup,
+  resolveReference,
+  scopeReadAt,
+  ScopedNameResolver,
+  type ReferenceName,
+  type ReferenceResolver,
+} from "./scoped-name-resolver.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { injectedNeedOf } from "./need-type.js";
 import { scopeSiteKey, type ScopeSite } from "./scope-address.js";
@@ -350,15 +362,13 @@ function checkKind(
         .filter((d) => d.kind !== "Telo.Abstract")
         .map((d) => `${d.metadata.module}.${d.metadata.name}`);
       const options = concrete.length > 0 ? concrete : [...subtypeKinds];
-      // With nothing loaded that implements the target there is no list to
-      // offer, so the message says what this kind IS instead — which is the
-      // half the author can act on ("it declares 'Telo.Invocable'" points
-      // straight at a boot target that should have been an invoke step).
-      const declared = registry.resolve(resolved)?.capability;
+      // What this kind IS, beside what would fit: its effective capability is
+      // the half the author acts on ('Telo.Invocable' at a boot target points
+      // at an invoke step), so it is stated whatever the list holds.
+      const capability = inheritedCapability(registry.resolve(resolved), (k) => registry.resolve(k));
       errors.push(
-        options.length > 0
-          ? `'${kind}' does not implement '${targetKind}' (known implementations: ${options.join(", ")})`
-          : `'${kind}' does not implement '${targetKind}'${declared ? ` — it declares '${declared}'` : ""}`,
+        `'${kind}'${capability ? ` (capability '${capability}')` : ""} does not implement '${targetKind}'` +
+          (options.length > 0 ? ` (known implementations: ${options.join(", ")})` : ""),
       );
     } else {
       const options = subtypeKinds.size > 0 ? ` or a subtype (${[...subtypeKinds].join(", ")})` : "";
@@ -547,6 +557,14 @@ export function validateReferences(
     computedRefSlotPaths = computedReferencePaths(r, definition, registry, aliases, aliasesByModule);
   };
 
+  // A bound reference names any declaration the analysis holds, a dependency's
+  // code included: a member through the scopes declared below, a module-level
+  // one among every named declaration.
+  const declaredBy = manifestNames(resources);
+  const boundIn: ReferenceResolver<ResourceManifest> = {
+    resolve: (name, module, within) => names.resolve(name, module, within),
+    inModule: (name, module, importPath) => declaredBy.inModule(name, module, importPath),
+  };
   const siteScope: ReferenceSiteScope = {
     registry,
     aliases,
@@ -554,6 +572,7 @@ export function validateReferences(
     moduleLoaded,
     exportedIn: (name, module, importPath) => exportedBy.inModule(name, module, importPath),
     resolveLocal: (name, module, within) => names.resolve(name, module, within),
+    boundIn,
     callableSlots: callableSlotContext,
   };
 
@@ -607,19 +626,16 @@ export function validateReferences(
     // name same module first, an alias through that module's import.
     resolveTarget: (ref: Record<string, any>, path?: string) => {
       if (typeof ref.name !== "string") return undefined;
-      if (typeof ref.alias === "string" && ref.alias !== "Self") {
-        const target = moduleAliasScope(r.metadata, aliases, aliasesByModule).moduleForAlias(
-          ref.alias,
-        );
-        return target === undefined
-          ? undefined
-          : (exportedBy.inModule(ref.name, target, importPathThrough(r, ref.alias)) as
-              | Record<string, any>
-              | undefined);
-      }
-      return names.resolve(ref.name, moduleOf(r), scopeReadAt(r, path)) as
-        | Record<string, any>
-        | undefined;
+      const scope = moduleAliasScope(r.metadata, aliases, aliasesByModule);
+      return resolveReference(
+        { resolve: (name, module, within) => names.resolve(name, module, within), inModule: (name, module, importPath) => exportedBy.inModule(name, module, importPath) },
+        ref as ReferenceName,
+        moduleOf(r),
+        (alias) => scope.moduleForAlias(alias),
+        scopeReadAt(r, path),
+        r,
+        boundIn,
+      ) as Record<string, any> | undefined;
     },
   });
   const reportFailure = (r: ResourceManifest, failure: SchemaFromFailure) => {
@@ -705,6 +721,8 @@ export interface ReferenceSiteScope {
   exportedIn(name: string, module: string, importPath: readonly string[] | undefined): ResourceManifest | undefined;
   /** What a bare name resolves to among the resolution targets, scope first. */
   resolveLocal(name: string, module: string | undefined, within: ScopeSite | undefined): ResourceManifest | undefined;
+  /** Every declaration the analysis holds, where a bound reference is read. */
+  readonly boundIn: ReferenceResolver<ResourceManifest>;
   callableSlots(): CallableSlotContext;
 }
 
@@ -835,37 +853,35 @@ export function referenceSiteDiagnostics(
     ];
   }
 
+  // What the reference names, through the one resolution seam: a bound
+  // reference where its binding locates it, wherever this site stands.
+  const lookup = referenceLookup(refVal, moduleOfManifest(r), (alias) => aliases.moduleForAlias(alias), within, r);
+  const referent =
+    lookup === undefined
+      ? undefined
+      : answerLookup(
+          lookup,
+          { resolve: scope.resolveLocal, inModule: (name, module, path) => scope.exportedIn(name, module!, path) },
+          scope.boundIn,
+        );
   const out: AnalysisDiagnostic[] = [];
-  // 2. Kind check
-  const objectTarget = scope.resolveLocal(refVal.name, moduleOfManifest(r), within);
-  const crossModule = typeof refVal.alias === "string" && refVal.alias !== "Self";
-  const referentModule = crossModule ? aliases.moduleForAlias(refVal.alias as string) : undefined;
+  // 2. Kind check. Whether the referent is a library input's stand-in is read
+  // off what the name resolves to here, unless the reference is bound.
+  const injected = lookup?.by === "bound" ? referent : scope.resolveLocal(refVal.name, moduleOfManifest(r), within);
   const kindErrors = kindVerdict(
-    checkKind(refVal.kind, entry, registry, aliases, isInjectedDeclaration(objectTarget)),
-    crossModule
-      ? referentModule
-        ? scope.exportedIn(refVal.name, referentModule, importPathThrough(r, refVal.alias as string))
-        : undefined
-      : objectTarget,
-    crossModule ? `${refVal.alias}.${refVal.name}` : refVal.name,
+    checkKind(refVal.kind, entry, registry, aliases, isInjectedDeclaration(injected)),
+    referent,
+    lookup?.by === "bound" || refVal.alias === undefined || refVal.alias === "Self" ? refVal.name : `${refVal.alias}.${refVal.name}`,
   );
   if (kindErrors.length > 0) {
     out.push(found("REFERENCE_KIND_MISMATCH", `${resourceLabel}: reference at '${concretePath}' → ${kindErrors.join("; ")}`));
   }
 
-  // 3. Resolution check — resource with this name must exist.
-  let exists: boolean;
-  if (crossModule) {
-    // Cross-module ref resolved by Phase 2.5: validated against the forwarded
-    // exports when loaded; in partial context (module not loaded) resolvable.
-    const module = aliases.moduleForAlias(refVal.alias as string);
-    exists =
-      !module ||
-      !scope.moduleLoaded(module) ||
-      scope.exportedIn(refVal.name, module, importPathThrough(r, refVal.alias as string)) !== undefined;
-  } else {
-    exists = objectTarget !== undefined;
-  }
+  // 3. Resolution check — resource with this name must exist. A cross-module
+  // reference into a module this analysis did not load (a partial context), or
+  // through an alias reaching none, is resolvable.
+  const exists =
+    lookup === undefined || (lookup.by === "imported" && !scope.moduleLoaded(lookup.module)) || referent !== undefined;
   if (!exists) {
     out.push(found("UNRESOLVED_REFERENCE", `${resourceLabel}: reference at '${concretePath}' → resource '${refVal.name}' not found`));
   }

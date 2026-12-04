@@ -130,6 +130,12 @@ input:
   names no form in `form`"), also inside a query node nested in one whose query
   names a form — a node's trees bind `form` from their own query only. A `form`
   that is not a `Ui.Form` is `REFERENCE_KIND_MISMATCH`.
+- **In the trees, the record the answer was read for.** In `content`, `form` is
+  the record the drawn `data` was read for, one snapshot per answer, never a
+  newer settled record: a form placed there — an edit form saving with
+  `form.group` — sends what the drawn `data` belongs to, until the query reads
+  again (`conformance/form-placement.json`). `url` and `input.body` read the
+  live record.
 - **Sent.** Until the form first holds a valid record, a query whose `url` or
   `input.body` reads `form` is not sent at all and its nodes draw nothing, not
   even their `loading` tree. A body member whose chain over `query` or `params`

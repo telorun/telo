@@ -1,0 +1,5 @@
+units:
+  kernel: Added
+body: The Rust kernel refuses an application's `metrics:` block with
+  `ERR_UNSUPPORTED_MANIFEST_FEATURE`, as it refuses `tracing:`, rather than run with
+  every metric it asked for silently absent.

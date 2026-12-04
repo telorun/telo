@@ -1,0 +1,15 @@
+# A library declaring two instruments with one name, spelled in two cases.
+kind: Telo.Library
+metadata: { name: DuplicateLib, version: 1.0.0, description: Declares two instruments with one name. }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../.. }
+exports: { kinds: [] }
+---
+kind: Metrics.Counter
+metadata: { name: first }
+name: shop.x
+---
+kind: Metrics.ObservableGauge
+metadata: { name: second }
+name: Shop.X
+observe: { kind: Telo.Value, value: { measurements: [{ value: 1 }] } }

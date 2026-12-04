@@ -1,0 +1,6 @@
+units:
+  modules/metrics-sqlite: Added
+body: "Keep application metrics in the SQLite database beside the application's data:
+  one import gives the series and points tables, the store with retention, downsampling
+  and a series limit, and every instrument, sink, query kind and the maintenance service
+  of the metrics module."

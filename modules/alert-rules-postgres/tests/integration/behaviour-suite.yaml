@@ -1,0 +1,86 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesPostgresSuite
+  version: 1.0.0
+  description: |
+    The SQL rule store's behaviour suite against a real PostgreSQL, through the one import of this module.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Suite:
+    source: ../../../alert-rules-sql/tests/__fixtures__/behaviour-suite
+    resources:
+      connection: !ref db
+      store: !ref mainStore
+      shared: !ref sharedStore
+      kept: !ref keptStore
+  AlertRules: ../..
+  Postgres: ../../../postgres
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets:
+  - !ref appSchema
+  - !ref Suite.suite
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Postgres.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref mainGroups, !ref mainState, !ref sharedGroups, !ref sharedState, !ref keptGroups, !ref keptState, !ref fired]
+---
+kind: AlertRules.GroupTable
+metadata: { name: mainGroups }
+table: main_groups
+---
+kind: AlertRules.StateTable
+metadata: { name: mainState }
+table: main_state
+---
+kind: AlertRules.Store
+metadata: { name: mainStore }
+connection: !ref db
+schema: !ref appSchema
+groups: !ref mainGroups
+state: !ref mainState
+---
+kind: AlertRules.GroupTable
+metadata: { name: sharedGroups }
+table: shared_groups
+---
+kind: AlertRules.StateTable
+metadata: { name: sharedState }
+table: shared_state
+---
+kind: AlertRules.Store
+metadata: { name: sharedStore }
+connection: !ref db
+schema: !ref appSchema
+groups: !ref sharedGroups
+state: !ref sharedState
+---
+kind: AlertRules.GroupTable
+metadata: { name: keptGroups }
+table: kept_groups
+---
+kind: AlertRules.StateTable
+metadata: { name: keptState }
+table: kept_state
+---
+kind: AlertRules.Store
+metadata: { name: keptStore }
+connection: !ref db
+schema: !ref appSchema
+groups: !ref keptGroups
+state: !ref keptState
+---
+kind: Postgres.Table
+metadata: { name: fired }
+table: alert_rules_fired
+columns: { name: { type: text, nullable: false } }

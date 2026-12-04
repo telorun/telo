@@ -1,0 +1,59 @@
+# Queries whose labels do not fit the gauge a recorder writes them to: one keeps
+# a label the gauge does not declare, one feeds a label (text) to an integer
+# attribute.
+kind: Telo.Library
+metadata: { name: RecorderMisfit, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../.., Store: ../../memory-store, Recorder: ../../recorder }
+exports: { resources: [seed, undeclaredLabel, textIntoInteger] }
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: requests }
+name: test.requests
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [code, route]
+    properties: { code: { type: integer }, route: { type: string } }
+---
+kind: Metrics.Gauge
+metadata: { name: byRoute }
+name: test.requests_by_route
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [route], properties: { route: { type: string } } }
+---
+kind: Metrics.Gauge
+metadata: { name: byCode }
+name: test.requests_by_code
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [code], properties: { code: { type: integer } } }
+---
+kind: Metrics.Write
+metadata: { name: seed }
+store: !ref store
+instrument: !ref requests
+---
+kind: Recorder.Recorder
+metadata: { name: undeclaredLabel }
+source:
+  kind: Metrics.Query
+  source: !ref store
+  expr: { aggregate: sum, by: [route, code], expr: { metric: !ref requests } }
+record: { kind: Metrics.Write, store: !ref store, instrument: !ref byRoute }
+---
+kind: Recorder.Recorder
+metadata: { name: textIntoInteger }
+source:
+  kind: Metrics.Query
+  source: !ref store
+  expr: { aggregate: sum, by: [code], expr: { metric: !ref requests } }
+record: { kind: Metrics.Write, store: !ref store, instrument: !ref byCode }
+

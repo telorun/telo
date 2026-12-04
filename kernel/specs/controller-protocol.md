@@ -43,7 +43,7 @@ carrier it meets.
 - `6. Invocation` — dispatch in both directions, and the per-call concerns that ride with it: cancellation, zones, spans, synchronous calls.
 - `7. Resolution & schema` — turning what a manifest says into what a controller can use: references, schemas, and compiled values.
 - `8. Channels` — flow-controlled byte streams, which is how anything too large or too long-lived to be one payload crosses.
-- `9. Host facilities` — what a controller reads from the runtime hosting it: logging, child manifests, module files, the environment, the sockets a host supplies.
+- `9. Host facilities` — what a controller reads from the runtime hosting it: logging, metrics, child manifests, module files, the environment, the sockets a host supplies.
 
 **Out of scope, deliberately:**
 
@@ -75,7 +75,7 @@ an incompatible controller and an incompatible peer are the same fact, discovere
 at different moments, and a second code would only invite a caller to handle one
 and not the other.
 
-### 0.3 Generation `telo-10`
+### 0.3 Generation `telo-11`
 
 One generation counter covers both carriers, reported in the handshake (§4.1) and
 written into a native controller's PURL as `abi=telo-<n>`.
@@ -84,31 +84,32 @@ written into a native controller's PURL as `abi=telo-<n>`.
   buffers across the C ABI, described only by the ABI crate's own layout. This
   specification does **not** retroactively describe it, and a generation `3`
   controller keeps loading exactly as it does today.
-- **Generations `4`, `5`, `6`, `7`, `8` and `9` are withdrawn, and nothing ever
+- **Generations `4`, `5`, `6`, `7`, `8`, `9` and `10` are withdrawn, and nothing ever
   spoke any of them.** `4` was the first generation this specification defined, and its
   value encoding named the typed frame's millisecond timestamp payload. `5` moved
   the value encoding to `durable-execution.md` §6's typed frame. `6` added the two
   need operations (§7.5). `7` added `Runtime.Run`'s `inputs` carrying `needs`
   (§9.2) and `Throws.DisplayMessage` (§7.6). `8` added `Translations.Lookup`
   (§7.7), its answer carrying the keyed texts of the instance's kind. `9` added
-  `Span.Carrier` (§6.5). No carrier implemented any of them and no artifact could
-  declare one, so each is superseded rather than kept readable.
-- **Generation `10` is the generation this specification defines.** It is `9`'s
-  message set plus `Ref.CoReferrers` (§7.1), the three listener messages
-  (§9.4), `Controller.Run`'s `inputs` (§5.2), `TimeZone.Resolve` (§7.8) and
-  `Session.Open`'s `clockOffsetMs` (§4.2) —
-  additive within `10`, which no
-  carrier speaks yet — with the same
-  value encoding:
+  `Span.Carrier` (§6.5). `10` added `Ref.CoReferrers` (§7.1), the three listener
+  messages (§9.4), `Controller.Run`'s `inputs` (§5.2), `TimeZone.Resolve` (§7.8)
+  and `Session.Open`'s `clockOffsetMs` (§4.2). No carrier implemented any of them
+  and no artifact could declare one, so each is superseded rather than kept
+  readable.
+- **Generation `11` is the generation this specification defines.** It is `10`'s
+  message set plus the six meter messages (§9.5), `Schema.Synthesized`
+  (§7.2) and `Declaration.Prepare` / `Declaration.Release` (§7.9), its zone entry keyed by a `keys` list where `10`'s had one `key`
+  (§6.4), with the same value encoding:
   `durable-execution.md` §6's typed frame, whose timestamp payload is RFC 3339
-  with a trimmed nanosecond fraction. It is the value in
+  with a trimmed nanosecond fraction. No carrier speaks it yet, so it grows
+  additively until one does. It is the value in
   `sdk/controller-protocol/generation.json`, and every `Session.Hello` a
   conformance vector carries states it.
-- **No artifact may declare `abi=telo-10` until the ABI carrier lands.** A
+- **No artifact may declare `abi=telo-11` until the ABI carrier lands.** A
   declaration reaching a kernel that does not implement the carrier MUST be
   refused with `ERR_CONTROLLER_HOST_INCOMPATIBLE`. Until then the ABI crate's
   `TELO_ABI_VERSION` stays `3`, which is what keeps the published `abi=telo-3`
-  controller candidates valid: specifying `10` does not retire `3`.
+  controller candidates valid: specifying `11` does not retire `3`.
 
 ### 0.4 Related specifications
 
@@ -227,6 +228,10 @@ other side sends, or by the lifetime of something already handled:
 | channel | the opener | `Channel.Close` |
 | child run | kernel | `Runtime.Exited` |
 | listener | kernel | `Listener.Release` |
+| instrument | kernel | the session |
+| registration | kernel | `Meter.Unregister` |
+| prepared declaration | kernel | `Declaration.Release`, or the teardown of the instance that prepared it |
+| observable callback | controller | the registration that carries it |
 
 A handle a peer does not recognise is a protocol violation, terminal for the
 carrier instance (§3.5). A runtime MUST NOT silently ignore one: a stale instance
@@ -261,6 +266,8 @@ One row per message, in the lexical order of the file names in
 | `Controller.SinkFlush` | `kernel-to-controller` | `5. Lifecycle` | no | no |
 | `Controller.SinkWrite` | `kernel-to-controller` | `5. Lifecycle` | no | no |
 | `Controller.Snapshot` | `kernel-to-controller` | `5. Lifecycle` | no | yes |
+| `Declaration.Prepare` | `controller-to-kernel` | `7. Resolution & schema` | no | no |
+| `Declaration.Release` | `controller-to-kernel` | `7. Resolution & schema` | no | no |
 | `Dispatch.DetachSettle` | `controller-to-kernel` | `6. Invocation` | no | no |
 | `Dispatch.Detach` | `controller-to-kernel` | `6. Invocation` | no | no |
 | `Dispatch.InvokeResolved` | `controller-to-kernel` | `6. Invocation` | no | yes |
@@ -282,6 +289,12 @@ One row per message, in the lexical order of the file names in
 | `Log.LevelFor` | `controller-to-kernel` | `9. Host facilities` | yes | no |
 | `Log.Threshold` | `kernel-to-controller` | `9. Host facilities` | no | no |
 | `Log.Write` | `controller-to-kernel` | `9. Host facilities` | no | no |
+| `Meter.Create` | `controller-to-kernel` | `9. Host facilities` | yes | no |
+| `Meter.Enabled` | `kernel-to-controller` | `9. Host facilities` | no | no |
+| `Meter.Observe` | `kernel-to-controller` | `9. Host facilities` | no | yes |
+| `Meter.Record` | `controller-to-kernel` | `9. Host facilities` | no | no |
+| `Meter.Register` | `controller-to-kernel` | `9. Host facilities` | yes | no |
+| `Meter.Unregister` | `controller-to-kernel` | `9. Host facilities` | no | no |
 | `Module.ControllerFile` | `controller-to-kernel` | `9. Host facilities` | no | no |
 | `Module.File` | `controller-to-kernel` | `9. Host facilities` | no | no |
 | `Native.File` | `controller-to-kernel` | `9. Host facilities` | no | no |
@@ -299,6 +312,7 @@ One row per message, in the lexical order of the file names in
 | `Schema.Check` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Schema.Compile` | `controller-to-kernel` | `7. Resolution & schema` | no | no |
 | `Schema.Resolve` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
+| `Schema.Synthesized` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Schema.Validate` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Session.Close` | `kernel-to-controller` | `4. Session` | no | yes |
 | `Session.Hello` | `kernel-to-controller` | `4. Session` | no | no |
@@ -425,7 +439,7 @@ A **response** frame carries the requester's `id` and the same `type`, and its
   on the failure and writes it as that entry's `host_stack`, whatever the code
   (`kernel/specs/logging.md` §4.2).
   `displayMessage`, `inputPointer`, `location`, `frames`, `droppedFramesCount` and
-  `hostStack` are additive members within `telo-10`, which no carrier speaks yet.
+  `hostStack` are additive members within `telo-11`, which no carrier speaks yet.
   An error's `cause` is not carried.
 
 A message whose `response` in `messages/` is `null` is a **notification**: no
@@ -660,7 +674,8 @@ points. A `Telo.Type` has no runtime instance at all and names nothing here.
 ### 5.3 Sinks
 
 A `Telo.Sink` is written to **directly**, never through a dispatch:
-`Controller.SinkWrite` per record, `Controller.SinkFlush` to drain,
+`Controller.SinkWrite` per record — a log record, a span record, or a metric
+sink's batch (`kernel/specs/metrics.md` §5.1) — `Controller.SinkFlush` to drain,
 `Controller.SinkFlushSync` to drain before returning, `Controller.SinkClose` at
 teardown. Per-record dispatch would be far too slow for a logging hot path and
 would emit telemetry from inside the telemetry path.
@@ -766,7 +781,7 @@ carry `calledAt`, an RFC 6901 pointer to where the calling resource's declaratio
 makes this call (`/steps/1`, `/targets/0`), handled exactly as `inputsAt` is — read
 at that one dispatch, never inherited — and the pointer of the caller's frame in
 the failure's trace (`kernel/specs/invocation-contract.md` §5.5). `calledAt` is an
-additive member within `telo-10`. Every context may also carry `owner`, the opaque
+additive member within `telo-11`. Every context may also carry `owner`, the opaque
 id the kernel minted for the dispatch the context belongs to (`kernel/specs/invocation-contract.md`,
 "Held streams"). Unlike `inputsAt` it is inherited: the kernel replaces it at every
 dispatch it hands a controller, and a controller forwards it unchanged on every
@@ -774,7 +789,7 @@ callback dispatch it issues under that context, which is what makes what the cal
 returns owned by that dispatch. A context the kernel cannot match to a live owner —
 an id it never minted or one whose dispatch has ended — counts as closed: a held
 stream registered with it is cancelled at once. `owner` is an additive member within
-`telo-10`. One member of the in-process context deliberately does **not**
+`telo-11`. One member of the in-process context deliberately does **not**
 cross: the durable run handle, which is a live object with methods. The kernel is
 a pure conduit for it — it carries it and never calls it — so a second runtime
 threads a handle it owns rather than deserializing this one.
@@ -800,7 +815,9 @@ and answers its own polls from it. A cancelled token raises
 ### 6.4 Zones
 
 `Zone.Open` opens the zone a resource's slot declares and returns the derived
-context plus the minted entry; `Zone.Close` ends that region with an outcome. A
+context plus the minted entry — the providing kind, the provider's handle and
+`keys`, the handles the zone is keyed on in order (the correlation key, then each
+resource its kind enlists); `Zone.Close` ends that region with an outcome. A
 scope on the controller's side becomes a pair here because the carrier cannot see
 an async boundary the controller crossed — the controller is responsible for
 sending `Zone.Close` on every path out of the region, its own failure path
@@ -810,7 +827,7 @@ included.
 requirement at the kind's schema root. They are the same lookup with different failure modes —
 a refusal with `ERR_ZONE_REQUIRED`, and absence as a valid answer — and are two
 messages for that reason. `Zone.List` answers the undeclared case: every ambient
-zone correlated on an instance the caller holds. `Zone.Attributes` returns what
+zone whose `keys` hold an instance the caller holds. `Zone.Attributes` returns what
 each open zone DECLARES about its contents, from the closed vocabulary in
 `sdk/zone-attributes/`, each value being the author's own reason.
 
@@ -936,7 +953,7 @@ WRITTEN, so each answer carries a `declaration` handle, and a request naming one
 as `holder` is resolved in the context that declared that answer — its own names
 and its own imports' aliases, whichever module asks. A `holder` that names no
 answer is `ERR_REF_UNRESOLVED`. `holder` and `declaration` are additive members
-within `telo-10`.
+within `telo-11`.
 
 A reference site whose every slot is `use: schema` — in every case of a case
 map — is a **declaration read**: a runtime MUST NOT substitute an instance there
@@ -958,6 +975,12 @@ type of the same name. The answer is the type's effective shape, its `extends`
 parents folded, and it is answered ORDER-FREE: from the type's declaration when
 the type has not been created yet, by the same fold, so a declaration read never
 waits for the shape it names.
+
+`Schema.Synthesized` answers the JSON Schema the value at a JSON Pointer into the
+asking instance's own declaration stands for under its kind's
+`x-telo-synthesized-schema` — what a query's result holds, computed from the
+query's tree by the reader static analysis uses — or nothing where no node
+synthesizes there. A pointer that is no JSON Pointer is `ERR_INVALID_VALUE`.
 
 `Schema.Check` answers with a verdict and its issues; `Schema.Validate` raises
 `ERR_INPUT_INVALID`. A caller asking a question gets an answer; a caller
@@ -993,6 +1016,10 @@ unevaluated expression as a literal.
 manifest, under the resource's own scope plus whatever extra bindings the
 controller supplies as typed frames — the handler scope a transport binds, the
 per-item bindings a composer binds. The pointer `""` expands the whole document.
+Its `instance` may instead be a prepared declaration's handle (§7.9): the pointer
+is then into that declaration's manifest — a pointer inside an inline declaration
+it holds evaluating under that declaration's kind — and the scope is the bindings
+supplied and `clock` alone.
 
 It is **synchronous and reentrant**: synchronous because a controller expands a
 value in order to act on it, and reentrant because the expression may reach a
@@ -1009,7 +1036,7 @@ is judged against its text (`ERR_MESSAGE_PLACEHOLDER_UNBOUND`,
 `ERR_MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED`), and each `Text` crosses as the record
 `{ text, context, lang, computed }` with `computed: true`. A literal text the
 instance's manifest already holds as a record crosses as it is. This is a reading
-of the result within `telo-10`, not a new message.
+of the result within `telo-11`, not a new message.
 
 **An accessor-mode field is not a compiled value.** A field its kind annotates
 `x-telo-eval: accessor` names a value for the controller's own consumer to
@@ -1169,6 +1196,65 @@ The Application's zone is readable through this answer alone, never from CEL.
 It is synchronous because a transport resolves the zone before it handles the
 request.
 
+### 7.9 Prepared declarations
+
+A controller that stores manifest documents written by its own users — a rule, a
+dashboard, a saved query — has them judged as `telo check` judges a declaration
+written in its module, and evaluated by the kernel, without the documents ever
+becoming resources. `Declaration.Prepare` carries one YAML document (`text`, its
+tags as tags) and `references`, a map from a JSON Pointer into the document to a
+self-relative JSON Pointer into the asking instance's own declaration.
+
+- **The document is a declaration of the asking instance's module**, placed
+  where that instance is declared — the root application, a library, or a
+  template body's entry beneath its consumers. Its `kind:` is resolved in the
+  module declaring the asking instance's kind and written canonically.
+- **It names no resource.** Each reference slot it has is filled through
+  `references`: the value at the document pointer becomes what the instance's
+  own pointer reaches, crossing references and template bodies as static
+  analysis crosses them. A pointer reaching nothing is the document's
+  `UNRESOLVED_REFERENCE`, naming the instance's pointer and kind. A slot is
+  filled whether or not the document wrote it, the mappings on the way made; a
+  document pointer through a list item the document does not have, or through a
+  value that is no mapping, is its `SCHEMA_VIOLATION`. A written
+  `!ref`, a slot no mapping fills and an authored reference marker are
+  findings too, and so is an inline declaration at a slot that dispatches to
+  what it holds — any `use` of `call`, `detached`, `trigger.inbound` or
+  `trigger.consumer`, in any case of a case map (`INVALID_REFERENCE`): what the
+  document dispatches comes only from `references`.
+- **It may declare inline what a slot only reads.** An inline declaration at a
+  slot whose every use, in every case, is `dependency` or `schema` is part of
+  the document, at any depth: its `kind:` resolved as the document's is and
+  written canonically (one the slot does not accept is
+  `REFERENCE_KIND_MISMATCH`), held to everything the document is held to, a
+  mapping through it written as a document pointer through it
+  (`/rules/0/source`), and judged with the document as one written in a
+  module file is — each finding at its written pointer, and the document's
+  rules over what it holds judging them together. It is never an instance:
+  nothing is created or initialized.
+- **Its expressions read only what its kind declares.** In CEL, the bindings of
+  the kind's own regions and `clock`; `variables`, `secrets`, `resources`,
+  `ports`, `module` and `self` are `CEL_UNKNOWN_IDENTIFIER`, a module call
+  `FUNCTION_CALL_UNBOUND`. Only `!cel`, `!interpolate` and `!literal` are
+  accepted (`PREPARED_TAG_UNSUPPORTED`); a reserved metadata stamp is
+  `METADATA_RESERVED_FIELD`. Its texts are written in the root Application's
+  `lang:` (`und` without one). Resource and referrer rules relating it to other
+  declarations see the module's other declarations, a library's own included.
+- **Only a malformed request is refused** (`ERR_INVALID_VALUE`: a `text` that is
+  no string, a key that is no JSON Pointer into the document, a value that is no
+  JSON Pointer, or one naming a place of the asking declaration that holds no
+  reference slot). Everything about the document is answered as `diagnostics`,
+  `{ pointer?, code, message, severity }`, and the declaration — `handle` and
+  `manifest` — is answered exactly when none is an error. `manifest` is the
+  document as a controller of its kind receives its own: creation-time fields
+  evaluated, each `Text` its record, per-call fields `$teloCompiled` nodes, and
+  each inline declaration a reading slot admits prepared in place, the same
+  way, by its own kind. Plain-encoded literals at a call's `inputs:` are read
+  against the target each mapping fills, as at creation.
+- **A handle lives until `Declaration.Release`** or the asking instance's
+  teardown, whichever is first; releasing one twice does nothing. `Value.Expand`
+  addresses it as it addresses an instance (§7.4), and raises what it raises.
+
 ## 8. Channels
 
 A **channel** is a one-way, flow-controlled byte stream between the two ends,
@@ -1230,8 +1316,8 @@ dropped records against a sink, taking a count so a sink that loses a whole batc
 is not undercounted to one per failure.
 
 A sink never attaches itself. The kernel attaches exactly the instances the root
-application's `logging.sinks` / `tracing.sinks` list, and this protocol carries no
-message for attaching one.
+application's `logging.sinks` / `tracing.sinks` / `metrics.sinks` list, and this
+protocol carries no message for attaching one.
 
 ### 9.2 Child manifests
 
@@ -1358,6 +1444,51 @@ host when startup ends and when it stops, and a host answers connections
 unclaimed at those points itself. A child manifest (§9.2) started with a port
 number the host holds a socket for claims that socket as its parent would.
 
+### 9.5 Metrics
+
+A controller records metrics through instruments the kernel holds
+(`kernel/specs/metrics.md` §9); the aggregation, the views and the export are the
+kernel's, and a controller never sees a point.
+
+`Meter.Create` creates one of the seven OpenTelemetry instrument kinds and answers
+its handle. Its required `scope` says which module the instrument belongs to:
+`module` is the module declaring the asking instance (Node's `ctx.meter`, Rust's
+`ctx.meter()`), `controller` the module declaring the instance's kind
+(`ctx.controllerMeter`, `ctx.controller_meter()`) — what a controller records
+about its own behaviour. The kernel resolves either from `instance` to the
+module's name and version; a controller never names the module. The same name, type and unit in the same scope answer the same instrument; a
+name another instrument holds with another type or unit, in any scope, and a name
+under the runtime's reserved `telo.` prefix are refused with
+`ERR_METRIC_INSTRUMENT_CONFLICT`. Identity is checked whether metrics are on or
+not, so turning them on never uncovers a conflict.
+
+`Meter.Record` is a notification carrying one measurement to a synchronous
+instrument — `add` on a counter or up-down counter, `record` on a histogram or
+gauge. It is never answered, as a log write is not: a value no aggregation can take
+(not finite, or negative on a counter) is dropped and reported once per instrument
+on the kernel's log. While tracing is on, the measurement's exemplar is the span
+of the call being served, which the kernel reads as it reads `Log.Write`'s.
+
+**Recording crosses nothing while metrics are off.** `Meter.Enabled` tells the
+controller end whether the session's metrics are on — whether the root application
+has a metric sink attached — and is sent whenever that changes. A session starts
+with metrics off; while they are off a controller end sends no `Meter.Record` and
+drops the measurement itself, which is what the kernel would do with it. This is
+the counterpart of `Log.Threshold` (§9.1): asking per measurement would make the
+cheapest call in a hot path a frame.
+
+An observable instrument is read when the kernel collects rather than recorded.
+`Meter.Register` registers a callback under a handle the controller minted, and
+answers the registration's handle; each collection sends `Meter.Observe` once per
+registration and awaits it, the answer listing the observations — a total for an
+observable counter or up-down counter, the current value for an observable gauge,
+per attribute set. `Meter.Observe` is reentrant: a callback may ask the kernel for
+what it reports (a dispatch reading a queue's depth). A callback's failure is the
+controller's own error: the kernel logs it and leaves that callback's observations
+out of the collection, and the collection goes on. `Meter.Unregister` is the
+registration's inverse, placed in the chain of the effect that registered it, as
+`Hold.Release` is; once it is answered no collection runs the callback.
+
 ## 10. Error codes
 
 A failed request answers with an `error` payload (§3.2) carrying a `code`, a
@@ -1374,6 +1505,7 @@ codes cross unchanged and are not listed here.
 | `ERR_OUTPUT_INVALID` | a result did not satisfy the resolved `outputType`, or an error's `data` did not satisfy the `data` schema its code declares | `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Controller.Provide`, `Throws.DisplayMessage` |
 | `ERR_CONTRACT_UNRESOLVABLE` | a declared contract resolved to no schema at all | `Controller.Create`, `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Schema.Resolve` |
 | `ERR_SCHEMA_PROJECTION_UNRESOLVED` | a projected schema could not be resolved | `Schema.Resolve` |
+| `ERR_INVALID_VALUE` | a pointer into the asking instance's declaration is no JSON Pointer, or a declaration to prepare is malformed (§7.9) | `Schema.Synthesized`, `Declaration.Prepare` |
 | `ERR_FUNCTION_FAILED` | a module function raised | `Callable.Call`, `Value.Expand` |
 | `ERR_INVOKE_CANCELLED` | the invocation's token was cancelled, or co-referrers are asked for while a reconciliation rebuilds them — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Controller.Run`, `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Dispatch.Run`, `Ref.CoReferrers` |
 | `ERR_DURABLE_SUSPENDED` | a durable run parked — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Dispatch.Invoke`, `Dispatch.InvokeResolved` |
@@ -1398,6 +1530,7 @@ codes cross unchanged and are not listed here.
 | `ERR_LOCAL_REF_PENDING` / `ERR_CROSS_MODULE_REF_PENDING` | a listed translations catalog has not been created yet, or co-referrers are asked for before the application has initialized — a deferral the kernel's initialization retries, raised out of the entry point that asked | `Translations.Lookup`, `Ref.CoReferrers`, and that entry point: `Controller.Init` |
 | `ERR_LISTENER_CLAIMED` | the host's socket for the port is already claimed by another holder | `Listener.Claim` |
 | `ERR_NATIVE_FILE_UNAVAILABLE` | no `native:` entry of that name matches the host, or its staged file could not be brought to its pin | `Native.File` |
+| `ERR_METRIC_INSTRUMENT_CONFLICT` | an instrument is created under a name another holds with another type or unit, or under the runtime's reserved `telo.` prefix | `Meter.Create` |
 
 `ERR_DURABLE_SUSPENDED` and `ERR_INVOKE_CANCELLED` are **signals, not errors**.
 Both ends MUST re-raise them out of any construct that catches — a `try` step, a
@@ -1465,3 +1598,7 @@ A conforming runtime:
     inbound one beginning with the bytes the host read while admitting it, and
     sends no `Listener.Accept` before the claim that minted its listener is
     answered (§9.4).
+18. checks an instrument's identity at `Meter.Create` whether metrics are on or
+    not, pushes whether they are with `Meter.Enabled`, sends no `Meter.Record`
+    while they are off, and leaves a failing callback's observations out of a
+    collection rather than failing it (§9.5).

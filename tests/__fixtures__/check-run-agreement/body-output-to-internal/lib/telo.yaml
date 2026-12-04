@@ -1,0 +1,27 @@
+# A kind whose template body hands the consumer's source to a holder beside a
+# verifier the library declares and does not export.
+kind: Telo.Library
+metadata:
+  name: Acme
+  version: 1.0.0
+  description: Fixture library whose template body names a verifier only the library can name.
+imports: { Kinds: ../kinds }
+exports: { kinds: [Pipeline] }
+---
+kind: Kinds.Verifier
+metadata: { name: check }
+---
+kind: Telo.Definition
+metadata: { name: Pipeline }
+capability: Telo.Invocable
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties: { source: { x-telo-ref: { kind: Kinds.Source, use: call } } }
+resources:
+  - kind: Kinds.Holder
+    metadata: { name: hold }
+    source: !cel "self.source"
+    verifier: !ref check
+invoke: !ref hold

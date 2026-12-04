@@ -1,0 +1,124 @@
+kind: Telo.Application
+metadata:
+  name: PrometheusSource
+  version: 1.0.0
+  description: |
+    A source reading a server through the Prometheus HTTP API, served here by
+    the query API over a store: PromQL evaluated on the raw samples it returns
+    answers as it does over the store itself, the series lookups work, and a
+    server that is not there is refused with a coded failure.
+requires: { telo: ">=unreleased" }
+imports:
+  Prometheus: ../
+  Metrics: ../../metrics
+  Store: ../../metrics/tests/__fixtures__/memory-store
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Stream: ../../stream
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: failureRate }
+name: test.failure_rate
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock] } }
+---
+kind: HttpClient.Client
+metadata: { name: remote }
+baseUrl: http://127.0.0.1:19534
+---
+kind: HttpClient.Client
+metadata: { name: absent }
+baseUrl: http://127.0.0.1:19560
+timeout: 2000
+---
+kind: Prometheus.Source
+metadata: { name: viaApi }
+client: !ref remote
+url: /prom
+---
+kind: Prometheus.Source
+metadata: { name: gone }
+client: !ref absent
+url: /prom
+---
+kind: Metrics.Evaluate
+metadata: { name: evaluate }
+source: !ref viaApi
+---
+kind: Metrics.Evaluate
+metadata: { name: evaluateGone }
+source: !ref gone
+---
+kind: Metrics.Series
+metadata: { name: series }
+source: !ref viaApi
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19534 }
+    mounts:
+      - { path: /prom, mount: { kind: Prometheus.QueryApi, source: !ref store } }
+targets:
+  - !ref server
+steps:
+  - name: first
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.5 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: second
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:01:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.75 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: peaks
+    invoke: !ref evaluate
+    inputs:
+      time: "2026-01-01T00:01:30Z"
+      expr:
+        call: sort_desc
+        args:
+          - aggregate: max
+            by: [reason]
+            expr: { call: max_over_time, args: [{ range: 5m, selector: { metric: test.failure_rate } }] }
+  - name: peakItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.peaks.result.samples" }
+  - name: found
+    invoke: !ref series
+    inputs: { match: [{ metric: test.failure_rate, matchers: [{ label: reason, op: "=", value: stock }] }], start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:02:00Z" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        peaks: !cel "steps.peakItems.result.items"
+        series: !cel "steps.found.result.series"
+      expected:
+        peaks: [{ labels: { reason: payment }, value: 0.75 }, { labels: { reason: stock }, value: 0.25 }]
+        series:
+          - { __name__: test.failure_rate, otel_scope_name: PrometheusSource, otel_scope_version: 1.0.0, reason: stock }
+  - name: unreachable
+    try:
+      - name: unreachableTry
+        invoke: !ref evaluateGone
+        inputs: { time: "2026-01-01T00:01:30Z", expr: { metric: test.failure_rate } }
+      - { name: unreachableOutcome, value: admitted }
+    catch:
+      - { name: unreachableOutcome, value: !cel "error.code" }
+  - name: verifyUnreachable
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.unreachableOutcome.result", expected: ERR_PROMETHEUS_SOURCE_UNAVAILABLE }

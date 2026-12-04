@@ -1,0 +1,14 @@
+# A library whose own query groups by a column its table does not declare.
+kind: Telo.Library
+metadata: { name: Bad }
+imports: { Acme: ../kinds }
+---
+kind: Acme.Table
+metadata: { name: dispatches }
+columns:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { reason: { type: string } } }
+---
+kind: Acme.Query
+metadata: { name: byReasn }
+expr: { group: [reasn], of: { scan: !ref dispatches } }

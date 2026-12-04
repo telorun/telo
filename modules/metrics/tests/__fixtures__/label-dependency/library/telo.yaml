@@ -1,0 +1,22 @@
+# A library whose own query groups by a label its instrument does not declare.
+kind: Telo.Library
+metadata: { name: LabelDependency }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../.., Store: ../../memory-store }
+exports: { resources: [byReasn] }
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+---
+kind: Metrics.Counter
+metadata: { name: ordersFailed }
+name: shop.orders.failed
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { reason: { type: string } } }
+---
+kind: Metrics.Query
+metadata: { name: byReasn }
+source: !ref store
+expr: { aggregate: sum, by: [reasn], expr: { metric: !ref ordersFailed } }

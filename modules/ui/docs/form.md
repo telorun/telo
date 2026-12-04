@@ -97,7 +97,8 @@ when it is:
 An object, a list of objects and a list with no `items` are not: with `fields`
 left out they get no field, and the form sends nothing for them. A field kind
 may enter one anyway — a [date range](field-kinds.md#uidaterangefield) enters
-an object. A [`Ui.Prompt`](mutation.md#asking-first) reads the same definition, and an
+an object, and an [object field](field-kinds.md#uiobjectfield) enters one as a
+nested record of its own fields. A [`Ui.Prompt`](mutation.md#asking-first) reads the same definition, and an
 input field's `auto` control fits exactly what a property name can enter.
 
 ## What it edits
@@ -110,8 +111,8 @@ over the roots where the form is placed — `data.id` inside a query node,
 collection's key property: `params.id` is a string, so over a collection keyed
 by an integer it is `CEL_TYPE_ERROR`, and a literal of another type is
 `SCHEMA_VIOLATION`. The roots are the ones a destination reads
-(`row`, `data`, `query`, `params`, `values`, `result`, `input`), each in scope
-only where the place binds it: one that is not is `CEL_UNKNOWN_IDENTIFIER`.
+(`row`, `data`, `query`, `params`, `values`, `result`, `input`, `form`), each in
+scope only where the place binds it: one that is not is `CEL_UNKNOWN_IDENTIFIER`.
 
 | `record.key` | Request |
 | --- | --- |
@@ -216,7 +217,7 @@ of a collection write:
 | Field | | |
 | --- | --- | --- |
 | `mutation` | required | the write run: a `!ref`, or one inline |
-| `inputs` | required | what the mutation receives, by input property, read over `values`, `params` and `query` |
+| `inputs` | required | what the mutation receives, by input property, read over `values` and every root where the form is placed except `values` — `row`, `data`, `query`, `params`, `result`, `input`, `form` |
 | `label` | `save` | the submit button's accessible name; omitted, `ui`'s `save` text |
 | `confirm` | | a question asked before the write is sent |
 | `enabled` | always | when the button can be pressed, over `values`, and why not |
@@ -232,7 +233,22 @@ string; whether it is present is judged at run time against the mutation's
 `inputModel`. An input reading a property whose field is hidden or empty reads
 nothing and is left out of the record sent. `inputs` is judged statically
 against `inputModel` as a call's is: a binding it does not take, or a required
-input left out, is `CONTRACT_INPUTS_MISMATCH`.
+input left out, is `CONTRACT_INPUTS_MISMATCH`, one of another type
+`CEL_TYPE_ERROR`.
+
+The form's own `values` shadows an outer `values`. Inside a query node an edit
+form saves to the address its query read, from the record that query follows:
+
+```yaml
+kind: Ui.Form
+model: !ref RuleEdit
+onSubmit:
+  mutation: !ref saveRule   # PUT /api/groups/{group}/rules/{rule}
+  inputs: { group: !cel "form.group", rule: !cel "form.rule", threshold: !cel "values.threshold" }
+```
+
+A root the place does not bind — `form` outside a query that follows a form —
+is `CEL_UNKNOWN_IDENTIFIER`, naming the page or resource holding the form.
 
 Pressed, the record is judged against the mutation's `inputModel`: invalid sends
 nothing and puts the [findings](#findings) on the fields until a field changes,
@@ -315,7 +331,7 @@ failure runs none. Like `onSuccess` it needs `record` or `onSubmit` — under
 | Field | | |
 | --- | --- | --- |
 | `mutation` | required | the write sent: a `!ref`, or one inline |
-| `inputs` | required | what the mutation receives, read over `values`, `params` and `query` as `onSubmit`'s |
+| `inputs` | required | what the mutation receives, read over the same roots as `onSubmit`'s |
 | `debounce` | `300ms` | how long typing must pause before the record is sent: a `Telo.Duration` of at least `0s` |
 | `result` | nothing drawn | drawn beneath the fields of a success, over `result`, `input` and `values` |
 | `failure` | the error's code and message | drawn beneath the fields when the write does not succeed, with a retry button, over `error`, `input` and `values` |
@@ -477,6 +493,13 @@ the field and typing a title clears it.
 
 ## How a control is derived
 
+A property is read as its plain JSON form first: a duration is text in its
+grammar (`5m`, `1h30m`), an instant is `date-time` text, a URL is `uri` text, a
+port is an integer, and a stream cannot be entered. Every rule below, and the
+model the renderer receives, judge that form, so a value type fits wherever the
+JSON it is written in fits, and a bound the type declares (`minimum: 0s`) is
+left to the API's 400, which lands on the field.
+
 An input field's `control` names one ([field kinds](field-kinds.md#uiinputfield));
 `auto`, and a property name, derive it from the model property, in this order:
 
@@ -524,9 +547,11 @@ form as its path and that text; a 400 with no issues shows its `detail`.
 | Rule (`RESOURCE_RULE_VIOLATED`, in `data.rule`) | When |
 | --- | --- |
 | `UI_FIELD_UNKNOWN_PROPERTY` | a field names a property the model does not declare |
-| `UI_FIELD_UNSUPPORTED` | a property name names a property no control can enter: an object, or a list of anything but scalars |
+| `UI_FIELD_UNSUPPORTED` | a property name names a property no control can enter: an object, a union of more than one scalar branch, a list of anything but scalars, or a value with no plain JSON form (a stream); `*` is judged for each property it covers |
+| `UI_KEY_VALUE_PROPERTY_INVALID` | a [key–value field](field-kinds.md#keyvalue-fields)'s property is not a map: an object with no `properties` and an `additionalProperties` schema |
+| `UI_FIELD_MODEL_MISMATCH` | an [object field](field-kinds.md#uiobjectfield)'s property is not an object, or its `model` does not fit it |
 | `UI_FIELD_REQUIRED_NOT_ENTERED` | a property the model requires has no field |
-| `UI_FIELD_DUPLICATE` | two fields enter one property |
+| `UI_FIELD_DUPLICATE` | two fields enter one property, or `*` is written twice |
 | `UI_FIELD_GROUP_UNKNOWN` | a field names a group `groups` does not declare |
 | `UI_FIELD_GROUP_SPLIT` | a group's fields are not listed one after another |
 | `UI_FIELD_GROUP_DUPLICATE` | two groups share a name |

@@ -18,7 +18,7 @@ requires:
   # as a field named by an object and refuses every call with
   # ERR_ZONE_ANNOTATION_MISSING. Forward-declared: 0.129.0 is the release that
   # carries them.
-  telo: ">=0.133.0"
+  telo: ">=unreleased"
 imports: { Sql: ../sql }
 exports:
   kinds: [Ledger, Once]
@@ -111,8 +111,9 @@ throws:
         properties: { key: { type: string } }
     ERR_ZONE_REQUIRED:
       description: >-
-        No transaction is open on the ledger's connection, so the key would be
-        recorded apart from the effects it guards.
+        No transaction, nor any other zone declaring atomic, is open on the
+        ledger's connection, so the key would be recorded apart from the effects
+        it guards.
 inputType:
   type: object
   additionalProperties: false
@@ -153,10 +154,11 @@ schema:
   additionalProperties: false
   required: [ledger, invoke]
   # Unconditional: a key recorded outside the transaction holding the work could
-  # commit without it, or the work without it.
+  # commit without it, or the work without it. Any atomic zone keyed on the
+  # ledger's connection holds it.
   x-telo-requires-zone:
-    zone: Sql.Transaction
     key: /ledger/connection
+    attributes: [atomic]
     reason: the key would be recorded apart from the effects it guards
   properties:
     ledger:

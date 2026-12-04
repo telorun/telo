@@ -201,7 +201,7 @@ export interface OpenZoneAttributes {
    *  land inside your atomicity?" needs the entry, not the kind.
    *
    *  This is not the rejected "attributes on the entry" shape inverted: the
-   *  entry stays three identities and carries nothing new, it merely travels
+   *  entry stays identities only and carries nothing new, it merely travels
    *  BESIDE the attributes instead of being looked up again by a caller that
    *  would have to re-walk the stack to find it. */
   readonly entry: ZoneEntry;

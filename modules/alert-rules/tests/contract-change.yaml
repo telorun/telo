@@ -1,0 +1,24 @@
+# A saved group is prepared again by every boot: after a reboot over the same
+# store whose source no longer answers the label its condition reads, the group
+# is not evaluated and each rule's health is the error `SaveGroup` would answer.
+kind: Telo.Application
+metadata:
+  name: AlertRulesContractChange
+  version: 1.0.0
+  description: A saved group that no longer validates after its source's contract changed.
+variables:
+  stateFile: { env: ALERT_RULES_STATE_FILE, type: string, x-telo-type: Telo.HostPath, default: .telo/alert-rules-tests/contract-change.json }
+imports: { Test: ../../test }
+targets: [!ref saving, !ref rebooted]
+---
+kind: Test.Suite
+metadata: { name: saving }
+include: [__fixtures__/contract-change/saving.yaml]
+exclude: []
+env: { ALERT_RULES_STATE_FILE: !cel "string(variables.stateFile)" }
+---
+kind: Test.Suite
+metadata: { name: rebooted }
+include: [__fixtures__/contract-change/rebooted.yaml]
+exclude: []
+env: { ALERT_RULES_STATE_FILE: !cel "string(variables.stateFile)" }

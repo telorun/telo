@@ -1,0 +1,39 @@
+# The kinds the library-repeat fixtures wire: an item, a holder of a map of
+# items, a relay holding a holder, and an entry made per item.
+kind: Telo.Library
+metadata: { name: Acme }
+exports: { kinds: [Item, Holder, Relay, Entry] }
+---
+kind: Telo.Definition
+metadata: { name: Item }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#item"]
+schema: { type: object, properties: { label: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#holder"]
+schema:
+  type: object
+  properties:
+    items:
+      type: object
+      additionalProperties: { x-telo-ref: { kind: Self.Item, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Relay }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#relay"]
+schema:
+  type: object
+  properties: { holder: { x-telo-ref: { kind: Self.Holder, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Entry }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#entry"]
+schema:
+  type: object
+  required: [item]
+  properties: { item: { x-telo-ref: { kind: Self.Item, use: dependency } } }

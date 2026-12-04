@@ -1,0 +1,144 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesUiCreateApiTest
+  version: 1.0.0
+  description: |
+    The rule editor's option lists and the create route: the ruler's source
+    and record-target keys as collection rows, a rule added to a group and a
+    second add of its name refused with the group unchanged, a declared group
+    refused, and a rule with labels, a structured annotation and a recording
+    rule's target read back exactly as written, and a rename sent to the old
+    name under the ETag its read answered, keeping the rule's place.
+requires: { telo: ">=unreleased" }
+imports:
+  AlertRulesUi: ../
+  AlertRules: ../../alert-rules
+  Fixture: ../../alert-rules/tests/__fixtures__/memory-store
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: declared }
+store: !ref store
+name: declared
+interval: 1h
+rules: [{ kind: AlertRules.AlertingRule, name: Quiet, source: { kind: Fixture.FeedSource, feed: !ref feed }, condition: !cel "type(sample.value) == double && sample.value > 1000.0" }]
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:19553/rules
+throwOnHttpError: false
+timeout: 120000
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+sources: { feed: { kind: Fixture.FeedSource, feed: !ref feed }, other: { kind: Fixture.FeedSource, feed: !ref feed } }
+recordTargets: { copy: { kind: Fixture.FeedRecord, feed: !ref feed } }
+---
+kind: AlertRulesUi.Api
+metadata: { name: api }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19553 }
+    mounts:
+      - { path: /rules, mount: !ref api, authentication: { anonymous: allow } }
+targets: [!ref server]
+steps:
+  - { name: sources, invoke: !ref call, inputs: { url: /sources } }
+  - { name: chosenSource, invoke: !ref call, inputs: { url: "/sources?key.in=other" } }
+  - { name: targets, invoke: !ref call, inputs: { url: /record-targets } }
+  - { name: group, invoke: !ref call, inputs: { url: /groups/ops, method: PUT, headers: { content-type: application/json }, body: '{"interval":"1h"}' } }
+  - name: created
+    invoke: !ref call
+    inputs:
+      url: /groups/ops/rules
+      method: POST
+      headers: { content-type: application/json }
+      body: '{"type":"alerting","name":"High","source":"feed","condition":"type(sample.value) == double && sample.value > 1.0","labels":{"team":"ops"},"annotations":{"summary":"high","detail":{"text":"{$value} is high","context":"alert detail"}}}'
+  - name: again
+    invoke: !ref call
+    inputs:
+      url: /groups/ops/rules
+      method: POST
+      headers: { content-type: application/json }
+      body: '{"type":"alerting","name":"High","source":"other"}'
+  - name: declaredAdd
+    invoke: !ref call
+    inputs: { url: /groups/declared/rules, method: POST, headers: { content-type: application/json }, body: '{"type":"alerting","name":"New","source":"feed"}' }
+  - name: recording
+    invoke: !ref call
+    inputs: { url: /groups/ops/rules, method: POST, headers: { content-type: application/json }, body: '{"type":"recording","name":"Copied","source":"feed","record":"copy"}' }
+  - { name: high, invoke: !ref call, inputs: { url: /groups/ops/rules/High } }
+  - { name: copied, invoke: !ref call, inputs: { url: /groups/ops/rules/Copied } }
+  - name: unlabelled
+    invoke: !ref call
+    inputs:
+      url: /groups/ops/rules/High
+      method: PUT
+      headers: { content-type: application/json }
+      body: '{"type":"alerting","name":"High","source":"feed","condition":"type(sample.value) == double && sample.value > 1.0"}'
+  - { name: afterUnlabel, invoke: !ref call, inputs: { url: /groups/ops/rules/High } }
+  - { name: beforeRename, invoke: !ref call, inputs: { url: /groups/ops/rules/High } }
+  - name: renamed
+    invoke: !ref call
+    inputs:
+      url: /groups/ops/rules/High
+      method: PUT
+      headers: { content-type: application/json, if-match: !cel "steps.beforeRename.result.headers['etag']" }
+      body: '{"type":"alerting","name":"Renamed","source":"feed","condition":"type(sample.value) == double && sample.value > 2.0"}'
+  - name: staleRename
+    invoke: !ref call
+    inputs:
+      url: /groups/ops/rules/Renamed
+      method: PUT
+      headers: { content-type: application/json, if-match: !cel "steps.beforeRename.result.headers['etag']" }
+      body: '{"type":"alerting","name":"Renamed","source":"feed"}'
+  - { name: afterRename, invoke: !ref call, inputs: { url: /groups/ops } }
+  - { name: rulesList, invoke: !ref call, inputs: { url: /rules } }
+  - name: answers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        sources: !cel "[steps.sources.result.body, steps.chosenSource.result.body]"
+        targets: !cel "steps.targets.result.body"
+        created: !cel "[steps.created.result.status, steps.created.result.headers['etag'], steps.created.result.body]"
+        again: !cel "[steps.again.result.status, steps.again.result.body.code, steps.again.result.body.data]"
+        declaredAdd: !cel "[steps.declaredAdd.result.status, steps.declaredAdd.result.body.code]"
+        high: !cel "[steps.high.result.body.labels, steps.high.result.body.annotations]"
+        copied: !cel "[steps.copied.result.body.type, steps.copied.result.body.record]"
+        rename: !cel >-
+          [steps.renamed.result.status, steps.staleRename.result.status, steps.staleRename.result.body.code,
+           steps.afterRename.result.body.group != null ? steps.afterRename.result.body.group.rules.map(r, r.name) : []]
+        rulesList: !cel "steps.rulesList.result.body.rules.filter(r, r.group == 'ops').map(r, r.rule)"
+        afterUnlabel: !cel "[steps.unlabelled.result.status, steps.afterUnlabel.result.body.labels, steps.afterUnlabel.result.body.annotations]"
+      expected:
+        sources:
+          - { rows: [{ key: feed }, { key: other }], total: 2, next: null }
+          - { rows: [{ key: other }], total: 1, next: null }
+        targets: { rows: [{ key: copy }], total: 1, next: null }
+        created: [201, '"2"', { version: 2, changed: true }]
+        again: [409, RULE_EXISTS, { group: ops, rule: High }]
+        declaredAdd: [403, GROUP_READ_ONLY]
+        high: [{ team: ops }, { summary: high, detail: { text: "{$value} is high", context: alert detail } }]
+        copied: [recording, copy]
+        afterUnlabel: [200, {}, {}]
+        rename: [200, 412, PRECONDITION_FAILED, [Renamed, Copied]]
+        rulesList: [Renamed, Copied]

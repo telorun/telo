@@ -1,0 +1,7 @@
+# Explicit bucket boundaries must be strictly increasing.
+kind: Telo.Application
+metadata: { name: MetricViewBoundaries, version: 1.0.0 }
+metrics:
+  views:
+    - instrument: telo.dispatch.duration
+      aggregation: { explicitBucketHistogram: { boundaries: [1, 1, 2] } }

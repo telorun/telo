@@ -617,6 +617,19 @@ Where a kind published before this rule declares no default, its consumers' site
 stay unjudged. A runtime MUST NOT write the default into the declaration: it is
 filled where the dispatch reads it.
 
+A reference slot may declare `inputType: <schema>`, an object schema whose
+`properties` name the members the slot's HOLDER passes the target itself. The
+author's map then supplies the rest: a static checker MUST refuse a map writing a
+member `inputType` names (`CONTRACT_INPUTS_MISMATCH`, at that key), a member the
+holder passes that the target's input contract does not admit, and a required
+input neither supplies (`CONTRACT_SLOT_INPUTS_UNSATISFIABLE`); an `inputType`
+that is not a schema object with a `properties` map is refused at the kind
+(`X_TELO_REF_INVALID_INPUT_TYPE`). At dispatch the runtime merges the holder's
+members into the evaluated map before the contract is applied; a member both
+write is `ERR_INPUT_INVALID`, carrying one `data.issues` entry per member. The
+Node kernel takes the holder's members as `ctx.invoke`'s `holderInputs` option;
+the controller protocol's `Dispatch.Invoke` does not carry them yet.
+
 ### 4.9 Held streams
 
 A run of a scope (`x-telo-scope`) ends only when its holder has produced the run's

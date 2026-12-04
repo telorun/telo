@@ -14,13 +14,19 @@ import {
   type KeptState,
 } from "./form-state.js";
 import { useHost, useHostStore, type HostStore } from "./host.js";
+import { parsedReadiness } from "./parsed-text.js";
 import { currentPreferences } from "./range-preferences.js";
 import {
   enteredRecord,
   enteredValues,
   fieldFindings,
+  heldSchema,
   hiddenFindings,
   keptRecord as keptOf,
+  nestedHiddenFindings,
+  parsedEntriesOf,
+  placeKey,
+  placeKeys,
   rangeEntry,
   requiredEnds,
   shownFields,
@@ -32,6 +38,7 @@ import { RendererContext, RootsContext } from "./renderer-context.js";
 import { extendRoots } from "./scope.js";
 import { validate, type JsonSchema } from "./validation.js";
 import { useSay, useText } from "./texts.js";
+import type { ChangeKind } from "./typing-pause.js";
 
 /** What a form or an action is told of what it enters. */
 export interface EntrySpec {
@@ -52,11 +59,16 @@ const viewerDefault = (host: HostStore, prefix: string, field: Field): string | 
 /** A new record: the model's defaults, and the preset each date range starts
  *  at — its own default, else the viewer's, else its presets' — resolved when
  *  the record is entered. */
-function newRecord(entry: EntrySpec, defaultOf: (field: Field) => string | null): Record<string, unknown> {
+function newRecord(schema: JsonSchema, fields: Field[], defaultOf: (field: Field) => string | null): Record<string, unknown> {
   const record: Record<string, unknown> = {};
-  for (const field of entry.fields) {
-    const declared = (entry.schema.properties as Record<string, JsonSchema> | undefined)?.[field.property];
-    if (declared?.default !== undefined) record[field.property] = declared.default;
+  for (const field of fields) {
+    const declared = (schema.properties as Record<string, JsonSchema> | undefined)?.[field.property];
+    if (field.type === "object") {
+      // An object field starts from its model's defaults, over its property's own.
+      const own = declared?.default !== null && typeof declared?.default === "object" && !Array.isArray(declared.default) ? declared.default : {};
+      const nested = { ...newRecord(field.model!, field.fields!, defaultOf), ...own };
+      if (Object.keys(nested).length > 0) record[field.property] = nested;
+    } else if (declared?.default !== undefined) record[field.property] = declared.default;
     else if (field.type === "dateRange") {
       const start = startingPreset(rangeEntry(field), defaultOf(field), {
         today: pageToday(),
@@ -82,13 +94,14 @@ function startRecord(
   fresh: boolean,
   defaultOf: (field: Field) => string | null,
 ): { record: Record<string, unknown>; stale: boolean } {
-  if (initial) return { record: fresh ? { ...newRecord(entry, defaultOf), ...initial } : initial, stale: false };
+  if (initial) return { record: fresh ? { ...newRecord(entry.schema, entry.fields, defaultOf), ...initial } : initial, stale: false };
   const storage = valueStorage(entry.state);
   const ranges = rangesOf(entry.fields);
+  const held = heldSchema(entry.schema, entry.fields);
   const kept =
-    readValueAddress(search, entry.schema, entry.state, ranges) ??
-    (storage && storedAt ? readValueStore(storage, storedAt, entry.schema, entry.state, ranges) : undefined);
-  const record = newRecord(entry, defaultOf);
+    readValueAddress(search, held, entry.state, ranges) ??
+    (storage && storedAt ? readValueStore(storage, storedAt, held, entry.state, ranges) : undefined);
+  const record = newRecord(entry.schema, entry.fields, defaultOf);
   for (const field of entry.fields) if (kept && Object.hasOwn(kept.values, field.property)) record[field.property] = kept.values[field.property];
   return { record, stale: kept?.dropped === true };
 }
@@ -129,12 +142,12 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
   // Which fields are drawn is this place's: each field's and group's `visible`, over `values`.
   const visibleReads = useMemo(() => clockBindings([fields.map((field) => field.visible), groups.map((group) => group.visible)]), [fields, groups]);
   useClockSite(visibleReads.length > 0, () => shownFields(schema, fields, values, roots, groups).map((field) => field.property).join("\u0000"));
-  const record = enteredRecord(schema, shown, values);
-  const live = fieldFindings(schema, shown, record, values, say);
+  const record = enteredRecord(schema, shown, values, {}, roots);
+  const live = fieldFindings(schema, shown, record, values, say, roots);
   const errors: Record<string, string> = {};
-  for (const field of shown) {
-    const message = served[field.property] ?? (touched.has(field.property) ? live[field.property] : undefined);
-    if (message !== undefined) errors[field.property] = message;
+  for (const place of placeKeys(shown)) {
+    const message = served[place] ?? (touched.has(place) ? live[place] : undefined);
+    if (message !== undefined) errors[place] = message;
   }
 
   // Kept as it changes, the address replaced and never pushed.
@@ -143,7 +156,7 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
   const self = useRef({}).current;
   // What this entry knows each kept property to hold: what it wrote, or followed.
   const known = useRef<Record<string, string>>({});
-  const keptRecord = keptOf(schema, fields, values);
+  const keptRecord = keptOf(schema, fields, values, roots);
   const keptKey = JSON.stringify(state.fields.map((property) => keptRecord[property]));
   useEffect(() => {
     if (first.current) {
@@ -180,10 +193,11 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
       const shared = (state.address && change.address && change.at === store) || (state.store.type !== "memory" && state.store.type === change.store);
       if (!shared) return;
       const ranges = rangesOf(fields);
+      const held = heldSchema(schema, fields);
       const followed = fields.filter((field) => {
         if (!state.fields.includes(field.property) || !Object.hasOwn(change.values, field.property)) return false;
         const value = change.values[field.property];
-        return value === undefined || keepable(schema, ranges, field.property, value);
+        return value === undefined || keepable(held, ranges, field.property, value);
       });
       if (followed.length === 0) return;
       for (const field of followed) known.current[field.property] = keptText(change.values[field.property]);
@@ -200,25 +214,26 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
     errors,
     formError,
     roots: extendRoots(roots, { values: record }, { values: schema }),
-    /** Change one field's value: it is touched, and a server's word on it is gone. */
-    change(property: string, next: unknown) {
+    /** Change one field's value — `within` names the nested field an object field changed at; `how` is the field's own, read by the form, not here —: it is touched, and a server's word on it is gone. */
+    change(property: string, next: unknown, how?: ChangeKind, within: string[] = []) {
+      const places = [placeKey([property, ...within]), placeKey([property])];
       setValues((held) => ({ ...held, [property]: next }));
-      setTouched((held) => (held.has(property) ? held : new Set([...held, property])));
+      setTouched((held) => (places.every((place) => held.has(place)) ? held : new Set([...held, ...places])));
       setServed((held) => {
-        if (!(property in held)) return held;
+        if (!places.some((place) => place in held)) return held;
         const rest = { ...held };
-        delete rest[property];
+        for (const place of places) delete rest[place];
         return rest;
       });
     },
     /** Hold the record to the model before it is sent: every field counts as
      *  touched, and a hidden required property blocks it under the form. */
     check(held: Record<string, unknown> = {}): { ok: true; record: Record<string, unknown> } | { ok: false } {
-      setTouched(new Set(fields.map((field) => field.property)));
+      setTouched(new Set(placeKeys(fields)));
       const hidden = fields.filter((field) => !shown.includes(field));
-      const sent = enteredRecord(schema, shown, values, held);
-      const invalid = fieldFindings(schema, shown, sent, values, say);
-      const unshown = hiddenFindings(schema, hidden, sent, say, (label) => text(label));
+      const sent = enteredRecord(schema, shown, values, held, roots);
+      const invalid = fieldFindings(schema, shown, sent, values, say, roots);
+      const unshown = [...hiddenFindings(schema, hidden, sent, say, (label) => text(label)), ...nestedHiddenFindings(shown, sent, values, say, (label) => text(label), roots)];
       if (Object.keys(invalid).length > 0 || unshown.length > 0) {
         setFormError(unshown.length > 0 ? unshown.join(" ") : undefined);
         return { ok: false };
@@ -235,14 +250,14 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
     /** The values the form starts from with neither the address nor the store:
      *  the record given, else the one it edits, else a new record. */
     restarted(record?: Record<string, unknown>): EnteredValues {
-      return enteredValues(schema, fields, record ?? (initial ? (fresh ? { ...newRecord(entry, defaultOf), ...initial } : initial) : newRecord(entry, defaultOf)));
+      return enteredValues(schema, fields, record ?? (initial ? (fresh ? { ...newRecord(schema, fields, defaultOf), ...initial } : initial) : newRecord(schema, fields, defaultOf)));
     },
     /** Hold the values another placement of the form holds, as entered there. */
     adopt(next: EnteredValues) {
       setValues(next);
     },
-    /** Whether a field has been changed, or a submission held every field to the model. */
-    touched: (property: string) => touched.has(property),
+    /** Whether a place — a field's `placeKey`, a nested one included — has been changed, or a submission held every field to the model. An object field counts once any field nested in it has. */
+    touched: (place: string) => touched.has(place) || [...touched].some((each) => each.startsWith(`${place}/`)),
     /** Start again from these values, nothing touched. */
     reset(next: EnteredValues) {
       setValues(next);
@@ -251,4 +266,23 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
       setFormError(undefined);
     },
   };
+}
+
+/**
+ * A submission that waits for the typed text of every shown parsed-text field
+ * to be read: `proceed` runs at once when none waits, else once each answers,
+ * over the values of that render. A refused text is a finding of its field,
+ * so the check `proceed` makes blocks it.
+ */
+export function useParsedSubmit(shown: Field[], values: EnteredValues, proceed: () => void): () => void {
+  const [waiting, setWaiting] = useState(false);
+  const latest = useRef(proceed);
+  latest.current = proceed;
+  const readiness = parsedReadiness(parsedEntriesOf(shown, values));
+  useEffect(() => {
+    if (!waiting || readiness === "waiting") return;
+    setWaiting(false);
+    latest.current();
+  });
+  return () => (readiness === "waiting" ? setWaiting(true) : proceed());
 }

@@ -1,0 +1,100 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesUiSourceFormsTest
+  version: 1.0.0
+  description: |
+    One rule editor and one create form per ruler source: the rule's own
+    fields, and its `inputs` entered as one record over the source's arguments —
+    an expression through the field kind written for it, a named shape through a
+    parsed-text field, a scalar-only source needing no entry, `time` never
+    entered.
+requires: { telo: ">=unreleased" }
+imports:
+  AlertRulesUi: ../
+  AlertRules: ../../alert-rules
+  Fixture: ../../alert-rules/tests/__fixtures__/memory-store
+  Metrics: ../../metrics
+  MetricsUi: ../../metrics-ui
+  Ui: ../../ui
+  Probe: ../../ui/tests/__fixtures__/probe
+  Assert: ../../assert
+targets: [!ref main]
+---
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema: { type: object, additionalProperties: false, required: [x, y], properties: { x: { type: integer }, y: { type: integer } } }
+---
+kind: Telo.Value
+metadata: { name: expressionSource }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [time, expr], properties: { time: { x-telo-type: Telo.Timestamp }, expr: { $ref: "telo:Metrics/Expression" } } }
+value: { samples: [] }
+---
+kind: Telo.Sequence
+metadata: { name: pointSource }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [time, at], properties: { time: { x-telo-type: Telo.Timestamp }, at: { $ref: "telo://Self/Point" } } }
+steps: []
+outputs: { samples: [] }
+---
+kind: Telo.Value
+metadata: { name: scalarSource }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [time, threshold], properties: { time: { x-telo-type: Telo.Timestamp }, threshold: { type: integer, title: Threshold } } }
+value: { samples: [] }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+sources: { metrics: !ref expressionSource, points: !ref pointSource, scalar: !ref scalarSource }
+---
+kind: AlertRulesUi.Api
+metadata: { name: rulesApi }
+ruler: !ref ruler
+---
+kind: AlertRulesUi.Admin
+metadata: { name: rules }
+api: !ref rulesApi
+basePath: /api/rules
+sources:
+  metrics: { fields: [{ kind: MetricsUi.ExpressionField, property: expr, basePath: /api/metrics }] }
+  points: { fields: [{ kind: Ui.ParsedTextField, property: at, valueModel: !ref Point, parse: /api/point/parse, format: /api/point/format }] }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: read, invoke: { kind: Probe.Read, source: !ref rules } }
+  - name: forms
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        shared: !cel "steps.read.result.node.children[4].content[0].fields.map(f, [f.property, f.type])"
+        arguments: !cel "steps.read.result.node.children[4].content.map(c, c.fields[2].fields.map(f, [f.property, f.type]))"
+        create: !cel "steps.read.result.node.children[6].content.map(c, c.fields[2].fields.map(f, [f.property, f.type]))"
+      expected:
+        shared:
+          - [type, input]
+          - [name, input]
+          - [inputs, object]
+          - [condition, input]
+          - [for, input]
+          - [keepFiringFor, input]
+          - [onNoData, input]
+          - [onError, input]
+          - [labels, keyValue]
+          - [annotations, keyValue]
+          - [record, choice]
+        arguments:
+          - [[expr, parsedText]]
+          - [[at, parsedText]]
+          - [[threshold, input]]
+        create:
+          - [[expr, parsedText]]
+          - [[at, parsedText]]
+          - [[threshold, input]]

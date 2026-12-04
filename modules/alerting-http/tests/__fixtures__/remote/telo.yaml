@@ -1,0 +1,61 @@
+kind: Telo.Application
+metadata:
+  name: RemoteAlertmanager
+  version: 1.0.0
+  description: >-
+    Two alert managers a client may reach: an application's own, served by
+    `AlertingHttp.Api` over a stored manager, and one that answers only what a
+    plain Alertmanager does, with no acknowledgement endpoints.
+imports:
+  AlertingHttp: ../../../
+  Alerting: ../../../../alerting
+  Fixture: ../../../../alerting/tests/__fixtures__/memory-store
+  Http: ../../../../http-server
+ports:
+  http: { env: PORT, protocol: tcp, default: 19537 }
+  plain: { env: PLAIN_PORT, protocol: tcp, default: 19538 }
+targets: [!ref server, !ref plainServer]
+---
+kind: Fixture.Store
+metadata: { name: store }
+retention: { resolvedAlerts: 1h, silences: 1h, notifications: 1h }
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page:
+    invoke: !ref pager
+    inputs: { status: !cel "notification.status" }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall, groupBy: [alertname], groupWait: 0s, groupInterval: 1h, repeatInterval: 1h }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { address: 127.0.0.1, port: !cel "ports.http" }
+mounts:
+  - path: /alertmanager
+    mount: { kind: AlertingHttp.Api, manager: !ref manager }
+    authentication: { anonymous: allow }
+---
+kind: Http.Server
+metadata: { name: plainServer }
+listen: { address: 127.0.0.1, port: !cel "ports.plain" }
+mounts:
+  - path: /alertmanager
+    mount: !ref plainApi
+    authentication: { anonymous: allow }
+---
+kind: Http.Api
+metadata: { name: plainApi }
+routes:
+  - request: { path: /api/v2/alerts, method: POST }
+    handler: { kind: Telo.Value, value: null }
+    inputs: {}
+    returns:
+      - { status: 200 }

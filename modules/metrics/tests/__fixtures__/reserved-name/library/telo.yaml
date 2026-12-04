@@ -1,0 +1,10 @@
+# A library declaring an instrument under the runtime's reserved prefix.
+kind: Telo.Library
+metadata: { name: ReservedLib, version: 1.0.0, description: Declares an instrument named under the reserved prefix. }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../.. }
+exports: { kinds: [] }
+---
+kind: Metrics.Counter
+metadata: { name: shadowing }
+name: telo.dispatch.custom

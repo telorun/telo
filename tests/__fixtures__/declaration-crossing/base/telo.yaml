@@ -1,0 +1,13 @@
+kind: Telo.Library
+metadata:
+  name: Base
+  version: 1.0.0
+  description: Test fixture for the declaration crossing — the connection kind its stores read through.
+exports: { kinds: [Connection] }
+files: ["nodejs/*.mjs"]
+---
+kind: Telo.Definition
+metadata: { name: Connection }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/base.mjs#connection]
+schema: { type: object, additionalProperties: false, properties: {} }

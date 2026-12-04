@@ -11,7 +11,10 @@
  * something where every segment through that slot holds a value, the field read
  * at the end included or not; a crossing that cannot be followed (a computed
  * value, a declaration outside the analysis, a library's kind-only input) reads
- * as unknown. The typing is `validate-cel-context.ts`'s; this file is the one
+ * as unknown. Past the slot, a contract field (`inputType` / `outputType`) or a
+ * reference to a named shape is a TYPE field: the segments after it are read
+ * through that type (`type-path.ts`) — a name a member, `*` the element. The
+ * typing is `validate-cel-context.ts`'s; this file is the one
  * reader of the value, of the slot positions a path crosses, and of its strict
  * half (`annotation-declarations.ts` reports it). Analyzer-only: the kernel reads no
  * context.
@@ -131,8 +134,11 @@ export function refFromHolderProblem(
   let nodes: Array<[Schema, Schema]> = [[holder, document]];
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i]!;
-    nodes = nodes.flatMap(([node, doc]) => membersOf(node, doc, segment, shapes));
     const written = segments.slice(0, i + 1).join("/");
+    if (segment === "*") {
+      return `'${written}' reads an element before the path reaches a reference slot; '*' names an element only of a type the path reaches past a slot ('source/outputType/*')`;
+    }
+    nodes = nodes.flatMap(([node, doc]) => membersOf(node, doc, segment, shapes));
     if (nodes.length === 0) {
       return `'${written}' names nothing the object holding the region declares`;
     }

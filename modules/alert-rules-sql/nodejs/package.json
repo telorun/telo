@@ -1,0 +1,28 @@
+{
+  "name": "@telorun/alert-rules-sql",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Telo alert-rules-sql module — the SQL family's shared half of the rule store: groups, versions and series states written against the Sql contracts and never an engine.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json"
+  },
+  "dependencies": {
+    "@telorun/sql": "workspace:*"
+  },
+  "devDependencies": {
+    "@telorun/sdk": "workspace:*",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "typescript": "^5.0.0"
+  }
+}

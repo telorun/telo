@@ -1,0 +1,14 @@
+# A library's listener is reached by whoever imports it and announces its topic.
+kind: Telo.Library
+metadata: { name: ListeningLibrary }
+imports: { Co: ../../kinds }
+exports: { resources: [Joined] }
+---
+kind: Co.Topic
+metadata: { name: Joined }
+schema: { type: object }
+---
+kind: Co.Listener
+metadata: { name: onJoined }
+topic: !ref Joined
+invoke: { kind: Co.Guarded }

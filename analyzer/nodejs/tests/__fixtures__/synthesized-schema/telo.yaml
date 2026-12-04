@@ -1,0 +1,66 @@
+kind: Telo.Application
+metadata: { name: SynthesizedSchemaApp, lang: en }
+imports: { Acme: ./kinds }
+---
+kind: Acme.Table
+metadata: { name: dispatches }
+columns:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason, region]
+    properties: { reason: { type: string }, region: { type: string } }
+---
+kind: Acme.Rule
+metadata: { name: grouped }
+source:
+  kind: Acme.Query
+  expr: { group: [reason], of: { scan: !ref dispatches } }
+condition: !cel "sample.value > 1.0 && sample.labels.reason == 'timeout'"
+annotations: { summary: "{$reason} at {$value}" }
+---
+kind: Acme.Rule
+metadata: { name: droppedLabel }
+source:
+  kind: Acme.Query
+  expr: { group: [reason], of: { scan: !ref dispatches } }
+condition: !cel "sample.labels.reasn == 'timeout'"
+annotations: { summary: "{$region}" }
+---
+kind: Acme.Rule
+metadata: { name: tagged }
+source:
+  kind: Acme.Query
+  expr: { tag: shard, of: { scan: !ref dispatches } }
+condition: !cel "sample.labels.shard == 'a' && sample.labels.region == 'eu'"
+---
+kind: Acme.Rule
+metadata: { name: undeclaredGroup }
+source:
+  kind: Acme.Query
+  expr: { group: [reasn], of: { scan: !ref dispatches } }
+condition: !cel "sample.value > 1.0"
+---
+kind: Acme.Rule
+metadata: { name: wireName }
+source:
+  kind: Acme.Query
+  expr: { scan: requests_total }
+condition: !cel "sample.labels.anything == 'x'"
+---
+kind: Acme.Rule
+metadata: { name: groupedWireName }
+source:
+  kind: Acme.Query
+  expr: { group: [anything], of: { scan: requests_total } }
+condition: !cel "sample.labels.anything == 'x' && sample.labels.other == 'y'"
+---
+kind: Acme.Query
+metadata: { name: byReason }
+expr: { group: [reason], of: { scan: !ref dispatches } }
+---
+kind: Acme.Probe
+metadata: { name: probed }
+source: !ref byReason
+check: !cel "labels.reason == 'a' && row.reason == 'a' && labels.regoin == 'b' && row.regoin == 'b'"

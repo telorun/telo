@@ -1,0 +1,18 @@
+{
+  "parse": {
+    "some_metric{a=\"ÿ\"}": "The Go source holds the invalid UTF-8 byte 0xff, which a JavaScript string cannot hold; the extracted vector holds the valid U+00FF instead.",
+    "label_replace(a, `b`, `cÿ`, `d`, `.*`)": "The Go source holds the invalid UTF-8 byte 0xff, which a JavaScript string cannot hold; the extracted vector holds the valid U+00FF instead.",
+    "foo[-2^2]": "The tree holds a duration, not duration arithmetic: the expression is folded when parsed, so a range Prometheus refuses only at evaluation is refused here when parsed.",
+    "foo[0+-2^2]": "The tree holds a duration, not duration arithmetic: the expression is folded when parsed, so a range Prometheus refuses only at evaluation is refused here when parsed."
+  },
+  "print": {
+    "a - on(b) group_left() (c)": "The tree holds no parentheses; the printer writes only those precedence needs, so it prints `a - on (b) group_left () c`."
+  },
+  "files": {
+    "type_and_unit.test": "Exercises the experimental `__type__` / `__unit__` labels (`--enable-feature=type-and-unit-labels`). The store keeps an instrument type and unit as metadata, never as series labels, so a selector has no such labels to match."
+  },
+  "promqltest": {
+    "aggregators.test:441": "The Go source holds an invalid UTF-8 byte, which a JavaScript string cannot hold; the extracted vector reads it as a valid code point.",
+    "functions.test:477": "The Go source holds an invalid UTF-8 byte, which a JavaScript string cannot hold; the extracted vector reads it as a valid code point."
+  }
+}

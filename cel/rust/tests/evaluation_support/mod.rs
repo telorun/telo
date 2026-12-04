@@ -28,7 +28,7 @@ pub fn loose() -> CelEnvironment {
     CelEnvironment::new(CelEnvironmentOptions { unlisted_variables_are_dyn: true, ..Default::default() })
 }
 
-/// Deterministic stand-ins for the nine the host answers, as Node's `HANDLERS`, so their
+/// Deterministic stand-ins for the ten the host answers, as Node's `HANDLERS`, so their
 /// calls compare by value.
 pub fn handlers() -> CelCatalogHandlers {
     CelCatalogHandlers {
@@ -41,6 +41,9 @@ pub fn handlers() -> CelCatalogHandlers {
         base64_decode: Some(Arc::new(|text| Ok(format!("plain:{text}")))),
         json: Some(Arc::new(|_| Ok("json".into()))),
         join_path: Some(Arc::new(|base, relative| Ok(format!("{base}/{relative}")))),
+        plain_schema: Some(Arc::new(|schema| {
+            Ok(CelValue::Record([("plainSchema", CelValue::List(vec![schema.clone()].into()))].into_iter().collect()))
+        })),
     }
 }
 

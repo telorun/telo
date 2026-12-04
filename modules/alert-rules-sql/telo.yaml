@@ -1,0 +1,61 @@
+kind: Telo.Library
+metadata:
+  name: AlertRulesSql
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Storage]
+  description: >-
+    Scheduled alert and recording rules kept in the application's own database:
+    rule groups, their saved versions, leases and each series' pending and firing
+    state. Any number of replicas lease groups, so a group is evaluated once per
+    interval and a restart neither drops nor repeats alerts.
+requires: { telo: ">=unreleased" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: "Before this release a kernel does not key a zone on a store to the store's connection, so an event handler's statements run outside the change's transaction."
+imports: { Sql: ../sql, AlertRules: ../alert-rules }
+exports:
+  kinds: [Store]
+  # The controller every engine module re-exports under its own Store, so the
+  # implementation is one module scope across engines.
+  code:
+    - specifier: "@telorun/alert-rules-sql"
+      format: js
+      path: ./nodejs/alert-rules-sql.mjs
+      source: ./nodejs/src/index.ts
+---
+# A rule store over a connection, a schema and two tables. The tables are listed in the
+# engine Schema, which creates and migrates them, so the store issues no DDL.
+kind: Telo.Abstract
+metadata:
+  name: Store
+  description: >-
+    A durable rule store in two tables of the application's own database — rule
+    groups with their saved versions, and the pending and firing state of each
+    series. Changes run in transactions their event handlers join, and replicas
+    lease groups under fenced leases.
+extends: AlertRules.Store
+schema:
+  type: object
+  required: [connection, schema, groups, state]
+  # A zone keyed on the store is keyed on its connection, so a handler's
+  # statements on that connection join the change's transaction.
+  x-telo-zone-enlists: /connection
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's tables live on.
+      x-telo-ref: { kind: Sql.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: The engine schema that lists the store's tables. It creates and migrates them and renders their names; the store issues no DDL.
+      x-telo-ref: { kind: Sql.Schema, use: dependency }
+    groups:
+      title: Groups table
+      description: The table holding every rule group, its lease and its saved versions, declared with the engine module's own group table kind.
+      x-telo-ref: { kind: Sql.Table, use: dependency }
+    state:
+      title: State table
+      description: The table holding each series' pending and firing state, declared with the engine module's own state table kind.
+      x-telo-ref: { kind: Sql.Table, use: dependency }

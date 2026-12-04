@@ -83,6 +83,7 @@ import { moduleAliasScope } from "./module-alias-scope.js";
 import { moduleCallNamesByModule, moduleCallNamesOf } from "./module-call-names.js";
 import { readRefSlot } from "./ref-slot.js";
 import { forbiddenCatalogCall, ruleEnv } from "./rule-condition.js";
+import { runtimeHostReason } from "./runtime-host-supply.js";
 import { gatherPropertySchemas, resolveLocalRef } from "./schema-walk.js";
 import { schemaWithinDocument } from "./schema-at-pointer.js";
 import {
@@ -107,6 +108,7 @@ import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
 import type { ValidationUnfinished } from "./schema-validation.js";
 import type { StandIns } from "./stand-in-findings.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { readForwardPath, type ForwardSegment } from "./template-self-forward.js";
 import { iteratesFamilySource, type LoopView } from "./family-source.js";
 import {
   ConditionSpace,
@@ -726,35 +728,50 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
       const poisoned = { element: undefined, keyed: false, poisoned: true as const };
       const source = celSourceOf(written);
       const chain = source?.trim();
-      const segments = chain && /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(chain) ? chain.split(".") : undefined;
+      const path = chain === undefined ? undefined : readForwardPath(chain);
       const invalid = (why: string) => {
         refuse(at);
         // The schema is refused where it is written: no source can be judged by it.
         if (schemaRefused) return poisoned;
         report("REPEAT_SOURCE_INVALID", at,
           `The source of '!for-each' ${why}. A repeat's source is a bare 'self.<path>' or ` +
-            `'<binding>.value.<path>' naming a list or a map the schema declares.`);
+            `'<binding>.value.<path>' naming a list or a map the schema declares, each index ` +
+            `'[<binding>.key]' into a map or '[<binding>.index]' into a list by an enclosing loop's binding.`);
         return poisoned;
       };
-      if (!segments) {
+      if (!path) {
         return invalid(
           source === undefined
             ? `is ${describeValue(written)}, written in the template`
-            : `'${chain}' is not a bare path`,
+            : chain !== undefined && /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(chain)
+              ? `'${chain}' reads neither 'self' nor the 'value' of an enclosing loop's binding`
+              : `'${chain}' is not a bare path`,
         );
+      }
+      // Every index reads an enclosing loop's binding.
+      for (const segment of path.segments) {
+        if (!("binding" in segment)) continue;
+        const indexing = outer.find((b) => b.name === segment.binding);
+        if (!indexing) return invalid(`'${chain}' indexes by '${segment.binding}', which no enclosing loop binds`);
+        if (segment.by === "key" && !indexing.keyed) {
+          return invalid(`'${chain}' indexes by '${segment.binding}.key', but '${segment.binding}' iterates a list, whose elements have no key`);
+        }
       }
       let node: Record<string, any> | undefined;
       let root: Record<string, any> | undefined;
-      if (segments[0] === "self") {
-        ({ node, root } = walk(selfSchema, selfSchema, segments.slice(1)));
+      if (path.root === "self") {
+        ({ node, root } = walk(selfSchema, selfSchema, path.segments));
       } else {
-        const binding = outer.find((b) => b.name === segments[0]);
-        if (!binding || segments[1] !== "value") {
+        const binding = outer.find((b) => b.name === path.root);
+        if (!binding) {
           return invalid(`'${chain}' reads neither 'self' nor the 'value' of an enclosing loop's binding`);
         }
         // Through a binding nothing is derived from, the source says nothing either.
         if (binding.poisoned || !binding.element) return poisoned;
-        ({ node, root } = walk(binding.element, binding.element, segments.slice(2)));
+        ({ node, root } = walk(binding.element, binding.element, path.segments));
+      }
+      if (node === INDEX_MISMATCH) {
+        return invalid(`'${chain}' indexes a map by an index or a list by a key`);
       }
       const element = node && root ? elementOf(node, root) : undefined;
       if (!element) {
@@ -1314,7 +1331,7 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
         const segments = chain.split(".");
         const root = segments[0]!;
         if (root === "self") {
-          const { node } = walk(selfSchema, selfSchema, segments.slice(1));
+          const { node } = walk(selfSchema, selfSchema, segments.slice(1).map((member) => ({ member })));
           const domain = node ? domainOf(node) : undefined;
           if (domain && !chain.includes("[") && !chain.includes("?")) {
             out.dimensions.push({ key: chain, values: domain, kind: "closed" });
@@ -1324,7 +1341,7 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
         const binding = inScope.find((b) => b.name === root);
         if (binding) {
           if (segments[1] === "value" && binding.element && !chain.includes("[") && !chain.includes("?")) {
-            const { node } = walk(binding.element, binding.element, segments.slice(2));
+            const { node } = walk(binding.element, binding.element, segments.slice(2).map((member) => ({ member })));
             const domain = node ? domainOf(node) : undefined;
             if (domain) {
               out.dimensions.push({ key: chain, values: domain, kind: "closed" });
@@ -1382,8 +1399,8 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
         const forbidden = forbiddenCatalogCall(call);
         if (forbidden) {
           out.push(
-            forbidden === "host-backed"
-              ? `calls '${call.name}()', which the runtime supplies at boot`
+            forbidden === "runtime-host"
+              ? `cannot run before boot: ${runtimeHostReason(call.name)}`
               : `calls '${call.name}()', which re-evaluates per call`,
           );
         }
@@ -1405,11 +1422,12 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
     }
 
     /** `segments` read down a schema, crossing a reference slot into the
-     *  referenced kind's own schema. */
+     *  referenced kind's own schema; an index reads a map's value or a list's
+     *  item, {@link INDEX_MISMATCH} where the node is the other collection. */
     function walk(
       start: Record<string, any>,
       startRoot: Record<string, any>,
-      segments: readonly string[],
+      segments: readonly ForwardSegment[],
     ): { node: Record<string, any> | undefined; root: Record<string, any> | undefined } {
       let node: Record<string, any> | undefined = resolveLocalRef(start, startRoot);
       let root = startRoot;
@@ -1423,7 +1441,14 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
           node = schema;
           root = schema;
         }
-        const property = gatherPropertySchemas(node, root).find(([name]) => name === segment)?.[1];
+        if ("binding" in segment) {
+          const collection = elementOf(node, root);
+          if (!collection) return { node: undefined, root: undefined };
+          if (collection.keyed !== (segment.by === "key")) return { node: INDEX_MISMATCH, root };
+          node = collection.element;
+          continue;
+        }
+        const property = gatherPropertySchemas(node, root).find(([name]) => name === segment.member)?.[1];
         const additional = node.additionalProperties;
         node = property
           ? resolveLocalRef(property, root)
@@ -1435,6 +1460,9 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
     }
   }
 }
+
+/** A path indexing a map by an index or a list by a key. */
+const INDEX_MISMATCH: Record<string, any> = Object.freeze({});
 
 /** How many levels of members a declaration-position value declares: 0 for one
  *  resource, one more per family loop — undefined where its own branches

@@ -1,0 +1,10 @@
+units:
+  modules/alert-rules: Added
+body: "Rule groups can be saved, versioned, switched rule by rule, removed and previewed
+  while the app runs: `SaveGroup` validates a group exactly as `telo check` validates a
+  declared one and refuses it with every finding at its place in the input, the ruler's
+  `sources` and `recordTargets` name what a saved rule may call, `RemoveGroup`,
+  `Enable`, `Disable`, `ListGroups` and `GetRuleVersion` manage and read groups, each
+  change is announced as `RuleAdded`, `RuleChanged`, `RuleRemoved`, `RuleEnabled` or
+  `RuleDisabled`, and `Preview` shows what a rule would have done over a past range
+  without writing anything."

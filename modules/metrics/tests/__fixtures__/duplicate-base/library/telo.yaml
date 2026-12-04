@@ -1,0 +1,21 @@
+# A `base:` child of a counter joins no co-declared set — it inherits no rule —
+# so its duplicate name is refused only when the controller claims it.
+kind: Telo.Library
+metadata: { name: DuplicateBaseLib, version: 1.0.0, description: Declares a counter and a base-form child of one name. }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../.. }
+exports: { kinds: [] }
+---
+kind: Telo.Definition
+metadata: { name: OrderCounter }
+extends: Metrics.Counter
+schema: { type: object, required: [shop], properties: { shop: { type: string } } }
+base: { name: !cel "self.shop + '.orders'" }
+---
+kind: Metrics.Counter
+metadata: { name: orders }
+name: acme.orders
+---
+kind: Self.OrderCounter
+metadata: { name: shadow }
+shop: acme

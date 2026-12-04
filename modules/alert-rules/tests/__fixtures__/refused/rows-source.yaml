@@ -1,0 +1,30 @@
+kind: Telo.Application
+metadata: { name: RowsSource, version: 1.0.0, description: A rule source answering rows instead of samples. }
+lang: en
+imports: { AlertRules: ../../../, Fixture: ../memory-store }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: depth }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [time], properties: { time: { x-telo-type: Telo.Timestamp } } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [rows], properties: { rows: { type: array, items: { type: object } } } }
+steps: []
+outputs: { rows: [] }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: checks }
+store: !ref store
+name: checks
+interval: 1m
+rules:
+  - kind: AlertRules.AlertingRule
+    name: Deep
+    source: !ref depth

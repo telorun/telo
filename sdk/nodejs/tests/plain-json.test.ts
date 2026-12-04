@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { celDurationFromNanos, celMapFromEntries, celUint } from "../src/cel-value-identity.js";
 import { isInvokeError } from "../src/invoke-error.js";
-import { plainSchemaOf, writePlainJson } from "../src/plain-json.js";
+import { writePlainJson } from "../src/plain-json.js";
 
 describe("the plain JSON writer", () => {
   it("writes each CEL value JSON cannot carry as its plain form, with no tag", () => {
@@ -33,28 +33,5 @@ describe("the plain JSON writer", () => {
       thrown = error;
     }
     expect(isInvokeError(thrown) && thrown.code).toBe("ERR_PLAIN_JSON_UNWRITABLE");
-  });
-});
-
-describe("plainSchemaOf", () => {
-  it("describes an instance-typed slot by the text it is written as, and leaves every other node alone", () => {
-    const schema = {
-      type: "object",
-      properties: {
-        at: { title: "When", "x-telo-type": "Telo.Timestamp" },
-        items: { type: "array", items: { anyOf: [{ "x-telo-type": "Telo.Bytes" }, { type: "null" }] } },
-        port: { type: "integer", "x-telo-type": "Telo.TcpPort" },
-      },
-    };
-    expect(plainSchemaOf(schema)).toEqual({
-      type: "object",
-      properties: {
-        at: { title: "When", type: "string", format: "date-time" },
-        items: { type: "array", items: { anyOf: [{ type: "string", pattern: "^[A-Za-z0-9_-]*$" }, { type: "null" }] } },
-        port: { type: "integer", "x-telo-type": "Telo.TcpPort" },
-      },
-    });
-    const untouched = { type: "object", properties: { port: schema.properties.port } };
-    expect(plainSchemaOf(untouched)).toBe(untouched);
   });
 });

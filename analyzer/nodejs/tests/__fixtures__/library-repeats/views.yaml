@@ -1,0 +1,32 @@
+# An entry per item of a holder, reached through one reference (Api) or two
+# (Board).
+kind: Telo.Library
+metadata: { name: AcmeViews }
+imports: { Acme: ./kinds.yaml }
+exports: { kinds: [Api, Board] }
+---
+kind: Telo.Definition
+metadata: { name: Api }
+capability: Telo.Mount
+schema:
+  type: object
+  properties: { holder: { x-telo-ref: { kind: Acme.Holder, use: dependency } } }
+resources:
+  - !for-each
+    metadata: { name: entries }
+    in: !cel "self.holder.items"
+    as: it
+    emit: { kind: Acme.Entry, item: !cel "self.holder.items[it.key]" }
+---
+kind: Telo.Definition
+metadata: { name: Board }
+capability: Telo.Mount
+schema:
+  type: object
+  properties: { relay: { x-telo-ref: { kind: Acme.Relay, use: dependency } } }
+resources:
+  - !for-each
+    metadata: { name: entries }
+    in: !cel "self.relay.holder.items"
+    as: it
+    emit: { kind: Acme.Entry, item: !cel "self.relay.holder.items[it.key]" }

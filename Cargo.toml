@@ -5,6 +5,7 @@ members = [
     "apps/deploy-agent",
     "kernel/nodejs/tests/napi-echo",
     "kernel/nodejs/tests/napi-controller-errors",
+    "kernel/nodejs/tests/napi-controller-meter",
     "tests/__fixtures__/rust-functions/rust",
     "cel/rust",
     "cel/rust/value",

@@ -1,0 +1,1138 @@
+kind: Telo.Library
+metadata:
+  name: Metrics
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability]
+  description: >-
+    Application metrics: declare counters, up-down counters, histograms and gauges
+    with a unit and a closed set of attributes, record measurements from any
+    workflow, observe values such as a queue depth on every collection, and keep the
+    metrics in a time-series store. An undeclared attribute, a value outside its
+    allowed set or a negative count is refused before the app runs.
+requires: { telo: ">=unreleased" }
+# One instance per application, so `PointsPurged` is one event whichever module
+# announces it and whichever handles it.
+lifecycle: shared
+imports: { DomainEvents: ../domain-events }
+exports:
+  kinds: [Instrument, ObservableInstrument, SynchronousInstrument, Counter, UpDownCounter, Histogram, Gauge, ObservableCounter, ObservableUpDownCounter, ObservableGauge, Record, Source, Store, StoreSink, Write, Query, Evaluate, EvaluateRange, Series, LabelNames, LabelValues, Metadata, Exemplars]
+  resources: [dispatchDuration, dispatchActive, sinkDropped, PointsPurged, Expression]
+  # The store write contract a storage backend implements and the helpers it
+  # may reuse. A store is recognised by its methods, never by having imported this.
+  code:
+    - specifier: "@telorun/metrics"
+      format: js
+      path: ./nodejs/metrics.mjs
+      source: ./nodejs/src/index.ts
+---
+# Metrics.Instrument — what every instrument declares. A synchronous instrument's
+# `inputType` is the value it takes: Record reads it through `/instrument/inputType/value`.
+kind: Telo.Abstract
+metadata:
+  name: Instrument
+  description: >-
+    A named measurement an application reports: a durable name, a unit in UCUM
+    and a closed set of attributes that label each value. The name identifies
+    the series in every store and exporter, independent of the resource's own
+    name.
+capability: Telo.Provider
+schema:
+  type: object
+  required: [name]
+  properties:
+    name:
+      title: Name
+      description: >-
+        The instrument's durable identity as stores and exporters see it, dotted
+        by convention (`shop.orders.failed`). Unique within the declaring module,
+        compared case-insensitively; the `telo.` prefix belongs to the runtime.
+      type: string
+      pattern: "^[A-Za-z][A-Za-z0-9_./-]*$"
+      maxLength: 255
+    unit:
+      title: Unit
+      description: A unit in UCUM (`s`, `By`, `{order}`); empty for a dimensionless count.
+      type: string
+      default: ""
+    description:
+      title: Description
+      description: What the instrument measures, shown by backends that carry one.
+      type: string
+      default: ""
+    attributes:
+      title: Attributes
+      description: >-
+        The JSON Schema of the attribute set a measurement carries — an object
+        with `additionalProperties: false`, each property a string, number or
+        boolean, or a list of one of them. A measurement is checked against it.
+        Omitted, a measurement carries no attributes.
+      x-telo-ref: { kind: Telo.Type, use: schema }
+      x-telo-serializable: true
+      default: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+  x-telo-resource-rules:
+    - coDeclared: true
+      condition: !cel "!coDeclared.exists(other, other.name.lowerAscii() == self.name.lowerAscii())"
+      code: METRICS_INSTRUMENT_NAME_DUPLICATE
+      message: >-
+        is named like another instrument this module declares — instruments of
+        one module share one scope, so give each a name of its own.
+    - resolve: [/attributes]
+      condition: !cel >-
+        !has(self.attributes) || !has(self.attributes.schema.properties) || !self.attributes.schema.properties.exists(key,
+        key in ['__name__', 'job', 'instance', 'otel_scope_name', 'otel_scope_version', 'le'])
+      code: METRICS_ATTRIBUTE_RESERVED
+      message: >-
+        declares an attribute named like a label the query view fills itself —
+        `__name__`, `job`, `instance`, `otel_scope_name`, `otel_scope_version`
+        or `le` — so rename it.
+---
+kind: Telo.Abstract
+metadata:
+  name: SynchronousInstrument
+  description: >-
+    An instrument whose measurements the application records as they happen,
+    with a record step. A value is checked against what the instrument takes
+    and its attributes against the declared set.
+extends: Self.Instrument
+schema:
+  type: object
+  x-telo-resource-rules:
+    - condition: !cel "!self.name.lowerAscii().startsWith('telo.')"
+      code: METRICS_INSTRUMENT_RESERVED
+      message: >-
+        is named under the reserved `telo.` prefix, which the runtime keeps for
+        its own instruments — give the instrument a name of your own.
+---
+kind: Telo.Abstract
+metadata:
+  name: ObservableInstrument
+  description: >-
+    An instrument the runtime reads once per collection through an observe
+    step instead of recording each measurement. It reports the current value or
+    cumulative total for each attribute set.
+extends: Self.Instrument
+schema:
+  type: object
+  required: [observe]
+  properties:
+    observe:
+      title: Observe
+      description: >-
+        What the runtime calls once per collection with no inputs; any invocable
+        answering `{ measurements }`, one `{ attributes, value }` per attribute set.
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        outputType:
+          type: object
+          required: [measurements]
+          properties:
+            measurements:
+              type: array
+              items:
+                type: object
+                required: [value]
+                properties: { value: { type: number }, attributes: { type: object } }
+  x-telo-resource-rules:
+    - condition: !cel "!self.name.lowerAscii().startsWith('telo.')"
+      code: METRICS_INSTRUMENT_RESERVED
+      message: >-
+        is named under the reserved `telo.` prefix, which the runtime keeps for
+        its own instruments — give the instrument a name of your own.
+---
+kind: Telo.Definition
+metadata:
+  name: Counter
+  description: >-
+    A monotonic count of events, such as orders failed or bytes sent. Each
+    recorded value adds to the total and is never negative; backends derive
+    rates from it.
+extends: Self.SynchronousInstrument
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Counter]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [value]
+    properties: { value: { type: number, minimum: 0 } }
+---
+kind: Telo.Definition
+metadata:
+  name: UpDownCounter
+  description: >-
+    A count that rises and falls, such as jobs in flight or items in a cart.
+    Each recorded value is added to the total, positive or negative.
+extends: Self.SynchronousInstrument
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#UpDownCounter]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [value], properties: { value: { type: number } } }
+---
+kind: Telo.Definition
+metadata:
+  name: Histogram
+  description: >-
+    A distribution of non-negative measurements, such as request latency or
+    payload size, kept as bucket counts with their sum, minimum and maximum so
+    backends can compute percentiles.
+extends: Self.SynchronousInstrument
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Histogram]
+schema:
+  type: object
+  properties:
+    boundaries:
+      title: Boundaries
+      description: >-
+        Advisory bucket upper bounds, strictly increasing; a view of the
+        application can override them. The runtime's default buckets apply when
+        omitted.
+      type: array
+      items: { type: number }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [value]
+    properties: { value: { type: number, minimum: 0 } }
+---
+kind: Telo.Definition
+metadata:
+  name: Gauge
+  description: >-
+    A value whose latest measurement is what matters, such as a temperature or
+    a computed ratio. Each recorded value replaces the previous one for its
+    attributes.
+extends: Self.SynchronousInstrument
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Gauge]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [value], properties: { value: { type: number } } }
+---
+# The observable kinds share the `observe` slot; each is its own kind because the
+# instrument's type is its identity.
+kind: Telo.Definition
+metadata:
+  name: ObservableCounter
+  description: >-
+    A monotonic count read from the application on every collection instead of
+    recorded as it happens, such as total messages ever received by a source.
+    The observe step reports the cumulative total for each attribute set.
+extends: Self.ObservableInstrument
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#ObservableCounter]
+---
+kind: Telo.Definition
+metadata:
+  name: ObservableUpDownCounter
+  description: >-
+    A count that rises and falls, read from the application on every
+    collection, such as the size of a pool. The observe step reports the
+    current total for each attribute set.
+extends: Self.ObservableInstrument
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#ObservableUpDownCounter]
+---
+kind: Telo.Definition
+metadata:
+  name: ObservableGauge
+  description: >-
+    A value read from the application on every collection, such as a queue's
+    depth or a cache's size. The observe step reports the current value for
+    each attribute set.
+extends: Self.ObservableInstrument
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#ObservableGauge]
+---
+kind: Telo.Definition
+metadata:
+  name: Record
+  description: >-
+    Records one measurement to a counter, up-down counter, histogram or gauge.
+    Takes `{ value, attributes }`; an attribute the instrument does not
+    declare, a value outside an attribute's allowed set and a negative value for
+    a counter or histogram are refused before the app runs.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Record]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [value]
+    properties:
+      value: { x-telo-value-schema-from: /instrument/inputType/value }
+      attributes: { x-telo-value-schema-from: /instrument/attributes }
+outputType: { kind: Telo.JsonSchema, schema: { type: "null" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [instrument]
+  properties:
+    instrument:
+      title: Instrument
+      description: The instrument the measurement is recorded to.
+      x-telo-ref: { kind: Self.SynchronousInstrument, use: dependency }
+---
+# Metrics.Source — the read side. Part of the contract a query engine reads
+# through; a store adds writes.
+kind: Telo.Abstract
+metadata:
+  name: Source
+  description: >-
+    A place metrics can be read from, with bounds on how much one query may
+    touch: the most series and the most samples. A query beyond a bound is
+    refused rather than answered partially.
+capability: Telo.Provider
+schema:
+  type: object
+  properties:
+    maxSeries:
+      title: Max series
+      description: The most series one query may read; a query reaching more is refused.
+      type: integer
+      minimum: 1
+      default: 10000
+    maxSamples:
+      title: Max samples
+      description: The most points one query may read; a query reaching more is refused.
+      type: integer
+      minimum: 1
+      default: 50000000
+---
+kind: Telo.Abstract
+metadata:
+  name: Store
+  description: >-
+    A durable time-series store for metrics: accepts exported points of every
+    kind (sums, gauges, histograms, summaries, exemplars) exactly once per
+    series and instant, keeps raw points for a retention window, rolls them up
+    into coarser tiers and limits how many series one metric may create.
+extends: Self.Source
+schema:
+  type: object
+  required: [retention]
+  properties:
+    retention:
+      title: Retention
+      description: How long raw points are kept before they are purged.
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+    downsampling:
+      title: Downsampling
+      description: >-
+        Coarser tiers kept beyond raw retention: each rolls points older than
+        `after` up to one point per `resolution`, and keeps it for `retention`.
+        Queries read the finest tier that covers their range.
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [resolution, after, retention]
+        properties:
+          resolution: { description: The width of one rolled-up point., x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+          after: { description: The age at which points are rolled up., x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+          retention: { description: How long the tier's points are kept., x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+      default: []
+    maxSeriesPerMetric:
+      title: Max series per metric
+      description: >-
+        The most active series one metric may hold — series with a point in the
+        last hour; points that would create another are rejected and counted,
+        never stored. Zero means no limit.
+      type: integer
+      minimum: 0
+      default: 0
+---
+kind: Telo.Definition
+metadata:
+  name: StoreSink
+  description: >-
+    Sends the application's own metrics to a store in the same application,
+    one batch per export interval, so they can be queried and alerted on without
+    leaving the process. Listed under `metrics.sinks`.
+extends: Telo.MetricSink
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#StoreSink]
+schema:
+  type: object
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The store the batches are written to.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: Write
+  description: >-
+    Writes timestamped samples of a gauge into a store, which is how computed
+    series such as recorded rule results are kept. Takes `{ time, samples }`,
+    each sample `{ labels, value }` given as a list or a stream; the labels are
+    the gauge's attributes plus an optional `job` and `instance` naming the
+    target. Writing the same series and instant twice stores one point.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Write]
+throws:
+  codes:
+    ERR_METRICS_STORE_UNAVAILABLE:
+      description: The store's storage failed; the failure is the cause. Retryable.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time, samples]
+    properties:
+      time: { description: The instant the samples are for., x-telo-type: Telo.Timestamp }
+      samples:
+        description: One sample per series, as a list or a stream; a streamed sample is checked as it is read.
+        anyOf:
+          - type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [labels, value]
+              properties:
+                labels:
+                  description: The gauge's attributes plus the target's optional `job` and `instance`.
+                  type: object
+                  x-telo-value-schema-from: /instrument
+                value:
+                  description: The value; a non-finite one may be written `NaN`, `+Inf` or `-Inf`.
+                  anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }]
+          - x-telo-type:
+              name: Telo.Stream
+              of:
+                type: object
+                additionalProperties: false
+                required: [labels, value]
+                properties:
+                  labels:
+                    description: The gauge's attributes plus the target's optional `job` and `instance`.
+                    type: object
+                    x-telo-value-schema-from: /instrument
+                  value:
+                    description: The value; a non-finite one may be written `NaN`, `+Inf` or `-Inf`.
+                    anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [accepted, duplicates, rejected]
+    properties:
+      accepted: { type: integer, description: Points stored. }
+      duplicates: { type: integer, description: Points already stored for their series and instant. }
+      rejected: { type: integer, description: Points the store refused for its series limit. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store, instrument]
+  properties:
+    store:
+      title: Store
+      description: The store the samples are written to.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+    instrument:
+      title: Instrument
+      description: The gauge whose series the samples extend.
+      x-telo-ref: { kind: Self.Gauge, use: dependency }
+      # A sample's labels: the gauge's attributes, then the target's `job` and `instance`.
+      x-telo-synthesized-schema:
+        name: job
+        schema: { type: string }
+        required: false
+        add:
+          name: instance
+          schema: { type: string }
+          required: false
+          add: { from: 0/attributes }
+---
+# Instances mirroring the runtime's own instruments, so a query can name them. The
+# runtime records them: these hold the name, unit and attributes and record nothing.
+kind: Telo.Abstract
+metadata:
+  name: RuntimeInstrument
+  description: >-
+    An instrument the runtime itself records, named so a query can reference
+    it; it declares the name, unit and attributes and records nothing.
+extends: Self.Instrument
+---
+kind: Telo.Definition
+metadata:
+  name: RuntimeCounter
+  description: A monotonic count the runtime itself records, declared so a query can reference it.
+extends: Self.RuntimeInstrument
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#RuntimeCounter]
+---
+kind: Telo.Definition
+metadata:
+  name: RuntimeUpDownCounter
+  description: A count the runtime itself raises and lowers, declared so a query can reference it.
+extends: Self.RuntimeInstrument
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#RuntimeUpDownCounter]
+---
+kind: Telo.Definition
+metadata:
+  name: RuntimeHistogram
+  description: A distribution the runtime itself records, declared so a query can reference it and its buckets, count and sum.
+extends: Self.RuntimeInstrument
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#RuntimeHistogram]
+---
+kind: Self.RuntimeHistogram
+metadata: { name: dispatchDuration }
+name: telo.dispatch.duration
+unit: s
+description: Duration of every dispatch the runtime makes, in seconds.
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      telo.resource.kind: { type: string }
+      telo.resource.name: { type: string }
+      telo.dispatch.outcome: { enum: [ok, rejected, failed, cancelled, parked] }
+      error.type: { type: string }
+---
+kind: Self.RuntimeUpDownCounter
+metadata: { name: dispatchActive }
+name: telo.dispatch.active
+unit: "{dispatch}"
+description: Dispatches in flight.
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { telo.resource.kind: { type: string }, telo.resource.name: { type: string } }
+---
+kind: Self.RuntimeCounter
+metadata: { name: sinkDropped }
+name: telo.sink.dropped
+unit: "{record}"
+description: Records, spans and metric points a sink dropped.
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+      type: object
+      additionalProperties: false
+      properties: { telo.sink.id: { type: string }, telo.sink.drop_cause: { type: string } }
+---
+kind: DomainEvents.Event
+metadata:
+  name: PointsPurged
+  description: >-
+    Announced by a store inside each transaction that purges metric points past
+    a retention window, once per tier. Carries the tier purged, how many points
+    that transaction removed and the cut-off; one maintenance pass may announce
+    several for a tier.
+schema:
+  type: object
+  additionalProperties: false
+  required: [tier, points, before]
+  properties:
+    tier: { description: "The tier purged: `raw`, or a rolled-up tier's resolution such as `5m`.", type: string }
+    points: { description: How many points this transaction removed., type: integer, minimum: 0 }
+    before: { description: Points older than this instant were removed., x-telo-type: Telo.Timestamp }
+---
+# Metrics.Expression — PromQL's syntax tree as data, the only form a query takes in
+# a manifest and at rest. Node shapes follow the Prometheus parser; docs/queries.md.
+kind: Telo.JsonSchema
+metadata:
+  name: Expression
+  description: >-
+    A metrics query as a tree: selectors of instrument series with label
+    matchers, range windows, function calls, aggregations, arithmetic and
+    comparison between series, subqueries and literals, covering every
+    function and operator of the Prometheus query language.
+schema:
+  $defs:
+    duration: { x-telo-type: Telo.Duration }
+    at:
+      description: Evaluates at a fixed instant (Unix seconds), or at the query's `start` or `end`.
+      anyOf: [{ type: number }, { enum: [start, end] }]
+    kept:
+      type: array
+      items: { type: string, x-telo-property-name-of: { from: 2/expr } }
+    matched:
+      type: array
+      items:
+        type: string
+        x-telo-property-name-of: { either: [{ from: 2/left }, { from: 2/right }] }
+    matcher:
+      type: object
+      additionalProperties: false
+      required: [label, op, value]
+      properties:
+        label:
+          type: string
+          x-telo-property-name-of:
+            merge:
+              - { from: "3" }
+              - schema: { type: object, additionalProperties: false, properties: { __name__: { type: string } } }
+        op: { enum: ["=", "!=", "=~", "!~"] }
+        value: { description: "The value compared, or an RE2 pattern matching the whole value.", type: string }
+    group:
+      description: Many-to-one matching; `side` is the side holding many series, `labels` are copied from the other.
+      type: object
+      additionalProperties: false
+      required: [side, labels]
+      properties:
+        side: { enum: [left, right] }
+        labels:
+          type: array
+          items:
+            type: string
+            x-telo-property-name-of:
+              cases: [{ when: { at: 2/side, equals: [left] }, then: { from: 3/right } }]
+              otherwise: { from: 3/left }
+    selector:
+      type: object
+      additionalProperties: false
+      properties:
+        metric:
+          description: The instrument whose series are read, or a metric's name as stores hold it.
+          anyOf:
+            - { type: string, minLength: 1 }
+            - { x-telo-ref: { kind: Self.Instrument, use: dependency } }
+        matchers: { type: array, items: { $ref: "#/$defs/matcher" } }
+        component:
+          description: A histogram's or summary's bucket counts, observation count or observation sum.
+          enum: [bucket, count, sum]
+        offset: { $ref: "#/$defs/duration" }
+        at: { $ref: "#/$defs/at" }
+      anyOf: [{ required: [metric] }, { required: [matchers] }]
+      # An instrument's attributes as text, plus the target (`job`, `instance`, empty when absent) and the scope labels every stored series carries.
+      x-telo-synthesized-schema:
+        cases:
+          - when: { at: 0/component, equals: [bucket] }
+            then:
+              name: le
+              schema: { type: string }
+              add:
+                merge:
+                  - { stringify: { from: 0/metric/attributes } }
+                  - schema:
+                      type: object
+                      additionalProperties: false
+                      required: [job, instance]
+                      properties:
+                        job: { type: string }
+                        instance: { type: string }
+                        otel_scope_name: { type: string }
+                        otel_scope_version: { type: string }
+        otherwise:
+          merge:
+            - { stringify: { from: 0/metric/attributes } }
+            - schema:
+                type: object
+                additionalProperties: false
+                required: [job, instance]
+                properties:
+                  job: { type: string }
+                  instance: { type: string }
+                  otel_scope_name: { type: string }
+                  otel_scope_version: { type: string }
+  oneOf:
+    - { description: A number., type: number, x-telo-synthesized-schema: { schema: { type: object, additionalProperties: false } } }
+    - type: object
+      additionalProperties: false
+      required: [number]
+      properties: { number: { description: A number JSON cannot hold., enum: [Inf, -Inf, NaN] } }
+      x-telo-synthesized-schema: { schema: { type: object, additionalProperties: false } }
+    - type: object
+      additionalProperties: false
+      required: [string]
+      properties: { string: { type: string } }
+      x-telo-synthesized-schema: { schema: { type: object, additionalProperties: false } }
+    - { $ref: "#/$defs/selector" }
+    - type: object
+      additionalProperties: false
+      required: [range, selector]
+      properties: { range: { $ref: "#/$defs/duration" }, selector: { $ref: "#/$defs/selector" } }
+      x-telo-synthesized-schema: { from: 0/selector }
+    - type: object
+      additionalProperties: false
+      required: [call, args]
+      properties:
+        call: { description: A function name., type: string }
+        args:
+          type: array
+          items:
+            anyOf:
+              - { $ref: "telo://Self/Expression" }
+              - type: object
+                additionalProperties: false
+                required: [label]
+                properties:
+                  label:
+                    description: "A label's name, as label_replace, label_join and sort_by_label take one."
+                    type: string
+                    x-telo-property-name-of: { from: 3/args/0 }
+      x-telo-synthesized-schema:
+        cases:
+          - when: { at: 0/call, equals: [vector, time, scalar, pi] }
+            then: { schema: { type: object, additionalProperties: false } }
+          - when: { at: 0/call, equals: [info] }
+            then: { schema: { type: object, additionalProperties: { type: string } } }
+          - when: { at: 0/call, equals: [absent, absent_over_time] }
+            then: { either: [{ from: 0/args/0 }, { schema: { type: object, additionalProperties: false } }] }
+          - when: { at: 0/call, equals: [histogram_quantile] }
+            then: { omit: { from: 0/args/1 }, names: le }
+          - { when: { at: 0/call, equals: [quantile_over_time] }, then: { from: 0/args/1 } }
+          - { when: { at: 0/call, equals: [histogram_fraction] }, then: { from: 0/args/2 } }
+          - when: { at: 0/call, equals: [label_replace, label_join] }
+            then: { add: { from: 0/args/0 }, name: { at: 0/args/1/string }, schema: { type: string }, required: false }
+        otherwise: { from: 0/args/0 }
+    - type: object
+      additionalProperties: false
+      required: [aggregate, expr]
+      properties:
+        aggregate: { enum: [sum, avg, count, min, max, group, stddev, stdvar, topk, bottomk, count_values, quantile, limitk, limit_ratio] }
+        by: { $ref: "#/$defs/kept" }
+        without: { $ref: "#/$defs/kept" }
+        param: { $ref: "telo://Self/Expression" }
+        expr: { $ref: "telo://Self/Expression" }
+      x-telo-synthesized-schema:
+        cases:
+          - when: { at: 0/aggregate, equals: [topk, bottomk, limitk, limit_ratio] }
+            then: { from: 0/expr }
+          - when: { at: 0/aggregate, equals: [count_values] }
+            then:
+              name: { at: 0/param/string }
+              schema: { type: string }
+              add:
+                cases:
+                  - when: { at: 0/by, absent: true }
+                    then:
+                      cases: [{ when: { at: 0/without, absent: true }, then: { schema: { type: object, additionalProperties: false } } }]
+                      otherwise: { omit: { from: 0/expr }, names: { at: 0/without } }
+                otherwise: { pick: { from: 0/expr }, names: { at: 0/by } }
+        otherwise:
+          cases:
+            - when: { at: 0/by, absent: true }
+              then:
+                cases: [{ when: { at: 0/without, absent: true }, then: { schema: { type: object, additionalProperties: false } } }]
+                otherwise: { omit: { from: 0/expr }, names: { at: 0/without } }
+          otherwise: { pick: { from: 0/expr }, names: { at: 0/by } }
+    - type: object
+      additionalProperties: false
+      required: [binary, left, right]
+      properties:
+        binary: { enum: [+, "-", "*", /, "%", ^, atan2, "==", "!=", ">", "<", ">=", "<=", and, or, unless] }
+        left: { $ref: "telo://Self/Expression" }
+        right: { $ref: "telo://Self/Expression" }
+        bool: { type: boolean }
+        on: { $ref: "#/$defs/matched" }
+        ignoring: { $ref: "#/$defs/matched" }
+        group: { $ref: "#/$defs/group" }
+      x-telo-synthesized-schema:
+        cases:
+          - { when: { at: 0/binary, equals: [and, unless] }, then: { from: 0/left } }
+          - when: { at: 0/binary, equals: [or] }
+            then: { either: [{ from: 0/left }, { from: 0/right }] }
+          - when: { at: 0/group, absent: true }
+            then:
+              cases:
+                - when: { at: 0/on, absent: true }
+                  then:
+                    cases: [{ when: { at: 0/ignoring, absent: true }, then: { merge: [{ from: 0/left }, { from: 0/right }] } }]
+                    otherwise: { omit: { merge: [{ from: 0/left }, { from: 0/right }] }, names: { at: 0/ignoring } }
+              otherwise: { pick: { merge: [{ from: 0/left }, { from: 0/right }] }, names: { at: 0/on } }
+          - when: { at: 0/group/side, equals: [left] }
+            then: { merge: [{ from: 0/left }, { pick: { from: 0/right }, names: { at: 0/group/labels } }] }
+        otherwise: { merge: [{ from: 0/right }, { pick: { from: 0/left }, names: { at: 0/group/labels } }] }
+    - type: object
+      additionalProperties: false
+      required: [negate]
+      properties: { negate: { $ref: "telo://Self/Expression" } }
+      x-telo-synthesized-schema: { from: 0/negate }
+    - type: object
+      additionalProperties: false
+      required: [subquery, range]
+      properties:
+        subquery: { $ref: "telo://Self/Expression" }
+        range: { $ref: "#/$defs/duration" }
+        step: { $ref: "#/$defs/duration" }
+        offset: { $ref: "#/$defs/duration" }
+        at: { $ref: "#/$defs/at" }
+      x-telo-synthesized-schema: { from: 0/subquery }
+---
+kind: Telo.Definition
+metadata:
+  name: Query
+  description: >-
+    A metrics query declared once and evaluated at the instant each call names,
+    such as an error rate or a latency percentile. Takes `{ time }` and answers
+    `{ samples }`, a stream of `{ labels, value }`, one per series. Raises when the query reads
+    more than its source allows or cannot be evaluated.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Query]
+throws:
+  codes:
+    ERR_METRICS_QUERY_TOO_LARGE: { description: The query would read more series or samples than the source allows. }
+    ERR_METRICS_EXPRESSION_INVALID: { description: "The query fails at evaluation, or yields what is not a number (a histogram, a range vector)." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time]
+    properties: { time: { description: The instant evaluated., x-telo-type: Telo.Timestamp } }
+# `labels` is the label set the expression keeps (x-telo-synthesized-schema on
+# each node of Metrics.Expression), so a reader of a dropped label is refused.
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [samples]
+    properties:
+      samples:
+        x-telo-type:
+          name: Telo.Stream
+          of:
+            type: object
+            additionalProperties: false
+            required: [labels, value]
+            properties:
+              labels: { description: "The series' labels, without its metric name.", type: object, x-telo-value-schema-from: /expr }
+              value:
+                description: The value; a non-finite one is written `NaN`, `+Inf` or `-Inf`.
+                anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source, expr]
+  properties:
+    source:
+      title: Source
+      description: Where the series are read.
+      x-telo-ref: { kind: Self.Source, use: dependency }
+    expr: { title: Expression, description: The query., $ref: "telo://Self/Expression" }
+  x-telo-resource-rules:
+    - in: "(/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*)*"
+      resolve: ["/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args/*)*/metric"]
+      kinds: { distribution: [Self.Histogram, Self.RuntimeHistogram] }
+      condition: !cel "!(type(this) == map && has(this.component) && has(this.metric) && type(this.metric) == map) || satisfies(this.metric, kinds.distribution)"
+      code: METRICS_COMPONENT_INVALID
+      message: reads a bucket, count or sum of an instrument that records no distribution — `component` needs a histogram.
+    - in: "(/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*)*"
+      resolve: ["/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args/*)*/metric"]
+      kinds: { monotonic: [Self.Counter, Self.ObservableCounter, Self.Histogram, Self.RuntimeCounter, Self.RuntimeHistogram] }
+      condition: !cel >-
+        !(type(this) == map && has(this.call) && has(this.args) && size(this.args) > 0
+        && type(this.args[0]) == map && has(this.args[0].range) && has(this.args[0].selector)
+        && has(this.args[0].selector.metric) && type(this.args[0].selector.metric) == map)
+        || (this.call in ['rate', 'irate', 'increase', 'resets'] ? satisfies(this.args[0].selector.metric, kinds.monotonic)
+        : !(this.call in ['delta', 'deriv', 'predict_linear', 'holt_winters', 'double_exponential_smoothing'])
+        || !satisfies(this.args[0].selector.metric, kinds.monotonic))
+      code: METRICS_FUNCTION_INSTRUMENT_MISMATCH
+      severity: warning
+      message: >-
+        applies a function to an instrument of the wrong kind — rate, irate, increase
+        and resets read monotonic counters; delta, deriv, predict_linear and
+        holt_winters read gauges.
+---
+kind: Telo.JsonSchema
+metadata:
+  name: QueryResult
+  description: One series of a query's result at one instant.
+schema:
+  type: object
+  additionalProperties: false
+  required: [labels, value]
+  properties:
+    labels: { description: "The series' labels, without its metric name.", type: object, additionalProperties: { type: string } }
+    value:
+      description: The value; a non-finite one is written `NaN`, `+Inf` or `-Inf`.
+      anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }]
+---
+kind: Telo.Definition
+metadata:
+  name: Evaluate
+  description: >-
+    Evaluates a metrics query given with each call at one instant. Takes
+    `{ time, expr }` and answers `{ samples }`, a stream of `{ labels, value }`, one per series.
+    Raises when the query reads more than its source allows or cannot be
+    evaluated.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Evaluate]
+throws:
+  codes:
+    ERR_METRICS_QUERY_TOO_LARGE: { description: The query would read more series or samples than the source allows. }
+    ERR_METRICS_EXPRESSION_INVALID: { description: "The query fails at evaluation, or yields what is not a number (a histogram, a range vector)." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time, expr]
+    properties:
+      time: { description: The instant evaluated., x-telo-type: Telo.Timestamp }
+      expr: { description: "The query; each selector names its metric by name.", $ref: "telo://Self/Expression" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [samples]
+    properties: { samples: { x-telo-type: { name: Telo.Stream, of: { $ref: "telo://Self/QueryResult" } } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source: { title: Source, description: Where the series are read., x-telo-ref: { kind: Self.Source, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: EvaluateRange
+  description: >-
+    Evaluates a metrics query at every step of a time range, for charts and
+    trends. Takes `{ start, end, step, expr }` and answers `{ series }`, one entry
+    per series with its points. Raises when the query reads more than its source allows or
+    cannot be evaluated.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#EvaluateRange]
+throws:
+  codes:
+    ERR_METRICS_QUERY_TOO_LARGE: { description: The query would read more series or samples than the source allows. }
+    ERR_METRICS_EXPRESSION_INVALID: { description: "The query fails at evaluation, yields what is not a number, or the range is malformed." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [start, end, step, expr]
+    properties:
+      start: { description: The first instant evaluated., x-telo-type: Telo.Timestamp }
+      end: { description: The last instant evaluated (inclusive)., x-telo-type: Telo.Timestamp }
+      step: { description: The distance between instants., x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+      expr: { description: "The query; each selector names its metric by name.", $ref: "telo://Self/Expression" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [series]
+    properties:
+      series:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [labels, points]
+          properties:
+            labels: { description: "The series' labels, without its metric name.", type: object, additionalProperties: { type: string } }
+            points:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [time, value]
+                properties:
+                  time: { x-telo-type: Telo.Timestamp }
+                  value: { anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }] }
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source: { title: Source, description: Where the series are read., x-telo-ref: { kind: Self.Source, use: dependency } }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: SeriesWindow
+  description: Which series a series lookup considers, and over which window.
+schema:
+  type: object
+  properties:
+    match:
+      description: Selectors; a series matching any is considered. Omitted, every series is.
+      type: array
+      items: { $ref: "telo://Self/Expression" }
+    start: { description: "Omitted, the earliest point the source holds.", x-telo-type: Telo.Timestamp }
+    end: { description: "Omitted, now.", x-telo-type: Telo.Timestamp }
+---
+kind: Telo.Definition
+metadata:
+  name: Series
+  description: >-
+    Lists the series that have points in a time window, optionally narrowed by
+    selectors, answering `{ series }`, each as its full label set with its metric
+    name, as the Prometheus series endpoint does.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Series]
+throws:
+  codes:
+    ERR_METRICS_QUERY_TOO_LARGE: { description: The lookup would read more series or samples than the source allows. }
+    ERR_METRICS_EXPRESSION_INVALID: { description: "A `match` entry is not a selector, or the window is malformed." }
+inputType: { kind: Telo.JsonSchema, schema: { $ref: "telo://Self/SeriesWindow" } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [series]
+    properties: { series: { type: array, items: { type: object, additionalProperties: { type: string } } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source: { title: Source, description: Where the series are read., x-telo-ref: { kind: Self.Source, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: LabelNames
+  description: >-
+    Lists every label name used by series with points in a time window,
+    optionally narrowed by selectors, answering `{ names }` sorted, as the
+    Prometheus labels endpoint does.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#LabelNames]
+throws:
+  codes:
+    ERR_METRICS_QUERY_TOO_LARGE: { description: The lookup would read more series or samples than the source allows. }
+    ERR_METRICS_EXPRESSION_INVALID: { description: "A `match` entry is not a selector, or the window is malformed." }
+inputType: { kind: Telo.JsonSchema, schema: { $ref: "telo://Self/SeriesWindow" } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [names], properties: { names: { type: array, items: { type: string } } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source: { title: Source, description: Where the series are read., x-telo-ref: { kind: Self.Source, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: LabelValues
+  description: >-
+    Lists every value one label takes among series with points in a time
+    window, optionally narrowed by selectors, answering `{ values }` sorted, as
+    the Prometheus label values endpoint does.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#LabelValues]
+throws:
+  codes:
+    ERR_METRICS_QUERY_TOO_LARGE: { description: The lookup would read more series or samples than the source allows. }
+    ERR_METRICS_EXPRESSION_INVALID: { description: "A `match` entry is not a selector, or the window is malformed." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [label]
+    properties:
+      label: { description: "The label whose values are listed; `__name__` lists metric names.", type: string }
+      match: { type: array, items: { $ref: "telo://Self/Expression" } }
+      start: { x-telo-type: Telo.Timestamp }
+      end: { x-telo-type: Telo.Timestamp }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [values], properties: { values: { type: array, items: { type: string } } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source: { title: Source, description: Where the series are read., x-telo-ref: { kind: Self.Source, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: Metadata
+  description: >-
+    Describes the metrics a source holds — each name's type (counter, gauge,
+    histogram, summary), help text and unit. Takes an optional metric name and
+    a limit on how many metrics are returned. Answers as the Prometheus
+    metadata endpoint does.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Metadata]
+throws:
+  codes:
+    ERR_METRICS_QUERY_TOO_LARGE: { description: The lookup would list more series than the source allows. }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      metric: { description: "One metric's name; omitted, every metric.", type: string }
+      limit: { description: "The most metrics returned; omitted or negative, all.", type: integer }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [type, help, unit]
+        properties:
+          type: { enum: [counter, gauge, histogram, summary] }
+          help: { type: string }
+          unit: { type: string }
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source: { title: Source, description: Where the metrics are read., x-telo-ref: { kind: Self.Source, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: Exemplars
+  description: >-
+    Returns the exemplars — trace and span ids recorded with individual
+    measurements — of the series a query selects within a time window, grouped
+    by series, answering `{ series }` as the Prometheus exemplars endpoint does.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Exemplars]
+throws:
+  codes:
+    ERR_METRICS_QUERY_TOO_LARGE: { description: The lookup would read more series or samples than the source allows. }
+    ERR_METRICS_EXPRESSION_INVALID: { description: The query is malformed. }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [expr, start, end]
+    properties:
+      expr: { description: "The query whose selectors' series are read; each names its metric by name.", $ref: "telo://Self/Expression" }
+      start: { x-telo-type: Telo.Timestamp }
+      end: { x-telo-type: Telo.Timestamp }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [series]
+    properties:
+      series:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [seriesLabels, exemplars]
+          properties:
+            seriesLabels: { type: object, additionalProperties: { type: string } }
+            exemplars:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [labels, value, time]
+                properties:
+                  labels: { description: "`trace_id`, `span_id` and the measurement's filtered attributes.", type: object, additionalProperties: { type: string } }
+                  value: { anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }] }
+                  time: { x-telo-type: Telo.Timestamp }
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source: { title: Source, description: Where the series are read., x-telo-ref: { kind: Self.Source, use: dependency } }

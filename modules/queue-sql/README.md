@@ -4,7 +4,7 @@ Durable work queues kept in a table of the application's own database. Because t
 
 ## Why use this
 
-- **Transactional outbox** — `QueueSql.Enqueue` stores the message inside the transaction the caller has open on the queue's connection. A worker never sees a message whose data rolled back, and never misses one whose data committed. `telo check` refuses an enqueue that is not inside such a transaction.
+- **Transactional outbox** — `QueueSql.Enqueue` stores the message inside the transaction the caller has open on the queue's connection — a `Sql.Transaction`, or a store's change whose zone reaches that connection. A worker never sees a message whose data rolled back, and never misses one whose data committed. `telo check` refuses an enqueue that is not inside such a transaction.
 - **Competing consumers that do not block each other** — any number of workers in any number of processes claim from one queue; a claim passes over rows another claimer holds.
 - **Everything the queue module promises** — leases, at-least-once delivery, retries with backoff stored as a visibility time on the database's clock, delayed messages, dead-lettering, `Status` / `List` / `Stats` / `Cancel` / `Requeue`, deduplication by id within `retention`, and per-group ordering with `groupBy`.
 - **Declared storage** — the table is a resource you declare and list in the engine `Schema`, which creates and migrates it. The module issues no DDL; several queues share one table under different names.

@@ -13,6 +13,7 @@ import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-
 import {
   carriesReferenceMarker,
   declaresNameField,
+  isResolvedReference,
   isLegacyReferenceForm,
   RESOLVED_REFERENCE_MARKER,
 } from "./resolved-reference.js";
@@ -68,20 +69,30 @@ export function validateReferenceForms(
   registry: DefinitionRegistry,
   aliases?: AliasResolver,
   aliasesByModule?: Map<string, AliasResolver>,
+  options: ReferenceFormOptions = {},
 ): AnalysisDiagnostic[] {
   return [
-    ...validateInstanceReferenceForms(resources, registry, aliases, aliasesByModule),
+    ...validateInstanceReferenceForms(resources, registry, aliases, aliasesByModule, options),
     ...validateTemplateBodyReferenceForms(resources, registry, aliases, aliasesByModule),
   ];
 }
 
 /** The reference forms of the instances `resources` hold — each judged by its
  *  own fields alone, so a declaration is judged on whatever of it a key holds. */
+/** How a reference form is read. */
+export interface ReferenceFormOptions {
+  /** The declarations whose resolved references a host wrote rather than an
+   *  author — a declaration a judgement is asked about, its references bound —
+   *  so a marker there is a reference, never a form refused. */
+  readonly resolvedIn?: (resource: ResourceManifest) => boolean;
+}
+
 export function validateInstanceReferenceForms(
   resources: ResourceManifest[],
   registry: DefinitionRegistry,
   aliases?: AliasResolver,
   aliasesByModule?: Map<string, AliasResolver>,
+  options: ReferenceFormOptions = {},
 ): AnalysisDiagnostic[] {
   if (!aliases) return [];
   const diagnostics: AnalysisDiagnostic[] = [];
@@ -114,6 +125,7 @@ export function validateInstanceReferenceForms(
         if (isTaggedSentinel(value)) return;
         // A place another key judges stands here as a value no author writes.
         if (value === CARVED_PLACE || carveOfStandIn(value) !== undefined) return;
+        if (isResolvedReference(value) && options.resolvedIn?.(e.source)) return;
 
         // A SCALAR at a slot whose own node unions a value branch is a value, and
         // the value branch is what judges it. Reporting a mistyped storage class

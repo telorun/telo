@@ -15,6 +15,7 @@ import type { ResourceDefinition } from "@telorun/sdk";
 import type { RefIndex } from "@telorun/templating";
 import { effectiveAuthorSchema, type DefResolver } from "./extends-resolution.js";
 import { resolveSchemaPointer } from "./manifest-navigation.js";
+import type { ScopeSite } from "./scope-address.js";
 
 /** The key a resolved reference is marked with. An author never writes it. */
 export const RESOLVED_REFERENCE_MARKER = "__ref";
@@ -22,13 +23,32 @@ export const RESOLVED_REFERENCE_MARKER = "__ref";
 /** A reference resolved to the declaration it names. `alias` is set only for a
  *  cross-module reference into an imported library's exported instance;
  *  `indexes` are a family member's `[<binding>.key|index]`, empty for a plain
- *  reference — every producer writes them. */
+ *  reference — every producer writes them. `bound`, written by resolution
+ *  machinery alone, names the declaration whatever scope reads it. */
 export interface ResolvedReference {
   __ref: true;
   kind: string;
   name: string;
   alias?: string;
   indexes: RefIndex[];
+  bound?: ReferenceBinding;
+}
+
+/**
+ * Where the declaration a bound reference names lives: its module (and, for
+ * one imported as several instances, the instance's import path) or, for a
+ * scope member, the scope declaring it. A reference carrying one is read
+ * there, before any alias or bare-name lookup, so a name a template body
+ * wrote resolves where the body was written, never in the scope of whoever
+ * reads the forwarded value.
+ */
+export interface ReferenceBinding {
+  /** The declaring module (`metadata.module`); absent for a set nothing stamped. */
+  readonly module?: string;
+  /** The import path of the module instance declaring it, where it has one. */
+  readonly importPath?: readonly string[];
+  /** The scope declaring it, for a scope member. */
+  readonly scope?: ScopeSite;
 }
 
 /** The resolved reference to `name` (of `kind`), reached through `alias` when
@@ -42,6 +62,22 @@ export function resolvedReference(
   return alias === undefined
     ? { __ref: true, kind, name, indexes: [...indexes] }
     : { __ref: true, kind, name, alias, indexes: [...indexes] };
+}
+
+/** `reference` bound to the declaration `binding` locates. */
+export function boundReference(
+  kind: string,
+  name: string,
+  binding: ReferenceBinding,
+  indexes: readonly RefIndex[] = [],
+): ResolvedReference {
+  return { __ref: true, kind, name, indexes: [...indexes], bound: binding };
+}
+
+/** The binding a reference value carries, or undefined. */
+export function referenceBindingOf(value: unknown): ReferenceBinding | undefined {
+  const bound = isPlainObject(value) ? value.bound : undefined;
+  return isPlainObject(bound) ? (bound as ReferenceBinding) : undefined;
 }
 
 /** Plain data — what a manifest holds. A live instance a slot holds after
@@ -91,11 +127,12 @@ export function isLegacyReferenceForm(
 }
 
 /** A legacy `{ kind, name }` object marked as the resolved reference it means,
- *  every other key it holds kept. */
+ *  every other key it holds kept but a binding, which only resolution writes. */
 export function asResolvedReference(
   value: Record<string, unknown> & { kind: string; name: string },
 ): ResolvedReference {
-  return { [RESOLVED_REFERENCE_MARKER]: true, ...value, indexes: [] } as unknown as ResolvedReference;
+  const kept = Object.fromEntries(Object.entries(value).filter(([key]) => key !== "bound"));
+  return { [RESOLVED_REFERENCE_MARKER]: true, ...kept, indexes: [] } as unknown as ResolvedReference;
 }
 
 /** True when an author wrote the marker key themselves — refused, since only

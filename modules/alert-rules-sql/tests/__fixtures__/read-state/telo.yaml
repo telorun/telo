@@ -1,0 +1,80 @@
+# Waits for a group's next evaluation on any rule store and answers what it
+# stored, read through the store contract so a SQL backend is read as it writes;
+# and probes which groups a ruler's declared names let it lease.
+kind: Telo.Library
+metadata:
+  name: AlertRulesStateReader
+  version: 1.0.0
+  description: Test fixture — waits for a group's next evaluation on a rule store and answers its rules and series, and probes lease eligibility.
+imports: { AlertRules: ../../../../alert-rules }
+exports: { kinds: [AwaitEvaluation, LeaseProbe] }
+---
+kind: Telo.Definition
+metadata:
+  name: AwaitEvaluation
+  description: >-
+    Waits until a group has been evaluated at an instant after the call, then
+    answers that evaluation's instant (ms), its rules and its series, each with
+    its `activeAt` and `firedAt` (ms); fails after 10s.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./read-state.mjs&local_path=./read-state.ts#AwaitEvaluation]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [at, rules, series]
+    properties:
+      at: { type: integer }
+      rules: { type: array, items: { type: object } }
+      series:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [rule, labels, annotations, state, value, activeAt, firedAt]
+          properties:
+            rule: { type: string }
+            labels: { type: object, additionalProperties: { type: string } }
+            annotations: { type: object, additionalProperties: { type: string } }
+            state: { enum: [pending, firing] }
+            value: {}
+            activeAt: { type: integer }
+            firedAt: { description: "-1 while pending.", type: integer }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: AlertRules.Store, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: LeaseProbe
+  description: >-
+    Writes a saved group and two declared ones due in the past, leases as a ruler
+    declaring one of them plus `padding` other names, and answers the names leased
+    and the next due instants (ms from now) with and without the other declared;
+    deletes the three groups after.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./read-state.mjs&local_path=./read-state.ts#LeaseProbe]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [padding], properties: { padding: { type: integer, minimum: 0 } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [leased, nextMine, nextBoth]
+    properties:
+      leased: { type: array, items: { type: string } }
+      nextMine: { type: integer }
+      nextBoth: { type: integer }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: AlertRules.Store, use: dependency } } }

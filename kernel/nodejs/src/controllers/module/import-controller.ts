@@ -11,6 +11,9 @@ import {
   loadImportTarget,
   needSupplyOf,
   needTypeOf,
+  exportDuplicateCode,
+  exportDuplicates,
+  exportDuplicateSentence,
   parseExportEntry,
   readLibraryLifecycle,
   readNeeds,
@@ -558,6 +561,14 @@ export async function create(
         `Library exports.resources may not include the reserved name '${name}' — it would overwrite the import's '${name}' value-flow surface under resources.${alias}.`,
       );
     }
+  }
+  // One name exported twice resolves to one entry only; `telo check` reports the same.
+  const [duplicate] = exportDuplicates(moduleManifest.exports);
+  if (duplicate) {
+    throw new RuntimeError(
+      `ERR_${exportDuplicateCode(duplicate)}`,
+      `Library '${targetModule}' exports.${duplicate.list}[${duplicate.index}]: ${exportDuplicateSentence(duplicate)}`,
+    );
   }
   /** Build this library's resources and its export tables — the work an
    *  `init()` performs, hoisted so a SINGLETON can carry it on its registry

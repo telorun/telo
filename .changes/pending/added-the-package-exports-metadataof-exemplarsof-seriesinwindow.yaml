@@ -1,0 +1,5 @@
+units:
+  modules/metrics: Added
+body: The package exports metadataOf, exemplarsOf, seriesInWindow, selectorsOf and
+  parsePromDuration, so a query front end reuses the engine's series, metadata and
+  exemplar answers.

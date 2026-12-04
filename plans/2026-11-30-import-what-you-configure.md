@@ -16,9 +16,7 @@ A backend module declares the store, queue or channel, and the operations on it 
 - 26 of the 49 example, starter and blueprint applications import `sql` beside `sqlite` only to reach `Query`, `Command` or `Transaction`, or without using it at all.
 - `CLAUDE.md` calls this normal and forbids re-exporting kinds. The runtime supports re-export, and only `tesseract` uses it.
 
-Three defects stand in the way, each reproduced on the current tree except where noted:
-- **One name, two kinds.** `exports.kinds: [SQLite.Table, QueueSqlite.Table]` passes `telo check`. A consumer's `C.Table` then passes check and fails at boot with `ERR_RESOURCE_SCHEMA_VALIDATION_FAILED`, because the two halves pick different kinds.
-- **Re-exported shapes.** `!ref Re.Item`, where `Re` re-exports `Own.Item`, passes `telo check` and fails at run with `Type "telo:Re/Item" not found in schema registry`. `telo://Re/Item` does not resolve in either half.
+One defect stands in the way:
 - **The hub hides re-exports.** `get_kinds` for `tesseract`'s `Language` answers `NOT DEFINED by this module`, so an agent imports the contract.
 
 `queue` and `queue-sql` both declare `Enqueue` and `EnqueueMany`, so a queue engine cannot re-export both (from the manifests, not a run).
@@ -33,13 +31,10 @@ None.
 - `exports.kinds` and `exports.resources` entries of the modules under Solution, "Re-exports by module".
 - `QueueSql.TransactionalEnqueue`, `QueueSql.TransactionalEnqueueMany` — the outbox pair's new names.
 - `QUEUE_TRANSACTIONAL_ENQUEUE_RENAMED` — migration on `queue-sql` from the old names.
-- `EXPORT_KIND_DUPLICATE` / `ERR_EXPORT_KIND_DUPLICATE` — two `exports.kinds` entries with one name.
-- `EXPORT_RESOURCE_DUPLICATE` / `ERR_EXPORT_RESOURCE_DUPLICATE` — the same for `exports.resources`.
 - `get_kinds` line `# <Kind>: re-exported from <OwnerModule> (<owner ref>@<version>)`, and `# RE-EXPORTED, OWNER NOT TRACKED: <Kind> (<ref>)`.
 - `search_resources` kind-hit member and `list_libraries` entry member `reexportedBy`; `find_implementations` row member `reexports`.
 
 **Changed**
-- `!ref <Alias>.<Shape>` and `telo://<Alias>/<Shape>` for a re-exported shape — resolve to the owner's shape.
 - `get_kinds` for a re-exported kind — answered under the re-exporting module's header and import line; `It exports:` lists re-exports.
 
 **Removed**
@@ -103,13 +98,6 @@ Verify: for each changed module, a test importing only it and what it configures
 
 The transactional pair in `queue-sql` is renamed, and the engines expose `Enqueue` / `EnqueueMany` (joins a transaction that is open) beside `TransactionalEnqueue` / `TransactionalEnqueueMany` (requires one). The old names stay unoccupied in `queue-sql`, since reusing one would turn an outbox into a plain enqueue silently. The library migration rewrites a declared `QueueSql.Enqueue`; a third-party `extends: QueueSql.Enqueue` fails loudly.
 Verify: an old manifest loads as the transactional kind and is still refused outside a transaction.
-
-### Export names and shapes
-
-- Two entries of one list with one name are an error at the second, naming both, even when both lead to one owner. A kind and a shape may share a name. Both kernels raise it where they build the export table, so a dependency is refused too. The Rust analyzer reports it beside `INVALID_EXPORT`, with a conformance vector.
-- A re-exported shape resolves to its owner's identity through any number of hops, in both halves.
-
-Verify: agreement rows for the duplicate as entry and as dependency, and for a re-exported shape used by `!ref` and by `telo://` at one and two hops.
 
 ### Hub and agent
 

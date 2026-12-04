@@ -11,7 +11,7 @@ metadata:
     a transactional outbox: a rollback discards both, a commit keeps both.
     Workers claim messages concurrently without blocking each other, with
     leases, retries, delays, deduplication by id and per-group ordering.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "The controllers ask for the enqueue kinds' schema-root zone with the field-less `ctx.requireZone` and need the engine Schema's `currentInstantPlus`, `instantParameter` and `skipLockedClause` members, all first in 0.129.0."
@@ -95,10 +95,12 @@ schema:
   additionalProperties: false
   required: [queue]
   # Unconditional: a message stored outside the caller's transaction could be
-  # delivered for data that rolled back, or lost for data that committed.
+  # delivered for data that rolled back, or lost for data that committed. Any
+  # atomic zone keyed on the queue's connection holds it — a transaction, or a
+  # change a store-generic module opens on a store enlisting that connection.
   x-telo-requires-zone:
-    zone: Sql.Transaction
     key: /queue/connection
+    attributes: [atomic]
     reason: the message would be stored apart from the data written in the same transaction
   properties:
     queue:
@@ -122,8 +124,8 @@ schema:
   additionalProperties: false
   required: [queue]
   x-telo-requires-zone:
-    zone: Sql.Transaction
     key: /queue/connection
+    attributes: [atomic]
     reason: the message would be stored apart from the data written in the same transaction
   properties:
     queue:

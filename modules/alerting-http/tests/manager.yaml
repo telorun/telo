@@ -1,0 +1,165 @@
+kind: Telo.Application
+metadata:
+  name: AlertingHttpManager
+  version: 1.0.0
+  description: |
+    An application that imports only this module posts alerts, lists them and
+    their groups, silences, expires, acknowledges and unacknowledges through a
+    manager reached over HTTP, which another application serves from its own
+    stored manager; each refusal arrives as the operation's own code. Against a
+    server that answers only what Alertmanager does, alerts post and
+    acknowledgement is refused as unsupported.
+imports:
+  AlertingHttp: ../
+  App: ../../app
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:19537
+---
+kind: HttpClient.Client
+metadata: { name: plainClient }
+baseUrl: http://127.0.0.1:19538
+---
+kind: AlertingHttp.Manager
+metadata: { name: remote }
+client: !ref client
+url: /alertmanager
+---
+kind: AlertingHttp.Manager
+metadata: { name: plain }
+client: !ref plainClient
+url: /alertmanager
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: servers }
+    source: ./__fixtures__/remote/telo.yaml
+    ports: { http: 19537, plain: 19538 }
+targets: [!ref servers]
+steps:
+  - name: post
+    invoke: { kind: AlertingHttp.PostAlerts, manager: !ref remote }
+    inputs:
+      alerts:
+        - labels: { alertname: Down, service: api, severity: critical }
+          annotations: { summary: api is down }
+          startsAt: "2026-01-01T00:00:00Z"
+          endsAt: "2099-01-01T00:00:00Z"
+        - { labels: { alertname: Slow, service: web }, endsAt: "2099-01-01T00:00:00Z" }
+  - name: alerts
+    invoke: { kind: AlertingHttp.ListAlerts, manager: !ref remote }
+    inputs: { filter: [{ label: service, op: "=", value: api }], resolved: true }
+  - name: groups
+    invoke: { kind: AlertingHttp.ListAlertGroups, manager: !ref remote }
+    inputs: { filter: [{ label: alertname, op: "=~", value: "D.*" }] }
+  - name: silence
+    invoke: { kind: AlertingHttp.Silence, manager: !ref remote }
+    inputs:
+      matchers: [{ label: service, op: "=", value: web }]
+      endsAt: "2099-01-01T00:00:00Z"
+      createdBy: ada
+      comment: deploy
+  - name: silences
+    invoke: { kind: AlertingHttp.ListSilences, manager: !ref remote }
+    inputs: { filter: [{ label: service, op: "=", value: web }] }
+  - name: silenced
+    invoke: { kind: AlertingHttp.ListAlerts, manager: !ref remote }
+    inputs: { active: false, inhibited: false }
+  - name: invalidSilence
+    try:
+      - name: invalidOutcome
+        invoke: { kind: AlertingHttp.Silence, manager: !ref remote }
+        inputs:
+          matchers: [{ label: service, op: "=~", value: ".*" }]
+          endsAt: "2099-01-01T00:00:00Z"
+          createdBy: ada
+          comment: all
+    catch:
+      - { name: invalidOutcome, value: !cel "error.code" }
+  - name: expire
+    invoke: { kind: AlertingHttp.ExpireSilence, manager: !ref remote }
+    inputs: { id: !cel "steps.silence.result.id" }
+  - name: expireAgain
+    try:
+      - name: expireOutcome
+        invoke: { kind: AlertingHttp.ExpireSilence, manager: !ref remote }
+        inputs: { id: !cel "steps.silence.result.id" }
+    catch:
+      - { name: expireOutcome, value: !cel "error.code" }
+  - name: acknowledge
+    invoke: { kind: AlertingHttp.Acknowledge, manager: !ref remote }
+    inputs:
+      alert: !cel "steps.alerts.result.alerts[0].id"
+      actor: { kind: user, id: ada }
+      comment: looking
+  - name: acknowledged
+    invoke: { kind: AlertingHttp.ListAlerts, manager: !ref remote }
+    inputs: { filter: [{ label: service, op: "=", value: api }] }
+  - name: unacknowledge
+    invoke: { kind: AlertingHttp.Unacknowledge, manager: !ref remote }
+    inputs: { matchers: [{ label: service, op: "=", value: api }], actor: { kind: user, id: ada } }
+  - name: acknowledgeUnknown
+    try:
+      - name: unknownOutcome
+        invoke: { kind: AlertingHttp.Acknowledge, manager: !ref remote }
+        inputs: { alert: alt_missing, actor: { kind: user, id: ada } }
+    catch:
+      - { name: unknownOutcome, value: !cel "error.code" }
+  - name: plainPost
+    invoke: { kind: AlertingHttp.PostAlerts, manager: !ref plain }
+    inputs: { alerts: [{ labels: { alertname: Down }, endsAt: "2099-01-01T00:00:00Z" }] }
+  - name: plainAcknowledge
+    try:
+      - name: plainOutcome
+        invoke: { kind: AlertingHttp.Acknowledge, manager: !ref plain }
+        inputs: { alert: anything, actor: { kind: user, id: ada } }
+    catch:
+      - { name: plainOutcome, value: !cel "error.code" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        post: !cel "steps.post.result.alerts.map(a, {'status': a.status, 'fingerprint': size(a.fingerprint) == 16, 'id': a.id == a.fingerprint})"
+        alerts: !cel >-
+          steps.alerts.result.alerts.map(a, {'id': a.id.startsWith('alt_'), 'labels': a.labels, 'annotations': a.annotations, 'startsAt': string(a.startsAt),
+          'receivers': a.receivers, 'state': a.status.state, 'acknowledged': a.status.acknowledged})
+        groups: !cel "steps.groups.result.groups.map(g, {'labels': g.labels, 'receiver': g.receiver, 'alerts': g.alerts.map(a, a.labels.service)})"
+        silences: !cel "steps.silences.result.silences.map(s, {'id': s.id == steps.silence.result.id, 'matchers': s.matchers, 'createdBy': s.createdBy, 'comment': s.comment, 'state': s.status.state})"
+        silenced: !cel "steps.silenced.result.alerts.map(a, {'service': a.labels.service, 'state': a.status.state, 'silencedBy': a.status.silencedBy == [steps.silence.result.id]})"
+        invalidSilence: !cel "steps.invalidOutcome.result"
+        expire: !cel "steps.expire.result"
+        expireAgain: !cel "steps.expireOutcome.result"
+        acknowledge: !cel "steps.acknowledge.result.acknowledged.size() == 1"
+        acknowledged: !cel "steps.acknowledged.result.alerts.map(a, a.status.acknowledged != null ? a.status.acknowledged.actor : null)"
+        unacknowledge: !cel "steps.unacknowledge.result.unacknowledged.size()"
+        acknowledgeUnknown: !cel "steps.unknownOutcome.result"
+        plainPost: !cel "steps.plainPost.result.alerts.map(a, a.status)"
+        plainAcknowledge: !cel "steps.plainOutcome.result"
+      expected:
+        post: [{ status: firing, fingerprint: true, id: true }, { status: firing, fingerprint: true, id: true }]
+        alerts:
+          - id: true
+            labels: { alertname: Down, service: api, severity: critical }
+            annotations: { summary: api is down }
+            startsAt: "2026-01-01T00:00:00Z"
+            receivers: [oncall]
+            state: active
+            acknowledged: null
+        groups: [{ labels: { alertname: Down }, receiver: oncall, alerts: [api] }]
+        silences: [{ id: true, matchers: [{ label: service, op: "=", value: web }], createdBy: ada, comment: deploy, state: active }]
+        silenced: [{ service: web, state: suppressed, silencedBy: true }]
+        invalidSilence: SILENCE_INVALID
+        expire: {}
+        expireAgain: SILENCE_NOT_FOUND
+        acknowledge: true
+        acknowledged: [{ kind: system, id: http }]
+        unacknowledge: 1
+        acknowledgeUnknown: ALERT_NOT_FOUND
+        plainPost: [firing]
+        plainAcknowledge: ACKNOWLEDGEMENT_UNSUPPORTED

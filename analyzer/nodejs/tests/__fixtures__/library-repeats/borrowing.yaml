@@ -1,0 +1,18 @@
+# A library whose holder is a resource input its importer supplies.
+kind: Telo.Library
+metadata: { name: Borrowing }
+imports: { Acme: ./kinds.yaml, Views: ./views.yaml }
+resources: { holder: { kind: Acme.Holder } }
+exports: { resources: [api, board] }
+---
+kind: Acme.Relay
+metadata: { name: relay }
+holder: !ref holder
+---
+kind: Views.Api
+metadata: { name: api }
+holder: !ref holder
+---
+kind: Views.Board
+metadata: { name: board }
+relay: !ref relay

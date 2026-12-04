@@ -1,0 +1,23 @@
+# A form over a model shape, holding each field to a property the model declares.
+kind: Telo.Library
+metadata: { name: AcmeForms }
+exports: { kinds: [Form] }
+---
+kind: Telo.Definition
+metadata: { name: Form }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#form"]
+schema:
+  type: object
+  required: [model, fields]
+  properties:
+    model: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    fields: { type: array, items: { type: string } }
+  x-telo-resource-rules:
+    - resolve: [/model]
+      in: /fields
+      condition: !cel >-
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          has(m.properties) && this in m.properties)
+      code: FORM_FIELD_UNDECLARED
+      message: lists a field for a property the model does not declare.

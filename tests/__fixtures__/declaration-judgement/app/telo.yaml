@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata: { name: JudgeApp, version: 1.0.0 }
+lang: en
+imports: { Acme: ../lib/telo.yaml }
+---
+kind: Acme.Handler
+metadata: { name: greeter }
+label: hello
+---
+kind: Acme.Board
+metadata: { name: board }
+---
+kind: Acme.Job
+metadata: { name: nightly }
+handler: !ref greeter
+board: !ref board
+name: nightly
+args: { id: "1" }
+when: !cel "event.size > 0"
+title: "Ran {$count} times"

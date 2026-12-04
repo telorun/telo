@@ -1,0 +1,125 @@
+# End to end: a recording rule sums a gauge by service with a metrics query and
+# writes the result into another gauge, an alerting rule after it queries that
+# gauge, and its firing alert is posted to an alert manager.
+kind: Telo.Application
+metadata:
+  name: AlertRulesMetricsToAlerting
+  version: 1.0.0
+  description: Metrics.Query sources, a Metrics.Write record target and Alerting.PostAlerts as the alert manager.
+lang: en
+imports:
+  AlertRules: ../
+  Fixture: ./__fixtures__/memory-store
+  Metrics: ../../metrics
+  MetricsStore: ../../metrics/tests/__fixtures__/memory-store
+  Alerting: ../../alerting
+  AlertingStore: ../../alerting/tests/__fixtures__/memory-store
+  Timer: ../../timer
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: MetricsStore.Store
+metadata: { name: points }
+retention: 1d
+---
+kind: Metrics.Gauge
+metadata: { name: busy }
+name: test.busy
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [service, worker]
+    properties: { service: { type: string }, worker: { type: string } }
+---
+kind: Metrics.Gauge
+metadata: { name: busyByService }
+name: test.busy_by_service
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [service]
+    properties: { service: { type: string } }
+---
+kind: AlertingStore.Store
+metadata: { name: alerts }
+---
+kind: AlertingStore.Inbox
+metadata: { name: pager }
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page: { invoke: !ref pager, inputs: { alerts: !cel "notification.alerts.map(a, a.labels.alertname)" } }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref alerts
+route: { receiver: !ref oncall }
+---
+kind: Fixture.Store
+metadata: { name: rules }
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref rules
+---
+kind: AlertRules.RuleGroup
+metadata: { name: busyGroup }
+store: !ref rules
+name: busy
+interval: 100ms
+rules:
+  - kind: AlertRules.RecordingRule
+    name: BusyByService
+    source:
+      kind: Metrics.Query
+      source: !ref points
+      expr: { aggregate: sum, by: [service], expr: { metric: !ref busy } }
+    record: { kind: Metrics.Write, store: !ref points, instrument: !ref busyByService }
+  - kind: AlertRules.AlertingRule
+    name: ServiceBusy
+    source: { kind: Metrics.Query, source: !ref points, expr: { metric: !ref busyByService } }
+    condition: !cel "type(sample.value) == double && sample.value > 1.0"
+    labels: { service: !cel "sample.labels.service" }
+    annotations: { summary: "{$service} is busy" }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref rules
+alertmanagers: [{ kind: Alerting.PostAlerts, manager: !ref manager }]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - name: written
+    invoke: { kind: Metrics.Write, store: !ref points, instrument: !ref busy }
+    inputs:
+      time: !cel "clock.now"
+      samples:
+        - { labels: { service: api, worker: a }, value: 1 }
+        - { labels: { service: api, worker: b }, value: 1 }
+        - { labels: { service: mail, worker: a }, value: 1 }
+  - { name: first, invoke: !ref evaluated, inputs: { group: busy } }
+  - { name: listed, invoke: { kind: Alerting.ListAlerts, manager: !ref manager } }
+  - name: untilListed
+    while: !cel "size(steps.listed.result.alerts) < 1"
+    maxIterations: 100
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: listed, invoke: { kind: Alerting.ListAlerts, manager: !ref manager } }
+  - name: posted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.listed.result.alerts.map(a, [a.labels, a.annotations])"
+      expected:
+        - - { alertname: ServiceBusy, service: api, otel_scope_name: AlertRulesMetricsToAlerting, otel_scope_version: 1.0.0 }
+          - { summary: api is busy }

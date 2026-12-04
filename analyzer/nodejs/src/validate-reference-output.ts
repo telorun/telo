@@ -91,7 +91,7 @@ export interface ReferenceOutputIssue {
 
 /** How a target is named in a message: its declared name, or its kind alone
  *  when inline extraction generated the name. */
-function targetLabel(target: Record<string, any>): string {
+export function targetLabel(target: Record<string, any>): string {
   const metadata = target.metadata as { name?: string; xTeloOrigin?: unknown } | undefined;
   if (metadata?.xTeloOrigin !== undefined || typeof metadata?.name !== "string") {
     return `the inline ${String(target.kind)}`;
@@ -158,8 +158,8 @@ export function outputToTargetKeys(keys: readonly (string | number)[], pointer: 
 }
 
 /**
- * `x-telo-ref` `outputTo` at one site of `manifest`: the source's declared
- * output, null removed, against the member it fills of the input contract of
+ * `x-telo-ref` `outputTo` at one site of `manifest`: the value at `from` in
+ * the source's declared output (the whole output without one), null removed, against the member it fills of the input contract of
  * the target the sibling slot holds — one message per slot when they cannot
  * fit. `sibling` is the value the sibling slot holds; both references are
  * resolved by `resolveTarget` as written at their own places.
@@ -190,10 +190,11 @@ export function outputToIssuesAt(
   const reported = new Set<string>();
   for (const { slot } of site.refs) {
     if (!slot.outputTo) continue;
-    const issues = outputToRefusal(produced, consumed, slot.outputTo.member, (id) => defs.schemaForId(id));
+    const issues = outputToRefusal(produced, consumed, slot.outputTo, (id) => defs.schemaForId(id));
     if (issues.length === 0) continue;
+    const at = slot.outputTo.from !== undefined ? ` at '${slot.outputTo.from}'` : "";
     const message =
-      `${targetLabel(sourceTarget)} produces what ${targetLabel(siblingTarget)} at '${siblingPath}' cannot take as ` +
+      `${targetLabel(sourceTarget)} produces${at} what ${targetLabel(siblingTarget)} at '${siblingPath}' cannot take as ` +
       `its '${slot.outputTo.member}' input: ${issues.join("; ")}.`;
     if (reported.has(message)) continue;
     reported.add(message);

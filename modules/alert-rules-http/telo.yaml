@@ -1,0 +1,226 @@
+kind: Telo.Library
+metadata:
+  name: AlertRulesHttp
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Transport]
+  description: >-
+    Serves an application's alert rules over the Prometheus rules API so Grafana
+    lists every rule group with each rule's health, state and pending or firing
+    alerts, and manages rule groups saved at run time over HTTP: save with
+    optimistic versioning, remove, enable and disable rules, read a rule's
+    earlier versions and preview what a rule would have done.
+requires: { telo: ">=unreleased" }
+imports: { AlertRules: ../alert-rules, Http: ../http-server }
+exports: { kinds: [Api] }
+---
+kind: Telo.Definition
+metadata:
+  name: Api
+  description: >-
+    Serves the Prometheus rules API below the path it is mounted at, /api/v1/rules
+    and /api/v1/alerts, over every declared and saved rule group of a ruler,
+    and manages saved groups under /api/v1/rule-groups: list, save
+    against an expected version, remove, enable and disable rules, read a rule's
+    version, read a group whole and preview a rule. Failures are problems with the operation's code.
+capability: Telo.Mount
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  examples:
+    - { ruler: !ref ruler }
+  properties:
+    ruler:
+      title: Ruler
+      description: The ruler whose groups are listed and whose store and sources saved groups use.
+      x-telo-ref: { kind: AlertRules.Ruler, use: dependency }
+mount: !ref api
+resources:
+  - kind: Self.ListRules
+    metadata: { name: listRules }
+    ruler: !cel "self.ruler"
+  - kind: Self.ListAlerts
+    metadata: { name: listAlerts }
+    ruler: !cel "self.ruler"
+  - kind: AlertRules.ListGroups
+    metadata: { name: listGroups }
+    ruler: !cel "self.ruler"
+  - kind: AlertRules.SaveGroup
+    metadata: { name: saveGroup }
+    ruler: !cel "self.ruler"
+  - kind: AlertRules.RemoveGroup
+    metadata: { name: removeGroup }
+    ruler: !cel "self.ruler"
+  - kind: AlertRules.Enable
+    metadata: { name: enable }
+    ruler: !cel "self.ruler"
+  - kind: AlertRules.Disable
+    metadata: { name: disable }
+    ruler: !cel "self.ruler"
+  - kind: AlertRules.GetRuleVersion
+    metadata: { name: getRuleVersion }
+    ruler: !cel "self.ruler"
+  - kind: AlertRules.GetGroup
+    metadata: { name: getGroup }
+    ruler: !cel "self.ruler"
+  - kind: AlertRules.Preview
+    metadata: { name: preview }
+    ruler: !cel "self.ruler"
+  - kind: Http.Api
+    metadata: { name: api }
+    catches:
+      - { when: !cel "error.code == 'PREVIEW_INVALID'", status: 400, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'GROUP_READ_ONLY'", status: 403, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'GROUP_NOT_FOUND'", status: 404, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'RULE_NOT_FOUND'", status: 404, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'VERSION_NOT_FOUND'", status: 404, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'VERSION_CONFLICT'", status: 409, content: { application/problem+json: {} } }
+      - { when: !cel "error.code == 'RULE_INVALID'", status: 422, content: { application/problem+json: {} } }
+    routes:
+      - request: { method: GET, path: /api/v1/rules }
+        handler: !ref listRules
+        inputs: { query: !cel "request.query" }
+        returns:
+          - { when: !cel "result.status == 'error'", status: 400, content: { application/json: { body: !cel "result" } } }
+          - { status: 200, content: { application/json: { body: !cel "result" } } }
+      - request: { method: GET, path: /api/v1/alerts }
+        handler: !ref listAlerts
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "result" } } }
+      - request: { method: GET, path: /api/v1/rule-groups }
+        handler: !ref listGroups
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "result" } } }
+      - request:
+          method: POST
+          path: /api/v1/rule-groups
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              required: [group]
+              properties:
+                group: { $ref: "telo://AlertRules/GroupDefinition" }
+                expectedVersion: { description: "The version the save replaces; omitted, the save only creates.", type: integer, minimum: 1 }
+        handler: !ref saveGroup
+        inputs: !cel >-
+          {'group': request.body.group, ?'expectedVersion': request.body.?expectedVersion,
+          'actor': request.principal != null && request.principal.subject != ''
+            ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject}
+            : {'kind': 'system', 'id': 'http'}}
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "result" } } }
+      - request:
+          method: POST
+          path: /api/v1/rule-groups/preview
+          schema: { body: { $ref: "telo://AlertRules/PreviewInput" } }
+        handler: !ref preview
+        inputs: !cel "request.body"
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "result" } } }
+      - request:
+          method: GET
+          path: "/api/v1/rule-groups/{group}"
+          schema:
+            query: { type: object, properties: { version: { description: "Omitted, the current version.", type: string, pattern: "^[1-9][0-9]{0,17}$" } } }
+        handler: !ref getGroup
+        inputs: !cel >-
+          {'group': request.params.group,
+          ?'version': has(request.query.version) ? optional.of(int(request.query.version)) : optional.none()}
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request: { method: DELETE, path: "/api/v1/rule-groups/{group}" }
+        handler: !ref removeGroup
+        inputs: !cel >-
+          {'group': request.params.group,
+          'actor': request.principal != null && request.principal.subject != ''
+            ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject}
+            : {'kind': 'system', 'id': 'http'}}
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "result" } } }
+      - request:
+          method: POST
+          path: "/api/v1/rule-groups/{group}/rules/enable"
+          schema:
+            body: { type: object, additionalProperties: false, required: [rules], properties: { rules: { type: array, minItems: 1, items: { type: string } } } }
+        handler: !ref enable
+        inputs: !cel >-
+          {'group': request.params.group, 'rules': request.body.rules,
+          'actor': request.principal != null && request.principal.subject != ''
+            ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject}
+            : {'kind': 'system', 'id': 'http'}}
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "result" } } }
+      - request:
+          method: POST
+          path: "/api/v1/rule-groups/{group}/rules/disable"
+          schema:
+            body: { type: object, additionalProperties: false, required: [rules], properties: { rules: { type: array, minItems: 1, items: { type: string } } } }
+        handler: !ref disable
+        inputs: !cel >-
+          {'group': request.params.group, 'rules': request.body.rules,
+          'actor': request.principal != null && request.principal.subject != ''
+            ? {'kind': request.principal.kind == 'user' ? 'user' : 'system', 'id': request.principal.subject}
+            : {'kind': 'system', 'id': 'http'}}
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "result" } } }
+      - request:
+          method: GET
+          path: "/api/v1/rule-groups/{group}/rules/{rule}"
+          schema:
+            query: { type: object, properties: { version: { description: "Omitted, the current version.", type: string, pattern: "^[1-9][0-9]{0,17}$" } } }
+        handler: !ref getRuleVersion
+        inputs: !cel >-
+          {'group': request.params.group, 'rule': request.params.rule,
+          ?'version': has(request.query.version) ? optional.of(int(request.query.version)) : optional.none()}
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "result" } } }
+---
+# Not exported: the handlers of the Prometheus reads, each answering Prometheus' envelope.
+kind: Telo.JsonSchema
+metadata: { name: PrometheusAnswer }
+schema:
+  type: object
+  required: [status]
+  properties:
+    status: { enum: [success, error] }
+    data: { type: object }
+    errorType: { type: string }
+    error: { type: string }
+---
+kind: Telo.Definition
+metadata:
+  name: ListRules
+  description: >-
+    Answers every rule group of a ruler in Prometheus' rules API envelope,
+    filtered by the query's type, rule_name[], rule_group[], file[] and
+    exclude_alerts; a parameter it cannot read is answered as Prometheus' bad_data error.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules-http.mjs&local_path=./nodejs/src/index.ts#ListRules]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [query], properties: { query: { description: The request's query parameters., type: object } } }
+outputType: !ref PrometheusAnswer
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  properties:
+    ruler: { title: Ruler, description: The ruler whose groups are listed., x-telo-ref: { kind: AlertRules.Ruler, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: ListAlerts
+  description: Answers every pending and firing alert of a ruler's groups in Prometheus' alerts API envelope.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules-http.mjs&local_path=./nodejs/src/index.ts#ListAlerts]
+outputType: !ref PrometheusAnswer
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  properties:
+    ruler: { title: Ruler, description: The ruler whose alerts are listed., x-telo-ref: { kind: AlertRules.Ruler, use: dependency } }

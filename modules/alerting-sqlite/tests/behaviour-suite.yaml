@@ -1,0 +1,148 @@
+kind: Telo.Application
+metadata:
+  name: AlertingSqliteSuite
+  version: 1.0.0
+  description: The SQL alert store's behaviour suite on an in-memory SQLite database, through the one import of this module.
+imports:
+  Suite:
+    source: ../../alerting-sql/tests/__fixtures__/behaviour-suite
+    resources:
+      connection: !ref db
+      store: !ref mainStore
+      shared: !ref sharedStore
+      guarded: !ref guardedStore
+      outbox: !ref outbox
+  Alerting: ../
+  SQLite: ../../sqlite
+  QueueSqlite: ../../queue-sqlite
+targets:
+  - !ref appSchema
+  - !ref Suite.livesItsWholeLife
+  - !ref Suite.announced
+  - !ref Suite.deliversOnce
+  - !ref Suite.rollsBackWithItsHandlers
+  - !ref Suite.handlersJoinTheChange
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref mainAlerts, !ref mainGroups, !ref mainSilences, !ref mainNotifications, !ref mainDeliveries, !ref sharedAlerts, !ref sharedGroups, !ref sharedSilences, !ref sharedNotifications, !ref sharedDeliveries, !ref guardedAlerts, !ref guardedGroups, !ref guardedSilences, !ref guardedNotifications, !ref guardedDeliveries, !ref fired, !ref outboxMessages]
+---
+kind: Alerting.AlertTable
+metadata: { name: mainAlerts }
+table: main_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: mainGroups }
+table: main_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: mainSilences }
+table: main_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: mainNotifications }
+table: main_notifications
+---
+kind: QueueSqlite.Table
+metadata: { name: mainDeliveries }
+table: main_deliveries
+---
+kind: Alerting.Store
+metadata: { name: mainStore }
+connection: !ref db
+schema: !ref appSchema
+alerts: !ref mainAlerts
+groups: !ref mainGroups
+silences: !ref mainSilences
+notifications: !ref mainNotifications
+deliveries: !ref mainDeliveries
+retention: { resolvedAlerts: 300ms, silences: 300ms, notifications: 1h }
+---
+kind: Alerting.AlertTable
+metadata: { name: sharedAlerts }
+table: shared_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: sharedGroups }
+table: shared_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: sharedSilences }
+table: shared_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: sharedNotifications }
+table: shared_notifications
+---
+kind: QueueSqlite.Table
+metadata: { name: sharedDeliveries }
+table: shared_deliveries
+---
+kind: Alerting.Store
+metadata: { name: sharedStore }
+connection: !ref db
+schema: !ref appSchema
+alerts: !ref sharedAlerts
+groups: !ref sharedGroups
+silences: !ref sharedSilences
+notifications: !ref sharedNotifications
+deliveries: !ref sharedDeliveries
+---
+kind: Alerting.AlertTable
+metadata: { name: guardedAlerts }
+table: guarded_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: guardedGroups }
+table: guarded_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: guardedSilences }
+table: guarded_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: guardedNotifications }
+table: guarded_notifications
+---
+kind: QueueSqlite.Table
+metadata: { name: guardedDeliveries }
+table: guarded_deliveries
+---
+kind: Alerting.Store
+metadata: { name: guardedStore }
+connection: !ref db
+schema: !ref appSchema
+alerts: !ref guardedAlerts
+groups: !ref guardedGroups
+silences: !ref guardedSilences
+notifications: !ref guardedNotifications
+deliveries: !ref guardedDeliveries
+---
+kind: SQLite.Table
+metadata: { name: fired }
+table: alerting_fired
+columns: { name: { type: text, nullable: false } }
+---
+kind: QueueSqlite.Table
+metadata: { name: outboxMessages }
+table: outbox_messages
+---
+kind: QueueSqlite.Queue
+metadata: { name: outbox }
+connection: !ref db
+schema: !ref appSchema
+table: !ref outboxMessages
+name: outbox
+retention: 1h
+messageType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties: { name: { type: string } }

@@ -1,0 +1,5 @@
+# One boot entry starts every startable the library's target names, in order.
+kind: Telo.Application
+metadata: { name: BootTargetStack, version: 1.0.0 }
+imports: { Acme: ./lib }
+targets: [!ref Acme.stack]

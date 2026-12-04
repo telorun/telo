@@ -1,0 +1,109 @@
+# A form placed in a query node reads every root bound there: `data` and `form`
+# in `onSubmit.inputs` and `autosave.inputs`, `form` in `record.key` and
+# `initialValues`, and in a destination and a toast of its effects.
+kind: Telo.Application
+metadata: { name: FormPlacementApp, version: 1.0.0 }
+imports: { Ui: ../../../, DataModel: ../../../../data-model }
+---
+kind: Telo.JsonSchema
+metadata: { name: Selection }
+schema:
+  type: object
+  required: [group, rule]
+  properties: { group: { type: string }, rule: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Rule }
+schema:
+  type: object
+  required: [group, rule, threshold]
+  properties: { group: { type: string }, rule: { type: string }, threshold: { type: integer } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Edit }
+schema:
+  type: object
+  required: [threshold]
+  properties: { threshold: { type: integer } }
+---
+kind: Ui.Form
+metadata: { name: picker }
+model: !ref Selection
+---
+kind: Ui.Mutation
+metadata: { name: saveRule }
+inputModel:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [group, rule, threshold, previous]
+    properties: { group: { type: string }, rule: { type: string }, threshold: { type: integer }, previous: { type: integer } }
+method: PUT
+url: { path: "/api/groups/{group}/rules/{rule}", pathParams: { group: !cel "input.group", rule: !cel "input.rule" } }
+---
+kind: Ui.Query
+metadata: { name: ruleQuery }
+form: !ref picker
+model: !ref Rule
+url: { path: "/api/groups/{group}/rules/{rule}", pathParams: { group: !cel "form.group", rule: !cel "form.rule" } }
+---
+kind: Ui.CollectionPresentation
+metadata: { name: rulePresentation }
+source:
+  kind: Ui.CollectionSource
+  basePath: /api/rules
+  collection:
+    kind: DataModel.Collection
+    model: !ref Rule
+    key: rule
+    schemas:
+      update: { kind: Telo.JsonSchema, schema: { type: object, properties: { threshold: { type: integer } } } }
+    query: { filters: [], sort: [] }
+---
+kind: Ui.Page
+metadata: { name: rules }
+path: /rules
+title: Rules
+children:
+  - type: composite
+    ref: !ref picker
+  - type: query
+    query: !ref ruleQuery
+    content:
+      - type: composite
+        ref:
+          kind: Ui.Form
+          model: !ref Edit
+          onSubmit:
+            mutation: !ref saveRule
+            inputs:
+              group: !cel "form.group"
+              rule: !cel "form.rule"
+              threshold: !cel "values.threshold"
+              previous: !cel "data.threshold"
+      - { type: link, text: Open, to: { kind: Ui.Navigate, href: { path: "/rules/{rule}", pathParams: { rule: !cel "form.rule" } } } }
+      - type: button
+        action:
+          mutation: !ref saveRule
+          inputs: { group: !cel "form.group", rule: !cel "form.rule", threshold: !cel "data.threshold", previous: !cel "data.threshold" }
+          label: Reset
+          onSuccess:
+            - kind: Ui.Toast
+              text: { text: "Saved {$rule}", values: { rule: !cel "form.rule" } }
+      - type: composite
+        ref:
+          kind: Ui.Form
+          model: !ref Edit
+          autosave:
+            mutation: !ref saveRule
+            inputs:
+              group: !cel "form.group"
+              rule: !cel "form.rule"
+              threshold: !cel "values.threshold"
+              previous: !cel "data.threshold"
+      - type: composite
+        ref:
+          kind: Ui.Form
+          model: !ref Edit
+          record: { presentation: !ref rulePresentation, key: !cel "form.rule" }
+          initialValues: !cel "{'threshold': data.threshold}"

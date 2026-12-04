@@ -17,8 +17,9 @@ import { useHost, useHostStore, type UnsavedGuard } from "./host.js";
 import { MutationRunnerContext, effectReads, runMutation, type CallEnvironment, type EffectSpec, type EnablementRule, type MutationSpec } from "./mutation-call.js";
 import { boundRecord } from "./mutation-calls.js";
 import { ErrorNode, Node, type SpecNode } from "./nodes.js";
-import { useRecordEntry, type EntrySpec } from "./record-entry.js";
-import { Fields, refusalOf, sameValues, type EnteredValues } from "./record-fields.js";
+import type { ParsedEntry } from "./parsed-text.js";
+import { useParsedSubmit, useRecordEntry, type EntrySpec } from "./record-entry.js";
+import { Fields, placeKey, placeKeys, refusalOf, sameValues, type EnteredValues, type Field } from "./record-fields.js";
 import { OpenedPageContext, QueryAddressContext, RendererContext, RootsContext, underMount } from "./renderer-context.js";
 import { Confirmation } from "./surface.js";
 import { findingText, useSay, useText, type WireText } from "./texts.js";
@@ -281,9 +282,9 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
     return () => document.removeEventListener("visibilitychange", onHide);
   }, [autosave]);
 
-  const change = (property: string, value: unknown, how: ChangeKind) => {
+  const change = (property: string, value: unknown, how: ChangeKind, within?: string[]) => {
     changedBy.current = how;
-    entry.change(property, value);
+    entry.change(property, value, how, within);
     setRefused(false);
     setIssues({});
     if (spec.clearAnswerOn.includes(property) && Object.keys(session.answers).length > 0) {
@@ -493,6 +494,8 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
   };
 
   const onSubmit = spec.onSubmit;
+  // A parsed-text field's typed text is read before the record is checked and sent.
+  const send = useParsedSubmit(shown, values, () => (onSubmit ? submitWrite(onSubmit) : void submitRecord()));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -500,24 +503,26 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
     if (onSubmit !== null && failingRule(onSubmit.enabled, writeRoots) !== undefined) return;
     // One submission at a time: a press while one is pending is not taken.
     if (forms.find(spec.id)?.submitting) return;
-    if (spec.onSubmit) return submitWrite(spec.onSubmit);
-    void submitRecord();
+    send();
   };
 
   const submitting = session.submitting || autosave?.state === "submitting";
   const failed = refused || failure !== undefined || unresolved !== undefined || (session.answers.submit !== undefined && !session.answers.submit.ok) || autosave?.state === "error";
   const state = submitting ? "submitting" : failed ? "error" : "idle";
 
-  // A field shows what the model refuses first, then what each write refuses, each wording once.
+  // A field shows what the model refuses first, then what each write refuses, each wording once;
+  // a refused parsed text is its field's one finding, the value it stands for not read yet.
   const errors: Record<string, string> = {};
-  for (const field of shown) {
-    const messages = [entry.errors[field.property]];
-    if (entry.touched(field.property)) for (const [name] of writes) messages.push(...(judged[name]?.byField[field.property] ?? []));
+  const unreadParsed = (field: Field) => field.type === "parsedText" && (values[field.property] as ParsedEntry).phase === "refused";
+  for (const place of placeKeys(shown)) {
+    const field = shown.find((each) => placeKey([each.property]) === place);
+    const messages = [entry.errors[place]];
+    if (entry.touched(place) && !(field && unreadParsed(field))) for (const [name] of writes) messages.push(...(judged[name]?.byField[place] ?? []));
     const distinct = [...new Set(messages.filter((message): message is string => message !== undefined))];
-    if (distinct.length > 0) errors[field.property] = distinct.join(" ");
+    if (distinct.length > 0) errors[place] = distinct.join(" ");
   }
   // What a write refuses that no field shows is drawn in its answer region, once the form has been edited or pressed.
-  const edited = pressed || shown.some((field) => entry.touched(field.property));
+  const edited = pressed || shown.some((field) => entry.touched(placeKey([field.property])));
 
   const region = (name: FormWriteName, write: FormWriteSpec): ReactNode => {
     const answer = session.answers[name];

@@ -1,0 +1,1153 @@
+kind: Telo.Library
+metadata:
+  name: AlertRules
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Reliability]
+  description: >-
+    Scheduled alerting and recording rules over any data source that answers
+    labelled values, such as a metrics query, evaluated once per interval across
+    any number of replicas, with pending and firing state that survives restarts,
+    no-data and error handling, alert limits and resends to alert managers.
+requires: { telo: ">=unreleased" }
+# One instance per application, so every import reaches the same kinds and shapes.
+lifecycle: shared
+lang: en
+imports: { DomainEvents: ../domain-events }
+exports:
+  kinds: [Rule, AlertingRule, RecordingRule, RuleGroup, Store, Ruler, Evaluator, SourceInputType, SaveGroup, RemoveGroup, Enable, Disable, ListGroups, GetRuleVersion, GetGroup, Preview]
+  resources: [Sample, PostableAlert, Actor, RuleDefinition, GroupDefinition, PreviewInput, RuleAdded, RuleChanged, RuleEnabled, RuleDisabled, RuleRemoved]
+  # The store contract a backend implements; docs/store-contract.md.
+  code:
+    - specifier: "@telorun/alert-rules"
+      format: js
+      path: ./nodejs/alert-rules.mjs
+      source: ./nodejs/src/index.ts
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Sample
+  description: One series a rule's source answers — its labels and its value at the instant evaluated.
+schema:
+  type: object
+  required: [labels, value]
+  properties:
+    labels:
+      description: The series' labels; a label's value is turned into text where an alert carries it.
+      type: object
+      additionalProperties: { type: [string, integer, number, boolean] }
+    value:
+      description: The value; a non-finite one may be written `NaN`, `+Inf` or `-Inf`.
+      anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }]
+---
+kind: Telo.JsonSchema
+metadata:
+  name: PostableAlert
+  description: An alert as the evaluator posts it to an alert manager, in the Alertmanager v2 shape.
+schema:
+  type: object
+  additionalProperties: false
+  required: [labels]
+  properties:
+    labels: { description: "The alert's identity: the series' labels, the rule's labels and `alertname`.", type: object, minProperties: 1, additionalProperties: { type: string } }
+    annotations: { description: The rule's annotations formatted for this series., type: object, additionalProperties: { type: string } }
+    startsAt: { description: When the alert started firing., x-telo-type: Telo.Timestamp }
+    endsAt: { description: When the alert resolves unless posted again; the instant it resolved once it has., x-telo-type: Telo.Timestamp }
+    generatorURL: { description: A link to what produced the alert., type: string }
+---
+kind: Telo.Abstract
+metadata:
+  name: Rule
+  description: >-
+    One rule of a rule group: a source called with the instant evaluated, whose
+    answer is `{ samples }`, a list or stream of labelled values. Its name is its durable
+    identity within the group. Called with an instant, a rule evaluates once
+    there, keeping no state.
+capability: Telo.Invocable
+schema:
+  type: object
+  required: [name, source]
+  properties:
+    name: { title: Name, description: "The rule's identity within its group; an alerting rule's `alertname`.", type: string, minLength: 1 }
+    source:
+      title: Source
+      description: "What is read at each evaluation: any invocable taking `time` and answering `{ samples }`, a list or stream of `{ labels, value }`."
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputs: /inputs
+        inputType:
+          type: object
+          required: [time]
+          properties: { time: { description: "The instant evaluated, less the group's query offset.", x-telo-type: Telo.Timestamp } }
+        outputType:
+          type: object
+          required: [samples]
+          properties:
+            samples:
+              anyOf:
+                - { type: array, items: { $ref: "telo://Self/Sample" } }
+                - { x-telo-type: { name: Telo.Stream, of: { $ref: "telo://Self/Sample" } } }
+    inputs:
+      title: Inputs
+      description: The source's other arguments; `time` is the evaluator's.
+      type: object
+      default: {}
+---
+kind: Telo.Definition
+metadata:
+  name: AlertingRule
+  description: >-
+    A rule that turns its source's samples into alerts: a sample for which the
+    condition holds is pending, fires once it has held for `for`, keeps firing for
+    `keepFiringFor` after it clears, and carries labels and annotations computed
+    from the sample. Decides what an empty or failed answer means.
+extends: Self.Rule
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#AlertingRule]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time]
+    properties: { time: { description: The instant evaluated; the source is read at it., x-telo-type: Telo.Timestamp } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [alerts]
+    properties:
+      alerts:
+        description: "The alerts active at the instant, whatever `for` says: each sample's labels with the rule's, and its annotations."
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [labels, annotations, value]
+          properties:
+            labels: { type: object, additionalProperties: { type: string } }
+            annotations: { type: object, additionalProperties: { type: string } }
+            value: { anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }] }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    source:
+      title: Source
+      description: "What is read at each evaluation: any invocable taking `time` and answering `{ samples }`, a list or stream of `{ labels, value }`."
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputs: /inputs
+        inputType:
+          type: object
+          required: [time]
+          properties: { time: { description: "The instant evaluated, less the group's query offset.", x-telo-type: Telo.Timestamp } }
+        outputType:
+          type: object
+          required: [samples]
+          properties:
+            samples:
+              anyOf:
+                - { type: array, items: { $ref: "telo://Self/Sample" } }
+                - { x-telo-type: { name: Telo.Stream, of: { $ref: "telo://Self/Sample" } } }
+    inputs:
+      title: Inputs
+      description: The source's other arguments; `time` is the evaluator's.
+      type: object
+      default: {}
+    condition:
+      title: Condition
+      description: Evaluated per sample; the sample is active while it holds. Omitted, every sample is active.
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          sample: { x-telo-context-ref-from: source/outputType/samples/*, type: object, properties: { labels: { type: object }, value: {} } }
+    for:
+      title: For
+      description: How long a sample must stay active before its alert fires; 0s fires at once.
+      x-telo-type: { name: Telo.Duration, minimum: 0s }
+      default: 0s
+    keepFiringFor:
+      title: Keep firing for
+      description: How long a firing alert keeps firing after its sample stops being active.
+      x-telo-type: { name: Telo.Duration, minimum: 0s }
+      default: 0s
+    labels:
+      title: Labels
+      description: Labels added to each alert, over `sample`; they replace a series label of the same name.
+      type: object
+      additionalProperties: { type: string }
+      default: {}
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          sample: { x-telo-context-ref-from: source/outputType/samples/*, type: object, properties: { labels: { type: object }, value: {} } }
+    annotations:
+      title: Annotations
+      description: Texts about each alert, whose placeholders are the sample's labels by name plus `value`.
+      type: object
+      default: {}
+      x-telo-context:
+        type: object
+        properties:
+          sample: { x-telo-context-ref-from: source/outputType/samples/*, x-telo-context-eval: runtime, type: object, properties: { labels: { type: object }, value: {} } }
+      additionalProperties:
+        $ref: "telo://manifest#/$defs/Text"
+        x-telo-text-values-from: [sample/labels, sample/value]
+    onNoData:
+      title: On no data
+      description: "What an answer with no samples means: an alert labelled `rule_state: noData`, one firing alert, nothing active, or every alert left as it was."
+      enum: [noData, alerting, ok, keepLast]
+      default: noData
+    onError:
+      title: On error
+      description: "What a failed evaluation means: an alert labelled `rule_state: error`, one firing alert, nothing active, or every alert left as it was."
+      enum: [error, alerting, ok, keepLast]
+      default: error
+---
+kind: Telo.Definition
+metadata:
+  name: RecordingRule
+  description: >-
+    A rule that writes its source's samples to a target at each evaluation, such
+    as a gauge of a metrics store, so a costly query is computed once and read
+    cheaply by later rules, dashboards and alerts.
+extends: Self.Rule
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#RecordingRule]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time]
+    properties: { time: { description: The instant evaluated; the source is read and the samples written at it., x-telo-type: Telo.Timestamp } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [series]
+    properties: { series: { description: How many samples were written., type: integer } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [record]
+  properties:
+    source:
+      title: Source
+      description: "What is read at each evaluation: any invocable taking `time` and answering `{ samples }`, a list or stream of `{ labels, value }`; `samples` is handed to `record` unchanged."
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputs: /inputs
+        outputTo: { slot: /record, member: samples, from: /samples }
+        inputType:
+          type: object
+          required: [time]
+          properties: { time: { description: "The instant evaluated, less the group's query offset.", x-telo-type: Telo.Timestamp } }
+        outputType:
+          type: object
+          required: [samples]
+          properties:
+            samples:
+              anyOf:
+                - { type: array, items: { $ref: "telo://Self/Sample" } }
+                - { x-telo-type: { name: Telo.Stream, of: { $ref: "telo://Self/Sample" } } }
+    inputs:
+      title: Inputs
+      description: The source's other arguments; `time` is the evaluator's.
+      type: object
+      default: {}
+    record:
+      title: Record
+      description: "Where the samples are written: any invocable taking `time` and `samples`."
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputType:
+          type: object
+          required: [time]
+          properties: { time: { description: The instant the samples are for., x-telo-type: Telo.Timestamp } }
+---
+kind: Telo.Definition
+metadata:
+  name: RuleGroup
+  description: >-
+    A named group of alerting and recording rules evaluated in order every
+    interval, at aligned instants less a query offset, so a recorded series is
+    visible to the rules after it. Kept on a rule store, which also holds every
+    rule's pending and firing state.
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#RuleGroup]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store, name, interval]
+  properties:
+    store:
+      title: Store
+      description: The rule store the group is kept on; an evaluator over a ruler of it evaluates the group.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+    name: { title: Name, description: "The group's identity on its store.", type: string, minLength: 1 }
+    interval:
+      title: Interval
+      description: How often the rules are evaluated, at instants that are whole multiples of it.
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+    queryOffset:
+      title: Query offset
+      description: How far before each evaluation instant the sources are read, so late data is included.
+      x-telo-type: { name: Telo.Duration, minimum: 0s }
+      default: 0s
+    limit:
+      title: Limit
+      description: The most alerts an alerting rule, or series a recording rule, may produce; past it the rule fails. 0 sets no limit.
+      type: integer
+      minimum: 0
+      default: 0
+    rules:
+      title: Rules
+      description: The rules, evaluated in order.
+      type: array
+      default: []
+      items: { x-telo-ref: { kind: Self.Rule, use: dependency } }
+  x-telo-resource-rules:
+    - resolve: [/rules]
+      in: /rules
+      condition: !cel "size(self.rules.filter(r, r.name == this.name)) == 1"
+      code: ALERT_RULES_RULE_NAME_DUPLICATE
+      message: holds two rules with one name; a rule's name is its identity within the group.
+    - coReferrers: /store
+      condition: !cel "!coReferrers.exists(o, o.name == self.name)"
+      code: ALERT_RULES_GROUP_NAME_DUPLICATE
+      message: claims a group name another group on the same store claims.
+---
+kind: Telo.Abstract
+metadata:
+  name: Store
+  description: >-
+    Durable storage for scheduled rules: rule groups, each rule's health and each
+    series' pending and firing state, with leases and fencing tokens so several
+    replicas evaluate each group once per interval.
+capability: Telo.Provider
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata:
+  name: Ruler
+  description: >-
+    The rule manager of one store: the groups declared or saved on it, what a
+    saved rule's source and record keys name, and the alert managers alerts are
+    posted to. Group operations and previews work through it, and an evaluator
+    over it evaluates its groups; it does nothing until one of them calls it.
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#Ruler]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The store whose groups the ruler manages; every group declared or saved on it is evaluated by every evaluator over a ruler of it, once per interval between them.
+      x-telo-ref:
+        kind: Self.Store
+        use: dependency
+        callsCoReferrers: { kind: Self.RuleGroup, slot: /store }
+    alertmanagers:
+      title: Alert managers
+      description: Where alerts are posted; each is handed every alert of an evaluation as `alerts`.
+      type: array
+      default: []
+      items:
+        x-telo-ref:
+          kind: Telo.Executable
+          use: call
+          inputType:
+            type: object
+            required: [alerts]
+            properties: { alerts: { type: array, items: { $ref: "telo://Self/PostableAlert" } } }
+    sources:
+      title: Sources
+      description: What a saved rule's `source` may name, by key; each is called with `time` and, as the rest of its arguments, the saved rule's `inputs`.
+      type: object
+      default: {}
+      additionalProperties:
+        x-telo-ref:
+          kind: Telo.Executable
+          use: call
+          inputType:
+            type: object
+            required: [time]
+            properties: { time: { description: "The instant evaluated, less the group's query offset.", x-telo-type: Telo.Timestamp } }
+          restInputs: data
+          outputType:
+            type: object
+            required: [samples]
+            properties:
+              samples:
+                anyOf:
+                  - { type: array, items: { $ref: "telo://Self/Sample" } }
+                  - { x-telo-type: { name: Telo.Stream, of: { $ref: "telo://Self/Sample" } } }
+    recordTargets:
+      title: Record targets
+      description: What a saved recording rule's `record` may name, by key; each takes `time` and the source's `samples`.
+      type: object
+      default: {}
+      additionalProperties:
+        x-telo-ref:
+          kind: Telo.Executable
+          use: call
+          inputType:
+            type: object
+            required: [time, samples]
+            properties:
+              time: { description: The instant the samples are for., x-telo-type: Telo.Timestamp }
+              samples: { description: "The source's samples, a list or a stream.", anyOf: [{ type: array }, { x-telo-type: { name: Telo.Stream, of: {} } }] }
+    resendDelay:
+      title: Resend delay
+      description: How often a firing alert is posted again.
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+      default: 1m
+---
+kind: Telo.Definition
+metadata:
+  name: Evaluator
+  description: >-
+    Evaluates every rule group of a ruler when it is due, claiming each under a
+    lease so any number of replicas evaluate it once per interval; writes recorded
+    series, keeps alert state on the store and posts firing and resolved alerts,
+    resending firing ones so a manager resolves them if evaluation stops. Keeps
+    the application running while it runs.
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#Evaluator]
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  properties:
+    ruler:
+      title: Ruler
+      description: The ruler whose groups are evaluated, read and posted through.
+      x-telo-ref: { kind: Self.Ruler, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: SourceInputType
+  description: >-
+    A data shape standing for the arguments a rule writes in `inputs` for one
+    source: the source's input contract without the instant the evaluator
+    supplies. Gives a form or a check the exact arguments a saved rule over that
+    source takes.
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source:
+      title: Source
+      description: The source whose arguments the shape stands for, an invocable taking `time` and answering `{ samples }`.
+      x-telo-ref: { kind: Telo.Executable, use: schema }
+  # `time` is the instant the evaluator hands the ruler's `sources` slot.
+  x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Actor
+  description: Who made a change to a saved group — a person or a system — by its id.
+schema:
+  type: object
+  additionalProperties: false
+  required: [kind, id]
+  properties: { kind: { enum: [user, system] }, id: { type: string, minLength: 1 } }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: RuleDefinition
+  description: One rule of a saved group, written as its declaration is but with `source` and `record` naming keys of the ruler's `sources` and `recordTargets`.
+schema:
+  type: object
+  additionalProperties: false
+  required: [type, name, source]
+  properties:
+    type: { description: Whether the rule raises alerts or records its samples., enum: [alerting, recording] }
+    name: { description: "The rule's identity within its group; an alerting rule's `alertname`.", type: string, minLength: 1 }
+    source: { description: "A key of the ruler's `sources`.", type: string, minLength: 1 }
+    inputs: { description: "The source's other arguments; `time` is the evaluator's.", type: object }
+    condition: { description: "CEL over `sample`, as an alerting rule's `condition` is written behind `!cel`.", type: string }
+    for:
+      title: For
+      description: How long a sample stays active before the alert fires, a duration such as 5m or 1h30m.
+      x-telo-type: { name: Telo.Duration, minimum: 0s }
+    keepFiringFor:
+      title: Keep firing for
+      description: How long a firing alert keeps firing after its sample clears, a duration such as 5m or 1h30m.
+      x-telo-type: { name: Telo.Duration, minimum: 0s }
+    labels: { description: "Each value as text written behind `!interpolate`, with holes over `sample`.", type: object, additionalProperties: { type: string } }
+    annotations: { description: "Each a text, as an alerting rule's annotation is written.", type: object, additionalProperties: { anyOf: [{ type: string }, { type: object }] } }
+    onNoData: { enum: [noData, alerting, ok, keepLast] }
+    onError: { enum: [error, alerting, ok, keepLast] }
+    record: { description: "A recording rule's target, a key of the ruler's `recordTargets`.", type: string, minLength: 1 }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: GroupDefinition
+  description: A rule group saved at run time, written as a declared group is.
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, interval, rules]
+  properties:
+    name: { description: "The group's identity on its store.", type: string, minLength: 1 }
+    interval: { x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+    queryOffset: { x-telo-type: { name: Telo.Duration, minimum: 0s } }
+    limit: { type: integer, minimum: 0 }
+    rules: { type: array, items: { $ref: "telo://Self/RuleDefinition" } }
+---
+kind: DomainEvents.Event
+metadata: { name: RuleAdded, description: Announced when a save adds a rule to a saved group. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [group, groupName, rule, ruleName, version, digest, actor]
+  properties:
+    group: { type: string }
+    groupName: { type: string }
+    rule: { type: string }
+    ruleName: { type: string }
+    version: { type: integer }
+    digest: { type: string }
+    actor: { $ref: "telo://Self/Actor" }
+---
+kind: DomainEvents.Event
+metadata: { name: RuleChanged, description: Announced when a save changes a rule of a saved group. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [group, groupName, rule, ruleName, version, digest, actor]
+  properties:
+    group: { type: string }
+    groupName: { type: string }
+    rule: { type: string }
+    ruleName: { type: string }
+    version: { type: integer }
+    digest: { type: string }
+    actor: { $ref: "telo://Self/Actor" }
+---
+kind: DomainEvents.Event
+metadata: { name: RuleRemoved, description: Announced when a save or a group's removal removes a rule of a saved group. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [group, groupName, rule, ruleName, version, digest, actor]
+  properties:
+    group: { type: string }
+    groupName: { type: string }
+    rule: { type: string }
+    ruleName: { type: string }
+    version: { type: integer }
+    digest: { type: string }
+    actor: { $ref: "telo://Self/Actor" }
+---
+kind: DomainEvents.Event
+metadata: { name: RuleEnabled, description: Announced when a disabled rule of a saved group is enabled. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [group, groupName, rule, ruleName, version, digest, actor]
+  properties:
+    group: { type: string }
+    groupName: { type: string }
+    rule: { type: string }
+    ruleName: { type: string }
+    version: { type: integer }
+    digest: { type: string }
+    actor: { $ref: "telo://Self/Actor" }
+---
+kind: DomainEvents.Event
+metadata: { name: RuleDisabled, description: Announced when a rule of a saved group is disabled. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [group, groupName, rule, ruleName, version, digest, actor]
+  properties:
+    group: { type: string }
+    groupName: { type: string }
+    rule: { type: string }
+    ruleName: { type: string }
+    version: { type: integer }
+    digest: { type: string }
+    actor: { $ref: "telo://Self/Actor" }
+---
+kind: Telo.Definition
+metadata:
+  name: SaveGroup
+  description: >-
+    Saves a rule group at run time, validated exactly as a declared group is
+    checked before an app runs, and versioned: a save names the version it
+    replaces, and a save equal to what is stored changes nothing. Announces each
+    rule added, changed and removed inside the save.
+capability: Telo.Invocable
+throws:
+  codes:
+    RULE_INVALID:
+      description: The group does not validate; `issues` holds every finding, each at its place in the input.
+      data:
+        type: object
+        additionalProperties: false
+        required: [issues]
+        properties:
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [pointer, code, message]
+              properties: { pointer: { type: string }, code: { type: string }, message: { type: string } }
+    GROUP_READ_ONLY:
+      description: A group of that name is declared in a manifest, so only the manifest changes it.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    VERSION_CONFLICT:
+      description: "The group's current version is not `expectedVersion`: it was saved since, or a create named a group that exists."
+      data:
+        type: object
+        additionalProperties: false
+        required: [group, expected, current]
+        properties: { group: { type: string }, expected: { type: [integer, "null"] }, current: { type: [integer, "null"] } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [group, actor]
+    properties:
+      group: { $ref: "telo://Self/GroupDefinition" }
+      expectedVersion: { description: "The version the save replaces; omitted, the save only creates.", type: integer, minimum: 1 }
+      actor: { $ref: "telo://Self/Actor" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [group, version, digest, changed]
+    properties:
+      group: { description: "The group's id.", type: string }
+      version: { description: The version now current., type: integer }
+      digest: { type: string }
+      changed: { description: False when the save equalled what was stored., type: boolean }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  properties:
+    ruler: { title: Ruler, description: "The ruler whose store keeps the group and whose `sources` and `recordTargets` its rules name.", x-telo-ref: { kind: Self.Ruler, use: dependency } }
+resources:
+  - kind: Self.GroupSaver
+    metadata: { name: operation }
+    ruler: !cel "self.ruler"
+    ruleAdded: { kind: DomainEvents.Emit, event: !ref RuleAdded }
+    ruleChanged: { kind: DomainEvents.Emit, event: !ref RuleChanged }
+    ruleRemoved: { kind: DomainEvents.Emit, event: !ref RuleRemoved }
+invoke: !ref operation
+---
+# Not exported: the code behind SaveGroup, announcing each change inside the save's transaction.
+kind: Telo.Definition
+metadata:
+  name: GroupSaver
+  description: Saves a rule group and announces each rule added, changed and removed inside the save's transaction.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#GroupSaver]
+throws:
+  codes:
+    RULE_INVALID:
+      description: The group does not validate; `issues` holds every finding, each at its place in the input.
+      data:
+        type: object
+        additionalProperties: false
+        required: [issues]
+        properties:
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [pointer, code, message]
+              properties: { pointer: { type: string }, code: { type: string }, message: { type: string } }
+    GROUP_READ_ONLY:
+      description: A group of that name is declared in a manifest, so only the manifest changes it.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    VERSION_CONFLICT:
+      description: "The group's current version is not `expectedVersion`: it was saved since, or a create named a group that exists."
+      data:
+        type: object
+        additionalProperties: false
+        required: [group, expected, current]
+        properties: { group: { type: string }, expected: { type: [integer, "null"] }, current: { type: [integer, "null"] } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler, ruleAdded, ruleChanged, ruleRemoved]
+  properties:
+    ruler: { x-telo-ref: { kind: Self.Ruler, use: dependency } }
+    ruleAdded:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /ruler/store
+        atomic: a failing handler rolls the save back, so what a handler kept of it would describe a group the store does not hold
+        noSuspend: the save's transaction stays open while handlers run
+    ruleChanged:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /ruler/store
+        atomic: a failing handler rolls the save back, so what a handler kept of it would describe a group the store does not hold
+        noSuspend: the save's transaction stays open while handlers run
+    ruleRemoved:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /ruler/store
+        atomic: a failing handler rolls the save back, so what a handler kept of it would describe a group the store does not hold
+        noSuspend: the save's transaction stays open while handlers run
+---
+kind: Telo.Definition
+metadata:
+  name: RemoveGroup
+  description: >-
+    Removes a rule group saved at run time with its history and alert state;
+    its firing alerts are posted resolved. Announces each rule removed inside the
+    removal.
+capability: Telo.Invocable
+throws:
+  codes:
+    GROUP_NOT_FOUND:
+      description: No group of that name is on the store.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    GROUP_READ_ONLY:
+      description: A group of that name is declared in a manifest, so only the manifest changes it.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [group, actor]
+    properties: { group: { description: "The group's name.", type: string }, actor: { $ref: "telo://Self/Actor" } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [group, version]
+    properties: { group: { description: "The removed group's id.", type: string }, version: { description: The version it was at., type: integer } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  properties:
+    ruler: { title: Ruler, description: The ruler whose store keeps the group., x-telo-ref: { kind: Self.Ruler, use: dependency } }
+resources:
+  - kind: Self.GroupRemover
+    metadata: { name: operation }
+    ruler: !cel "self.ruler"
+    ruleRemoved: { kind: DomainEvents.Emit, event: !ref RuleRemoved }
+invoke: !ref operation
+---
+# Not exported: the code behind RemoveGroup, announcing each removed rule inside the removal's transaction.
+kind: Telo.Definition
+metadata:
+  name: GroupRemover
+  description: Removes a saved rule group and announces each rule removed inside the removal's transaction.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#GroupRemover]
+throws:
+  codes:
+    GROUP_NOT_FOUND:
+      description: No group of that name is on the store.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    GROUP_READ_ONLY:
+      description: A group of that name is declared in a manifest, so only the manifest changes it.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler, ruleRemoved]
+  properties:
+    ruler: { x-telo-ref: { kind: Self.Ruler, use: dependency } }
+    ruleRemoved:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /ruler/store
+        atomic: a failing handler rolls the removal back, so what a handler kept of it would describe a group the store does not hold
+        noSuspend: the removal's transaction stays open while handlers run
+---
+kind: Telo.Definition
+metadata:
+  name: Enable
+  description: >-
+    Turns rules of a saved group back on, all in one change; a rule already on is
+    left as it is. Announces each rule enabled.
+capability: Telo.Invocable
+throws:
+  codes:
+    GROUP_NOT_FOUND:
+      description: No group of that name is on the store.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    GROUP_READ_ONLY:
+      description: A group of that name is declared in a manifest, so only the manifest changes it.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    RULE_NOT_FOUND:
+      description: The group holds no rule of that name; nothing changed.
+      data: { type: object, additionalProperties: false, required: [group, rule], properties: { group: { type: string }, rule: { type: string } } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [group, rules, actor]
+    properties:
+      group: { description: "The group's name.", type: string }
+      rules: { description: The rules by name., type: array, minItems: 1, uniqueItems: true, items: { type: string } }
+      actor: { $ref: "telo://Self/Actor" }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [changed], properties: { changed: { description: The rules that were off., type: array, items: { type: string } } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  properties:
+    ruler: { title: Ruler, description: The ruler whose store keeps the group., x-telo-ref: { kind: Self.Ruler, use: dependency } }
+resources:
+  - kind: Self.RuleSwitch
+    metadata: { name: operation }
+    ruler: !cel "self.ruler"
+    enabled: true
+    ruleSwitched: { kind: DomainEvents.Emit, event: !ref RuleEnabled }
+invoke: !ref operation
+---
+kind: Telo.Definition
+metadata:
+  name: Disable
+  description: >-
+    Turns rules of a saved group off, all in one change, without a new version;
+    their firing alerts are posted resolved at the next evaluation and their state
+    dropped. A rule already off is left as it is. Announces each rule disabled.
+capability: Telo.Invocable
+throws:
+  codes:
+    GROUP_NOT_FOUND:
+      description: No group of that name is on the store.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    GROUP_READ_ONLY:
+      description: A group of that name is declared in a manifest, so only the manifest changes it.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    RULE_NOT_FOUND:
+      description: The group holds no rule of that name; nothing changed.
+      data: { type: object, additionalProperties: false, required: [group, rule], properties: { group: { type: string }, rule: { type: string } } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [group, rules, actor]
+    properties:
+      group: { description: "The group's name.", type: string }
+      rules: { description: The rules by name., type: array, minItems: 1, uniqueItems: true, items: { type: string } }
+      actor: { $ref: "telo://Self/Actor" }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [changed], properties: { changed: { description: The rules that were on., type: array, items: { type: string } } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  properties:
+    ruler: { title: Ruler, description: The ruler whose store keeps the group., x-telo-ref: { kind: Self.Ruler, use: dependency } }
+resources:
+  - kind: Self.RuleSwitch
+    metadata: { name: operation }
+    ruler: !cel "self.ruler"
+    enabled: false
+    ruleSwitched: { kind: DomainEvents.Emit, event: !ref RuleDisabled }
+invoke: !ref operation
+---
+# Not exported: the code behind Enable and Disable, announcing each switched rule inside the change's transaction.
+kind: Telo.Definition
+metadata:
+  name: RuleSwitch
+  description: Turns rules of a saved group on or off in one transaction and announces each rule switched inside it.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#RuleSwitch]
+throws:
+  codes:
+    GROUP_NOT_FOUND:
+      description: No group of that name is on the store.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    GROUP_READ_ONLY:
+      description: A group of that name is declared in a manifest, so only the manifest changes it.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    RULE_NOT_FOUND:
+      description: The group holds no rule of that name; nothing changed.
+      data: { type: object, additionalProperties: false, required: [group, rule], properties: { group: { type: string }, rule: { type: string } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler, enabled, ruleSwitched]
+  properties:
+    ruler: { x-telo-ref: { kind: Self.Ruler, use: dependency } }
+    enabled: { description: What the rules are switched to., type: boolean }
+    ruleSwitched:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /ruler/store
+        atomic: a failing handler rolls the change back, so what a handler kept of it would describe a group the store does not hold
+        noSuspend: the change's transaction stays open while handlers run
+---
+kind: Telo.Definition
+metadata:
+  name: ListGroups
+  description: >-
+    Lists the rule groups on a store, declared and saved, with each rule's
+    health, last evaluation, how long it took and how many alerts it holds
+    pending and firing.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#ListGroups]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [groups]
+    properties:
+      groups:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, name, declared, version, digest, interval, lastEvaluation, rules]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            declared: { description: True for a group a manifest declares., type: boolean }
+            version: { description: Null for a declared group., type: [integer, "null"] }
+            digest: { type: string }
+            interval: { x-telo-type: Telo.Duration }
+            lastEvaluation:
+              anyOf:
+                - { type: "null" }
+                - type: object
+                  additionalProperties: false
+                  required: [at, duration]
+                  properties: { at: { x-telo-type: Telo.Timestamp }, duration: { x-telo-type: Telo.Duration } }
+            rules:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, name, enabled, health, lastError, lastEvaluatedAt, duration, pending, firing]
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+                  enabled: { type: boolean }
+                  health: { enum: [unknown, ok, error] }
+                  lastError: { type: [string, "null"] }
+                  lastEvaluatedAt: { anyOf: [{ type: "null" }, { x-telo-type: Telo.Timestamp }] }
+                  duration: { anyOf: [{ type: "null" }, { x-telo-type: Telo.Duration }] }
+                  pending: { description: Alerts held pending., type: integer }
+                  firing: { description: Alerts held firing., type: integer }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  properties:
+    ruler: { title: Ruler, description: The ruler whose store keeps the groups., x-telo-ref: { kind: Self.Ruler, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: GetRuleVersion
+  description: >-
+    Answers one rule of a saved group as a version of the group defined it —
+    the current version, or an earlier one by number — with when it was saved
+    and by whom. A declared group answers its current state with no definition.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#GetRuleVersion]
+throws:
+  codes:
+    GROUP_NOT_FOUND:
+      description: No group of that name is on the store.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    VERSION_NOT_FOUND:
+      description: The group has no such version; a declared group has none.
+      data: { type: object, additionalProperties: false, required: [group, version], properties: { group: { type: string }, version: { type: integer } } }
+    RULE_NOT_FOUND:
+      description: The version holds no rule of that name.
+      data: { type: object, additionalProperties: false, required: [group, rule], properties: { group: { type: string }, rule: { type: string } } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [group, rule]
+    properties:
+      group: { description: "The group's name.", type: string }
+      rule: { description: "The rule's name.", type: string }
+      version: { description: "Omitted, the current version.", type: integer, minimum: 1 }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [group, rule, version, digest, savedAt, actor, definition]
+    properties:
+      group: { description: "The group's id.", type: string }
+      rule: { description: "The rule's id; null for a rule no longer in the group.", type: [string, "null"] }
+      version: { description: Null for a declared group., type: [integer, "null"] }
+      digest: { description: "The rule's definition digest.", type: [string, "null"] }
+      savedAt: { anyOf: [{ type: "null" }, { x-telo-type: Telo.Timestamp }] }
+      actor: { anyOf: [{ type: "null" }, { $ref: "telo://Self/Actor" }] }
+      definition: { anyOf: [{ type: "null" }, { $ref: "telo://Self/RuleDefinition" }] }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  properties:
+    ruler: { title: Ruler, description: The ruler whose store keeps the group., x-telo-ref: { kind: Self.Ruler, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: GetGroup
+  description: >-
+    Answers a saved rule group whole as a version defined it — the current
+    version, or an earlier one by number — with when it was saved and by whom,
+    so an editor can change one rule and save the rest unchanged. A declared
+    group answers its id and digest with no definition.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#GetGroup]
+throws:
+  codes:
+    GROUP_NOT_FOUND:
+      description: No group of that name is on the store.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    VERSION_NOT_FOUND:
+      description: The group has no such version; a declared group has none.
+      data: { type: object, additionalProperties: false, required: [group, version], properties: { group: { type: string }, version: { type: integer } } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [group]
+    properties:
+      group: { description: "The group's name.", type: string }
+      version: { description: "Omitted, the current version.", type: integer, minimum: 1 }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [id, declared, version, digest, savedAt, actor, group]
+    properties:
+      id: { description: "The group's id.", type: string }
+      declared: { description: True for a group a manifest declares., type: boolean }
+      version: { description: Null for a declared group., type: [integer, "null"] }
+      digest: { description: "The group's digest at that version.", type: string }
+      savedAt: { anyOf: [{ type: "null" }, { x-telo-type: Telo.Timestamp }] }
+      actor: { anyOf: [{ type: "null" }, { $ref: "telo://Self/Actor" }] }
+      group: { description: Null for a declared group., anyOf: [{ type: "null" }, { $ref: "telo://Self/GroupDefinition" }] }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  properties:
+    ruler: { title: Ruler, description: The ruler whose store keeps the group., x-telo-ref: { kind: Self.Ruler, use: dependency } }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: PreviewInput
+  description: What a preview evaluates — a rule by name or a definition not yet saved — and the past range it runs over.
+schema:
+  type: object
+  additionalProperties: false
+  required: [rule, start, end]
+  properties:
+    rule:
+      description: A rule of a declared or saved group, by name, or a definition not yet saved.
+      anyOf:
+        - { type: object, additionalProperties: false, required: [group, name], properties: { group: { type: string }, name: { type: string } } }
+        - { $ref: "telo://Self/RuleDefinition" }
+    start: { x-telo-type: Telo.Timestamp }
+    end: { x-telo-type: Telo.Timestamp }
+    interval: { description: "Omitted, the group's; 1m for a definition not yet saved.", x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s } }
+---
+kind: Telo.Definition
+metadata:
+  name: Preview
+  description: >-
+    Shows what an alerting rule would have done over a past time range: it is
+    evaluated at each interval across the range, holding pending and firing as
+    `for` and `keepFiringFor` say, and answers each alert with when it became
+    active, fired and resolved. Writes nothing and posts nothing.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#Preview]
+throws:
+  codes:
+    GROUP_NOT_FOUND:
+      description: No group of that name is on the store.
+      data: { type: object, additionalProperties: false, required: [group], properties: { group: { type: string } } }
+    RULE_NOT_FOUND:
+      description: The group holds no rule of that name.
+      data: { type: object, additionalProperties: false, required: [group, rule], properties: { group: { type: string }, rule: { type: string } } }
+    RULE_INVALID:
+      description: The definition does not validate; `issues` holds every finding, each at its place in the input.
+      data:
+        type: object
+        additionalProperties: false
+        required: [issues]
+        properties:
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [pointer, code, message]
+              properties: { pointer: { type: string }, code: { type: string }, message: { type: string } }
+    PREVIEW_INVALID:
+      description: "The range ends before it starts or holds more than 11,000 evaluations, or the rule records instead of alerting."
+      data: { type: object, additionalProperties: false, required: [reason], properties: { reason: { type: string } } }
+inputType: { kind: Telo.JsonSchema, schema: { $ref: "telo://Self/PreviewInput" } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [evaluations, failed, lastError, alerts, truncated]
+    properties:
+      evaluations: { type: integer }
+      failed: { description: Evaluations that failed., type: integer }
+      lastError: { type: [string, "null"] }
+      alerts:
+        description: Each time a label set was active, in the order it became active; at most 500.
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [labels, annotations, value, activeAt, firedAt, resolvedAt]
+          properties:
+            labels: { type: object, additionalProperties: { type: string } }
+            annotations: { type: object, additionalProperties: { type: string } }
+            value: { description: The value at its last evaluation., anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }] }
+            activeAt: { x-telo-type: Telo.Timestamp }
+            firedAt: { description: Null while it never fired., anyOf: [{ type: "null" }, { x-telo-type: Telo.Timestamp }] }
+            resolvedAt: { description: Null while it was still active at the end., anyOf: [{ type: "null" }, { x-telo-type: Telo.Timestamp }] }
+      truncated: { description: How many alerts past the first 500 were left out., type: integer }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ruler]
+  properties:
+    ruler: { title: Ruler, description: "The ruler whose store, groups and `sources` the rule is read through.", x-telo-ref: { kind: Self.Ruler, use: dependency } }

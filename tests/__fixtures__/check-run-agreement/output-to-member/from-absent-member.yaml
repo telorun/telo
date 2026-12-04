@@ -1,0 +1,12 @@
+# The source's envelope may leave its items out, while the record target
+# requires the member they fill.
+kind: Telo.Application
+metadata: { name: OutputToFromAbsentMember, version: 1.0.0 }
+imports: { Acme: ../../output-to-member/kinds.yaml }
+targets:
+  - invoke: !ref recorder
+---
+kind: Acme.EnvelopeRecorder
+metadata: { name: recorder }
+source: { kind: Acme.PartialEnvelope }
+record: { kind: Acme.Sink }

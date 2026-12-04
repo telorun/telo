@@ -15,7 +15,7 @@ import {
   type FunctionDefinition,
 } from "../src/index.js";
 
-/** Deterministic stand-ins for the nine the host answers, so their calls compare by value. */
+/** Deterministic stand-ins for the ten the host answers, so their calls compare by value. */
 export const HANDLERS: CelCatalogHandlers = {
   sha256: (text) => `sha256:${text}`,
   md5: (text) => `md5:${text}`,
@@ -26,6 +26,7 @@ export const HANDLERS: CelCatalogHandlers = {
   base64Decode: (text) => `plain:${text}`,
   json: () => "json",
   joinPath: (base, relative) => `${base}/${relative}`,
+  plainSchema: (schema) => ({ plainSchema: [schema] }),
 };
 
 /** An environment holding CEL's own library and the function catalog beside it. */

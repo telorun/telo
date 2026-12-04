@@ -1,8 +1,5 @@
 import {
   deriveContext,
-  executeInvokeStep,
-  getRefIdentity,
-  type InlineInvokeTarget,
   nowUnixNano,
   RuntimeError,
   UNCANCELLABLE_CONTEXT,
@@ -14,8 +11,6 @@ import type {
   ControllerPolicy,
   Invocable,
   InvokeContext,
-  InvokeStep,
-  InvokeStepContext,
   ModuleContext as IModuleContext,
   ResourceInstance,
   ResourceManifest,
@@ -26,16 +21,15 @@ import {
   isCompiledValue,
   membersEntryOfValue,
   plainScalar,
-  predicateResult,
   redactedTextsOf,
 } from "@telorun/sdk";
 import { EVALUATION_NOW_KEY, MODULE_CALL_DISPATCH_KEY } from "@telorun/templating";
 import { EvaluationContext } from "./evaluation-context.js";
 import type { DispatchCaller } from "./failure-location.js";
-import { recordDispatchExit } from "./failure-trace.js";
+import { startBootEntries } from "./boot-entries.js";
 import { ModuleFunctionTable, splitQualifiedCall } from "./module-functions.js";
 import type { NeedFulfilment } from "./need-fulfilment.js";
-import { isResolvedReference, resolvedReference, type AnalysisRegistry } from "@telorun/analyzer";
+import { resolvedReference, type AnalysisRegistry } from "@telorun/analyzer";
 
 /** Where a call through an import alias stands. */
 export type ImportedFunctionTarget =
@@ -63,32 +57,6 @@ function collectSecretValues(secrets: Record<string, unknown>): Set<string> {
     for (const held of redactedTextsOf(value)) values.add(held);
   }
   return values;
-}
-
-/** A boot target whose ref slot Phase 5 injection already replaced with the
- *  live instance (the documented "pre-resolved instance once Phase 5 ran"
- *  shape from `BootTarget`). Distinguished from a structural `{kind, name}` ref
- *  by carrying a `run()` method. */
-function isRunnableInstance(value: unknown): value is ResourceInstance {
-  return (
-    !!value &&
-    typeof value === "object" &&
-    typeof (value as { run?: unknown }).run === "function"
-  );
-}
-
-/** Cycle-safe serialization for diagnostics. A boot target can be a live
- *  instance whose object graph (e.g. a Kysely/Ajv schema) is cyclic, which
- *  would make a plain JSON.stringify throw and mask the real error. */
-function safeStringify(value: unknown): string {
-  const seen = new WeakSet<object>();
-  return JSON.stringify(value, (_key, val) => {
-    if (val && typeof val === "object") {
-      if (seen.has(val)) return "[Circular]";
-      seen.add(val);
-    }
-    return val;
-  });
 }
 
 /** `lookupKind`'s refusal of a kind the import's `exports.kinds` does not list:
@@ -1025,40 +993,15 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
         : { owner: bootOwner },
     );
 
-    const steps: Record<string, unknown> = {};
     const caller: DispatchCaller = {
       kind: "Telo.Application",
       name: appLabel,
       module: this.source,
       ...(this.targetsDeclaration ? { declaration: this.targetsDeclaration } : {}),
     };
-    // The boot run's own context, carrying only the per-dispatch place of the
-    // target's inputs the leaf sends.
-    const dispatchCtx = (sent: InvokeContext | undefined): InvokeContext | undefined =>
-      sent?.inputsAt === undefined && sent?.calledAt === undefined
-        ? targetCtx
-        : deriveContext(targetCtx, {
-            ...(sent.inputsAt === undefined ? {} : { inputsAt: sent.inputsAt }),
-            ...(sent.calledAt === undefined ? {} : { calledAt: sent.calledAt }),
-          });
-    const stepCtx: InvokeStepContext = {
-      expandValue: (value, context) => this.expandWith(value, context),
-      invoke: (kind, name, inputs, options?: { ctx?: InvokeContext }) =>
-        this.invoke(kind, name, inputs, dispatchCtx(options?.ctx), caller),
-      invokeResolved: (kind, name, instance, inputs, sent) =>
-        this.invokeResolved(kind, name, instance, inputs, dispatchCtx(sent), caller),
-      resolveImportedInstance: (alias, name) => this.resolveImportedInstance(alias, name),
-    };
-    // Route a pre-resolved boot target through the instrumented chokepoint
-    // (`runResolved`) instead of calling `instance.run()` directly, so it emits a
-    // run span nested under the app. Kind/name come from the `!ref` identity the
-    // kernel stamped at injection, falling back to a positional label.
-    const runResolvedInstance = async (inst: ResourceInstance, kind: string, name: string) =>
-      this.runResolved(kind, name, inst, targetCtx);
-
     if (tracing) await this.emit(`${appLabel}.Running`, appSpan("start", undefined));
     try {
-      await this.dispatchTargets(stepCtx, steps, runResolvedInstance, caller, targetCtx);
+      await startBootEntries(this, this.targets, caller, targetCtx);
       if (tracing) {
         await this.emit(`${appLabel}.Run`, appSpan("end", "ok"));
         finishApp("ok");
@@ -1075,125 +1018,6 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
       throw err;
     } finally {
       bootOwner.produce();
-    }
-  }
-
-  private async dispatchTargets(
-    stepCtx: InvokeStepContext,
-    steps: Record<string, unknown>,
-    runResolvedInstance: (inst: ResourceInstance, kind: string, name: string) => Promise<void>,
-    application: DispatchCaller,
-    ctx?: InvokeContext,
-  ) {
-    // Recover the kind+name the kernel stamped onto a `!ref`-injected instance,
-    // so the run span is properly labelled; fall back to a positional name.
-    const idOf = (inst: ResourceInstance, fallbackName: string) => {
-      const id = getRefIdentity(inst as object);
-      return { kind: id?.kind ?? "", name: id?.name ?? fallbackName };
-    };
-    for (let i = 0; i < this.targets.length; i++) {
-      // A target the Application dispatches through the invoke chokepoint is framed
-      // there, as a caller; a run target is framed here, at its place in `targets:`.
-      let dispatched = false;
-      try {
-        const target = this.targets[i]!;
-        if (typeof target === "string") {
-          await this.run(target, ctx);
-          continue;
-        }
-        // A bare `!ref Alias.name` boot target is Phase-5-injected into the live
-        // instance, which for a Telo.Sequence exposes both `run()` and `invoke()`.
-        // Guard against treating such an instance as an authored inline-invoke
-        // step — only a structural `{ invoke: <ref>, inputs }` spec (no `run`)
-        // belongs here; the live instance falls through to the runnable branch.
-        if (!isRunnableInstance(target) && "invoke" in target && target.invoke !== undefined) {
-          // SPREAD, not field-by-field. A dispatch site is one kernel-owned shape,
-          // and rebuilding it here by hand is what silently dropped `retry:` —
-          // the schema admitted the field and this reconstruction threw it away, so
-          // a boot target asking for three attempts got one. Forwarding the entry
-          // keeps this correct the next time the shape grows.
-          // A cross-module `!ref Alias.name` stays a `{kind, name, alias}` ref; the leaf's
-          // alias branch resolves it via `resolveImportedInstance` and dispatches through
-          // `invokeResolved` so invocation events and error wrapping still fire.
-          const step: InvokeStep = {
-            ...(target as InlineInvokeTarget),
-            name: target.name ?? `Target${i}`,
-            invoke: target.invoke,
-          };
-          // The boot cancellation, so a target parked in a retry backoff ends on
-          // SIGINT rather than sitting out the remaining delay.
-          dispatched = true;
-        await executeInvokeStep(step, stepCtx, {
-            steps,
-            invokeCtx: ctx,
-            site: `targets[${i}]`,
-            inputsAt: `/targets/${i}/inputs`,
-          calledAt: `/targets/${i}`,
-          });
-          continue;
-        }
-        if ("ref" in target && target.ref != null) {
-          if (
-            target.when === undefined ||
-            predicateResult(this.expandWith(target.when, { steps }), `targets[${i}].when`)
-          ) {
-            const ref = target.ref as unknown;
-            // Phase 5 injection may have replaced the ref slot with the live
-            // instance; run it directly.
-            if (isRunnableInstance(ref)) {
-              const id = idOf(ref, `target[${i}]`);
-              await runResolvedInstance(ref, id.kind, id.name);
-            } else {
-              const r =
-                ref && typeof ref === "object"
-                  ? (ref as { name: string; alias?: string })
-                  : undefined;
-              if (r && typeof r.alias === "string" && r.alias !== "Self") {
-                const inst = this.resolveImportedInstance(r.alias, r.name);
-                if (!inst || typeof inst.run !== "function") {
-                  throw new Error(
-                    `Boot target '${r.alias}.${r.name}' is not a runnable exported instance`,
-                  );
-                }
-                await runResolvedInstance(inst, getRefIdentity(inst as object)?.kind ?? "", r.name);
-              } else {
-                await this.run(typeof ref === "string" ? ref : r!.name, ctx);
-              }
-            }
-          }
-          continue;
-        }
-        // Bare run target. Phase 5 injection resolves a `!ref name` /
-        // cross-module `!ref Alias.name` slot into the live instance before boot,
-        // so the common runtime shape here is a pre-resolved ResourceInstance;
-        // fall back to the structural ref forms when injection left them in place.
-        if (isRunnableInstance(target)) {
-          const id = idOf(target, `target[${i}]`);
-          await runResolvedInstance(target, id.kind, id.name);
-          continue;
-        }
-        const bare = isResolvedReference(target) ? target : undefined;
-        if (bare && bare.alias !== undefined && bare.alias !== "Self") {
-          const inst = this.resolveImportedInstance(bare.alias, bare.name);
-          if (!inst || typeof inst.run !== "function") {
-            throw new Error(
-              `Boot target '${bare.alias}.${bare.name}' is not a runnable exported instance`,
-            );
-          }
-          await runResolvedInstance(inst, getRefIdentity(inst as object)?.kind ?? "", bare.name);
-          continue;
-        }
-        if (bare) {
-          await this.run(bare.name, ctx);
-          continue;
-        }
-        throw new Error(`Unrecognized target shape at index ${i}: ${safeStringify(target)}`);
-      } catch (err) {
-        if (!dispatched) {
-          recordDispatchExit(err, () => this.failureGraph?.(), undefined, application, `/targets/${i}`);
-        }
-        throw err;
-      }
     }
   }
 }

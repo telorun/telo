@@ -1,0 +1,18 @@
+# The same engine: the contract's `label` is missing, and the slot is fed a
+# kind that is no store.
+kind: Telo.Application
+metadata: { name: ContractNamedAliasRefused }
+imports: { Acme: ./acme-engine }
+---
+kind: Acme.Store
+metadata: { name: store }
+file: data.db
+retention: 7d
+---
+kind: Acme.Write
+metadata: { name: write }
+store: !ref store
+---
+kind: Acme.Write
+metadata: { name: other }
+store: !ref write

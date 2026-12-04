@@ -1,4 +1,5 @@
-import type { ResourceContext } from "@telorun/sdk";
+import { RuntimeError, type ResourceContext } from "@telorun/sdk";
+import { addressSpec, type AddressConfig } from "./address-spec.js";
 import { controlFits, type Control } from "./control-fit.js";
 import {
   baseSpec,
@@ -11,7 +12,8 @@ import {
   type FieldProblem,
   type FieldResource,
 } from "./field-answer.js";
-import type { JsonSchema } from "./model-schema.js";
+import { labelOf, plainTypes, type JsonSchema } from "./model-schema.js";
+import { descriptionOf } from "./spec-texts.js";
 import { isOptionSource, type OptionSourceSpec } from "./option-source.js";
 import { dialogSpec, isSurface } from "./surface-spec.js";
 import { dateRangeEntryProblems, dateRangeEntrySpec, type DateRangeEntryConfig } from "./date-range-presets.js";
@@ -85,4 +87,86 @@ export const DateRangeFieldController = fieldController<DateRangeResource>(async
   }
   problems.push(...dateRangeEntryProblems(entry));
   return { problems, spec: { ...baseSpec("dateRange", resource, property), ...entry } };
+});
+
+/** Whether a property is a map: an object with no members of its own and a schema for the rest. */
+export function isMap(property: JsonSchema): boolean {
+  const members = property.properties;
+  return (
+    plainTypes(property).join() === "object" &&
+    (members === undefined || (members !== null && typeof members === "object" && Object.keys(members).length === 0)) &&
+    property.additionalProperties !== null &&
+    typeof property.additionalProperties === "object" &&
+    !Array.isArray(property.additionalProperties)
+  );
+}
+
+export const KeyValueFieldController = fieldController<FieldResource & { control?: Control | null }>(async (resource, property) => {
+  const control = resource.control ?? "auto";
+  const name = resource.property;
+  if (!isMap(property)) {
+    return {
+      problems: [
+        {
+          code: "UI_KEY_VALUE_PROPERTY_INVALID",
+          message: `enters a property that is not a map ('${name}'): an object with no 'properties' and an 'additionalProperties' schema.`,
+        },
+      ],
+      spec: { type: "keyValue", property: name, label: labelOf(name, property) },
+    };
+  }
+  const problems = controlFits(control, property.additionalProperties, null)
+    ? []
+    : [{ ...controlProblem(control, name), message: `asks for a control the map's values cannot be entered with ('${control}' for '${name}'). Every control needs one plain value or a list of them; 'select' and 'options' need an 'enum' or a boolean, 'toggle' a boolean, 'slider' a number declaring 'minimum' and 'maximum', and 'tags' a list.` }];
+  return {
+    problems,
+    spec: {
+      type: "keyValue",
+      property: name,
+      label: labelOf(name, property),
+      description: descriptionOf(property),
+      control,
+      ...(resource.group != null ? { group: resource.group } : {}),
+      ...(resource.visible != null ? { visible: resource.visible } : {}),
+    },
+  };
+});
+
+type ParsedTextResource = FieldResource & { valueModel: unknown; parse: AddressConfig; format: AddressConfig };
+
+/** The canonical identity (`telo:<Module>/<Shape>`) of the shape a schema node or a `use: schema` slot names, if it names one. */
+function shapeIdentity(node: unknown): string | undefined {
+  const ref = (node as { $ref?: unknown } | null)?.$ref;
+  return typeof ref === "string" && ref.startsWith("telo:") && !ref.startsWith("telo://") ? ref : undefined;
+}
+
+export const ParsedTextFieldController = fieldController<ParsedTextResource>(async (resource, property, ctx) => {
+  const owner = `Ui.ParsedTextField '${resource.metadata.name}'`;
+  const wanted = shapeIdentity(resource.valueModel);
+  if (wanted === undefined) {
+    throw new RuntimeError("ERR_REF_UNRESOLVED", `${owner}: 'valueModel' does not name a data shape. Point it at a Telo.JsonSchema.`);
+  }
+  const held = shapeIdentity(property);
+  const problems: FieldProblem[] =
+    held === wanted
+      ? []
+      : [
+          {
+            code: "UI_FIELD_VALUE_MODEL_MISMATCH",
+            message: `enters a property that is not the shape its 'valueModel' names ('${resource.property}' holds ${held === undefined ? "no named shape" : `'${held}'`}, not '${wanted}'). Make the property reference that shape, or name the property's shape as 'valueModel'.`,
+          },
+        ];
+  return {
+    problems,
+    spec: {
+      type: "parsedText",
+      property: resource.property,
+      label: labelOf(resource.property, property),
+      description: descriptionOf(property),
+      parse: addressSpec(resource.parse, ctx, `${owner} parse`),
+      format: addressSpec(resource.format, ctx, `${owner} format`),
+      ...(resource.group != null ? { group: resource.group } : {}),
+      ...(resource.visible != null ? { visible: resource.visible } : {}),
+    },
+  };
 });

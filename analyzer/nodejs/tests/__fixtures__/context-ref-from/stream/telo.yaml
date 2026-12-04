@@ -1,0 +1,74 @@
+kind: Telo.Application
+metadata: { name: StreamRefFromApp, lang: en }
+imports: { Acme: ./kinds }
+---
+kind: Acme.Series
+metadata: { name: requests }
+---
+kind: Acme.WindowedSeries
+metadata: { name: windowed }
+---
+kind: Acme.IntegerTimeSeries
+metadata: { name: counted }
+---
+kind: Acme.Snapshot
+metadata: { name: latest }
+---
+kind: Acme.Rule
+metadata: { name: typed }
+source: !ref requests
+condition: !cel "sample.value > 0.5 && sample.labels.service == 'api'"
+annotations: { summary: "{$service} at {$value}" }
+---
+kind: Acme.Rule
+metadata: { name: misspeltLabel }
+source: !ref requests
+condition: !cel "sample.labels.servce == 'api'"
+---
+kind: Acme.Rule
+metadata: { name: unboundPlaceholder }
+source: !ref requests
+condition: !cel "sample.value > 0.5"
+annotations: { summary: "{$reasn}" }
+---
+kind: Acme.Rule
+metadata: { name: windowMissing }
+source: !ref windowed
+condition: !cel "sample.value > 0.5"
+---
+kind: Acme.Rule
+metadata: { name: windowGiven }
+source: !ref windowed
+inputs: { window: 5m }
+condition: !cel "sample.value > 0.5"
+---
+kind: Acme.Rule
+metadata: { name: timeWrittenTwice }
+source: !ref requests
+inputs: { time: "2026-01-01T00:00:00Z" }
+condition: !cel "sample.value > 0.5"
+---
+kind: Acme.Rule
+metadata: { name: timeRefused }
+source: !ref counted
+condition: !cel "sample.value > 0.5"
+---
+kind: Acme.Probe
+metadata: { name: labelsPastElement }
+source: !ref requests
+check: !cel "labels.service == 'api' && labels.regoin == 'eu'"
+---
+kind: Acme.Peek
+metadata: { name: notACollection }
+source: !ref latest
+check: !cel "item.known == 'x' && item.value > 0.5"
+---
+kind: Acme.Baseline
+metadata: { name: baselineFits }
+source: !ref requests
+labels: { service: api }
+---
+kind: Acme.Baseline
+metadata: { name: baselineMisfit }
+source: !ref requests
+labels: { region: eu }

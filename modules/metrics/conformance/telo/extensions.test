@@ -1,0 +1,53 @@
+# Vectors written for Telo, in the promqltest format, covering what
+# Prometheus' own testdata leaves out: quoted UTF-8 names as OpenTelemetry
+# instruments carry them, `@ end()`, the `holt_winters` name and `info()`.
+
+load 1m
+	{"shop.orders.failed", "service.name"="checkout", region="eu"}	0+1x10
+	{"shop.orders.failed", "service.name"="checkout", region="us"}	0+2x10
+
+eval instant at 10m {"shop.orders.failed"}
+	{__name__="shop.orders.failed", "service.name"="checkout", region="eu"} 10
+	{__name__="shop.orders.failed", "service.name"="checkout", region="us"} 20
+
+eval instant at 10m sum by ("service.name") (rate({"shop.orders.failed"}[5m]))
+	{"service.name"="checkout"} 0.05
+
+eval instant at 10m {"shop.orders.failed", region="eu"} @ end()
+	{__name__="shop.orders.failed", "service.name"="checkout", region="eu"} 10
+
+eval range from 0 to 4m step 2m {"shop.orders.failed", region="us"} @ end()
+	{__name__="shop.orders.failed", "service.name"="checkout", region="us"} 8 8 8
+
+eval range from 0 to 4m step 2m {"shop.orders.failed", region="us"} @ start()
+	{__name__="shop.orders.failed", "service.name"="checkout", region="us"} 0 0 0
+
+clear
+
+load 10s
+	smoothing	0+10x100
+
+eval instant at 16m40s holt_winters(smoothing[5m], 0.1, 0.1)
+	{} 1000
+
+eval instant at 16m40s double_exponential_smoothing(smoothing[5m], 0.1, 0.1)
+	{} 1000
+
+clear
+
+load 1m
+	requests{instance="a", job="api"}	1+1x10
+	requests{instance="b", job="api"}	2+2x10
+	target_info{instance="a", job="api", version="1.2", region="eu"}	1x10
+	build_info{instance="b", job="api", commit="abc"}	1x10
+
+eval instant at 5m info(requests)
+	requests{instance="a", job="api", version="1.2", region="eu"} 6
+	requests{instance="b", job="api"} 12
+
+eval instant at 5m info(requests, {version=~"1.*"})
+	requests{instance="a", job="api", version="1.2"} 6
+
+eval instant at 5m info(requests, {__name__="build_info"})
+	requests{instance="a", job="api"} 6
+	requests{instance="b", job="api", commit="abc"} 12

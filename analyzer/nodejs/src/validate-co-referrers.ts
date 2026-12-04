@@ -121,7 +121,7 @@ export function coReferrerScopedDiagnostics(
 }
 
 /** The reference at `path` of `manifest` as written (`Lib.Joined`). */
-function shownReference(manifest: ResourceManifest, path: string): string | undefined {
+export function shownReference(manifest: ResourceManifest, path: string): string | undefined {
   let value: unknown = manifest;
   for (const key of path.split(/[.[\]]/).filter((k) => k !== "")) {
     value = value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;

@@ -1,0 +1,157 @@
+kind: Telo.Application
+metadata:
+  name: NamedShapeBodyTest
+  version: 1.0.0
+  description: |
+    A request schema may reference a named shape another module declares,
+    recursive and holding an instance type: the body is typed by the shape in
+    handler CEL, a duration arrives as one whether sent as "300s" or "5m",
+    malformed text is a 400 at its pointer — inside a union, at the branch the
+    value meant only — and the OpenAPI document lists the
+    shape's plain twin. The same holds for an Http.Api declared inside a
+    templated kind's body.
+imports:
+  Run: ../../run
+  Http: ../
+  HttpClient: ../../http-client
+  Assert: ../../assert
+  Sp: ./__fixtures__/named-shape-body/spans
+  Echoes: ./__fixtures__/named-shape-body/echoes
+targets:
+  - !ref unknownMember
+  - !ref test
+---
+kind: Assert.Manifest
+metadata: { name: unknownMember }
+source: ./__fixtures__/named-shape-body/unknown-member.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request:
+      method: POST
+      path: /widen
+      schema:
+        body:
+          type: object
+          additionalProperties: false
+          required: [window]
+          properties: { window: { $ref: "telo://Sp/Window" } }
+    handler: { kind: Telo.Value, value: {} }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body:
+              widened: !cel "request.body.window.range + duration('1m')"
+              inner: !cel "request.body.window.inner.range"
+  - request:
+      method: POST
+      path: /extent
+      schema:
+        body:
+          type: object
+          additionalProperties: false
+          required: [extent]
+          properties: { extent: { $ref: "telo://Sp/Extent" } }
+    handler: { kind: Telo.Value, value: {} }
+    returns: [{ status: 204 }]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 8991 }
+    openapi: { info: { title: Shapes, version: 1.0.0 } }
+    mounts:
+      - path: /
+        mount: !ref api
+      - { path: /docs, mount: { kind: Http.Reference } }
+  - { kind: Echoes.Echo, metadata: { name: echo }, port: 8992 }
+targets:
+  - !ref server
+  - !ref echo
+steps:
+  - name: send
+    invoke:
+      kind: HttpClient.Request
+      url: http://127.0.0.1:8991/widen
+      method: POST
+      body: { window: { range: "300s", inner: { range: "5m" } } }
+  - name: assertDecoded
+    inputs:
+      actual: !cel "steps.send.result.body"
+      expected: { widened: "360s", inner: "300s" }
+    invoke: { kind: Assert.Equals }
+  - name: sendMalformed
+    invoke:
+      kind: HttpClient.Request
+      url: http://127.0.0.1:8991/widen
+      method: POST
+      body: { window: { range: "300s", inner: { range: "five" } } }
+  - name: assertRefused
+    inputs:
+      actual:
+        status: !cel "steps.sendMalformed.result.status"
+        pointers: !cel "steps.sendMalformed.result.body.data.issues.map(i, i.pointer)"
+      expected: { status: 400, pointers: [/body/window/inner/range] }
+    invoke: { kind: Assert.Equals }
+  - name: sendUnionMalformed
+    invoke:
+      kind: HttpClient.Request
+      url: http://127.0.0.1:8991/extent
+      method: POST
+      body: { extent: { range: "five" } }
+  - name: assertUnionJudged
+    inputs:
+      actual:
+        status: !cel "steps.sendUnionMalformed.result.status"
+        pointers: !cel "steps.sendUnionMalformed.result.body.data.issues.map(i, i.pointer)"
+      expected: { status: 400, pointers: [/body/extent/range] }
+    invoke: { kind: Assert.Equals }
+  - name: sendTemplated
+    invoke:
+      kind: HttpClient.Request
+      url: http://127.0.0.1:8992/widen
+      method: POST
+      body: { window: { range: "5m" } }
+  - name: assertTemplatedDecoded
+    inputs:
+      actual: !cel "steps.sendTemplated.result.body"
+      expected: { widened: "360s" }
+    invoke: { kind: Assert.Equals }
+  - name: sendTemplatedMalformed
+    invoke:
+      kind: HttpClient.Request
+      url: http://127.0.0.1:8992/widen
+      method: POST
+      body: { window: { range: "five" } }
+  - name: assertTemplatedRefused
+    inputs:
+      actual:
+        status: !cel "steps.sendTemplatedMalformed.result.status"
+        pointers: !cel "steps.sendTemplatedMalformed.result.body.data.issues.map(i, i.pointer)"
+      expected: { status: 400, pointers: [/body/window/range] }
+    invoke: { kind: Assert.Equals }
+  - name: document
+    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8991/docs/openapi.json, method: GET }
+  - name: assertDocumented
+    inputs:
+      actual:
+        window: !cel "steps.document.result.body.paths['/widen'].post.requestBody.content['application/json'].schema.properties.window"
+        shape: !cel "steps.document.result.body.components.schemas['def-0']"
+      expected:
+        window: { $ref: "#/components/schemas/def-0" }
+        shape:
+          title: telo:Spans/Window/plain
+          type: object
+          additionalProperties: false
+          required: [range]
+          properties:
+            range: { type: string, pattern: "^[-+]?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d|w))+)$" }
+            inner: { $ref: "#/components/schemas/def-0" }
+    invoke: { kind: Assert.Equals }

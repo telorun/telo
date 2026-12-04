@@ -1,0 +1,223 @@
+kind: Telo.Library
+metadata:
+  name: AlertingSqlite
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Storage]
+  description: >-
+    An alert manager kept in the application's own SQLite database: post alerts,
+    route and group them, silence, acknowledge and escalate, and deliver each
+    notification at least once and in order through a queue table, from any number
+    of replicas. One import gives the manager, its operations, receivers and
+    dispatcher, and the store.
+requires: { telo: ">=unreleased" }
+imports: { AlertingSql: ../alerting-sql, Alerting: ../alerting, SQLite: ../sqlite, QueueSqlite: ../queue-sqlite }
+exports:
+  kinds: [AlertTable, AlertGroupTable, SilenceTable, NotificationTable, Store, Alerting.StoredManager, Alerting.Dispatcher, Alerting.PostAlerts, Alerting.ListAlerts, Alerting.ListAlertGroups, Alerting.Silence, Alerting.ExpireSilence, Alerting.ListSilences, Alerting.Acknowledge, Alerting.Unacknowledge, Alerting.ListNotifications, Alerting.Receiver, Alerting.EscalationPolicy, Alerting.TimeInterval]
+  resources: [Alerting.Route, Alerting.Matcher, Alerting.InhibitRule, Alerting.PostableAlert, Alerting.Notification, Alerting.AlertFired, Alerting.AlertResolved, Alerting.AlertAcknowledged, Alerting.SilenceCreated, Alerting.SilenceExpired, Alerting.NotificationSent, Alerting.NotificationFailed, Alerting.AlertsPurged]
+---
+kind: Telo.Definition
+metadata:
+  name: AlertTable
+  description: >-
+    The SQLite table an alert store keeps every alert in. The application names the
+    table; its columns belong to the store. Created and migrated by the schema that lists it.
+extends: SQLite.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: alerting_alerts }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  internalColumns:
+    id: { type: text, primaryKey: true, nullable: false }
+    fingerprint: { type: text, nullable: false }
+    labels: { type: text, nullable: false }
+    annotations: { type: text, nullable: false }
+    generator_url: { type: text, nullable: false }
+    starts_at: { type: integer, nullable: false }
+    ends_at: { type: integer, nullable: false }
+    updated_at: { type: integer, nullable: false }
+    resolved_at: { type: integer }
+    acknowledgement: { type: text }
+    group_ids: { type: text, nullable: false }
+  indexes: !cel >-
+    { 'alerting_' + self.table + '_resolved': { 'columns': ['resolved_at', 'ends_at'] } }
+---
+kind: Telo.Definition
+metadata:
+  name: AlertGroupTable
+  description: >-
+    The SQLite table an alert store keeps every alert group and its lease in. The application names the
+    table; its columns belong to the store. Created and migrated by the schema that lists it.
+extends: SQLite.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: alerting_groups }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  internalColumns:
+    id: { type: text, primaryKey: true, nullable: false }
+    route: { type: text, nullable: false }
+    labels: { type: text, nullable: false }
+    receiver: { type: text, nullable: false }
+    created_at: { type: integer, nullable: false }
+    due_at: { type: integer, nullable: false }
+    last_flush_at: { type: integer }
+    flushes: { type: integer, nullable: false }
+    lease_owner: { type: text }
+    lease_token: { type: integer }
+    lease_expires_at: { type: integer }
+    state: { type: text, nullable: false }
+  indexes: !cel >-
+    { 'alerting_' + self.table + '_due': { 'columns': ['due_at'] } }
+---
+kind: Telo.Definition
+metadata:
+  name: SilenceTable
+  description: >-
+    The SQLite table an alert store keeps every silence in. The application names the
+    table; its columns belong to the store. Created and migrated by the schema that lists it.
+extends: SQLite.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: alerting_silences }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  internalColumns:
+    id: { type: text, primaryKey: true, nullable: false }
+    matchers: { type: text, nullable: false }
+    starts_at: { type: integer, nullable: false }
+    ends_at: { type: integer, nullable: false }
+    created_by: { type: text, nullable: false }
+    comment: { type: text, nullable: false }
+    created_at: { type: integer, nullable: false }
+    updated_at: { type: integer, nullable: false }
+    end_announced: { type: integer, nullable: false }
+  indexes: !cel >-
+    { 'alerting_' + self.table + '_ends': { 'columns': ['end_announced', 'ends_at'] } }
+---
+kind: Telo.Definition
+metadata:
+  name: NotificationTable
+  description: >-
+    The SQLite table an alert store keeps the notification log in. The application names the
+    table; its columns belong to the store. Created and migrated by the schema that lists it.
+extends: SQLite.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: alerting_notifications }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  internalColumns:
+    id: { type: text, primaryKey: true, nullable: false }
+    group_id: { type: text, nullable: false }
+    receiver: { type: text, nullable: false }
+    integration: { type: text, nullable: false }
+    status: { type: text, nullable: false }
+    payload: { type: text, nullable: false }
+    state: { type: text, nullable: false }
+    attempts: { type: integer, nullable: false }
+    last_error: { type: text }
+    created_at: { type: integer, nullable: false }
+    updated_at: { type: integer, nullable: false }
+    sent_at: { type: integer }
+  indexes: !cel >-
+    { 'alerting_' + self.table + '_created': { 'columns': ['created_at', 'id'] },
+        'alerting_' + self.table + '_group': { 'columns': ['group_id'] } }
+---
+kind: Telo.Definition
+metadata:
+  name: Store
+  description: >-
+    An alert store in four SQLite tables and a queue table on the same connection as the
+    application's data. Changes and the handlers they announce share one transaction, and
+    replicas lease groups and claim deliveries under fenced leases.
+capability: Telo.Provider
+extends: AlertingSql.Store
+controllers: [pkg:telo/local/js?path=./nodejs/alerting-sqlite.mjs&local_path=./nodejs/src/index.ts#Store]
+# Narrows the storage slots to this engine's own kinds; `retention` is the abstract's.
+schema:
+  type: object
+  required: [connection, schema, alerts, groups, silences, notifications, deliveries]
+  additionalProperties: false
+  examples:
+    - connection: !ref db
+      schema: !ref appSchema
+      alerts: !ref alerts
+      groups: !ref alertGroups
+      silences: !ref silences
+      notifications: !ref notifications
+      deliveries: !ref deliveries
+      retention: { resolvedAlerts: 365d, notifications: 90d }
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's tables live on.
+      x-telo-ref: { kind: SQLite.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: The schema that lists the store's tables, on the same connection. It creates and migrates them.
+      x-telo-ref: { kind: SQLite.Schema, use: dependency }
+    alerts:
+      title: Alerts table
+      description: The table the alerts are stored in.
+      x-telo-ref: { kind: Self.AlertTable, use: dependency }
+    groups:
+      title: Alert groups table
+      description: The table the alert groups are stored in.
+      x-telo-ref: { kind: Self.AlertGroupTable, use: dependency }
+    silences:
+      title: Silences table
+      description: The table the silences are stored in.
+      x-telo-ref: { kind: Self.SilenceTable, use: dependency }
+    notifications:
+      title: Notifications table
+      description: The table the notification log is stored in.
+      x-telo-ref: { kind: Self.NotificationTable, use: dependency }
+    deliveries:
+      title: Deliveries queue table
+      description: >-
+        The queue table notifications are delivered through, listed in the same schema.
+        The store keeps its deliveries there under a queue name of its own.
+      x-telo-ref: { kind: QueueSqlite.Table, use: dependency }

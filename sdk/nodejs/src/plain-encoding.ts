@@ -29,9 +29,6 @@ import {
 export interface PlainEncoding {
   /** How the text is written, for a message pointing an author at the form. */
   readonly form: string;
-  /** The JSON Schema of the written text — what a reader outside Telo is told a
-   *  slot holds (an OpenAPI document, a transport's own validator). */
-  readonly schema: Readonly<Record<string, unknown>>;
   /** The value `text` encodes, or undefined when it is not in this encoding. */
   decode(text: string): unknown | undefined;
   /** The canonical text of a value of the type this encoding belongs to. */
@@ -58,7 +55,6 @@ const BASE64URL = /^[A-Za-z0-9_-]*$/;
 
 const base64url: PlainEncoding = {
   form: "base64url text without padding",
-  schema: { type: "string", pattern: BASE64URL.source },
   decode(text) {
     // A length of 1 mod 4 names no whole byte; padding is not the canonical form.
     if (!BASE64URL.test(text) || text.length % 4 === 1) return undefined;
@@ -88,7 +84,6 @@ const RFC3339 =
 
 const rfc3339: PlainEncoding = {
   form: "RFC 3339 text (2026-01-15T09:30:00Z)",
-  schema: { type: "string", format: "date-time" },
   decode(text) {
     // The grammar is this encoding's — no space separator, no tenth digit — and the
     // calendar, the offset and the range are the engine's `parseTimestamp`, so there
@@ -115,7 +110,6 @@ export const MAX_DURATION_SECONDS = 315_576_000_000n;
 
 const celDuration: PlainEncoding = {
   form: `a CEL duration string within ±${MAX_DURATION_SECONDS}s (1h30m, 250ms, 30d)`,
-  schema: { type: "string" },
   decode(text) {
     // **CEL's grammar, protobuf's range.** The two are separate questions and this encoding
     // answers the wider one: a journal entry, a transport's payload and a controller's value
@@ -152,7 +146,6 @@ const celDuration: PlainEncoding = {
 
 const urlText: PlainEncoding = {
   form: "an absolute URL (postgres://user:password@db.internal:5432/orders), each component percent-encoded where RFC 3986 requires",
-  schema: { type: "string", format: "uri" },
   decode(text) {
     const read = readUrlText(text);
     return "value" in read ? read.value : undefined;

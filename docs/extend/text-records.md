@@ -186,8 +186,8 @@ only over a number: `Must be at least {$limit} characters` is accepted, `Hello
 {$name}` is `MESSAGE_PLACEHOLDER_UNBOUND`, a selection over a string value
 `MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED` — checked before the app runs for a text
 as written, and when the text is produced for one an expression computes. The
-annotation sits on a `Text` or `Message` node only, its values are
-`string` / `integer` / `number` schemas, and a text a sibling already binds
+annotation sits on a `Text` or `Message` node only, each of its values is a
+schema whose every value is a string or a number (below), and a text a sibling already binds
 through `x-telo-text-values-for` takes none of its own — anything else is
 `TEXT_VALUES_INVALID`, reported at the kind and again when the kernel registers
 it. A text with neither annotation is not judged for its placeholders.
@@ -195,12 +195,72 @@ it. A text with neither annotation is not judged for its placeholders.
 When the values are another field's data rather than a fixed set, name that
 field's SCHEMA with `x-telo-text-values-from: "<relative JSON pointer>"`, from
 the object holding the text (`0/data` is its sibling `data`). The text may read
-only the **required** properties of that schema declared `string`, `integer` or
-`number`: a property the value may arrive without is `MESSAGE_PLACEHOLDER_UNBOUND`,
-one of no declared type (or another type) `MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED`.
+only the **required** properties of that schema whose every value is a string
+or a number: a property the value may arrive without is
+`MESSAGE_PLACEHOLDER_UNBOUND`, one of no declared type (or that may hold
+anything else) `MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED`.
 The annotation sits on a `Text` or `Message` node, never beside
 `x-telo-text-values`, and its sibling must be declared — otherwise
 `TEXT_VALUES_INVALID`. The built-in throws-code entry is where it is used.
+
+### What a value's schema admits
+
+Every place a text's values are typed — `x-telo-text-values`,
+`x-telo-text-values-from` and a throws code's `displayMessage` over its `data` —
+reads a value's schema by one rule. It reads `type` (one or a list), `const`,
+`enum`, every branch of `anyOf` / `oneOf`, and the parts of `allOf` that declare
+something. A value whose every admitted value is a string or a number fills a
+placeholder, so a measurement that is a number or the text of a non-finite one
+is accepted:
+
+```yaml
+data:
+  type: object
+  required: [value]
+  properties:
+    value: { anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }] }
+```
+
+Only a value that is always a number may select a plural case; a union that may
+be text there is `MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED`. When the text is
+shown, each value formats as what it is: a string as itself, a number by its
+language's number rules.
+
+### Values from the scope
+
+A text can also take its values from a binding in scope where it is written —
+an alert's annotation formatted with the sample that fired it. Name the binding
+and its members as a scope path, `<binding>[/<member>…]`, and list several
+sources when the values come from more than one place:
+
+```yaml
+annotations:
+  type: object
+  x-telo-context:
+    type: object
+    properties:
+      sample: { x-telo-context-ref-from: source/outputType/*, x-telo-context-eval: runtime }
+  additionalProperties:
+    $ref: "telo://manifest#/$defs/Text"
+    x-telo-text-values-from: [sample/labels, sample/value]
+```
+
+A source that is an object gives its **required** properties, any other source
+one value named by its last segment (`sample/value` gives `{$value}`). Sources
+merge in the order written, a later name replacing an earlier one, and a relative
+pointer may stand in the same list. With a sample whose `labels` require
+`service`, `{$service} at {$value}` is accepted, and `{$reasn}` is
+`MESSAGE_PLACEHOLDER_UNBOUND`, its message listing each source and the names it
+gives. A source whose type is not known leaves the text's placeholders unjudged.
+A scope path whose binding no `x-telo-context` region covering the text declares
+is `TEXT_VALUES_INVALID` at the kind, and the kernel refuses the kind when it is
+registered. The kernel does not judge a text whose sources include a scope path,
+since only `telo check` types the scope.
+
+A controller formatting such a text builds its values from the same list with
+`textValuesFromSources(sources, bindings, relative?)` from `@telorun/sdk`
+(`text_values_from_sources` in the Rust SDK): each scope path is read from the
+bindings, each relative pointer through the `relative` callback.
 
 ## Texts inside a union
 
@@ -407,14 +467,14 @@ with a test application listing every catalog it ships.
 | `MESSAGE_PLURAL_CATEGORY_INVALID` | a selection names a category its language lacks |
 | `MESSAGE_SOURCE_LANGUAGE_MISSING` | a text selects a plural case and its module declares no `lang:` |
 | `MESSAGE_PLACEHOLDER_UNKNOWN` | a translation reads a placeholder its source lacks |
-| `MESSAGE_PLACEHOLDER_UNBOUND` | a message's values lack a name it reads, or it reads a name its slot's `x-telo-text-values` does not declare, or one its `x-telo-text-values-from` schema does not require |
+| `MESSAGE_PLACEHOLDER_UNBOUND` | a message's values lack a name it reads, or it reads a name its slot's `x-telo-text-values` does not declare, or one no `x-telo-text-values-from` source gives |
 | `MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED` | a value is neither a string nor a number, or a selector's is not a number |
 | `MESSAGE_ENTRY_COMPUTED` | a catalog holds an expression, or an expression produces one |
 | `MESSAGE_ENTRY_DUPLICATE` | one catalog translates one text and context twice in one language |
 | `TEXT_ARGUMENT_COMPUTED` | a `Text` parameter's argument is an expression, an expression at a text-or-record slot is not typed as a record, or an import's value for a library's text parameter is computed and not a text record |
 | `TEXT_VALUES_FOR_INVALID` | a values pairing names nothing, no `Text`, or a `Text` already paired |
 | `TEXT_SLOT_ACCESSOR` | a kind types a text at or beneath an accessor field |
-| `TEXT_VALUES_INVALID` | `x-telo-text-values` on a node that is no text, a value schema other than `string` / `integer` / `number`, or on a text a values pairing binds; `x-telo-text-values-from` on a node that is no text, that is no relative pointer, beside `x-telo-text-values`, naming a sibling the object does not declare, or climbing above the resource or the named shape it is written in |
+| `TEXT_VALUES_INVALID` | `x-telo-text-values` on a node that is no text, a value schema other than `string` / `integer` / `number`, or on a text a values pairing binds; `x-telo-text-values-from` on a node that is no text, that is neither a source nor a non-empty list of them, beside `x-telo-text-values`, naming a sibling the object does not declare, climbing above the resource or the named shape it is written in, or naming a scope path whose binding no covering region declares |
 | `TEXT_KEYS_INVALID` | `x-telo-text-keys` off a schema root, or naming a kind that is no keyed translation set |
 | `MESSAGE_TEXT_UNUSED` (warning) | a catalog entry matches no text its module's imports show |
 | `MESSAGE_TRANSLATION_MISSING` (warning) | a served language has no translation for a keyed set's key or a `Text` written in another language |

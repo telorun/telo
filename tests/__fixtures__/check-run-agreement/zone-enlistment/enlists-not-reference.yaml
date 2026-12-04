@@ -1,0 +1,8 @@
+# Imports a library whose kind enlists a field that is no reference.
+kind: Telo.Application
+metadata: { name: ZoneEnlistsNotReference, version: 1.0.0 }
+imports: { Bad: ./enlists-not-reference }
+---
+kind: Bad.Labelled
+metadata: { name: labelled }
+label: anything

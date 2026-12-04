@@ -31,7 +31,7 @@ use support::cel_conformance_dialect::{
     evaluate_dialect_row, json_text, run_dialect_row, with_conformance_conversions, DIALECT_TAGS,
 };
 use support::cel_conformance_value::decode;
-use telo_templating::{CelDiagnosticCode, CEL_VERDICT_CODES};
+use telo_templating::{cel_function_catalog, CelDiagnosticCode, CEL_VERDICT_CODES};
 use telorun_cel::{
     catalog_guarded_names, CelEngineErrorCode, CelEnvironment, FunctionMetadata, CEL_CHECK_CODES,
     RE2_PATTERN_ERROR_KINDS,
@@ -41,7 +41,7 @@ use telorun_sdk_core::value_type::{cel_type_of_value_type, value_brand_bases, va
 
 /// The dialect files: every row of each is answered here, with the rows each holds.
 const DRIVEN_FILES: [(&str, usize); 5] =
-    [("catalog.json", 219), ("types.json", 75), ("holes.json", 97), ("module-calls.json", 53), ("verdicts.json", 123)];
+    [("catalog.json", 221), ("types.json", 75), ("holes.json", 97), ("module-calls.json", 53), ("verdicts.json", 123)];
 /// The engine's own file; read here only for the file-set, surrogate and `celCode` gates.
 const LANGUAGE_FILE: &str = "language.json";
 /// The two files the engine's projection also answers, which hold no tag-only site input.
@@ -640,6 +640,21 @@ fn dispatch_by_row(rows: &[Value]) -> Vec<(String, Vec<String>)> {
 fn undispatched(by_row: &[(String, Vec<String>)]) -> Vec<String> {
     let seen: HashSet<&String> = by_row.iter().flat_map(|(_, signatures)| signatures).collect();
     catalog_overloads().into_iter().map(|(_, signature)| signature).filter(|signature| !seen.contains(signature)).collect()
+}
+
+#[test]
+fn serves_every_host_backed_catalog_function_by_the_handler_set_each_returning_a_string_or_a_map() {
+    let host_backed: Vec<_> = cel_function_catalog().into_iter().filter(|function| function.host_backed).collect();
+    let handlers = format!("{:?}", conformance_handlers());
+    assert_eq!(handlers.matches("\"handler\"").count(), host_backed.len(), "{handlers}");
+    assert!(!handlers.contains("\"none\""), "{handlers}");
+    let results: Vec<String> = host_backed
+        .iter()
+        .flat_map(|function| function.signatures.iter())
+        .map(|signature| signature.rsplit("): ").next().unwrap_or_default().to_owned())
+        .filter(|result| result != "string" && result != "map")
+        .collect();
+    assert_eq!(results, Vec::<String>::new());
 }
 
 #[test]

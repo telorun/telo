@@ -1,6 +1,7 @@
 export {
   buildCelEnvironment,
   CATALOG_PLACEHOLDERS,
+  DIALECT_SUPPLIED_LIBRARIES,
   buildCelLanguageEnvironment,
   celBuiltinFunctions,
   celFunctionCatalog,

@@ -1,0 +1,28 @@
+{
+  "name": "Meter.Enabled",
+  "direction": "kernel-to-controller",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Whether the session's metrics are on — whether the root Application has a metric sink attached — sent whenever it changes. A session starts with metrics off, and a controller end sends no `Meter.Record` while they are off, so recording crosses nothing then.",
+    "type": "object",
+    "properties": {
+      "session": {
+        "type": "string",
+        "minLength": 1
+      },
+      "enabled": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "session",
+      "enabled"
+    ],
+    "additionalProperties": false
+  },
+  "response": null,
+  "errors": [],
+  "synchronous": false,
+  "reentrant": false
+}

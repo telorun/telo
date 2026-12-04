@@ -21,3 +21,6 @@ pub mod napi;
 
 #[cfg(feature = "native")]
 pub mod native;
+
+#[cfg(any(feature = "napi", feature = "native"))]
+mod off_meter;

@@ -1,0 +1,5 @@
+units:
+  apps/authoring-agent: Added
+body: The agent's primer teaches that a schema expression's `from` ending at `inputType`
+  or `outputType` past a reference reads the contract the referenced resource resolves
+  to.

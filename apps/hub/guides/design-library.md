@@ -2,57 +2,37 @@
 
 A `Telo.Library` is Telo's unit of reuse: an importable manifest with its own
 scope, its own input contract (`variables`, `secrets`, `resources`) and an
-explicit list of what importers may see (`exports`). It is the same shape
-whether it sits in a sibling directory and is imported by relative path, or is
-published and imported by ref. A library inside an application's (or another
-library's) directory is private to it and ships inside its published artifact;
-one meant for other modules lives outside it. This guide is about the design decisions — what
-to export, how to make a kind, what the importer must supply — not about the
-field grammar.
+explicit list of what importers may see (`exports`). A library inside another
+module's directory is private to it and ships in its artifact.
 
-The exact schema of every kind you compose or extend, and the `imports:` line
-for each module (with its version and integrity pin), are on the
-[hub](https://hub.telo.run) (`get_kinds` over MCP). Snippets below write an
-import as `<ref>@<version>#<pin>`; write the hub's line. A `Telo.*` kind
-(`Telo.Definition`, `Telo.Abstract`, a `Telo.<Kind>` parent such as
-`Telo.LogSink`) and every schema fragment a kind names is built in — import
-nothing for it; `get_kinds` returns it with no import line, at the telo
-version you pass as `telo`. Never write a
-`JS.Script`: a kind is composed from existing kinds, specialized from one, or —
-for genuinely new runtime behaviour — given a controller in a module of its
-own.
+The exact schema of every kind and each module's `imports:` line (version and
+integrity pin) come from the [hub](https://hub.telo.run) (`get_kinds`);
+snippets write `<ref>@<version>#<pin>`. A `Telo.*` kind and every schema
+fragment is built in — import nothing; `get_kinds` returns it with no import line, at the
+telo version you pass as `telo`. Never write a `JS.Script`: compose a kind
+from existing kinds, specialize one, or give new runtime behaviour a
+controller in a module of its own.
 
 ## Library or application
 
 - A **`Telo.Application`** is a runnable entry point: it binds the host
   environment (`env:` / `arg:` on its `variables`, `secrets`, `ports`), owns
-  `targets:`, and is **never imported**. Importing one is an error.
+  `targets:`, and is **never imported**.
 - A **`Telo.Library`** is loaded only by an importer. It has no `targets:`,
   reads no environment (an `env:` key in a library is
   `LIBRARY_ENV_KEY_REJECTED`) and is given every value by whoever imports it.
 
-Put behaviour in libraries and keep the application a thin wiring file: the
-application imports a feature library, and so does that library's test, so the
-test exercises what the application runs without standing up ports or
-secrets.
+Put behaviour in libraries and keep the application thin wiring, so the
+library's test exercises what the application runs.
 
-Three words, three things:
+A **starter** is a working manifest copied once into a workspace, then the
+user's; a **blueprint** a library that is a whole application, updated by
+bumping the import; a **template** only a definition's body (below).
 
-- A **starter** is a working manifest copied once into a user's workspace;
-  after the copy it is theirs.
-- A **blueprint** is a library exporting one templated kind that is a whole
-  application; an app imports it and declares one resource of that kind,
-  keeping its fixes by bumping the import.
-- A **template** means only a definition's body (below) — never a starter or
-  a blueprint.
-
-`include:` splits one module's file into partials with no boundary at all —
-one scope, no contract. Reach for it when a file is long; reach for a library
-the moment something should be reusable, configurable or opaque.
+`include:` splits a long file into partials: one scope, no contract. A
+library is for what should be reusable, configurable or opaque.
 
 ## What to export
-
-`exports:` answers two different questions.
 
 - **`exports.resources` — ready-made instances.** "Here is a configured
   thing; use it." Importers write `!ref <Alias>.<name>` and read
@@ -60,7 +40,7 @@ the moment something should be reusable, configurable or opaque.
 - **`exports.kinds` — types the importer instantiates.** "Here is a kind;
   declare your own." Importers write `kind: <Alias>.<Kind>`.
 
-Choose by who should configure the thing:
+Choose by who configures it:
 
 | Situation | Export |
 | --- | --- |
@@ -69,15 +49,25 @@ Choose by who should configure the thing:
 | Importers should not know which backend you chose | the instance |
 | Exactly one may exist | the instance, and not the kind |
 
-**One import instead of two.** A library that imports an abstract and its
-implementation (`sql` and `sqlite`), configures the connection and exports
-the instance leaves its importer one import and no backend choice to make.
-That is the sanctioned way to collapse imports; do not
-re-export another module's kinds to the same end.
+**One import instead of two.** A library that configures a backend and
+exports the instance leaves its importer one import and no backend choice.
+A **backend** module re-exports its contracts — each module declaring an
+abstract one of its kinds `extends` — so configuring it is one import too:
+every concrete kind of a contract with a reference slot for a kind the
+backend declares (`exports.kinds: [Sql.Query]`), every shape their inputs or
+outputs name and every instance the contract exports (`exports.resources`).
+Never re-export an abstract, an in-memory variant, a utility with no slot for
+the backend, or another backend's kinds; import each contract you re-export
+directly; a shared half (`<name>-sql`) re-exports nothing.
 
-**Singletons.** Inside the library, your own kinds are `Self.<Kind>` (no
-import is involved, and `Self` resolves every kind the library declares,
-exported or not). Declare the one
+**A stack of services** whose resources importers reference (a store, a
+server's address): export them and one `Telo.Target` naming the services in
+order, booted as `targets: [!ref <Alias>.stack]`. When the importer's config
+shapes the composition and it needs nothing back, export a kind whose body
+`targets:` its entries.
+
+**Singletons.** Inside the library, your own kinds are `Self.<Kind>` (`Self`
+resolves every kind the library declares, exported or not). Declare the one
 instance as `kind: Self.<Kind>`, export the instance and withhold the kind:
 importers can use it but cannot construct another.
 
@@ -86,9 +76,7 @@ kind: Telo.Library
 metadata:
   name: Greetings
   version: 1.0.0
-  description: >-
-    Greeting text for one person in a configurable language, ready to call:
-    pass a name, get back the sentence to show.
+  description: Greets a person by name in a configurable language.
 variables:
   greeting:
     type: string
@@ -101,25 +89,18 @@ kind: Telo.Value
 metadata: { name: greeter }
 inputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    required: [name]
-    properties:
-      name: { type: string }
+  schema: { type: object, required: [name], properties: { name: { type: string } } }
 outputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    required: [message]
-    properties:
-      message: { type: string }
+  schema: { type: object, required: [message], properties: { message: { type: string } } }
 value:
   message: !cel "variables.greeting + ', ' + inputs.name + '!'"
 ```
 
 Both lists also take `<Alias>.<name>` to re-export what an import of yours
-owns; every hop resolves to the same instance, never a copy. Without an
-`exports` block nothing is gated — always write one.
+owns, keeping the owner's identity through every hop. A name is exported
+once per list (`EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE`).
+Without an `exports` block nothing is gated — always write one.
 
 ## Announcing events
 
@@ -137,9 +118,7 @@ metadata: { name: UserCreated }
 schema:
   type: object
   required: [userId, email]
-  properties:
-    userId: { type: string }
-    email: { type: string }
+  properties: { userId: { type: string }, email: { type: string } }
 ---
 # a step inside createUser
 - name: announce
@@ -163,14 +142,21 @@ inputs:
 
 Handlers run inside the emitter's call and join its transaction: a failing
 handler rolls the library's writes back, and the emit fails with
-`ERR_DOMAIN_EVENT_HANDLER_FAILED` (`data: { event, handler }`). Say so in the
-library's docs. Keep external I/O out of handlers; after-commit work is a
-handler enqueueing on an outbox. Never declare a handler in a `with:` scope.
+`ERR_DOMAIN_EVENT_HANDLER_FAILED` (`data: { event, handler }`). Say so in
+your docs. Keep external I/O out of handlers; after-commit work is an outbox
+enqueue. Never declare a handler in a `with:` scope. Generic over a store?
+Key your zone on it; its kind enlists the connection
+(`x-telo-zone-enlists: /connection`), so handlers' writes join it.
+
+An event a contract library declares for its implementations to announce
+needs it `lifecycle: shared`, or each import has its own event.
+The implementing kind announces from its template body (an inline
+`Domain.Emit` at its controller's `use: call` slot), so the application wires
+no emit. `telo check` warns at a handler no emit names.
 
 ## Making a kind
 
-A `Telo.Definition` registers a kind. Without code there are two ways
-to make one, and a third shape for a contract:
+A `Telo.Definition` registers a kind:
 
 | Your kind is… | Use |
 | --- | --- |
@@ -191,10 +177,7 @@ reshaped.
 kind: Telo.Definition
 metadata:
   name: RowCount
-  description: >-
-    Counts the rows of one database table on demand and returns the number,
-    so a dashboard, a health check or a guard can read a table's size
-    without writing SQL.
+  description: Counts the rows of one database table and returns the number.
 capability: Telo.Invocable
 schema:
   type: object
@@ -206,11 +189,7 @@ schema:
     table: { type: string, pattern: "^[a-z_][a-z0-9_]*$" }
 outputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    required: [count]
-    properties:
-      count: { type: integer }
+  schema: { type: object, required: [count], properties: { count: { type: integer } } }
 resources:
   - kind: Sql.Query
     metadata: { name: query }
@@ -237,10 +216,9 @@ result:
   in an `Http.Api` route, `error` in a `catch:`. A body may hold as many
   entries and dispatches as the work needs.
 - **Name every entry with a literal** and name the dispatch target with a
-  `!ref` to it (`invoke: !ref query`). Each instance owns its entries in a
-  scope of its own, so literal names never collide; a name computed from
-  `self` is `TEMPLATE_ENTRY_NAME_DYNAMIC`, a bare string or `{ kind, name }`
-  at a dispatch slot `INVALID_REFERENCE_FORM`, and a `!ref` naming no entry
+  `!ref` to it (`invoke: !ref query`); literal names never collide across
+  instances. A name computed from `self` is `TEMPLATE_ENTRY_NAME_DYNAMIC`, a
+  bare string or `{ kind, name }` at a dispatch slot `INVALID_REFERENCE_FORM`, and a `!ref` naming no entry
   `TEMPLATE_DISPATCH_UNKNOWN`. A reference inside an entry names a sibling
   entry or a resource of the declaring module.
 - **A consumer's list or map becomes many entries with `!for-each`** (`in:` a
@@ -276,9 +254,6 @@ result:
   a provider target, read through its own `provide()`; a provider target
   takes no `inputs:`.
 
-A blueprint is this shape scaled up: a Service kind whose body is a whole
-application — a server, its routes, a store — configured from `self`.
-
 ### Inheritance — one kind, specialized
 
 `extends:` any kind, concrete or abstract (alias-qualified, `Self.<Kind>` for
@@ -292,8 +267,8 @@ kind: Telo.Definition
 metadata:
   name: GithubClient
   description: >-
-    An HTTP client preconfigured for the GitHub REST API from a personal
-    access token, usable anywhere an HTTP client is accepted.
+    An HTTP client for the GitHub REST API from a personal access token,
+    accepted anywhere an HTTP client is.
 extends: Http.Client
 schema:
   type: object
@@ -344,8 +319,7 @@ base:
   Any wrapping of it fails, so keep reference forwarding and value-building
   expressions in separate `base:` fields.
 - **Never `base:` beside a body** (`resources:`, `controllers:`, a dispatch
-  verb): `BASE_WITH_TEMPLATE_BODY`. A kind is either a template or a
-  specialization.
+  verb): `BASE_WITH_TEMPLATE_BODY`.
 - **A signature of your own.** `inputType` / `outputType` resolve to the
   nearest declaration along `extends` and replace — never merge. A child that
   declares its own contract also declares the mapping back: `inputs:` (its
@@ -381,11 +355,7 @@ inputType:
       text: { type: string, maxLength: 1000 }
 outputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    required: [id]
-    properties:
-      id: { type: string }
+  schema: { type: object, required: [id], properties: { id: { type: string } } }
 throws:
   codes:
     ERR_NOTIFY_REJECTED:
@@ -452,11 +422,20 @@ throws:
   `base:`. `x-telo-context-from-path-template: "0/path"` types one as a path's
   variables; `x-telo-context-nullable-when: { at, equals, absent }` makes it
   nullable where the holder's field says so.
-- `x-telo-ref: { …, outputTo: { slot, member } }` feeds a slot's target output
-  to a member of the sibling slot target's input.
+- `x-telo-ref: { …, outputTo: { slot, member, from? } }`: the target's
+  output (at `from`) is a sibling target's input member.
 - `x-telo-ref: { …, inputs: /inputs, completedWhen: /prompt }`: where the
   boolean sibling `prompt` is `true`, the target obtains the inputs the map
   leaves unbound.
+- `x-telo-ref: { …, inputType: { type: object, properties } }`: what the
+  holder passes the target itself; the map supplies the rest. Past a type
+  field a path reads the type: `source/outputType/*` is one stream item.
+- A tree-shaped field (a query, a projection) states what each node's result
+  holds with `x-telo-synthesized-schema` (`from`, `pick` / `omit`, `add`,
+  `merge`, `either`, `cases`, `stringify`); a contract node `x-telo-value-schema-from:
+  /expr` is typed from it, and `x-telo-property-name-of` holds a name to it.
+- A rule's `kinds:` lists kinds `satisfies(<bound declaration>, kinds.<n>)` asks
+  about, extending kinds included.
 - To reuse a closed shape's members, point at them
   (`$ref: "telo://Self/Bound#/properties/inputs"`); never copy annotations.
 - A verifier backed by an authorization server declares `issuer`, typed from
@@ -470,7 +449,7 @@ throws:
 ## The importer contract
 
 A library's inputs are its public contract. State each one with a `type`, a
-`description`, and a `default` only where one is genuinely right for every
+`description`, and a `default` only where one is right for every
 importer.
 
 - **`variables` / `secrets`** — JSON Schema entries, no `env:`. A credential
@@ -496,11 +475,9 @@ importer.
 
   Inside, `!ref connection` and `resources.connection.<field>` work as for a
   local resource. The importer supplies `resources: { connection: !ref db }`
-  at its import. The library never tears a borrowed instance down, and an
-  input cannot also be exported. Use this whenever two libraries must share
-  one instance: two libraries that each import a third get two of everything
-  in it — two connections where one was meant, and a writer and a reader that
-  never see each other's work.
+  at its import; the library never tears it down or exports it. Use this
+  whenever two libraries share one instance: two libraries that each import
+  a third get two of everything in it.
   Mark an entry `optional: true` when the library can offer a default of its
   own: `resources.<input>` is then nullable, the default is a declaration-position
   `!if` on `resources.<input> == null`, and `!ref <input>` is legal only in a branch
@@ -582,13 +559,12 @@ proves the translations complete.
   no dot. The `env:` an application binds is `SCREAMING_SNAKE_CASE`;
   directories and published repository names are `kebab-case`.
 - **`metadata.description` is search text** on the library and on every kind:
-  a reader who does not yet know your library exists matches it. One paragraph of 40–60 words, leading with what it does in the
-  words a searcher would type. No kind or capability names, no backend names
+  one paragraph of 40–60 words leading with what it does, in a searcher's
+  words. No kind or capability names, no backend names
   in a generic library, no comparison with siblings, no history. A kind's description states its operation, inputs,
   outputs and what a failure means.
-- **`metadata.categories`** is a short list of display labels — a grouping
-  facet, never repeated in the description. Reuse a
-  label: `AI`, `Compute`, `Configuration`, `Coordination`, `Data`,
+- **`metadata.categories`**: display labels, never repeated in the
+  description. Reuse one: `AI`, `Compute`, `Configuration`, `Coordination`, `Data`,
   `Observability`, `Performance`, `Reliability`, `Scheduling`, `Storage`,
   `Streaming`, `Testing`, `Transport`, `Visualization`.
 - **`metadata.license`** names the license of the library's own files (an

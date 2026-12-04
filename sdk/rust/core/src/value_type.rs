@@ -159,6 +159,10 @@ pub struct ValueType {
     /// Non-live `instance` only — the symbolic name of the one canonical plain
     /// JSON form.
     pub encoding: Option<String>,
+    /// Non-live `instance` only, beside `encoding` — the JSON Schema of the written text,
+    /// which stands for a node of the type in its plain form
+    /// ([`crate::plain_json::plain_schema_of`]).
+    pub plain_schema: Option<serde_json::Map<String, Value>>,
     /// `json` over `string` only — the anchor ([`HOST_ANCHORS`]) a host-supplied
     /// value is resolved against. Its presence makes the type a host path.
     pub from_host: Option<String>,
@@ -271,6 +275,7 @@ const ENTRY_KEYS: &[&str] = &[
     "celType",
     "binding",
     "encoding",
+    "plainSchema",
     "fromHost",
     "live",
     "members",
@@ -307,6 +312,11 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
     let base = string("base");
     let cel_type = string("celType");
     let encoding = string("encoding");
+    let plain_schema = obj.get("plainSchema").map(|raw| {
+        raw.as_object().cloned().unwrap_or_else(|| {
+            panic!("Invalid value-type entry '{file}': 'plainSchema' must be a JSON Schema object")
+        })
+    });
     let from_host = string("fromHost");
     let live = obj.get("live").and_then(Value::as_bool).unwrap_or(false);
     // The same representation rules the Node reader enforces, so an entry never
@@ -314,8 +324,8 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
     match representation {
         Representation::Json => {
             assert!(
-                binding.is_none() && encoding.is_none(),
-                "Invalid value-type entry '{file}': a 'json' representation takes no 'binding' or 'encoding'"
+                binding.is_none() && encoding.is_none() && plain_schema.is_none(),
+                "Invalid value-type entry '{file}': a 'json' representation takes no 'binding', 'encoding' or 'plainSchema'"
             );
             if let Some(cel) = cel_type.as_deref() {
                 let beyond = cel_types_beyond_base(base.as_deref().unwrap_or_default());
@@ -346,8 +356,8 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
             );
             if live {
                 assert!(
-                    encoding.is_none(),
-                    "Invalid value-type entry '{file}': a 'live' representation takes no 'encoding'"
+                    encoding.is_none() && plain_schema.is_none(),
+                    "Invalid value-type entry '{file}': a 'live' representation takes no 'encoding' or 'plainSchema'"
                 );
             } else {
                 let name = encoding.as_deref().unwrap_or_else(|| {
@@ -357,6 +367,10 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
                 assert!(
                     known.contains(&name),
                     "Invalid value-type entry '{file}': encoding '{name}' has no codec in this runtime ({known:?})"
+                );
+                assert!(
+                    plain_schema.is_some(),
+                    "Invalid value-type entry '{file}': a non-live 'instance' representation needs 'plainSchema'"
                 );
             }
         }
@@ -565,6 +579,7 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
         cel_type,
         binding,
         encoding,
+        plain_schema,
         from_host,
         live,
         members,
@@ -894,6 +909,21 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "needs 'plainSchema'")]
+    fn an_encoding_without_a_plain_schema_is_refused() {
+        read_entry(
+            "no-plain-schema.json",
+            &json!({
+                "name": "Telo.Instant",
+                "representation": "instance",
+                "binding": "timestamp",
+                "encoding": "rfc3339",
+                "description": "x"
+            }),
+        );
+    }
+
+    #[test]
     #[should_panic(expected = "is not a unit encoding 'cel-duration' reads")]
     fn an_integer_unit_the_encoding_cannot_read_is_refused() {
         read_entry(
@@ -903,6 +933,7 @@ mod tests {
                 "representation": "instance",
                 "binding": "duration",
                 "encoding": "cel-duration",
+                "plainSchema": { "type": "string" },
                 "integerForm": { "unit": "y" },
                 "description": "x"
             }),
@@ -1064,6 +1095,7 @@ mod tests {
                 "representation": "instance",
                 "binding": "bytes",
                 "encoding": "base64url",
+                "plainSchema": { "type": "string" },
                 "parameters": [{ "name": "minimum", "bound": "minimum" }],
                 "description": "x"
             }),

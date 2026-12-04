@@ -2,7 +2,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { SCHEMA_NESTING_EXCEEDED, type ValidationUnfinished } from "./schema-validation.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import type { AliasResolver, ModuleScopes } from "./alias-resolver.js";
-import { resolveReference, scopeReadAt } from "./scoped-name-resolver.js";
+import { resolveReference, scopeReadAt, type ReferenceName } from "./scoped-name-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import {
   analyzerContractScope,
@@ -11,7 +11,10 @@ import {
 } from "./invocation-contract.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { gatherPropertySchemas } from "./schema-walk.js";
-import { navigateSchemaToExprPath } from "./schema-compat.js";
+import { checkSchemaCompatibility, navigateSchemaToExprPath } from "./schema-compat.js";
+import { holderInputNames } from "./ref-slot.js";
+import { restInputsLiveMember, restInputsLiveMessage } from "./rest-inputs-slot.js";
+import { schemaAtTypePath } from "./type-path.js";
 import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
 import type { StandIns } from "./stand-in-findings.js";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
@@ -20,8 +23,10 @@ import { isLiveSlot } from "@telorun/sdk";
 import { manifestFragmentOf } from "./manifest-schemas.js";
 import { isGeneratedDeclaration } from "./generated-name.js";
 import {
+  holderPassedNames,
   slotCallSites,
   stepCallSites,
+  type SlotHolderInputs,
   type CallSite,
   type DerivedSlotContext,
 } from "./derived-slots.js";
@@ -40,6 +45,9 @@ export interface StepInputIssue {
   /** Set when no argument map is written: the default it was judged as, and
    *  where the map would be written. `path` is then the reference. */
   omitted?: { inputsPath: string; default: Record<string, any> };
+  /** Set when `message` is the whole sentence after the resource's label — a
+   *  finding about what the slot's holder passes beside the map. */
+  whole?: true;
 }
 
 /**
@@ -105,7 +113,7 @@ export function callSiteContext(
       if (typeof ref.name !== "string") return undefined;
       const target = resolveReference(
         types.names,
-        { name: ref.name, ...(typeof ref.alias === "string" ? { alias: ref.alias } : {}) },
+        ref as ReferenceName,
         fromModule,
         (alias) => scope.moduleForAlias(alias),
         scopeReadAt(manifest, path),
@@ -190,11 +198,16 @@ export function checkCallSite(
   argumentMaps?: CallSiteArguments[],
 ): StepInputIssue[] {
   const out: StepInputIssue[] = [];
-  const { contract, values, invoke, invokedManifest, invokedDefinition } = site;
+  const { contract, invoke, invokedManifest, invokedDefinition } = site;
   if (!contract) return out;
   const targetLabel = invokedManifest && isGeneratedDeclaration(invokedManifest)
     ? `the inline ${String(invoke.kind)}`
     : ((invoke.name as string | undefined) ?? (invoke.kind as string | undefined) ?? "the invoked resource");
+  // What the slot's holder passes itself is judged on its own, and the author's
+  // map against the rest of the contract.
+  const holderNames = site.holder ? holderPassedNames(site.holder) : [];
+  if (site.holder) out.push(...holderInputIssues(site, site.holder, contract.schema, targetLabel, defs));
+  const values = holderNames.length > 0 ? withoutKeys(site.values, holderNames) : site.values;
   // An omitted map is its property's literal default: no expression to join
   // and no live value, and every finding is at the reference.
   const omitted = site.omitted && { inputsPath: site.omitted.inputsPath, default: values };
@@ -281,9 +294,16 @@ export function checkCallSite(
     out.push({ path: site.path, targetLabel, message: "", code: SCHEMA_NESTING_EXCEEDED, unfinished: outcome, ...(omitted ? { omitted } : {}) });
     return out;
   }
+  const unsatisfied: string[] = [];
   for (const issue of outcome.issues) {
     // A target that obtains what the map leaves unbound is missing none of it.
-    if (site.completed && missingRequired(issue) && containerOf(issue.path) === "") continue;
+    // So does one whose remaining inputs arrive per call as data.
+    if ((site.completed || site.restInputs) && missingRequired(issue) && containerOf(issue.path) === "") continue;
+    if (site.holder && missingRequired(issue) && containerOf(issue.path) === "") {
+      // The holder supplies its own members; any other is owed by the map.
+      if (!holderNames.includes(issue.path)) unsatisfied.push(issue.path);
+      continue;
+    }
     // A missing-required issue names the property that ISN'T there, so anchoring
     // on it finds no node. Anchor on the container that should have held it —
     // and, for a finding inside a filled default, on the map the author wrote.
@@ -298,6 +318,97 @@ export function checkCallSite(
       message: issue.message,
       ...(code ? { code } : {}),
       ...(omitted ? { omitted } : {}),
+    });
+  }
+  if (site.restInputs) {
+    const passed = [...holderNames, ...Object.keys(values)];
+    const live = restInputsLiveMember(contract.schema, passed, (ref) => defs.schemaForId(ref));
+    if (live) {
+      out.push({
+        path: site.restInputs.slotPath,
+        targetLabel,
+        code: "SCHEMA_NOT_SERIALIZABLE",
+        whole: true,
+        message: restInputsLiveMessage(targetLabel, site.restInputs.slotPath, live),
+      });
+    }
+  }
+  if (site.holder && unsatisfied.length > 0) {
+    const passes = holderNames.length > 0 ? holderNames.map((n) => `'${n}'`).join(", ") : "nothing";
+    out.push({
+      path: site.path,
+      targetLabel,
+      code: "CONTRACT_SLOT_INPUTS_UNSATISFIABLE",
+      whole: true,
+      message:
+        `${targetLabel} requires ${unsatisfied.map((n) => `'${n}'`).join(", ")}, which neither the ` +
+        `slot at '${site.holder.slotPath}' passes itself (it passes ${passes}) nor ` +
+        (site.omitted
+          ? `a map supplies — none is written. Write them in 'inputs:' at '${site.omitted.inputsPath}'.`
+          : `the 'inputs:' map at '${site.path}' supplies. Add them to that map.`),
+    });
+  }
+  return out;
+}
+
+function withoutKeys(values: Record<string, any>, keys: readonly string[]): Record<string, any> {
+  return Object.fromEntries(Object.entries(values).filter(([key]) => !keys.includes(key)));
+}
+
+/**
+ * What the holder of a slot passes itself, against the target's input
+ * contract: an author map writing one of those members (the kernel refuses a
+ * member written twice), and a member whose declared type the contract's
+ * member definitely refuses.
+ */
+function holderInputIssues(
+  site: CallSite,
+  holder: SlotHolderInputs,
+  contract: Record<string, any>,
+  targetLabel: string,
+  defs: DefinitionRegistry,
+): StepInputIssue[] {
+  const out: StepInputIssue[] = [];
+  const names = holderPassedNames(holder);
+  if (!site.omitted) {
+    for (const key of Object.keys(site.values)) {
+      if (!names.includes(key)) continue;
+      const fed = holder.fed.find(({ member }) => member === key);
+      const by = fed
+        ? `the slot at '${holder.slotPath}', from the output of '${fed.from}'`
+        : `the slot at '${holder.slotPath}' itself`;
+      out.push({
+        path: `${site.path}.${key}`,
+        targetLabel,
+        whole: true,
+        message:
+          `'${key}' is passed to ${targetLabel} by ${by}, so the ` +
+          `'inputs:' map may not write it — the call would carry it twice. Remove it from the map.`,
+      });
+    }
+  }
+  // A fed member's fit is the `outputTo` check's, at the source.
+  if (!holder.inputType) return out;
+  const lookup = (ref: string) => defs.schemaForId(ref);
+  const declared = holder.inputType.properties as Record<string, any>;
+  for (const name of holderInputNames(holder)) {
+    const passed = declared[name];
+    // A member the contract does not declare is the holder's member check's
+    // (`CONTRACT_SLOT_INPUTS_UNDECLARED`), wherever the slot pairs a map.
+    const accepted = schemaAtTypePath(contract, [name], lookup);
+    if (!accepted || !passed || typeof passed !== "object") continue;
+    const verdict = checkSchemaCompatibility(passed, accepted, lookup, {
+      source: `what the slot passes as '${name}'`,
+      target: `${targetLabel}'s inputType member '${name}'`,
+    });
+    if (verdict.compatible) continue;
+    out.push({
+      path: holder.slotPath,
+      targetLabel,
+      whole: true,
+      message:
+        `the slot at '${holder.slotPath}' passes '${name}' itself, which ${targetLabel}'s declared ` +
+        `inputType does not accept: ${verdict.issues.join("; ")}.`,
     });
   }
   return out;

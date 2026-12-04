@@ -1,0 +1,55 @@
+# A form over a model shape, a shape kind derived from a source's input
+# contract, and an evaluator holding a map of sources behind an API.
+kind: Telo.Library
+metadata: { name: Acme }
+exports: { kinds: [Form, Derived, Evaluator, Api] }
+---
+kind: Telo.Definition
+metadata: { name: Form }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#form"]
+schema:
+  type: object
+  required: [model, fields]
+  properties:
+    model: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    fields: { type: array, items: { type: string } }
+  x-telo-resource-rules:
+    - resolve: [/model]
+      in: /fields
+      condition: !cel "has(self.model.schema.properties) && this in self.model.schema.properties"
+      code: FORM_FIELD_UNDECLARED
+      message: lists a field for a property the model does not declare.
+    - resolve: [/model]
+      condition: !cel "!has(self.model.schema.properties) || self.model.schema.properties.all(p, p in self.fields)"
+      code: FORM_FIELD_MISSING
+      message: leaves a property of the model with no field.
+---
+kind: Telo.Definition
+metadata: { name: Derived }
+capability: Telo.Type
+schema:
+  type: object
+  required: [source]
+  properties:
+    source: { x-telo-ref: { kind: Telo.Invocable, use: schema } }
+  x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
+---
+kind: Telo.Definition
+metadata: { name: Evaluator }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#evaluator"]
+schema:
+  type: object
+  properties:
+    sources:
+      type: object
+      additionalProperties: { x-telo-ref: { kind: Telo.Invocable, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Api }
+capability: Telo.Provider
+controllers: ["pkg:npm/acme-fixture@1.0.0#api"]
+schema:
+  type: object
+  properties: { evaluator: { x-telo-ref: { kind: Self.Evaluator, use: dependency } } }

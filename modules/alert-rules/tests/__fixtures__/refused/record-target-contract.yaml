@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata: { name: RecordTargetContract, version: 1.0.0, description: A record target whose contract takes neither time nor samples. }
+lang: en
+imports: { AlertRules: ../../../, Fixture: ../memory-store }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Telo.Sequence
+metadata: { name: keep }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { note: { type: string } } }
+steps: []
+---
+kind: AlertRules.RuleGroup
+metadata: { name: recorded }
+store: !ref store
+name: recorded
+interval: 1m
+rules:
+  - kind: AlertRules.RecordingRule
+    name: Kept
+    source: { kind: Fixture.FeedSource, feed: !ref feed }
+    record: !ref keep

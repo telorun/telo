@@ -148,8 +148,34 @@ export class DefinitionRegistry {
   /** {@link schemaForId} as the named-shape lookup every eval-site walk takes. */
   readonly shapeLookup: NamedShapeLookup = (id) => this.schemaForId(id);
 
+  private readonly derivedShapeIds = new Set<string>();
+
+  /** Registers a derived named shape — what a `Telo.Type` kind's synthesizing
+   *  root computes for one declaration — as {@link registerNamedTypeSchema}
+   *  does, and answers it through {@link derivedShapeLookup}. */
+  registerDerivedShape(id: string, schema: Record<string, any>): boolean {
+    const registered = this.registerNamedTypeSchema(id, schema);
+    if (registered) this.derivedShapeIds.add(id);
+    return registered;
+  }
+
+  /** The derived named shapes {@link registerDerivedShape} registered, by id;
+   *  any other id answers nothing. */
+  readonly derivedShapeLookup: NamedShapeLookup = (id) =>
+    this.derivedShapeIds.has(id) ? this.schemaForId(id) : undefined;
+
   schemaForId(id: string): Record<string, any> | undefined {
     return this.schemas.schemaForId(id);
+  }
+
+  /** Drops every compiled validator this registry keeps. */
+  dropCompiledValidators(): void {
+    this.schemas.dropCompiledValidators();
+  }
+
+  /** How many compiled validators this registry keeps. */
+  keptValidatorCount(): number {
+    return this.schemas.keptValidatorCount();
   }
 
   validateWithRefs(data: unknown, schema: Record<string, any>, standIns?: StandIns): SchemaValidationOutcome<string> {

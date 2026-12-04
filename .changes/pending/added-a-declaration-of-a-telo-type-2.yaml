@@ -1,0 +1,7 @@
+units:
+  kernel: Added
+body: A declaration of a Telo.Type kind whose schema root carries
+  x-telo-synthesized-schema registers the shape the root computes under <module>.<name>,
+  <name> and telo:<module>/<name> when it is created, as a Telo.JsonSchema registers its
+  schema, so ctx.lookupSchema answers it and a contract naming it validates against it;
+  such a kind needs no controller.

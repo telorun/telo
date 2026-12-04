@@ -1,0 +1,13 @@
+# A consumer forwarding an expression into a destination inside the body: it is
+# judged where the kernel evaluates it, typed from the listing holding it.
+kind: Telo.Application
+metadata: { name: BodyDestinations }
+imports: { Acme: ./kinds }
+---
+kind: Acme.Screen
+metadata: { name: fine }
+link: !cel "row.id"
+---
+kind: Acme.Screen
+metadata: { name: misspelt }
+link: !cel "row.nope"
