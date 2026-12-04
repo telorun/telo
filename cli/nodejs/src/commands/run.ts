@@ -943,9 +943,8 @@ export async function run(given: RunArgv, services: CliServices = defaultCliServ
     debug?.stop(kernel);
     await share?.close();
     const exitCode = share?.lost ? 1 : kernel.exitCode || (desktop?.exitCode ?? 0);
-    if (exitCode !== 0) {
-      process.exit(exitCode);
-    }
+    // Not `process.exit()`: it drops what the app still has queued on a piped stdout/stderr.
+    if (exitCode !== 0) process.exitCode = exitCode;
   } catch (error) {
     settled = true;
     if (profiler && startupProfile !== undefined) {
