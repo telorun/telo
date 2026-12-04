@@ -53,6 +53,10 @@ export interface DeclarationRequests {
   catchScope(): readonly ResourceManifest[];
   /** The slots referencing `m`. */
   referrersOf(m: ResourceManifest): readonly ReferringSlot[];
+  /** Every declaration of `module` — top-level, extracted inline and scope
+   *  members alike — never a kind document, a module document, an import or
+   *  an analysis-only view. */
+  declaredInModule(module: string): readonly ResourceManifest[];
   /** Whether the content of a declaration `published()` lists is answered —
    *  absent, every one's is. A `resources` record lists one whose content is
    *  not under a type that holds no member. */
@@ -61,6 +65,15 @@ export interface DeclarationRequests {
    *  for a shape no declaration of the set carries — a host holding the shapes
    *  an analysis registered (the kernel, past load). Absent, none. */
   readonly shapes?: NamedShapeLookup;
+  /** The shape a declaration of the set writing no `schema` stands for — a
+   *  derived named shape, its kind's schema root synthesizing — by its
+   *  canonical id: the shapes an analysis registered as derived. Absent, none. */
+  readonly derivedShapes?: NamedShapeLookup;
+  /** The shape a declaration of the set writing no `schema` stands for, read
+   *  off the declaration itself where {@link derivedShapes} registered none —
+   *  one a template body places, which only the environment judging its view
+   *  holds. Absent, none. */
+  readonly derivedShapeOf?: (declaration: Record<string, any>) => Record<string, any> | undefined;
 }
 
 /** What the full-list requests need beside the list. */
@@ -69,11 +82,27 @@ export interface ListRequestOptions {
   readonly referrersOf?: (m: ResourceManifest) => readonly ReferringSlot[];
   /** The shapes answered beside the list; absent, none. */
   readonly shapes?: NamedShapeLookup;
+  /** The derived shapes answered beside the list; absent, none. */
+  readonly derivedShapes?: NamedShapeLookup;
+  /** What reads a derived shape off a declaration of the list, given these
+   *  requests (`DeclarationRequests.derivedShapeOf`); absent, none. */
+  readonly derivedShapeReader?: (requests: DeclarationRequests) => (declaration: Record<string, any>) => Record<string, any> | undefined;
+  /** Whether a declaration of the list is an analysis-only view, which
+   *  `declaredInModule` leaves out; absent, none is. */
+  readonly analysisOnly?: (m: ResourceManifest) => boolean;
+}
+
+/** Whether `m` is a declaration of its module `declaredInModule` lists, as
+ *  opposed to a document that declares no instance. */
+export function isModuleInstanceDeclaration(m: ResourceManifest): boolean {
+  if (typeof m.kind !== "string" || typeof m.metadata?.name !== "string") return false;
+  return !isKindDocument(m) && !isModuleKind(m.kind) && m.kind !== "Telo.Import";
 }
 
 const NO_REFERRERS = (): readonly ReferringSlot[] => [];
 
 const memo = new WeakMap<readonly ResourceManifest[], DeclarationRequests>();
+const derivedMemo = new WeakMap<readonly ResourceManifest[], WeakMap<NamedShapeLookup, DeclarationRequests>>();
 
 /**
  * Every request answered from `manifests`, read as it stands when asked — a
@@ -85,9 +114,11 @@ export function listRequests(
   manifests: readonly ResourceManifest[],
   options: ListRequestOptions = {},
 ): DeclarationRequests {
-  const memoized = !options.referrersOf && !options.shapes;
+  const memoized = !options.referrersOf && !options.shapes && !options.analysisOnly && !options.derivedShapeReader;
   if (memoized) {
-    const known = memo.get(manifests);
+    const known = options.derivedShapes
+      ? derivedMemo.get(manifests)?.get(options.derivedShapes)
+      : memo.get(manifests);
     if (known) return known;
   }
   const filtered = (keep: (m: ResourceManifest) => boolean) => {
@@ -101,6 +132,10 @@ export function listRequests(
       return out;
     };
   };
+  let byModuleSize = -1;
+  let byModule = new Map<string, ResourceManifest[]>();
+  const { derivedShapeReader } = options;
+  let derivedOf: ((declaration: Record<string, any>) => Record<string, any> | undefined) | undefined;
   const requests: DeclarationRequests = {
     get names() {
       return manifestNames(manifests);
@@ -111,8 +146,29 @@ export function listRequests(
     callables: () => manifests,
     catchScope: () => manifests,
     referrersOf: options.referrersOf ?? NO_REFERRERS,
+    declaredInModule: (module) => {
+      if (byModuleSize !== manifests.length) {
+        byModuleSize = manifests.length;
+        byModule = new Map();
+        for (const m of manifests) {
+          if (!isModuleInstanceDeclaration(m) || options.analysisOnly?.(m)) continue;
+          const owner = (m.metadata as { module?: unknown }).module;
+          if (typeof owner !== "string") continue;
+          const list = byModule.get(owner);
+          if (list) list.push(m);
+          else byModule.set(owner, [m]);
+        }
+      }
+      return byModule.get(module) ?? [];
+    },
     ...(options.shapes ? { shapes: options.shapes } : {}),
+    ...(options.derivedShapes ? { derivedShapes: options.derivedShapes } : {}),
+    ...(derivedShapeReader ? { derivedShapeOf: (declaration) => (derivedOf ??= derivedShapeReader(requests))(declaration) } : {}),
   };
-  if (memoized) memo.set(manifests, requests);
+  if (memoized && options.derivedShapes) {
+    let byLookup = derivedMemo.get(manifests);
+    if (!byLookup) derivedMemo.set(manifests, (byLookup = new WeakMap()));
+    byLookup.set(options.derivedShapes, requests);
+  } else if (memoized) memo.set(manifests, requests);
   return requests;
 }

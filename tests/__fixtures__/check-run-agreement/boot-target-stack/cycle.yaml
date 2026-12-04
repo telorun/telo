@@ -1,0 +1,12 @@
+# Two targets naming each other: neither can start before the other.
+kind: Telo.Application
+metadata: { name: BootTargetCycle, version: 1.0.0 }
+targets: [!ref first]
+---
+kind: Telo.Target
+metadata: { name: first }
+targets: [!ref second]
+---
+kind: Telo.Target
+metadata: { name: second }
+targets: [!ref first]

@@ -1,0 +1,42 @@
+# An in-memory metrics store for the tests: keeps every point by the contract's identity so
+# a test can count what a sink or a write handed it and what a retry stored twice, and
+# answers reads so the query kinds can be run against it.
+kind: Telo.Library
+metadata:
+  name: MemoryStoreFixture
+  version: 1.0.0
+  description: An in-memory metrics store and a read of what it holds, for tests.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../.. }
+exports: { kinds: [Store, Held] }
+---
+kind: Telo.Definition
+metadata:
+  name: Store
+  description: A store that keeps points in memory, idempotently, and answers reads of them.
+extends: Metrics.Store
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Store]
+---
+kind: Telo.Definition
+metadata:
+  name: Held
+  description: Answers what the store holds, as the sorted metric names and the counts of points and ingest calls.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Held]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [points, ingests, series, names, values]
+    properties:
+      points: { type: integer }
+      ingests: { type: integer }
+      series: { type: integer }
+      names: { type: array, items: { type: string } }
+      values: { type: array, items: { type: number } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }

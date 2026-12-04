@@ -1,0 +1,122 @@
+kind: Telo.Application
+metadata:
+  name: UiParsedTextTest
+  version: 1.0.0
+  description: |
+    A parsed-text field over a shape `ui` knows nothing about: a point entered
+    as `x,y`, read by one route of the application and written back by another.
+    The form carries the field with both addresses, and the routes answer the
+    contract the renderer speaks — a value for text, text for a value, and a
+    refusal of unreadable text placed at `/body/text`.
+imports:
+  Ui: ..
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+  Probe: ./__fixtures__/probe
+targets: [!ref test]
+---
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema:
+  type: object
+  additionalProperties: false
+  required: [x, y]
+  properties: { x: { type: integer }, y: { type: integer } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Marker }
+schema:
+  type: object
+  required: [at]
+  properties:
+    at: { $ref: "telo://Self/Point", title: Position, description: Where the marker stands. }
+    note: { type: string }
+---
+kind: Ui.Form
+metadata: { name: form }
+model: !ref Marker
+fields:
+  - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Point, parse: /api/point/parse, format: { path: /api/point/format } }
+  - note
+---
+kind: Http.Api
+metadata: { name: pointApi }
+routes:
+  - request:
+      path: /point/parse
+      method: POST
+      schema:
+        body:
+          type: object
+          additionalProperties: false
+          required: [text]
+          properties: { text: { type: string, pattern: "^-?[0-9]+,-?[0-9]+$" } }
+    handler:
+      kind: Telo.Value
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [text], properties: { text: { type: string } } } }
+      value: !cel "{'value': {'x': int(inputs.text.split(',')[0]), 'y': int(inputs.text.split(',')[1])}}"
+    inputs: { text: !cel "request.body.text" }
+    returns:
+      - status: 200
+        content: { application/json: { body: !cel "result" } }
+  - request:
+      path: /point/format
+      method: POST
+      schema:
+        body:
+          type: object
+          additionalProperties: false
+          required: [value]
+          properties: { value: { $ref: "telo://Self/Point" } }
+    handler:
+      kind: Telo.Value
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [value], properties: { value: { $ref: "telo://Self/Point" } } } }
+      value: !cel "{'text': string(inputs.value.x) + ',' + string(inputs.value.y)}"
+    inputs: { value: !cel "request.body.value" }
+    returns:
+      - status: 200
+        content: { application/json: { body: !cel "result" } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19545 }
+    mounts:
+      - { path: /api, mount: !ref pointApi }
+targets:
+  - !ref server
+steps:
+  - name: read
+    invoke: { kind: Probe.Read, source: !ref form }
+  - name: parsed
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19545/api/point/parse" }
+    inputs: { body: { text: "3,-4" } }
+  - name: refused
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19545/api/point/parse" }
+    inputs: { body: { text: "three" } }
+  - name: formatted
+    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19545/api/point/format" }
+    inputs: { body: { value: { x: 3, y: -4 } } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        {'fields': steps.read.result.node.fields,
+         'parsed': [steps.parsed.result.status, steps.parsed.result.body],
+         'refused': [steps.refused.result.status, steps.refused.result.body.data.issues[0].pointer],
+         'formatted': [steps.formatted.result.status, steps.formatted.result.body]}
+      expected:
+        fields:
+          - type: parsedText
+            property: at
+            label: { text: Position, context: null, lang: und, computed: false }
+            description: { text: Where the marker stands., context: null, lang: und, computed: false }
+            parse: { path: { value: /api/point/parse }, pathParams: {}, queryParams: {} }
+            format: { path: { value: /api/point/format }, pathParams: {}, queryParams: {} }
+          - { type: input, property: note, label: { text: note, context: null, lang: und, computed: false }, control: auto, description: null, labels: [] }
+        parsed: [200, { value: { x: 3, y: -4 } }]
+        refused: [400, /body/text]
+        formatted: [200, { text: "3,-4" }]

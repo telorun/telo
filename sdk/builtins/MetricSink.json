@@ -1,0 +1,33 @@
+{
+  "kind": "Telo.Abstract",
+  "metadata": {
+    "name": "MetricSink",
+    "description": "Where an application's metrics go: a destination for counters, gauges and histograms that receives one batch of aggregated points every export interval of its own, in the temporality it prefers. Listing one turns metrics on; every metric exporter specializes it."
+  },
+  "capability": "Telo.Sink",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "interval": {
+        "title": "Export interval",
+        "description": "How often this sink is handed a batch: a positive duration (`15s`, `1m`) or an integer number of milliseconds. 60s when omitted.",
+        "x-telo-type": {
+          "name": "Telo.Duration",
+          "exclusiveMinimum": "0s"
+        },
+        "x-telo-eval": "compile"
+      },
+      "temporalityPreference": {
+        "title": "Temporality preference",
+        "description": "`delta` exports counters, observable counters and histograms as the change since the previous batch and up-down counters cumulatively; `cumulative` exports every sum and histogram since its start.",
+        "enum": [
+          "cumulative",
+          "delta"
+        ],
+        "default": "cumulative",
+        "x-telo-eval": "compile"
+      }
+    },
+    "additionalProperties": true
+  }
+}

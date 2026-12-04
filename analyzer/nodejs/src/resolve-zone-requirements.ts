@@ -30,14 +30,15 @@ import {
   resolveLocalRef,
 } from "./manifest-navigation.js";
 import type { ModuleDocuments } from "./module-documents.js";
-import { readProvidesZone, readRequiresZone } from "./zone-slot.js";
+import { readProvidesZone, readRequiresZone, readZoneEnlists } from "./zone-slot.js";
 import { ITEMS, MAP_VALUES, type Pattern, type PatternSegment } from "./reference-reach.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import type { ScopeSite } from "./scope-address.js";
-import { addressOf, importPathOf, ScopedNameResolver } from "./scoped-name-resolver.js";
+import { addressOf, importPathOf, referenceLookup, ScopedNameResolver, type ReferenceName } from "./scoped-name-resolver.js";
+import { injectedNeedOf } from "./need-type.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { NOT_AN_INPUT, resourceInputBinding } from "./resource-input-binding.js";
 import { libraryCoReferrerReading } from "./co-referrer-stand-ins.js";
@@ -50,12 +51,16 @@ const SOURCE = "telo-analyzer";
  *  importer must satisfy. Plain data, so it caches and crosses the
  *  per-library derivation boundary. */
 export interface ZoneRequirementSpec {
-  /** Canonical `<module>.<Kind>` of the required zone. */
-  zone: string;
+  /** Canonical `<module>.<Kind>` of the required zone. Absent = kindless: any
+   *  zone declaring every one of {@link attributes}. */
+  zone?: string;
   /** Correlation identity — the resolved declaration site of the instance the
    *  requirement correlates on (see {@link correlationIdOf}). Absent =
    *  uncorrelated. */
   correlation?: string;
+  /** The correlation target's declaration site, its instance path relative to
+   *  the library: an importer rebases it onto the instance it imported. */
+  correlationAt?: CorrelationSite;
   /** Human label of the correlation target (`sqlite.Connection 'billingDb'`). */
   correlationLabel?: string;
   /** Bare name of the correlation target — what the export-satisfiability
@@ -74,6 +79,13 @@ export interface ZoneRequirementSpec {
   origin: string;
   /** Resource names on the propagation path so far, origin first. */
   via: string[];
+}
+
+/** A module-level declaration's site, as a correlation identity is built from. */
+export interface CorrelationSite {
+  source: string;
+  path: string[];
+  name: string;
 }
 
 /** Per-library derived export contracts: export name → open requirements. */
@@ -95,13 +107,16 @@ export interface ZoneExportCacheEntry {
 export type ZoneExportCache = Map<string, ZoneExportCacheEntry>;
 
 interface Requirement {
-  zone: string;
-  /** Kinds that discharge it: the zone kind plus everything extending it. */
-  accepted: ReadonlySet<string>;
+  zone?: string;
+  /** Kinds that discharge it: the zone kind plus everything extending it.
+   *  Absent for a kindless requirement, which any kind declaring its
+   *  attributes discharges. */
+  accepted?: ReadonlySet<string>;
   /** Attributes the discharging zone must declare — the GUARANTEE half of the
    *  requirement, checked at the slot that would otherwise discharge it. */
   attributes: string[];
   correlation?: string;
+  correlationAt?: CorrelationSite;
   correlationLabel?: string;
   correlationName?: string;
   correlationInput?: string;
@@ -110,8 +125,51 @@ interface Requirement {
   /** The module the requirement arose in: the origin's, or the library whose
    *  summary seeded it. */
   originModule?: string;
-  /** Identity for memoization / dedup: zone + correlation. */
+  /** Identity for memoization / dedup: {@link requirementKey}. */
   key: string;
+}
+
+/** A requirement's identity for memoization and dedup: the zone it names (or,
+ *  kindless, the attributes it asks for) and its correlation. */
+export function requirementKey(zone: string | undefined, attributes: readonly string[], correlation: string | undefined): string {
+  return `${zone ?? `*${[...attributes].sort().join(",")}`}\0${correlation ?? ""}`;
+}
+
+/** The zones a requirement accepts: its kind and every kind extending it, or —
+ *  kindless — any. */
+export function acceptedFor(defs: DefinitionRegistry, zone: string | undefined): ReadonlySet<string> | undefined {
+  return zone === undefined ? undefined : acceptedZones(defs, zone);
+}
+
+/** Whether a providing kind is one a requirement accepts. */
+export function acceptsKind(accepted: ReadonlySet<string> | undefined, kind: string): boolean {
+  return accepted === undefined || accepted.has(kind);
+}
+
+/**
+ * Every declaration a zone keyed on `key` is keyed on: `key` itself, then
+ * breadth-first each resource the declaration's kind enlists
+ * (`x-telo-zone-enlists`), each pointer resolved from that declaration where it
+ * was written. A declaration reached twice is walked once, so a cycle ends.
+ */
+export function enlistedDeclarations<N extends { readonly id: string }>(
+  key: N,
+  enlistsOf: (node: N) => readonly string[],
+  resolve: (node: N, pointer: string) => N | undefined,
+): N[] {
+  const out: N[] = [key];
+  const seen = new Set<string>([key.id]);
+  for (let i = 0; i < out.length; i++) {
+    const node = out[i]!;
+    for (const pointer of enlistsOf(node)) {
+      const next = resolve(node, pointer);
+      if (next && !seen.has(next.id)) {
+        seen.add(next.id);
+        out.push(next);
+      }
+    }
+  }
+  return out;
 }
 
 interface ProjectionArgs {
@@ -139,6 +197,9 @@ interface ProjectionArgs {
     /** Whether `module` imports `target`, directly or through its imports. */
     imports(module: string, target: string): boolean;
   };
+  /** How a path names a declaration whose own name is not the author's (a
+   *  template body entry's view); undefined keeps the default. */
+  shownAs?: (manifest: ResourceManifest) => string | undefined;
 }
 
 interface ProjectionResult {
@@ -166,17 +227,18 @@ export const canonicalOf = (def: ResourceDefinition): string =>
 
 /**
  * Correlation identity — the resolved DECLARATION SITE, mirroring runtime
- * instance identity exactly. A named module-level resource is
- * `(declaring file, name)` — the file, not the owning module name, because a
- * re-exported instance is forwarded once per re-exporting module under that
- * module's name while its declaration site survives the copy. A
- * `with:`-scoped resource is its scope site plus name (one instance per scope
- * run); an inline declaration is its own generated node.
+ * instance identity exactly. A named module-level resource is its declaring
+ * file, its module instance and its name — the file, not the owning module
+ * name, because a re-exported instance is forwarded once per re-exporting
+ * module under that module's name while its declaration site survives the copy;
+ * the instance, because two `isolated` imports of one library are two
+ * instances. A `with:`-scoped resource is its scope site plus name (one
+ * instance per scope run); an inline declaration is its own generated node.
  */
-function correlationIdOf(node: ResourceGraphNode): string {
+function correlationIdOf(node: ResourceGraphNode, instancePath: readonly string[]): string {
   if (node.scoped) return `${node.scopeOwner}\0${node.scopeSite}\0${node.name}`;
   const source = (node.manifest.metadata as { source?: string } | undefined)?.source ?? "";
-  return `${source}\0${node.name}`;
+  return declarationIdentity(source, instancePath, node.name);
 }
 
 const shownName = (node: ResourceGraphNode): string => shownDeclaration(node.kind, node.name, node.manifest);
@@ -222,47 +284,91 @@ export function dottedPattern(text: string): Pattern {
   return out;
 }
 
-/**
- * The LOCAL name a correlation-key hop resolves to, or undefined when the value
- * is not a reference or does not name something local.
- *
- * **A cross-module reference is undefined, deliberately**, matching the kernel's
- * `referencedName` exactly: `!ref Alias.name` names an instance in another
- * module's scope, and the only index available here is flat and
- * module-unscoped, so taking the bare name would bind to whatever local
- * resource happens to share it. Correlation is an identity comparison — binding
- * it to the wrong resource is worse than leaving it uncorrelated, which is the
- * under-approximating direction the whole pass leans on. `Self.` is a local
- * name written the long way and does resolve.
- *
- * This is this pass's REDUCTION over the shared `refSentinelTarget` parse, not a
- * second reading of the tag: `call-graph`'s answers a different question (what
- * an EDGE points at, cross-module included, for a graph whose consumers tolerate
- * an unresolved target) and states its own reduction the same way.
- */
-export function refName(value: unknown): string | undefined {
+/** A reference a key pointer reads, in either shape it is written in: the name
+ *  and, for one written through an import, the alias (`Self.<name>` is the bare
+ *  name). Undefined for any other value. */
+export type KeyReference = ReferenceName;
+
+export function keyReference(value: unknown): KeyReference | undefined {
   const sentinel = refSentinelTarget(value);
-  if (sentinel) {
-    if (sentinel.alias === undefined) return sentinel.name;
-    return sentinel.alias === "Self" ? sentinel.name : undefined;
-  }
-  if (!isResolvedReference(value)) return undefined;
-  if (value.alias !== undefined && value.alias !== "Self") return undefined;
-  return value.name;
+  const written = sentinel ?? (isResolvedReference(value) ? value : undefined);
+  if (!written) return undefined;
+  if (isResolvedReference(written) && written.bound) return { name: written.name, bound: written.bound };
+  const alias = typeof written.alias === "string" && written.alias !== "Self" ? written.alias : undefined;
+  return alias === undefined ? { name: written.name } : { name: written.name, alias };
+}
+
+/** The module a declaration's own references are written in — a re-exported
+ *  copy's declaring module, never the module it is forwarded under. */
+export function writerModuleOf(manifest: ResourceManifest): string | undefined {
+  const meta = manifest.metadata as { module?: string; declaringModule?: string } | undefined;
+  return meta?.declaringModule ?? meta?.module;
+}
+
+/**
+ * The module-instance path of a declaration: its own import path, or for a
+ * re-exported copy the path of the instance it stands for — the declaration of
+ * its declaring module whose path the copy's extends — so a resource reached
+ * directly and through a re-export is one identity, and two `isolated`
+ * instances of one library are two.
+ */
+export function instancePathOf(
+  manifest: ResourceManifest,
+  sameNamed: (name: string) => readonly ResourceManifest[],
+): readonly string[] {
+  const own = importPathOf(manifest) ?? [];
+  const meta = manifest.metadata as
+    | { name?: string; module?: string; declaringModule?: string; source?: string; forwardedExport?: boolean }
+    | undefined;
+  if (!meta?.forwardedExport || !meta.declaringModule || meta.declaringModule === meta.module) return own;
+  const owners = sameNamed(String(meta.name)).filter((candidate) => {
+    const m = candidate.metadata as { module?: string; source?: string } | undefined;
+    if (candidate === manifest || m?.module !== meta.declaringModule || m?.source !== meta.source) return false;
+    const path = importPathOf(candidate) ?? [];
+    return path.length > own.length && own.every((segment, i) => path[i] === segment);
+  });
+  return owners.length === 1 ? (importPathOf(owners[0]!) ?? own) : own;
+}
+
+/** A library's correlation identity read in the instance of the library at
+ *  `instancePath`: its site's path is relative to the library. */
+export function rebasedCorrelation(spec: ZoneRequirementSpec, instancePath: readonly string[]): string | undefined {
+  const at = spec.correlationAt;
+  return at ? declarationIdentity(at.source, [...instancePath, ...at.path], at.name) : spec.correlation;
+}
+
+/** A module-level declaration's correlation identity: where it is written, the
+ *  module instance it belongs to, and its name. */
+export function declarationIdentity(source: string, path: readonly string[], name: string): string {
+  return `${source}\0${path.join("\u0001")}\0${name}`;
+}
+
+/** Where a reference through `alias`, written in `writer`, lands: the module the
+ *  writer's import of that alias names and the import's instance path. */
+export function aliasedReach(
+  alias: string,
+  writer: ResourceManifest,
+  writerPath: readonly string[],
+  aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver>,
+): { module: string; importPath: readonly string[] } | undefined {
+  const module = moduleAliasScope({ module: writerModuleOf(writer) }, aliases, aliasesByModule)?.moduleForAlias(alias);
+  return module === undefined ? undefined : { module, importPath: [...writerPath, alias] };
 }
 
 /**
  * Resolve an ordered correlation-key pointer list against a resource's
- * manifest, first hit winning — the static counterpart of the kernel's walk.
+ * manifest, first hit winning — the static counterpart of the kernel's crossing.
  * A pointer may traverse a `!ref` into the referenced resource's own manifest
- * (read field → resolve reference → read field); traversal is mechanical, so
- * no kind is named here. Returns undefined when nothing resolves — the
- * requirement then discharges uncorrelated, the under-approximating side.
+ * (read field → resolve reference → read field), each hop and the final value
+ * resolved where it was written, across modules; no kind is named here.
+ * Returns undefined when nothing resolves — the requirement then discharges
+ * uncorrelated, the under-approximating side; a need is never crossed.
  */
 function resolveStaticKey(
   start: ResourceGraphNode,
   pointers: readonly string[],
-  resolveName: (name: string, from: ResourceGraphNode) => ResourceGraphNode | undefined,
+  resolveRef: (ref: KeyReference, from: ResourceGraphNode) => ResourceGraphNode | undefined,
 ): ResourceGraphNode | undefined {
   for (const pointer of pointers) {
     if (!pointer.startsWith("/")) continue;
@@ -274,9 +380,9 @@ function resolveStaticKey(
     for (let i = 0; i < segments.length; i++) {
       const segment = segments[i]!.replace(/~1/g, "/").replace(/~0/g, "~");
       if (i > 0) {
-        // Traverse the previous hop's reference into its declaration.
-        const name = refName(value);
-        const target = name ? resolveName(name, context) : undefined;
+        // Each hop is resolved in the scope of the declaration that wrote it.
+        const ref = keyReference(value);
+        const target = ref ? resolveRef(ref, context) : undefined;
         if (!target) {
           failed = true;
           break;
@@ -291,8 +397,8 @@ function resolveStaticKey(
       }
     }
     if (failed) continue;
-    const terminalName = refName(value);
-    const target = terminalName ? resolveName(terminalName, context) : undefined;
+    const terminal = keyReference(value);
+    const target = terminal ? resolveRef(terminal, context) : undefined;
     if (target) return target;
   }
   return undefined;
@@ -304,16 +410,16 @@ function resolveProviderKey(
   provider: ResourceGraphNode,
   edge: CallGraphEdge,
   pointer: string,
-  resolveName: (name: string, from: ResourceGraphNode) => ResourceGraphNode | undefined,
+  resolveRef: (ref: KeyReference, from: ResourceGraphNode) => ResourceGraphNode | undefined,
 ): ResourceGraphNode | undefined {
   const enclosing = enclosingOf(provider.manifest, edge.path);
   if (enclosing === provider.manifest || enclosing === undefined) {
-    return resolveStaticKey(provider, [pointer], resolveName);
+    return resolveStaticKey(provider, [pointer], resolveRef);
   }
   // Slot inside an array item: resolve the first hop off the item, further
   // hops through references as usual.
   const synthetic: ResourceGraphNode = { ...provider, manifest: enclosing as ResourceManifest };
-  return resolveStaticKey(synthetic, [pointer], resolveName);
+  return resolveStaticKey(synthetic, [pointer], resolveRef);
 }
 
 /** What a requirement reaching an edge's target does at the edge, past a
@@ -401,13 +507,26 @@ export const BOOT_TARGETS_WHY = "reaches the application's boot targets, which n
 
 /** The message of a requirement's finding at the path it took. */
 export function requirementMessage(
-  req: { readonly zone: string; readonly correlationLabel?: string; readonly reason?: string; readonly origin: string },
+  req: {
+    readonly zone?: string;
+    readonly attributes?: readonly string[];
+    readonly correlationLabel?: string;
+    readonly reason?: string;
+    readonly origin: string;
+  },
   path: string,
   why: string,
 ): string {
-  const wanted = req.correlationLabel ? `a ${req.zone} zone on ${req.correlationLabel}` : `a ${req.zone} zone`;
+  const zone = wantedZone(req);
+  const wanted = req.correlationLabel ? `${zone} on ${req.correlationLabel}` : zone;
   const reason = req.reason ? ` ${req.reason}.` : "";
   return `${req.origin} requires ${wanted}, and the path ${path} ${why}.${reason}`;
+}
+
+/** The zone a requirement asks for, in prose: `a Acme.Batch zone`, or —
+ *  kindless — `a zone declaring atomic`. */
+export function wantedZone(req: { readonly zone?: string; readonly attributes?: readonly string[] }): string {
+  return req.zone !== undefined ? `a ${req.zone} zone` : `a zone declaring ${(req.attributes ?? []).join(", ")}`;
 }
 
 /** Why a discharging zone does not hold a requirement's guarantee. */
@@ -449,6 +568,8 @@ export function acceptedZones(defs: DefinitionRegistry, zone: string): ReadonlyS
 /** Run the projection over one graph. */
 export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult {
   const { graph, defs, aliases, aliasesByModule, reportModules, seeds, exportOf, manifests, composed } = args;
+  const shown = (node: ResourceGraphNode): string => args.shownAs?.(node.manifest) ?? shownName(node);
+  const label = (node: ResourceGraphNode): string => args.shownAs?.(node.manifest) ?? labelOf(node);
   const resolveDef = definitionResolver(defs, aliases, aliasesByModule);
   const diagnostics: AnalysisDiagnostic[] = [];
   const openExports: ZoneExportRequirements = new Map();
@@ -484,17 +605,51 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
     aliases,
     aliasesByModule,
   );
-  // In the scope that WROTE the name: a bare reference means the reader's own
-  // module, and two libraries may each declare one.
-  const resolveName = (name: string, from: ResourceGraphNode): ResourceGraphNode | undefined => {
+  const sameNamed = (name: string): readonly ResourceManifest[] =>
+    names.declarationsOf(name).map((node) => node.manifest);
+  const pathOf = (node: ResourceGraphNode): readonly string[] => instancePathOf(node.manifest, sameNamed);
+  const identityOf = (node: ResourceGraphNode): string => correlationIdOf(node, pathOf(node));
+  const correlationAtOf = (node: ResourceGraphNode): CorrelationSite => ({
+    source: (node.manifest.metadata as { source?: string } | undefined)?.source ?? "",
+    path: [...pathOf(node)],
+    name: node.name,
+  });
+  // In the scope that WROTE the reference: a bare name means the writer's own
+  // module instance, two libraries may each declare one, and an aliased one is
+  // the writer's import's. A need is never crossed nor correlated on.
+  const resolveRef = (ref: KeyReference, from: ResourceGraphNode): ResourceGraphNode | undefined => {
+    const found = resolveWritten(ref, from);
+    return found && injectedNeedOf(found.manifest) ? undefined : found;
+  };
+  const resolveWritten = (ref: KeyReference, from: ResourceGraphNode): ResourceGraphNode | undefined => {
+    const path = pathOf(from);
+    const lookup = referenceLookup(ref, undefined, () => undefined);
+    if (lookup?.by === "bound") {
+      return lookup.within ? names.resolve(ref.name, lookup.module, lookup.within) : names.inModule(ref.name, lookup.module, lookup.importPath);
+    }
+    if (ref.alias !== undefined) {
+      const reach = aliasedReach(ref.alias, from.manifest, path, aliases, aliasesByModule);
+      return reach ? names.inModule(ref.name, reach.module, reach.importPath) : undefined;
+    }
     const site = siteOf(from);
-    const member = names.scopeMember(name, site);
+    const member = names.scopeMember(ref.name, site);
     if (member) return member;
-    const bound = inputs.bound(name, moduleOfNode(from), importPathOf(from.manifest));
-    return bound === NOT_AN_INPUT ? names.resolve(name, moduleOfNode(from), site) : bound;
+    const module = writerModuleOf(from.manifest);
+    const bound = inputs.bound(ref.name, module, path.length > 0 ? path : undefined);
+    if (bound !== NOT_AN_INPUT) return bound;
+    return (path.length > 0 ? names.inModule(ref.name, module, path) : undefined) ?? names.resolve(ref.name, module, site);
   };
 
-  const acceptedFor = (zone: string): ReadonlySet<string> => acceptedZones(defs, zone);
+  // A zone keyed on a declaration is keyed on each one its kind enlists, so its
+  // correlation is a set of identities.
+  const keyedOn = (key: ResourceGraphNode): Set<string> =>
+    new Set(
+      enlistedDeclarations(
+        key,
+        (node) => readZoneEnlists(defs.effectiveSchemaOf(resolveDef(node.kind, moduleOf(node))) as Record<string, any> | undefined),
+        (node, pointer) => resolveStaticKey(node, [pointer], resolveRef),
+      ).map(identityOf),
+    );
 
   const moduleOf = (node: ResourceGraphNode): string | undefined =>
     (node.manifest.metadata as { module?: string } | undefined)?.module;
@@ -533,7 +688,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
     const dedupe = `${code}\0${edge.from}\0${edge.path}\0${req.key}`;
     if (reported.has(dedupe)) return;
     reported.add(dedupe);
-    const path = [...via, `${shownName(caller)}.${edge.path}`].join(" → ");
+    const path = [...via, `${shown(caller)}.${edge.path}`].join(" → ");
     if (anchor) {
       diagnostics.push({
         // Arising from what the consumer composes, no library's own check reports it.
@@ -569,11 +724,12 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
     if (exportName !== undefined) {
       let bucket = openExports.get(exportName);
       if (!bucket) openExports.set(exportName, (bucket = []));
-      if (!bucket.some((r) => `${r.zone}\0${r.correlation ?? ""}` === req.key)) {
+      if (!bucket.some((r) => requirementKey(r.zone, r.attributes ?? [], r.correlation) === req.key)) {
         bucket.push({
-          zone: req.zone,
+          ...(req.zone !== undefined ? { zone: req.zone } : {}),
           ...(req.attributes.length > 0 ? { attributes: req.attributes } : {}),
           correlation: req.correlation,
+          ...(req.correlationAt ? { correlationAt: req.correlationAt } : {}),
           correlationLabel: req.correlationLabel,
           correlationName: req.correlationName,
           ...(req.correlationInput !== undefined ? { correlationInput: req.correlationInput } : {}),
@@ -615,18 +771,22 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
         bodySlot,
       );
       const provides = readProvidesZone(slotSchema);
-      if (provides && callerDef && req.accepted.has(canonicalOf(callerDef))) {
+      if (provides && callerDef && acceptsKind(req.accepted, canonicalOf(callerDef))) {
         // A native body's annotation sits on the array, whose enclosing object
         // IS the resource root — so its correlation pointer anchors there,
         // rather than at the step item the edge happens to come from.
         const providerKey = provides.key
           ? from.type === "step"
-            ? resolveStaticKey(caller, [provides.key], resolveName)
-            : resolveProviderKey(caller, edge, provides.key, resolveName)
+            ? resolveStaticKey(caller, [provides.key], resolveRef)
+            : resolveProviderKey(caller, edge, provides.key, resolveRef)
           : undefined;
-        const discharged =
+        const correlated =
           req.correlation === undefined ||
-          (providerKey !== undefined && correlationIdOf(providerKey) === req.correlation);
+          (providerKey !== undefined && keyedOn(providerKey).has(req.correlation));
+        // Kindless, the attributes ARE what is asked for: a zone lacking one is
+        // simply not a zone the requirement accepts.
+        const missing = req.attributes.filter((a) => !(a in provides.attributes));
+        const discharged = correlated && (req.zone !== undefined || missing.length === 0);
         if (discharged) {
           // The zone is the right KIND but may not make the promise the
           // requirement is built on. Reported here rather than at the providing
@@ -635,7 +795,6 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
           // satisfy it. The requirement still discharges — the zone IS open, so
           // reporting it unsatisfied as well would name the same defect twice
           // with opposite words.
-          const missing = req.attributes.filter((a) => !(a in provides.attributes));
           if (missing.length > 0) {
             emit(DiagnosticSeverity.Error, "ZONE_ATTRIBUTE_MISSING", edge, caller, req, via, attributesMissingWhy(canonicalOf(callerDef), missing));
           }
@@ -661,7 +820,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
       emit(DiagnosticSeverity.Error, "ZONE_REQUIREMENT_UNSATISFIED", edge, caller, req, via, BOOT_TARGETS_WHY);
       return;
     }
-    propagate(caller, req, [...via, shownName(caller)]);
+    propagate(caller, req, [...via, shown(caller)]);
   };
 
   // ── Origins: instances of the entry graph whose annotated field is present.
@@ -687,25 +846,29 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
       if (field !== undefined && (node.manifest as Record<string, unknown>)[field] === undefined) {
         continue;
       }
-      const zoneDef = resolveDef(requires.zone, def.metadata.module);
-      if (!zoneDef) continue; // ZONE_PROVIDER_UNRESOLVED is reported at registration
-      const zone = canonicalOf(zoneDef);
-      const target = resolveStaticKey(node, requires.key, resolveName);
+      let zone: string | undefined;
+      if (requires.zone !== undefined) {
+        const zoneDef = resolveDef(requires.zone, def.metadata.module);
+        if (!zoneDef) continue; // ZONE_PROVIDER_UNRESOLVED is reported at registration
+        zone = canonicalOf(zoneDef);
+      }
+      const target = resolveStaticKey(node, requires.key, resolveRef);
       const req: Requirement = {
-        zone,
-        accepted: acceptedFor(zone),
+        ...(zone !== undefined ? { zone } : {}),
+        accepted: acceptedFor(defs, zone),
         attributes: requires.attributes,
-        correlation: target ? correlationIdOf(target) : undefined,
-        correlationLabel: target ? labelOf(target) : undefined,
+        correlation: target ? identityOf(target) : undefined,
+        ...(target && !target.scoped ? { correlationAt: correlationAtOf(target) } : {}),
+        correlationLabel: target ? label(target) : undefined,
         correlationName: target?.name,
         ...(target && isInjectedDeclaration(target.manifest) ? { correlationInput: target.name } : {}),
         reason: requires.reason,
-        origin: labelOf(node),
+        origin: label(node),
         ...(meta?.module !== undefined ? { originModule: meta.module } : {}),
         key: "",
       };
-      req.key = `${req.zone}\0${req.correlation ?? ""}`;
-      propagate(node, req, [shownName(node)]);
+      req.key = requirementKey(req.zone, req.attributes, req.correlation);
+      propagate(node, req, [shown(node)]);
     }
   }
 
@@ -722,7 +885,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
       const specs = seeds.get(`${meta.module}\0${node.name}`);
       if (!specs) continue;
       for (const spec of specs) {
-        const zoneDef = defs.resolve(spec.zone);
+        const zoneDef = spec.zone === undefined ? undefined : defs.resolve(spec.zone);
         // Correlated on one of the library's inputs: here, in this instance,
         // that is the declaration its importer supplied — or nothing, and the
         // requirement is uncorrelated, as the kernel then finds no instance.
@@ -733,25 +896,25 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
         const correlation =
           rebound === NOT_AN_INPUT
             ? {
-                correlation: spec.correlation,
+                correlation: rebasedCorrelation(spec, pathOf(node)),
                 correlationLabel: spec.correlationLabel,
                 correlationName: spec.correlationName,
               }
             : {
-                correlation: rebound ? correlationIdOf(rebound) : undefined,
-                correlationLabel: rebound ? labelOf(rebound) : undefined,
+                correlation: rebound ? identityOf(rebound) : undefined,
+                correlationLabel: rebound ? label(rebound) : undefined,
                 correlationName: rebound?.name,
                 ...(rebound && isInjectedDeclaration(rebound.manifest) ? { correlationInput: rebound.name } : {}),
               };
         const req: Requirement = {
-          zone: spec.zone,
-          accepted: zoneDef ? acceptedFor(spec.zone) : new Set([spec.zone]),
+          ...(spec.zone !== undefined ? { zone: spec.zone } : {}),
+          accepted: spec.zone === undefined ? undefined : zoneDef ? acceptedFor(defs, spec.zone) : new Set([spec.zone]),
           attributes: spec.attributes ?? [],
           ...correlation,
           reason: spec.reason,
           origin: spec.origin,
           originModule: meta.module,
-          key: `${spec.zone}\0${correlation.correlation ?? ""}`,
+          key: requirementKey(spec.zone, spec.attributes ?? [], correlation.correlation),
         };
         // The recorded path already ends at the entry point it was recorded at.
         propagate(node, req, [...spec.via]);
@@ -829,6 +992,7 @@ export interface ZoneAnalysisArgs {
   rootModules: ReadonlySet<string>;
   moduleDocuments?: readonly ModuleDocuments[];
   cache?: ZoneExportCache;
+  shownAs?: (manifest: ResourceManifest) => string | undefined;
 }
 
 /**
@@ -857,6 +1021,7 @@ export function runZoneAnalysis(args: ZoneAnalysisArgs): AnalysisDiagnostic[] {
     exportOf,
     manifests,
     composed: { reach: importReach(manifests, rootModules), imports: importsClosure(manifests) },
+    shownAs: args.shownAs,
   });
 
   // An export whose requirement correlates on a resource importers cannot
@@ -955,7 +1120,7 @@ export function exportUnsatisfiable(
     source: SOURCE,
     message:
       `exported resource '${exportName}' carries an open requirement: ${spec.origin} requires ` +
-      `a ${spec.zone} zone on ${spec.correlationLabel}, which this library does not export — ` +
+      `${wantedZone(spec)} on ${spec.correlationLabel}, which this library does not export — ` +
       `no importer can satisfy it. Export '${spec.correlationName}' too (importers wrap ` +
       `'${exportName}' in their own zone on it), or export a resource that goes through the ` +
       `provider instead of '${exportName}' directly.` +

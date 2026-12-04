@@ -193,8 +193,10 @@ algorithm: sha256
 inspect a controller's code, so a native function is deterministic only where the
 kind supplying its controller says so — and absent means false. Make the promise
 only when the result depends on nothing but the arguments and the instance's
-configuration: no clock, no randomness, no I/O. A native function is always
-host-backed, so a rule condition never calls one.
+configuration: no clock, no randomness, no I/O. A native function always
+needs the running host, so a rule condition never calls one; a CEL function is
+refused there only when its body reaches a function only the running host
+supplies (`sha256`, not `plainSchema`) or a non-deterministic one.
 
 ### Node
 

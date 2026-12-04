@@ -1,0 +1,12 @@
+# A stream output handed to a list-or-stream member, which the author's map
+# does not write: the recorder supplies it.
+kind: Telo.Application
+metadata: { name: OutputToMemberFits, version: 1.0.0 }
+imports: { Acme: ../../output-to-member/kinds.yaml }
+targets:
+  - invoke: !ref recorder
+---
+kind: Acme.Recorder
+metadata: { name: recorder }
+source: { kind: Acme.Feed }
+record: { kind: Acme.Sink }

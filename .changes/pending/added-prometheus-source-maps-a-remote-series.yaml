@@ -1,0 +1,5 @@
+units:
+  modules/prometheus: Added
+body: Prometheus.Source maps a remote series' job and instance labels to the series'
+  target, so a Telo query API's series come back with the same identity; the docs name
+  job, instance and target_info beside the otel_scope labels.

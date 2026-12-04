@@ -1,0 +1,13 @@
+# A reference slot's holder passes arguments of its own (`x-telo-ref`
+# `inputType`) through `ctx.invoke`'s `holderInputs`: the target receives them
+# merged with the author's `inputs:` map.
+kind: Telo.Application
+metadata: { name: HolderInputs, version: 1.0.0 }
+imports: { Assert: ../modules/assert }
+targets:
+  - !ref merged
+---
+kind: Assert.Manifest
+metadata: { name: merged }
+source: ./__fixtures__/holder-inputs/merged.yaml
+expect: { errors: [], runs: true }

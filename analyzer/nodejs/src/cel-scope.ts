@@ -47,6 +47,7 @@ import { isScopedImport, scopedImportReach } from "./scoped-import-identity.js";
 import { reportKeyCost } from "./cel-site-judgements.js";
 import { TypedEnvironments } from "./typed-environments.js";
 import { DefinitionRegistry } from "./definition-registry.js";
+import { registerSatisfies } from "./rule-condition.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
 import {
@@ -97,12 +98,14 @@ import {
 import type { ValueSchemaHost } from "./value-schema-slot.js";
 import {
   mergeKernelGlobalsIntoContext,
+  UNTRUSTED_WITHHELD_NAMES,
   type KernelGlobalsIndex,
 } from "./kernel-globals.js";
+import { isUntrustedJudgement } from "./judged-declaration.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
 import { inlineNamedShapes, type ExternalSchemaResolver } from "./schema-compat.js";
 import type { ModuleFunctionIndex, ResolvedFunction } from "./module-function-index.js";
-import type { CallableFlags, CallableFlagsIndex } from "./callable-flags.js";
+import { auditFlagsOf, type CallableFlags, type CallableFlagsIndex } from "./callable-flags.js";
 import { declaredDocument } from "./referenced-shape.js";
 import { gatherPropertySchemas, resolveLocalRef, walkStepArray } from "./schema-walk.js";
 import { readStepSlot, type StepSlot } from "./step-slot.js";
@@ -122,7 +125,7 @@ import {
   type StepFact,
   type StepResultAlternative,
 } from "./step-result-inference.js";
-import { bodyForPath, templateBodies } from "./template-body.js";
+import { bodyForPath, bodyReferrersOf, templateBodies, withTemplateSelf } from "./template-body.js";
 import { withCaughtData } from "./caught-member.js";
 import { scopeReadAt } from "./scoped-name-resolver.js";
 import { scopeMemberNamed, scopeMemberOf } from "./scope-members.js";
@@ -146,6 +149,9 @@ import {
  *  property the user declared in `schema:` plus synthetic `name` / `kind` and
  *  the metadata sub-object (kept open since metadata legitimately carries
  *  arbitrary user-added fields). */
+
+const RULE_CONDITION_PATH = /x-telo-(resource|referrer)-rules\[\d+\]\.condition$/;
+
 export function buildSelfSchema(definition: Record<string, any>, defs?: DefinitionRegistry): Record<string, any> {
   // The author-facing schema resolves inheritance: with `base:` the child's own
   // schema (the parent's config is internal); without it, `merge(parent, own)`.
@@ -745,6 +751,12 @@ export interface ReferrerLink {
   readonly via?: ReadonlyArray<ReferrerLink>;
 }
 
+/** Whose referrers type a node: a declaration, or an entry of a template body
+ *  of `definition`, which only the body's own slots reference. */
+type ReferrerSubject =
+  | { readonly manifest: ResourceManifest }
+  | { readonly entry: ResourceManifest; readonly definition: ResourceManifest };
+
 /** Joins the steps of a context node's location in {@link ReferrerVariant.bindings}. */
 export const LOCATION_SEPARATOR = "\u0000";
 
@@ -761,6 +773,9 @@ interface ReferrerTypeIndex {
   readonly types: WeakMap<ResourceManifest, Map<string, ReferrerTyping[]>>;
   readonly inProgress: Set<string>;
   readonly ids: WeakMap<ResourceManifest, number>;
+  /** Each template body entry as a referrer names it: its kind canonical and
+   *  its module the defining one's. */
+  readonly entries: WeakMap<ResourceManifest, ResourceManifest>;
   next: number;
 }
 
@@ -888,6 +903,8 @@ export class CelScopeResolver {
   private bodyScopes: Array<{
     prefix: string;
     scopePrefix: string;
+    /** The entry as the body writes it — its identity among the referrers. */
+    entry: ResourceManifest;
     manifest: Record<string, any>;
     stepContext: Record<string, any> | undefined;
     inputsSchema: Record<string, any> | undefined;
@@ -930,7 +947,13 @@ export class CelScopeResolver {
     private readonly inputs: CelScopeInputs,
     shared?: ReferrerTypeIndex,
   ) {
-    this.referrerTypes = shared ?? { types: new WeakMap(), inProgress: new Set(), ids: new WeakMap(), next: 0 };
+    this.referrerTypes = shared ?? {
+      types: new WeakMap(),
+      inProgress: new Set(),
+      ids: new WeakMap(),
+      entries: new WeakMap(),
+      next: 0,
+    };
     this.typedEnvironments = inputs.typedEnvironments ?? new TypedEnvironments();
   }
 
@@ -985,8 +1008,15 @@ export class CelScopeResolver {
     // node's own keywords.
     type Referrer = ReferrerVariant["referrers"][number];
     const byReferrer = new Map<string, { referrer: Referrer; bindings: Record<string, Record<string, any>> }>();
+    // A site inside a template body belongs to that entry, whose referrers are
+    // the body's slots naming it.
+    const body =
+      typedNodes.length > 0 && this.current === site.source && this.bodyScopes.length > 0
+        ? bodyForPath(this.bodyScopes, site.path)
+        : undefined;
+    const referent: ReferrerSubject = body ? { entry: body.entry, definition: site.source } : { manifest: site.source };
     for (const { location, from, own } of typedNodes) {
-      for (const typed of this.typesFromReferrers(site.source, from, site.mode)) {
+      for (const typed of this.typesFromReferrers(referent, from, site.mode)) {
         for (const referrer of typed.referrers) {
           const key = `${this.referrerId(referrer.manifest)}\0${referrer.path}\0${referrer.label}`;
           let entry = byReferrer.get(key);
@@ -1006,6 +1036,22 @@ export class CelScopeResolver {
     return [...variants.values()];
   }
 
+  /** A body entry of `definition` as a referrer: declared in the defining
+   *  module, under its kind's canonical name. One object per entry. */
+  private entryAsReferrer(entry: ResourceManifest, definition: ResourceManifest): ResourceManifest {
+    const known = this.referrerTypes.entries.get(entry);
+    if (known) return known;
+    const module = (definition.metadata as { module?: string } | undefined)?.module;
+    const scope = moduleAliasScope(definition.metadata, this.inputs.aliases, this.inputs.scopes.aliasesByModule);
+    const view = {
+      ...entry,
+      kind: scope?.resolveKind(entry.kind) ?? entry.kind,
+      metadata: { ...(entry.metadata ?? {}), ...(module !== undefined ? { module } : {}) },
+    } as ResourceManifest;
+    this.referrerTypes.entries.set(entry, view);
+    return view;
+  }
+
   /** A resource's identity among the referrers this analysis types from. */
   private referrerId(m: ResourceManifest): number {
     const index = this.referrerTypes;
@@ -1014,15 +1060,16 @@ export class CelScopeResolver {
     return id;
   }
 
-  /** The types the resources referencing `m` give the node `path` names at
-   *  their referencing slots, read at `mode`, one per distinct type — `schema`
-   *  undefined for the referrers whose scope lacks it. */
+  /** The types the resources referencing `subject` give the node `path` names
+   *  at their referencing slots, read at `mode`, one per distinct type —
+   *  `schema` undefined for the referrers whose scope lacks it. */
   private typesFromReferrers(
-    m: ResourceManifest,
+    subject: ReferrerSubject,
     path: readonly string[],
     mode: CelEvalMode | undefined,
   ): ReferrerTyping[] {
     const index = this.referrerTypes;
+    const m = "entry" in subject ? subject.entry : subject.manifest;
     const name = `${mode ?? ""}\0${path.join("/")}`;
     let byName = index.types.get(m);
     const known = byName?.get(name);
@@ -1033,22 +1080,7 @@ export class CelScopeResolver {
     index.inProgress.add(key);
     try {
       const distinct = new Map<string, ReferrerTyping & { referrers: ReferrerVariant["referrers"][number][] }>();
-      const { defs } = this.inputs;
-      for (const { manifest: referrer, path: slot } of this.inputs.declarations.referrersOf(m)) {
-        const definition = this.inputs.definitionOf?.(referrer);
-        const authorSchema = defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
-        if (!authorSchema) continue;
-        const regions = contextChainAt(extractContextsFromSchema(authorSchema, this.inputs.shapes), slot);
-        const innermost = regions[regions.length - 1];
-        const sub = new CelScopeResolver(this.inputs, index);
-        sub.enterResource(referrer, definition);
-        const site: CelSiteRef = {
-          source: referrer,
-          path: slot,
-          ...(innermost ? { contextSchema: innermost.schema, matchedScope: innermost.scope } : {}),
-          contexts: regions,
-          ...(mode !== undefined ? { mode } : {}),
-        };
+      for (const { referrer, slot, sub, site } of this.referrerSites(subject, mode)) {
         const label = `${referrer.kind}/${String(referrer.metadata?.name ?? "")}`;
         for (const variant of sub.siteVariants(site)) {
           let schema: unknown = sub.resolveContextFor({ ...site, variant }, false);
@@ -1077,6 +1109,73 @@ export class CelScopeResolver {
     } finally {
       index.inProgress.delete(key);
     }
+  }
+
+  /**
+   * Each slot referencing `subject`, with a resolver entered on the resource
+   * holding it and the site the slot is, read at `mode`: a declaration's
+   * referrers from the call graph; a template body entry's, the slots of its
+   * sibling entries naming it, read inside the definition as the body's own
+   * sites are.
+   */
+  private referrerSites(
+    subject: ReferrerSubject,
+    mode: CelEvalMode | undefined,
+  ): Array<{ referrer: ResourceManifest; slot: string; sub: CelScopeResolver; site: CelSiteRef }> {
+    const { defs, aliases, scopes } = this.inputs;
+    const out: Array<{ referrer: ResourceManifest; slot: string; sub: CelScopeResolver; site: CelSiteRef }> = [];
+    const siteAt = (
+      source: ResourceManifest,
+      path: string,
+      regions: MatchedContext[],
+    ): CelSiteRef => {
+      const innermost = regions[regions.length - 1];
+      return {
+        source,
+        path,
+        ...(innermost ? { contextSchema: innermost.schema, matchedScope: innermost.scope } : {}),
+        contexts: regions,
+        ...(mode !== undefined ? { mode } : {}),
+      };
+    };
+    if ("manifest" in subject) {
+      for (const { manifest: referrer, path: slot } of this.inputs.declarations.referrersOf(subject.manifest)) {
+        const definition = this.inputs.definitionOf?.(referrer);
+        const authorSchema = defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
+        if (!authorSchema) continue;
+        const sub = new CelScopeResolver(this.inputs, this.referrerTypes);
+        sub.enterResource(referrer, definition);
+        const regions = contextChainAt(extractContextsFromSchema(authorSchema, this.inputs.shapes), slot);
+        out.push({ referrer, slot, sub, site: siteAt(referrer, slot, regions) });
+      }
+      return out;
+    }
+    const name = subject.entry.metadata?.name;
+    if (typeof name !== "string") return out;
+    const { definition } = subject;
+    const referring = bodyReferrersOf(definition, name, defs, aliases, scopes);
+    if (referring.length === 0) return out;
+    const sub = new CelScopeResolver(this.inputs, this.referrerTypes);
+    sub.enterResource(definition, this.inputs.definitionOf?.(definition));
+    for (const { body: holder, path } of referring) {
+      const scope = sub.bodyScopes.find((b) => b.prefix === holder.prefix);
+      if (!scope) continue;
+      // The regions the body's own site there is read under: the definition's,
+      // then the entry kind's rebased under the entry, `self` merged in.
+      const full = `${scope.prefix}.${path}`;
+      const regions = contextChainAt(
+        [
+          ...sub.kindContexts,
+          ...scope.contexts.map((ctx) => ({
+            scope: `${scope.scopePrefix}${ctx.scope.slice(1)}`,
+            schema: withTemplateSelf(ctx.schema),
+          })),
+        ],
+        full,
+      );
+      out.push({ referrer: this.entryAsReferrer(scope.entry, definition), slot: path, sub, site: siteAt(definition, full, regions) });
+    }
+    return out;
   }
 
   /** The `steps` context schema for the current resource, or undefined when it
@@ -1167,8 +1266,8 @@ export class CelScopeResolver {
               ...template,
               manifest: {
                 ...template.manifest,
-                inputType: withCanonicalRefSentinels(inputType, declaringModule, (alias) =>
-                  contractScope.projectionModules?.moduleForAlias(declaringModule, alias),
+                inputType: withCanonicalRefSentinels(inputType, declaringModule, (alias, name) =>
+                  contractScope.projectionModules?.declaringModule(declaringModule, alias, name),
                 ),
               } as ResourceManifest,
             };
@@ -1190,6 +1289,7 @@ export class CelScopeResolver {
       return {
         prefix: body.prefix,
         scopePrefix: body.scopePrefix,
+        entry: template.manifest,
         manifest: body.manifest as Record<string, any>,
         stepContext,
         argumentSites,
@@ -1263,6 +1363,12 @@ export class CelScopeResolver {
       typing = { typing: "delegated", environment: delegatedTo.name, context: engineContext };
       build = () => buildParameterCelEnvironment(celEnv, engineContext, resolver);
       withheldBindings = DELEGATED_WITHHELD_NAMES;
+    } else if (isUntrustedJudgement(m) && !parameterScope) {
+      // A stored document reads its kind's own bindings and `clock`; every
+      // root the kernel binds is named and withheld.
+      typing = { typing: "untrusted", context: engineContext };
+      build = () => buildParameterCelEnvironment(celEnv, engineContext, resolver);
+      withheldBindings = UNTRUSTED_WITHHELD_NAMES;
     } else if (parameterScope) {
       typing = { typing: "parameter", context: engineContext };
       build = () => buildParameterCelEnvironment(celEnv, engineContext, resolver);
@@ -1321,7 +1427,17 @@ export class CelScopeResolver {
             )
           : undefined,
       };
-      build = () => buildTypedCelEnvironment(celEnv, m, engineContext ?? undefined, moduleManifest, resolver);
+      // A rule condition calls `satisfies`, the rules' own function.
+      if (kindDocument && RULE_CONDITION_PATH.test(site.path)) {
+        typing = { ...typing, ruleCondition: true };
+        build = () => {
+          const built = buildTypedCelEnvironment(celEnv, m, engineContext ?? undefined, moduleManifest, resolver);
+          registerSatisfies(built);
+          return built;
+        };
+      } else {
+        build = () => buildTypedCelEnvironment(celEnv, m, engineContext ?? undefined, moduleManifest, resolver);
+      }
     }
     const env = this.typedEnvironments.environmentFor({ ...typing, namespaces }, () => {
       const built = build();
@@ -1453,9 +1569,9 @@ export class CelScopeResolver {
         // The shape's own module's import aliases: the root's table for an
         // entry module, a library's own otherwise.
         const scope = scopes.rootModules.has(module) ? aliases : scopes.aliasesByModule.get(module);
-        const moduleForAlias = (alias: string) =>
-          scope && "moduleForAlias" in scope ? (scope as AliasResolver).moduleForAlias(alias) : undefined;
-        const canonical = canonicalShapeSchema(schema, module, moduleForAlias);
+        const declaringModule = (alias: string, name: string) =>
+          scope && "declaringModule" in scope ? (scope as AliasResolver).declaringModule(alias, name) : undefined;
+        const canonical = canonicalShapeSchema(schema, module, declaringModule);
         return plain ? plainFormSchema(canonical) : canonical;
       });
       known.set(shapes, resolver);
@@ -1633,6 +1749,7 @@ export class CelScopeResolver {
           shapes: this.inputs.shapes,
           sitePath: localPath,
           referenceHost: this.referenceHost,
+          ...(body ? { writtenIn: (m.metadata as { module?: string } | undefined)?.module } : {}),
         }),
         rootManifest,
       );
@@ -1692,9 +1809,10 @@ export class CelScopeResolver {
     // data of the codes that entry matches.
     const caught = this.inputs.caughtDataAt?.(m, path);
     if (caught) resolved = withCaughtData(resolved, caught);
-    // A loop's binding is in scope throughout what the loop emits.
-    const loops = delegated ? undefined : this.inputs.loopBindingsAt?.(m, path);
-    if (loops) resolved = { ...resolved, properties: { ...(resolved.properties ?? {}), ...loops } };
+    // A loop's binding is in scope throughout what the loop emits; a delegated
+    // site reads it written in as a literal.
+    const loops = this.inputs.loopBindingsAt?.(m, path);
+    if (loops && !delegated) resolved = { ...resolved, properties: { ...(resolved.properties ?? {}), ...loops } };
     // A named shape nested anywhere in the context — a contract's
     // `outputType: { properties: { x: !ref Money } }`, an input declared as
     // `!ref Shape` — is a `$ref` the member walk cannot see through, so it is
@@ -1726,7 +1844,7 @@ export class CelScopeResolver {
     if (delegated) {
       const variables = kernelGlobals.forResource(m, path).properties?.variables as Record<string, any> | undefined;
       const read = (schema: Record<string, any>) =>
-        delegatedContext(nullable(partial(schema)), this.delegationAt(path), variables, this.inputs.shapes);
+        delegatedContext(nullable(partial(schema)), this.delegationAt(path), variables, this.inputs.shapes, loops);
       const placed = read(expand(resolved));
       engineContexts.set(placed, read(resolved));
       return placed;
@@ -1892,7 +2010,7 @@ export class CelScopeResolver {
         celEnv: scope.env,
         moduleNames: scope.moduleNames,
         moduleCallType: scope.moduleCallType,
-        moduleCallFlags: scope.moduleCallFlags,
+        moduleCallFlags: auditFlagsOf(scope.moduleCallFlags),
         ...(scope.assumptions ? { assumptions: scope.assumptions } : {}),
       });
       const chain = plainChainOf(makeTaggedSentinel(producer.engine, producer.source));

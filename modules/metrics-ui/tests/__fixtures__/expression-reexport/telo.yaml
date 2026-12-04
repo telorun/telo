@@ -1,0 +1,9 @@
+# A library handing on the metrics expression shape under its own alias.
+kind: Telo.Library
+metadata:
+  name: MetricsUiExpressionReexport
+  version: 1.0.0
+  description: Test fixture re-exporting the metrics expression shape.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../../metrics }
+exports: { resources: [Metrics.Expression] }

@@ -1,0 +1,43 @@
+kind: Telo.Application
+metadata:
+  name: UiInlineBodyModelsTest
+  version: 1.0.0
+  description: |
+    A screen kind whose body declares a derived data shape inline at a form's
+    `model` and a mutation's `inputModel`, and an option source inline at a
+    choice field's `options`, in an entry and in entries a loop emits: each
+    boots and reads the shape its declaration stands for.
+imports:
+  Notes: ./__fixtures__/inline-body-models
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+targets: [!ref main]
+---
+kind: Notes.Notes
+metadata: { name: notes }
+books: { red: Red, blue: Blue }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: notes
+    invoke: { kind: Probe.Read, source: !ref notes }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        steps.notes.result.node.children.map(c, {
+          'fields': c.fields.map(f, [f.type, f.property, f.type == 'choice' ? f.options.basePath : '']),
+          'sends': c.onSubmit.mutation.schema
+        })
+      expected:
+        - fields: [[input, text, ""], [choice, day, /api/days]]
+          sends: &stamped
+            type: object
+            additionalProperties: false
+            required: [text, day]
+            properties: { text: { type: string, title: Text }, day: { type: string, title: Day } }
+        - fields: [[input, text, ""], [choice, day, /api/books/red/days]]
+          sends: *stamped
+        - fields: [[input, text, ""], [choice, day, /api/books/blue/days]]
+          sends: *stamped

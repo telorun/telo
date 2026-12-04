@@ -1,0 +1,77 @@
+kind: Telo.Application
+metadata:
+  name: MetricsUiExpressionFieldTest
+  version: 1.0.0
+  description: |
+    An expression field over a property holding a metrics expression — named
+    through the metrics module or through a library re-exporting the shape —
+    is a parsed-text field reading and writing PromQL through the routes of
+    the API at its base path, also inside an object field.
+requires: { telo: ">=unreleased" }
+imports:
+  MetricsUi: ../
+  Metrics: ../../metrics
+  Ui: ../../ui
+  Reexport: ./__fixtures__/expression-reexport
+  Probe: ../../ui/tests/__fixtures__/probe
+  Assert: ../../assert
+targets: [!ref main]
+---
+kind: Telo.JsonSchema
+metadata: { name: Rule }
+schema:
+  type: object
+  required: [expr]
+  properties: { expr: { $ref: "telo://Metrics/Expression", title: Expression } }
+---
+kind: Ui.Form
+metadata: { name: direct }
+model: !ref Rule
+fields:
+  - { kind: MetricsUi.ExpressionField, property: expr, basePath: /api/metrics }
+---
+kind: Ui.Form
+metadata: { name: reexported }
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [expr], properties: { expr: { $ref: "telo://Reexport/Expression", title: Expression } } }
+fields:
+  - { kind: MetricsUi.ExpressionField, property: expr, basePath: /api/metrics }
+---
+kind: Telo.JsonSchema
+metadata: { name: Holder }
+schema: { type: object, properties: { rule: { type: object } } }
+---
+kind: Ui.Form
+metadata: { name: nested }
+model: !ref Holder
+fields:
+  - kind: Ui.ObjectField
+    property: rule
+    model: !ref Rule
+    fields:
+      - { kind: MetricsUi.ExpressionField, property: expr, basePath: /api/metrics }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: direct
+    invoke: { kind: Probe.Read, source: !ref direct }
+  - name: reexported
+    invoke: { kind: Probe.Read, source: !ref reexported }
+  - name: nested
+    invoke: { kind: Probe.Read, source: !ref nested }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.direct.result.node.fields, steps.reexported.result.node.fields, steps.nested.result.node.fields[0].fields]"
+      expected:
+        - &fields
+          - type: parsedText
+            property: expr
+            label: { text: Expression, context: null, lang: und, computed: false }
+            description: null
+            parse: { path: { value: /api/metrics/expression/parse }, pathParams: {}, queryParams: {} }
+            format: { path: { value: /api/metrics/expression/format }, pathParams: {}, queryParams: {} }
+        - *fields
+        - *fields

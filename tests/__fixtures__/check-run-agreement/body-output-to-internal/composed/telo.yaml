@@ -1,0 +1,17 @@
+# The consumer's source answers an integer, which the library's own verifier
+# refuses as its `presentation`: `telo check` holds the forwarded output to the
+# verifier the body names, which this module cannot name.
+kind: Telo.Library
+metadata:
+  name: AcmeComposed
+  version: 1.0.0
+  description: Fixture library composing a pipeline whose source answers what its verifier refuses.
+imports: { Acme: ../lib, Kinds: ../kinds }
+exports: { resources: [pipe] }
+---
+kind: Kinds.Count
+metadata: { name: count }
+---
+kind: Acme.Pipeline
+metadata: { name: pipe }
+source: !ref count

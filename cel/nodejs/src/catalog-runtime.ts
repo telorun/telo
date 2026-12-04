@@ -7,9 +7,10 @@
  * registration's `implementation`, so there is one answer per operation and no second
  * copy to drift.
  *
- * **Nine functions are the HOST's**, not this engine's: the four hashes, `hmac`, the two
- * base64 string conversions, `json` and `joinPath`. Each needs a platform facility this
- * package may not reach — a hash, a byte buffer, the host's own path separator — so the
+ * **Ten functions are the HOST's**, not this engine's: the four hashes, `hmac`, the two
+ * base64 string conversions, `json`, `joinPath` and `plainSchema`. Each needs a facility this
+ * package may not reach — a hash, a byte buffer, the host's own path separator, the host's own
+ * vocabulary of value types — so the
  * host supplies it through `CelCatalogHandlers` and a registration made without one
  * answers an `unbound_function` error **naming the function**. Never a null, and never a
  * silent empty string: a hash that answers nothing looks like a value and ends up in a
@@ -70,9 +71,10 @@ import { formatLocale } from "d3-format";
 import { v1, v3, v4, v5, v6, v7, validate as uuidValidate, version as uuidVersion } from "uuid";
 
 /**
- * The nine functions the host answers for. Each needs a facility this package may not
+ * The ten functions the host answers for. Each needs a facility this package may not
  * reach, which is the whole of why it is a seam: a hash and a byte buffer are the host
- * platform's, and what a path separator IS belongs to the machine running the app.
+ * platform's, what a path separator IS belongs to the machine running the app, and what a
+ * schema's plain form is belongs to the host's own types.
  */
 export interface CelCatalogHandlers {
   sha256: (text: string) => string;
@@ -85,6 +87,8 @@ export interface CelCatalogHandlers {
   json: (value: CelValue) => string;
   /** Join a relative path onto a base with the HOST's path rules. */
   joinPath: (base: string, relative: string) => string;
+  /** The plain JSON form of a schema, in the host's own vocabulary. */
+  plainSchema: (schema: CelValue) => CelValue;
 }
 
 /** An implementation, once the host's handlers are known. */
@@ -694,6 +698,7 @@ const IMPLEMENTATIONS = new Map<string, CatalogImplementation>([
   // JSON
   ["json(dyn)", hosted("json", (handler) => (ctx, a) => handler(a as CelValue))],
   ["parseJson(string)", own((ctx, a) => parseJsonText(text(a)))],
+  ["plainSchema(map<dyn, dyn>)", hosted("plainSchema", (handler) => (ctx, a) => handler(a as CelValue))],
 
   // paths
   [

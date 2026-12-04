@@ -1,0 +1,101 @@
+# A saved group read back whole at its current and an earlier version, with its
+# settings and its rules' inputs; a declared group answers no definition; a
+# group read back and saved unchanged makes no new version.
+kind: Telo.Application
+metadata:
+  name: AlertRulesGetGroup
+  version: 1.0.0
+  description: Reading a saved rule group whole by version.
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.FeedSource
+metadata: { name: feedSource }
+feed: !ref feed
+---
+kind: AlertRules.RuleGroup
+metadata: { name: declared }
+store: !ref store
+name: declared
+interval: 100ms
+rules: [{ kind: AlertRules.AlertingRule, name: Quiet, source: { kind: Fixture.FeedSource, feed: !ref feed }, condition: !cel "sample.value > 1000.0" }]
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+sources: { feed: !ref feedSource }
+---
+kind: AlertRules.SaveGroup
+metadata: { name: save }
+ruler: !ref ruler
+---
+kind: AlertRules.GetGroup
+metadata: { name: getGroup }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - { name: synced, invoke: { kind: Fixture.AwaitEvaluation, store: !ref store }, inputs: { group: declared } }
+  - name: first
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group:
+        name: checkout
+        interval: 1h
+        queryOffset: 30s
+        limit: 10
+        rules: [{ type: alerting, name: Failing, source: feed, inputs: { scale: 2 }, condition: "sample.value > 1.0", for: 5m }]
+  - name: second
+    invoke: !ref save
+    inputs:
+      actor: { kind: system, id: deploy }
+      expectedVersion: 1
+      group:
+        name: checkout
+        interval: 1h
+        queryOffset: 30s
+        limit: 10
+        rules: [{ type: alerting, name: Failing, source: feed, inputs: { scale: 3 }, condition: "sample.value > 2.0", for: 5m }]
+  - { name: current, invoke: !ref getGroup, inputs: { group: checkout } }
+  - { name: earlier, invoke: !ref getGroup, inputs: { group: checkout, version: 1 } }
+  - { name: declaredGroup, invoke: !ref getGroup, inputs: { group: declared } }
+  - name: unchanged
+    invoke: !ref save
+    inputs: { actor: { kind: user, id: ada }, expectedVersion: 2, group: !cel "steps.current.result.group != null ? steps.current.result.group : {'name': 'checkout', 'interval': duration('1h'), 'rules': []}" }
+  - name: missing
+    try:
+      - { name: missingOutcome, invoke: !ref getGroup, inputs: { group: checkout, version: 9 } }
+    catch:
+      - { name: missingOutcome, value: !cel "error.code" }
+  - name: answers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        current: !cel >-
+          [steps.current.result.version, steps.current.result.declared, steps.current.result.actor,
+           steps.current.result.group != null
+             ? [string(steps.current.result.group.queryOffset), steps.current.result.group.limit, steps.current.result.group.rules.map(r, [r.name, r.inputs, r.condition])]
+             : []]
+        earlier: !cel "[steps.earlier.result.version, steps.earlier.result.actor, steps.earlier.result.group != null ? steps.earlier.result.group.rules.map(r, r.inputs) : []]"
+        declaredGroup: !cel "[steps.declaredGroup.result.declared, steps.declaredGroup.result.version, steps.declaredGroup.result.group, steps.declaredGroup.result.savedAt]"
+        unchanged: !cel "[steps.unchanged.result.version, steps.unchanged.result.changed]"
+        missing: !cel "steps.missingOutcome.result"
+      expected:
+        current: [2, false, { kind: system, id: deploy }, [30s, 10, [[Failing, { scale: 3 }, "sample.value > 2.0"]]]]
+        earlier: [1, { kind: user, id: ada }, [{ scale: 2 }]]
+        declaredGroup: [true, null, null, null]
+        unchanged: [2, false]
+        missing: VERSION_NOT_FOUND

@@ -1,0 +1,47 @@
+kind: Telo.Application
+metadata:
+  name: MetricsUiExplorerTest
+  version: 1.0.0
+  description: |
+    An explorer placed on a page that declares the range it zooms by.
+requires: { telo: ">=unreleased" }
+imports:
+  MetricsUi: ../
+  Ui: ../../ui
+  Probe: ../../ui/tests/__fixtures__/probe
+  Assert: ../../assert
+targets: [!ref main]
+---
+kind: MetricsUi.Explorer
+metadata: { name: explorer }
+basePath: /api/metrics
+---
+kind: Ui.Page
+metadata: { name: metricsPage }
+path: /metrics
+title: Metrics
+query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+children:
+  - { type: composite, ref: !ref explorer }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: read
+    invoke: { kind: Probe.Read, source: !ref explorer }
+  - name: show
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        children: !cel "steps.read.result.node.children.map(c, c.type)"
+        fields: !cel "steps.read.result.node.children[0].fields.map(f, {'type': f.type, 'property': f.property, 'control': f.control})"
+        chart: !cel "{'type': steps.read.result.node.children[1].content[0].type, 'series': steps.read.result.node.children[1].content[0].series.expression, 'from': steps.read.result.node.children[1].content[0].from.expression, 'to': steps.read.result.node.children[1].content[0].to.expression, 'zoom': steps.read.result.node.children[1].content[0].zoom}"
+        autosave: !cel "{'method': steps.read.result.node.children[0].autosave.mutation.method, 'url': steps.read.result.node.children[0].autosave.mutation.url.path.value}"
+      expected:
+        children: [form, query, columns, query, query]
+        fields:
+          - { type: input, property: expression, control: auto }
+          - { type: input, property: step, control: auto }
+          - { type: input, property: label, control: auto }
+        chart: { type: time-series-chart, series: data.series, from: query.from, to: query.to, zoom: { from: from, to: to } }
+        autosave: { method: PUT, url: /api/metrics/expression }

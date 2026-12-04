@@ -1,0 +1,64 @@
+# `*` over a property no control enters, written twice, and over a derived
+# model, where a parsed-text field names another shape than its property holds.
+kind: Telo.Library
+metadata:
+  name: UiInvalidFieldWildcard
+  version: 1.0.0
+  description: Test fixture exporting forms whose `*` entry covers a property no control enters or is written twice, over a plain and a derived model.
+imports: { Ui: ../../../../, Derived: ../../derived-model }
+exports: { resources: [wildcardUnsupported, wildcardTwice, derivedUnsupported, derivedValueModel] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Report }
+schema:
+  type: object
+  properties: { month: { type: string }, pages: { type: array, items: { type: object } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Plain }
+schema: { type: object, properties: { month: { type: string }, year: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema: { type: object, additionalProperties: false, required: [x, y], properties: { x: { type: integer }, y: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Size }
+schema: { type: object, additionalProperties: false, required: [width], properties: { width: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RecorderInput }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    time: { type: string }
+    at: { $ref: "telo://Self/Point" }
+    n: { type: integer }
+---
+kind: Telo.Value
+metadata: { name: recorder }
+inputType: !ref RecorderInput
+value: !cel "inputs.n"
+---
+kind: Ui.Form
+metadata: { name: wildcardUnsupported }
+model: !ref Report
+fields: ["*"]
+---
+kind: Ui.Form
+metadata: { name: wildcardTwice }
+model: !ref Plain
+fields: [month, "*", "*"]
+---
+kind: Ui.Form
+metadata: { name: derivedUnsupported }
+model: { kind: Derived.Recording, source: !ref recorder }
+fields: ["*"]
+---
+kind: Ui.Form
+metadata: { name: derivedValueModel }
+model: { kind: Derived.Recording, source: !ref recorder }
+fields:
+  - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Size, parse: /api/size/parse, format: /api/size/format }
+  - "*"

@@ -1,0 +1,7 @@
+kind: Telo.Application
+metadata: { name: ImportedUnderLibraryName }
+imports: { Acme: ./acme-lib }
+---
+kind: Acme.Job
+metadata: { name: job }
+limit: 3

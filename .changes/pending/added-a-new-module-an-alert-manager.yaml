@@ -1,0 +1,4 @@
+units:
+  modules/alerting-sql: Added
+body: "A new module: an alert manager's state kept in the application's own database,
+  with deliveries in a named queue table, safe from any number of replicas."

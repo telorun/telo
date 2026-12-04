@@ -37,7 +37,7 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "Ui.Chat/textWithLabel: /buttons/copy must NOT have additional properties ('label' is not allowed)"
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.Chat/iconNotAnIcon: reference at 'buttons.send.icon' → 'Ui.Dialog' does not implement 'Ui.Icon'"
+      message: "Ui.Chat/iconNotAnIcon: reference at 'buttons.send.icon' → 'Ui.Dialog' (capability 'Telo.Provider') does not implement 'Ui.Icon'"
 ---
 kind: Assert.Manifest
 metadata: { name: iconFormat }

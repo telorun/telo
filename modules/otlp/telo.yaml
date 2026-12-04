@@ -6,10 +6,11 @@ metadata:
   license: MIT
   categories: [Observability]
   description: >-
-    Ships an application's structured log records and finished trace spans to an
-    OpenTelemetry collector over OTLP, batched and flushed on an interval, with
-    resource attributes such as the service name attached to every batch. The route
-    from local logging and tracing to any OTel-compatible observability backend.
+    Ships an application's structured log records, finished trace spans and metrics
+    to an OpenTelemetry collector over OTLP, batched and flushed on an interval, with
+    resource attributes such as the service name attached to every batch. Metrics go
+    as protobuf or JSON, with retries and drop accounting. The route from local
+    logging, tracing and metrics to any OTel-compatible observability backend.
 requires:
   # The trace sink extends the kernel's trace-sink abstract, which an older
   # runtime does not have, and both sinks rely on the kernel attaching what the
@@ -20,8 +21,8 @@ requires:
   # which is external and collapsed to the runtime's own copy; a runtime without that export
   # fails at controller load ("does not provide an export named 'durationMs'"). Verified by
   # execution against the published 0.128.0.
-  telo: ">=0.129.0"
-exports: { kinds: [Sink, TraceSink] }
+  telo: ">=unreleased"
+exports: { kinds: [Sink, TraceSink, MetricSink] }
 ---
 kind: Telo.Definition
 metadata:
@@ -150,6 +151,75 @@ schema:
       title: Flush interval
       description: Maximum time a span may sit buffered before an export; `1s` when omitted.
       x-telo-type: { name: Telo.Duration, minimum: 0s }
+      x-telo-eval: compile
+  required: [endpoint]
+  additionalProperties: false
+---
+kind: Telo.Definition
+metadata:
+  name: MetricSink
+  description: >-
+    A destination for metrics that sends each export batch to an OpenTelemetry
+    collector's metrics endpoint as OTLP protobuf or JSON, split into requests of
+    bounded size. A request the collector cannot take now is retried with backoff,
+    honouring Retry-After; a full buffer drops its oldest requests and counts every
+    dropped point. Listed under `metrics.sinks`.
+capability: Telo.Sink
+extends: Telo.MetricSink
+controllers: [pkg:telo/local/js?path=./nodejs/otlp.mjs&local_path=./nodejs/src/index.ts#OtlpMetricSinkController]
+schema:
+  type: object
+  properties:
+    endpoint:
+      title: Collector endpoint
+      description: Full URL of the collector's OTLP metrics endpoint (typically `…/v1/metrics`).
+      type: string
+      x-telo-eval: compile
+    headers:
+      title: Headers
+      description: >-
+        Extra request headers, typically carrying credentials. Read these from
+        `secrets:` so their values are redacted from Telo's own log records.
+      type: object
+      additionalProperties: { type: string }
+      x-telo-eval: compile
+    resourceAttributes:
+      title: Resource attributes
+      description: >-
+        OTel resource-level attributes laid over the batch's own (`service.name`,
+        `service.version`, `service.instance.id`).
+      type: object
+      x-telo-eval: compile
+    timeout:
+      title: Request timeout
+      description: How long a single export request may take before it is aborted and retried; `10s` when omitted.
+      x-telo-type: { name: Telo.Duration, minimum: 0s }
+      x-telo-eval: compile
+    protocol:
+      title: Protocol
+      description: The OTLP/HTTP encoding of the request body; `http/protobuf` when omitted.
+      type: string
+      enum: [http/protobuf, http/json]
+      x-telo-eval: compile
+    compression:
+      title: Compression
+      description: Whether request bodies are gzipped; `none` when omitted.
+      type: string
+      enum: [none, gzip]
+      x-telo-eval: compile
+    buffer:
+      title: Buffer size
+      description: >-
+        Most data points held waiting for delivery, `10000` when omitted. Past it
+        the oldest requests are dropped and counted.
+      type: integer
+      minimum: 1
+      x-telo-eval: compile
+    maxExportBatchSize:
+      title: Max export batch size
+      description: Most data points in one request, `512` when omitted; a larger batch is sent as several requests.
+      type: integer
+      minimum: 1
       x-telo-eval: compile
   required: [endpoint]
   additionalProperties: false

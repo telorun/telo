@@ -1,0 +1,11 @@
+kind: Telo.Library
+metadata: { name: ExportDuplicateLib }
+exports: { kinds: [Shape, Shape], resources: [Item, Item] }
+---
+kind: Telo.Definition
+metadata: { name: Shape }
+capability: Telo.Type
+---
+kind: Telo.JsonSchema
+metadata: { name: Item }
+schema: { type: object }

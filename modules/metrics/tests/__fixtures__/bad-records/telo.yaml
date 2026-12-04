@@ -1,0 +1,57 @@
+# Recording that does not fit the instrument: each refused where it is written.
+kind: Telo.Application
+metadata: { name: MetricsBadRecords, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../.., Store: ../memory-store }
+targets: [!ref main]
+---
+kind: Metrics.Counter
+metadata: { name: ordersFailed }
+name: shop.orders.failed
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock, timeout] } }
+---
+kind: Metrics.Histogram
+metadata: { name: latency }
+name: shop.latency
+---
+kind: Metrics.Gauge
+metadata: { name: failureRate }
+name: shop.failure_rate
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock, timeout] } }
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: undeclaredAttribute
+    invoke: { kind: Metrics.Record, instrument: !ref ordersFailed }
+    inputs: { value: 1, attributes: { reason: payment, user: alice } }
+  - name: enumMiss
+    invoke: { kind: Metrics.Record, instrument: !ref ordersFailed }
+    inputs: { value: 1, attributes: { reason: fraud } }
+  - name: negativeCounter
+    invoke: { kind: Metrics.Record, instrument: !ref ordersFailed }
+    inputs: { value: -1, attributes: { reason: stock } }
+  - name: negativeHistogram
+    invoke: { kind: Metrics.Record, instrument: !ref latency }
+    inputs: { value: -0.5 }
+  - name: gaugeLabels
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: !cel "clock.now"
+      samples: [{ labels: { reason: fraud }, value: 1 }]

@@ -35,12 +35,14 @@
  * derivation can reach.
  */
 
+import { SYNTHESIZED_SCHEMA } from "./synthesized-schema.js";
 import { isCompiledValue, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import {
   contractDeclarer,
   effectiveContractField,
   type ContractDirection,
   type DefResolver,
+  inheritedCapability,
 } from "./extends-resolution.js";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
@@ -54,9 +56,9 @@ import {
   type ValidationUnfinished,
 } from "./schema-validation.js";
 import { isInjectedDeclaration, readSuppliedResources } from "./resource-input.js";
-import { isResolvedReference } from "./resolved-reference.js";
+import { isResolvedReference, type ReferenceBinding } from "./resolved-reference.js";
 import type { ScopeSite } from "./scope-address.js";
-import { importPathThrough, ofInstance, scopeReadAt } from "./scoped-name-resolver.js";
+import { importPathThrough, ofInstance, referenceLookup, scopeReadAt } from "./scoped-name-resolver.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import type { EffectiveKind } from "./definition-registry.js";
 import {
@@ -786,6 +788,7 @@ export interface ProjectionRef {
   readonly name: string;
   readonly kind?: string;
   readonly alias?: string;
+  readonly bound?: ReferenceBinding;
 }
 
 /**
@@ -812,6 +815,7 @@ export function readProjectionRef(value: unknown): ProjectionRef | undefined {
     name,
     kind: typeof value.kind === "string" ? value.kind : undefined,
     alias: typeof value.alias === "string" ? value.alias : undefined,
+    ...(isResolvedReference(value) && value.bound ? { bound: value.bound } : {}),
   };
 }
 
@@ -905,6 +909,9 @@ export interface ProjectionScope {
  *  slots, and each imported library's own declarations. */
 export interface ProjectionModules {
   moduleForAlias(module: string | undefined, alias: string): string | undefined;
+  /** The module declaring the named shape `name` reached through `alias` in the
+   *  scope of `module`: the owner a re-export leads to, else the alias's target. */
+  declaringModule(module: string | undefined, alias: string, name: string): string | undefined;
   /** See {@link ProjectionScope.referenceSlots}. */
   referenceSlots(declaration: Record<string, any>, module: string | undefined): readonly string[] | undefined;
   /** See {@link ProjectionScope.effectiveKind}. */
@@ -964,6 +971,8 @@ export function projectionScopeOf(
       const ref = readProjectionRef(value);
       if (!ref) return undefined;
       const module = scopeModuleOf(holder);
+      const lookup = referenceLookup(ref, module, () => undefined);
+      if (lookup?.by === "bound") return declaredIn(ref.name, lookup.module, trail, lookup.within, lookup.importPath);
       if (ref.alias && ref.alias !== "Self") {
         const target = modules?.moduleForAlias(module, ref.alias);
         if (target === undefined) return undefined;
@@ -1210,6 +1219,18 @@ function followReference(
   return { declaration: found.manifest, scope: found.manifest, trail: found.trail };
 }
 
+/** The declaration a value at a reference site of `holder` names — an inline
+ *  declaration, or the one a reference resolves to in the scope of the module
+ *  that declared `holder` — or undefined where this scope names none. */
+export function declarationAtReference(
+  value: unknown,
+  holder: Record<string, any>,
+  scope: ProjectionScope,
+): Record<string, any> | undefined {
+  const next = followReference(value, { declaration: holder, scope: holder }, [], "", { scope, consumer: holder });
+  return isFailure(next) ? undefined : next.declaration;
+}
+
 /** The field-map spelling of a path walked inside a holder: `routes[0].handler`. */
 function concretePath(segments: readonly string[], containers: readonly unknown[]): string {
   let out = "";
@@ -1281,6 +1302,9 @@ export interface DeclarationValue {
   /** The declaration the walk was reading when it found the value, where that
    *  is not {@link holder} — a contract its kind declares for it. */
   readonly declaration?: Record<string, any>;
+  /** The segments the location writes past the type field it landed on, which
+   *  its reader reads through the type that value names (`type-path.ts`). */
+  readonly typeTail?: readonly string[];
 }
 
 /** Every value a location reaches, and whether a crossing on the way could not
@@ -1358,6 +1382,12 @@ export function readDeclarationValuesAt(
         unresolved = true;
         return;
       }
+      // A reference to a named shape is a type field: the rest of the location
+      // is read through the type it names.
+      if (isTypeDeclaration(next.declaration, scope)) {
+        out.push({ value, holder: holder.declaration, atReference: true, at: concretePath(inner, containers), typeTail: rest });
+        return;
+      }
       const nextSlots = referenceSlotsOf(next, [], run, "");
       if (isFailure(nextSlots)) {
         unresolved = true;
@@ -1368,16 +1398,23 @@ export function readDeclarationValuesAt(
     }
     const [segment, ...tail] = rest;
     const into = (key: string): void => {
-      if (
-        tail.length === 0 &&
-        inner.length === 0 &&
-        holder.declaration !== consumer &&
-        isContractField(key) &&
-        (value as Record<string, unknown>)[key] === undefined
-      ) {
-        const declared = kindContractOf(holder.declaration, key, scope);
-        if (declared) out.push(declared);
-        return;
+      if (inner.length === 0 && holder.declaration !== consumer && isContractField(key)) {
+        const own = (value as Record<string, unknown>)[key];
+        // A contract field with segments after it is a type field: it is read as
+        // the contract resolves, and the rest through the type it names.
+        if (tail.length > 0) {
+          const contract =
+            own === undefined
+              ? kindContractOf(holder.declaration, key, scope)
+              : { value: own, holder: holder.declaration, atReference: true, at: key };
+          if (contract) out.push({ ...contract, typeTail: tail });
+          return;
+        }
+        if (own === undefined) {
+          const declared = kindContractOf(holder.declaration, key, scope);
+          if (declared) out.push(declared);
+          return;
+        }
       }
       const nextInner = [...inner, key];
       const nextContainers = [...containers, value];
@@ -1404,6 +1441,35 @@ export function readDeclarationValuesAt(
 
 const isContractField = (key: string): key is ContractDirection =>
   key === "inputType" || key === "outputType";
+
+/** Whether `declaration` is a named shape, as the type-field reader reads one:
+ *  its kind's capability, inherited along `extends`, is `Telo.Type`, and it
+ *  holds a `schema` object — or writes none and its kind's schema root
+ *  synthesizes the shape it stands for. Another `Telo.Type` declaration is
+ *  crossed as data. */
+function isTypeDeclaration(declaration: Record<string, any>, scope: ProjectionScope): boolean {
+  if (typeof declaration.kind !== "string") return false;
+  const resolve: DefResolver = (kind, from) =>
+    scope.resolveDefinition(kind, from as Record<string, any> | undefined) as ResourceDefinition | undefined;
+  const definition = resolve(declaration.kind, declaration as ResourceDefinition);
+  if (inheritedCapability(definition, resolve) !== "Telo.Type") return false;
+  const schema = declaration.schema;
+  if (schema !== undefined) return !!schema && typeof schema === "object" && !Array.isArray(schema);
+  const root = definition ? (scope.effectiveKind?.(definition)?.schema ?? definition.schema) : undefined;
+  return !!root && typeof root === "object" && SYNTHESIZED_SCHEMA in root;
+}
+
+/** The contract `declaration` resolves to for `direction`: its own field, else
+ *  its kind's nearest along `extends` — the type field a contract is read off. */
+export function declarationContractOf(
+  declaration: Record<string, any>,
+  direction: ContractDirection,
+  scope: ProjectionScope,
+): DeclarationValue | undefined {
+  const own = declaration[direction];
+  if (own !== undefined && own !== null) return { value: own, holder: declaration, atReference: true, at: direction };
+  return kindContractOf(declaration, direction, scope);
+}
 
 /** The contract a declaration's KIND declares for `direction`, nearest along
  *  `extends`, held by the definition declaring it — the half of a contract's

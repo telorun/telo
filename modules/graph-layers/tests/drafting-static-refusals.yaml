@@ -40,25 +40,25 @@ source: ./__fixtures__/drafting/over-current-store.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.OpenDraft/openDraft: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.OpenDraft/openDraft: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.DraftSession/draftSession: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.DraftSession/draftSession: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.Publish/publish: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.Publish/publish: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.DiscardDraft/discardDraft: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.DiscardDraft/discardDraft: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.RebaseDraft/rebaseDraft: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.RebaseDraft/rebaseDraft: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.ListDrafts/listDrafts: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.ListDrafts/listDrafts: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.NodeConflicts/nodeConflicts: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.NodeConflicts/nodeConflicts: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.RelationshipConflicts/relationshipConflicts: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.RelationshipConflicts/relationshipConflicts: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.ResolveNodeConflict/resolveNodeConflict: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.ResolveNodeConflict/resolveNodeConflict: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.ResolveRelationshipConflict/resolveRelationshipConflict: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.ResolveRelationshipConflict/resolveRelationshipConflict: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
 ---
 kind: Assert.Manifest
 metadata: { name: nodeConflictsTypeNotInStore }

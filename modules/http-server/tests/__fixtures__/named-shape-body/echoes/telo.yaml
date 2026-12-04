@@ -1,0 +1,41 @@
+kind: Telo.Library
+metadata: { name: Echoes, version: 1.0.0 }
+imports: { Http: ../../../../, Sp: ../spans }
+exports: { kinds: [Echo] }
+---
+kind: Telo.Definition
+metadata: { name: Echo }
+capability: Telo.Service
+schema:
+  type: object
+  additionalProperties: false
+  required: [port]
+  properties: { port: { type: integer } }
+resources:
+  - kind: Http.Api
+    metadata: { name: api }
+    routes:
+      - request:
+          method: POST
+          path: /widen
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              required: [window]
+              properties: { window: { $ref: "telo://Sp/Window" } }
+        handler: { kind: Telo.Value, value: {} }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  widened: !cel "request.body.window.range + duration('1m')"
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: !cel "self.port" }
+    mounts:
+      - path: /
+        mount: !ref api
+targets:
+  - !ref server

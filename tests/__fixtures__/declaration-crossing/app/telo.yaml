@@ -1,0 +1,61 @@
+kind: Telo.Application
+metadata: { name: CrossingApp, version: 1.0.0 }
+imports:
+  Base: ../base/telo.yaml
+  Acme:
+    source: ../lib/telo.yaml
+    resources: { connection: !ref appDb }
+targets:
+  - invoke: !ref viaExport
+  - invoke: !ref viaChain
+  - invoke: !ref Acme.inputProbe
+  - invoke: !ref viaInline
+  - invoke: !ref pair
+  - invoke: !ref outer
+  - invoke: !ref scoped
+---
+kind: Base.Connection
+metadata: { name: appDb }
+---
+# Exported instance: its connection is the library's own.
+kind: Acme.Probe
+metadata: { name: viaExport }
+label: viaExport
+target: !ref Acme.sharedStore
+---
+# Exported instance holding the resource input the application supplied.
+kind: Acme.Probe
+metadata: { name: viaChain }
+label: viaChain
+target: !ref Acme.inputStore
+---
+kind: Acme.Probe
+metadata: { name: viaInline }
+label: viaInline
+target:
+  kind: Acme.Store
+  connection: !ref appDb
+---
+kind: Acme.Pair
+metadata: { name: pair }
+label: pair
+connection: !ref appDb
+---
+kind: Acme.Outer
+metadata: { name: outer }
+label: outer
+connection: !ref appDb
+---
+kind: Telo.Sequence
+metadata: { name: scoped }
+with:
+  - kind: Acme.Store
+    metadata: { name: localStore }
+    connection: !ref appDb
+  - kind: Acme.Probe
+    metadata: { name: localProbe }
+    label: scoped
+    target: !ref localStore
+steps:
+  - name: probe
+    invoke: !ref localProbe

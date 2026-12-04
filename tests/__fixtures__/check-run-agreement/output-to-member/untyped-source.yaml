@@ -1,0 +1,11 @@
+# The source declares no output contract: nothing is judged of what it answers.
+kind: Telo.Application
+metadata: { name: OutputToMemberUntypedSource, version: 1.0.0 }
+imports: { Acme: ../../output-to-member/kinds.yaml }
+targets:
+  - invoke: !ref recorder
+---
+kind: Acme.Recorder
+metadata: { name: recorder }
+source: { kind: Acme.UntypedFeed }
+record: { kind: Acme.Sink }

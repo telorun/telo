@@ -1,0 +1,67 @@
+# The application, and beside it each declaration a judgement test hands in,
+# written in the manifest: what the whole module's analysis finds at each is
+# what judging it alone must find.
+kind: Telo.Application
+metadata: { name: JudgeApp, version: 1.0.0 }
+lang: en
+imports: { Acme: ../lib/telo.yaml }
+---
+kind: Acme.Handler
+metadata: { name: greeter }
+label: hello
+---
+kind: Acme.Board
+metadata: { name: board }
+---
+kind: Acme.Job
+metadata: { name: nightly }
+handler: !ref greeter
+board: !ref board
+name: nightly
+args: { id: "1" }
+when: !cel "event.size > 0"
+title: "Ran {$count} times"
+---
+kind: Acme.Job
+metadata: { name: misspelled }
+handler: !ref greeter
+board: !ref board
+name: misspelled
+args: { id: "1" }
+when: !cel "event.sise > 0"
+---
+kind: Acme.Job
+metadata: { name: misfit }
+handler: !ref greeter
+board: !ref board
+name: misfit
+args: { id: 5 }
+---
+kind: Acme.Job
+metadata: { name: wordy }
+handler: !ref greeter
+board: !ref board
+name: wordy-and-far-too-long
+args: { id: "1" }
+---
+kind: Acme.Job
+metadata: { name: untitled }
+handler: !ref greeter
+board: !ref board
+name: untitled
+args: { id: "1" }
+title: "Ran {$other} times"
+---
+kind: Acme.Job
+metadata: { name: clash }
+handler: !ref greeter
+board: !ref board
+name: nightly
+args: { id: "1" }
+---
+kind: Acme.Job
+metadata: { name: reserved }
+handler: !ref greeter
+board: !ref board
+name: closed
+args: { id: "1" }

@@ -38,7 +38,7 @@ import { isResolvedReference } from "./resolved-reference.js";
 import { authoredSchemaRef } from "./resolve-schema-type-refs.js";
 import { schemaReferenceParts } from "./schema-reference.js";
 import type { ScopeSite } from "./scope-address.js";
-import { scopeReadAt } from "./scoped-name-resolver.js";
+import { resolveReference, scopeReadAt, type ReferenceName } from "./scoped-name-resolver.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { withQuotedPath } from "./quoted-place.js";
 
@@ -255,6 +255,19 @@ function notShapeMessage(label: string, at: string, source: string, found: Resou
   );
 }
 
+/** A schema `$ref` whose authority is neither `Self` nor an import. */
+export function unknownAuthorityMessage(label: string, ref: string, authority: string): string {
+  return (
+    `${label}: schema $ref '${ref}' — '${authority}' is not 'Self' or a ` +
+    `Telo.Import in this module. Declare the import or correct the authority.`
+  );
+}
+
+/** A schema `$ref` naming a type its module does not declare. */
+export function undeclaredShapeMessage(label: string, ref: string, module: string, typeName: string): string {
+  return `${label}: schema $ref '${ref}' resolves to module '${module}', which declares no Telo.Type named '${typeName}'.`;
+}
+
 /** A callable signature's `!ref` naming nothing in scope — the kernel's
  *  registration refusal says the same. */
 export function signatureShapeNotFoundMessage(at: string, source: string): string {
@@ -295,44 +308,30 @@ export function namedShapeReferenceFinding(
     const ref = site.ref ?? value;
     const parsed = schemaRefTarget(ref);
     if (!parsed) return undefined;
-    const module = parsed.authority === "Self" ? ownModule : moduleScope.moduleForAlias(parsed.authority);
-    if (!module) {
-      return error(
-        "SCHEMA_TYPE_REF_UNKNOWN_ALIAS",
-        `${label}: schema $ref '${ref}' — '${parsed.authority}' is not 'Self' or a ` +
-          `Telo.Import in this module. Declare the import or correct the authority.`,
-        site.path,
-      );
-    }
+    const module = parsed.authority === "Self" ? ownModule : moduleScope.declaringModule(parsed.authority, parsed.typeName);
+    if (!module) return error("SCHEMA_TYPE_REF_UNKNOWN_ALIAS", unknownAuthorityMessage(label, ref, parsed.authority), site.path);
     if (scope.defs.claimsSchemaId(canonicalTypeSchemaId(module, parsed.typeName))) return undefined;
     const declared = scope.inModule(parsed.typeName, module);
     if (declared && declaresShape(declared, scope)) return undefined;
-    return error(
-      "SCHEMA_TYPE_REF_UNRESOLVED",
-      `${label}: schema $ref '${ref}' resolves to module '${module}', which declares ` +
-        `no Telo.Type named '${parsed.typeName}'.`,
-      site.path,
-    );
+    return error("SCHEMA_TYPE_REF_UNRESOLVED", undeclaredShapeMessage(label, ref, module, parsed.typeName), site.path);
   }
 
   if (site.form === "shapeRef" || site.form === "contractRef" || site.form === "signatureRef") {
     // A reference is read by its name, whether or not an earlier resolution
     // answered it: that resolution may have read another configuration.
-    const target = isRefSentinel(value)
+    const target: ReferenceName | undefined = isRefSentinel(value)
       ? refSentinelTarget(value)
       : isResolvedReference(value)
-        ? { name: value.name, ...(typeof (value as { alias?: unknown }).alias === "string" ? { alias: (value as { alias: string }).alias } : {}) }
+        ? value
         : undefined;
     if (!isRefSentinel(value) && !target) return undefined;
-    const source = isRefSentinel(value) ? value.source : target!.alias ? `${target!.alias}.${target!.name}` : target!.name;
+    const source = isRefSentinel(value)
+      ? value.source
+      : target!.alias && !target!.bound
+        ? `${target!.alias}.${target!.name}`
+        : target!.name;
     if (target) {
-      const module = target.alias === undefined || target.alias === "Self" ? ownModule : moduleScope.moduleForAlias(target.alias);
-      const found =
-        target.alias === undefined || target.alias === "Self"
-          ? scope.resolve(target.name, module, within)
-          : module !== undefined
-            ? scope.inModule(target.name, module)
-            : undefined;
+      const found = shapeReferent(target, ownModule, within, moduleScope, scope);
       if (found && (declaresShape(found, scope) || (site.form === "shapeRef" && !atSchemaPosition(site.keys)))) return undefined;
       if (found) {
         const refused = error("REFERENCE_KIND_MISMATCH", notShapeMessage(label, site.path, source, found), site.path);
@@ -362,14 +361,7 @@ export function namedShapeReferenceFinding(
 
   const named = contractName(value);
   if (named === undefined) return undefined;
-  const alias = isResolvedReference(value) ? (value as { alias?: unknown }).alias : undefined;
-  const module = typeof alias === "string" && alias !== "Self" ? moduleScope.moduleForAlias(alias) : ownModule;
-  const found =
-    typeof alias === "string" && alias !== "Self"
-      ? module !== undefined
-        ? scope.inModule(named, module)
-        : undefined
-      : scope.resolve(named, module, within);
+  const found = shapeReferent(isResolvedReference(value) ? value : { name: named }, ownModule, within, moduleScope, scope);
   if (found && (!isKindDocument(m) || declaresShape(found, scope))) return undefined;
   if (found) return error("REFERENCE_KIND_MISMATCH", notShapeMessage(label, site.path, named, found), site.path);
   return error(
@@ -378,5 +370,23 @@ export function namedShapeReferenceFinding(
       `in scope. The contract cannot be enforced, so every call through it would fail at dispatch. ` +
       `Declare a \`Telo.JsonSchema\` with that name, or inline the shape.`,
     site.path,
+  );
+}
+
+/** The declaration a shape reference written in `ownModule` names, through the
+ *  resolution seam: an alias reaches the module that declares the shape. */
+function shapeReferent(
+  target: ReferenceName,
+  ownModule: string | undefined,
+  within: ScopeSite | undefined,
+  moduleScope: AliasResolver,
+  scope: NamedShapeReferenceScope,
+): ResourceManifest | undefined {
+  return resolveReference(
+    { resolve: (name, module, at) => scope.resolve(name, module, at), inModule: (name, module) => (module === undefined ? undefined : scope.inModule(name, module)) },
+    target,
+    ownModule,
+    (alias) => moduleScope.declaringModule(alias, target.name),
+    within,
   );
 }

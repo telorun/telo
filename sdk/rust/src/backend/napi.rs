@@ -1,13 +1,20 @@
 //! N-API backend: bridges the Rust [`Controller`] contract to JS-callable
 //! exports via napi-rs. Active when the `napi` feature is enabled.
 
-use napi::{Env, JsBigInt, JsError, JsFunction, JsObject, JsUnknown, Property, PropertyAttributes, Ref};
+use napi::{
+    sys, Env, JsBigInt, JsError, JsFunction, JsObject, JsUnknown, NapiRaw, NapiValue, Property, PropertyAttributes, Ref,
+};
 use serde_json::Value;
 
 use crate::{guard, ControllerError};
 use crate::function_controller::{wire as function_wire, Function, FunctionContext};
 use crate::{CancellationToken, InvokeContext};
 use crate::logging::SeverityNumber;
+use crate::meter::{
+    Counter, Gauge, Histogram, InstrumentOptions, Meter, MetricAttributes, ObservableCallback, ObservableRegistration,
+    ObservableResult, UpDownCounter,
+};
+use super::off_meter::OffMeter;
 use crate::{ControllerContext, DataValidator, ResourceContext, Result, Timestamp};
 
 // A function, not `From`: `ControllerError` lives in `telorun-sdk-core`, and the
@@ -159,6 +166,290 @@ impl ResourceContext for NapiResourceContext {
             ControllerError::new("ERR_CONTROLLER_INVALID", "ctx.now() answered an instant outside the range of a timestamp")
         })
     }
+
+    /// `ctx.meter`; a kernel released before it has no metrics signal, so its meter
+    /// is one whose metrics are always off.
+    fn meter(&self) -> Result<Box<dyn Meter>> {
+        self.meter_named("meter")
+    }
+
+    /// `ctx.controllerMeter`; a kernel released before it answers a meter whose
+    /// metrics are always off.
+    fn controller_meter(&self) -> Result<Box<dyn Meter>> {
+        self.meter_named("controllerMeter")
+    }
+}
+
+impl NapiResourceContext {
+    /// The meter at `ctx.<property>`, or an off meter where the kernel has none.
+    fn meter_named(&self, property: &str) -> Result<Box<dyn Meter>> {
+        let meter = (|| -> napi::Result<Option<Ref<()>>> {
+            let ctx_obj: JsObject = self.env.get_reference_value(&self.ctx_ref)?;
+            let meter: JsUnknown = ctx_obj.get_named_property(property)?;
+            match meter.get_type()? {
+                napi::ValueType::Undefined => Ok(None),
+                napi::ValueType::Object => Ok(Some(self.env.create_reference(meter.coerce_to_object()?)?)),
+                other => Err(napi::Error::new(
+                    napi::Status::ObjectExpected,
+                    format!("ctx.{property} is a {other:?}, not an object"),
+                )),
+            }
+        })()
+        .map_err(napi_failure)?;
+        Ok(match meter {
+            Some(meter_ref) => Box::new(NapiMeter { env: self.env, meter_ref }),
+            None => Box::new(OffMeter),
+        })
+    }
+}
+
+/// `ctx.meter`, the Node kernel's meter for the resource's scope. Every call runs
+/// on the JavaScript thread that called the controller, as `create` and `invoke`
+/// do. Refs are leaked as `NapiResourceContext`'s are.
+pub struct NapiMeter {
+    env: Env,
+    meter_ref: Ref<()>,
+}
+
+impl NapiMeter {
+    /// Call `ctx.meter.<method>(name, [callback,] options)`, answering the object
+    /// it returns — refused by the kernel with its own code.
+    fn create(&self, method: &str, name: &str, callback: Option<JsFunction>, options: &InstrumentOptions) -> Result<Ref<()>> {
+        let (meter, create_fn, mut args) = (|| -> napi::Result<(JsObject, JsFunction, Vec<JsUnknown>)> {
+            let meter: JsObject = self.env.get_reference_value(&self.meter_ref)?;
+            let create_fn: JsFunction = meter.get_named_property(method)?;
+            let mut args = vec![self.env.create_string(name)?.into_unknown()];
+            if let Some(callback) = callback {
+                args.push(callback.into_unknown());
+            }
+            Ok((meter, create_fn, args))
+        })()
+        .map_err(napi_failure)?;
+        args.push(options_to_js(&self.env, options).map_err(napi_failure)?);
+        let created = call_into_kernel(&self.env, &meter, &create_fn, &args)?;
+        (|| self.env.create_reference(created.coerce_to_object()?))().map_err(napi_failure)
+    }
+
+    fn instrument(&self, method: &str, name: &str, options: &InstrumentOptions, records: &'static str) -> Result<NapiInstrument> {
+        let instrument_ref = self.create(method, name, None, options)?;
+        Ok(NapiInstrument { env: self.env, instrument_ref, records })
+    }
+
+    fn observable(
+        &self,
+        method: &str,
+        name: &str,
+        callback: ObservableCallback,
+        options: &InstrumentOptions,
+    ) -> Result<Box<dyn ObservableRegistration>> {
+        let function = observable_callback(&self.env, callback).map_err(napi_failure)?;
+        let registration_ref = self.create(method, name, Some(function), options)?;
+        Ok(Box::new(NapiRegistration { env: self.env, registration_ref }))
+    }
+}
+
+impl Meter for NapiMeter {
+    fn create_counter(&self, name: &str, options: &InstrumentOptions) -> Result<Box<dyn Counter>> {
+        Ok(Box::new(self.instrument("createCounter", name, options, "add")?))
+    }
+    fn create_up_down_counter(&self, name: &str, options: &InstrumentOptions) -> Result<Box<dyn UpDownCounter>> {
+        Ok(Box::new(self.instrument("createUpDownCounter", name, options, "add")?))
+    }
+    fn create_histogram(&self, name: &str, options: &InstrumentOptions) -> Result<Box<dyn Histogram>> {
+        Ok(Box::new(self.instrument("createHistogram", name, options, "record")?))
+    }
+    fn create_gauge(&self, name: &str, options: &InstrumentOptions) -> Result<Box<dyn Gauge>> {
+        Ok(Box::new(self.instrument("createGauge", name, options, "record")?))
+    }
+    fn create_observable_counter(
+        &self,
+        name: &str,
+        callback: ObservableCallback,
+        options: &InstrumentOptions,
+    ) -> Result<Box<dyn ObservableRegistration>> {
+        self.observable("createObservableCounter", name, callback, options)
+    }
+    fn create_observable_up_down_counter(
+        &self,
+        name: &str,
+        callback: ObservableCallback,
+        options: &InstrumentOptions,
+    ) -> Result<Box<dyn ObservableRegistration>> {
+        self.observable("createObservableUpDownCounter", name, callback, options)
+    }
+    fn create_observable_gauge(
+        &self,
+        name: &str,
+        callback: ObservableCallback,
+        options: &InstrumentOptions,
+    ) -> Result<Box<dyn ObservableRegistration>> {
+        self.observable("createObservableGauge", name, callback, options)
+    }
+}
+
+/// A synchronous instrument the Node kernel created; `records` is its JS method,
+/// `add` for a counter or up-down counter, `record` for a histogram or gauge.
+pub struct NapiInstrument {
+    env: Env,
+    instrument_ref: Ref<()>,
+    records: &'static str,
+}
+
+impl NapiInstrument {
+    fn measure(&self, value: f64, attributes: &MetricAttributes) -> Result<()> {
+        let (instrument, record_fn, args) = (|| -> napi::Result<(JsObject, JsFunction, [JsUnknown; 2])> {
+            let instrument: JsObject = self.env.get_reference_value(&self.instrument_ref)?;
+            let record_fn: JsFunction = instrument.get_named_property(self.records)?;
+            let args = [self.env.create_double(value)?.into_unknown(), attributes_to_js(&self.env, attributes)?];
+            Ok((instrument, record_fn, args))
+        })()
+        .map_err(napi_failure)?;
+        call_into_kernel(&self.env, &instrument, &record_fn, &args).map(|_| ())
+    }
+}
+
+impl Counter for NapiInstrument {
+    fn add(&self, value: f64, attributes: &MetricAttributes) -> Result<()> {
+        self.measure(value, attributes)
+    }
+}
+impl UpDownCounter for NapiInstrument {
+    fn add(&self, value: f64, attributes: &MetricAttributes) -> Result<()> {
+        self.measure(value, attributes)
+    }
+}
+impl Histogram for NapiInstrument {
+    fn record(&self, value: f64, attributes: &MetricAttributes) -> Result<()> {
+        self.measure(value, attributes)
+    }
+}
+impl Gauge for NapiInstrument {
+    fn record(&self, value: f64, attributes: &MetricAttributes) -> Result<()> {
+        self.measure(value, attributes)
+    }
+}
+
+/// An observable instrument's registration the Node kernel returned.
+pub struct NapiRegistration {
+    env: Env,
+    registration_ref: Ref<()>,
+}
+
+impl ObservableRegistration for NapiRegistration {
+    fn remove(&self) -> Result<()> {
+        let (registration, remove_fn) = (|| -> napi::Result<(JsObject, JsFunction)> {
+            let registration: JsObject = self.env.get_reference_value(&self.registration_ref)?;
+            let remove_fn: JsFunction = registration.get_named_property("remove")?;
+            Ok((registration, remove_fn))
+        })()
+        .map_err(napi_failure)?;
+        call_into_kernel(&self.env, &registration, &remove_fn, &[]).map(|_| ())
+    }
+}
+
+/// The JS callback the kernel runs once per collection: the Rust callback fills an
+/// [`ObservableResult`], whose observations are reported into the kernel's
+/// `result`. A callback's error or panic is thrown as the controller's own error,
+/// which the kernel logs before leaving the callback's observations out.
+fn observable_callback(env: &Env, callback: ObservableCallback) -> napi::Result<JsFunction> {
+    env.create_function_from_closure("observe", move |cx| {
+        let result: JsObject = cx.get(0)?;
+        let mut observed = ObservableResult::default();
+        if let Err(err) = guard(|| callback(&mut observed)) {
+            return Err(controller_error(cx.env, err));
+        }
+        let observe: JsFunction = result.get_named_property("observe")?;
+        for observation in observed.into_observations() {
+            let value = cx.env.create_double(observation.value)?.into_unknown();
+            let attributes = attributes_to_js(cx.env, &observation.attributes)?;
+            observe.call(Some(&result), &[value, attributes])?;
+        }
+        Ok(())
+    })
+}
+
+/// `{ unit?, description?, advice?: { explicitBucketBoundaries? } }`, as
+/// `InstrumentOptions` reads on the JS side.
+fn options_to_js(env: &Env, options: &InstrumentOptions) -> napi::Result<JsUnknown> {
+    let mut object = env.create_object()?;
+    if let Some(unit) = &options.unit {
+        object.set_named_property("unit", env.create_string(unit)?)?;
+    }
+    if let Some(description) = &options.description {
+        object.set_named_property("description", env.create_string(description)?)?;
+    }
+    if let Some(boundaries) = &options.advice.explicit_bucket_boundaries {
+        let mut list = env.create_array_with_length(boundaries.len())?;
+        for (index, boundary) in boundaries.iter().enumerate() {
+            let index = u32::try_from(index)
+                .map_err(|_| napi::Error::new(napi::Status::InvalidArg, "more than 2^32-1 bucket boundaries"))?;
+            list.set_element(index, env.create_double(*boundary)?)?;
+        }
+        let mut advice = env.create_object()?;
+        advice.set_named_property("explicitBucketBoundaries", list)?;
+        object.set_named_property("advice", advice)?;
+    }
+    Ok(object.into_unknown())
+}
+
+fn attributes_to_js(env: &Env, attributes: &MetricAttributes) -> napi::Result<JsUnknown> {
+    let mut object = env.create_object()?;
+    for (key, value) in attributes {
+        object.set_named_property(key, value_to_js(env, value)?)?;
+    }
+    Ok(object.into_unknown())
+}
+
+/// Call a kernel function on the JavaScript thread. What it throws is read as the
+/// kernel's refusal — its `code` and `message` — so a coded error such as
+/// `ERR_METRIC_INSTRUMENT_CONFLICT` reaches the controller under its own code; a
+/// throw carrying no string `code` is `ERR_NAPI` with its text, as every other
+/// bridge failure is.
+fn call_into_kernel(env: &Env, this: &JsObject, function: &JsFunction, args: &[JsUnknown]) -> Result<JsUnknown> {
+    let raw_args: Vec<sys::napi_value> = args.iter().map(|arg| unsafe { arg.raw() }).collect();
+    let mut returned = std::ptr::null_mut();
+    // SAFETY: every handle was made in `env` on this thread during the current call.
+    let status = unsafe {
+        sys::napi_call_function(env.raw(), this.raw(), function.raw(), raw_args.len(), raw_args.as_ptr(), &mut returned)
+    };
+    match status {
+        sys::Status::napi_ok => Ok(unsafe { JsUnknown::from_raw_unchecked(env.raw(), returned) }),
+        sys::Status::napi_pending_exception => {
+            let mut thrown = std::ptr::null_mut();
+            let cleared = unsafe { sys::napi_get_and_clear_last_exception(env.raw(), &mut thrown) };
+            if cleared != sys::Status::napi_ok {
+                return Err(napi_failure(napi::Error::new(
+                    napi::Status::from(cleared),
+                    "the kernel threw, and its exception could not be read".to_string(),
+                )));
+            }
+            Err(thrown_failure(unsafe { JsUnknown::from_raw_unchecked(env.raw(), thrown) }))
+        }
+        other => Err(napi_failure(napi::Error::new(
+            napi::Status::from(other),
+            "calling into the kernel failed".to_string(),
+        ))),
+    }
+}
+
+/// A value the kernel threw, as a controller error.
+fn thrown_failure(thrown: JsUnknown) -> ControllerError {
+    let read = (|| -> napi::Result<ControllerError> {
+        if thrown.get_type()? == napi::ValueType::Object {
+            let object = thrown.coerce_to_object()?;
+            let code: JsUnknown = object.get_named_property("code")?;
+            if code.get_type()? == napi::ValueType::String {
+                let code = code.coerce_to_string()?.into_utf8()?.into_owned()?;
+                let message: JsUnknown = object.get_named_property("message")?;
+                let message = message.coerce_to_string()?.into_utf8()?.into_owned()?;
+                return Ok(ControllerError::new(code, message));
+            }
+            let text = object.into_unknown().coerce_to_string()?.into_utf8()?.into_owned()?;
+            return Ok(ControllerError::new("ERR_NAPI", text));
+        }
+        Ok(ControllerError::new("ERR_NAPI", thrown.coerce_to_string()?.into_utf8()?.into_owned()?))
+    })();
+    read.unwrap_or_else(napi_failure)
 }
 
 /// Concrete `DataValidator` backed by a JS validator object with a `validate`

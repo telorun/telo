@@ -26,6 +26,7 @@
  *
  * Browser-safe.
  */
+import type { NamedShapeLookup } from "./schema-reference.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { KeyCoverage } from "./cel-site-solve.js";
 import {
@@ -37,7 +38,7 @@ import {
 } from "./conditioned-expansion.js";
 import type { ChoiceReading, StandInConstruct } from "./choice-reading.js";
 import type { ConditionedNameIndex } from "./conditioned-name-index.js";
-import type { DeclarationRequests, NameRequests, ReferringSlot } from "./declaration-requests.js";
+import { isModuleInstanceDeclaration, type DeclarationRequests, type NameRequests, type ReferringSlot } from "./declaration-requests.js";
 import type { DecidedInput, InputNarrowing } from "./kernel-globals.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { analysisOrder, type SharedLayer } from "./key-parts.js";
@@ -249,12 +250,20 @@ export function doorRequests(
   /** What the module documents request answers: each declaring module's
    *  shared globals base, or — read whole — the module documents the key holds. */
   moduleDocuments: readonly ResourceManifest[],
+  /** Whether a manifest of the layers is an analysis-only view. */
+  analysisOnly: (m: ResourceManifest) => boolean,
+  /** The derived named shapes the analysis registered (`DeclarationRequests.derivedShapes`). */
+  derivedShapes?: NamedShapeLookup,
+  /** What reads a derived shape off a declaration of the layers, given these
+   *  requests (`DeclarationRequests.derivedShapeOf`). */
+  derivedShapeReader?: (requests: DeclarationRequests) => (declaration: Record<string, any>) => Record<string, any> | undefined,
 ): DeclarationRequests {
   const names = doorNames(layers, scope);
   let kinds: readonly ResourceManifest[] | undefined;
   let all: readonly ResourceManifest[] | undefined;
+  let derivedOf: ((declaration: Record<string, any>) => Record<string, any> | undefined) | undefined;
   const whole = () => (all ??= everything(layers));
-  return {
+  const requests: DeclarationRequests = {
     names,
     kindDocuments: () => {
       if (kinds) return kinds;
@@ -281,11 +290,26 @@ export function doorRequests(
       }
       return referrers(whole(), m);
     },
+    declaredInModule: (module) => {
+      for (const d of scope.union.declarations) {
+        const name = d.manifest.metadata?.name;
+        if (typeof name !== "string" || moduleOfManifest(d.manifest) !== module || !isModuleInstanceDeclaration(d.manifest)) continue;
+        guardName(scope, name, `for the declarations of module '${module}', among them the one named`);
+      }
+      return whole().filter((m) => moduleOfManifest(m) === module && isModuleInstanceDeclaration(m) && !analysisOnly(m));
+    },
     holdsContentOf: (m) => {
       const name = m.metadata?.name;
       return typeof name !== "string" || holdsContentOf(scope, name);
     },
+    ...(derivedShapes ? { derivedShapes } : {}),
+    ...(derivedShapeReader ? { derivedShapeOf: (declaration) => (derivedOf ??= derivedShapeReader(requests))(declaration) } : {}),
   };
+  return requests;
+}
+
+function moduleOfManifest(m: ResourceManifest): unknown {
+  return (m.metadata as { module?: unknown } | undefined)?.module;
 }
 
 /** The resolution seam a builder reading through a reference asks — the

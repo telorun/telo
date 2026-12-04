@@ -2,8 +2,9 @@ import { RuntimeError } from "@telorun/sdk";
 import { isResolvedReference } from "@telorun/analyzer";
 
 /**
- * The sinks the root Application attaches — `logging.sinks` and `tracing.sinks`
- * (`kernel/specs/logging.md` §12.1, `kernel/specs/tracing.md` §1).
+ * The sinks the root Application attaches — `logging.sinks`, `tracing.sinks` and
+ * `metrics.sinks` (`kernel/specs/logging.md` §12.1, `kernel/specs/tracing.md` §1,
+ * `kernel/specs/metrics.md` §1).
  *
  * The kernel attaches exactly the instances a list names, and nothing attaches
  * itself: a sink declared anywhere else is inert. An entry is a sink reference
@@ -12,7 +13,7 @@ import { isResolvedReference } from "@telorun/analyzer";
  * validated as a boolean before any sink is created.
  */
 
-export type SinkList = "logging" | "tracing";
+export type SinkList = "logging" | "tracing" | "metrics";
 
 export interface ListedSink {
   list: SinkList;

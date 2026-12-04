@@ -26,6 +26,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { readRuleKinds, type RuleKinds } from "./rule-kinds.js";
 import { EACH_SEGMENT, INDEX_SEGMENT, PRESENCE_SEGMENT } from "@telorun/templating";
 import {
   celSourceOf,
@@ -95,6 +96,8 @@ export interface ReferrerRule {
   /** JSON Pointers to THIS kind's own reference slots whose declarations `self`
    *  reads in place of the references — the same view, pointed at `self`. */
   readonly resolveSelf?: readonly string[];
+  /** Binds `kinds`: named lists of canonical kinds `satisfies` asks about. */
+  readonly kinds?: RuleKinds;
   /** CEL source. TRUE when the rule holds. */
   readonly condition: string;
   /** The rule's own name, carried in `data.rule`. Never a diagnostic code —
@@ -142,8 +145,11 @@ export function readReferrerRules(schema: unknown): ReferrerRule[] {
     if (entry.severity !== undefined && entry.severity !== "warning" && entry.severity !== "error") {
       return;
     }
+    const kinds = entry.kinds === undefined ? undefined : readRuleKinds(entry.kinds);
+    if (entry.kinds !== undefined && !kinds) return;
     rules.push({
       ...(referrer === undefined ? {} : { referrer }),
+      ...(kinds === undefined ? {} : { kinds }),
       ...(peers === undefined ? {} : { peers }),
       ...(coReferrers === undefined ? {} : { coReferrers: coReferrers as string }),
       ...(resolve === undefined ? {} : { resolve: resolve as string[] }),
@@ -338,10 +344,15 @@ export const REFERRER_RULE_BINDINGS = ["self", "referrer"] as const;
 
 /** The bindings one referrer rule's condition reads from: the peers and their
  *  entry, and the co-referrers, where the rule asks for them. */
-export function referrerRuleBindings(rule: { readonly peers?: unknown; readonly coReferrers?: unknown }): readonly string[] {
+export function referrerRuleBindings(rule: {
+  readonly peers?: unknown;
+  readonly coReferrers?: unknown;
+  readonly kinds?: unknown;
+}): readonly string[] {
   return [
     ...REFERRER_RULE_BINDINGS,
     ...(rule.peers === undefined ? [] : ["peers", "entry"]),
     ...(rule.coReferrers === undefined ? [] : ["coReferrers"]),
+    ...(rule.kinds === undefined ? [] : ["kinds"]),
   ];
 }

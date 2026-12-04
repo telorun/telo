@@ -1,0 +1,8 @@
+# Re-exports the shape a second time, two hops from its owner.
+kind: Telo.Library
+metadata:
+  name: ShapeReReExportLib
+  version: 1.0.0
+  description: Fixture library re-exporting a named shape its import re-exports.
+imports: { Re: ../re }
+exports: { resources: [Re.Item] }

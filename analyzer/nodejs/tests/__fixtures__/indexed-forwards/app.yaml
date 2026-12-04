@@ -1,0 +1,34 @@
+# Each consumer of the indexed-forward kinds, wrong where a test says it is.
+kind: Telo.Application
+metadata: { name: IndexedForwards }
+imports: { Acme: ./base.yaml, Views: ./views.yaml }
+---
+kind: Acme.Source
+metadata: { name: cpu }
+label: CPU
+---
+kind: Acme.Source
+metadata: { name: disk }
+label: Disk
+---
+kind: Acme.Evaluator
+metadata: { name: evaluator }
+sources: { load: !ref cpu, space: !ref disk }
+---
+kind: Acme.Api
+metadata: { name: api }
+evaluator: !ref evaluator
+---
+# Through two references: `space` has no labels, `load` one that is no string.
+kind: Views.Admin
+metadata: { name: admin }
+api: !ref api
+labels: { load: [user, 7] }
+names: [first, second, third]
+titles: [One, 2]
+---
+# Through one reference: `space` has no labels.
+kind: Views.Board
+metadata: { name: board }
+evaluator: !ref evaluator
+labels: { load: [user] }

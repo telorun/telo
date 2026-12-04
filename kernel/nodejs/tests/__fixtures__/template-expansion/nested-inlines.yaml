@@ -1,0 +1,44 @@
+# An emitted item holding an inline declaration that holds another: both are
+# extracted per element, named alike by the analysis and the kernel.
+kind: Telo.Application
+metadata: { name: NestedInlines }
+---
+kind: Telo.Definition
+metadata: { name: Leaf }
+capability: Telo.Invocable
+schema: { type: object, properties: { label: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Middle }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { leaf: { x-telo-ref: { kind: Self.Leaf, use: call } } }
+---
+kind: Telo.Definition
+metadata: { name: Outer }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { middle: { x-telo-ref: { kind: Self.Middle, use: call } } }
+---
+kind: Telo.Definition
+metadata: { name: Shelf }
+capability: Telo.Provider
+schema:
+  type: object
+  properties: { books: { type: object, additionalProperties: { type: string } } }
+resources:
+  - !for-each
+    metadata: { name: outers }
+    in: !cel "self.books"
+    as: book
+    emit:
+      kind: Self.Outer
+      middle:
+        kind: Self.Middle
+        leaf: { kind: Self.Leaf, label: !cel "book.value" }
+---
+kind: Self.Shelf
+metadata: { name: shelf }
+books: { red: Red, blue: Blue }

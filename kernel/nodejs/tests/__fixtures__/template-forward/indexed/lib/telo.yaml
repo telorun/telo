@@ -1,0 +1,113 @@
+kind: Telo.Library
+metadata:
+  name: IndexedForwardLib
+  version: 1.0.0
+  description: >-
+    Test fixture: a kind whose body repeats over a map it reaches through two
+    references and forwards each element's own configuration by its key, and
+    a list's by its index.
+exports: { kinds: [Source, Evaluator, Api, Form, Caption, Admin] }
+---
+kind: Telo.Definition
+metadata: { name: Source }
+capability: Telo.Invocable
+schema: { type: object, properties: { label: { type: string } } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: read }
+    value: !cel "self.label"
+invoke: !ref read
+---
+kind: Telo.Definition
+metadata: { name: Evaluator }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    sources:
+      type: object
+      additionalProperties: { x-telo-ref: { kind: Self.Source, use: dependency } }
+resources:
+  - { kind: Telo.Value, metadata: { name: read }, value: evaluator }
+invoke: !ref read
+---
+kind: Telo.Definition
+metadata: { name: Api }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { evaluator: { x-telo-ref: { kind: Self.Evaluator, use: dependency } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: read }, value: api }
+invoke: !ref read
+---
+# What a form was handed: its source's label, read past the reference, and its fields.
+kind: Telo.Definition
+metadata: { name: Form }
+capability: Telo.Invocable
+schema:
+  type: object
+  required: [source]
+  properties:
+    source: { x-telo-ref: { kind: Self.Source, use: dependency } }
+    fields: { type: array, items: { type: string }, default: [] }
+resources:
+  - kind: Telo.Value
+    metadata: { name: read }
+    value:
+      label: !cel "self.source.label"
+      fields: !cel "self.fields"
+invoke: !ref read
+---
+kind: Telo.Definition
+metadata: { name: Caption }
+capability: Telo.Invocable
+schema: { type: object, properties: { text: { type: string, default: untitled } } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: read }
+    value: !cel "self.text"
+invoke: !ref read
+---
+kind: Telo.Definition
+metadata: { name: Admin }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    api: { x-telo-ref: { kind: Self.Api, use: dependency } }
+    labels: { type: object, additionalProperties: { type: array, items: { type: string } } }
+    names: { type: array, items: { type: string } }
+    titles: { type: array, items: { type: string } }
+resources:
+  - !for-each
+    metadata: { name: forms }
+    in: !cel "self.api.evaluator.sources"
+    as: src
+    emit:
+      kind: Self.Form
+      source: !cel "self.api.evaluator.sources[src.key]"
+      fields: !cel "self.labels[src.key]"
+  - !for-each
+    metadata: { name: captions }
+    in: !cel "self.names"
+    as: n
+    emit:
+      kind: Self.Caption
+      text: !cel "self.titles[n.index]"
+  - kind: Telo.Sequence
+    metadata: { name: collect }
+    steps:
+      - !for-each
+        name: formResults
+        in: !cel "self.api.evaluator.sources"
+        as: src
+        emit:
+          invoke: !ref "forms[src.key]"
+      - !for-each
+        name: captionResults
+        in: !cel "self.names"
+        as: n
+        emit:
+          invoke: !ref "captions[n.index]"
+invoke: !ref collect

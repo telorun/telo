@@ -1,11 +1,13 @@
 # otlp
 
-Export Telo's structured log records and finished trace spans to an
-OpenTelemetry collector over OTLP/JSON.
+Export Telo's structured log records, finished trace spans and application
+metrics to an OpenTelemetry collector over OTLP.
 
 - `Otlp.Sink` — a log sink, declared in `logging.sinks` (below).
 - `Otlp.TraceSink` — a trace sink, declared in `tracing.sinks`: see
   [docs/otlp-trace-sink.md](docs/otlp-trace-sink.md).
+- `Otlp.MetricSink` — a metric sink, declared in `metrics.sinks`: see
+  [docs/otlp-metric-sink.md](docs/otlp-metric-sink.md).
 
 `Otlp.Sink` is a log sink: declare it as a resource, then point the root
 Application's `logging.sinks` at it with a `!ref`. It ships as a module rather

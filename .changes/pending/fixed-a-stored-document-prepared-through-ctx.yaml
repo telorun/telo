@@ -1,0 +1,8 @@
+units:
+  kernel: Fixed
+body: A stored document prepared through ctx.prepareDeclaration has each call's
+  plain-encoded inputs read against the target its reference resolves to — a target a
+  mapping fills is the declaration the caller's own reference reaches — so a duration
+  written as text reaches the target as a duration, and text its contract cannot read is
+  reported at its place. A target that resolves to nothing after a clean judgement fails
+  the preparation instead of leaving its inputs unread.

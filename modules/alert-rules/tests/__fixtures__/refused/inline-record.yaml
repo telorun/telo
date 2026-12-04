@@ -1,0 +1,31 @@
+kind: Telo.Application
+metadata:
+  name: InlineRecord
+  version: 1.0.0
+  description: A saved recording rule naming its target inline.
+imports: { AlertRules: ../../../, Fixture: ../memory-store }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+sources: { feed: { kind: Fixture.FeedSource, feed: !ref feed } }
+---
+kind: AlertRules.SaveGroup
+metadata: { name: save }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: saved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group: { name: g, interval: 1m, rules: [{ type: recording, name: copied, source: feed, record: { kind: Fixture.FeedRecord, feed: !ref feed } }] }

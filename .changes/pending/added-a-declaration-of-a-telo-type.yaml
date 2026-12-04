@@ -1,0 +1,8 @@
+units:
+  analyzer: Added
+body: "A declaration of a Telo.Type kind whose schema root carries
+  x-telo-synthesized-schema is a named shape: telo check registers the shape the root
+  computes under telo:<module>/<name>, and every shape reader reads it as it reads a
+  Telo.JsonSchema — contract typing (inputType: !ref <name>), a $ref to it, a rule's
+  resolve:, x-telo-context-from-root and a projection crossing it — whether the
+  declaration is named or written inline at a slot."

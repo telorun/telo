@@ -2,7 +2,7 @@
 
 Data files a renderer's tests read, so every renderer answers what `ui`
 answers. Each is one JSON object, `{ description, rows }`, every row carrying a
-`name` and the case's inputs and expected outcome. All seventeen ship with the
+`name` and the case's inputs and expected outcome. All twenty-one ship with the
 module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `rows`;
 `date-ranges.json` has `presets` beside its `rows`, and `listing-reads.json`
 `bars`.
@@ -19,6 +19,7 @@ module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `
 | `template-bindings.json` | the body a query's `input.body` template resolves to from the roots it reads |
 | `merge-patch.json` | the merge patch an edit form sends, and the `If-Match` a write carries |
 | `form-writes.json` | when entered values settle, what a form's `form` root holds, and when its `autosave` sends |
+| `form-placement.json` | what `form` and `data` read in a content tree under a query that follows a form: the record the drawn answer was read for, not a newer settled one |
 | `toasts.json` | how long a toast stays, how many show at once, which toasts are one, and what a toast's call does when pressed, dismissed or dropped while pending, its inputs failing or holding nothing included |
 | `delegated-outcomes.json` | the three outcomes of a delegated expression over its roots: a value, nothing, a failure |
 | `integer-binding.json` | how a root's JSON numbers are put in the representation its schema declares before an expression reads them |
@@ -26,6 +27,9 @@ module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `
 | `clock.json` | the cadence of the `clock` root: ticks, batching, redraw only on a changed result, deferral under hidden content, and the server-offset estimate |
 | `defaults.json` | the chains by which an application's defaults fill a control step, a page width and every other member an element leaves out |
 | `date-ranges.json` | a date range preset resolved against the server's clock in the delivered zone, what makes a preset unavailable, week numbers, stepping, the first instant of a day, and how a held range is written and read back |
+| `parsed-text.json` | what a parsed-text field shows, holds and asks its `parse` and `format` routes for, and whether a submission over it waits, is blocked or goes |
+| `held-values.json` | what a form field does with a stored value its control cannot enter, one of another branch of a union: shown read-only, sent unchanged, removable, replaceable by a value of the entered branch, still held to the model |
+| `issue-landing.json` | the field an issue of a 400 problem lands on, a field nested in an object field included, or that it lands under the form |
 
 ## `listing-reads.json`
 
@@ -302,6 +306,38 @@ checked where given. The rules the rows pin:
 A renderer applies the rows with its own timers; the requests a write makes are
 the mutation contract's, exercised by the renderer's own tests.
 
+## `parsed-text.json`
+
+Each row is one parsed-text field over the typing `pause`, a sequence of
+`steps`: a step says what happened and what is expected right after it. A step
+is a `start` (the field is placed holding that value, `null` for none), a
+`type` of text, an `elapse` of milliseconds, a `commit` (Enter, leaving the
+field), a `follow` (the form holds that entry now — a held value, another
+placement's) or an `answer` to the request sent `answer`-th in the row, `with`
+`{ value }` or `{ text }` for a success and `{ refused }` for a failure,
+carrying the text the field shows. `sent` lists the requests sent during the
+step (none when absent), each `{ parse: <text> }` or `{ format: <value> }`;
+`entry` is what the field holds — `text`, `value` (absent for none), `phase`
+and `error` — and `readiness` what a submission over it does, each checked
+where given.
+
+- A held value is formatted once for its text; until the answer the phase is
+  `held`, and a failure keeps the value held with the failure as `error`.
+- Typed text is read once typing pauses, or at a commit; while it is not read
+  the phase is `typing` and the value is the one held before.
+- The answer for older text than the field shows, or for a value no longer
+  held, is dropped: the latest edit wins.
+- Empty text leaves the value absent with no request, and text the value was
+  last read from or written as asks nothing.
+- A submission is `waiting` while the phase is `typing`, `blocked` once a text
+  was refused (`refused`, `error` its words), and `ready` otherwise.
+
+Only `value` is the record's: it is what a write sends and what kept state
+keeps; the text is never sent or kept. The requests are `POST { text }`
+answering `{ value }` and `POST { value }` answering `{ text }`; a `400` whose
+issue points at `/body/text` is worded as the renderer's validation words that
+issue, any other failure as its problem's `detail` or what its status stands for.
+
 ## `toasts.json`
 
 One row is one board of toasts, a sequence of `steps`; each step says what
@@ -491,3 +527,18 @@ The rules the rows pin:
 (`presetRange`, `presetUnavailable`, `weekNumber`, `wholeWeekNumber`,
 `stepRange`, `dayStartInstant`, `writeHeldRange`, `readHeldRange`,
 `readKeptRange`, over `dayIn`); a renderer holds its own to the same rows.
+
+## `issue-landing.json`
+
+Each row is a field tree and one issue `pointer`. A field is `{ property, type,
+fields? }`, `fields` the nested fields of an `object` field. `at` is the place
+the issue lands on, or `null` where it lands under the form:
+
+- An issue within the body lands on the field its pointer names after `/body`,
+  and a pointer going on below a field that is no object field lands on it.
+- Below an object field the pointer's next segment names a nested field, and so
+  on down: the issue lands on the deepest field the pointer names, the object
+  field itself where no nested field is named.
+- A place is its properties joined by `/`, each segment written with `~` as
+  `~0` and `/` as `~1`.
+- An issue outside the body, or naming no field, lands under the form.

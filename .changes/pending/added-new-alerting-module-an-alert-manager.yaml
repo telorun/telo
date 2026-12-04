@@ -1,0 +1,12 @@
+units:
+  modules/alerting: Added
+body: "New alerting module: an alert manager inside the application. Alerting.PostAlerts
+  deduplicates alerts by labels; Alerting.StoredManager routes them through a tree of
+  matchers, groups and paces notifications (groupWait, groupInterval, repeatInterval),
+  mutes them with silences, inhibit rules and time windows read in a time zone, and
+  keeps acknowledgements; Alerting.Receiver delivers each notification through named
+  integrations whose inputs are typed CEL over the notification;
+  Alerting.EscalationPolicy tells more receivers while a group goes unacknowledged;
+  Alerting.Dispatcher delivers at least once, in order, with retries, from any number of
+  replicas over one Alerting.Store. Every change is announced as a domain event inside
+  its transaction."

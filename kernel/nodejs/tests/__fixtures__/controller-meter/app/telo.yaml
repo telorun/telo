@@ -1,0 +1,19 @@
+# Resources of the probe kinds, recording through their contexts' meters, with
+# every exported point written as one JSON record on stdout.
+kind: Telo.Application
+metadata: { name: ControllerMeterApp, version: 1.0.0 }
+imports: { Probes: .. }
+logging:
+  sinks:
+    - { kind: Telo.ConsoleSink, destination: stdout, encoding: json }
+metrics:
+  sinks:
+    - { kind: Telo.LogMetricSink, interval: 1s }
+---
+kind: Probes.JsMeterProbe
+metadata: { name: jsProbe }
+prefix: acme.js
+---
+kind: Probes.RustMeterProbe
+metadata: { name: rustProbe }
+prefix: acme.rust

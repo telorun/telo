@@ -1,0 +1,100 @@
+kind: Telo.Application
+metadata:
+  name: PrometheusReexports
+  version: 1.0.0
+  description: |
+    One import of the Prometheus module declares every kind and resource it
+    re-exports: instruments, recording, every query kind, the shared expression
+    shape and the runtime's own instruments.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../, Store: ../../metrics/tests/__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 3650d
+---
+kind: Metrics.Counter
+metadata: { name: counter }
+name: reexport.counter
+---
+kind: Metrics.UpDownCounter
+metadata: { name: upDown }
+name: reexport.up_down
+---
+kind: Metrics.Histogram
+metadata: { name: histogram }
+name: reexport.histogram
+---
+kind: Metrics.Gauge
+metadata: { name: gauge }
+name: reexport.gauge
+---
+kind: Telo.Value
+metadata: { name: observed }
+value: { measurements: [{ attributes: {}, value: 1 }] }
+---
+kind: Metrics.ObservableCounter
+metadata: { name: observableCounter }
+name: reexport.observable_counter
+observe: !ref observed
+---
+kind: Metrics.ObservableUpDownCounter
+metadata: { name: observableUpDown }
+name: reexport.observable_up_down
+observe: !ref observed
+---
+kind: Metrics.ObservableGauge
+metadata: { name: observableGauge }
+name: reexport.observable_gauge
+observe: !ref observed
+---
+kind: Metrics.Query
+metadata: { name: runtimeQuery }
+source: !ref store
+expr: { metric: !ref Metrics.dispatchDuration }
+---
+kind: Telo.Value
+metadata: { name: expression }
+outputType: !ref Metrics.Expression
+value: { metric: reexport.gauge }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: record
+    invoke: { kind: Metrics.Record, instrument: !ref counter }
+    inputs: { value: 1 }
+  - name: query
+    invoke: !ref runtimeQuery
+    inputs: { time: "2026-01-01T00:00:00Z" }
+  - name: evaluate
+    invoke: { kind: Metrics.Evaluate, source: !ref store }
+    inputs: { time: "2026-01-01T00:00:00Z", expr: { metric: reexport.gauge } }
+  - name: evaluateRange
+    invoke: { kind: Metrics.EvaluateRange, source: !ref store }
+    inputs: { start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:01:00Z", step: 1m, expr: { metric: reexport.gauge } }
+  - name: series
+    invoke: { kind: Metrics.Series, source: !ref store }
+    inputs: { match: [{ metric: reexport.gauge }], start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:01:00Z" }
+  - name: labelNames
+    invoke: { kind: Metrics.LabelNames, source: !ref store }
+    inputs: { start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:01:00Z" }
+  - name: labelValues
+    invoke: { kind: Metrics.LabelValues, source: !ref store }
+    inputs: { label: __name__, start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:01:00Z" }
+  - name: metadata
+    invoke: { kind: Metrics.Metadata, source: !ref store }
+    inputs: { metric: reexport.gauge }
+  - name: exemplars
+    invoke: { kind: Metrics.Exemplars, source: !ref store }
+    inputs: { expr: { metric: reexport.gauge }, start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:01:00Z" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        series: !cel "steps.series.result.series"
+        labelNames: !cel "steps.labelNames.result.names"
+        metadata: !cel "steps.metadata.result"
+        exemplars: !cel "steps.exemplars.result.series"
+      expected: { series: [], labelNames: [], metadata: {}, exemplars: [] }

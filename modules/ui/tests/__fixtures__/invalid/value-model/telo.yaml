@@ -1,0 +1,33 @@
+# A parsed-text field over a property holding another shape than its
+# `valueModel` names, in a form and in a prompt.
+kind: Telo.Library
+metadata:
+  name: UiInvalidValueModel
+  version: 1.0.0
+  description: Test fixture exporting a form and a prompt whose parsed-text field names another shape than its property holds.
+imports: { Ui: ../../../../ }
+exports: { resources: [valueModel, promptValueModel] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema: { type: object, required: [x, y], properties: { x: { type: integer }, y: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Size }
+schema: { type: object, required: [width, height], properties: { width: { type: integer }, height: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Shape }
+schema: { type: object, properties: { at: { $ref: "telo://Self/Point" } } }
+---
+kind: Ui.Form
+metadata: { name: valueModel }
+model: !ref Shape
+fields:
+  - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Size, parse: /api/size/parse, format: /api/size/format }
+---
+kind: Ui.Prompt
+metadata: { name: promptValueModel }
+model: !ref Shape
+fields:
+  - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Size, parse: /api/size/parse, format: /api/size/format }

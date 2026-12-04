@@ -1,0 +1,15 @@
+# A query grouping by a column its table does not declare.
+kind: Telo.Library
+metadata: { name: PropertyNameUndeclaredLib }
+imports: { Kinds: ../../kinds }
+exports: { resources: [byReasn] }
+---
+kind: Kinds.Table
+metadata: { name: dispatches }
+columns:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { reason: { type: string } } }
+---
+kind: Kinds.Query
+metadata: { name: byReasn }
+expr: { group: [reasn], of: { scan: !ref dispatches } }

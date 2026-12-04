@@ -1,0 +1,145 @@
+# What an empty answer, a failed answer and an answer past the group's limit
+# mean, rule by rule: an alert labelled `rule_state`, one alert of the rule,
+# nothing, or every alert left as it was; and a firing alert kept firing for
+# `keepFiringFor` after its sample stops being active — a window wide enough
+# that a late pass still falls inside it.
+kind: Telo.Application
+metadata:
+  name: AlertRulesNoDataAndErrors
+  version: 1.0.0
+  description: onNoData, onError, limit and keepFiringFor.
+lang: en
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: empty }
+---
+kind: Fixture.Feed
+metadata: { name: failing }
+---
+kind: Fixture.Feed
+metadata: { name: sticky }
+---
+kind: Fixture.Feed
+metadata: { name: held }
+---
+kind: Fixture.Feed
+metadata: { name: crowded }
+---
+kind: Fixture.SetFeed
+metadata: { name: setFailing }
+feed: !ref failing
+---
+kind: Fixture.SetFeed
+metadata: { name: setSticky }
+feed: !ref sticky
+---
+kind: Fixture.SetFeed
+metadata: { name: setHeld }
+feed: !ref held
+---
+kind: Fixture.SetFeed
+metadata: { name: setCrowded }
+feed: !ref crowded
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+kind: AlertRules.RuleGroup
+metadata: { name: states }
+store: !ref store
+name: states
+interval: 100ms
+limit: 1
+rules:
+  - kind: AlertRules.AlertingRule
+    name: Silent
+    source: { kind: Fixture.FeedSource, feed: !ref empty }
+  - kind: AlertRules.AlertingRule
+    name: SilentOk
+    source: { kind: Fixture.FeedSource, feed: !ref empty }
+    onNoData: ok
+  - kind: AlertRules.AlertingRule
+    name: Broken
+    source: { kind: Fixture.FeedSource, feed: !ref failing }
+  - kind: AlertRules.AlertingRule
+    name: BrokenAlerting
+    source: { kind: Fixture.FeedSource, feed: !ref failing }
+    onError: alerting
+  - kind: AlertRules.AlertingRule
+    name: Sticky
+    source: { kind: Fixture.FeedSource, feed: !ref sticky }
+    keepFiringFor: 2s
+    onNoData: ok
+  - kind: AlertRules.AlertingRule
+    name: Held
+    source: { kind: Fixture.FeedSource, feed: !ref held }
+    onError: keepLast
+  - kind: AlertRules.AlertingRule
+    name: Crowded
+    source: { kind: Fixture.FeedSource, feed: !ref crowded }
+    onError: ok
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - { name: fail, invoke: !ref setFailing, inputs: { fail: true } }
+  - { name: stick, invoke: !ref setSticky, inputs: { samples: [{ labels: { service: a }, value: 1 }] } }
+  - { name: hold, invoke: !ref setHeld, inputs: { samples: [{ labels: { service: a }, value: 1 }] } }
+  - name: crowd
+    invoke: !ref setCrowded
+    inputs: { samples: [{ labels: { service: a }, value: 1 }, { labels: { service: b }, value: 1 }] }
+  - { name: first, invoke: !ref evaluated, inputs: { group: states } }
+  - name: firstStates
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        series: !cel "steps.first.result.series.map(s, [s.labels, s.state])"
+        health: !cel "steps.first.result.rules.map(r, [r.name, r.health])"
+        crowded: !cel "steps.first.result.rules.filter(r, r.name == 'Crowded')[0].lastError"
+      expected:
+        series:
+          - [{ alertname: Broken, rule_state: error }, firing]
+          - [{ alertname: BrokenAlerting }, firing]
+          - [{ alertname: Held, service: a }, firing]
+          - [{ alertname: Silent, rule_state: noData }, firing]
+          - [{ alertname: Sticky, service: a }, firing]
+        health: [[Silent, ok], [SilentOk, ok], [Broken, error], [BrokenAlerting, error], [Sticky, ok], [Held, ok], [Crowded, error]]
+        crowded: "the rule produced 2 alerts, more than the group's limit of 1"
+  - { name: unstick, invoke: !ref setSticky, inputs: { samples: [] } }
+  - { name: breakHeld, invoke: !ref setHeld, inputs: { fail: true } }
+  - { name: second, invoke: !ref evaluated, inputs: { group: states } }
+  - name: kept
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        kept: !cel "steps.second.result.series.filter(s, s.rule in ['Sticky', 'Held']).map(s, [s.rule, s.state])"
+        held: !cel "steps.second.result.rules.filter(r, r.name == 'Held')[0].health"
+      expected:
+        kept: [[Held, firing], [Sticky, firing]]
+        held: error
+  - { name: later, invoke: !ref evaluated, inputs: { group: states } }
+  - name: untilUnstuck
+    while: !cel "steps.later.result.series.exists(s, s.rule == 'Sticky')"
+    maxIterations: 80
+    do:
+      - { name: later, invoke: !ref evaluated, inputs: { group: states } }
+  - name: resolved
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.later.result.series.map(s, s.rule)"
+      expected: [Broken, BrokenAlerting, Held, Silent]

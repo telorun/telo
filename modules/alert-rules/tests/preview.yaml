@@ -1,0 +1,152 @@
+# Preview evaluates one rule over a past range at each interval, holding pending
+# and firing as `for` and `keepFiringFor` say, and writes nothing: a definition
+# not yet saved, a saved rule and a declared one alike. Its answer lists at most
+# 500 alerts and counts the rest.
+kind: Telo.Application
+metadata:
+  name: AlertRulesPreview
+  version: 1.0.0
+  description: Previewing alerting rules over a past range.
+lang: en
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.SetFeed
+metadata: { name: setFeed }
+feed: !ref feed
+---
+kind: Fixture.FeedSource
+metadata: { name: feedSource }
+feed: !ref feed
+---
+# Above 5 for the first five seconds of every ten, below after.
+kind: Telo.Sequence
+metadata: { name: wave }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [time], properties: { time: { x-telo-type: Telo.Timestamp } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [samples]
+    properties:
+      samples:
+        type: array
+        items:
+          type: object
+          required: [labels, value]
+          properties: { labels: { type: object, required: [service], properties: { service: { type: string } } }, value: { type: number } }
+steps:
+  - { name: second, value: !cel "inputs.time.getSeconds()" }
+outputs: { samples: !cel "[{'labels': {'service': 'a'}, 'value': steps.second.result % 10 < 5 ? 7.0 : 1.0}]" }
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+kind: Fixture.Received
+metadata: { name: received }
+inbox: !ref manager
+---
+# Not a boot target: nothing evaluates or posts while the previews run.
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [!ref manager]
+sources: { feed: !ref feedSource, wave: !ref wave }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: checks }
+store: !ref store
+name: checks
+interval: 500ms
+rules: [{ kind: AlertRules.AlertingRule, name: HighValue, source: { kind: Fixture.FeedSource, feed: !ref feed }, condition: !cel "sample.value > 5.0" }]
+---
+kind: AlertRules.Preview
+metadata: { name: preview }
+ruler: !ref ruler
+---
+kind: AlertRules.ListGroups
+metadata: { name: list }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: unsaved
+    invoke: !ref preview
+    inputs:
+      rule: { type: alerting, name: Wave, source: wave, condition: "sample.value > 5.0", for: 2s, keepFiringFor: 2s, annotations: { summary: "{$service} at {$value}" } }
+      start: "2026-01-01T00:00:00Z"
+      end: "2026-01-01T00:00:09Z"
+      interval: 1s
+  - name: wave
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.unsaved.result"
+      expected:
+        evaluations: 10
+        failed: 0
+        lastError: null
+        truncated: 0
+        alerts:
+          - labels: { alertname: Wave, service: a }
+            annotations: { summary: a at 7 }
+            value: 7
+            activeAt: !cel "timestamp('2026-01-01T00:00:00Z')"
+            firedAt: !cel "timestamp('2026-01-01T00:00:02Z')"
+            resolvedAt: !cel "timestamp('2026-01-01T00:00:06Z')"
+  - name: saved
+    invoke: { kind: AlertRules.SaveGroup, ruler: !ref ruler }
+    inputs:
+      actor: { kind: user, id: ada }
+      group: { name: waves, interval: 5s, rules: [{ type: alerting, name: Wave, source: wave, condition: "sample.value > 5.0" }] }
+  - { name: before, invoke: !ref list }
+  - name: ofSaved
+    invoke: !ref preview
+    inputs: { rule: { group: waves, name: Wave }, start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:00:19Z" }
+  - name: refusals
+    try:
+      - name: backwards
+        invoke: !ref preview
+        inputs: { rule: { group: waves, name: Wave }, start: "2026-01-01T00:00:10Z", end: "2026-01-01T00:00:00Z" }
+    catch:
+      - { name: backwards, value: !cel "{'code': error.code, 'data': error.data}" }
+  - name: invalid
+    try:
+      - name: invalidOutcome
+        invoke: !ref preview
+        inputs: { rule: { type: alerting, name: Wave, source: wave, condition: "sample.valu > 5.0" }, start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:00:09Z" }
+    catch:
+      - { name: invalidOutcome, value: !cel "error.data.issues.map(i, [i.pointer, i.code])" }
+  - name: many
+    invoke: !ref setFeed
+    inputs: { samples: !cel "range(600).map(i, {'labels': {'service': 's' + string(i)}, 'value': 7.0})" }
+  - name: ofDeclared
+    invoke: !ref preview
+    inputs: { rule: { group: checks, name: HighValue }, start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:00:01Z" }
+  - { name: after, invoke: !ref list }
+  - { name: posted, invoke: !ref received }
+  - name: answers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        ofSaved: !cel "[steps.ofSaved.result.evaluations, steps.ofSaved.result.alerts.map(a, [string(a.activeAt), a.firedAt != null, a.resolvedAt != null])]"
+        backwards: !cel "steps.backwards.result"
+        invalid: !cel "steps.invalidOutcome.result"
+        ofDeclared: !cel "[steps.ofDeclared.result.evaluations, size(steps.ofDeclared.result.alerts), steps.ofDeclared.result.truncated]"
+        unchanged: !cel "steps.after.result == steps.before.result"
+        posted: !cel "steps.posted.result.calls"
+      expected:
+        ofSaved: [4, [["2026-01-01T00:00:00Z", true, true], ["2026-01-01T00:00:10Z", true, true]]]
+        backwards: { code: PREVIEW_INVALID, data: { reason: the range ends before it starts } }
+        invalid: [[/rule/condition, CEL_UNKNOWN_FIELD]]
+        ofDeclared: [3, 500, 100]
+        unchanged: true
+        posted: 0

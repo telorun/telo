@@ -1,0 +1,76 @@
+kind: Telo.Application
+metadata:
+  name: MonitoringExampleTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/monitoring` with its metric above the rule's threshold and
+    waits for the stand-in mailbox to receive the firing alert's email, then
+    reads the console's alert list and rule groups and opens the rules page over
+    the same run.
+imports:
+  App: ../../../modules/app
+  Timer: ../../../modules/timer
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+# Resolved against the working directory, so the database path built from it is
+# absolute, which the child's host-path variable accepts from a caller.
+variables:
+  scratchDir:
+    env: MONITORING_TEST_SCRATCH_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 19556, mailbox: 19557 }
+    variables:
+      port: 19556
+      # A fresh database per run: the file outlives the test.
+      dbFile: !cel "variables.scratchDir.joinPath('monitoring-test-' + uuidv4() + '.db')"
+      recipient: oncall@example.com
+      queueDepth: 40
+      recordEvery: 1s
+      evaluateEvery: 1s
+      groupWait: 0s
+targets:
+  - !ref app
+steps:
+  - name: read
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19557/messages", method: GET }
+  - name: untilDelivered
+    while: !cel "size(steps.read.result.body.messages) < 1"
+    maxIterations: 200
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+      - name: read
+        invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19557/messages", method: GET }
+  - name: alerts
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19556/api/alerting/alerts", method: GET }
+  - name: groups
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19556/api/rules/groups", method: GET }
+  - name: rulesPage
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19556/rules", method: GET }
+  - name: delivered
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        to: !cel "steps.read.result.body.messages.map(m, m.to)"
+        subject: !cel "steps.read.result.body.messages.map(m, m.subject)"
+        alerts: !cel "steps.alerts.result.body.alerts.map(a, [a.name, a.summary])"
+        groups: !cel "steps.groups.result.body.groups.map(g, [g.name, g.declared, g.rules])"
+        rulesPage: !cel "steps.rulesPage.result.status"
+      expected:
+        to: [oncall@example.com]
+        subject: ["[firing] QueueBacklog"]
+        alerts:
+          - [QueueBacklog, Queue orders holds 40 messages]
+        groups:
+          - [queue, true, 1]
+        rulesPage: 200

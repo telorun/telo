@@ -522,6 +522,30 @@ gives a `bar` inside `chat-header` none of its own, the header being the bar.
 | `split` | the node's root; `data-frame` is how the aside is set against the content: `framed` two panels with a gap, `flush` one panel round both halves with one divider between them, `data-side` is the aside's side, `data-state` is `open` with the aside beside the content, `collapsed` with it folded to a rail, `compact` with it in the compact surface |
 | `split-content` | what the aside sits beside |
 
+### Time series chart
+
+A [`time-series-chart` node](time-series-chart.md): a legend of toggles above one SVG plot, and a readout under it
+while the pointer or the arrow keys hold an instant. A series' colour is `data-series`; a theme draws the eight
+from its own tokens, in the stroke of a line or the fill of an area.
+
+| Part | Is |
+| --- | --- |
+| `time-series-chart` | the node's root |
+| `time-series-legend` | the toggles, a `group`, with the reset control after them |
+| `time-series-legend-item` | one series' toggle, a button whose `aria-pressed` says whether the series is drawn |
+| `time-series-reset` | the button returning a zoomed chart to its whole range |
+| `time-series-plot` | the `svg`, focusable: arrow keys move the readout, `+` and `-` zoom |
+| `time-series-grid` | a horizontal gridline, an `svg` line |
+| `time-series-axis` | an axis label, `svg` text |
+| `time-series-line` | a series' line, an `svg` path; a run of one point is a `circle` |
+| `time-series-area` | the filled area under a series' line, or between it and the series below when stacked |
+| `time-series-cursor` | the vertical line at the instant the readout holds |
+| `time-series-selection` | the span being dragged to zoom into |
+| `time-series-readout` | the values of every shown series at one instant |
+| `time-series-readout-time` | the instant, a `time` |
+| `time-series-readout-item` | one series' name and value, its value the word for none where it has a gap |
+| `time-series-empty` | drawn instead of the plot when no series holds a value in the range |
+
 ### Aside
 
 The `aside` parts are the same in a split view and in a layout.
@@ -732,6 +756,11 @@ near the viewport; a page out of view stands in at its height, with no part.
 | `slider-value` | the slider's position as text, after its track |
 | `options-more` | the button reading more options of a choice drawn side by side, while its source has more |
 | `option-hint` | the hint an option source gives beside an option's label |
+| `entries` | a key-value field's rows and the button adding one, inside the field's `field-group` |
+| `entry` | one row: its key box, its value's control or `held-value`, and its `entry-remove` |
+| `entry-add` | the button adding a row |
+| `entry-remove` | the button removing a row, or a value held read-only |
+| `held-value` | a value a field holds that its control cannot enter, one of another branch of a union, drawn read-only as its JSON with an `entry-remove` button |
 
 ### Picker
 
@@ -1032,6 +1061,8 @@ listed.
 | `data-actions="…"` | `inside`, `outside`: where the composer's buttons sit | `chat-composer` |
 | `data-role="…"` | `user`, `assistant`: who wrote a message | `chat-message` |
 | `data-status="…"` | `running`, `done`, `failed` — a tool call's; `pending`, `approved`, `rejected` — an approval's; `uploading`, `failed` — an attached file's | `chat-tool`, `chat-approval`, `chat-attachment-item` |
+| `data-mode="…"` | `line`, `area`: whether a time series chart draws each series as a line or a filled area | `time-series-chart` |
+| `data-series="…"` | `0` to `7`: which colour of the cycle a series takes, by its place in the chart's list, so a series has one colour in the legend, the plot and the readout | `time-series-legend-item`, `time-series-line`, `time-series-area`, `time-series-readout-item` |
 | `data-level="…"` | `1` to `6`: a heading's depth | `markdown-heading` |
 | `data-token="…"` | `comment`, `string`, `number`, `keyword`, `constant`, `function`, `type`, `operator`, `punctuation`, `property`, `variable`, `inserted`, `deleted` — what a highlighted run of code is | `markdown-token` |
 | `data-style="…"` | the node's or the rule's style names, space-separated | wherever a style applies |

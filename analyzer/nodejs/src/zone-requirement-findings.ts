@@ -33,6 +33,7 @@ import {
   type AlternativeOption,
   type ConditionedExpansion,
   type ChoiceDecider,
+  type ConditionedDeclaration,
   type World,
 } from "./conditioned-expansion.js";
 import type { ConditionedNameIndex } from "./conditioned-name-index.js";
@@ -43,9 +44,12 @@ import type { ModuleDocuments } from "./module-documents.js";
 import type { Condition } from "./presence-condition.js";
 import { importAnchoredDiagnostic, importReach, type ReachingImport } from "./reaching-import.js";
 import { NOT_AN_INPUT, resourceInputBinding } from "./resource-input-binding.js";
+import { injectedNeedOf } from "./need-type.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import {
+  acceptedFor,
   acceptedZones,
+  acceptsKind,
   attributesMissingWhy,
   BOOT_TARGETS_WHY,
   canonicalOf,
@@ -54,8 +58,16 @@ import {
   exportNameOf,
   exportUnsatisfiable,
   importsClosure,
-  refName,
+  aliasedReach,
+  declarationIdentity,
+  instancePathOf,
+  keyReference,
+  rebasedCorrelation,
+  type CorrelationSite,
+  type KeyReference,
+  writerModuleOf,
   requirementEdgeVerdict,
+  requirementKey,
   requirementMessage,
   requirementSeeds,
   requirementSlotsOf,
@@ -65,11 +77,11 @@ import {
   type ZoneRequirementSpec,
 } from "./resolve-zone-requirements.js";
 import type { ScopeSite } from "./scope-address.js";
-import { importPathOf } from "./scoped-name-resolver.js";
+import { importPathOf, referenceLookup } from "./scoped-name-resolver.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { readDeadBranches, type PassTable } from "./union-passes.js";
 import type { DeadBranchRun } from "./world-reader.js";
-import { readProvidesZone } from "./zone-slot.js";
+import { readProvidesZone, readZoneEnlists } from "./zone-slot.js";
 
 const SOURCE = "telo-analyzer";
 type Keys = readonly (string | number)[];
@@ -84,6 +96,8 @@ export interface ZoneRequirementInputs {
   readonly rootModules: ReadonlySet<string>;
   readonly moduleDocuments?: readonly ModuleDocuments[];
   readonly cache?: ZoneExportCache;
+  /** How a message names a node of `declaration`'s own, where not by its name. */
+  readonly shownAs?: (declaration: ConditionedDeclaration) => string | undefined;
   /** The branches no configuration takes, each projected once. */
   readonly deadBranches: readonly DeadBranchRun[];
 }
@@ -104,11 +118,13 @@ interface ZoneWorld<T> extends GraphWorld<T> {
 }
 
 interface Requirement {
-  readonly zone: string;
-  readonly accepted: ReadonlySet<string>;
+  /** Absent = kindless: any zone declaring every one of {@link attributes}. */
+  readonly zone?: string;
+  readonly accepted?: ReadonlySet<string>;
   readonly attributes: readonly string[];
   /** The correlated declaration site, as {@link correlationOf} keys it. */
   readonly correlation?: string;
+  readonly correlationAt?: CorrelationSite;
   readonly correlationLabel?: string;
   readonly correlationName?: string;
   readonly correlationInput?: string;
@@ -126,6 +142,8 @@ interface Found<T> {
 
 const moduleOf = (manifest: ResourceManifest): string | undefined =>
   (manifest.metadata as { module?: string } | undefined)?.module;
+const sourceOf = (node: ResourceGraphNode): string =>
+  (node.manifest.metadata as { source?: string } | undefined)?.source ?? "";
 
 export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTable {
   const { graph, union, names, defs, aliases, aliasesByModule, rootModules } = inputs;
@@ -138,13 +156,17 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
   const imports = importsClosure(manifests);
 
   const resourceOf = (id: string): ResourceGraphNode => graph.node(id)!.node as ResourceGraphNode;
+  const shownAs = (id: string): string | undefined => {
+    const held = graph.node(id)!;
+    return held.keys.length === 0 ? inputs.shownAs?.(held.declaration) : undefined;
+  };
   const shownName = (id: string): string => {
     const node = resourceOf(id);
-    return shownDeclaration(node.kind, node.name, node.manifest);
+    return shownAs(id) ?? shownDeclaration(node.kind, node.name, node.manifest);
   };
   const labelOf = (id: string): string => {
     const node = resourceOf(id);
-    return isGeneratedDeclaration(node.manifest) ? shownName(id) : `${node.kind} '${node.name}'`;
+    return shownAs(id) ?? (isGeneratedDeclaration(node.manifest) ? shownName(id) : `${node.kind} '${node.name}'`);
   };
   /** A declaration site's identity: a scope member by its scope, an extracted
    *  declaration by where it is written, anything else by its file and name. */
@@ -153,7 +175,13 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
     const node = held.node as ResourceGraphNode;
     if (held.extracted) return `extracted\0${id}`;
     if (held.site) return `${held.owner ?? ""}\0${held.site.field}\0${node.name}`;
-    return `${(node.manifest.metadata as { source?: string } | undefined)?.source ?? ""}\0${node.name}`;
+    return declarationIdentity(sourceOf(node), pathOf(node.manifest), node.name);
+  };
+  const correlationAtOf = (id: string): CorrelationSite | undefined => {
+    const held = graph.node(id)!;
+    if (held.extracted || held.site) return undefined;
+    const node = held.node as ResourceGraphNode;
+    return { source: sourceOf(node), path: [...pathOf(node.manifest)], name: node.name };
   };
 
   // Scope members in the order a run's graph declares them: by holder, then
@@ -174,6 +202,15 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
     .map((entry) => entry.node);
   const moduleScope = graph.resourceNodes().flatMap((n) => graph.readingsOf(n.id).filter((r) => !r.site));
   const allResources = [...moduleScope, ...scopedNodes];
+  const byName = new Map<string, ResourceManifest[]>();
+  for (const n of moduleScope) {
+    const resource = n.node as ResourceGraphNode;
+    const list = byName.get(resource.name);
+    if (list) list.push(resource.manifest);
+    else byName.set(resource.name, [resource.manifest]);
+  }
+  const pathOf = (manifest: ResourceManifest): readonly string[] =>
+    instancePathOf(manifest, (name) => byName.get(name) ?? []);
 
   function project<T>(world: ZoneWorld<T>): { found: Found<T>[] } {
     const L = world.logic;
@@ -199,14 +236,31 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
     );
     const orOf = (items: readonly { held: T }[]): T => items.reduce((all, i) => L.or(all, i.held), L.FALSE);
 
-    /** What `name`, written in `from`, names: its own scope's member, else what
-     *  an importer supplied for a library input of that name, else the name in
-     *  the module. */
-    const resolveName = (name: string, from: HeldGraphNode): Named<T>[] => {
+    /** What `ref`, written in `from`, names, resolved where it was written:
+     *  through the writer's import for an alias; else its own scope's member,
+     *  else what an importer supplied for a library input of that name, else
+     *  the name in the writer's module instance. A need is never crossed. */
+    const resolveRef = (ref: KeyReference, from: HeldGraphNode): Named<T>[] =>
+      resolveWritten(ref, from).map((o) =>
+        o.to !== undefined && injectedNeedOf(resourceOf(o.to).manifest) ? { ...o, to: undefined, scoped: false } : o,
+      );
+    const resolveWritten = (ref: KeyReference, from: HeldGraphNode): Named<T>[] => {
       const manifest = (from.node as ResourceGraphNode).manifest;
-      const module = moduleOf(manifest);
-      const located = world.locate(name, module, from.site);
-      const bound = inputsBound.bound(name, module, importPathOf(manifest));
+      const path = pathOf(manifest);
+      const lookup = referenceLookup(ref, undefined, () => undefined);
+      if (lookup?.by === "bound") {
+        return lookup.within
+          ? world.locate(ref.name, lookup.module, lookup.within)
+          : world.inModule(ref.name, lookup.module ?? "", lookup.importPath);
+      }
+      if (ref.alias !== undefined) {
+        const reach = aliasedReach(ref.alias, manifest, path, aliases, aliasesByModule);
+        return reach ? world.inModule(ref.name, reach.module, reach.importPath) : [];
+      }
+      const module = writerModuleOf(manifest);
+      const instance = path.length > 0 ? world.inModule(ref.name, module ?? "", path) : [];
+      const located = instance.some((o) => o.to !== undefined) && !from.site ? instance : world.locate(ref.name, module, from.site);
+      const bound = inputsBound.bound(ref.name, module, path.length > 0 ? path : undefined);
       if (bound === NOT_AN_INPUT) return located;
       const member = located.filter((o) => o.scoped && o.to !== undefined);
       const rest = L.not(orOf(member));
@@ -259,9 +313,9 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
           if (i === 0) places.push({ node: start, keys, context: start, held: remaining });
           else {
             for (const v of values) {
-              const name = refName(v.value);
-              if (name === undefined) continue;
-              for (const target of resolveName(name, v.context)) {
+              const ref = keyReference(v.value);
+              if (ref === undefined) continue;
+              for (const target of resolveRef(ref, v.context)) {
                 if (target.to === undefined) continue;
                 const at = L.and(v.held, target.held);
                 if (L.isFalse(at)) continue;
@@ -278,9 +332,9 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
         });
         const hits: Named<T>[] = [];
         for (const v of values) {
-          const name = refName(v.value);
-          if (name === undefined) continue;
-          for (const target of resolveName(name, v.context)) {
+          const ref = keyReference(v.value);
+          if (ref === undefined) continue;
+          for (const target of resolveRef(ref, v.context)) {
             if (target.to === undefined) continue;
             const at = L.and(v.held, target.held);
             if (!L.isFalse(at)) hits.push({ to: target.to, scoped: target.scoped, held: at });
@@ -291,6 +345,39 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
       }
       if (!L.isFalse(remaining)) out.push({ to: undefined, scoped: false, held: remaining });
       return out;
+    };
+
+    /** Every declaration a zone keyed on `keys` is keyed on, each where it
+     *  holds: the keys, then breadth-first what each one's kind enlists
+     *  (`x-telo-zone-enlists`), read from that declaration where it was
+     *  written. Only the part of a reach not already known is walked on, so a
+     *  cycle ends. */
+    const keyedOn = (keys: readonly Named<T>[]): Map<string, T> => {
+      const known = new Map<string, T>();
+      const queue: { id: string; held: T }[] = [];
+      const add = (id: string, held: T): void => {
+        const prior = known.get(id) ?? L.FALSE;
+        const fresh = L.and(held, L.not(prior));
+        if (L.isFalse(fresh)) return;
+        known.set(id, L.or(prior, fresh));
+        queue.push({ id, held: fresh });
+      };
+      for (const key of keys) if (key.to !== undefined) add(key.to, key.held);
+      for (let i = 0; i < queue.length; i++) {
+        const { id, held } = queue[i]!;
+        const resource = resourceOf(id);
+        const enlists = readZoneEnlists(
+          defs.effectiveSchemaOf(resolveDef(resource.kind, moduleOf(resource.manifest))) as Record<string, any> | undefined,
+        );
+        if (enlists.length === 0) continue;
+        const node = graph.node(id)!;
+        for (const pointer of enlists) {
+          for (const hit of resolveKey(node, node.keys, [pointer], held)) {
+            if (hit.to !== undefined) add(hit.to, hit.held);
+          }
+        }
+      }
+      return known;
     };
 
     const reportable = (manifest: ResourceManifest): boolean => {
@@ -329,7 +416,8 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
       found.push({
         held: at,
         render: (read) => {
-          const relative = graph.relativePathBy(edge.owner, edge.keys, read);
+          // A dispatch into a body entry is written in no declaration.
+          const relative = edge.target.form === "entry" ? edge.edge.path : graph.relativePathBy(edge.owner, edge.keys, read);
           const path = [...via, `${shownName(caller)}.${relative}`].join(" → ");
           const message = requirementMessage(req, path, why);
           // Arising from what the consumer composes, no library's own check reports it.
@@ -367,7 +455,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
           ? exportNameOf(rootLibraries, resourceOf(id).manifest, resourceOf(id).name)
           : undefined;
       if (exportName !== undefined) {
-        const firstKey = `${exportName}\0${req.zone}\0${req.correlation ?? ""}`;
+        const firstKey = `${exportName}\0${requirementKey(req.zone, req.attributes, req.correlation)}`;
         const first = firstExport.get(firstKey) ?? L.FALSE;
         const recorded = L.and(here, L.not(first));
         if (!L.isFalse(recorded)) {
@@ -377,9 +465,10 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
             key: req.key,
             held: recorded,
             spec: {
-              zone: req.zone,
+              ...(req.zone !== undefined ? { zone: req.zone } : {}),
               ...(req.attributes.length > 0 ? { attributes: [...req.attributes] } : {}),
               correlation: req.correlation,
+              ...(req.correlationAt ? { correlationAt: req.correlationAt } : {}),
               correlationLabel: req.correlationLabel,
               correlationName: req.correlationName,
               ...(req.correlationInput !== undefined ? { correlationInput: req.correlationInput } : {}),
@@ -406,7 +495,10 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
           ? dottedPattern(stepNode.array.replace(/\[\d+\].*$/, ""))
           : (edge.edge.slotKeys ?? dottedPattern(edge.edge.slot));
         const provides = readProvidesZone(schemaNodeAt(callerDef?.schema as Record<string, any> | undefined, bodySlot));
-        if (provides && callerDef && req.accepted.has(canonicalOf(callerDef))) {
+        const missing = provides ? req.attributes.filter((a) => !(a in provides.attributes)) : [];
+        // Kindless, the attributes ARE what is asked for: a zone lacking one is
+        // simply not a zone the requirement accepts.
+        if (provides && callerDef && acceptsKind(req.accepted, canonicalOf(callerDef)) && (req.zone !== undefined || missing.length === 0)) {
           let discharged: T;
           if (req.correlation === undefined) discharged = L.TRUE;
           else if (!provides.key) discharged = L.FALSE;
@@ -414,15 +506,13 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
             const relative = edge.keys.slice(callerNode.keys.length);
             const last = relative[relative.length - 1];
             const base = stepNode || relative.length <= 1 || typeof last === "number" ? callerNode.keys : edge.keys.slice(0, -1);
-            discharged = orOf(
-              resolveKey(callerNode, base, [provides.key], at).filter(
-                (k) => k.to !== undefined && correlationOf(k.to) === req.correlation,
-              ),
-            );
+            discharged = L.FALSE;
+            for (const [id, held] of keyedOn(resolveKey(callerNode, base, [provides.key], at))) {
+              if (correlationOf(id) === req.correlation) discharged = L.or(discharged, held);
+            }
           }
           const inZone = L.and(at, discharged);
           if (!L.isFalse(inZone)) {
-            const missing = req.attributes.filter((a) => !(a in provides.attributes));
             if (missing.length > 0) {
               emit(inZone, DiagnosticSeverity.Error, "ZONE_ATTRIBUTE_MISSING", edge, caller, req, via, attributesMissingWhy(canonicalOf(callerDef), missing));
             }
@@ -461,18 +551,22 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
           );
         }
         if (L.isFalse(held)) continue;
-        const zoneDef = resolveDef(requires.zone, def.metadata.module);
-        if (!zoneDef) continue;
-        const zone = canonicalOf(zoneDef);
+        let zone: string | undefined;
+        if (requires.zone !== undefined) {
+          const zoneDef = resolveDef(requires.zone, def.metadata.module);
+          if (!zoneDef) continue;
+          zone = canonicalOf(zoneDef);
+        }
         for (const target of resolveKey(node, node.keys, requires.key, held)) {
           const correlation = target.to !== undefined ? correlationOf(target.to) : undefined;
           const req: Requirement = {
-            zone,
-            accepted: acceptedZones(defs, zone),
+            ...(zone !== undefined ? { zone } : {}),
+            accepted: acceptedFor(defs, zone),
             attributes: requires.attributes,
             ...(target.to !== undefined
               ? {
                   correlation,
+                  ...(correlationAtOf(target.to) ? { correlationAt: correlationAtOf(target.to) } : {}),
                   correlationLabel: labelOf(target.to),
                   correlationName: resourceOf(target.to).name,
                   ...(isInjectedDeclaration(resourceOf(target.to).manifest) ? { correlationInput: resourceOf(target.to).name } : {}),
@@ -481,7 +575,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
             reason: requires.reason,
             origin: labelOf(node.id),
             ...(module !== undefined ? { originModule: module } : {}),
-            key: `${zone}\0${correlation ?? ""}`,
+            key: requirementKey(zone, requires.attributes, correlation),
           };
           propagate(node.id, req, [shownName(node.id)], target.held);
         }
@@ -500,14 +594,14 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
         const specs = seeds.get(`${meta.module}\0${resource.name}`);
         if (!specs) continue;
         for (const spec of specs) {
-          const zoneDef = defs.resolve(spec.zone);
+          const zoneDef = spec.zone === undefined ? undefined : defs.resolve(spec.zone);
           const rebound =
             spec.correlationInput === undefined
               ? NOT_AN_INPUT
               : inputsBound.bound(spec.correlationInput, meta.module, importPathOf(resource.manifest));
           const base = {
-            zone: spec.zone,
-            accepted: zoneDef ? acceptedZones(defs, spec.zone) : new Set([spec.zone]),
+            ...(spec.zone !== undefined ? { zone: spec.zone } : {}),
+            accepted: spec.zone === undefined ? undefined : zoneDef ? acceptedZones(defs, spec.zone) : new Set([spec.zone]),
             attributes: spec.attributes ?? [],
             reason: spec.reason,
             origin: spec.origin,
@@ -519,10 +613,10 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
                   {
                     req: {
                       ...base,
-                      correlation: spec.correlation,
+                      correlation: rebasedCorrelation(spec, pathOf(resource.manifest)),
                       correlationLabel: spec.correlationLabel,
                       correlationName: spec.correlationName,
-                      key: `${spec.zone}\0${spec.correlation ?? ""}`,
+                      key: requirementKey(spec.zone, spec.attributes ?? [], rebasedCorrelation(spec, pathOf(resource.manifest))),
                     },
                     held: world.at(node),
                   },
@@ -540,7 +634,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
                             ...(isInjectedDeclaration(resourceOf(target.to).manifest) ? { correlationInput: resourceOf(target.to).name } : {}),
                           }
                         : {}),
-                      key: `${spec.zone}\0${correlation ?? ""}`,
+                      key: requirementKey(spec.zone, spec.attributes ?? [], correlation),
                     },
                     held: L.and(world.at(node), target.held),
                   };

@@ -1,0 +1,5 @@
+# `Acme.greet` is reached twice: through `Acme.stack`, then on its own. It starts once.
+kind: Telo.Application
+metadata: { name: BootTargetDuplicate, version: 1.0.0 }
+imports: { Acme: ./lib }
+targets: [!ref Acme.stack, !ref Acme.greet]

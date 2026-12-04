@@ -1,0 +1,32 @@
+# The source receives the holder's `at` beside the author's `window`.
+kind: Telo.Application
+metadata: { name: HolderInputsMerged, version: 1.0.0 }
+imports: { Kinds: ./kinds.yaml, Assert: ../../../modules/assert }
+targets:
+  - !ref main
+---
+kind: Telo.Value
+metadata: { name: echo }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [at, window], properties: { at: { type: string }, window: { type: string } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { at: { type: string }, window: { type: string } } }
+value: { at: !cel "inputs.at", window: !cel "inputs.window" }
+---
+kind: Kinds.Sampler
+metadata: { name: sampler }
+source: !ref echo
+inputs: { window: 5m }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: call
+    invoke: !ref sampler
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.call.result"
+      expected: { at: "2026-12-02T00:00:00Z", window: 5m }

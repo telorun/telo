@@ -1,0 +1,5 @@
+units:
+  apps/authoring-agent: Added
+body: "The agent's primer teaches that instruments are scoped by the module declaring
+  them, that one module's instrument names are unique, `ctx.controllerMeter`, and
+  resource rules' `coDeclared: true`."

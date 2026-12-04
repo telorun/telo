@@ -1,0 +1,298 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesHttpApi
+  version: 1.0.0
+  description: |
+    The Prometheus rules API over a declared group and a group saved through
+    HTTP: both listed with each rule's health, state and alerts, the pending and
+    firing alerts, the filters Grafana sends, and the management of the saved
+    group — saved at a version, refused as invalid and as a conflict, switched
+    off and on, read by version, previewed and removed — each refusal with its
+    own status and the operation's code.
+lang: en
+imports:
+  AlertRulesHttp: ../
+  AlertRules: ../../alert-rules
+  Fixture: ../../alert-rules/tests/__fixtures__/memory-store
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.SetFeed
+metadata: { name: setFeed }
+feed: !ref feed
+---
+kind: Fixture.FeedSource
+metadata: { name: feedSource }
+feed: !ref feed
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+# Fed nothing, so the declared rule holds one no-data alert pending from its first evaluation on.
+kind: Fixture.Feed
+metadata: { name: silentFeed }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: declared }
+store: !ref store
+name: declared
+interval: 1h
+rules:
+  - { kind: AlertRules.AlertingRule, name: Quiet, source: { kind: Fixture.FeedSource, feed: !ref silentFeed }, condition: !cel "sample.value > 1000.0", for: 5m }
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:19539
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [!ref manager]
+sources: { feed: !ref feedSource }
+resendDelay: 1h
+---
+kind: AlertRulesHttp.Api
+metadata: { name: rulesApi }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: evaluator }, ruler: !ref ruler }
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19539 }
+    mounts:
+      - path: /prometheus
+        mount: !ref rulesApi
+        authentication: { anonymous: allow }
+targets: [!ref evaluator, !ref server]
+steps:
+  - { name: fed, invoke: !ref setFeed, inputs: { samples: [{ labels: { service: a }, value: 7 }, { labels: { service: b }, value: 1 }] } }
+  - name: save
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json }
+      body: !literal >-
+        {"group":{"name":"ops","interval":"100ms","rules":[
+        {"type":"alerting","name":"a","source":"feed","condition":"sample.value > 5.0","for":"0s","labels":{"team":"team-${{ sample.labels.service }}"},
+        "annotations":{"summary":"{$service} is high at {$value}"}},
+        {"type":"alerting","name":"b","source":"feed","condition":"sample.value > 100.0","for":"1m"}]}}
+  - name: saveUnknownTarget
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json }
+      body: '{"group":{"name":"bad","interval":"1m","rules":[{"type":"alerting","name":"x","source":"missing"}]}}'
+  - name: saveInvalid
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json }
+      body: '{"group":{"name":"bad","interval":"1m","rules":[{"type":"alerting","name":"x","source":"feed","condition":"sample.nope > 1"}]}}'
+  - name: saveNoGroup
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/rule-groups, method: POST, headers: { content-type: application/json }, body: "{}" }
+  - name: saveOverDeclared
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json }
+      body: '{"group":{"name":"declared","interval":"1m","rules":[]}}'
+  - name: saveAgain
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json }
+      body: !literal >-
+        {"group":{"name":"ops","interval":"100ms","rules":[
+        {"type":"alerting","name":"a","source":"feed","condition":"sample.value > 5.0","for":"0s","labels":{"team":"team-${{ sample.labels.service }}"},
+        "annotations":{"summary":"{$service} is high at {$value}"}},
+        {"type":"alerting","name":"b","source":"feed","condition":"sample.value > 100.0","for":"1m"}]},"expectedVersion":1}
+  - name: saveStale
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json }
+      body: '{"group":{"name":"ops","interval":"100ms","rules":[]},"expectedVersion":7}'
+  - { name: evaluation, invoke: !ref evaluated, inputs: { group: ops } }
+  - name: rules
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/rules }
+  - name: alertsRules
+    invoke: !ref call
+    inputs: { url: '/prometheus/api/v1/rules?type=alert&rule_group[]=ops&rule_name[]=a&exclude_alerts=true' }
+  - name: recordingRules
+    invoke: !ref call
+    inputs: { url: '/prometheus/api/v1/rules?type=record' }
+  - name: badType
+    invoke: !ref call
+    inputs: { url: '/prometheus/api/v1/rules?type=nonsense' }
+  - name: alerts
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/alerts }
+  - name: disable
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups/ops/rules/disable
+      method: POST
+      headers: { content-type: application/json }
+      body: '{"rules":["b"]}'
+  - name: disableUnknown
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/rule-groups/ops/rules/disable, method: POST, headers: { content-type: application/json }, body: '{"rules":["nope"]}' }
+  - name: disableDeclared
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/rule-groups/declared/rules/disable, method: POST, headers: { content-type: application/json }, body: '{"rules":["Quiet"]}' }
+  - name: disableMissingGroup
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/rule-groups/nowhere/rules/disable, method: POST, headers: { content-type: application/json }, body: '{"rules":["x"]}' }
+  - name: enable
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/rule-groups/ops/rules/enable, method: POST, headers: { content-type: application/json }, body: '{"rules":["b"]}' }
+  - name: ruleVersion
+    invoke: !ref call
+    inputs: { url: '/prometheus/api/v1/rule-groups/ops/rules/a?version=1' }
+  - name: ruleVersionMissing
+    invoke: !ref call
+    inputs: { url: '/prometheus/api/v1/rule-groups/ops/rules/a?version=9' }
+  - name: ruleVersionHuge
+    invoke: !ref call
+    inputs: { url: '/prometheus/api/v1/rule-groups/ops/rules/a?version=99999999999999999999' }
+  - { name: wholeGroup, invoke: !ref call, inputs: { url: /prometheus/api/v1/rule-groups/ops } }
+  - { name: declaredGroup, invoke: !ref call, inputs: { url: /prometheus/api/v1/rule-groups/declared } }
+  - name: preview
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups/preview
+      method: POST
+      headers: { content-type: application/json }
+      body: '{"rule":{"group":"ops","name":"a"},"start":"2026-01-01T00:00:00Z","end":"2026-01-01T00:01:00Z","interval":"30s"}'
+  - name: previewBackwards
+    invoke: !ref call
+    inputs:
+      url: /prometheus/api/v1/rule-groups/preview
+      method: POST
+      headers: { content-type: application/json }
+      body: '{"rule":{"group":"ops","name":"a"},"start":"2026-01-01T00:01:00Z","end":"2026-01-01T00:00:00Z"}'
+  - name: groups
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/rule-groups }
+  - name: remove
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/rule-groups/ops, method: DELETE }
+  - name: removeAgain
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/rule-groups/ops, method: DELETE }
+  - name: removeDeclared
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/rule-groups/declared, method: DELETE }
+  - name: afterRemoval
+    invoke: !ref call
+    inputs: { url: /prometheus/api/v1/rules }
+  - name: saves
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        saved: !cel "[steps.save.result.status, steps.save.result.body.version, steps.save.result.body.changed, steps.save.result.body.group.startsWith('rgp_')]"
+        again: !cel "[steps.saveAgain.result.status, steps.saveAgain.result.body.version, steps.saveAgain.result.body.changed]"
+        unknownTarget: !cel "[steps.saveUnknownTarget.result.status, steps.saveUnknownTarget.result.body.code, steps.saveUnknownTarget.result.headers['content-type'].startsWith('application/problem+json')]"
+        invalid: !cel "[steps.saveInvalid.result.status, steps.saveInvalid.result.body.code, steps.saveInvalid.result.body.data.issues.size() > 0]"
+        noGroup: !cel "[steps.saveNoGroup.result.status, steps.saveNoGroup.result.body.code]"
+        overDeclared: !cel "[steps.saveOverDeclared.result.status, steps.saveOverDeclared.result.body.code]"
+        stale: !cel "[steps.saveStale.result.status, steps.saveStale.result.body.code, steps.saveStale.result.body.data]"
+      expected:
+        saved: [200, 1, true, true]
+        again: [200, 1, false]
+        unknownTarget: [422, RULE_INVALID, true]
+        invalid: [422, RULE_INVALID, true]
+        noGroup: [400, ERR_INPUT_INVALID]
+        overDeclared: [403, GROUP_READ_ONLY]
+        stale: [409, VERSION_CONFLICT, { group: ops, expected: 7, current: 1 }]
+  - name: rulesApi
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "[steps.rules.result.status, steps.rules.result.body.status]"
+        groups: !cel "steps.rules.result.body.data.groups.map(g, [g.name, g.file, g.declared, g.version, g.rules.map(r, [r.name, r.type, r.state, r.health, r.alerts.size()])])"
+        filtered: !cel "[steps.alertsRules.result.body.data.groups.map(g, [g.name, g.rules.map(r, [r.name, r.alerts.size()])]), steps.recordingRules.result.body.data.groups.size()]"
+        badType: !cel "[steps.badType.result.status, steps.badType.result.body.status, steps.badType.result.body.errorType]"
+        alerts: !cel "[steps.alerts.result.status, steps.alerts.result.body.status, steps.alerts.result.body.data.alerts.filter(a, a.labels.alertname == 'a').map(x, [x.labels, x.state, x.annotations])]"
+      expected:
+        status: [200, success]
+        groups:
+          - [declared, declared, true, null, [[Quiet, alerting, pending, ok, 1]]]
+          - [ops, saved, false, 1, [[a, alerting, firing, ok, 1], [b, alerting, inactive, ok, 0]]]
+        filtered: [[[ops, [[a, 0]]]], 0]
+        badType: [400, error, bad_data]
+        alerts:
+          - 200
+          - success
+          - - - { alertname: a, service: a, team: team-a }
+              - firing
+              - { summary: a is high at 7 }
+  - name: management
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        disable: !cel "[steps.disable.result.status, steps.disable.result.body]"
+        disableUnknown: !cel "[steps.disableUnknown.result.status, steps.disableUnknown.result.body.code, steps.disableUnknown.result.body.data]"
+        disableDeclared: !cel "[steps.disableDeclared.result.status, steps.disableDeclared.result.body.code]"
+        disableMissingGroup: !cel "[steps.disableMissingGroup.result.status, steps.disableMissingGroup.result.body.code, steps.disableMissingGroup.result.body.data]"
+        enable: !cel "[steps.enable.result.status, steps.enable.result.body]"
+        ruleVersion: !cel "[steps.ruleVersion.result.status, steps.ruleVersion.result.body.version, steps.ruleVersion.result.body.actor, steps.ruleVersion.result.body.definition.name]"
+        ruleVersionMissing: !cel "[steps.ruleVersionMissing.result.status, steps.ruleVersionMissing.result.body.code, steps.ruleVersionMissing.result.body.data]"
+        ruleVersionHuge: !cel "steps.ruleVersionHuge.result.status"
+        preview: !cel "[steps.preview.result.status, steps.preview.result.body.alerts.map(a, [a.annotations, a.activeAt]), steps.preview.result.body.failed]"
+        previewBackwards: !cel "[steps.previewBackwards.result.status, steps.previewBackwards.result.body.code]"
+        wholeGroup: !cel "[steps.wholeGroup.result.status, steps.wholeGroup.result.body.version, steps.wholeGroup.result.body.group.interval, steps.wholeGroup.result.body.group.rules.map(r, r.name)]"
+        declaredGroup: !cel "[steps.declaredGroup.result.status, steps.declaredGroup.result.body.declared, steps.declaredGroup.result.body.group]"
+        groups: !cel "steps.groups.result.body.groups.map(g, [g.name, g.declared, g.version, g.rules.map(r, [r.name, r.enabled])])"
+        remove: !cel "[steps.remove.result.status, steps.remove.result.body.version]"
+        removeAgain: !cel "[steps.removeAgain.result.status, steps.removeAgain.result.body.code]"
+        removeDeclared: !cel "[steps.removeDeclared.result.status, steps.removeDeclared.result.body.code]"
+        afterRemoval: !cel "steps.afterRemoval.result.body.data.groups.map(g, g.name)"
+      expected:
+        disable: [200, { changed: [b] }]
+        disableUnknown: [404, RULE_NOT_FOUND, { group: ops, rule: nope }]
+        disableDeclared: [403, GROUP_READ_ONLY]
+        disableMissingGroup: [404, GROUP_NOT_FOUND, { group: nowhere }]
+        enable: [200, { changed: [b] }]
+        ruleVersion: [200, 1, { kind: system, id: http }, a]
+        ruleVersionMissing: [404, VERSION_NOT_FOUND, { group: ops, version: 9 }]
+        ruleVersionHuge: 400
+        preview: [200, [[{ summary: a is high at 7 }, "2026-01-01T00:00:00Z"]], 0]
+        previewBackwards: [400, PREVIEW_INVALID]
+        wholeGroup: [200, 1, 0.1s, [a, b]]
+        declaredGroup: [200, true, null]
+        groups:
+          - [declared, true, null, [[Quiet, true]]]
+          - [ops, false, 1, [[a, true], [b, true]]]
+        remove: [200, 1]
+        removeAgain: [404, GROUP_NOT_FOUND]
+        removeDeclared: [403, GROUP_READ_ONLY]
+        afterRemoval: [declared]

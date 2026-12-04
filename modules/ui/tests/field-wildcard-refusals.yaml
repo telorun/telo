@@ -1,0 +1,64 @@
+kind: Telo.Application
+metadata:
+  name: UiFieldWildcardRefusalsTest
+  version: 1.0.0
+  description: |
+    What the `*` entry of `fields` refuses — a property it covers that no
+    control enters, written twice, a parsed-text field over another shape than
+    a derived model's property holds — statically, and again when the form is
+    first read.
+imports: { Assert: ../../assert }
+targets:
+  - !ref wildcardRules
+  - !ref wildcardUnsupportedAtRuntime
+  - !ref wildcardDerivedUnsupportedAtRuntime
+---
+kind: Assert.Manifest
+metadata: { name: wildcardRules }
+source: ./__fixtures__/invalid/field-wildcard/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/wildcardUnsupported at 'fields[0]': lists a property no control can enter"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/wildcardTwice at 'fields[1]': enters a property another field enters too"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/wildcardTwice at 'fields[2]': enters a property another field enters too"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/derivedUnsupported at 'fields[0]': lists a property no control can enter"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/derivedValueModel at 'fields[0]': required by Ui.ParsedTextField — enters a property that is not the shape its `valueModel` names"
+---
+kind: Assert.Manifest
+metadata: { name: wildcardUnsupportedAtRuntime }
+source: ./__fixtures__/invalid/field-wildcard-at-runtime/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/wildcardUnsupported at 'fields[0]': lists a property no control can enter"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/wildcardTwice at 'fields[1]': enters a property another field enters too"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/wildcardTwice at 'fields[2]': enters a property another field enters too"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/derivedUnsupported at 'fields[0]': lists a property no control can enter"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/derivedValueModel at 'fields[0]': required by Ui.ParsedTextField — enters a property that is not the shape its `valueModel` names"
+  runFails: "Ui.Form 'wildcardUnsupported': 'fields[0]' (*) covers a property no control can enter ('pages')"
+---
+kind: Assert.Manifest
+metadata: { name: wildcardDerivedUnsupportedAtRuntime }
+source: ./__fixtures__/invalid/field-wildcard-derived-at-runtime/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/wildcardUnsupported at 'fields[0]': lists a property no control can enter"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/wildcardTwice at 'fields[1]': enters a property another field enters too"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/wildcardTwice at 'fields[2]': enters a property another field enters too"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/derivedUnsupported at 'fields[0]': lists a property no control can enter"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/derivedValueModel at 'fields[0]': required by Ui.ParsedTextField — enters a property that is not the shape its `valueModel` names"
+  runFails: "Ui.Form 'derivedUnsupported': 'fields[0]' (*) covers a property no control can enter ('at')"

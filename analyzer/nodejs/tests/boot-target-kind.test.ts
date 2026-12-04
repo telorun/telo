@@ -61,9 +61,21 @@ describe("a boot target's kind", () => {
     const [message] = analyze([makeTaggedSentinel("ref", "script")], [invocableDef, script]);
     expect(message).toContain("javascript.Script");
     expect(message).toContain("Telo.Runnable");
-    // What the kind IS, since there is no implementation list to offer — the
-    // half that points at the fix (a step's `invoke:`, not a boot target).
-    expect(message).toContain("Telo.Invocable");
+    // What the kind IS — the half that points at the fix (a step's `invoke:`,
+    // not a boot target).
+    expect(message).toContain("(capability 'Telo.Invocable')");
+  });
+
+  it("names the capability a kind inherits along extends", () => {
+    const wrapperDef = {
+      kind: "Telo.Definition",
+      metadata: { name: "Wrapper", module: "javascript" },
+      extends: "javascript.Script",
+      schema: { type: "object", additionalProperties: true },
+    } as unknown as ResourceManifest;
+    const wrapper = { kind: "javascript.Wrapper", metadata: { name: "wrapper" } } as unknown as ResourceManifest;
+    const [message] = analyze([makeTaggedSentinel("ref", "wrapper")], [invocableDef, wrapperDef, wrapper]);
+    expect(message).toContain("'javascript.Wrapper' (capability 'Telo.Invocable') does not implement");
   });
 
   it("accepts a runnable", () => {
@@ -77,6 +89,7 @@ describe("a boot target's kind", () => {
     );
     expect(message).toContain("javascript.Script");
     expect(message).toContain("known implementations");
+    expect(message).toContain("(capability 'Telo.Invocable')");
   });
 
   // The case a "does it have a dot" rule got wrong. A kind reached through a

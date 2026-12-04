@@ -1,0 +1,5 @@
+units:
+  apps/authoring-agent: Added
+body: "The agent's primer teaches the metrics module: declaring instruments with closed
+  attribute sets, recording with Metrics.Record, observable instruments, and keeping the
+  application's metrics in a store through Metrics.StoreSink and Metrics.Write."

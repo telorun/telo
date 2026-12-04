@@ -1,0 +1,45 @@
+kind: Telo.Application
+metadata:
+  name: UiPlainFormRefusalsTest
+  version: 1.0.0
+  description: |
+    What a form refuses over a property holding a value type — a slider over
+    a duration, `*` over a stream — statically and again when the form is
+    first read.
+imports: { Assert: ../../assert }
+targets:
+  - !ref plainFormRules
+  - !ref durationSliderAtRuntime
+  - !ref streamWildcardAtRuntime
+---
+kind: Assert.Manifest
+metadata: { name: plainFormRules }
+source: ./__fixtures__/invalid/plain-form/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/durationSlider at 'fields[0]': required by Ui.InputField — asks for a control its property cannot be entered with"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/streamWildcard at 'fields[0]': lists a property no control can enter"
+---
+kind: Assert.Manifest
+metadata: { name: durationSliderAtRuntime }
+source: ./__fixtures__/invalid/plain-form-control-at-runtime/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/durationSlider at 'fields[0]': required by Ui.InputField — asks for a control its property cannot be entered with"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/streamWildcard at 'fields[0]': lists a property no control can enter"
+  runFails: "Ui.Form 'durationSlider': 'fields[0]' asks for a control its property cannot be entered with ('slider' for 'for')"
+---
+kind: Assert.Manifest
+metadata: { name: streamWildcardAtRuntime }
+source: ./__fixtures__/invalid/plain-form-stream-at-runtime/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/durationSlider at 'fields[0]': required by Ui.InputField — asks for a control its property cannot be entered with"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/streamWildcard at 'fields[0]': lists a property no control can enter"
+  runFails: "Ui.Form 'streamWildcard': 'fields[0]' (*) covers a property no control can enter ('source')"

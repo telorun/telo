@@ -4,14 +4,14 @@
 //!
 //! A kind's display messages are read once, when it registers: each is judged as
 //! its module writes it (its syntax, its plural cases against the module's
-//! `lang:`, its placeholders against the required string and number properties
-//! of the code's `data` schema) and kept as the record a renderer receives. Where
+//! `lang:`, its placeholders against the required properties of the code's
+//! `data` schema whose every admitted value is a string or a number) and kept as the record a renderer receives. Where
 //! an error leaves a dispatch, a code the kind declares with a `displayMessage`
 //! gets it unless the error already carries one, its `data` held to the declared
 //! schema first — a mismatch is `ERR_OUTPUT_INVALID` naming the original code. An
 //! ambient code gets its built-in one (`sdk/error-codes/`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Value};
 use telorun_message_format::{
@@ -78,21 +78,83 @@ fn first_problem(label: &str, code: &str, problems: &[MessageProblem]) -> Option
     })
 }
 
-/// What a required data property admits as a placeholder value: `Some(true)` a
-/// number, `Some(false)` a string, `None` neither.
-fn scalar_kind(schema: Option<&Value>) -> Option<bool> {
-    let types: Vec<&str> = match schema.and_then(|s| s.get("type")) {
-        Some(Value::String(t)) => vec![t.as_str()],
-        Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).collect(),
-        _ => return None,
+/// The JSON types a schema node admits, as far as its keywords constrain them —
+/// `integer` read as `number` — or `None` where none does. Reads `type` (one
+/// or a list), `const`, `enum`, `anyOf` / `oneOf` (every branch) and `allOf`
+/// (the parts that declare). Mirrors `schemaValueKind` in
+/// `analyzer/nodejs/src/text-judgement.ts`.
+fn admitted_types(schema: &Value) -> Option<BTreeSet<&'static str>> {
+    fn json_type(value: &Value) -> &'static str {
+        match value {
+            Value::Null => "null",
+            Value::Bool(_) => "boolean",
+            Value::Number(_) => "number",
+            Value::String(_) => "string",
+            Value::Array(_) => "array",
+            Value::Object(_) => "object",
+        }
+    }
+    fn named(type_: &str) -> Option<&'static str> {
+        Some(match type_ {
+            "integer" | "number" => "number",
+            "string" => "string",
+            "boolean" => "boolean",
+            "null" => "null",
+            "array" => "array",
+            "object" => "object",
+            _ => return None,
+        })
+    }
+    let node = schema.as_object()?;
+    let mut admitted: Option<BTreeSet<&'static str>> = None;
+    let mut narrow = |types: BTreeSet<&'static str>| {
+        admitted = Some(match admitted.take() {
+            Some(known) => known.intersection(&types).copied().collect(),
+            None => types,
+        });
     };
+    match node.get("type") {
+        Some(Value::String(t)) => narrow(named(t).into_iter().collect()),
+        Some(Value::Array(items)) => narrow(items.iter().filter_map(Value::as_str).filter_map(named).collect()),
+        _ => {}
+    }
+    if let Some(value) = node.get("const") {
+        narrow([json_type(value)].into_iter().collect());
+    }
+    if let Some(Value::Array(values)) = node.get("enum") {
+        narrow(values.iter().map(json_type).collect());
+    }
+    for union in ["anyOf", "oneOf"] {
+        let Some(Value::Array(branches)) = node.get(union) else { continue };
+        if branches.is_empty() {
+            continue;
+        }
+        // One branch admitting anything leaves the union unconstrained.
+        let each: Option<Vec<BTreeSet<&'static str>>> = branches.iter().map(admitted_types).collect();
+        if let Some(each) = each {
+            narrow(each.into_iter().flatten().collect());
+        }
+    }
+    if let Some(Value::Array(parts)) = node.get("allOf") {
+        for types in parts.iter().filter_map(admitted_types) {
+            narrow(types);
+        }
+    }
+    admitted
+}
+
+/// What a required data property admits as a placeholder value: `Some(true)` a
+/// number, `Some(false)` a string or a number, `None` anything else — a
+/// schema declaring nothing included.
+fn scalar_kind(schema: Option<&Value>) -> Option<bool> {
+    let types = admitted_types(schema?)?;
     if types.is_empty() {
         return None;
     }
-    if types.iter().all(|t| *t == "integer" || *t == "number") {
+    if types.iter().all(|t| *t == "number") {
         return Some(true);
     }
-    if types.iter().all(|t| matches!(*t, "string" | "integer" | "number")) {
+    if types.iter().all(|t| matches!(*t, "string" | "number")) {
         return Some(false);
     }
     None
@@ -271,6 +333,40 @@ mod tests {
         let data = json!({ "type": "object", "required": ["id"], "properties": { "id": {} } });
         let err = declared_display_messages(&definition(json!("Item {$id} is missing."), data), "Lib.Lookup", Some("en"))
             .expect_err("an untyped property is no value");
+        assert_eq!(err.code, "ERR_MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED");
+    }
+
+    fn judged(value: Value, message: Value) -> Result<BTreeMap<String, DeclaredDisplayMessage>, KernelError> {
+        let data = json!({ "type": "object", "required": ["value"], "properties": { "value": value } });
+        declared_display_messages(&definition(message, data), "Lib.Sample", Some("en"))
+    }
+
+    #[test]
+    fn a_placeholder_takes_a_union_of_strings_and_numbers() {
+        for value in [
+            json!({ "type": ["string", "integer"] }),
+            json!({ "enum": ["NaN", "+Inf", "-Inf"] }),
+            json!({ "const": 3 }),
+            json!({ "anyOf": [{ "type": "number" }, { "enum": ["NaN", "+Inf", "-Inf"] }] }),
+            json!({ "oneOf": [{ "type": "integer" }, { "type": "string" }] }),
+        ] {
+            judged(value.clone(), json!("The sample {$value} is out of range.")).unwrap_or_else(|err| panic!("{value} fills a placeholder: {err:?}"));
+        }
+    }
+
+    #[test]
+    fn a_placeholder_refuses_a_union_admitting_anything_else() {
+        let err = judged(json!({ "anyOf": [{ "type": "string" }, { "type": "boolean" }] }), json!("Sample {$value}."))
+            .expect_err("a boolean is no message value");
+        assert_eq!(err.code, "ERR_MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED");
+    }
+
+    #[test]
+    fn only_an_all_number_value_selects_a_plural_case() {
+        let selection = json!({ "plural": "value", "cases": { "one": "One sample.", "other": "{$value} samples." } });
+        judged(json!({ "oneOf": [{ "type": "integer" }, { "const": 2.5 }] }), selection.clone()).expect("an all-number value selects");
+        let err = judged(json!({ "anyOf": [{ "type": "number" }, { "enum": ["NaN"] }] }), selection)
+            .expect_err("a value that may be text cannot select");
         assert_eq!(err.code, "ERR_MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED");
     }
 

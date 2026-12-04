@@ -1,0 +1,51 @@
+# A form per evaluator source, reached through one reference (Board) or two
+# (Admin), and a caption per name.
+kind: Telo.Library
+metadata: { name: AcmeViews }
+imports: { Acme: ./base.yaml }
+exports: { kinds: [Board, Admin] }
+---
+kind: Telo.Definition
+metadata: { name: Board }
+capability: Telo.Mount
+schema:
+  type: object
+  properties:
+    evaluator: { x-telo-ref: { kind: Acme.Evaluator, use: dependency } }
+    labels: { type: object, additionalProperties: { type: array } }
+resources:
+  - !for-each
+    metadata: { name: forms }
+    in: !cel "self.evaluator.sources"
+    as: src
+    emit:
+      kind: Acme.Form
+      source: !cel "self.evaluator.sources[src.key]"
+      fields: !cel "self.labels[src.key]"
+---
+kind: Telo.Definition
+metadata: { name: Admin }
+capability: Telo.Mount
+schema:
+  type: object
+  properties:
+    api: { x-telo-ref: { kind: Acme.Api, use: dependency } }
+    labels: { type: object, additionalProperties: { type: array } }
+    names: { type: array, items: { type: string } }
+    titles: { type: array }
+resources:
+  - !for-each
+    metadata: { name: forms }
+    in: !cel "self.api.evaluator.sources"
+    as: src
+    emit:
+      kind: Acme.Form
+      source: !cel "self.api.evaluator.sources[src.key]"
+      fields: !cel "self.labels[src.key]"
+  - !for-each
+    metadata: { name: captions }
+    in: !cel "self.names"
+    as: n
+    emit:
+      kind: Acme.Caption
+      text: !cel "self.titles[n.index]"

@@ -1,0 +1,89 @@
+# Each operation raises its declared code with its declared data: an unknown
+# alert, an unknown silence, a silence ending in the past or muting every alert,
+# and a receiver asked for an integration it does not declare.
+kind: Telo.Application
+metadata:
+  name: AlertingErrorCodes
+  version: 1.0.0
+  description: The alerting operations' refusals, caught by code.
+imports: { Alerting: ../, Fixture: ./__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page: { invoke: !ref pager, inputs: { status: !cel "notification.status" } }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: unknownAlert
+    try:
+      - name: ackOutcome
+        invoke: { kind: Alerting.Acknowledge, manager: !ref manager }
+        inputs: { alert: alt_0000000000000000000000, actor: { kind: system, id: probe } }
+    catch:
+      - { name: ackOutcome, value: !cel "{'code': error.code, 'data': error.data}" }
+  - name: unknownSilence
+    try:
+      - name: expireOutcome
+        invoke: { kind: Alerting.ExpireSilence, manager: !ref manager }
+        inputs: { id: sil_0000000000000000000000 }
+    catch:
+      - { name: expireOutcome, value: !cel "{'code': error.code, 'data': error.data}" }
+  - name: pastSilence
+    try:
+      - name: pastOutcome
+        invoke: { kind: Alerting.Silence, manager: !ref manager }
+        inputs: { matchers: [{ label: service, op: "=", value: api }], endsAt: "2000-01-01T00:00:00Z", createdBy: ada, comment: late }
+    catch:
+      - { name: pastOutcome, value: !cel "error.code" }
+  - name: everySilence
+    try:
+      - name: everyOutcome
+        invoke: { kind: Alerting.Silence, manager: !ref manager }
+        inputs: { matchers: [{ label: service, op: "=~", value: ".*" }], endsAt: "2999-01-01T00:00:00Z", createdBy: ada, comment: all }
+    catch:
+      - { name: everyOutcome, value: !cel "error.code" }
+  - name: unknownIntegration
+    try:
+      - name: integrationOutcome
+        invoke: !ref oncall
+        inputs:
+          integration: sms
+          notification:
+            status: firing
+            receiver: oncall
+            groupLabels: {}
+            commonLabels: {}
+            commonAnnotations: {}
+            externalUrl: null
+            alerts: []
+    catch:
+      - { name: integrationOutcome, value: !cel "{'code': error.code, 'data': error.data}" }
+  - name: refusals
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        ack: !cel "steps.ackOutcome.result"
+        expire: !cel "steps.expireOutcome.result"
+        past: !cel "steps.pastOutcome.result"
+        every: !cel "steps.everyOutcome.result"
+        integration: !cel "steps.integrationOutcome.result"
+      expected:
+        ack: { code: ALERT_NOT_FOUND, data: { alert: alt_0000000000000000000000 } }
+        expire: { code: SILENCE_NOT_FOUND, data: { silence: sil_0000000000000000000000 } }
+        past: SILENCE_INVALID
+        every: SILENCE_INVALID
+        integration: { code: INTEGRATION_NOT_FOUND, data: { integration: sms } }

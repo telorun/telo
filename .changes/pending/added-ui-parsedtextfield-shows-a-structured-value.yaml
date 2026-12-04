@@ -1,0 +1,7 @@
+units:
+  modules/ui: Added
+body: "Ui.ParsedTextField shows a structured value as text the viewer edits (a query
+  language, a cron schedule, a color): typed text is read into the value by one route, a
+  held value written back as text by another, and the record stores only the value. A
+  property that does not reference the field's valueModel is refused before the app runs
+  (UI_FIELD_VALUE_MODEL_MISMATCH)."

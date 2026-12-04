@@ -1,0 +1,4 @@
+units:
+  apps/authoring-agent: Added
+body: The agent knows the `stringify` schema-expression operator, and that a metrics
+  query's labels are text with every required label present, possibly empty.

@@ -100,7 +100,10 @@ export function QueryNode({ node }: { node: SpecNode }) {
   const last = useRef<ReadState>(undefined);
   // The address the drawn answer was read at: it moves with the answer, not with the request.
   const answeredAt = useRef<string>(undefined);
+  // The record of the followed form the drawn answer was read for: one snapshot per answer, never a newer settled record.
+  const answeredFor = useRef<{ record: Record<string, unknown> | undefined; schema: unknown }>({ record: undefined, schema: undefined });
   if (state?.outcome !== undefined) {
+    if (last.current !== state) answeredFor.current = { record: form, schema: followed?.schema };
     last.current = state;
     answeredAt.current = request?.url;
   }
@@ -109,7 +112,14 @@ export function QueryNode({ node }: { node: SpecNode }) {
   const unauthorized = spec.reloadOn.includes("unauthorized");
   const inside = useMemo<readonly ResponseWatcher[]>(() => (unauthorized ? [holder.current.own, ...watchers] : watchers), [unauthorized, watchers]);
   const data = drawn?.data;
-  const contentRoots = useMemo(() => extendRoots(scope, { data }, { data: spec.schema }), [scope, data, spec.schema]);
+  const { record: drawnForm, schema: drawnFormSchema } = answeredFor.current;
+  const contentRoots = useMemo(
+    () =>
+      spec.form === null
+        ? extendRoots(scope, { data }, { data: spec.schema })
+        : extendRoots(scope, { data, form: drawnForm }, { data: spec.schema, form: drawnFormSchema }),
+    [scope, data, spec.schema, spec.form, drawnForm, drawnFormSchema],
+  );
   // An address that does not resolve sends nothing and draws the failure.
   const failure: RequestError | undefined = resolved !== undefined && !resolved.ok
     ? { code: resolved.error.code, message: resolved.error.message }

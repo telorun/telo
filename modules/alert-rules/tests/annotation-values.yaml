@@ -1,0 +1,71 @@
+# An annotation reads the sample's value as `{$value}`, formatted for the
+# application's language: a number with its grouping, a non-finite one as its name.
+kind: Telo.Application
+metadata:
+  name: AlertRulesAnnotationValues
+  version: 1.0.0
+  description: Annotations formatting a metrics query's values, finite and not.
+lang: en
+imports:
+  AlertRules: ../
+  Fixture: ./__fixtures__/memory-store
+  Metrics: ../../metrics
+  MetricsStore: ../../metrics/tests/__fixtures__/memory-store
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: MetricsStore.Store
+metadata: { name: points }
+retention: 1d
+---
+kind: Metrics.Gauge
+metadata: { name: errors }
+name: test.errors
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [route], properties: { route: { type: string } } }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+kind: AlertRules.RuleGroup
+metadata: { name: errorsGroup }
+store: !ref store
+name: errors
+interval: 100ms
+rules:
+  - kind: AlertRules.AlertingRule
+    name: ErrorsOnRoute
+    source: { kind: Metrics.Query, source: !ref points, expr: { metric: !ref errors } }
+    labels: { route: !cel "sample.labels.route" }
+    annotations: { summary: "{$value} errors on {$route}" }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - name: written
+    invoke: { kind: Metrics.Write, store: !ref points, instrument: !ref errors }
+    inputs:
+      time: !cel "clock.now"
+      samples:
+        - { labels: { route: /orders }, value: 1234.5 }
+        - { labels: { route: /users }, value: NaN }
+  - { name: evaluation, invoke: !ref evaluated, inputs: { group: errors } }
+  - name: summaries
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.evaluation.result.series.map(s, s.annotations.summary)"
+      expected: ["1,234.5 errors on /orders", "NaN errors on /users"]

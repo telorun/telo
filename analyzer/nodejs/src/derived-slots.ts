@@ -34,7 +34,8 @@ import {
 import { assignConcretePath, navigateConcretePath } from "./manifest-path.js";
 import { visitManifest } from "./manifest-visitor.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
-import { enclosingProperty, siteRefEntry, type ReachSite } from "./reference-reach.js";
+import { enclosingProperty, fedMembers, siteRefEntry, type FedMember, type ReachSite } from "./reference-reach.js";
+import { holderInputNames } from "./ref-slot.js";
 import { readArgumentMapDefault, stepArgumentMapOf, type ArgumentMapDefault } from "./argument-map-default.js";
 import { withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
 import { isSchemaFromSite, schemaFromSites } from "./schema-from-sites.js";
@@ -97,6 +98,51 @@ export interface CallSite {
   /** Set where the slot's `completedWhen` sibling holds `true`: the target
    *  obtains every input the map leaves unbound, so none is missing. */
   readonly completed?: true;
+  /** Set where the slot declares `restInputs: data`: what neither the holder
+   *  nor the map supplies arrives per call as data, so none is missing, and
+   *  each such member must be serializable. Carries the slot's concrete path. */
+  readonly restInputs?: { readonly slotPath: string };
+  /** Set where the holder passes arguments itself — the slot declares
+   *  `inputType`, or a sibling slot's `outputTo` fills a member — beside the
+   *  map, and the slot's concrete path. */
+  readonly holder?: SlotHolderInputs;
+}
+
+/** The arguments a reference slot's holder passes its target itself. */
+export interface SlotHolderInputs {
+  /** The slot's `inputType`, a schema naming each member under `properties`. */
+  readonly inputType?: Record<string, any>;
+  /** The members a sibling slot's `outputTo` fills with its target's output. */
+  readonly fed: readonly FedMember[];
+  /** The concrete path of the reference slot. */
+  readonly slotPath: string;
+}
+
+/** What the holder of `site`'s slot passes its target itself, or undefined for
+ *  a slot declaring no `inputType` that no sibling's `outputTo` feeds. */
+export function slotHolderInputs(site: ReachSite): SlotHolderInputs | undefined {
+  if (site.refs.length === 0) return undefined;
+  const inputType = siteRefEntry(site).inputType;
+  const fed: FedMember[] = [];
+  for (const ref of site.refs) {
+    for (const each of fedMembers(ref)) {
+      if (!fed.some((known) => known.member === each.member && known.from === each.from)) fed.push(each);
+    }
+  }
+  if (!inputType && fed.length === 0) return undefined;
+  return { ...(inputType ? { inputType } : {}), fed, slotPath: site.path };
+}
+
+/** The slot's concrete path where it declares `restInputs: data`. */
+export function slotRestInputs(site: ReachSite): { slotPath: string } | undefined {
+  return site.refs.length > 0 && siteRefEntry(site).restInputs === "data" ? { slotPath: site.path } : undefined;
+}
+
+/** Every member a slot's holder passes itself, by name. */
+export function holderPassedNames(holder: SlotHolderInputs): string[] {
+  const names = holderInputNames(holder);
+  for (const { member } of holder.fed) if (!names.includes(member)) names.push(member);
+  return names;
 }
 
 /** An `x-telo-value-schema-from` slot and the type it must satisfy. */
@@ -234,14 +280,15 @@ export function slotCallSites(
     if (!invoke || typeof invoke !== "object" || Array.isArray(invoke)) continue;
     const values = navigateConcretePath(manifest, inputsPath);
     const completed = slotCompleted(site, manifest);
-    if (values === undefined) {
-      const omitted = omittedSlotCallSite(site, manifest, ctx);
-      if (omitted) out.push(completed ? { ...omitted, completed } : omitted);
-      continue;
+    const holder = slotHolderInputs(site);
+    const restInputs = slotRestInputs(site);
+    let call: CallSite | undefined;
+    if (values === undefined) call = omittedSlotCallSite(site, manifest, ctx);
+    else if (values && typeof values === "object" && !Array.isArray(values)) {
+      call = callSiteAt("slot", inputsPath, values as Record<string, any>, invoke as Record<string, any>, manifest, ctx);
     }
-    if (!values || typeof values !== "object" || Array.isArray(values)) continue;
-    const call = callSiteAt("slot", inputsPath, values as Record<string, any>, invoke as Record<string, any>, manifest, ctx);
-    out.push(completed ? { ...call, completed } : call);
+    if (!call) continue;
+    out.push({ ...call, ...(completed ? { completed } : {}), ...(holder ? { holder } : {}), ...(restInputs ? { restInputs } : {}) });
   }
   return out;
 }
@@ -279,8 +326,9 @@ export function slotArgumentMapDefault(site: ReachSite): ArgumentMapDefault | un
 }
 
 /** The call a reference slot writing no argument map makes: the default its
- *  property declares, reported at the slot. Undefined where the slot pairs no
- *  map, holds no reference, or its property declares no literal default. */
+ *  property declares — `{}` beside a holder's own arguments where it declares
+ *  none — reported at the slot. Undefined where the slot pairs no map, holds no
+ *  reference, or neither a literal default nor a holder supplies the call. */
 export function omittedSlotCallSite(
   site: ReachSite,
   manifest: Record<string, any>,
@@ -290,10 +338,20 @@ export function omittedSlotCallSite(
   const invoke = site.data;
   if (inputsPath === undefined || !invoke || typeof invoke !== "object" || Array.isArray(invoke)) return undefined;
   const reading = slotArgumentMapDefault(site);
-  if (!reading || !("default" in reading)) return undefined;
-  return callSiteAt("slot", site.path, structuredClone(reading.default), invoke as Record<string, any>, manifest, ctx, undefined, {
+  // A holder passing arguments of its own calls with only those where the
+  // author writes no map and its property declares no default.
+  const values =
+    reading && "default" in reading
+      ? structuredClone(reading.default)
+      : slotHolderInputs(site)
+        ? {}
+        : undefined;
+  if (values === undefined) return undefined;
+  const holder = slotHolderInputs(site);
+  const call = callSiteAt("slot", site.path, values, invoke as Record<string, any>, manifest, ctx, undefined, {
     inputsPath,
   });
+  return holder ? { ...call, holder } : call;
 }
 
 /** The concrete path of the argument map a reference slot names through its
@@ -355,8 +413,8 @@ export function templateCallSite(
     const entry = target.entry && {
       ...target.entry,
       metadata: { ...target.entry.metadata, module },
-      inputType: withCanonicalRefSentinels(target.entry.inputType, module, (alias) =>
-        aliases?.moduleForAlias(alias),
+      inputType: withCanonicalRefSentinels(target.entry.inputType, module, (alias, name) =>
+        aliases?.declaringModule(alias, name),
       ),
     };
     const bodyScope = {
@@ -410,6 +468,7 @@ function resourceLocalHost(types: DeclarationRequests): ValueSchemaHost {
       referenceSlots: () => [],
     },
     typeSchemaOf: (value, holder) => resolveTypeFieldToSchema(value, types, holder),
+    ...(types.shapes ? { shapes: types.shapes } : {}),
   };
 }
 

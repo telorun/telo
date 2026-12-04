@@ -1,0 +1,34 @@
+# A templated kind whose body entry requires a zone: a declaration of it, and
+# an inline one, are each called inside the zone where `flag1` holds and from
+# boot elsewhere, where the requirement reached through the entry each
+# forwards into goes unmet.
+kind: Telo.Application
+metadata: { name: ZoneTemplateEntryChoice }
+imports: { Z: ./kinds }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets:
+  - invoke: !ref named
+  - invoke: !ref inline
+---
+kind: Telo.Definition
+metadata: { name: Guard }
+capability: Telo.Invocable
+schema: { type: object, properties: {} }
+resources:
+  - { kind: Z.Guarded, metadata: { name: inner } }
+invoke: !ref inner
+---
+kind: ZoneTemplateEntryChoice.Guard
+metadata: { name: guarded }
+--- !if
+metadata: { name: named }
+if: !cel "variables.flag1"
+then: { kind: Z.Zone, steps: !ref guarded }
+else: { kind: Telo.Sequence, steps: [{ name: call, invoke: !ref guarded }] }
+--- !if
+metadata: { name: inline }
+if: !cel "variables.flag1"
+then: { kind: Z.Zone, steps: { kind: ZoneTemplateEntryChoice.Guard } }
+else:
+  kind: Telo.Sequence
+  steps: [{ name: call, invoke: { kind: ZoneTemplateEntryChoice.Guard } }]

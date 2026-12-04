@@ -1,0 +1,9 @@
+# Declares a topic; isolated, so each import of it is an instance of its own.
+kind: Telo.Library
+metadata: { name: IsolatedTopic }
+imports: { Co: ../../kinds }
+exports: { resources: [Joined] }
+---
+kind: Co.Topic
+metadata: { name: Joined }
+schema: { type: object }

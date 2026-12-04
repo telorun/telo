@@ -1,0 +1,11 @@
+# A library whose named shape names a property list on a node that is no string.
+kind: Telo.Library
+metadata: { name: BadShape }
+---
+kind: Telo.JsonSchema
+metadata: { name: Grouping }
+schema:
+  type: object
+  properties:
+    of: { type: object }
+    group: { type: integer, x-telo-property-name-of: { from: 1/of } }

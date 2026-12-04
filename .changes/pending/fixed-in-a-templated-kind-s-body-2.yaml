@@ -1,0 +1,8 @@
+units:
+  kernel: Fixed
+  analyzer: Fixed
+body: In a templated kind's body, an inline declaration held by another inline
+  declaration inside an emitted item — an option source inside a choice field a
+  `!for-each` emits — is now extracted per element like the one holding it. Before, it
+  reached its controller as a raw declaration and the resource failed at boot ("must be
+  a `!ref` …"), though `telo check` passed.

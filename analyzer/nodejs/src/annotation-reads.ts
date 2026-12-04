@@ -41,7 +41,7 @@ import {
 import { raisesReads } from "./raises-slot.js";
 import { schemaFromReads, valueSchemaFromReads } from "./value-schema-slot.js";
 import type { ANNOTATION_KEYWORDS } from "./value-type-keyword.js";
-import { providesZoneReads, requiresZoneReads } from "./zone-slot.js";
+import { providesZoneReads, requiresZoneReads, zoneEnlistsReads } from "./zone-slot.js";
 
 /** An annotation whose meaning stays on the node it is written on. */
 export const READS_NOTHING = "reads nothing" as const;
@@ -105,6 +105,7 @@ export const ANNOTATION_READS: AnnotationReadTable = {
   "x-telo-unbound-calls": READS_NOTHING,
   "x-telo-value-schema-from": valueSchemaFromReads,
   "x-telo-widget": READS_NOTHING,
+  "x-telo-zone-enlists": zoneEnlistsReads,
   [X_TELO_TYPE]: READS_NOTHING,
 };
 

@@ -115,6 +115,7 @@ validation and for a page's declared query parameters:
 | `type`, `const`, `enum` | what the value is |
 | `not`, `allOf`, `anyOf` | combinations |
 | `required`, `properties` | an object's members (members present only) |
+| `additionalProperties`, `propertyNames` | a schema every member `properties` does not name must hold, and one every key must hold; a boolean `additionalProperties` is not in the profile, so a closed model is judged as before |
 | `items`, `minItems`, `maxItems`, `uniqueItems` | a list (`items` is one schema) |
 | `minLength`, `maxLength`, `pattern` | a string; lengths count characters, `pattern` is an [`re2-pattern`](https://telo.run/docs/extend/telo-formats) searched in the text |
 | `format` | a string, `date` or `date-time`: holds only for text of that RFC 3339 form (a full-date; an instant with an offset), and for any value that is not a string. A page query parameter or a form value declared with it reads as absent when its text is not of the form |

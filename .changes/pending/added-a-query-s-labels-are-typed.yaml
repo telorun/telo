@@ -1,0 +1,5 @@
+units:
+  modules/metrics: Added
+body: A query's labels are typed as text, whatever an instrument's attributes declare,
+  and `Metrics.Query` gives each sample every label its type requires, as `""` when it
+  was recorded empty; an optional label may be absent.

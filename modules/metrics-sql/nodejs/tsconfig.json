@@ -1,0 +1,11 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "files": [],
+  "include": ["src/**/*.ts", "tests/**/*.ts"],
+  "compilerOptions": {
+    "strict": true,
+    "esModuleInterop": true,
+    "paths": { "@telorun/metrics": ["../../metrics/nodejs/src/index.ts"] }
+  },
+  "references": [{ "path": "tsconfig.lib.json" }]
+}

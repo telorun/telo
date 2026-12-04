@@ -2,6 +2,7 @@ import * as fs from "fs/promises";
 import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
+import type { AnalysisRegistry } from "@telorun/analyzer";
 import { afterEach, describe, expect, it } from "vitest";
 import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
@@ -125,6 +126,18 @@ describe("reconcile — rebuild what moved, leave the rest running", () => {
     // Nothing holds `beta`, so the closure stops there.
     expect(outcome.reinitialized).toEqual(["beta"]);
     expect((await app.since()).slice(3)).toEqual(["~beta1", "beta2"]);
+    await app.kernel.teardown();
+  });
+
+  it("drops the validators the registry compiled for the registration it replaces", async () => {
+    const app = await bootApp({ alpha: "alpha1", beta: "beta1" });
+    const definitions = (app.kernel as unknown as { registry: AnalysisRegistry }).registry._context().definitions!;
+    const kept = definitions.keptValidatorCount();
+    for (const beta of ["beta2", "beta3", "beta4"]) {
+      await app.write({ alpha: "alpha1", beta });
+      await app.kernel.reconcile();
+    }
+    expect(definitions.keptValidatorCount()).toBe(kept);
     await app.kernel.teardown();
   });
 

@@ -1,0 +1,15 @@
+# A named shape and a shape kind deriving from it without its `x`.
+kind: Telo.Library
+metadata: { name: AcmeShapes }
+exports: { kinds: [Kept] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Shape }
+schema: { type: object, additionalProperties: false, properties: { x: { type: string }, y: { type: string }, z: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Kept }
+capability: Telo.Type
+schema:
+  type: object
+  x-telo-synthesized-schema: { omit: { schema: { $ref: "telo:AcmeShapes/Shape" } }, names: [x] }

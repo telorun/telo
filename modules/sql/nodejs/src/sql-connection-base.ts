@@ -188,7 +188,24 @@ export abstract class SqlConnectionBase implements SqlConnection {
           `this connection — the statement would execute outside the transaction it names`,
       );
     }
-    const entry = zone ?? this.ctx.zonesFor(this, ctx).find((e) => this.#executors.has(e));
+    if (zone) return this.#executors.get(zone)!;
+    const zones = this.ctx.zonesFor(this, ctx);
+    if (zones.length === 0) return this.db;
+    const entry = zones.find((e) => this.#executors.has(e));
+    // An atomic zone keyed on this connection that never bound it promises its
+    // contents commit together; running the statement on the pool would break
+    // that promise silently, so it is refused like an explicit foreign zone.
+    const foreign = this.ctx
+      .zoneAttributes(ctx)
+      .find((open) => open.attributes.atomic !== undefined && zones.includes(open.entry) && !this.#executors.has(open.entry));
+    if (foreign) {
+      throw new InvokeError(
+        "ERR_SQL_ZONE_FOREIGN",
+        `Sql: the ${foreign.kind} zone provided by '${foreign.entry.provider.ref.name}' is keyed on ` +
+          `this connection and declares atomic, but no transaction of it was opened on this ` +
+          `connection — the statement would execute outside it`,
+      );
+    }
     return (entry && this.#executors.get(entry)) ?? this.db;
   }
 }

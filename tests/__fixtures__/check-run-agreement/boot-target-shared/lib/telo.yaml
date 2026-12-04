@@ -1,0 +1,15 @@
+# One instance for the whole application, its target reached by every importer.
+kind: Telo.Library
+metadata: { name: Shared, version: 1.0.0 }
+lifecycle: shared
+imports: { Console: ../../../../../modules/console }
+exports: { resources: [stack] }
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets: [!ref greet]
+---
+kind: Telo.Sequence
+metadata: { name: greet }
+steps:
+  - { name: say, invoke: !ref Console.writeLine, inputs: { output: greet } }

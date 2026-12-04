@@ -1,0 +1,11 @@
+# An engine that re-exports the contract's kinds.
+kind: Telo.Library
+metadata: { name: AcmeEngine }
+imports: { Acme: ../acme-contract, AcmeShared: ../acme-shared }
+exports: { kinds: [Store, Acme.Write] }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: AcmeShared.Store
+controllers: [pkg:npm/none@0.0.0]
+schema: { type: object, properties: { file: { type: string } } }

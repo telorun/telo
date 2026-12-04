@@ -1,0 +1,7 @@
+units:
+  analyzer: Fixed
+body: "A reference to a resource whose kind does not fit the slot names that kind's
+  capability again — inherited along `extends` included — beside the slot's known
+  implementations, so an invocable listed in `targets:` reads as `'Acme.Script'
+  (capability 'Telo.Invocable') does not implement 'Telo.Runnable' (known
+  implementations: …)`."

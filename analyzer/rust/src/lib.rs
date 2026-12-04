@@ -70,6 +70,7 @@ pub mod diagnostic_location;
 pub mod document_findings;
 pub mod entry_diagnostics;
 pub mod entry_ownership;
+pub mod export_duplicates;
 pub mod export_entries;
 pub mod extends_resolution;
 pub mod finding_order;

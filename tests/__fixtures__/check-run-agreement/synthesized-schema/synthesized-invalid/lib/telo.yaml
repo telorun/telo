@@ -1,0 +1,12 @@
+# A synthesized schema picking names it never says.
+kind: Telo.Library
+metadata: { name: SynthesizedSchemaInvalidLib }
+exports: { kinds: [Grouping] }
+---
+kind: Telo.Definition
+metadata: { name: Grouping, description: A grouping whose synthesized schema is malformed. }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=../../kinds/controllers.mjs#Inert]
+schema:
+  type: object
+  properties: { of: { type: object, x-telo-synthesized-schema: { pick: { from: 1/of } } } }

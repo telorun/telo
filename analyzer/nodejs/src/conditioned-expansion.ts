@@ -241,6 +241,9 @@ export interface ConditionedView extends ConditionedDeclaration {
   readonly crossed: readonly ViewCrossing[];
   /** What the view holds of the body itself. */
   readonly body?: ViewBody;
+  /** The dispatch slots (`invoke` / `run` / `provide`) of its upstream's runner
+   *  that forward into this entry. */
+  readonly dispatchedBy?: readonly string[];
 }
 
 /** What a view holds of its body entry as written. */

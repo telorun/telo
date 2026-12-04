@@ -1,0 +1,5 @@
+# Two re-exports exporting the kind name 'Table': an importer could reach only one.
+kind: Telo.Library
+metadata: { name: ExportKindDuplicate }
+imports: { A: ../a, B: ../b }
+exports: { kinds: [A.Table, B.Table] }

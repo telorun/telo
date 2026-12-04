@@ -1,0 +1,80 @@
+kind: Telo.Application
+metadata:
+  name: OtlpMetricExport
+  version: 1.0.0
+  description: |
+    An application exports its own metrics over OTLP/protobuf to a receiver it
+    serves itself, whose store refuses the first export with 503 and Retry-After:
+    the sink sends the batch again and each point is stored once.
+requires: { telo: ">=unreleased" }
+imports:
+  OTLP: ../
+  OTLPReceiver: ../../otlp-receiver
+  Metrics: ../../metrics
+  Flaky: ../../otlp-receiver/tests/__fixtures__/flaky-store
+  Http: ../../http-server
+  Timer: ../../timer
+  Assert: ../../assert
+metrics:
+  sinks:
+    - kind: OTLP.MetricSink
+      endpoint: http://127.0.0.1:19532/otlp/v1/metrics
+      interval: 1s
+      temporalityPreference: delta
+  # Only what this test records is exported.
+  views:
+    - { instrument: "telo.*", aggregation: { drop: {} } }
+    - { instrument: "process.*", aggregation: { drop: {} } }
+targets: [!ref test]
+---
+kind: Flaky.Store
+metadata: { name: store }
+retention: 3650d
+failFirst: 1
+---
+kind: Metrics.Counter
+metadata: { name: ordersFailed }
+name: test.orders.failed
+unit: "{order}"
+---
+kind: Metrics.Histogram
+metadata: { name: latency }
+name: test.latency
+unit: s
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19532 }
+    mounts:
+      - { path: /otlp, mount: { kind: OTLPReceiver.HttpEndpoint, store: !ref store } }
+targets:
+  - !ref server
+steps:
+  - name: failed
+    invoke: { kind: Metrics.Record, instrument: !ref ordersFailed }
+    inputs: { value: 2 }
+  - name: timed
+    invoke: { kind: Metrics.Record, instrument: !ref latency }
+    inputs: { value: 0.25 }
+  # The first export is refused with a one-second Retry-After; the second lands.
+  - name: held
+    invoke: { kind: Flaky.Report, store: !ref store }
+    inputs: {}
+  - { name: polls, value: 0 }
+  - name: untilLanded
+    while: !cel "steps.held.result.points < 3 && steps.polls.result < 300"
+    do:
+      - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+      - name: held
+        invoke: { kind: Flaky.Report, store: !ref store }
+        inputs: {}
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.held.result"
+      # `target_info` is the series the receiver adds for the application's own resource (its version).
+      expected: { failed: 1, points: 3, values: [0.25, 1, 2], names: [target_info, test.latency, test.orders.failed] }

@@ -1,0 +1,52 @@
+# A selector's component needs a distribution: `satisfies` over the declaration
+# its `metric` slot names, against the rule's `kinds:` list.
+kind: Telo.Application
+metadata: { name: RuleKinds }
+---
+kind: Telo.Definition
+metadata: { name: Counter }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Histogram }
+extends: Self.Counter
+---
+kind: Telo.Definition
+metadata: { name: Gauge }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Selector }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    metric: { x-telo-ref: { kind: [Self.Counter, Self.Gauge], use: dependency } }
+    component: { type: string }
+  x-telo-resource-rules:
+    - resolve: [/metric]
+      kinds: { distribution: Self.Histogram }
+      condition: !cel "!has(self.component) || satisfies(self.metric, kinds.distribution)"
+      code: COMPONENT_INVALID
+      message: reads a component of an instrument recording no distribution.
+---
+kind: Self.Histogram
+metadata: { name: latency }
+---
+kind: Self.Gauge
+metadata: { name: depth }
+---
+kind: Self.Selector
+metadata: { name: latencyBuckets }
+metric: !ref latency
+component: bucket
+---
+kind: Self.Selector
+metadata: { name: depthBuckets }
+metric: !ref depth
+component: bucket

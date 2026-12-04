@@ -1,0 +1,70 @@
+# A metrics query evaluated per call is an evaluator source: the evaluator
+# passes `time`, and each saved rule's `inputs` give the query it evaluates.
+kind: Telo.Application
+metadata:
+  name: AlertRulesMetricsSource
+  version: 1.0.0
+  description: Metrics.Evaluate as an evaluator source, its query written by a saved rule.
+lang: en
+imports:
+  AlertRules: ../
+  Fixture: ./__fixtures__/memory-store
+  Metrics: ../../metrics
+  MetricsStore: ../../metrics/tests/__fixtures__/memory-store
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: MetricsStore.Store
+metadata: { name: points }
+retention: 1d
+---
+kind: Metrics.Gauge
+metadata: { name: busy }
+name: test.busy
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [service], properties: { service: { type: string } } }
+---
+kind: Fixture.Store
+metadata: { name: rules }
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+# Not a boot target: nothing evaluates or posts while the test runs.
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref rules
+alertmanagers: [!ref manager]
+sources:
+  metrics: { kind: Metrics.Evaluate, source: !ref points }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: written
+    invoke: { kind: Metrics.Write, store: !ref points, instrument: !ref busy }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples:
+        - { labels: { service: api }, value: 3 }
+        - { labels: { service: mail }, value: 0 }
+  - name: saved
+    invoke: { kind: AlertRules.SaveGroup, ruler: !ref ruler }
+    inputs:
+      actor: { kind: user, id: ada }
+      group:
+        name: busy
+        interval: 1m
+        rules: [{ type: alerting, name: Busy, source: metrics, inputs: { expr: { metric: test.busy } }, condition: "type(sample.value) == double && sample.value > 1.0" }]
+  - name: previewed
+    invoke: { kind: AlertRules.Preview, ruler: !ref ruler }
+    inputs: { rule: { group: busy, name: Busy }, start: "2026-01-01T00:01:00Z", end: "2026-01-01T00:01:00Z" }
+  - name: answers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        saved: !cel "steps.saved.result.changed"
+        failed: !cel "steps.previewed.result.failed"
+        firing: !cel "steps.previewed.result.alerts.map(a, a.labels.service)"
+      expected: { saved: true, failed: 0, firing: [api] }

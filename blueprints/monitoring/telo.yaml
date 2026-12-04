@@ -1,0 +1,228 @@
+# A blueprint: a monitoring stack. An app imports it, hands over a connection and a mail
+# transport, and boots `stack`; it records its metrics into `metricsStore` and may
+# declare rule groups on `ruleStore`.
+kind: Telo.Library
+metadata:
+  name: Monitoring
+  version: 0.1.0
+  license: MIT
+  description: >-
+    Metrics monitoring and alerting for an application, ready to run: record
+    metrics into the application's SQLite database, evaluate declared and saved
+    alert rules over them, route and deliver firing alerts by email, and browse
+    metrics, alerts and rules in one web console with an expression editor.
+  categories: [Observability]
+requires: { telo: ">=unreleased" }
+imports:
+  # Relative rather than pinned: publishing rewrites them to the versions in use.
+  Http: ../../modules/http-server
+  Metrics: ../../modules/metrics-sqlite
+  Alerting: ../../modules/alerting-sqlite
+  AlertRules: ../../modules/alert-rules-sqlite
+  QueueSqlite: ../../modules/queue-sqlite
+  SQLite: ../../modules/sqlite
+  Mail: ../../modules/mail
+  Ui: ../../modules/ui
+  UiReact: ../../modules/ui-react
+  MetricsUi: ../../modules/metrics-ui
+  AlertingUi: ../../modules/alerting-ui
+  AlertRulesUi: ../../modules/alert-rules-ui
+resources:
+  connection:
+    kind: SQLite.Connection
+    description: The database the metrics, alerts and rules are kept in, beside the application's own data.
+  mail:
+    kind: Mail.Transport
+    description: The transport a firing alert is emailed through.
+variables:
+  port:
+    type: integer
+    default: 8080
+    description: TCP port the console and its APIs are served on.
+  recipient: { type: string, description: The address a firing alert is emailed to. }
+  groupWait:
+    x-telo-type: Telo.Duration
+    default: 10s
+    description: How long the manager waits for more alerts of one group before notifying.
+exports: { resources: [stack, metricsStore, ruleStore, manager, server] }
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref connection
+# Its own ledger, so the application's schema over the same connection stays apart.
+ledger: monitoring
+tables: [!ref series, !ref points, !ref alerts, !ref alertGroups, !ref silences, !ref notifications, !ref deliveries, !ref ruleGroups, !ref ruleState]
+---
+kind: Metrics.SeriesTable
+metadata: { name: series }
+table: monitoring_metric_series
+---
+kind: Metrics.PointTable
+metadata: { name: points }
+table: monitoring_metric_points
+---
+kind: Metrics.Store
+metadata: { name: metricsStore }
+connection: !ref connection
+schema: !ref schema
+series: !ref series
+points: !ref points
+retention: 30d
+---
+kind: Metrics.Maintenance
+metadata: { name: metricsMaintenance }
+store: !ref metricsStore
+---
+kind: Alerting.AlertTable
+metadata: { name: alerts }
+table: monitoring_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: alertGroups }
+table: monitoring_alert_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: silences }
+table: monitoring_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: notifications }
+table: monitoring_notifications
+---
+kind: QueueSqlite.Table
+metadata: { name: deliveries }
+table: monitoring_deliveries
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store:
+  kind: Alerting.Store
+  connection: !ref connection
+  schema: !ref schema
+  alerts: !ref alerts
+  groups: !ref alertGroups
+  silences: !ref silences
+  notifications: !ref notifications
+  deliveries: !ref deliveries
+  retention: { resolvedAlerts: 90d, notifications: 30d, silences: 30d }
+route:
+  receiver:
+    kind: Alerting.Receiver
+    integrations:
+      mail:
+        invoke: !ref mail
+        sendResolved: true
+        inputs:
+          to: !cel "variables.recipient"
+          subject: !interpolate "[${{ notification.status }}] ${{ notification.commonLabels.alertname }}"
+          text: !cel "notification.alerts.map(a, has(a.annotations.summary) ? a.annotations.summary : a.labels.alertname).join('\\n')"
+  groupBy: [alertname]
+  groupWait: !cel "variables.groupWait"
+  groupInterval: 5m
+  repeatInterval: 4h
+---
+kind: Alerting.Dispatcher
+metadata: { name: dispatcher }
+manager: !ref manager
+---
+kind: AlertRules.GroupTable
+metadata: { name: ruleGroups }
+table: monitoring_rule_groups
+---
+kind: AlertRules.StateTable
+metadata: { name: ruleState }
+table: monitoring_rule_state
+---
+kind: AlertRules.Store
+metadata: { name: ruleStore }
+connection: !ref connection
+schema: !ref schema
+groups: !ref ruleGroups
+state: !ref ruleState
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref ruleStore
+alertmanagers:
+  - { kind: Alerting.PostAlerts, manager: !ref manager }
+sources:
+  metrics:
+    kind: Metrics.Evaluate
+    source: !ref metricsStore
+---
+kind: AlertRules.Evaluator
+metadata: { name: evaluator }
+ruler: !ref ruler
+---
+kind: MetricsUi.Api
+metadata: { name: metricsApi }
+source: !ref metricsStore
+---
+kind: AlertingUi.Api
+metadata: { name: alertsApi }
+manager: !ref manager
+---
+kind: AlertRulesUi.Api
+metadata: { name: rulesApi }
+ruler: !ref ruler
+---
+kind: Ui.Page
+metadata: { name: metricsPage }
+path: /metrics
+title: Metrics
+query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+children:
+  - { type: composite, ref: { kind: MetricsUi.Explorer, basePath: /api/metrics } }
+---
+kind: Ui.Page
+metadata: { name: alertsPage }
+path: /alerts
+title: Alerts
+children:
+  - { type: composite, ref: { kind: AlertingUi.Admin, basePath: /api/alerting } }
+---
+kind: Ui.Page
+metadata: { name: rulesPage }
+path: /rules
+title: Rules
+children:
+  - type: composite
+    ref:
+      kind: AlertRulesUi.Admin
+      api: !ref rulesApi
+      basePath: /api/rules
+      sources:
+        metrics: { fields: [{ kind: MetricsUi.ExpressionField, property: expr, basePath: /api/metrics }] }
+---
+kind: UiReact.App
+metadata: { name: ui }
+title: Monitoring
+theme: !ref UiReact.defaultTheme
+pages: [!ref alertsPage, !ref metricsPage, !ref rulesPage]
+layout:
+  kind: Ui.PageLayout
+  header:
+    - type: pane
+      ref:
+        kind: Ui.Navbar
+        title: Monitoring
+        navigation:
+          items:
+            - { type: page, page: !ref alertsPage }
+            - { type: page, page: !ref metricsPage }
+            - { type: page, page: !ref rulesPage }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "variables.port" }
+mounts:
+  - { path: /api/metrics, mount: !ref metricsApi, authentication: { anonymous: allow } }
+  - { path: /api/alerting, mount: !ref alertsApi, authentication: { anonymous: allow } }
+  - { path: /api/rules, mount: !ref rulesApi, authentication: { anonymous: allow } }
+  - { path: /, mount: !ref ui, authentication: { anonymous: allow } }
+---
+# What an application boots: the schema first, then the background work, then
+# the console.
+kind: Telo.Target
+metadata: { name: stack }
+targets: [!ref schema, !ref metricsMaintenance, !ref dispatcher, !ref evaluator, !ref server]

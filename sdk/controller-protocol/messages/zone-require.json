@@ -114,7 +114,7 @@
         "additionalProperties": false
       },
       "zoneEntry": {
-        "description": "One open execution zone — three identities and nothing else.",
+        "description": "One open execution zone — identities and nothing else. `keys` lists the instances it is keyed on: the provider's correlation key first, then each resource its kind enlists, breadth-first; absent or empty is uncorrelated.",
         "type": "object",
         "required": [
           "kind",
@@ -128,8 +128,11 @@
           "provider": {
             "$ref": "#/definitions/resourceHandle"
           },
-          "key": {
-            "$ref": "#/definitions/resourceHandle"
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/resourceHandle"
+            }
           }
         },
         "additionalProperties": false
@@ -210,7 +213,7 @@
         "additionalProperties": false
       },
       "zoneEntry": {
-        "description": "One open execution zone — three identities and nothing else.",
+        "description": "One open execution zone — identities and nothing else. `keys` lists the instances it is keyed on: the provider's correlation key first, then each resource its kind enlists, breadth-first; absent or empty is uncorrelated.",
         "type": "object",
         "required": [
           "kind",
@@ -224,8 +227,11 @@
           "provider": {
             "$ref": "#/definitions/resourceHandle"
           },
-          "key": {
-            "$ref": "#/definitions/resourceHandle"
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/resourceHandle"
+            }
           }
         },
         "additionalProperties": false

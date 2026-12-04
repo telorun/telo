@@ -61,7 +61,7 @@ Everything a controller normally does is in the set: building and tearing down a
 instance, returning effect chains, holding the kernel open, reporting observed
 state, dispatching to another resource, opening zones and spans, resolving
 references and schemas, expanding a manifest's expressions, streaming bytes,
-logging, running a child manifest, serving a socket the host owns, and reaching its
+logging, recording metrics, running a child manifest, serving a socket the host owns, and reaching its
 own module's files.
 
 ## The rules that most often surprise people
@@ -213,6 +213,37 @@ a failure is your kind's. In Node it is `ctx.resolveCoReferrers(slot)`, answerin
 `{ target, instance }` per co-referrer for `ctx.invokeResolved(target.ref.kind,
 target.ref.name, instance, inputs, ctx)`.
 
+## Preparing a document your users stored
+
+A kind whose users write manifest documents of their own — an alert rule kept
+in a table, a saved query, a dashboard panel — has each one judged and evaluated
+as a declaration of your module without it ever becoming a resource.
+`Declaration.Prepare` carries the document's text and `references`: for each
+reference slot the document has, the JSON Pointer into the document and a
+pointer into your own declaration whose value fills it (`{ "/source": "/source" }`
+hands the document the source your resource was declared with, crossing
+references and template bodies as `telo check` does). The document is checked
+exactly as `telo check` checks a declaration written in your module, and its
+expressions read only the bindings its kind declares and `clock` — never your
+application's variables, secrets or resources — so a user cannot reach what the
+module author can. A document may declare inline what its kind only reads — a
+rule group its rules, at a slot whose every `use` is `dependency` or `schema` —
+and then the group and its rules are judged as one unit, the group's own rules
+over them included, each finding at the pointer where it is written
+(`/rules/0/condition`); a pointer in `references` may run through one
+(`/rules/0/source`). An inline declaration at a slot that dispatches to what it
+holds (`call`, `detached`, a trigger) is refused: what the document may call
+comes only from `references`. The answer is its `diagnostics`, each with a
+pointer into the document, and, when none is an error, a handle and the
+document as a controller of its kind receives its own, each inline declaration
+in place, prepared by its own kind and never created: evaluate a per-call field
+— one inside an inline declaration included — through `Value.Expand` on the
+handle, and send `Declaration.Release` when you drop it (your resource's
+teardown releases whatever is left). Only a malformed request is refused. In
+Node it is `ctx.prepareDeclaration(text, { references })`, answering
+`{ diagnostics, declaration }` with `declaration.manifest`,
+`declaration.expandValue(value, context)` and `declaration.release()`.
+
 ## Serving a socket the host owns
 
 A process embedding the kernel may own a port's socket itself — to admit every
@@ -235,20 +266,48 @@ In Node it is `ctx.claimListener(port, accept)`, answering a `ClaimedListener`
 `inbound`, `write`, `close`) passed to `accept`; `Http.Server` is the reference
 (its `docs/host-supplied-sockets.md`).
 
-## Generations, and `abi=telo-10`
+## Recording metrics
+
+`Meter.Create` creates an instrument — a counter, up-down counter, histogram or
+gauge, or one of the three observable kinds — and answers an `instrument` handle.
+Its `scope` names the instrumentation scope: `module` for the module that declares
+your instance, `controller` for the module that declares its kind, which is where
+a controller records its own behaviour. Its
+identity is checked whether metrics are on or not: a name under the runtime's
+`telo.` prefix, or a name created before with another kind or unit, is
+`ERR_METRIC_INSTRUMENT_CONFLICT`, so a mistake surfaces at creation and not the day
+someone attaches a sink. `Meter.Record` is a notification carrying one measurement
+and its attributes, whose exemplar is taken from the span the kernel has open for
+your instance, as `Log.Write`'s trace context is. Recording is free when nothing is
+exported: the kernel tells your session with `Meter.Enabled` whether any metric
+sink is attached — a session starts with metrics off — and a host sends no
+`Meter.Record` while they are.
+
+An observable instrument is read once per collection: `Meter.Register` names your
+callback (a controller-owned handle) and answers a `registration`; the kernel then
+sends `Meter.Observe` for it and you answer the observations. It is reentrant,
+since a collection may run while you are inside a call to the kernel. A failed
+answer is logged by the kernel and that callback's observations are left out of
+the collection. `Meter.Unregister` is the registration's inverse — return it in
+the effect chain that registered it. In Node it is `ctx.meter` /
+`ctx.controllerMeter` (`createCounter`, …, `createObservableGauge`); in Rust
+`ctx.meter()` / `ctx.controller_meter()`.
+
+## Generations, and `abi=telo-11`
 
 Generation `3` is the shape shipping today: JSON in ABI buffers, described only by
-the ABI crate's layout. Generation `10` is the one this specification defines, and
-it is the generation in which the C ABI carries the protocol's messages. `4` to `9`
+the ABI crate's layout. Generation `11` is the one this specification defines, and
+it is the generation in which the C ABI carries the protocol's messages. `4` to `10`
 were withdrawn before any carrier spoke them: `4`'s value encoding named the typed
 frame's millisecond timestamp payload (now RFC 3339 with a trimmed nanosecond
 fraction), `6` was `5` plus the two need messages, `7` was `6` with a child run's
 inputs carrying the child's needs and the declared display message, `8` was `7`
-with the translations lookup, `9` was `8` plus `Span.Carrier`, and `10` is `9`
-plus `Ref.CoReferrers` and the three listener messages. Every handshake in the vectors states `10`, and
+with the translations lookup, `9` was `8` plus `Span.Carrier`, `10` was `9`
+plus `Ref.CoReferrers` and the three listener messages, and `11` is `10` plus the
+six meter messages, `Schema.Synthesized` and the two prepared-declaration messages. Every handshake in the vectors states `11`, and
 `pnpm run check:controller-protocol` refuses a conformance vector whose handshake
 states another generation.
 
-**Do not write `abi=telo-10` into a module yet.** The ABI carrier has not landed,
+**Do not write `abi=telo-11` into a module yet.** The ABI carrier has not landed,
 and a kernel meeting that declaration refuses it. Published `abi=telo-3`
 candidates stay valid — specifying a new generation does not retire the old one.

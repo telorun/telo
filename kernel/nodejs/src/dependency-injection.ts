@@ -1,6 +1,8 @@
 import { ResourceInstance, RuntimeError } from "@telorun/sdk";
 import { isNeedFulfilment } from "./need-fulfilment.js";
 import { isResolvedReference } from "@telorun/analyzer";
+import { boundScopeOf } from "./declaration-scope.js";
+import { referenceScopeOf, resolveInScope } from "./reference-crossing.js";
 
 /** One concrete reference site: the value written there and where it sits. */
 export interface InjectionSite {
@@ -68,13 +70,16 @@ export function injectAtSite(
   if (!site.holder || !ref || typeof ref !== "object" || Array.isArray(ref)) return;
   if (!isResolvedReference(ref)) return;
   const candidate = ref;
+  // A reference handed on past the declaration that wrote it resolves in the
+  // scope it was bound to, never in the consumer's.
+  const bound = referenceScopeOf(boundScopeOf(candidate));
   const instance = resolveReference(
     {
       name: candidate.name,
       ...(typeof candidate.alias === "string" ? { alias: candidate.alias } : {}),
     },
-    getInstance,
-    isPending,
+    bound ? (name, alias) => resolveInScope(alias === undefined ? { name } : { name, alias }, bound) : getInstance,
+    bound ? (name) => bound.injectionPending(name) : isPending,
   );
   // A need's fulfilment stays a reference: a controller opens it through
   // `ctx.resolveNeed`, never as an instance it holds.

@@ -63,14 +63,14 @@ import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { readOrigin } from "./rewrite-synthetic-origins.js";
 import { scopeSiteKey, type ScopeSite } from "./scope-address.js";
-import { addressOf, importPathOf, importPathThrough } from "./scoped-name-resolver.js";
+import { addressOf, importPathOf, referenceLookup, type ReferenceName } from "./scoped-name-resolver.js";
 import { isKindDocumentOrImport } from "./system-kinds.js";
 import { parseKeys, pathText } from "./template-expansion.js";
 import { patternKey } from "./reference-reach.js";
 import { placeByUnionKeysBy } from "./region-part.js";
 import { isAtOrAbove } from "./relation-sites.js";
 import type { ConditionedReachSite } from "./reference-reach.js";
-import { APP_DOMAIN, lifetimeDomains } from "./call-graph.js";
+import { APP_DOMAIN, lifetimeDomains, reExportedOwner } from "./call-graph.js";
 import { canonicalKindOf, kindIsA } from "./co-referrer-slot.js";
 import { instancesInLoadOrder } from "./co-referrers.js";
 import type { LoopLogic } from "./dependency-graph.js";
@@ -214,6 +214,8 @@ function slotDecision(reading: SlotReading, met: Map<string, MetSlot>, space: Co
 export type TargetRequest =
   /** An inline declaration the same view extracted. */
   | { readonly form: "extracted"; readonly id: string }
+  /** The view of a templated declaration's body entry its dispatch forwards into. */
+  | { readonly form: "entry"; readonly id: string }
   /** A bare name, scope first — among the analysed modules' own declarations,
    *  or every declaration for one a dependency wrote. */
   | {
@@ -223,6 +225,15 @@ export type TargetRequest =
       readonly module: string | undefined;
       readonly within?: ScopeSite;
       readonly importPath?: readonly string[];
+    }
+  /** A bound reference: the declaration its binding locates, wherever it is
+   *  read — a scope member in its scope, else of its module instance. */
+  | {
+      readonly form: "bound";
+      readonly name: string;
+      readonly module: string | undefined;
+      readonly importPath?: readonly string[];
+      readonly within?: ScopeSite;
     }
   /** A name another module declares, through an alias written in `source`. */
   | {
@@ -470,6 +481,8 @@ export class ConditionedCallGraph {
   private readonly nodeOrders = new Map<string, readonly number[]>();
   private incomingIndex: Map<string, HeldGraphEdge[]> | undefined;
   private readonly runKeys = new Map<HeldGraphEdge, readonly number[]>();
+  /** Each re-exported copy's node, to the node of the declaration it stands for. */
+  private readonly owners = new Map<string, string>();
 
   /** While dependency parity is observed: the edge and incoming parity lines,
    *  each with the configurations it holds in. */
@@ -504,6 +517,20 @@ export class ConditionedCallGraph {
       this.nodeOrders.set(node.id, node.extracted ? [view * 2 + 1, node.depth ?? 1, index, ...node.place] : [view * 2, index]);
     }
     for (const list of this.stepIndex.values()) list.sort((a, b) => compareRanks(a.place, b.place));
+    // A resource named directly and through a re-export is one target.
+    const byName = new Map<string, HeldGraphNode[]>();
+    for (const node of this.byId.values()) {
+      if (node.node.type !== "resource" || node.site) continue;
+      const list = byName.get(node.node.name);
+      if (list) list.push(node);
+      else byName.set(node.node.name, [node]);
+    }
+    for (const [name, list] of byName) {
+      for (const node of list) {
+        const owner = reExportedOwner((node.node as ResourceGraphNode).manifest, byName.get(name)!, (n) => (n.node as ResourceGraphNode).manifest);
+        if (owner) this.owners.set(node.id, owner.id);
+      }
+    }
     for (const edge of edges) {
       const list = this.fromIndex.get(edge.owner) ?? [];
       list.push(edge);
@@ -518,6 +545,13 @@ export class ConditionedCallGraph {
       }
     }
     if (parityOver !== undefined) this.parity = this.parityLines(parityOver);
+  }
+
+  /** This graph with `added` beside its own edges — a projection's own edges,
+   *  no parity read. */
+  withEdges(added: readonly HeldGraphEdge[]): ConditionedCallGraph {
+    if (added.length === 0) return this;
+    return new ConditionedCallGraph(this.union, this.names, this.scope, [...this.nodes], [...this.edges, ...added], [...this.views]);
   }
 
   /** The module-scope resource nodes, in the order a run's graph lists them. */
@@ -820,10 +854,15 @@ export class ConditionedCallGraph {
 
   /** What `edge` reaches at `witness`, where it holds there. */
   targetAt(edge: HeldGraphEdge, witness: World): HeldTarget<boolean> | undefined {
+    const target = this.rawTargetAt(edge, witness);
+    return target && { ...target, to: this.ownerOf(target.to) };
+  }
+
+  private rawTargetAt(edge: HeldGraphEdge, witness: World): HeldTarget<boolean> | undefined {
     if (!this.holdsAt(edge, witness)) return undefined;
     const request = edge.target;
     if (request.form === "none") return { to: undefined, scoped: false, held: true };
-    if (request.form === "extracted") return { to: request.id, scoped: false, held: true };
+    if (request.form === "extracted" || request.form === "entry") return { to: request.id, scoped: false, held: true };
     if (request.form === "coReferrer") {
       const reaches = (held: HeldGraphEdge) => this.targetAt(held, witness)?.to === request.target;
       return reaches(request.via) && reaches(request.referrer) ? { to: request.id, scoped: false, held: true } : undefined;
@@ -833,6 +872,20 @@ export class ConditionedCallGraph {
       if (!this.ownInstanceRead(request, found)) return { ...reachedBy(found), held: true };
       const instance = this.names.inModuleAt(request.population, request.name, request.module, request.importPath, witness);
       return { ...reachedBy(instance.outcome.status === "resolved" ? instance : found), held: true };
+    }
+    if (request.form === "bound") {
+      if (request.within) {
+        return { ...reachedBy(this.names.locateAt("declaredNodes", request.name, request.module, request.within, witness)), held: true };
+      }
+      const several = request.importPath !== undefined && this.names.severalInAt("declaredNodes", request.name, request.module, witness);
+      const outcome = this.names.inModuleAt(
+        "declaredNodes",
+        request.name,
+        request.module,
+        several ? request.importPath : undefined,
+        witness,
+      );
+      return { ...reachedBy(outcome), held: true };
     }
     if (request.form === "alias") {
       const several = this.names.severalInAt("declaredNodes", request.name, request.module, witness);
@@ -867,9 +920,18 @@ export class ConditionedCallGraph {
   }
 
   private outcomes(edge: HeldGraphEdge): { to: string | undefined; scoped: boolean; condition: Condition }[] {
+    return this.rawOutcomes(edge).map((outcome) => ({ ...outcome, to: this.ownerOf(outcome.to) }));
+  }
+
+  /** The node `to` stands for: a re-exported copy's owner, or `to` itself. */
+  private ownerOf(to: string | undefined): string | undefined {
+    return to === undefined ? undefined : (this.owners.get(to) ?? to);
+  }
+
+  private rawOutcomes(edge: HeldGraphEdge): { to: string | undefined; scoped: boolean; condition: Condition }[] {
     const request = edge.target;
     if (request.form === "none") return [{ to: undefined, scoped: false, condition: TRUE }];
-    if (request.form === "extracted") return [{ to: request.id, scoped: false, condition: TRUE }];
+    if (request.form === "extracted" || request.form === "entry") return [{ to: request.id, scoped: false, condition: TRUE }];
     if (request.form === "coReferrer") {
       const { space } = this.union;
       const reaching = (held: HeldGraphEdge, own: boolean): Condition => {
@@ -894,6 +956,28 @@ export class ConditionedCallGraph {
           }))
           .filter((t) => t.condition !== FALSE);
       });
+    }
+    if (request.form === "bound") {
+      const { space } = this.union;
+      if (request.within) {
+        return this.names
+          .locate("declaredNodes", request.name, request.module, request.within)
+          .map((o) => ({ ...reachedBy(o), condition: o.condition }));
+      }
+      if (!request.importPath) {
+        return this.names
+          .inModule("declaredNodes", request.name, request.module)
+          .map((o) => ({ ...reachedBy(o), condition: o.condition }));
+      }
+      const several = this.names.severalIn("declaredNodes", request.name, request.module);
+      return [
+        ...this.names
+          .inModule("declaredNodes", request.name, request.module, request.importPath)
+          .map((o) => ({ ...reachedBy(o), condition: space.and(o.condition, several) })),
+        ...this.names
+          .inModule("declaredNodes", request.name, request.module)
+          .map((o) => ({ ...reachedBy(o), condition: space.and(o.condition, space.not(several)) })),
+      ].filter((t) => t.condition !== FALSE);
     }
     if (request.form === "alias") {
       // The alias names the module: its one declaration of the name, or the
@@ -1348,31 +1432,30 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       if (reached && readOrigin(reached)) return { form: "extracted", id: unionIdOf.get(edge.to)!.id };
     }
     const value = valueAt(source, parseKeys(edge.path));
-    const sentinel = refSentinelTarget(value);
-    const written = sentinel
-      ? { alias: sentinel.alias, name: sentinel.name }
-      : isResolvedReference(value)
-        ? { alias: value.alias, name: value.name }
-        : undefined;
+    const written: ReferenceName | undefined = refSentinelTarget(value) ?? (isResolvedReference(value) ? value : undefined);
     if (!written) return { form: "none" };
-    if (written.alias !== undefined && written.alias !== "Self") {
-      const target = moduleAliasScope(source.metadata, aliases, aliasesByModule)?.moduleForAlias(written.alias);
-      if (target === undefined) return { form: "none" };
+    const scope = moduleAliasScope(source.metadata, aliases, aliasesByModule);
+    const lookup = referenceLookup(written, module, (alias) => scope?.moduleForAlias(alias), edge.within, source);
+    if (lookup === undefined) return { form: "none" };
+    if (lookup.by === "bound") {
       return {
-        form: "alias",
-        alias: written.alias,
-        name: written.name,
-        module: target,
-        importPath: importPathThrough(source, written.alias),
+        form: "bound",
+        name: lookup.name,
+        module: lookup.module,
+        ...(lookup.importPath ? { importPath: lookup.importPath } : {}),
+        ...(lookup.within ? { within: lookup.within } : {}),
       };
+    }
+    if (lookup.by === "imported") {
+      return { form: "alias", alias: written.alias!, name: lookup.name, module: lookup.module, importPath: lookup.importPath };
     }
     const importPath = importPathOf(source);
     return {
       form: "name",
       population: forwarded ? "declaredNodes" : "localNodes",
-      name: written.name,
+      name: lookup.name,
       module,
-      ...(edge.within ? { within: edge.within } : {}),
+      ...(lookup.within ? { within: lookup.within } : {}),
       ...(importPath ? { importPath } : {}),
     };
   }

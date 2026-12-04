@@ -39,7 +39,7 @@ export function validateImportInputs(
   rootModules: ReadonlySet<string>,
   documents: readonly ModuleDocuments[],
   defs: DefinitionRegistry,
-  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "moduleForAlias">>,
+  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "declaringModule">>,
 ): AnalysisDiagnostic[] {
   const out: AnalysisDiagnostic[] = [];
   for (const manifest of manifests) {

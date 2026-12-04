@@ -1,0 +1,116 @@
+kind: Telo.Library
+metadata:
+  name: MetricsSql
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Storage]
+  description: >-
+    Time-series metrics kept in two tables of the application's own database:
+    every sum, gauge, histogram and summary point stored as received and exactly
+    once per series and instant, rolled up into coarser resolutions as it ages,
+    expired past retention, and capped per metric. A maintenance service does the
+    rollups and retention on the database clock from any number of replicas.
+requires: { telo: ">=unreleased" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: "Before this release a kernel does not key a zone on a store to the store's connection, so a purge handler's statements run outside the purge's transaction and on a single-connection database never finish."
+imports: { Sql: ../sql, Metrics: ../metrics, DomainEvents: ../domain-events }
+exports:
+  kinds: [Store, Maintenance]
+  # The controllers every engine module re-exports under its own kinds, so the
+  # implementation is one module scope across engines.
+  code:
+    - specifier: "@telorun/metrics-sql"
+      format: js
+      path: ./nodejs/metrics-sql.mjs
+      source: ./nodejs/src/index.ts
+---
+# A metrics store over a connection, a schema and two tables. The tables are listed in
+# the engine Schema, which creates and migrates them, so the store issues no DDL.
+kind: Telo.Abstract
+metadata:
+  name: Store
+  description: >-
+    A durable metrics store in two tables of the application's own database:
+    series identities and their points. Accepts points of every kind exactly
+    once per series and instant, serves queries from the finest resolution that
+    covers their range, rolls points up as they age, and limits how many series
+    one metric may create.
+extends: Metrics.Store
+schema:
+  type: object
+  required: [connection, schema, series, points]
+  # A zone keyed on the store is keyed on its connection, so a handler's
+  # statements on that connection join the purge's transaction.
+  x-telo-zone-enlists: /connection
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's tables live on.
+      x-telo-ref: { kind: Sql.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: >-
+        The engine schema that lists the store's tables. It creates and migrates
+        them and renders their names; the store issues no DDL.
+      x-telo-ref: { kind: Sql.Schema, use: dependency }
+    series:
+      title: Series table
+      description: The table holding each series' identity, declared with the engine module's own series table kind.
+      x-telo-ref: { kind: Sql.Table, use: dependency }
+    points:
+      title: Points table
+      description: The table holding the points of every tier, declared with the engine module's own point table kind.
+      x-telo-ref: { kind: Sql.Table, use: dependency }
+---
+# The controller behind Maintenance: a Service holding the store and the emitter of
+# its points-purged event. Internal — the template below is its only user. The
+# emitter runs inside each purge's transaction on the store's connection.
+kind: Telo.Definition
+metadata:
+  name: Sweeper
+  description: Runs a metrics store's rollups and retention on an interval and announces each purge inside its transaction.
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/metrics-sql.mjs&local_path=./nodejs/src/index.ts#Sweeper]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store, pointsPurged]
+  properties:
+    store: { x-telo-ref: { kind: Self.Store, use: dependency } }
+    pointsPurged:
+      x-telo-ref: { kind: DomainEvents.Emit, use: call }
+      x-telo-provides-zone:
+        key: /store
+        atomic: >-
+          a failing handler rolls the purge back, so a record a handler kept of it
+          would describe points the database still holds
+        noSuspend: the purge's transaction holds the store's connection open
+---
+kind: Telo.Definition
+metadata:
+  name: Maintenance
+  description: >-
+    Keeps a metrics store within its retention: rolls points up into each
+    downsampling resolution once they are old enough, removes points past
+    retention, and announces every removal as an event inside the transaction
+    making it. Works on the database clock in short batches that pass over work
+    another replica holds, so any number of replicas can run it without
+    repeating work.
+capability: Telo.Service
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The store this service maintains.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+resources:
+  - kind: Self.Sweeper
+    metadata: { name: sweeper }
+    store: !cel "self.store"
+    pointsPurged: { kind: DomainEvents.Emit, event: !ref Metrics.PointsPurged }
+targets: [!ref sweeper]

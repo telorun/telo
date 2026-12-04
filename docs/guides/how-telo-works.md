@@ -107,7 +107,9 @@ telo ./manifest.yaml
    you never declare an ordering. A dependency only visible at runtime defers
    the resource to a later pass. `init()` builds the instance and performs
    **no observable side effects**.
-4. **Run targets.** Everything in `targets:` is dispatched.
+4. **Run targets.** Everything in `targets:` is dispatched, in order — a
+   `Telo.Target` an imported library exports starts the services it names.
+   An instance starts at most once, however many entries reach it.
 5. **Wait.** The process stays alive while any **hold** is outstanding.
 
 A long-lived resource takes a hold — `Http.Server` acquires one when it starts

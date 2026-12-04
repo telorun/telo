@@ -19,6 +19,7 @@ import {
   CEL_CHECK_CODES,
   CEL_EVALUATION_CODES,
   catalogGuardedNames,
+  functionCatalog,
   RE2_PATTERN_ERROR_KINDS,
   type CelEngineErrorCode,
 } from "@telorun/cel";
@@ -265,6 +266,13 @@ describe("CEL conformance vectors", () => {
       .map(({ signature }) => signature)
       .filter((signature) => !evaluated.has(signature));
     expect(missing).toEqual([]);
+  });
+
+  it("serves every host-backed catalog function by the handler set, each returning a string or a map", () => {
+    const hostBacked = functionCatalog().filter((fn) => fn.hostBacked);
+    expect(hostBacked.map((fn) => fn.name).sort()).toEqual(Object.keys(CONFORMANCE_HANDLERS).sort());
+    const results = hostBacked.flatMap((fn) => fn.signatures.map((signature) => signature.split("): ").pop()));
+    expect(results.filter((result) => result !== "string" && result !== "map")).toEqual([]);
   });
 
   it("fires every catalog literal guard statically in some catalog.json row", () => {

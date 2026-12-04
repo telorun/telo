@@ -1,0 +1,475 @@
+# The SQL metrics store's behaviour, once, for every engine. A run supplies a
+# connection and five stores on it — `store` (retention outlasting the run, no
+# limit), `limited` (`maxSeriesPerMetric: 2`), `tiered` (raw retention 2s, one 1m
+# tier rolled up after 1s, kept 3650d), `guarded` and `bulk` (raw retention 1s) —
+# each with tables of its own; the last three's tables are named `<store>_series`
+# and `<store>_points`. It also supplies `purge_log (tier text not null, points
+# integer not null)` and `purge_refusals (armed integer not null)`. The application
+# runs two maintenance services of `tiered` (two replicas) and one each of
+# `guarded` and `bulk`, logs each purge event into `purge_log` and refuses a purge
+# of seven points while `purge_refusals` holds a row; every table is listed in the
+# engine's schema.
+kind: Telo.Library
+metadata:
+  name: MetricsSqlBehaviourSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the metrics store's behaviour over one connection and five
+    stores, run unchanged by every engine.
+imports:
+  Sql: ../../../../sql
+  MetricsSql: ../../..
+  Metrics: ../../../../metrics
+  Otlp: ../otlp-fixture
+  Stream: ../../../../stream
+  Assert: ../../../../assert
+  Timer: ../../../../timer
+resources:
+  connection:
+    kind: Sql.Connection
+    description: The connection the stores' tables live on.
+  store:
+    kind: MetricsSql.Store
+    description: A store with a retention that outlasts the run and no series limit.
+  limited:
+    kind: MetricsSql.Store
+    description: A store limited to two series per metric.
+  tiered:
+    kind: MetricsSql.Store
+    description: A store whose raw points expire after 2s and roll up into one-minute points.
+  guarded:
+    kind: MetricsSql.Store
+    description: A store whose raw points expire after 1s and whose seven-point purge a handler refuses while armed.
+  bulk:
+    kind: MetricsSql.Store
+    description: A store whose raw points expire after 1s, with no tiers.
+exports:
+  resources: [ingestsEveryType, limitsSeries, answersQueries, rollsUpAndExpires, keepsPointsAHandlerRefuses, purgesOnceTheHandlerRelents, purgesInBatches]
+---
+kind: Otlp.Ingest
+metadata: { name: ingestMain }
+store: !ref store
+---
+kind: Otlp.Read
+metadata: { name: readMain }
+store: !ref store
+---
+kind: Otlp.Ingest
+metadata: { name: ingestLimited }
+store: !ref limited
+---
+kind: Otlp.Ingest
+metadata: { name: ingestTiered }
+store: !ref tiered
+---
+kind: Otlp.Read
+metadata: { name: readTiered }
+store: !ref tiered
+---
+kind: Otlp.Ingest
+metadata: { name: ingestGuarded }
+store: !ref guarded
+---
+kind: Otlp.Ingest
+metadata: { name: ingestBulk }
+store: !ref bulk
+---
+# One point of every OTLP type, with exemplars, a nanosecond past the millisecond, and the
+# series' own attributes: stored as received, and a batch sent twice stores nothing the second time.
+kind: Telo.Sequence
+metadata: { name: ingestsEveryType }
+steps:
+  - name: first
+    invoke: !ref ingestMain
+    inputs: &everyType
+      scope: { name: Suite, version: "1" }
+      metrics:
+        - name: suite.sum.cumulative
+          type: sum
+          temporality: cumulative
+          isMonotonic: true
+          unit: "{request}"
+          description: Requests.
+          points:
+            - time: "2026-01-01T00:00:00Z"
+              start: "2025-12-31T00:00:00Z"
+              value: 5
+              attributes: { route: /a, ok: true }
+              exemplars: [{ value: 5, time: "2026-01-01T00:00:00Z", traceId: 0af7651916cd43dd8448eb211c80319c, spanId: b7ad6b7169203331 }]
+            - { time: "2026-01-01T00:01:00Z", start: "2025-12-31T00:00:00Z", value: 7, attributes: { route: /a, ok: true } }
+        - name: suite.sum.delta
+          type: sum
+          temporality: delta
+          isMonotonic: false
+          points: [{ time: "2026-01-01T00:00:00Z", start: "2025-12-31T23:59:00Z", value: -2 }]
+        - name: suite.gauge
+          type: gauge
+          unit: By
+          points: [{ time: "2026-01-01T00:00:00Z", nanos: 123, value: 0.25 }]
+        - name: suite.histogram
+          type: histogram
+          temporality: cumulative
+          unit: s
+          points:
+            - { time: "2026-01-01T00:00:00Z", count: 4, sum: 3.5, min: 0.1, max: 2, bucketCounts: [1, 2, 1], explicitBounds: [0.5, 1] }
+        - name: suite.exponential
+          type: exponentialHistogram
+          temporality: delta
+          points:
+            - time: "2026-01-01T00:00:00Z"
+              count: 3
+              sum: 6
+              scale: 1
+              zeroCount: 0
+              positive: { offset: 2, bucketCounts: [1, 2] }
+              negative: { offset: 0, bucketCounts: [] }
+        - name: suite.summary
+          type: summary
+          points:
+            - { time: "2026-01-01T00:00:00Z", count: 10, sum: 20, quantiles: [{ quantile: 0.5, value: 1.5 }, { quantile: 1, value: 4 }] }
+  - name: stored
+    invoke: !ref readMain
+    inputs: { start: "2025-12-31T00:00:00Z", end: "2026-01-02T00:00:00Z" }
+  - name: verifyStored
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.stored.result.series"
+      expected:
+          - {"name": "suite.exponential", "scope": {"name": "Suite", "version": "1"}, "job": "", "instance": "", "attributes": {}, "unit": "", "description": "", "type": "exponentialHistogram", "temporality": "delta", "points": [{"count": 3, "exemplars": [], "negative": {"bucketCounts": [], "offset": 0}, "positive": {"bucketCounts": [1, 2], "offset": 2}, "scale": 1, "startTimeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "sum": 6, "timeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "zeroCount": 0, "attributes": {}}]}
+          - {"name": "suite.gauge", "scope": {"name": "Suite", "version": "1"}, "job": "", "instance": "", "attributes": {}, "unit": "By", "description": "", "type": "gauge", "points": [{"exemplars": [], "startTimeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "timeUnixNano": "2026-01-01T00:00:00.000Z +123ns", "value": 0.25, "attributes": {}}]}
+          - {"name": "suite.histogram", "scope": {"name": "Suite", "version": "1"}, "job": "", "instance": "", "attributes": {}, "unit": "s", "description": "", "type": "histogram", "temporality": "cumulative", "points": [{"bucketCounts": [1, 2, 1], "count": 4, "exemplars": [], "explicitBounds": [0.5, 1], "max": 2, "min": 0.1, "startTimeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "sum": 3.5, "timeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "attributes": {}}]}
+          - {"name": "suite.sum.cumulative", "scope": {"name": "Suite", "version": "1"}, "job": "", "instance": "", "attributes": {"ok": true, "route": "/a"}, "unit": "{request}", "description": "Requests.", "type": "sum", "temporality": "cumulative", "isMonotonic": true, "points": [{"exemplars": [{"spanId": "b7ad6b7169203331", "timeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "traceId": "0af7651916cd43dd8448eb211c80319c", "value": 5}], "startTimeUnixNano": "2025-12-31T00:00:00.000Z +0ns", "timeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "value": 5, "attributes": {"ok": true, "route": "/a"}}, {"exemplars": [], "startTimeUnixNano": "2025-12-31T00:00:00.000Z +0ns", "timeUnixNano": "2026-01-01T00:01:00.000Z +0ns", "value": 7, "attributes": {"ok": true, "route": "/a"}}]}
+          - {"name": "suite.sum.delta", "scope": {"name": "Suite", "version": "1"}, "job": "", "instance": "", "attributes": {}, "unit": "", "description": "", "type": "sum", "temporality": "delta", "isMonotonic": false, "points": [{"exemplars": [], "startTimeUnixNano": "2025-12-31T23:59:00.000Z +0ns", "timeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "value": -2, "attributes": {}}]}
+          - {"name": "suite.summary", "scope": {"name": "Suite", "version": "1"}, "job": "", "instance": "", "attributes": {}, "unit": "", "description": "", "type": "summary", "points": [{"count": 10, "exemplars": [], "quantiles": [{"quantile": 0.5, "value": 1.5}, {"quantile": 1, "value": 4}], "startTimeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "sum": 20, "timeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "attributes": {}}]}
+  - name: verifyFirst
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.first.result", expected: { accepted: 7, duplicates: 0, rejected: [] } }
+  - name: again
+    invoke: !ref ingestMain
+    inputs: *everyType
+  - name: verifyAgain
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.again.result", expected: { accepted: 0, duplicates: 7, rejected: [] } }
+---
+kind: Telo.Sequence
+metadata: { name: limitsSeries }
+steps:
+  # Only a series with a point in the last hour counts against the limit, so the points are recent.
+  - name: at
+    value: !cel "string(clock.now)"
+  - name: first
+    invoke: !ref ingestLimited
+    inputs: &threeSeries
+      scope: { name: Suite }
+      metrics:
+        - name: suite.limited
+          type: gauge
+          points:
+            - { time: !cel "steps.at.result", value: 1, attributes: { id: a } }
+            - { time: !cel "steps.at.result", value: 2, attributes: { id: b } }
+            - { time: !cel "steps.at.result", value: 3, attributes: { id: c } }
+        - name: suite.other
+          type: gauge
+          points: [{ time: !cel "steps.at.result", value: 4, attributes: { id: a } }]
+  - name: verifyFirst
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.first.result"
+      expected: { accepted: 3, duplicates: 0, rejected: [{ name: suite.limited, points: 1, reason: series_limit }] }
+  - name: again
+    invoke: !ref ingestLimited
+    inputs: *threeSeries
+  - name: verifyAgain
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.again.result"
+      expected: { accepted: 0, duplicates: 3, rejected: [{ name: suite.limited, points: 1, reason: series_limit }] }
+---
+kind: Metrics.Gauge
+metadata: { name: failureRate }
+name: suite.failure_rate
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock] } }
+---
+kind: Metrics.Query
+metadata: { name: totalFailureRate }
+source: !ref store
+expr: { aggregate: sum, expr: { metric: !ref failureRate } }
+---
+kind: Metrics.Evaluate
+metadata: { name: evaluate }
+source: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: answersQueries }
+steps:
+  - name: first
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-02-01T00:00:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.5 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: second
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-02-01T00:01:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.75 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: duplicate
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-02-01T00:01:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.75 }]
+  - name: verifyDuplicate
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.duplicate.result", expected: { accepted: 0, duplicates: 1, rejected: 0 } }
+  - name: total
+    invoke: !ref totalFailureRate
+    inputs: { time: "2026-02-01T00:01:00Z" }
+  - name: totalItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.total.result.samples" }
+  - name: verifyTotal
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.totalItems.result.items", expected: [{ labels: {}, value: 1 }] }
+  - name: peaks
+    invoke: !ref evaluate
+    inputs:
+      time: "2026-02-01T00:02:00Z"
+      expr:
+        call: sort_desc
+        args:
+          - aggregate: max
+            by: [reason]
+            expr: { call: max_over_time, args: [{ range: 5m, selector: { metric: suite.failure_rate } }] }
+  - name: peakItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.peaks.result.samples" }
+  - name: verifyPeaks
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.peakItems.result.items"
+      expected: [{ labels: { reason: payment }, value: 0.75 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: trend
+    invoke: { kind: Metrics.EvaluateRange, source: !ref store }
+    inputs:
+      start: "2026-02-01T00:00:00Z"
+      end: "2026-02-01T00:01:00Z"
+      step: 1m
+      expr:
+        binary: "*"
+        left: { metric: suite.failure_rate, matchers: [{ label: reason, op: "=", value: payment }] }
+        right: 100
+  - name: verifyTrend
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.trend.result.series.map(s, {'labels': s.labels, 'values': s.points.map(p, p.value)})"
+      expected: [{ labels: { otel_scope_name: MetricsSqlBehaviourSuite, otel_scope_version: 1.0.0, reason: payment }, values: [50, 75] }]
+  - name: series
+    invoke: { kind: Metrics.Series, source: !ref store }
+    inputs: { match: [{ metric: suite.failure_rate }], start: "2026-02-01T00:00:00Z", end: "2026-02-01T00:05:00Z" }
+  - name: verifySeries
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.series.result.series"
+      expected:
+        - { __name__: suite.failure_rate, otel_scope_name: MetricsSqlBehaviourSuite, otel_scope_version: 1.0.0, reason: payment }
+        - { __name__: suite.failure_rate, otel_scope_name: MetricsSqlBehaviourSuite, otel_scope_version: 1.0.0, reason: stock }
+  - name: reasons
+    invoke: { kind: Metrics.LabelValues, source: !ref store }
+    inputs: { label: reason, start: "2026-02-01T00:00:00Z", end: "2026-02-01T00:05:00Z" }
+  - name: verifyReasons
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.reasons.result.values", expected: [payment, stock] }
+  - name: outsideWindow
+    invoke: { kind: Metrics.LabelValues, source: !ref store }
+    inputs: { label: reason, start: "2026-03-01T00:00:00Z", end: "2026-03-01T00:05:00Z" }
+  - name: verifyOutsideWindow
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.outsideWindow.result.values", expected: [] }
+  - name: jobs
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-04-01T00:00:00Z"
+      samples: [{ labels: { reason: payment, job: api }, value: 1 }, { labels: { reason: payment, job: web }, value: 2 }]
+  - name: apiSeries
+    invoke: { kind: Metrics.Series, source: !ref store }
+    inputs: { match: [{ matchers: [{ label: job, op: "=", value: api }] }], start: "2026-04-01T00:00:00Z", end: "2026-04-01T00:05:00Z" }
+  - name: verifyApiSeries
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.apiSeries.result.series"
+      expected: [{ __name__: suite.failure_rate, job: api, otel_scope_name: MetricsSqlBehaviourSuite, otel_scope_version: 1.0.0, reason: payment }]
+---
+# Three metrics, three points each inside one minute of 2026-01-01, all older than the tiered
+# store's raw retention: two maintenance replicas roll each raw point into its one-minute bucket
+# exactly once (a gauge and a cumulative sum keep the latest point, a delta sum adds), remove
+# the raw points of all three series as one batch and announce it once; queries then read the rolled points.
+kind: Telo.Sequence
+metadata: { name: rollsUpAndExpires }
+steps:
+  - name: ingest
+    invoke: !ref ingestTiered
+    inputs:
+      scope: { name: Suite }
+      metrics:
+        - name: tiered.gauge
+          type: gauge
+          points:
+            - { time: "2026-01-01T00:00:01Z", value: 1 }
+            - { time: "2026-01-01T00:00:02Z", value: 2 }
+            - { time: "2026-01-01T00:00:03Z", value: 3 }
+        - name: tiered.delta
+          type: sum
+          temporality: delta
+          isMonotonic: true
+          points:
+            - { time: "2026-01-01T00:00:01Z", start: "2026-01-01T00:00:00Z", value: 1 }
+            - { time: "2026-01-01T00:00:02Z", start: "2026-01-01T00:00:01Z", value: 2 }
+            - { time: "2026-01-01T00:00:03Z", start: "2026-01-01T00:00:02Z", value: 3 }
+        - name: tiered.cumulative
+          type: sum
+          temporality: cumulative
+          isMonotonic: true
+          points:
+            - { time: "2026-01-01T00:00:01Z", start: "2026-01-01T00:00:00Z", value: 10 }
+            - { time: "2026-01-01T00:00:02Z", start: "2026-01-01T00:00:00Z", value: 20 }
+            - { time: "2026-01-01T00:00:03Z", start: "2026-01-01T00:00:00Z", value: 30 }
+  - name: tiers
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs:
+      sql: SELECT CAST(tier AS INTEGER) AS tier, CAST(COUNT(*) AS INTEGER) AS n FROM tiered_points GROUP BY tier ORDER BY tier
+  - { name: polls, value: 0 }
+  - name: untilRolled
+    while: !cel "!(size(steps.tiers.result.rows) == 1 && steps.tiers.result.rows[0].n == 3) && steps.polls.result < 200"
+    do:
+      - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+      - name: tiers
+        invoke: { kind: Sql.Query, connection: !ref connection }
+        inputs:
+          sql: SELECT CAST(tier AS INTEGER) AS tier, CAST(COUNT(*) AS INTEGER) AS n FROM tiered_points GROUP BY tier ORDER BY tier
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: verifyTiers
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.tiers.result.rows", expected: [{ tier: 60000, n: 3 }] }
+  - name: rolled
+    invoke: !ref readTiered
+    inputs: { start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:02:00Z" }
+  - name: verifyRolled
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.rolled.result.series"
+      expected:
+          - {"name": "tiered.cumulative", "scope": {"name": "Suite"}, "job": "", "instance": "", "attributes": {}, "unit": "", "description": "", "type": "sum", "temporality": "cumulative", "isMonotonic": true, "points": [{"exemplars": [], "startTimeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "timeUnixNano": "2026-01-01T00:01:00.000Z +0ns", "value": 30, "attributes": {}}]}
+          - {"name": "tiered.delta", "scope": {"name": "Suite"}, "job": "", "instance": "", "attributes": {}, "unit": "", "description": "", "type": "sum", "temporality": "delta", "isMonotonic": true, "points": [{"exemplars": [], "startTimeUnixNano": "2026-01-01T00:00:00.000Z +0ns", "timeUnixNano": "2026-01-01T00:01:00.000Z +0ns", "value": 6, "attributes": {}}]}
+          - {"name": "tiered.gauge", "scope": {"name": "Suite"}, "job": "", "instance": "", "attributes": {}, "unit": "", "description": "", "type": "gauge", "points": [{"exemplars": [], "startTimeUnixNano": "2026-01-01T00:00:03.000Z +0ns", "timeUnixNano": "2026-01-01T00:01:00.000Z +0ns", "value": 3, "attributes": {}}]}
+  - name: purges
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs:
+      sql: SELECT tier, CAST(SUM(points) AS INTEGER) AS points FROM purge_log GROUP BY tier ORDER BY tier
+  - name: verifyPurges
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.purges.result.rows", expected: [{ tier: raw, points: 9 }] }
+---
+# Seven expired points over three series of the guarded store, purged as one batch. While a
+# refusal is armed a handler refuses that batch, so each pass rolls it back and the points,
+# the series and the row the logging handler wrote stay for the next pass to try again.
+kind: Telo.Sequence
+metadata: { name: keepsPointsAHandlerRefuses }
+steps:
+  - name: arm
+    invoke: { kind: Sql.Command, connection: !ref connection }
+    inputs: { sql: INSERT INTO purge_refusals (armed) VALUES (1) }
+  - name: ingest
+    invoke: !ref ingestGuarded
+    inputs:
+      scope: { name: Suite }
+      metrics:
+        - name: guarded.gauge
+          type: gauge
+          points:
+            - { time: "2026-01-01T00:00:01Z", value: 1, attributes: { id: a } }
+            - { time: "2026-01-01T00:00:02Z", value: 2, attributes: { id: a } }
+            - { time: "2026-01-01T00:00:03Z", value: 3, attributes: { id: a } }
+            - { time: "2026-01-01T00:00:01Z", value: 4, attributes: { id: b } }
+            - { time: "2026-01-01T00:00:02Z", value: 5, attributes: { id: b } }
+            - { time: "2026-01-01T00:00:01Z", value: 6, attributes: { id: c } }
+            - { time: "2026-01-01T00:00:02Z", value: 7, attributes: { id: c } }
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 3000ms } }
+  - name: kept
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs:
+      sql: >-
+        SELECT (SELECT CAST(COUNT(*) AS INTEGER) FROM guarded_points) AS points,
+        (SELECT CAST(COUNT(*) AS INTEGER) FROM guarded_series) AS series,
+        (SELECT CAST(COUNT(*) AS INTEGER) FROM purge_log WHERE points = 7) AS logged
+  - name: verifyKept
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.kept.result.rows", expected: [{ points: 7, series: 3, logged: 0 }] }
+---
+# Once the refusal is disarmed, a later pass purges the batch the handler kept, with
+# its emptied series, and the logging handler's row commits with it.
+kind: Telo.Sequence
+metadata: { name: purgesOnceTheHandlerRelents }
+steps:
+  - name: disarm
+    invoke: { kind: Sql.Command, connection: !ref connection }
+    inputs: { sql: DELETE FROM purge_refusals }
+  - name: left
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs: { sql: SELECT CAST(COUNT(*) AS INTEGER) AS n FROM guarded_points }
+  - name: drain
+    while: !cel "steps.left.result.rows[0].n > 0"
+    maxIterations: 400
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 50ms } }
+      - name: left
+        invoke: { kind: Sql.Query, connection: !ref connection }
+        inputs: { sql: SELECT CAST(COUNT(*) AS INTEGER) AS n FROM guarded_points }
+  - name: purged
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs:
+      sql: >-
+        SELECT (SELECT CAST(COUNT(*) AS INTEGER) FROM guarded_series) AS series,
+        (SELECT CAST(COUNT(*) AS INTEGER) FROM purge_log WHERE points = 7) AS logged
+  - name: verifyPurged
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.purged.result.rows", expected: [{ series: 0, logged: 1 }] }
+---
+# 1200 expired points over 60 series: purged in batches of at most 500 points taken across
+# series, each batch one transaction announced once (the application counts the events),
+# and every series emptied is removed.
+kind: Telo.Sequence
+metadata: { name: purgesInBatches }
+steps:
+  - name: ingest
+    invoke: !ref ingestBulk
+    inputs:
+      scope: { name: Suite }
+      metrics:
+        - name: bulk.gauge
+          type: gauge
+          points: !cel "range(1200).map(k, {'time': '2026-01-01T00:00:00Z', 'nanos': k, 'value': 1.5, 'attributes': {'id': string(k % 60)}})"
+  - name: verifyIngested
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.ingest.result", expected: { accepted: 1200, duplicates: 0, rejected: [] } }
+  - name: left
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs: { sql: SELECT CAST(COUNT(*) AS INTEGER) AS n FROM bulk_points }
+  - name: drain
+    while: !cel "steps.left.result.rows[0].n > 0"
+    maxIterations: 400
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 50ms } }
+      - name: left
+        invoke: { kind: Sql.Query, connection: !ref connection }
+        inputs: { sql: SELECT CAST(COUNT(*) AS INTEGER) AS n FROM bulk_points }
+  - name: series
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs: { sql: SELECT CAST(COUNT(*) AS INTEGER) AS n FROM bulk_series }
+  - name: verifySeries
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.series.result.rows", expected: [{ n: 0 }] }

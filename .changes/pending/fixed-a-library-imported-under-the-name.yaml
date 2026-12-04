@@ -1,0 +1,6 @@
+units:
+  analyzer: Fixed
+body: "A library imported under the name of the contract it implements (an engine
+  aliased as the contract module) no longer overflows the stack: a kind a definition
+  extends is read in the module that wrote it, never through the importer's aliases, and
+  an extends cycle ends instead of recursing."

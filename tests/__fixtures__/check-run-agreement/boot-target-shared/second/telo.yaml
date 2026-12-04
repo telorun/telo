@@ -1,0 +1,8 @@
+kind: Telo.Library
+metadata: { name: Second, version: 1.0.0 }
+imports: { Shared: ../lib }
+exports: { resources: [stack] }
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets: [!ref Shared.stack]

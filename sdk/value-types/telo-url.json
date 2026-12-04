@@ -4,6 +4,7 @@
   "representation": "instance",
   "binding": "url",
   "encoding": "url-text",
+  "plainSchema": { "type": "string", "format": "uri" },
   "members": {
     "scheme": {
       "type": "string",

@@ -1,3 +1,4 @@
+import { importerDefResolver } from "./extends-resolution.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isEntryOwned } from "./entry-ownership.js";
 import { isCompiledValue } from "@telorun/sdk";
@@ -47,8 +48,7 @@ export function validateBaseMapping(
   rootModules: ReadonlySet<string>,
 ): AnalysisDiagnostic[] {
   const diagnostics: AnalysisDiagnostic[] = [];
-  const resolveDef: DefResolver = (k) =>
-    registry.resolve(aliases.resolveKind(k) ?? k) ?? registry.resolve(k);
+  const resolveDef: DefResolver = importerDefResolver(registry, aliases);
 
   for (const m of manifests) {
     if (m.kind !== "Telo.Definition") continue;

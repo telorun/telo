@@ -1,0 +1,50 @@
+# Each consumer once with a field the derived model lacks and a property left
+# without a field, and once with exactly the derived properties.
+kind: Telo.Application
+metadata: { name: DerivedShapeBody }
+imports: { Acme: ./base.yaml, Views: ./views.yaml }
+---
+kind: Telo.Value
+metadata: { name: probe }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [time], properties: { time: { type: string }, n: { type: integer }, at: { type: object } } }
+value: { samples: [] }
+---
+kind: Telo.Value
+metadata: { name: gauge }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [time], properties: { time: { type: string }, expr: { type: string } } }
+value: { samples: [] }
+---
+kind: Acme.Evaluator
+metadata: { name: evaluator }
+sources: { probe: !ref probe, gauge: !ref gauge }
+---
+kind: Acme.Api
+metadata: { name: api }
+evaluator: !ref evaluator
+---
+kind: Views.Fixed
+metadata: { name: fixedWrong }
+fields: [n, time]
+---
+kind: Views.Fixed
+metadata: { name: fixedRight }
+fields: [at, n]
+---
+kind: Views.Single
+metadata: { name: singleWrong }
+source: !ref probe
+fields: [n, time]
+---
+kind: Views.Single
+metadata: { name: singleRight }
+source: !ref probe
+fields: [at, n]
+---
+kind: Views.Admin
+metadata: { name: admin }
+api: !ref api
+fields: { probe: [at, n], gauge: [time] }

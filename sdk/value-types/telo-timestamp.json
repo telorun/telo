@@ -4,5 +4,6 @@
   "representation": "instance",
   "binding": "timestamp",
   "encoding": "rfc3339",
+  "plainSchema": { "type": "string", "format": "date-time" },
   "description": "An instant in time, held as a native timestamp so comparison and duration arithmetic are exact. Written inline as RFC 3339 text; any offset is read, and it is written in UTC with a trailing Z."
 }

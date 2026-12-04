@@ -1,0 +1,20 @@
+# One library imported twice: the transaction and the holder are both the first
+# import's, so the zone is the one the holder needs.
+kind: Telo.Application
+metadata: { name: ReferenceCrossingZoneOneOfTwo, version: 1.0.0 }
+imports:
+  First: ./lib
+  Second: ./lib
+  Kinds: ../../root-zone/kinds
+  Sql: ../../../../../modules/sql
+targets:
+  - invoke: !ref writesTx
+---
+kind: Sql.Transaction
+metadata: { name: writesTx }
+connection: !ref First.conn
+steps: !ref guarded
+---
+kind: Kinds.Guarded
+metadata: { name: guarded }
+holder: !ref First.holder

@@ -1,0 +1,131 @@
+kind: Telo.Application
+metadata:
+  name: AlertingUiActor
+  version: 1.0.0
+  description: |
+    What a console change is attributed to: an acknowledgement and a silence made
+    through a mount that authenticates its callers are made by the request's
+    principal, and by `ui` where the mount takes anonymous ones.
+requires: { telo: ">=unreleased" }
+imports:
+  AlertingUi: ../
+  Alerting: ../../alerting
+  Fixture: ../../alerting/tests/__fixtures__/memory-store
+  AuthBasic: ../../auth-basic
+  Identity: ../../identity
+  Crypto: ../../crypto
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+secrets:
+  aliceHash: { env: ALERTING_UI_ACTOR_ALICE_HASH, type: string, default: "$2a$04$bWQ5OzYiRTH.LdL6b33ZJuPX1wW1ae1I6UZ2AOsrVwTEZZpEt2lUy" }
+targets: [!ref test]
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: Identity.DeclaredUsers
+metadata: { name: users }
+hasher: !ref hasher
+users:
+  alice: { passwordHash: !cel "secrets.aliceHash" }
+---
+kind: AuthBasic.Verifier
+metadata: { name: basic }
+passwords: !ref users
+realm: Alerts
+---
+kind: Fixture.Store
+metadata: { name: store }
+retention: { resolvedAlerts: 1h, silences: 1h, notifications: 1h }
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page:
+    invoke: !ref pager
+    inputs: { status: !cel "notification.status" }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall, groupBy: [alertname], groupWait: 0s, groupInterval: 1h, repeatInterval: 1h }
+---
+kind: AlertingUi.Api
+metadata: { name: api }
+manager: !ref manager
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:19544
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19544 }
+    mounts:
+      - path: /open
+        mount: !ref api
+        authentication: { anonymous: allow }
+      - path: /secured
+        mount: !ref api
+        authentication:
+          verifiers:
+            - verifier: !ref basic
+              from: { kind: Http.FromBasic }
+targets: [!ref server]
+steps:
+  - name: posted
+    invoke: { kind: Alerting.PostAlerts, manager: !ref manager }
+    inputs:
+      alerts:
+        - { labels: { alertname: Down }, endsAt: "2999-01-01T00:00:00Z" }
+        - { labels: { alertname: Slow }, endsAt: "2999-01-01T00:00:00Z" }
+  - { name: alerts, invoke: !ref call, inputs: { url: /open/alerts } }
+  - name: acknowledgeAsUi
+    invoke: !ref call
+    inputs:
+      url: /open/acknowledgement
+      method: PUT
+      headers: { content-type: application/json }
+      body: { alert: !cel "steps.alerts.result.body.alerts.filter(a, a.name == 'Down')[0].id" }
+  # alice:alice-pass
+  - name: acknowledgeAsAlice
+    invoke: !ref call
+    inputs:
+      url: /secured/acknowledgement
+      method: PUT
+      headers: { content-type: application/json, authorization: "Basic YWxpY2U6YWxpY2UtcGFzcw==" }
+      body: { alert: !cel "steps.alerts.result.body.alerts.filter(a, a.name == 'Slow')[0].id" }
+  - name: silenceAsAlice
+    invoke: !ref call
+    inputs:
+      url: /secured/silences
+      method: POST
+      headers: { content-type: application/json, authorization: "Basic YWxpY2U6YWxpY2UtcGFzcw==" }
+      body: { matchers: [{ label: alertname, op: "=", value: Down }], duration: 1h }
+  - name: anonymousRefused
+    invoke: !ref call
+    inputs: { url: /secured/alerts }
+  - { name: acknowledged, invoke: !ref call, inputs: { url: /open/alerts, query: { state: acknowledged } } }
+  - { name: silences, invoke: !ref call, inputs: { url: /open/silences } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        acknowledgedBy: !cel "sort(steps.acknowledged.result.body.alerts.map(a, a.name + ':' + a.acknowledgedBy))"
+        silencedBy: !cel "steps.silences.result.body.silences.map(s, s.createdBy)"
+        anonymousRefused: !cel "steps.anonymousRefused.result.status"
+      expected: { acknowledgedBy: ["Down:ui", "Slow:alice"], silencedBy: [alice], anonymousRefused: 401 }

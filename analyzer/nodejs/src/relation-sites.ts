@@ -36,7 +36,7 @@ import type { DeclaredDefinition } from "./declared-definition.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import type { LibraryDeclarations } from "./library-declarations.js";
 import type { InputNarrowing } from "./kernel-globals.js";
-import type { ReferentReads } from "./read-place.js";
+import type { ReferentReads, ReferrerReads } from "./read-place.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import type { ShapeAwareValidator } from "./validate-value-schema.js";
 
@@ -51,6 +51,7 @@ export type OwnGroup =
   | "contracts"
   | "unboundCalls"
   | "referenceOutputs"
+  | "slotHolderMembers"
   | "slotInputs"
   | "stepInputs"
   | "bindings"
@@ -191,6 +192,9 @@ export interface RelationReads {
   readonly shapes?: readonly string[];
   /** What it reads depending on what its declared places hold. */
   readonly dependent?: DependentRead;
+  /** For each read of every other declaration of its declaration's module:
+   *  each one's identity, its value, and the places the reader names in it. */
+  readonly coDeclared?: readonly ReferrerReads[];
 }
 
 /** What an object on the way to an anchor holds beside it, shallow: each

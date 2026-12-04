@@ -95,7 +95,7 @@ export function namedForm(value: unknown, ctx: ResourceContext, owner: string): 
   }
   return {
     id: queryId(declared.metadata as Parameters<typeof queryId>[0]),
-    schema: modelSchema(declared.model, ctx, owner),
+    schema: modelSchema(declared.model, ctx, owner, "model", false),
   };
 }
 

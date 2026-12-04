@@ -1,0 +1,7 @@
+units:
+  modules/idempotency-postgres: Added
+  modules/queue-postgres: Added
+  modules/ui-lucide: Added
+  modules/ui-react-conformance: Added
+body: "Requires the next telo release: a module it imports now declares grammar only
+  that release reads, so older runtimes refuse it at load."

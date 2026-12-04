@@ -1,0 +1,151 @@
+# A recorder calls its source and hands what it answers to its record target as
+# the member `samples`, beside the `time` it passes itself. Either slot takes any
+# executable whose input contract declares what the recorder passes it. An
+# envelope recorder hands over only the `items` of its source's answer.
+kind: Telo.Library
+metadata:
+  name: Acme
+  version: 1.0.0
+  description: Fixture kinds handing one call's output to another as an input member.
+exports: { kinds: [Recorder, Feed, UntypedFeed, Sink, ClosedSink, OpenSink, Envelope, PartialEnvelope, EnvelopeRecorder] }
+---
+kind: Telo.Definition
+metadata: { name: Feed, description: Answers a stream of two tokens. }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Feed]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { time: { type: string } } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    x-telo-type:
+      name: Telo.Stream
+      of: { type: object, required: [token], properties: { token: { type: string } } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata:
+  name: Sink
+  description: Takes a time and its samples as a list or a stream, and answers the tokens it read.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Sink]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [time, samples]
+    properties:
+      time: { type: string }
+      samples:
+        anyOf:
+          - type: array
+            items: { type: object, required: [token], properties: { token: { type: string } } }
+          - x-telo-type:
+              name: Telo.Stream
+              of: { type: object, required: [token], properties: { token: { type: string } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: array, items: { type: string } } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata:
+  name: UntypedFeed
+  description: Answers a stream of two tokens, declaring no output contract.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Feed]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { time: { type: string } } } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: ClosedSink, description: "Takes only a time, under a closed contract." }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Sink]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { time: { type: string } } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata:
+  name: OpenSink
+  description: Takes a time, under a contract open to other members.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Sink]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { time: { type: string } } } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata:
+  name: Recorder
+  description: Calls `source` with `time` and `record` with `time` and the source's answer as `samples`.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Recorder]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source, record]
+  properties:
+    source:
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputType: { type: object, properties: { time: { type: string } } }
+        outputTo: { slot: /record, member: samples }
+    record:
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputs: /inputs
+        inputType: { type: object, properties: { time: { type: string } } }
+    inputs: { type: object, default: {} }
+---
+kind: Telo.Definition
+metadata: { name: Envelope, description: "Answers its tokens as the items of an envelope, beside their total." }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Envelope]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { time: { type: string } } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [items, total]
+    properties:
+      items: { type: array, items: { type: object, required: [token], properties: { token: { type: string } } } }
+      total: { type: integer }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: PartialEnvelope, description: "Answers an envelope whose items may be left out." }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Envelope]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { time: { type: string } } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [total]
+    properties:
+      items: { type: array, items: { type: object, required: [token], properties: { token: { type: string } } } }
+      total: { type: integer }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata:
+  name: EnvelopeRecorder
+  description: Calls `source` with `time` and `record` with `time` and the items of the source's answer as `samples`.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#EnvelopeRecorder]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source, record]
+  properties:
+    source:
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputType: { type: object, properties: { time: { type: string } } }
+        outputTo: { slot: /record, member: samples, from: /items }
+    record:
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputType: { type: object, properties: { time: { type: string } } }

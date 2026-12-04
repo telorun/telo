@@ -1,0 +1,31 @@
+# A loop's binding is written into a delegated expression as a literal, and a
+# resource it holds has none: reading one is refused.
+kind: Telo.Library
+metadata: { name: LoopRefs, version: 1.0.0 }
+imports: { Deleg: ../../../kinds }
+exports: { kinds: [Deck] }
+---
+kind: Telo.Definition
+metadata: { name: Deck }
+capability: Telo.Provider
+schema:
+  type: object
+  properties:
+    sources:
+      type: object
+      additionalProperties:
+        type: object
+        properties:
+          title: { type: string }
+          handler: { x-telo-ref: { kind: Telo.Provider, use: dependency } }
+resources:
+  - kind: Deleg.Card
+    metadata: { name: card }
+    body:
+      props:
+        ...: !for-each
+          in: !cel "self.sources"
+          as: src
+          key: !cel "src.key"
+          emit: !cel "src.value.handler == null"
+provide: !ref card

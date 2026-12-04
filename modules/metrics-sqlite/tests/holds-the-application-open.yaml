@@ -1,0 +1,49 @@
+kind: Telo.Application
+metadata:
+  name: MetricsMaintenanceHold
+  version: 1.0.0
+  description: A running maintenance service holds the application open, and releases it when it stops.
+imports: { Metrics: ../, SQLite: ../../sqlite, Timer: ../../timer, Assert: ../../assert }
+targets: [!ref schema, !ref runMaintenance, !ref heldThenReleased]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Metrics.SeriesTable
+metadata: { name: series }
+table: metric_series
+---
+kind: Metrics.PointTable
+metadata: { name: points }
+table: metric_points
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref series, !ref points]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref schema
+series: !ref series
+points: !ref points
+retention: 1d
+---
+kind: Telo.Sequence
+metadata: { name: runMaintenance }
+with:
+  - kind: Metrics.Maintenance
+    metadata: { name: maintenance }
+    store: !ref store
+targets: [!ref maintenance]
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+---
+kind: Assert.Events
+metadata: { name: heldThenReleased }
+filter: [{ type: "Kernel.*" }]
+expect:
+  - { event: Kernel.Blocked, times: 1 }
+  - { event: Kernel.Unblocked, times: 1 }

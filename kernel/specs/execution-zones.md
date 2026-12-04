@@ -41,15 +41,19 @@ establishes another module's zone.
 
 ## 2. The zone entry
 
-A zone entry is **three identities and nothing else**:
+A zone entry is **identities and nothing else**:
 
 ```ts
 interface ZoneEntry {
-  readonly kind: string;          // canonical <module>.<Kind> of the provider
+  readonly kind: string;                     // canonical <module>.<Kind> of the provider
   readonly provider: ResourceHandle;
-  readonly key?: ResourceHandle;  // absent = uncorrelated zone
+  readonly keys?: readonly ResourceHandle[]; // absent or empty = uncorrelated zone
 }
 ```
+
+- `keys` is ordered: the instance the providing slot's key pointer resolves to
+  first, then each resource the kinds of the keyed instances enlist (§4.4),
+  breadth-first, each instance once.
 
 - A runtime MUST NOT put provider-private payload on the entry (see §8).
 - A runtime MUST represent instance identity as a **handle**, never the
@@ -156,7 +160,7 @@ schema. It MUST NOT branch on any attribute name: interpreting one is entirely
 the consumer's, and a runtime that acted on `noSuspend` would be a runtime with
 an opinion about a feature it does not implement.
 
-### 4.2 `x-telo-requires-zone: <kind> | { zone, key?, reason?, attributes? }`
+### 4.2 `x-telo-requires-zone: <kind> | { zone?, key?, reason?, attributes? }`
 
 On a resource's field, **or at the kind's schema root**: the resource must be
 reached through such a zone. A root annotation is **unconditional** — every
@@ -165,7 +169,12 @@ kind that only makes sense inside a region actually means. A field annotation
 applies only when that field is set, so putting an unconditional requirement on
 one would read "…when you set this option".
 
-The string form names the zone kind, uncorrelated. The object form adds:
+The string form names the zone kind, uncorrelated. The object form names it as
+`zone`, or leaves it out: a requirement with no `zone` and a non-empty
+`attributes` is **kindless** — any zone keyed on the requirement's target whose
+slot declares every listed attribute satisfies it. An object form with neither
+is `ZONE_ANNOTATION_INVALID` statically and `ERR_ZONE_ANNOTATION_INVALID` at
+registration. The object form adds:
 
 - `key` — one self-relative JSON pointer or an ordered list tried in order,
   first hit winning. A pointer MAY traverse a `!ref` into the referenced
@@ -173,9 +182,27 @@ The string form names the zone kind, uncorrelated. The object form adds:
   pointer resolves, the requirement is **uncorrelated** — any zone of the right
   kind satisfies it; a runtime MUST NOT invent a correlation the manifest does
   not state.
+
+**Every hop of a key is resolved where it was written, never where it is read.**
+A reference is resolved in the scope of the declaration holding it — the
+lookup the runtime injects references with there: the scope's members innermost
+out, then the module's own declarations (`Self.<name>` included); a library's
+`resources:` input names the instance its importer supplied; `<Alias>.<name>`
+goes through that module's import of the alias, following re-export entries to
+the declaring module. A hop past a live instance continues in the declaration
+that instance was created for, which becomes the writer of the next hop; a hop
+past a reference continues in the declaration it names, which becomes the writer
+in turn. So a key written in a library and reaching a resource the application
+declared, or the reverse, correlates on what each module wrote. The pointer's
+end is the instance the final value resolves to in its writer's scope. **A need
+is never crossed**: a hop or end reaching a need or its fulfilment resolves to
+nothing. A key resolving to nothing leaves the requirement uncorrelated in both
+halves; a key resolving across modules is matched strictly, so two `isolated`
+imports of one library are two correlation targets and a `shared` library is
+one.
 - `reason` — optional; the runtime consequence, quoted in failures.
-- `attributes` — optional; a list of attribute names (§4.1.1) the satisfying
-  zone MUST declare.
+- `attributes` — a list of attribute names (§4.1.1) the satisfying zone MUST
+  declare; required when `zone` is absent.
 
 **`attributes` asks what the zone GUARANTEES, which the kind test cannot
 answer.** A kind may extend the required abstract — satisfying every kind check —
@@ -231,6 +258,26 @@ slot and may under-approximate — an edge the call graph cannot see is invisibl
 so the runtime refusal in the violating controller remains the enforcement, in
 the *enforced at runtime, warned early* division this document takes throughout.
 
+### 4.4 `x-telo-zone-enlists: <pointer> | [<pointer>, …]`
+
+At a kind's **schema root**: a zone keyed on an instance of this kind is also
+keyed on each resource these pointers reach from that instance. Every pointer
+that resolves is enlisted, in order. It is what lets a store-generic module key
+its zone on its store and still reach the store's connection, which it never
+names: a statement on the connection a store enlists joins the store's zone.
+
+- Each pointer is self-relative and resolved where it was written (§4.2's rule
+  for a key): it may cross a reference into the referenced resource's own field,
+  and it never crosses a need.
+- Its first hop MUST be a reference property of the kind; anything else — a
+  pointer that is no JSON Pointer, the annotation below the root, a first hop
+  naming a plain field — is `ZONE_ANNOTATION_INVALID` statically and
+  `ERR_ZONE_ANNOTATION_INVALID` at registration.
+- Enlistment is transitive: an enlisted instance's kind may enlist in turn. A
+  visited set ends a cycle, and an instance appears in `keys` once.
+- A merge-form child inherits its parent's annotation; a `base:` child declares
+  its own.
+
 ## 5. The controller surface
 
 A controller names **its own annotation site, never a kind**. This is forced: a
@@ -238,7 +285,7 @@ controller has no alias scope of its own — `ctx.moduleContext` is the scope th
 owns the *resource* (the consumer's application), not the module that declared
 the kind — and a hand-copied canonical string is exactly the
 annotation/controller disagreement this design exists to prevent. Every field of
-the entry is therefore **derived**: `kind` and `key` from the annotation,
+the entry is therefore **derived**: `kind` and `keys` from the annotations,
 `provider` from the owning resource.
 
 A runtime MUST expose on the resource context:
@@ -264,13 +311,13 @@ A runtime MUST expose on the resource context:
   whose requirement is unconditional declares it at the root and calls this
   form, so its controller never raises `ERR_ZONE_REQUIRED` itself. On the
   protocol it is `Zone.Require` / `Zone.Find` with no `field`.
-- **`zonesFor(instance, ctx?)`** — ambient zones whose correlation payload IS
-  `instance`, innermost first. The undeclared case: a statement with no
+- **`zonesFor(instance, ctx?)`** — ambient zones keyed on `instance` (its
+  handle is in `keys`), innermost first. The undeclared case: a statement with no
   `transaction:` still joins an open transaction. No kind parameter — the
   provider's own per-instance map discriminates.
 - **`zoneAttributes(ctx?)`** — every open zone paired with what it DECLARES
   about its contents (§4.1.1), innermost first. Resolved off the **declaring
-  kind's schema**, never off the entry: an entry is three identities *because*
+  kind's schema**, never off the entry: an entry is identities only *because*
   that keeps it ABI-serializable and stops any module reading another's private
   state off the stack, and attributes on it would trade that away for every
   zone. The runtime resolves and returns them **without branching on a name**,
@@ -289,10 +336,13 @@ kernel hosting a zone-bearing kind owes all of it, the field-less form included.
 
 A zone entry satisfies a requirement when its `kind` **is, or transitively
 `extends`,** the required kind — the Liskov acceptance `x-telo-ref` slots
-already have — **and** the correlation holds:
+already have — or, for a kindless requirement, the slot its kind provides
+declares every required attribute; **and** the correlation holds:
 
-- requirement uncorrelated (no key pointer resolved) → kind match suffices;
-- requirement correlated → the entry MUST carry a `key` with the same id.
+- requirement uncorrelated (no key pointer resolved) → the kind or attribute
+  match suffices;
+- requirement correlated → the entry's `keys` MUST hold a handle with the same
+  id.
 
 Matching walks the stack **innermost first**. Correlation identity is the live
 instance (§2), which mirrors the runtime exactly: a transaction open on a
@@ -358,8 +408,13 @@ references.
 - **`ERR_ZONE_REQUIRED`** — `requireZone` found no matching zone. An
   `InvokeError`, so it survives into a `catch` and is nameable in `catches:`.
   The message MUST name the required kind, the correlation target when one
-  resolved (`no sql.Transaction zone open on sqlite.Connection 'appDb'`), and
-  quote the annotation's `reason` when present.
+  resolved (`no sql.Transaction zone open on sqlite.Connection 'appDb'`; a
+  kindless requirement names its attributes instead,
+  `no zone declaring atomic open on Acme.Connection 'appDb'`), and quote the
+  annotation's `reason` when present.
+- **`ERR_ZONE_ANNOTATION_INVALID`** — a kind registering a malformed
+  `x-telo-zone-enlists` (§4.4) or an `x-telo-requires-zone` naming neither a
+  `zone` nor any `attributes` (§4.2); statically `ZONE_ANNOTATION_INVALID`.
 - **`ERR_ZONE_ANNOTATION_MISSING`** — `withZone`/`requireZone` named a slot that
   carries no such annotation, or the field-less `requireZone` / `findZone` found
   none at the schema root: a controller/schema disagreement, a defect.
@@ -367,7 +422,7 @@ references.
   registered kind at runtime (statically `ZONE_PROVIDER_UNRESOLVED`).
 
 `ERR_ZONE_REQUIRED` is raised by a controller on its own behalf and MAY be
-declared in a kind's `throws:`; the other two are runtime defects and MUST NOT
+declared in a kind's `throws:`; the other three are runtime defects and MUST NOT
 be.
 
 A controller that declares `x-telo-violates-zone` raises on its own behalf too,

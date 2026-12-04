@@ -1,0 +1,61 @@
+# A store kind enlisting its connection, a change opening a zone keyed on the
+# store, and a writer requiring any `atomic` zone keyed on its connection —
+# the shape a store-generic module and an outbox enqueue take.
+kind: Telo.Library
+metadata:
+  name: ZoneEnlistment
+  version: 1.0.0
+  description: >-
+    Fixture kinds: a store enlisting its connection into a zone keyed on it, a
+    change opening such a zone, and a writer requiring an atomic one.
+imports: { Sql: ../../../../../modules/sql }
+exports: { kinds: [Store, Change, Writer] }
+---
+kind: Telo.Definition
+metadata: { name: Store, description: Names the connection a change's zone enlists. }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./zone-enlistment.mjs#Store]
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection]
+  x-telo-zone-enlists: /connection
+  properties: { connection: { x-telo-ref: { kind: Sql.Connection, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: Change
+  description: Runs its steps inside an atomic zone keyed on its store.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./zone-enlistment.mjs#Change]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store, steps]
+  properties:
+    store: { x-telo-ref: { kind: Self.Store, use: dependency } }
+    steps:
+      x-telo-ref: { kind: Telo.Executable, use: call }
+      x-telo-provides-zone:
+        key: /store
+        atomic: the change commits or rolls back as one
+        noSuspend: the change holds an open transaction
+---
+kind: Telo.Definition
+metadata:
+  name: Writer
+  description: Succeeds only inside an atomic zone keyed on its connection.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./zone-enlistment.mjs#Writer]
+throws:
+  codes:
+    ERR_ZONE_REQUIRED: { description: No atomic zone is open on the connection. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection]
+  x-telo-requires-zone:
+    key: /connection
+    attributes: [atomic]
+    reason: the write must commit with the change around it
+  properties: { connection: { x-telo-ref: { kind: Sql.Connection, use: dependency } } }

@@ -1,0 +1,7 @@
+units:
+  modules/alert-rules-sqlite: Added
+  modules/alert-rules-postgres: Added
+body: "A new module: scheduled alerting and recording rules kept in the application's
+  own database, so replicas share one schedule and a restart neither drops nor repeats
+  an alert. One import gives the rules, the ruler and the evaluator, the runtime group
+  operations and the store."

@@ -1,0 +1,20 @@
+# A library exporting one `Telo.Target` naming its startables, and one of them
+# on its own, so an importer may name it a second time.
+kind: Telo.Library
+metadata: { name: Acme, version: 1.0.0 }
+imports: { Console: ../../../../../modules/console }
+exports: { resources: [stack, greet] }
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets: [!ref greet, !ref wave]
+---
+kind: Telo.Sequence
+metadata: { name: greet }
+steps:
+  - { name: say, invoke: !ref Console.writeLine, inputs: { output: greet } }
+---
+kind: Telo.Sequence
+metadata: { name: wave }
+steps:
+  - { name: say, invoke: !ref Console.writeLine, inputs: { output: wave } }

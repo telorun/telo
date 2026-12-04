@@ -1,6 +1,8 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
+import { CONTEXT_WITHHELD } from "./context-withheld.js";
+import { isUntrustedJudgement, UNTRUSTED_ROOT_REASON } from "./judged-declaration.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
 import { moduleMetadataSchema } from "./module-metadata-scope.js";
@@ -199,12 +201,27 @@ export function buildKernelGlobalsIndex(
 
   return {
     forResource(m: ResourceManifest, path = ""): Record<string, any> {
+      if (isUntrustedJudgement(m)) return UNTRUSTED_GLOBALS;
       const base = globalsOf(m, path);
       const entries = body?.properties(m, path);
       return entries ? withBody(base, entries) : base;
     },
   };
 }
+
+/** The roots a stored document's expressions name and withhold: every root
+ *  the kernel binds, `self` included. */
+export const UNTRUSTED_WITHHELD_NAMES: ReadonlySet<string> = new Set([...KERNEL_GLOBAL_NAMES, "self"]);
+
+/** What a stored document's expressions see of the roots the kernel binds:
+ *  each withheld, so only its kind's own bindings remain. */
+const UNTRUSTED_GLOBALS: Record<string, any> = {
+  type: "object",
+  properties: Object.fromEntries(
+    [...UNTRUSTED_WITHHELD_NAMES].map((name) => [name, { [CONTEXT_WITHHELD]: UNTRUSTED_ROOT_REASON }]),
+  ),
+  additionalProperties: false,
+};
 
 /** What one configuration decides of a module's inputs: a whole value per
  *  input, or a value per member, each typed as that literal. */

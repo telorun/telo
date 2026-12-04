@@ -4,10 +4,11 @@
   "spec": "7. Resolution & schema",
   "request": {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "description": "Evaluate the compiled value at a pointer into this instance's manifest, under the resource's own scope plus the bindings given. The controller end never evaluates CEL: a compiled value is code, so it is owned by the side that compiled it.",
+    "description": "Evaluate the compiled value at a pointer into this instance's manifest — or into a prepared declaration's — under the resource's own scope plus the bindings given; a prepared declaration's scope is the bindings given and `clock` alone, and a pointer inside an inline declaration it holds evaluates under that declaration's kind. The controller end never evaluates CEL: a compiled value is code, so it is owned by the side that compiled it.",
     "type": "object",
     "properties": {
       "instance": {
+        "description": "An instance handle, or a prepared declaration's handle (`Declaration.Prepare`).",
         "type": "string",
         "minLength": 1
       },

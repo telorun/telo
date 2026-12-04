@@ -70,6 +70,10 @@ export interface ConsumerForward {
   readonly __templateForward: {
     readonly holder: ResourceManifest;
     readonly keys: readonly (string | number)[];
+    /** A bare `self` forward indexed by a loop's binding: the view reads it as
+     *  `self` at {@link keys}, the binding's key or index read in; `source` is
+     *  the expression as written. */
+    readonly self?: { readonly source: unknown };
     /** LIFTED: every value the place holds, each where it holds and where it
      *  is written in its holder's document. */
     readonly outcomes?: readonly {

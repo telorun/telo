@@ -1,0 +1,16 @@
+units:
+  modules/metrics: Added
+body: "Metrics can be queried with PromQL written as its syntax tree,
+  Metrics.Expression, naming instruments by reference: Metrics.Query evaluates a
+  declared query at an instant, Metrics.Evaluate and Metrics.EvaluateRange evaluate one
+  given per call, and Metrics.Series, LabelNames, LabelValues, Metadata and Exemplars
+  answer as the Prometheus API does. Every Prometheus 3.5 function, operator, modifier
+  and subquery is supported, native histograms included, over points stored as received
+  in either temporality, held to Prometheus' own test data. A query past the source's
+  maxSeries or maxSamples raises ERR_METRICS_QUERY_TOO_LARGE, one failing at evaluation
+  ERR_METRICS_EXPRESSION_INVALID, and a component of a non-histogram
+  ERR_METRICS_COMPONENT_INVALID. The store contract gains readPoints and listSeries, and
+  @telorun/metrics exports the PromQL parser, printer and evaluator. The runtime's own
+  instruments are now Metrics.RuntimeCounter, RuntimeUpDownCounter and RuntimeHistogram
+  under the Metrics.RuntimeInstrument abstract, and an instrument's attributes default
+  to the closed empty set."

@@ -1,0 +1,83 @@
+# An observable instrument's `observe` is any invocable answering
+# `{ measurements }`: here a sequence reading a queue's depth with a SQL query.
+kind: Telo.Application
+metadata:
+  name: MetricsObservedSql
+  version: 1.0.0
+  description: An observable gauge collected through a sequence over SQLite.
+requires: { telo: ">=unreleased" }
+imports:
+  Metrics: ../
+  Store: ./__fixtures__/memory-store
+  Sql: ../../sql
+  SQLite: ../../sqlite
+  Timer: ../../timer
+  Stream: ../../stream
+  Assert: ../../assert
+metrics:
+  sinks:
+    - { kind: Metrics.StoreSink, store: !ref store, interval: 1s }
+targets: [!ref test]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Telo.Sequence
+metadata: { name: depths }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [measurements]
+    properties:
+      measurements:
+        type: array
+        items: { type: object, additionalProperties: false, required: [attributes, value], properties: { attributes: { type: object }, value: { type: integer } } }
+steps:
+  - name: rows
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT queue, count(*) AS depth FROM jobs GROUP BY queue ORDER BY queue" }
+outputs:
+  measurements: !cel "steps.rows.result.rows.map(r, {'attributes': {'queue': r.queue}, 'value': r.depth})"
+---
+kind: Metrics.ObservableGauge
+metadata: { name: queueDepth }
+name: test.sql.queue.depth
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }
+observe: !ref depths
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: table
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "CREATE TABLE jobs (queue TEXT NOT NULL)" }
+  - name: fill
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "INSERT INTO jobs VALUES ('mail'), ('mail'), ('sms')" }
+  - { name: readItems, value: { items: [] } }
+  - { name: polls, value: 0 }
+  - name: untilExported
+    while: !cel "size(steps.readItems.result.items) < 2 && steps.polls.result < 200"
+    do:
+      - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+      - name: read
+        invoke: { kind: Metrics.Query, source: !ref store, expr: { metric: !ref queueDepth } }
+        inputs: { time: !cel "clock.now" }
+      - name: readItems
+        invoke: { kind: Stream.Collect }
+        inputs: { input: !cel "steps.read.result.samples" }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: depths
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.readItems.result.items.map(s, [s.labels.queue, s.value])"
+      expected: [[mail, 2], [sms, 1]]

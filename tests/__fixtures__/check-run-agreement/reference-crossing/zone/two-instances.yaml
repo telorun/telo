@@ -1,0 +1,20 @@
+# One library imported twice is two instances: the transaction opens on the first
+# import's connection, the holder is the second's.
+kind: Telo.Application
+metadata: { name: ReferenceCrossingZoneTwoInstances, version: 1.0.0 }
+imports:
+  First: ./lib
+  Second: ./lib
+  Kinds: ../../root-zone/kinds
+  Sql: ../../../../../modules/sql
+targets:
+  - invoke: !ref writesTx
+---
+kind: Sql.Transaction
+metadata: { name: writesTx }
+connection: !ref First.conn
+steps: !ref guarded
+---
+kind: Kinds.Guarded
+metadata: { name: guarded }
+holder: !ref Second.holder

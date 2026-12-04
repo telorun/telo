@@ -21,6 +21,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { ruleKindsProblems } from "./rule-kinds.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { MODULE_CALL_DISPATCH_KEY, type ModuleCallDispatch } from "@telorun/templating";
 import type { CallableFlags } from "./callable-flags.js";
@@ -576,9 +577,22 @@ export function validateResourceRuleDeclarations(
       }
     }
 
+    if (entry.coDeclared !== undefined && entry.coDeclared !== true) {
+      issue(
+        `${at}.coDeclared`,
+        "'coDeclared' takes only true: it binds 'coDeclared' to every other declaration of the same module " +
+          "this rule judges. Omit it for a rule that does not compare a resource with its module's others.",
+      );
+    }
+
     if (entry.reachable !== undefined) {
       const named = typeof entry.code === "string" && entry.code.length > 0 ? entry.code : String(index);
       for (const problem of reachableProblems(entry, named)) issue(`${at}${problem.at}`, problem.message);
+    }
+
+    if (entry.kinds !== undefined) {
+      const named = typeof entry.code === "string" && entry.code.length > 0 ? entry.code : String(index);
+      for (const problem of ruleKindsProblems(entry.kinds, named)) issue(`${at}${problem.at}`, problem.message);
     }
 
     if (condition !== undefined && condition.length > 0 && !isTaggedCondition(entry.condition)) {
@@ -717,12 +731,40 @@ function coReferrersBinding(
 }
 
 /**
+ * The declarations other than `self` of the same module that `rule` judges,
+ * for a `coDeclared:` rule — supplied by the caller, which holds every
+ * declaration of the module and the definition registry.
+ */
+export type CoDeclaredGroup = (rule: ResourceRule, self: ResourceManifest) => readonly CoReferrer[];
+
+/** `coDeclared` for one resource: each declaration of the group bound by the
+ *  shared binder, as a co-referrer is. */
+function coDeclaredBinding(
+  manifest: ResourceManifest,
+  rule: ResourceRule,
+  binder: PeerBinder | undefined,
+  group: CoDeclaredGroup | undefined,
+): { ok: true; value: unknown } | { ok: false; failure: PeerBindingFailure } {
+  if (!binder || !group) return { ok: false, failure: { reason: "unknown-shape", at: "" } };
+  const values: unknown[] = [];
+  for (const other of group(rule, manifest)) {
+    let bound = boundCoReferrers.get(other);
+    if (!bound) boundCoReferrers.set(other, (bound = binder.coReferrer(other.manifest, other.kind)));
+    if (!bound.ok) return bound;
+    values.push(bound.value);
+  }
+  return { ok: true, value: values };
+}
+
+/**
  * Run a kind's rules against one resource.
  *
  * `self` binds the resource, `this` the element under test — the two coexist in
  * cel-js, which is what lets a rule correlate an element against the whole
- * (`c in self.columns`) with no path language — and `coReferrers`, with
- * `coReferrers:`, the other resources the rule judges sharing `self`'s target.
+ * (`c in self.columns`) with no path language — `coReferrers`, with
+ * `coReferrers:`, the other resources the rule judges sharing `self`'s target,
+ * and `coDeclared`, with `coDeclared: true`, the other resources of `self`'s
+ * module the rule judges.
  */
 export function evaluateResourceRules(
   manifest: ResourceManifest,
@@ -747,6 +789,9 @@ export function evaluateResourceRules(
   /** What types the declarations a rule binds: a failure on data a schema
    *  already refuses is that schema finding's, not the rule's. */
   typing?: DeclarationTyping,
+  /** The groups a `coDeclared:` rule binds. Without one such a rule reports as
+   *  unbound. */
+  coDeclaredOf?: CoDeclaredGroup,
 ): ResourceRuleFinding[] {
   const rules = Array.isArray(definitionSchema)
     ? (definitionSchema as readonly ResourceRule[])
@@ -772,6 +817,15 @@ export function evaluateResourceRules(
       }
       bindings.coReferrers = co.value;
     }
+    if (rule.coDeclared) {
+      const co = coDeclaredBinding(manifest, rule, binder, coDeclaredOf);
+      if (!co.ok) {
+        findings.push({ kind: "unbound", rule, failure: co.failure });
+        continue;
+      }
+      bindings.coDeclared = co.value;
+    }
+    if (rule.kinds) bindings.kinds = rule.kinds;
     let subjects: (RuleSubject & { reached?: ReachedAt })[] | undefined;
     if (rule.reachable !== undefined) {
       // Every reference of the kind the walk reaches, `this` the declaration it names.

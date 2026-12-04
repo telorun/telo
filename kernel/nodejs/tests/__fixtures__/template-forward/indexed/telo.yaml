@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata: { name: IndexedForwardApp, version: 1.0.0 }
+imports: { Lib: ./lib }
+---
+kind: Lib.Source
+metadata: { name: cpu }
+label: CPU
+---
+kind: Lib.Source
+metadata: { name: disk }
+label: Disk
+---
+kind: Lib.Evaluator
+metadata: { name: evaluator }
+sources: { load: !ref cpu, space: !ref disk }
+---
+kind: Lib.Api
+metadata: { name: api }
+evaluator: !ref evaluator
+---
+kind: Lib.Admin
+metadata: { name: admin }
+api: !ref api
+labels: { load: [user, system] }
+names: [first, second, third]
+titles: [One, Two]

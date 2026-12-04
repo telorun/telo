@@ -1,3 +1,4 @@
+import { importerDefResolver } from "./extends-resolution.js";
 /**
  * REFERRER RULES AS A RELATION GROUP: a kind's `x-telo-referrer-rules` judged
  * at each place a referrer references a resource of the kind, from the places
@@ -17,6 +18,7 @@
  */
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { reportRuleEvaluation } from "./cel-site-judgements.js";
+import { judgedWithheld } from "./judged-declaration.js";
 import type { DefResolver } from "./extends-resolution.js";
 import type { ReadKeys, Referent, ReferentReads } from "./read-place.js";
 import {
@@ -71,7 +73,7 @@ export function referrerKindMatches(defs: DefinitionRegistry, aliases: AliasReso
 
 const ruleResolver = (scope: Pick<RelationReaderScope, "defs" | "aliases">): DefResolver => {
   const { defs, aliases } = scope;
-  return (k) => defs.resolve(aliases.resolveKind(k) ?? k) ?? defs.resolve(k);
+  return importerDefResolver(defs, aliases);
 };
 
 interface RegisteredRules {
@@ -282,7 +284,7 @@ export function referrerRuleFindings(anchor: ReadKeys, value: unknown, door: Rul
       }
       coReferrers.set(slot, found);
     }
-    return found.filter((each) => rule.referrer === undefined || matches(rule.referrer, each.kind));
+    return found.filter((each) => (rule.referrer === undefined || matches(rule.referrer, each.kind)) && !judgedWithheld(each.manifest));
   };
   const out: RelationFinding[] = [];
   for (const { declarer, rules } of groups) {

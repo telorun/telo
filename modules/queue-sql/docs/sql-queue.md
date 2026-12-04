@@ -20,12 +20,12 @@ An engine module provides the two kinds you declare:
 
 ## The transactional enqueue
 
-`QueueSql.Enqueue` and `QueueSql.EnqueueMany` declare at their schema root that they run inside a `Sql.Transaction` on the queue's connection (`x-telo-requires-zone`, keyed on `/queue/connection`). The message is written on that transaction, so it is stored exactly when the transaction's other writes commit:
+`QueueSql.Enqueue` and `QueueSql.EnqueueMany` declare at their schema root that they run inside an `atomic` zone keyed on the queue's connection (`x-telo-requires-zone: { key: /queue/connection, attributes: [atomic] }`, naming no zone kind): a `Sql.Transaction` on that connection, or a store's change whose zone enlists the connection — an alert stored by the SQL alerting store, a purge of the SQL metrics store. The message is written on that transaction, so it is stored exactly when the transaction's other writes commit:
 
 - **rolled back** — neither the data nor the message exists; no worker ever sees it.
 - **committed** — both exist, and a worker claiming the message reads the data it is about.
 
-`telo check` refuses an enqueue with no such transaction enclosing it — none at all, or one on another connection (`ZONE_REQUIREMENT_UNSATISFIED`); the kernel refuses the same manifest at load, and a call that reaches the operation outside one at run time is `ERR_ZONE_REQUIRED`.
+`telo check` refuses an enqueue with no such zone enclosing it — none at all, or one on another connection (`ZONE_REQUIREMENT_UNSATISFIED`); the kernel refuses the same manifest at load, and a call that reaches the operation outside one at run time is `ERR_ZONE_REQUIRED` (`no zone declaring atomic open on <Kind> '<connection>'`).
 
 The queue module's own `Queue.Enqueue` / `Queue.EnqueueMany` also work on a SQL queue: inside a transaction open on the queue's connection they join it, and otherwise they store the message in a transaction of their own. Use the `QueueSql` kinds when the message must commit with other writes — the check is what makes that a guarantee rather than a coincidence.
 

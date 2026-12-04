@@ -4,7 +4,7 @@ import type { CelType } from "@telorun/cel";
 import { celSchemaResolver } from "../src/cel-schema-resolver.js";
 import { holdsOptional } from "../src/cel-slot-origin.js";
 import { schemaPlaceLookups } from "../src/schema-provenance.js";
-import { assertReferencesReported, recordHandedSchema, unjudgedSchemaFindings } from "../src/schema-unjudged.js";
+import { unreportedReferenceFindings, recordHandedSchema, unjudgedSchemaFindings } from "../src/schema-unjudged.js";
 import { collectFilePositions } from "../src/diagnostic-location.js";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { parseAllDocuments } from "yaml";
@@ -506,7 +506,7 @@ else: { kind: Telo.Value, value: 2 }
   it("raises an internal error for a reference no reference finding reports", () => {
     const manifest = { kind: "Telo.Definition", metadata: { name: "Kind", source: "/app/telo.yaml" } };
     const place = { manifest, keys: ["schema", "properties", "m"] };
-    expect(() => assertReferencesReported([{ place, registration: "self" }], [])).toThrow(
+    expect(() => unreportedReferenceFindings([{ place, registration: "self", node: { $ref: "#/$defs/Absent" } }], [])).toThrow(
       /internal: the reference at 'schema\.properties\.m' of Telo\.Definition\/Kind was left unresolved for 'self'/,
     );
   });

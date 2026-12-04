@@ -1,0 +1,10 @@
+# A library turning metric export on. Exporting metrics is the application's
+# decision, so `metrics:` is a root-Application key and a library may not carry it.
+kind: Telo.Library
+metadata:
+  name: MetricsOnLibrary
+  version: 1.0.0
+  description: Fixture library declaring a metrics block it may not carry.
+metrics:
+  sinks:
+    - { kind: Telo.LogMetricSink }

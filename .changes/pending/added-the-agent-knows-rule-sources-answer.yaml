@@ -1,0 +1,5 @@
+units:
+  apps/authoring-agent: Added
+body: The agent knows rule sources answer { samples }, that metrics queries answer {
+  samples } or { series } / { names } / { values } and that an observable instrument's
+  observe answers { measurements }.

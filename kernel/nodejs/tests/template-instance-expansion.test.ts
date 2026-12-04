@@ -18,6 +18,8 @@ import {
 import type { ResourceManifest } from "@telorun/sdk";
 import { expandTemplateInstance } from "../src/controllers/resource-definition/template-instance-expansion.js";
 import { ModuleContext } from "../src/module-context.js";
+import { CelEnvironment } from "@telorun/cel";
+import { deliverDelegated, judgeDelegatedFields } from "../src/delegated-bindings.js";
 import { recordInstanceDeclaration, recordOutermostDeclaration } from "../src/instance-declaration.js";
 
 const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), "__fixtures__/template-expansion");
@@ -33,8 +35,8 @@ const fileSource: ManifestSource = {
 
 /** Both callers' view of one fixture: the analyzer's consumer check, and the kernel's
  *  instance expansion over the same consumers with live instances in their slots. */
-async function load(file: string) {
-  const graph = await new Loader([fileSource]).loadGraph(join(FIXTURES, file), { desugarImports: true });
+async function load(file: string, compile = false) {
+  const graph = await new Loader([fileSource]).loadGraph(join(FIXTURES, file), { desugarImports: true, ...(compile ? { compile } : {}) });
   const flat = flattenForAnalyzer(graph);
   const registry = new AnalysisRegistry();
   const analyzer = new StaticAnalyzer();
@@ -257,5 +259,101 @@ describe("a template instance expanded by the analyzer's consumer check and by t
     const after = kernelNames(widened);
     expect(after).toEqual(expect.arrayContaining(before));
     expect(after.length).toBe(3);
+  });
+
+  it("extracts an inline declaration an extracted emitted one holds, per element, named alike in the analysis", async () => {
+    const { manifests, analysis, consumers } = await load("nested-inlines.yaml");
+    expect(consumers.diagnostics).toEqual([]);
+    const [consumer, expanded] = [...consumers.expansions][0]!;
+    const reading = readExpansionSites([expanded.runner as unknown as ResourceManifest], [], analysis.definitions, analysis.aliases, analysis.aliasesByModule, true);
+    const expansion = expandTemplateInstance({
+      resource: live(consumer, manifests) as ResourceManifest,
+      definition: expanded.runner,
+      sites: new Map(reading.sites.filter((s) => s.refusal === undefined).map((s) => [s.value, s])),
+      analysis,
+      definingContext: { isNeed: () => false } as never,
+      consumerContext: {} as never,
+      referenceSitesOf: (entry) => analysis.definitions.referenceSites(entry, analysis.aliases, analysis.aliasesByModule, entry),
+      stampDeclaringModule: (entry) => entry,
+    });
+    const extracted = ((expansion.definition as any).resources as any[]).filter((e) => e.metadata?.xTeloOrigin);
+    const named = (kind: string) => extracted.filter((e) => e.kind === kind).map((e) => e.metadata.name as string).sort();
+    expect(named("Self.Middle")).toEqual(["resources_0_emit_middle['blue']", "resources_0_emit_middle['red']"]);
+    expect(named("Self.Leaf")).toEqual(["resources_0_emit_middle_leaf['blue']", "resources_0_emit_middle_leaf['red']"]);
+    // Each extracted middle holds the reference to its own element's leaf.
+    for (const middle of extracted.filter((e) => e.kind === "Self.Middle")) {
+      expect(isResolvedReference(middle.leaf)).toBe(true);
+      expect(middle.leaf.name).toBe(middle.metadata.name.replace("_middle[", "_middle_leaf["));
+    }
+    const [normalized] = normalizeInlineResources(
+      [expanded.expansion.definition],
+      analysis.definitions,
+      analysis.aliases,
+      analysis.aliasesByModule,
+      (_definition, entry, keys) => emittedInlineName(expanded.expansion, ["resources", entry, ...keys]),
+    );
+    const analyzerNames = ((normalized as any).resources as any[]).filter((e) => e.metadata?.xTeloOrigin).map((e) => e.metadata.name as string);
+    expect(analyzerNames.sort()).toEqual(extracted.map((e) => e.metadata.name as string).sort());
+  });
+});
+
+describe("a delegated field an emitted item holds", () => {
+  it("is handed on with its loop's binding written in, per member", async () => {
+    // Compiled as the kernel loads it: an emitted expression is closed over its loop.
+    const { manifests, analysis, consumers } = await load("delegated-loops.yaml", true);
+    expect(consumers.diagnostics).toEqual([]);
+    const [[consumer, expanded]] = [...consumers.expansions];
+    const reading = readExpansionSites(
+      [expanded.runner as unknown as ResourceManifest],
+      [],
+      analysis.definitions,
+      analysis.aliases,
+      analysis.aliasesByModule,
+      true,
+    );
+    const kernel = expandTemplateInstance({
+      resource: live(consumer, manifests) as ResourceManifest,
+      definition: expanded.runner,
+      sites: new Map(reading.sites.filter((s) => s.refusal === undefined).map((s) => [s.value, s])),
+      analysis,
+      definingContext: { isNeed: () => false } as never,
+      consumerContext: {} as never,
+      referenceSitesOf: () => [],
+      stampDeclaringModule: (entry) => entry,
+    });
+    const sites = {
+      compile: [],
+      runtime: [],
+      regions: [],
+      contexts: [],
+      delegated: [
+        { path: "visible", environment: "App.Painter" },
+        { path: "inputs", environment: "App.Painter" },
+      ],
+    };
+    const host = {
+      environment: () => ({ name: "App.Painter", libraries: {}, context: { data: {} } }),
+      variables: {},
+      declaredVariables: new Set<string>(),
+      moduleNames: new Set(["Self", "App"]),
+      module: "App",
+      moduleSource: undefined,
+      position: () => undefined,
+    };
+    const painter = new CelEnvironment({ unlistedVariablesAreDyn: true });
+    const delivered = ((kernel.definition as any).resources as any[]).map((entry) => {
+      const { fields, writing } = judgeDelegatedFields(`App.Card/${entry.metadata.name}`, entry, sites as never, host as never);
+      const card = deliverDelegated(entry, fields, writing);
+      const run = (binding: { expression: string }, data: Record<string, unknown>) => painter.evaluate(binding.expression, { data });
+      return [
+        run(card.visible, { source: "alpha" }),
+        run(card.inputs.map.source, {}),
+        run(card.inputs.map.title, {}),
+      ];
+    });
+    expect(delivered).toEqual([
+      [true, "alpha", "First #0"],
+      [false, "beta", "Second #1"],
+    ]);
   });
 });

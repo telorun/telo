@@ -1,0 +1,7 @@
+# The holder supplied is another library's, so not this application's to read:
+# its odd key is reported by that library's own consumer alone.
+kind: Telo.Application
+metadata: { name: OpenRepeats }
+imports:
+  OddStack: ./stack-odd.yaml
+  Borrowing: { source: ./borrowing.yaml, resources: { holder: !ref OddStack.oddHolder } }

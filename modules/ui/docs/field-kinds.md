@@ -26,6 +26,35 @@ label (`title`), the hint (`description`), validation and the initial value
 (`default`); the one exception is a date range's `default`, a preset by name,
 which a model cannot express.
 
+## Every other property — `*`
+
+An entry written `*` enters every model property no other entry enters, in the
+model's declaration order, each as its bare name:
+
+```yaml
+fields:
+  - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Point, parse: /api/point/parse, format: /api/point/format }
+  - "*"
+```
+
+A field enters the plain JSON form of its property: a duration as text in its
+grammar, an instant as `date-time` text, a URL as `uri` text, a port as an
+integer; a value with no plain JSON form, a stream, cannot be entered
+(`UI_FIELD_UNSUPPORTED`).
+
+A page generating a form over a contract lists only the properties that need
+a field kind of their own. The page document carries the concrete fields, so a
+renderer never sees `*`. It is judged property by property: one no control can
+enter is `UI_FIELD_UNSUPPORTED` at the `*` entry (the `ERR_` twin names the
+property), so name a field kind that enters it, before or after the `*`. A
+required property it covers counts as entered, and `*` written twice is
+`UI_FIELD_DUPLICATE`. A property literally named `*` is entered only as
+`{ kind: Ui.InputField, property: "*" }`.
+
+A `model` may also be a declaration of a kind whose declarations are derived
+shapes, written inline or by `!ref`; the fields, the field kinds' rules and
+`*` read the shape it stands for.
+
 ## `Ui.Field`
 
 What every field kind has:
@@ -39,9 +68,11 @@ What every field kind has:
 A field kind judges its own fit to the model it is placed in: a rule on the
 form or prompt referencing it, for `telo check`, and the same answer from the
 kind's `invoke` when the form is first read. `Ui.Field` is a `Telo.Invocable`
-taking `{ model }` — the JSON Schema of the record — and answering
+taking `{ model }` — the JSON Schema of the record as declared, a property
+written as a reference to a named shape kept as `{ $ref: "telo:<Module>/<Shape>" }`,
+the shape's canonical identity, exactly as the rule condition sees it — and answering
 `{ property, problems, spec? }`: `problems` is `[{ code, message }]`, and
-`spec` — one of the four specs [below](#what-a-renderer-receives), defaults
+`spec` — one of the five specs [below](#what-a-renderer-receives), defaults
 filled — is present exactly when the model declares the property and nothing
 is wrong. The owner raises `ERR_<code>` for the first problem, naming no field
 kind, so a field kind from another module is placed and judged with no change
@@ -68,7 +99,8 @@ is entered by its `items` then:
 | `slider` | is a number or integer declaring `minimum` and `maximum` |
 | `tags` | is a list of plain values |
 
-Its rows are `conformance/control-fits.json`, which the function and every
+A union (`anyOf`, no `type`) fits a control when exactly one of its branches
+does ([below](#unions-and-held-values)). Its rows are `conformance/control-fits.json`, which the function and every
 renderer's fit are held to.
 
 ## `Ui.ChoiceField`
@@ -123,6 +155,149 @@ refused at its line.
 A filter bar narrows a list by a period with the
 [`Ui.DateRangeFilter`](filter-kinds.md#uidaterangefilter), which takes the same
 six keys; a range field is never placed in a bar.
+
+## `Ui.ParsedTextField`
+
+| Key | | |
+| --- | --- | --- |
+| `valueModel` | required | the named shape the field holds (`!ref` to a `Telo.JsonSchema`); the property must reference this very shape |
+| `parse` | required | a request target that reads typed text into a value |
+| `format` | required | a request target that writes a held value as text |
+
+A structured value — a query tree, a schedule, a color — shown as text the
+viewer edits. The application serves the two routes, so the renderer knows no
+language and ships no parser:
+
+| Route | Request | Answer |
+| --- | --- | --- |
+| `parse` | `POST { text }` | 2xx `{ value }`, the property's new value; a `400` problem whose `data.issues` has a pointer `/body/text` is shown on the field, any other failure as the field's error |
+| `format` | `POST { value }` | 2xx `{ text }` |
+
+```yaml
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema: { type: object, required: [x, y], properties: { x: { type: integer }, y: { type: integer } } }
+---
+kind: Ui.Form
+metadata: { name: markerForm }
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [at], properties: { at: { $ref: "telo://Self/Point" } } }
+fields:
+  - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Point, parse: /api/point/parse, format: /api/point/format }
+```
+
+- A form that starts holding a value — the record it edits, `initialValues`, a
+  kept value — formats it once for the text shown.
+- Typed text is read after the typing pause, or on Enter or leaving the field;
+  an answer for older text than the field shows is dropped, so the latest edit
+  wins.
+- Empty text leaves the property absent, with no request.
+- A submission waits for the shown text to be read; a refused text blocks it,
+  its issue on the field.
+- Only the value is the record's: the text is never sent, and kept state keeps
+  the value.
+
+The property is compared with `valueModel` by the shape's canonical identity,
+so it matches however each is spelled — through an import alias or a library
+re-exporting the shape — and never by structure: a property declaring the same
+schema inline is refused. Its rules are `conformance/parsed-text.json`.
+
+## `Ui.ObjectField`
+
+Enters one object property as a nested record over a model of its own, so a
+record whose part is typed elsewhere — a rule's `inputs`, typed by its source —
+is validated, held unsaved, reset and given its server issues as one record.
+
+```yaml
+kind: Ui.Form
+model: !ref Rule
+fields:
+  - name
+  - kind: Ui.ObjectField
+    property: inputs
+    model: !ref Arguments
+    fields: [window, "*"]
+```
+
+| Key | | |
+| --- | --- | --- |
+| `model` | required | the shape of the nested record, a `Telo.Type` reference or an inline declaration, a derived one read as the shape it stands for, as on a form |
+| `fields` | every enterable property | the same grammar as a form's: property names, `*` and field kinds |
+| `groups` | none | labelled sections of the nested fields, as on a form |
+
+The nested fields are judged against `model` exactly as a form's are against
+its own: `UI_FIELD_UNKNOWN_PROPERTY`, `UI_FIELD_UNSUPPORTED` (at the `*` entry
+for a property it covers that no control enters), `UI_FIELD_REQUIRED_NOT_ENTERED`,
+`UI_FIELD_DUPLICATE` and `UI_FIELD_GROUP_*`, and a field kind's fit rules fire
+against `model`, not the form's. `values` in the nested `fields` and `groups` is
+the nested record, typed by `model`; the field's own `visible` reads the form's
+`values`. An object field may hold another.
+
+The property must be an object and `model` must fit it, a narrower model
+included: an open `inputs: { type: object }` admits a closed argument shape.
+`UI_FIELD_MODEL_MISMATCH` reports only a definite mismatch — a property that is
+not an object, a member the two type alike differently, a member the property
+requires and `model` does not, a member a closed property refuses.
+
+A renderer draws a fieldset, holds the nested record to `model` as well as to
+the property, sends it whole under its property, keeps it under its top-level
+property in the address and the store, and lands a 400 issue at
+`/body/<property>/<rest>` on the nested field `<rest>` names, as deep as the
+pointer goes (`conformance/issue-landing.json`). An entry in the nested record
+no nested field enters is not sent.
+
+## Key–value fields
+
+`Ui.KeyValueField` enters a map property — an object with no `properties` and
+an `additionalProperties` schema — as rows of a typed key and a value: a rule's
+`labels` and `annotations`, headers, settings.
+
+```yaml
+kind: Ui.Form
+model: !ref Rule
+fields:
+  - name
+  - { kind: Ui.KeyValueField, property: labels }
+  - { kind: Ui.KeyValueField, property: annotations, group: more }
+```
+
+| Key | | |
+| --- | --- | --- |
+| `property`, `group`, `visible` | | as on every field |
+| `control` | `auto` | the control of each value, a `Ui.Control` judged by `Ui.controlFits` against the `additionalProperties` schema |
+
+A bare name, and `*`, never enter a map: an object property with no field is
+`UI_FIELD_UNSUPPORTED`. The key is typed text, checked against the model's
+`propertyNames` where it declares them. A repeated or empty key is refused in
+the browser, with the keyed texts `duplicateKey` and `emptyKey`; the row's
+parts are named by `entryKey` and `entryValue`, and the buttons `addEntry` and
+`removeEntry`. An emptied map is left out of the record sent, and rows keep the
+order they were added in. The field is entered on a form, a prompt and an
+[object field](#uiobjectfield) alike.
+
+`UI_KEY_VALUE_PROPERTY_INVALID` (twin `ERR_UI_KEY_VALUE_PROPERTY_INVALID`) is
+raised for a property that is no such map — a scalar, an object with fixed
+`properties`, a map whose `additionalProperties` is a boolean — and
+`UI_FIELD_CONTROL_UNSUPPORTED` when `control` does not fit the value schema, so
+a map of objects is refused until its values are entered by a field of their
+own.
+
+## Unions and held values
+
+A property typed as a union (`anyOf`, no `type`) with exactly one branch a
+control fits is entered through that branch: `Ui.controlFits` judges the union
+as the one branch that fits, and a bare name, `*` and `Ui.InputField` enter it.
+Two scalar branches still do not fit (`UI_FIELD_UNSUPPORTED`), as nothing says
+which the person means. A key–value field whose values are such a union — an
+annotation that is text or an object — fits the same way.
+
+A stored value of another branch is never destroyed. The field draws it
+read-only (the `held-value` part, with a `removeEntry` button), sends it
+unchanged, and still holds it to the model. It is removed — and the property
+left out — only by the person pressing that button, after which the entered
+branch's control takes its place, and a value typed there replaces it
+(`conformance/held-values.json`).
 
 ## Option sources
 
@@ -213,26 +388,30 @@ field's place in `fields`:
 
 | Rule | Kind | When |
 | --- | --- | --- |
-| `UI_FIELD_CONTROL_UNSUPPORTED` | input and choice fields | the control does not fit the property |
+| `UI_FIELD_CONTROL_UNSUPPORTED` | input, choice and key–value fields | the control does not fit the property, or the map's values |
 | `UI_FIELD_OPTION_VALUE_MISMATCH` | choice and picker fields | the source's `value` type is not the property's (or its items') |
 | `UI_DATE_RANGE_PROPERTY_INVALID` | date range | the property is not an object of exactly `from` / `to`, each `format: date` |
 | `UI_DATE_RANGE_DEFAULT_CONFLICT` | date range | the field's `default` beside a model `default` on the property |
 | `UI_DATE_RANGE_PRESET_UNKNOWN` | date range | `default` names no preset its `presets` hold, or it names no `presets` |
 | `UI_DATE_RANGE_DEFAULT_UNAVAILABLE` | date range | `default` names a preset with an open end beside `maximumLength` |
+| `UI_FIELD_VALUE_MODEL_MISMATCH` | parsed text | the property is not a reference to the shape `valueModel` names |
+| `UI_KEY_VALUE_PROPERTY_INVALID` | key–value field | the property is not a map: an object with no `properties` and an `additionalProperties` schema |
+| `UI_FIELD_MODEL_MISMATCH` | object field | the property is not an object, or `model` does not fit it |
 | `UI_OPTION_SEARCH_NOT_ACCEPTED` | collection options | `search` is not a filter pair the source's collection declares |
 | `UI_OPTION_VALUE_NOT_FILTERABLE` | collection options | `value` is not `row.<property>` for a property the collection declares with `in` |
 | `UI_SOURCE_FILTER_NOT_ACCEPTED` | collection options | a `filters` key names a property the collection does not accept with `eq` |
 
 The form and prompt rules are listed on [`Ui.Form`](form.md#refused); a prompt
-is judged by them as a form is. Each has its `ERR_` twin, raised when the form,
+is judged by them as a form is, and an object field's nested fields by the same
+rules over its `model`. Each has its `ERR_` twin, raised when the form,
 the prompt or the option source is first read.
 
 ## What a renderer receives
 
 A field is its kind's spec, tagged on `type`, `group` and `visible` present when
 declared. Every field carries `label` (a text record — the property's `title`,
-else its name), `description` (the property's `description` as a text record,
-drawn as a hint under the control, or `null`) and `labels`, the label of each
+else its name) and `description` (the property's `description` as a text record,
+drawn as a hint under the control, or `null`); every field but `parsedText` and `keyValue` carries `labels`, the label of each
 value an enumeration of the property offers (`[{ value, label }]` — a `const`
 branch's `title`, else the value itself; `[]` when the property is no
 enumeration):
@@ -243,6 +422,9 @@ enumeration):
 | `choice` | `property`, `label`, `description`, `labels`, `control`, `options` |
 | `picker` | `property`, `label`, `description`, `labels`, `options`, `surface` (an overlay spec) |
 | `dateRange` | `property`, `label`, `description`, `labels`, `presets`, `default`, `maximumLength?`, `warnLongerThan?`, `weekNumbers`, `surface` (an overlay spec) |
+| `parsedText` | `property`, `label`, `description`, `parse`, `format` (each an [address](nodes.md#addresses) with its parameters) — drawn with the text control |
+| `object` | `property`, `label`, `description`, `labels`, `model` (the closed schema), `fields`, `groups` — the nested fields, concrete, drawn as a fieldset |
+| `keyValue` | `property`, `label`, `description`, `control` — drawn from the existing controls, one row per entry |
 
 A date range's `presets` is the [presets as a renderer receives them](date-range-presets.md#what-a-renderer-receives),
 or `null` when it names none, and `default` the field's own, `null` when it

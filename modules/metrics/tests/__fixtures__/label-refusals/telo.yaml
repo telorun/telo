@@ -1,0 +1,50 @@
+# Queries over declared instruments: a label an operand lacks, a component of an
+# instrument recording no distribution, and a counter function over a gauge.
+kind: Telo.Application
+metadata: { name: LabelRefusals, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../.., Store: ../memory-store }
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+---
+kind: Metrics.Counter
+metadata: { name: ordersFailed }
+name: shop.orders.failed
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock, timeout] } }
+---
+kind: Metrics.Gauge
+metadata: { name: depth }
+name: shop.queue.depth
+---
+kind: Metrics.Query
+metadata: { name: byReasn }
+source: !ref store
+expr:
+  aggregate: sum
+  by: [reasn]
+  expr: { call: rate, args: [{ range: 5m, selector: { metric: !ref ordersFailed } }] }
+---
+kind: Metrics.Query
+metadata: { name: joined }
+source: !ref store
+expr:
+  call: label_join
+  args: [{ metric: !ref ordersFailed }, { string: why }, { string: "," }, { label: reasn }]
+---
+kind: Metrics.Query
+metadata: { name: depthBuckets }
+source: !ref store
+expr: { aggregate: sum, expr: { metric: !ref depth, component: bucket } }
+---
+kind: Metrics.Query
+metadata: { name: activeRate }
+source: !ref store
+expr: { call: rate, args: [{ range: 5m, selector: { metric: !ref Metrics.dispatchActive } }] }

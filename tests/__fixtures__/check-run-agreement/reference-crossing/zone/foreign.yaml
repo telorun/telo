@@ -1,0 +1,24 @@
+# The same holder, with the transaction open on a connection of this module: the
+# zone's kind matches, its correlation does not.
+kind: Telo.Application
+metadata: { name: ReferenceCrossingZoneForeign, version: 1.0.0 }
+imports:
+  Lib: ./lib
+  Kinds: ../../root-zone/kinds
+  Sql: ../../../../../modules/sql
+  SQLite: ../../../../../modules/sqlite
+targets:
+  - invoke: !ref writesTx
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Sql.Transaction
+metadata: { name: writesTx }
+connection: !ref db
+steps: !ref guarded
+---
+kind: Kinds.Guarded
+metadata: { name: guarded }
+holder: !ref Lib.holder

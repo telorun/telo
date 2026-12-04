@@ -228,6 +228,12 @@ way yet, so write them with the same care. The keyword set is open, so
 KIND's `schema:`, where they configure a slot, and not in a data schema such
 as a `status:` block, which describes a value nobody configures.
 
+A route's `request.schema` may name a declared shape instead of repeating it
+(`properties: { window: { $ref: "telo://Sp/Window" } }`), read through the
+imports of the module that wrote the route: the request is typed, validated
+and decoded through the shape — a `Telo.Duration` in it sent as `"300s"`
+arrives as a duration — and the OpenAPI document lists the shape once.
+
 A SHAPE a kind's `schema:` describes can be declared once and referenced,
 which is how a recursive or reused vocabulary is written — a document node
 tree, a filter grammar. Declare it as a `Telo.JsonSchema` resource, export it
@@ -278,7 +284,8 @@ column values, request bodies, which the browser runs) is
 `x-telo-eval: { mode: delegated, environment: Self.<Name> }`, naming a
 `kind: Telo.CelEnvironment` document the module declares and exports under
 `exports.resources` (`libraries: { json: 1 }`, the versioned catalog libraries
-the evaluator binds; `context:` a JSON Schema of the bindings it supplies at
+the evaluator binds — `plainSchema: 1` is `plainSchema(schema)`, a schema's plain
+JSON form, each value type as the schema of the text it is written as; `context:` a JSON Schema of the bindings it supplies at
 every delegated site, e.g. `clock`, `locale`; a kernel root's name there is
 `SCHEMA_VIOLATION`). The environment registers no kind. The field holds real
 `!cel` / `!interpolate`, a map or list of them to any depth, checked against the
@@ -289,7 +296,10 @@ of a library the environment does not name, or a module call, is
 and each read is replaced by the literal its path reaches: `variables.title`,
 `variables.config.limit`, `has(variables.x)`; `variables` as a whole or with a
 computed first key is `CEL_UNKNOWN_IDENTIFIER`, and so is a path reaching a value
-with no CEL literal, a `Telo.Url`). The controller receives `{ expression, location?, chain? }` (the
+with no CEL literal, a `Telo.Url`; inside a templated body an emitted item's
+expression reads its loops' bindings the same way — `src.key`, `src.index`,
+`src.value.<member>` written in as literals, the binding whole or a resource it
+holds `CEL_UNKNOWN_IDENTIFIER`). The controller receives `{ expression, location?, chain? }` (the
 canonical source, never folded), `{ value }`, `{ map }` or `{ list }`; a binding
 only a delegated site has is marked `x-telo-context-eval: delegated`. An
 `environment` naming none is `EVAL_ENVIRONMENT_INVALID`.
@@ -349,7 +359,7 @@ with no referrer, or one whose scope lacks the path, the node keeps its own
 keywords. `x-telo-context-withheld: "<reason>"` beside it makes that reading a
 refusal: the node is typed where a referrer binds the path, and every read of it
 is `CEL_UNKNOWN_IDENTIFIER` / `CEL_UNKNOWN_FIELD`, naming the referrer and the
-reason, where none does. An `x-telo-context` at a kind's schema root names its
+reason, where none does. Inside a templated kind's body an entry's referrers are the entries referencing it (inline, nested or by `!ref`), so a chart or a destination in a composite's body reads the `data` / `row` its holder binds. An `x-telo-context` at a kind's schema root names its
 bindings at every CEL site of the resource and marks no field as evaluated;
 children extending the kind without `base:` inherit it, their own root context
 added over it by binding name.
@@ -364,9 +374,41 @@ nullable only where the resource's own value at the relative pointer `at` is one
 `x-telo-context-partial: true` beside a binding's typing annotation (or its own
 `properties`) makes it some members of that record: each optional and nullable,
 an unknown one still `CEL_UNKNOWN_FIELD`.
-`x-telo-ref: { …, outputTo: { slot, member } }` says the slot's target output (null
-removed) feeds input member `member` of the target in the sibling slot `slot`; one
-that cannot fit is `CONTRACT_INPUTS_MISMATCH` at the source.
+`x-telo-ref: { …, outputTo: { slot, member, from? } }` says the slot's target output
+— the value at the JSON Pointer `from` in it (`from: /items` for an envelope's
+rows), the whole output without one — null removed, feeds input member `member`
+of the target in the sibling slot `slot`; a `from` the output does not declare,
+or may lack where the member is required, is a mismatch too; one
+that cannot fit is `CONTRACT_INPUTS_MISMATCH` at the source; a stream is compared
+by its `of:` item (a list-or-stream member by its stream branch). The member is
+one the holder passes (its controller hands the output over in `holderInputs`):
+the author's `inputs:` map leaves it out, and writing it is `CONTRACT_INPUTS_MISMATCH`.
+`slot` must point at a sibling reference slot and `from` be a JSON Pointer
+(`X_TELO_REF_INVALID_OUTPUT_TO`);
+which kinds that slot accepts is free — `Telo.Executable` takes any target.
+`x-telo-ref: { …, inputs: /inputs, inputType: { type: object, properties: { time: … } } }`
+declares the arguments the holder passes the target itself (its controller calls
+`ctx.invoke(kind, name, inputs, { holderInputs })`): the author's map may not
+write one of them (`CONTRACT_INPUTS_MISMATCH`), and a required input neither
+supplies is `CONTRACT_SLOT_INPUTS_UNSATISFIABLE`. Every member the holder passes —
+these and what an `outputTo` fills — must be declared by the target's input
+contract, closed or open; a target that does not declare one (a sequence with no
+`inputType:` included) is `CONTRACT_SLOT_INPUTS_UNDECLARED`.
+`restInputs: data` beside it says the target's other inputs arrive per call as
+data the holder judges (a saved rule's arguments): none is unsatisfiable, but each
+must be serializable (`SCHEMA_NOT_SERIALIZABLE`).
+A binding typed past a type field reads the rest through that type:
+`sample: { x-telo-context-ref-from: source/outputType/*, x-telo-context-eval: runtime }`
+is one item of the stream the slot target answers (`*` the element, a name a
+member); `x-telo-value-schema-from` reads the same tail.
+A tree-shaped value (a query, a projection) says what its result looks like with
+`x-telo-synthesized-schema` on each node shape — `{ from: 0/expr }`,
+`{ pick: { from: 0/expr }, names: { at: 0/by } }`, `omit`, `add`, `merge`,
+`either`, `cases`, `stringify` (every property as text, a text-only one kept),
+pointers relative to the node's value, `{ from: 0/source/inputType }` reading
+the contract the referenced resource resolves to — and a contract node
+`x-telo-value-schema-from: /expr` is typed from it; `x-telo-property-name-of:
+{ from: 2/expr }` on a string holds a name to the properties its operand has.
 `x-telo-ref: { …, inputs: /inputs, completedWhen: /prompt }` says the target
 obtains every input the map leaves unbound wherever the boolean sibling `prompt`
 is `true`, so a required input missing from the map is not refused there (an
@@ -1134,9 +1176,11 @@ A failure carries two messages: `error.message`, the developer's (logs, traces,
 never shown to a person), and `error.displayMessage`, the text a person is shown
 (a nullable text record). Give a code its display message where it is declared:
 `throws.codes.ITEM_MISSING.displayMessage: "Item {$id} does not exist."`, whose
-placeholders may name only REQUIRED string / number properties of that code's
-`data` schema (else `MESSAGE_PLACEHOLDER_UNBOUND` /
-`MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED`); the runtime attaches it to that code
+placeholders may name only REQUIRED properties of that code's `data` schema whose
+every value is a string or a number — `type`, `const`, `enum`, `anyOf` / `oneOf`
+and `allOf` all count, so `anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }]`
+fills one, while only an all-number value selects a plural case (else
+`MESSAGE_PLACEHOLDER_UNBOUND` / `MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED`); the runtime attaches it to that code
 leaving the kind and refuses data its schema does not admit (`ERR_OUTPUT_INVALID`
 naming the code). A `throw` step is `{ code, message?, displayMessage?, data? }`:
 `message` is a developer string and may be computed; `displayMessage` is a
@@ -1538,7 +1582,18 @@ zone's ATTRIBUTES. `x-telo-requires-zone` takes a bare kind name
 ORDERED LIST tried in order, first hit winning — the correlated field is often
 optional, so a single pointer would resolve to nothing in the common shape; a
 pointer may traverse a `!ref` into a kind the declaring module owns), and an
-optional `reason` quoted in diagnostics.
+optional `reason` quoted in diagnostics. Leave `zone` out and list `attributes`
+instead (`{ key: /queue/connection, attributes: [atomic] }`) when what you need
+is the guarantee, not whose region it is: any zone keyed on the target that
+declares them satisfies it. Neither `zone` nor `attributes` is
+ZONE_ANNOTATION_INVALID.
+
+A zone is keyed on a LIST: the providing slot's key, then whatever each keyed
+resource's kind ENLISTS. `x-telo-zone-enlists: /connection` (one pointer or a
+list, at a kind's schema ROOT, first hop a reference property of the kind,
+transitive) says a zone keyed on an instance of this kind is keyed on its
+connection too — so a generic module keys its zone on a store and a handler's
+statement on the store's connection joins it, with no connection named.
 
 A requirement at the kind's schema ROOT is unconditional; its controller reads
 it with the field-less `ctx.requireZone(invokeCtx)` / `ctx.findZone(invokeCtx)`
@@ -1641,6 +1696,10 @@ declaration a reference of `kind` at a `use` slot names, walked from the
 resource through slots and step `invoke:` targets whose use is in `through`; a
 bound declaration is equal only to itself under `==` / `!=` / `in`, so
 `self.pages.exists(p, p == this)` compares which page, not what it holds.
+`kinds: { distribution: [Self.Histogram] }` on a rule names kinds a condition
+asks about with `satisfies(<bound declaration>, kinds.distribution)` — true when
+the declaration a `resolve:` (or `reachable:`, `coReferrers:`) bound is of a
+listed kind or one extending it.
 
 Guard optional fields — an unguarded missing key THROWS, and `has()` does not
 work under an iterated key. Write `'renamedFrom' in this` or
@@ -1651,9 +1710,10 @@ value cannot hold one — so a field with two shapes is discriminated with an
 optional read rather than a type test; a field whose shape IS declared is
 refused at check, so this is never a licence to write `.?` over a known scalar.
 
-Rules may not call host-backed functions (`sha256`, `hmac`, `base64Encode`, …
-— the kernel injects those at boot, so the analyzer has only throwing stubs)
-or non-deterministic ones (`nowIso`, `uuidv4`). Violations report as
+Rules, choices and the CEL functions they reach may not call functions only the
+running host supplies (`sha256`, `hmac`, `base64Encode`, `json`, `joinPath`) or
+non-deterministic ones (`nowIso`, `uuidv4`); `plainSchema` is answered by Telo
+itself everywhere, so a rule may call it. Violations report as
 `RESOURCE_RULE_VIOLATED` with your `code` in `data.rule`. A rule that THROWS or
 overruns its 50 ms budget is a defect in the rule, reported once for the whole
 analysis — a warning at the `imports:` entry that brought the kind in, since a
@@ -1720,8 +1780,12 @@ The same `coReferrers: /<slot>` is legal on `x-telo-resource-rules` for a kind
 whose shared resource belongs to another module (a `KvStore.Store` every session
 set names): it binds the OTHER resources of this kind whose slot names the same
 declaration, so a claimant states the duplicate check on itself, with the runtime
-twin in its controller. A rule binding a declaration is judged only on the members
-its condition reads — an unresolved neighbour member never disables it.
+twin in its controller. `coDeclared: true` binds instead the OTHER resources of
+this kind (or a rule-inheriting descendant) that the same module declares — its
+documents, `include:` partials and `with:` members, once per module however often
+it is imported — for a name unique within a module and free across modules (two
+instruments of one module). A rule binding a declaration is judged only on the
+members its condition reads — an unresolved neighbour member never disables it.
 
 `resolve: [/model]` binds `referrer` with each named reference slot of the
 referrer replaced by the declaration it names, one level deep — so
@@ -1938,6 +2002,124 @@ zone kind and correlation key from the annotation, so the two halves cannot
 disagree. Provider-private state (an open executor) goes on an instance both
 sides hold by reference, never at module scope.
 
+## Application metrics — the `metrics` module
+
+`metrics:` (above) exports what the runtime measures; the `metrics` module is how an app measures its OWN
+things. Import it as `Metrics`.
+  - **An instrument is a declaration**: `Metrics.Counter` (never negative), `UpDownCounter`, `Histogram`
+    (`boundaries` advisory) and `Gauge`, each with `name` (its durable identity, independent of the resource name;
+    `telo.` is reserved — `METRICS_INSTRUMENT_RESERVED`; unique within the declaring module, compared
+    case-insensitively — `METRICS_INSTRUMENT_NAME_DUPLICATE` — while two libraries may each declare one name and
+    export a stream each, scoped by the declaring module), `unit` (UCUM,
+    `{order}`), `description` and `attributes`: a `{ kind: Telo.JsonSchema, schema }` (or a `!ref` to a named one),
+    written CLOSED (`additionalProperties: false`, enums for the allowed values).
+  - **Record** with `Metrics.Record` — `instrument: !ref <it>`, inputs `{ value, attributes }` typed from the
+    instrument, so `telo check` refuses an undeclared attribute, a value outside an enum and a negative literal on a
+    counter or histogram. The observable kinds (`ObservableCounter`, `ObservableUpDownCounter`, `ObservableGauge`)
+    take `observe: !ref <invocable>` (any executable, a `Telo.Sequence` over SQL included) answering `{ measurements: [{ attributes, value }] }`, called once per collection.
+  - **Keeping the app's metrics**: a store backend extends `Metrics.Store`; `{ kind: Metrics.StoreSink, store: !ref
+    store }` under `metrics.sinks` writes the app's metrics into it, and `Metrics.Write` (`store`, `instrument: !ref
+    <a Gauge>`, inputs `{ time, samples }`, `samples` a list or a stream of `{ labels, value }`, `labels` the gauge's
+    attributes plus optional `job` / `instance` naming the target, `value` a number or `NaN` / `+Inf` / `-Inf`) writes
+    gauge samples — the `samples` of a `Metrics.Query` answer, so a kind handing a query's answer to `Write`'s `samples`
+    (`outputTo: { slot, member: samples, from: /samples }`) has the query's labels held to the gauge by `telo check`. A store implements the TypeScript contract the
+    module exports as `@telorun/metrics` (`ingest`, `settings`, `limits`, `readPoints`, `listSeries`; a point is
+    identified by `seriesDigest` of name, scope, `job`, `instance` and attributes plus its instant, so ingest is idempotent; a store stores what `seriesToStore(request)` returns, which adds the resource's other attributes as the series `target_info`; `maxSeriesPerMetric` counts series with a point in the last hour).
+  - **Querying is PromQL written as its syntax tree** (`Metrics.Expression`), never as text in a manifest:
+    `{ metric: !ref <instrument> | <stored name>, matchers?: [{ label, op, value }], component?: bucket|count|sum,
+    offset?, at? }`, `{ range: 5m, selector }`, `{ call: rate, args: [...] }`, `{ aggregate: sum, by?|without?,
+    param?, expr }`, `{ binary: "/", left, right, bool?, on?|ignoring?, group?: { side, labels } }`, `{ negate }`,
+    `{ subquery, range, step? }`, a number, `{ string }`, and — only as a call argument — `{ label }` for a label-NAME
+    argument (`label_replace`'s source, `label_join`'s sources, `sort_by_label`'s labels). Every label name in the tree
+    (`by`, `without`, `on`, `ignoring`, `group.labels`, a matcher's `label`, a `{ label }`) must be one its operand
+    carries — a selector carries its instrument's `attributes` plus `job` / `instance` (the sender's `service.namespace/service.name` and `service.instance.id`, always present, `""` when absent), `otel_scope_name` / `otel_scope_version` (and `le`
+    with `component: bucket`); a misspelt one is `PROPERTY_NAME_UNDECLARED` before the run, and a metric named by its
+    stored text has open labels. `component` on a non-histogram is refused, and `rate` / `increase` over a gauge (or
+    `deriv` over a counter) warns. `Metrics.Query` (`source`, `expr`; input `{ time }`)
+    answers `{ samples }`, a stream of `{ labels, value }` whose `labels` are typed from `expr` — a consumer reading
+    `sample.labels.<name>` the grouping dropped is `CEL_UNKNOWN_FIELD`; labels are text (`int(sample.labels.code)` to
+    count), a required one always present, possibly `""`, an optional one maybe absent — collect `samples` with `Stream.Collect`; `Metrics.Evaluate` takes `{ time,
+    expr }` (answers `{ samples }`), `Metrics.EvaluateRange` `{ start, end, step, expr }` (`{ series }`), and `Series` (`{ series }`) / `LabelNames` (`{ names }`) / `LabelValues` (`{ values }`) /
+    `Metadata` / `Exemplars` (`{ series }`) answer as the Prometheus API. Series carry their attributes plus `job` / `instance` and `otel_scope_name` /
+    `otel_scope_version` (an attribute named like one is `exported_<name>`, and an instrument may not declare one: `METRICS_ATTRIBUTE_RESERVED`); an explicit histogram is also `<name>_bucket{le}` / `_count` / `_sum`. Codes:
+    `ERR_METRICS_QUERY_TOO_LARGE` (past the source's `maxSeries` / `maxSamples`), `ERR_METRICS_EXPRESSION_INVALID`
+    (fails at evaluation, or yields a histogram — wrap it in `histogram_quantile` / `histogram_count`),
+    `ERR_METRICS_COMPONENT_INVALID` (`component` on a non-histogram, at creation). The runtime's own instruments are
+    `!ref Metrics.dispatchDuration` (histogram), `Metrics.dispatchActive`, `Metrics.sinkDropped`.
+  - **Moving metrics between apps**: `{ kind: Otlp.MetricSink, endpoint, … }` (module `otlp`) under `metrics.sinks`
+    exports over OTLP/HTTP (protobuf or JSON, batched, retried with backoff, `telo.sink.dropped` counts what a full
+    buffer loses); `OTLPReceiver.HttpEndpoint` (`store`, `maxBodyBytes`; module `otlp-receiver`) is a mount serving
+    `POST /v1/metrics` into a `Metrics.Store`; `Prometheus.QueryApi` (`source`; module `prometheus`) is a mount serving
+    the Prometheus HTTP API (`/api/v1/query`, `query_range`, `series`, `labels`, …) for Grafana, with PromQL as text
+    (`{"shop.orders"}` for a dotted name); `Prometheus.Source` (`client`, `url`) reads any Prometheus-API server as a
+    `Metrics.Source`. The `prometheus` module re-exports the instruments and query kinds, so it is one import.
+
+## Alerts and notifications — the `alerting` module
+
+An alert manager inside the app, with Alertmanager's semantics. Import it as `Alerting` (shared, no inputs) beside a
+store backend (a kind extending `Alerting.Store`, with `retention`). `Alerting.StoredManager` (`store`, `route`,
+`inhibitRules`, `resolveTimeout` default `5m`, optional `externalUrl` — an http/https `Telo.Url`) takes alerts;
+`Alerting.Dispatcher` (`manager`, `concurrency`) MUST be in `targets:` or nothing is ever sent.
+  - **Alerts**: `Alerting.PostAlerts` (`manager:`; input `{ alerts: [{ labels, annotations?, startsAt?, endsAt?,
+    generatorURL? }] }`) — equal labels are one alert (`id` `alt_…`); a past `endsAt` resolves it, no `endsAt` resolves
+    it after `resolveTimeout` unless posted again. `ListAlerts`, `ListAlertGroups`, `Silence` (`SILENCE_INVALID`),
+    `ExpireSilence` (`SILENCE_NOT_FOUND`), `ListSilences`, `Acknowledge` / `Unacknowledge` (`{ alert | matchers, actor:
+    { kind: user|system, id }, comment? }`, `ALERT_NOT_FOUND`), `ListNotifications` — each declared with `manager:`.
+  - **Routing**: `route` is an `Alerting.Route` tree — `matchers` (`{ label, op: "=" | "!=" | "=~" | "!~", value }`, RE2
+    anchored), `continue`, `receiver: !ref <Receiver>` (required on the root), `escalation: !ref <EscalationPolicy>`
+    (this route only, never inherited), `groupBy`, `groupWait` / `groupInterval` / `repeatInterval`,
+    `muteTimeIntervals` / `activeTimeIntervals` (`!ref` an `Alerting.TimeInterval` — `times`, `weekdays`, …,
+    `location`), `routes`. A child inherits receiver, `groupBy` and intervals.
+  - **Receivers**: `Alerting.Receiver` `integrations: { <name>: { invoke: !ref <any invocable/runnable>, inputs,
+    sendResolved?, sendAcknowledged? } }` — `inputs` is CEL over `notification` (`status`, `receiver`, `groupLabels`,
+    `commonLabels`, `commonAnnotations`, `externalUrl` (nullable), `alerts[]` with `labels`, `annotations`, `status`,
+    `acknowledged`, `startsAt`, `endsAt`), typed, so a misspelt member is refused. `Alerting.EscalationPolicy` `steps:
+    [{ after, receivers: [!ref …] }]`, `repeat` tells more receivers while a group stays unacknowledged.
+  - **HTTP**: `AlertingHttp.Api` (`manager:`; module `alerting-http`, which re-exports the operations above) is a mount
+    serving Alertmanager's v2 API (`/api/v2/alerts`, `/alerts/groups`, `/silences`, `/silence/{id}`, `/receivers`,
+    `/status`) plus `/api/v2/acknowledgements`, so `amtool` works unchanged; declare it at top level and mount it by
+    `!ref`. `AlertingHttp.Manager` (`client:` an `HttpClient.Client`, `url`) is an `Alerting.Manager` reached over that
+    API, a real Alertmanager or another app; `Acknowledge` against one without the extension is
+    `ACKNOWLEDGEMENT_UNSUPPORTED`.
+  - **Events**: `!ref Alerting.AlertFired` / `AlertResolved` / `AlertAcknowledged` / `SilenceCreated` /
+    `SilenceExpired` / `NotificationSent` / `NotificationFailed` / `AlertsPurged` are `Domain.Event`s — react with a
+    `Domain.Handler`, never by polling.
+
+## Alerting and recording rules — the `alert-rules` module
+
+Scheduled rules over any source. Import it as `AlertRules` (shared, no inputs) beside a store backend (a kind extending
+`AlertRules.Store`). `AlertRules.Ruler` (a provider: `store`, `alertmanagers: [<invocable taking { alerts }>]` such as
+`{ kind: Alerting.PostAlerts, manager: !ref … }`, `sources`, `recordTargets`, `resendDelay` default `1m`) is what
+every operation, preview and evaluator works through; it starts nothing and is never a target. `AlertRules.Evaluator`
+(`ruler: !ref ruler`, nothing else) evaluates the groups and MUST be in `targets:` (it keeps the app running); an app
+that only saves, lists or previews groups declares no evaluator, and a test starts it from its `Telo.Sequence`'s
+`with:` + `targets:`, never from the Application's. Replicas share groups by lease. `AlertRules.RuleGroup` (`store`, `name`, `interval`, `queryOffset`, `limit`, `rules`) evaluates its
+rules in order at multiples of `interval`. A rule's `source` is any invocable taking `{ time }` and answering
+`{ samples }`, a list or stream of `{ labels, value }` (a `Metrics.Query`, or a `Telo.Sequence` mapping SQL rows to samples with CEL; a bare list or `{ rows }` is refused); `inputs` are its other arguments.
+  - **`AlertRules.AlertingRule`**: `name` (the `alertname`), `condition` (`!cel` over `sample`, typed from the source —
+    narrow the value first: `type(sample.value) == double && sample.value > 0.5`), `for`, `keepFiringFor`, `labels`
+    (`!cel` over `sample`), `annotations` (texts with `{$<label>}` / `{$value}` placeholders), `onNoData` (`noData` |
+    `alerting` | `ok` | `keepLast`), `onError` (`error` | `alerting` | `ok` | `keepLast`).
+  - **`AlertRules.RecordingRule`**: `record` is any invocable taking `{ time, samples }` (`Metrics.Write` over a gauge);
+    the source's `samples` must fit it, checked statically.
+  - **Runtime groups**: groups an operator writes while the app runs. The ruler lists what a saved rule may call
+    by key — `sources: { <key>: !ref <query> }`, `recordTargets: { <key>: !ref <write> }` — and a saved rule's
+    `source` / `record` names a key (never an inline kind). `AlertRules.SaveGroup` (holding `ruler`) takes
+    `{ group: { name, interval, rules: [{ type: alerting | recording, name, source, condition: "<CEL text>",
+    labels: { k: "<interpolate text>" }, annotations, … }] }, expectedVersion?, actor: { kind: user | system, id } }`;
+    write a literal `${{ … }}` in a manifest as `!literal`. A save is validated like a declared group (`RULE_INVALID`
+    with `data.issues`), versioned (`expectedVersion` omitted = create only; `VERSION_CONFLICT`), and announced as
+    `AlertRules.RuleAdded` / `RuleChanged` / `RuleRemoved` / `RuleEnabled` / `RuleDisabled` for `Domain.Handler`s.
+    Also `RemoveGroup`, `Enable` / `Disable` (`{ group, rules, actor }`), `ListGroups`, `GetRuleVersion` and
+    `Preview` (one rule over a past range, writes nothing). A declared group is `GROUP_READ_ONLY` to all of them and is
+    listed before any evaluator runs, so a management-only app needs no evaluator to see or protect it.
+
+  - **HTTP**: `AlertRulesHttp.Api` (`ruler:`; module `alert-rules-http`) is a mount serving Prometheus'
+    `/api/v1/rules` and `/api/v1/alerts` for Grafana plus group management under `/api/v1/rule-groups` (save with
+    `expectedVersion`, remove, enable / disable, rule versions, preview), each body read against
+    `AlertRules.GroupDefinition` / `AlertRules.PreviewInput` with durations as text (`"30s"`), a refusal 400 with
+    `data.issues`; declare it at top level and mount it by `!ref`.
+
 ## Background jobs — the `queue` modules
 
 Which tool runs work off the request path:
@@ -2123,13 +2305,25 @@ forwards the payload whole:
 
 DELIVERY IS SYNCHRONOUS, inside the emitter's call: handlers run one at a time
 in application load order (root, then imports depth-first) and join the
-emitter's open transaction, so a failing handler rolls the emitter back. A
+emitter's open transaction, so a failing handler rolls the emitter back — a
+library announcing from its template joins through its zone: keyed on the
+store, which enlists its connection, so a handler's statement or outbox enqueue
+on THAT connection commits with the change (one on another connection is
+refused by `telo check` and at run). A
 failure leaves the emit as `ERR_DOMAIN_EVENT_HANDLER_FAILED` with
 `data: { event, handler }` (in a `catch:` read it as `error.code` and
 `error.data`). Do no external I/O inside a handler — for work that must happen after
 commit, make the handler a `QueueSql.Enqueue` on an outbox queue (queue `name`
 `^[A-Za-z_][A-Za-z0-9_]*$`, e.g. `welcome_emails`) and let a `Queue.Worker` do
-it. A library imported twice as `isolated` has two separate events. A kind whose
+it. A library imported twice as `isolated` has two separate events, so an event
+a CONTRACT library declares for its implementations to announce (a metrics
+contract's `PointsPurged`) needs that library `lifecycle: shared`, giving every
+import one event. Only a kind with a dispatch or a run announces: its template
+body declares one inline `Domain.Emit` per event at its controller kind's
+required `use: call` slot (named after the event in camelCase), invoked with the
+context carrying the open transaction — a provider never announces. The
+application then declares no emit, only its handlers; `telo check` warns at a
+handler whose event no emit in the application names. A kind whose
 dispatch reaches the other declarations naming the same target declares it on
 the slot as `x-telo-ref: { kind: …, use: …, callsCoReferrers: { kind:
 Self.Handler, slot: /event } }`.
@@ -2319,7 +2513,9 @@ and a text written there may read only those placeholders
 schema, or beside a values pairing it is `TEXT_VALUES_INVALID`. A text formatted
 with another field's data names that field's schema instead,
 `x-telo-text-values-from: "0/data"`, and may read only its required string /
-number properties. So a node text
+number properties; a list of sources may also name bindings in scope,
+`[sample/labels, sample/value]` — an object gives its required properties, any
+other value one placeholder named by its last segment. So a node text
 of `Ui` with a placeholder is written `{ text, values }`, never as a plain text.
 A field admitting a text OR another shape (`anyOf`) is judged by the branch the
 value is; a record a kind hands on is typed `telo://manifest#/$defs/TextRecord`
@@ -2703,6 +2899,9 @@ Four modules split the work, and each imports only what is below it:
 one list endpoint; `crud` (imports `http-server`, `sql`, `data-model`, never
 `ui`) serves one SQL table; `ui` (imports `data-model`) draws collections;
 `crud-ui` (imports `crud` and `ui`) generates the admin screen.
+`metrics-ui` (imports `metrics`, `ui`, `http-server`) gives `MetricsUi.Explorer`, a page composite over a mounted `MetricsUi.Api`, and `MetricsUi.ExpressionField`, a PromQL form field.
+`alerting-ui` (imports `alerting`, `ui`, `http-server`) gives `AlertingUi.Admin`, an alert console composite (groups, alerts with acknowledge, timeline, silences with a preview, receivers, notifications) over a mounted `AlertingUi.Api` taking an `Alerting.StoredManager`.
+`alert-rules-ui` (imports `alert-rules`, `ui`, `http-server`) gives `AlertRulesUi.Admin`, a rule manager composite (groups with health, rules with enable and disable, a rule's versions, a preview over a past range, per ruler source a form editing a rule and one adding a rule, the source's arguments as one nested `inputs` record; declared groups read-only) naming as `api` an `AlertRulesUi.Api` (taking an `AlertRules.Ruler`) mounted at its `basePath`; `sources: { <key>: { fields } }` gives a source's arguments field kinds where no default control fits (`MetricsUi.ExpressionField` for an expression), then `"*"` enters the rest of `inputs`. The API reads and writes one group or rule at a time (`GET`/`PUT`/`DELETE /groups/{group}[/rules/{rule}]`, `POST /groups/{group}/rules`) with the group's version as `ETag` / `If-Match`. `AlertRules.SourceInputType` (`{ kind, source }`) is a source's input contract without `time`, a form model; `AlertRules.GetGroup` reads a saved group whole by version.
 
 A `DataModel.Collection` holds `model` (the record shape, a `Telo.JsonSchema`),
 `key` (default `id`, declared and required in `model`), `query: { filters:
@@ -3595,6 +3794,12 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   listening socket does, so an app whose only work is scheduled needs no
   server: do not add one to keep the process up. Add a server only for what a
   server gives you — a route, a health probe, an on-demand trigger.
+  A library that runs services exports a `Telo.Target` (built in, no import;
+  `targets:` in this same grammar) naming them in order, beside the instances
+  you reference: list `!ref <Alias>.stack` once instead of each service. An
+  instance starts once per run — a second entry reaching it starts nothing and
+  `telo check` warns `TARGET_DUPLICATE`, so never list what a target already
+  starts.
 - **Readiness needs no route.** A host that must know when the app has started
   (a deploy agent, an orchestrator) sets `TELO_HOST_HEALTH_LISTEN=<host>:<port>`,
   and the kernel itself answers `GET /readyz` there: `503` while starting or
@@ -4136,6 +4341,25 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   mount's guard and the route's handler beneath it; a request carrying a W3C
   `traceparent` header continues the caller's trace under the caller's span.
   `tracing:` on a Library is rejected.
+- `metrics:` (Application only, at the root) — metric export. `sinks:` takes the
+  same entry forms and only listed sinks attach; one attached sink turns
+  metrics on, and with none nothing is recorded. Each sink is collected at its
+  own `interval` (default `60s`) as `temporalityPreference: cumulative` (default)
+  or `delta`; `Telo.LogMetricSink` (built-in, `level`) writes each point as a
+  log record. Every application gets `telo.dispatch.duration` (seconds per call,
+  by `telo.resource.kind`, `telo.resource.name`, `telo.dispatch.outcome`,
+  `error.type`), `telo.dispatch.active`, `telo.sink.dropped` and the `process.*`
+  metrics, with no code; a controller records through `ctx.meter` (scoped by
+  the module declaring the resource) or `ctx.controllerMeter` (by the module
+  declaring the kind; names under `telo.` are reserved). `views:` reshape streams:
+  `{ instrument: <name, * and ? allowed>, scope?, name?, description?,
+  attributes: [keys kept], aggregation: <exactly one of drop: {}, sum: {},
+  lastValue: {}, explicitBucketHistogram: { boundaries: [strictly increasing] },
+  base2ExponentialBucketHistogram: { maxSize, maxScale }>, cardinalityLimit? }`
+  — a rename only beside a name without wildcards, and a view the runtime cannot
+  apply fails `telo check`. Beyond `cardinalityLimit` (2000) attribute sets, the
+  rest land in one `otel.metric.overflow: true` series.
+  `metrics:` on a Library is rejected.
 - `include:` — array of partial-file globs merged into this module's scope.
 - `files:` — array of `.gitignore`-style globs naming the files that ship in
   the module's published artifact beside `telo.yaml`: static assets, templates,
@@ -4279,6 +4503,21 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   library declares; to re-export one you IMPORTED, write it alias-qualified
   (`exports: { kinds: [Http.Client] }`) — the bare suffix is not a re-export
   and is reported as such.
+  A re-export keeps the owner's identity through any number of hops: the
+  owner's controller runs, and a re-exported shape (`!ref Backend.Item`,
+  `telo://Backend/Item`) IS the owner's shape. Each name appears once per
+  list — `EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE`, even when both
+  entries lead to one owner — while a kind and a shape may share a name.
+  A BACKEND re-exports its contracts (each module declaring an abstract one
+  of its kinds `extends`) so configuring it takes one import: every concrete
+  kind of the contract with a reference slot for a kind the backend declares
+  (a SQL engine re-exports `Sql.Query`), every shape those kinds' inputs or
+  outputs name and every instance the contract exports. Never re-export an
+  abstract, an in-memory variant, a utility with no slot for the backend, or
+  another backend's kinds; import each re-exported contract directly; a
+  shared half (`<name>-sql`) re-exports nothing. A library that configures
+  the backend itself and exports the INSTANCE stays the way to hand an
+  importer one import and no backend choice.
 - `resources:` (Library only, a TOP-LEVEL block — not the one under
   `exports:`) — the INSTANCES this library requires from whoever imports it.
   Each entry is constrained by kind alone:
@@ -4515,7 +4754,9 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   body, which hands over what the instance was given. Such a path may go on
   past a reference into what that resource was declared with
   (`!cel "self.model.schemas.list"`) — never into a member of its
-  controller's instance; `telo check` checks the value there as
+  controller's instance — and may index a map by an enclosing loop's key or a
+  list by its index (`!cel "self.labels[src.key]"`, `[n.index]`), handing
+  nothing where the entry is absent; `telo check` checks the value there as
   the entry's field only when the referenced resource is declared in the same
   module as the resource using the kind, and leaves it unchecked otherwise.
 - Declare a resource INLINE when it is used EXACTLY ONCE, and give it its own
@@ -5092,7 +5333,8 @@ Where to start:
 
   - `ui` is the vocabulary of a screen, with no browser code in it:
     `Ui.Listing` (the records of a collection, paged and sortable, with create
-    and edit presses and delete), `Ui.Form`, `Ui.Filters` (a filter bar over the listings
+    and edit presses and delete), `Ui.Form` (an object property is entered by a
+    `Ui.ObjectField` as a nested record over its own `model` and `fields`, a map by a `Ui.KeyValueField` as key–value rows), `Ui.Filters` (a filter bar over the listings
     inside it), `Ui.Mutation` (a write declared once — a request to a route — run from a
     button, a row, an annotation, a layout's `move` or a form), `Ui.Query` (a declared read, drawn by `query` nodes) and `Ui.View` (a
     node tree placed wherever it is needed), each reading `Telo.JsonSchema`
@@ -5192,6 +5434,13 @@ Where to start:
     link or press leading where the viewer is (the current address, `_telo*`
     parameters aside, or the page open over it) is `aria-current="page"`, its
     record `data-selected`, with no authoring. A
+    `Ui.TimeSeriesChart` (a composite) draws `series` — a chain to a list of
+    `{ labels, points: [{ time, value }] }`, a non-finite value being a gap —
+    as lines or areas (`mode`, `stacked`, `format` `number` | `percent` | `bytes` |
+    `duration`, `unit` a `Text`, `label` over `series`, `from` / `to` the range)
+    with drag-to-zoom, legend toggles and a readout; `zoom: { from, to }` names
+    two page query parameters the zoom is written to and the page reads back as
+    `query`. A
     `bar` node lays out `start`, `center` (kept centred) and `end` node lists;
     a `command` node (`command: !path "<root>.<command>"`, `text`, `button?`) is a
     button running a command the place it is in binds (a `Ui.Command`
@@ -5308,11 +5557,14 @@ Where to start:
     dismissed. `UiReact.App.toaster: { side, align }` places the region (default
     `bottom`, `end`). `prompt` is a `Ui.Prompt` `{ model, fields?,
     groups? }`, a dialog asking for entries first that `inputs` reads as
-    `prompt.<name>` (`prompt: true` is refused). A `Ui.Form` is a record editor (`record`), a
+    `prompt.<name>` (`prompt: true` is refused). A form's or prompt's `fields`
+    lists property names and field kinds, and `"*"` enters every property no
+    other entry enters. A property is entered as the plain JSON its values are written in (a
+    duration as text such as `5m`); a stream cannot be entered. A `Ui.Form` is a record editor (`record`), a
     mutation form (`onSubmit: { mutation, inputs, label?, confirm?, enabled?,
     result?, failure? }` pressed, `autosave: { mutation, inputs, debounce?,
-    result?, failure? }` as the values settle, `inputs` reading `values`, `params`
-    and `query`) or free-standing (neither); `record` beside either write key is
+    result?, failure? }` as the values settle, `inputs` reading `values` and every root where the form is placed — `row`, `data`,
+    `query`, `params`, `result`, `input`, `form`) or free-standing (neither); `record` beside either write key is
     refused, as are `onSuccess` and `afterSubmit` without `record` or `onSubmit`.
     The form's `onSuccess` effects run after `afterSubmit`, over `values` and
     `result` (the answer, or the stored record the collection's `POST` answered

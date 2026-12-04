@@ -114,6 +114,11 @@ consumer appending the clause to `UPDATE … WHERE id IN (SELECT … LIMIT n)`
 gets that statement unchanged, and concurrent claimants are serialized by the
 database's write lock.
 
+A test that a text expression is one of a list renders as
+`<expression> IN (SELECT value FROM json_each(?))`, the whole list bound as one
+JSON array text, so a list longer than SQLite's bound-parameter limit (32,766)
+still runs; an empty list matches nothing.
+
 Declared foreign keys are enforced under both host drivers (better-sqlite3 on
 Node, `bun:sqlite` on Bun): the connection switches SQLite's per-connection
 `foreign_keys` setting on when it opens the database and reads it back, and a

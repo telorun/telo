@@ -1,0 +1,77 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesSqliteSuite
+  version: 1.0.0
+  description: The SQL rule store's behaviour suite on an in-memory SQLite database, through the one import of this module.
+imports:
+  Suite:
+    source: ../../alert-rules-sql/tests/__fixtures__/behaviour-suite
+    resources:
+      connection: !ref db
+      store: !ref mainStore
+      shared: !ref sharedStore
+      kept: !ref keptStore
+  AlertRules: ../
+  SQLite: ../../sqlite
+targets:
+  - !ref appSchema
+  - !ref Suite.suite
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref mainGroups, !ref mainState, !ref sharedGroups, !ref sharedState, !ref keptGroups, !ref keptState, !ref fired]
+---
+kind: AlertRules.GroupTable
+metadata: { name: mainGroups }
+table: main_groups
+---
+kind: AlertRules.StateTable
+metadata: { name: mainState }
+table: main_state
+---
+kind: AlertRules.Store
+metadata: { name: mainStore }
+connection: !ref db
+schema: !ref appSchema
+groups: !ref mainGroups
+state: !ref mainState
+---
+kind: AlertRules.GroupTable
+metadata: { name: sharedGroups }
+table: shared_groups
+---
+kind: AlertRules.StateTable
+metadata: { name: sharedState }
+table: shared_state
+---
+kind: AlertRules.Store
+metadata: { name: sharedStore }
+connection: !ref db
+schema: !ref appSchema
+groups: !ref sharedGroups
+state: !ref sharedState
+---
+kind: AlertRules.GroupTable
+metadata: { name: keptGroups }
+table: kept_groups
+---
+kind: AlertRules.StateTable
+metadata: { name: keptState }
+table: kept_state
+---
+kind: AlertRules.Store
+metadata: { name: keptStore }
+connection: !ref db
+schema: !ref appSchema
+groups: !ref keptGroups
+state: !ref keptState
+---
+kind: SQLite.Table
+metadata: { name: fired }
+table: alert_rules_fired
+columns: { name: { type: text, nullable: false } }

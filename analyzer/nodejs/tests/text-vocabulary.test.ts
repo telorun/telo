@@ -688,6 +688,40 @@ schema:
   });
 });
 
+describe("x-telo-text-values-from", () => {
+  const kind = (valuesFrom: string) => `kind: Telo.Application
+metadata:
+  name: App
+---
+kind: Telo.Definition
+metadata:
+  name: Alert
+capability: Telo.Provider
+controllers:
+  - pkg:npm/none@0.0.0
+schema:
+  type: object
+  properties:
+    data: { type: object }
+    annotations:
+      type: object
+      x-telo-context: { type: object, properties: { sample: { type: object } } }
+      additionalProperties: { $ref: "telo://manifest#/$defs/Text", x-telo-text-values-from: ${valuesFrom} }
+`;
+  const at = "schema.properties.annotations.additionalProperties.x-telo-text-values-from";
+
+  it("reads a scope path a covering region declares, a relative pointer and a list of both", async () => {
+    expect(await check({ "/app/telo.yaml": kind("[sample/labels, sample/value]") })).toEqual([]);
+    expect(await check({ "/app/telo.yaml": kind("[1/data, sample]") })).toEqual([]);
+  });
+
+  it("refuses a binding no covering region declares, an empty list and a pointer climbing above the resource", async () => {
+    expect(await check({ "/app/telo.yaml": kind("[nothing/labels]") })).toEqual([["TEXT_VALUES_INVALID", at]]);
+    expect(await check({ "/app/telo.yaml": kind("[]") })).toEqual([["TEXT_VALUES_INVALID", at]]);
+    expect(await check({ "/app/telo.yaml": kind("[sample, 2/data]") })).toEqual([["TEXT_VALUES_INVALID", at]]);
+  });
+});
+
 describe("a throws code's display message", () => {
   it("names only the required string or number properties of the code's data", async () => {
     expect(
@@ -725,6 +759,43 @@ throws:
       ["MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED", "throws.codes.NOT_FOUND.displayMessage.flag"],
       ["MESSAGE_PLACEHOLDER_UNBOUND", "throws.codes.NOT_FOUND.displayMessage"],
     ]);
+  });
+});
+
+describe("a text's values typed as a union of strings and numbers", () => {
+  it("fill a throws code's display message and a declared value's placeholder", async () => {
+    expect(
+      await check({
+        "/app/telo.yaml": `kind: Telo.Application
+metadata:
+  name: App
+lang: en
+---
+kind: Telo.Definition
+metadata:
+  name: Gauge
+capability: Telo.Invocable
+controllers:
+  - pkg:npm/none@0.0.0
+schema:
+  type: object
+  properties:
+    label:
+      $ref: "telo://manifest#/$defs/Text"
+      x-telo-text-values: { level: { enum: [low, 1, 2] } }
+throws:
+  codes:
+    OUT_OF_RANGE:
+      description: The sample is outside the range.
+      displayMessage: "The sample {$value} is out of range"
+      data:
+        type: object
+        required: [value]
+        properties:
+          value: { anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }] }
+`,
+      }),
+    ).toEqual([]);
   });
 });
 

@@ -1,0 +1,15 @@
+# Boundaries computed from a variable are `dyn`: only the load can judge them.
+kind: Telo.Application
+metadata: { name: MetricViewBoundariesComputed, version: 1.0.0 }
+variables:
+  boundaries:
+    env: BOUNDARIES
+    type: array
+    items: { type: number }
+    default: [1, 1, 2]
+metrics:
+  views:
+    - instrument: telo.dispatch.duration
+      aggregation:
+        explicitBucketHistogram:
+          boundaries: !cel "variables.boundaries"

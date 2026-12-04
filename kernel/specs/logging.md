@@ -18,7 +18,7 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**,
 mapping, the logger API surface, sink behaviour (buffering, drop policy, flush),
 redaction, sampling, the JSON and console encodings, and configuration.
 
-**Out of scope:** metrics, and the OTLP *exporter* implementation. This spec is
+**Out of scope:** metrics ([metrics.md](./metrics.md)), and the OTLP *exporter* implementation. This spec is
 designed so an OTLP exporter is a pure sink addition with no model change — that
 is a deliberate constraint on the design, not a deferred decision about it.
 

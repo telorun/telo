@@ -368,7 +368,7 @@ pub fn catalog_signatures() -> Vec<String> {
 /// What [`register_function_catalog`] registers with.
 #[derive(Clone, Default, Debug)]
 pub struct RegisterCatalogOptions {
-    /// The host's implementations of its nine functions. One left out still registers, so
+    /// The host's implementations of its ten functions. One left out still registers, so
     /// a call to it type-checks, and evaluating it answers `unbound_function` naming it.
     pub handlers: CelCatalogHandlers,
     /// CEL source per named placeholder (`_now`, …): a deprecated signature registers

@@ -1,0 +1,69 @@
+# Names a shape its import re-exports — by `!ref` at a contract slot and at a
+# non-contract shape slot, and by `telo://` with and without a pointer — and
+# runs each, so every spelling reaches the owner's shape.
+kind: Telo.Application
+metadata: { name: ReExportedShapeTwoHop, version: 1.0.0 }
+imports:
+  Re2: ./re2
+  Collection: ../../../../modules/collection
+  Assert: ../../../../modules/assert
+targets:
+  - !ref go
+---
+kind: Telo.Sequence
+metadata: { name: echo }
+inputType: !ref Re2.Item
+outputType: !ref Re2.Item
+steps:
+  - name: same
+    value: !cel "inputs"
+outputs: !cel "steps.same.result"
+---
+kind: Telo.JsonSchema
+metadata: { name: Wrapped }
+schema:
+  type: object
+  required: [item, label]
+  properties:
+    item: { $ref: "telo://Re2/Item" }
+    label: { $ref: "telo://Re2/Item#/properties/name" }
+---
+kind: Telo.Sequence
+metadata: { name: unwrap }
+inputType: !ref Wrapped
+steps:
+  - name: label
+    value: !cel "inputs.label + ':' + inputs.item.name"
+outputs: { text: !cel "steps.label.result" }
+---
+kind: Collection.Fold
+metadata: { name: total }
+collection: !cel "inputs.counts"
+accType: !ref Re2.Item
+initial: { name: total, count: 0 }
+accumulate: { name: total, count: !cel "acc.count + item" }
+value: !cel "acc.count"
+---
+kind: Telo.Sequence
+metadata: { name: go }
+steps:
+  - name: echoed
+    invoke: !ref echo
+    inputs: { name: one, count: 1 }
+  - name: unwrapped
+    invoke: !ref unwrap
+    inputs: { item: { name: two, count: 2 }, label: wrapped }
+  - name: summed
+    invoke: !ref total
+    inputs: { counts: [1, 2, 3] }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        echoed: !cel "steps.echoed.result"
+        unwrapped: !cel "steps.unwrapped.result"
+        summed: !cel "steps.summed.result"
+      expected:
+        echoed: { name: one, count: 1 }
+        unwrapped: { text: "wrapped:two" }
+        summed: 6

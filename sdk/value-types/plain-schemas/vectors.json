@@ -1,0 +1,441 @@
+{
+  "$comment": "The plain JSON form of a schema, pinned for every runtime. `lowering`: each `schema` lowers to `expect`, and `expect` lowers to itself. `texts`: per value type, whether its encoding reads each text and whether its entry's `plainSchema` accepts it; a text the encoding reads and the schema refuses fails the runner.",
+  "lowering": [
+    {
+      "id": "duration",
+      "schema": {
+        "title": "Timeout",
+        "x-telo-type": "Telo.Duration"
+      },
+      "expect": {
+        "title": "Timeout",
+        "type": "string",
+        "pattern": "^[-+]?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d|w))+)$"
+      }
+    },
+    {
+      "id": "duration_with_bounds",
+      "schema": {
+        "description": "A positive delay.",
+        "x-telo-type": {
+          "name": "Telo.Duration",
+          "exclusiveMinimum": "0s",
+          "maximum": "1h"
+        }
+      },
+      "expect": {
+        "description": "A positive delay.",
+        "type": "string",
+        "pattern": "^[-+]?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d|w))+)$"
+      }
+    },
+    {
+      "id": "timestamp",
+      "schema": {
+        "x-telo-type": "Telo.Timestamp"
+      },
+      "expect": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    {
+      "id": "url",
+      "schema": {
+        "title": "Database",
+        "x-telo-type": {
+          "name": "Telo.Url",
+          "scheme": {
+            "enum": [
+              "postgres"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "title": "Database",
+        "type": "string",
+        "format": "uri"
+      }
+    },
+    {
+      "id": "bytes",
+      "schema": {
+        "x-telo-type": "Telo.Bytes"
+      },
+      "expect": {
+        "type": "string",
+        "contentEncoding": "base64url",
+        "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$"
+      }
+    },
+    {
+      "id": "port",
+      "schema": {
+        "x-telo-type": "Telo.TcpPort"
+      },
+      "expect": {
+        "type": "integer"
+      }
+    },
+    {
+      "id": "port_keeps_its_written_keywords",
+      "schema": {
+        "type": "integer",
+        "minimum": 1,
+        "x-telo-type": "Telo.UdpPort"
+      },
+      "expect": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    {
+      "id": "uint64",
+      "schema": {
+        "x-telo-type": "Telo.Uint64"
+      },
+      "expect": {
+        "type": "integer",
+        "format": "uint64"
+      }
+    },
+    {
+      "id": "host_path",
+      "schema": {
+        "x-telo-type": {
+          "name": "Telo.HostPath",
+          "entry": "directory"
+        }
+      },
+      "expect": {
+        "type": "string"
+      }
+    },
+    {
+      "id": "stream_left_as_written",
+      "schema": {
+        "x-telo-type": {
+          "name": "Telo.Stream",
+          "of": {
+            "x-telo-type": "Telo.Duration"
+          }
+        },
+        "description": "Lines."
+      },
+      "expect": {
+        "x-telo-type": {
+          "name": "Telo.Stream",
+          "of": {
+            "x-telo-type": "Telo.Duration"
+          }
+        },
+        "description": "Lines."
+      }
+    },
+    {
+      "id": "unknown_type_left_as_written",
+      "schema": {
+        "x-telo-type": "Telo.Unknown"
+      },
+      "expect": {
+        "x-telo-type": "Telo.Unknown"
+      }
+    },
+    {
+      "id": "nested",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "x-telo-type": "Telo.Timestamp"
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "x-telo-type": "Telo.TcpPort"
+            }
+          },
+          "retry": {
+            "anyOf": [
+              {
+                "x-telo-type": "Telo.Duration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "type": "object",
+            "additionalProperties": {
+              "x-telo-type": "Telo.Url"
+            }
+          },
+          "pair": {
+            "type": "array",
+            "items": [
+              {
+                "x-telo-type": "Telo.Bytes"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "shape": {
+            "$ref": "#/$defs/Shape"
+          }
+        },
+        "$defs": {
+          "Shape": {
+            "type": "object",
+            "properties": {
+              "size": {
+                "x-telo-type": "Telo.Uint64"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "retry": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[-+]?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d|w))+)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          "pair": {
+            "type": "array",
+            "items": [
+              {
+                "type": "string",
+                "contentEncoding": "base64url",
+                "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "shape": {
+            "$ref": "#/$defs/Shape"
+          }
+        },
+        "$defs": {
+          "Shape": {
+            "type": "object",
+            "properties": {
+              "size": {
+                "type": "integer",
+                "format": "uint64"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "plain_schema_unchanged",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "expect": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  ],
+  "texts": {
+    "Telo.Duration": [
+      {
+        "text": "0",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "-0",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "+0",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "5m",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "1h30m",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "1.5d",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": ".5s",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "1.s",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "250µs",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "250μs",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "-1h",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "",
+        "decodes": false,
+        "schemaAccepts": false
+      },
+      {
+        "text": "m",
+        "decodes": false,
+        "schemaAccepts": false
+      },
+      {
+        "text": ".s",
+        "decodes": false,
+        "schemaAccepts": false
+      },
+      {
+        "text": "5 minutes",
+        "decodes": false,
+        "schemaAccepts": false
+      },
+      {
+        "text": "1y",
+        "decodes": false,
+        "schemaAccepts": false
+      },
+      {
+        "text": "5M",
+        "decodes": false,
+        "schemaAccepts": false
+      },
+      {
+        "text": "00",
+        "decodes": false,
+        "schemaAccepts": false
+      },
+      {
+        "text": "-",
+        "decodes": false,
+        "schemaAccepts": false
+      }
+    ],
+    "Telo.Bytes": [
+      {
+        "text": "",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "AA",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "AAA",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "AAAA",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "-_-_",
+        "decodes": true,
+        "schemaAccepts": true
+      },
+      {
+        "text": "A",
+        "decodes": false,
+        "schemaAccepts": false
+      },
+      {
+        "text": "AAAAA",
+        "decodes": false,
+        "schemaAccepts": false
+      },
+      {
+        "text": "AA==",
+        "decodes": false,
+        "schemaAccepts": false
+      },
+      {
+        "text": "+/+/",
+        "decodes": false,
+        "schemaAccepts": false
+      },
+      {
+        "text": " ",
+        "decodes": false,
+        "schemaAccepts": false
+      }
+    ]
+  }
+}

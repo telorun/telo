@@ -1,0 +1,19 @@
+# The author's map writes `at`, which the holder passes itself.
+kind: Telo.Application
+metadata: { name: HolderInputsWrittenTwice, version: 1.0.0 }
+imports: { Kinds: ../../holder-inputs/kinds.yaml }
+targets:
+  - invoke: !ref sampler
+---
+kind: Telo.Value
+metadata: { name: echo }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [at], properties: { at: { type: string } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: string } }
+value: !cel "inputs.at"
+---
+kind: Kinds.Sampler
+metadata: { name: sampler }
+source: !ref echo
+inputs: { at: "2026-01-01T00:00:00Z" }

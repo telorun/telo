@@ -1,0 +1,73 @@
+{
+  "name": "Meter.Record",
+  "direction": "controller-to-kernel",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "attributes": {
+        "description": "A measurement's attributes: each value a scalar or a homogeneous list of scalars.",
+        "type": "object",
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "boolean"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "description": "Record one measurement to a synchronous instrument: `add` on a counter or up-down counter, `record` on a histogram or gauge. The kernel takes the exemplar's span from the call being served, as `Log.Write` takes its span ids. A value no aggregation can take — not finite, or negative on a counter — is dropped and reported once per instrument on the kernel's log, never refused.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "instrument": {
+        "type": "string",
+        "minLength": 1
+      },
+      "value": {
+        "type": "number"
+      },
+      "attributes": {
+        "$ref": "#/definitions/attributes"
+      }
+    },
+    "required": [
+      "instance",
+      "instrument",
+      "value"
+    ],
+    "additionalProperties": false
+  },
+  "response": null,
+  "errors": [],
+  "synchronous": false,
+  "reentrant": false
+}

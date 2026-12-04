@@ -1,0 +1,90 @@
+kind: Telo.Library
+metadata:
+  name: UiInlineBodyModels
+  version: 1.0.0
+  description: Test fixture declaring a screen kind whose body declares its data shapes and option source inline, in an entry and in entries a loop emits.
+imports: { Ui: ../../../, DataModel: ../../../../data-model }
+exports: { kinds: [Notes] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Note }
+schema: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string, title: Text } } }
+---
+kind: Telo.Definition
+metadata: { name: StampedNote, description: A note and the day it is filed under. }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema: { add: { schema: { $ref: "telo://Self/Note" } }, name: day, schema: { type: string, title: Day }, required: true }
+---
+kind: Telo.JsonSchema
+metadata: { name: DayRow }
+schema: { type: object, additionalProperties: false, required: [day], properties: { day: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Notes, description: A form filing a note, and one form per listed book. }
+capability: Telo.Provider
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [books]
+  properties: { books: { type: object, additionalProperties: { type: string } } }
+resources:
+  - kind: Ui.Form
+    metadata: { name: noteForm }
+    model: { kind: Self.StampedNote }
+    fields:
+      - text
+      - kind: Ui.ChoiceField
+        property: day
+        options:
+          kind: Ui.CollectionOptions
+          model: !ref DayRow
+          value: !path "row.day"
+          label: !cel "row.day"
+          source:
+            kind: Ui.CollectionSource
+            basePath: /api/days
+            collection: { kind: DataModel.Collection, model: !ref DayRow, key: day, query: { filters: [{ property: day, operator: in }], sort: [] } }
+    onSubmit:
+      mutation: { kind: Ui.Mutation, inputModel: { kind: Self.StampedNote }, url: /api/notes }
+      inputs: { text: !cel "values.text", day: !cel "values.day" }
+  - !for-each
+    metadata: { name: bookForms }
+    in: !cel "self.books"
+    as: book
+    emit:
+      kind: Ui.Form
+      model: { kind: Self.StampedNote }
+      fields:
+        - text
+        - kind: Ui.ChoiceField
+          property: day
+          options:
+            kind: Ui.CollectionOptions
+            model: !ref DayRow
+            value: !path "row.day"
+            label: !cel "row.day"
+            source:
+              kind: Ui.CollectionSource
+              basePath: !cel "'/api/books/' + book.key + '/days'"
+              collection: { kind: DataModel.Collection, model: !ref DayRow, key: day, query: { filters: [{ property: day, operator: in }], sort: [] } }
+      onSubmit:
+        mutation:
+          kind: Ui.Mutation
+          inputModel: { kind: Self.StampedNote }
+          url: !cel "'/api/books/' + book.key"
+        inputs: { text: !cel "values.text", day: !cel "values.day" }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      type: stack
+      children:
+        - { type: composite, ref: !ref noteForm }
+        - !for-each
+          in: !cel "self.books"
+          as: book
+          emit: { type: composite, ref: !ref "bookForms[book.key]" }
+provide: !ref view

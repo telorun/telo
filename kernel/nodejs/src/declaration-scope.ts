@@ -50,3 +50,23 @@ export function authoredDeclarationOf(declaration: unknown): ResourceManifest | 
     ? records.get(declaration as object)?.authored
     : undefined;
 }
+
+/**
+ * Reference → the context its name is resolved in, for a reference handed on
+ * past the declaration that wrote it: a template forward reading
+ * `self.<ref>.<slot>` hands an entry a reference the referenced resource's
+ * module wrote, which means what it means there, never in the entry's module.
+ * Internal identity, as a declaration's recorded scope is; nothing in the
+ * manifest changes. Weak and one-way.
+ */
+const boundReferences = new WeakMap<object, object>();
+
+/** Bind `reference` to the context it was written in. */
+export function bindReferenceScope(reference: object, scope: object): void {
+  boundReferences.set(reference, scope);
+}
+
+/** The context a handed-on reference was written in, if it is one. */
+export function boundScopeOf(reference: unknown): object | undefined {
+  return reference && typeof reference === "object" ? boundReferences.get(reference as object) : undefined;
+}

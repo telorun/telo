@@ -1,0 +1,86 @@
+kind: Telo.Application
+metadata:
+  name: UiKeyValueFieldTest
+  version: 1.0.0
+  description: |
+    A form entering a map property as key-value rows, a nested one inside an
+    object field, a map whose values are a union with one scalar branch, and a
+    union property entered by a bare name, `"*"` and an input field — with the
+    wire spec the renderer receives.
+imports: { Ui: .., Assert: ../../assert, Probe: ./__fixtures__/probe }
+targets: [!ref main]
+---
+kind: Telo.JsonSchema
+metadata: { name: Rule }
+schema:
+  type: object
+  properties:
+    name: { type: string }
+    labels: { type: object, title: Labels, additionalProperties: { type: string }, propertyNames: { pattern: "^[a-z]+$" } }
+    annotations: { type: object, additionalProperties: { anyOf: [{ type: string }, { type: object }] } }
+    summary: { anyOf: [{ type: string }, { type: object, additionalProperties: { type: string } }] }
+    note: { anyOf: [{ type: string }, { type: "null" }] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Unions }
+schema:
+  type: object
+  properties:
+    name: { type: string }
+    summary: { anyOf: [{ type: string }, { type: object, additionalProperties: { type: string } }] }
+    note: { anyOf: [{ type: string }, { type: "null" }] }
+    other: { anyOf: [{ type: integer }, { type: array, items: { type: object } }] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Holder }
+schema: { type: object, properties: { inner: { type: object } } }
+---
+kind: Ui.Form
+metadata: { name: keyValues }
+model: !ref Rule
+fields:
+  - name
+  - { kind: Ui.KeyValueField, property: labels }
+  - { kind: Ui.KeyValueField, property: annotations, control: auto, group: extra }
+  - summary
+  - note
+groups: [{ name: extra, label: Extra }]
+---
+kind: Ui.Form
+metadata: { name: union }
+model: !ref Unions
+fields: [name, { kind: Ui.InputField, property: summary }, "*"]
+---
+kind: Ui.Form
+metadata: { name: nested }
+model: !ref Holder
+fields:
+  - kind: Ui.ObjectField
+    property: inner
+    model: !ref Rule
+    fields: [{ kind: Ui.KeyValueField, property: labels }]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: keyValues
+    invoke: { kind: Probe.Read, source: !ref keyValues }
+  - name: union
+    invoke: { kind: Probe.Read, source: !ref union }
+  - name: nested
+    invoke: { kind: Probe.Read, source: !ref nested }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        {'fields': steps.keyValues.result.node.fields.map(f, [f.type, f.property]),
+         'labels': steps.keyValues.result.node.fields[1].control,
+         'extra': steps.keyValues.result.node.fields[2].group,
+         'union': steps.union.result.node.fields.map(f, [f.type, f.property]),
+         'nested': steps.nested.result.node.fields[0].fields.map(f, [f.type, f.property])}
+      expected:
+        fields: [[input, name], [keyValue, labels], [keyValue, annotations], [input, summary], [input, note]]
+        labels: auto
+        extra: extra
+        union: [[input, name], [input, summary], [input, note], [input, other]]
+        nested: [[keyValue, labels]]

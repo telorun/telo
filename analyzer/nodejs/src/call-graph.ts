@@ -64,7 +64,7 @@ import { CoReferrerSearch, type CoReferrerInstance } from "./co-referrers.js";
 import { isStepSlot } from "./step-slot.js";
 import { topologyRoleOf, type TopologyRole } from "./topology-role.js";
 import { type RefFieldEntry } from "./reference-field-map.js";
-import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
+import { isInlineDeclaration, isResolvedReference, referenceBindingOf } from "./resolved-reference.js";
 import { enclosingDefault, siteRefEntry, type Pattern, type ReachRef } from "./reference-reach.js";
 import { isKindDocumentOrImport } from "./system-kinds.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
@@ -91,12 +91,15 @@ import {
 } from "./module-instance-tree.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import {
+  answerLookup,
   importPathOf,
-  importPathThrough,
+  referenceLookup,
   scopeSiteAt,
   scopeSiteAtPath,
   ScopedNameResolver,
   type DeclarationReading,
+  type ReferenceLookup,
+  type ReferenceName,
 } from "./scoped-name-resolver.js";
 
 export interface ResourceGraphNode {
@@ -515,6 +518,8 @@ interface StepWalkContext {
   /** The scope the names this list's steps write read in. */
   within?: ScopeSite;
   edges: CallGraphEdge[];
+  /** The edges a bound reference placed, which no scope re-resolves. */
+  boundEdges: Set<CallGraphEdge>;
   /** `${ownerId}\0${concretePath}` → the edge a step slot emitted, so the
    *  field-map walk can stamp `injected` on sites it also reaches
    *  (`Telo.Application.targets`). */
@@ -649,6 +654,7 @@ function emitStepEdges(node: StepGraphNode, ctx: StepWalkContext): void {
     if (slot.inputs !== undefined) edge.inputs = slot.inputs;
     if (slot.callsCoReferrers) edge.callsCoReferrers = slot.callsCoReferrers;
     ctx.edges.push(edge);
+    if (referenceBindingOf(written)) ctx.boundEdges.add(edge);
     ctx.stepEdgesByPath.set(`${node.owner}\0${edge.path}`, edge);
   }
 }
@@ -835,27 +841,39 @@ export function buildCallGraph(
   }
   const topLevel = [...nodes.values()] as ResourceGraphNode[];
   const names = new ScopedNameResolver(topLevel, NODE_READING);
+  /** The resolution seam's lookup for a reference value written in `source`:
+   *  a dependency's copy keeps its `!ref <Alias>.<name>` as written, read
+   *  through the alias table of the module that wrote it. */
+  const lookupOf = (value: unknown, source: ResourceManifest, within?: ScopeSite): ReferenceLookup | undefined => {
+    const sentinel = refSentinelTarget(value);
+    const reference: ReferenceName | undefined = sentinel ?? (isResolvedReference(value) ? value : undefined);
+    if (!reference) return undefined;
+    const scope = moduleAliasScope(source.metadata, options.aliases, options.aliasesByModule);
+    return referenceLookup(reference, declaringModule(source), (alias) => scope?.moduleForAlias(alias), within, source);
+  };
+  /** The node a bound reference names — wherever it is read, it resolves where
+   *  its binding locates it — or undefined for a reference carrying none. */
+  const boundTarget = (value: unknown, source: ResourceManifest): { node: ResourceGraphNode | undefined } | undefined => {
+    const lookup = lookupOf(value, source);
+    if (lookup?.by !== "bound") return undefined;
+    return { node: answerLookup(lookup, names) };
+  };
+  /** The edges a bound reference placed, which no scope re-resolves. */
+  const boundEdges = new Set<CallGraphEdge>();
   /** The node a reference through an import alias reaches, where that import's
    *  module is imported as several instances; undefined anywhere else. */
   const instanceThrough = (
     value: unknown,
     source: ResourceManifest,
   ): ResourceGraphNode | undefined => {
-    // A dependency's copy keeps its `!ref <Alias>.<name>` as written: it is
-    // read through the alias table of the module that wrote it.
-    const sentinel = refSentinelTarget(value);
-    const alias = sentinel ? sentinel.alias : (value as { alias?: unknown } | null)?.alias;
-    const target = sentinel ? sentinel.name : (value as { name?: unknown } | null)?.name;
-    if (typeof target !== "string") return undefined;
-    if (typeof alias !== "string" || alias === "Self") return undefined;
-    const module = moduleAliasScope(source.metadata, options.aliases, options.aliasesByModule)?.moduleForAlias(alias);
-    if (!module) return undefined;
-    const declared = names.declarationsOf(target).filter((n) => declaringModule(n.manifest) === module);
+    const lookup = lookupOf(value, source);
+    if (lookup?.by !== "imported") return undefined;
+    const declared = names.declarationsOf(lookup.name).filter((n) => declaringModule(n.manifest) === lookup.module);
     if (declared.length === 0) return undefined;
     // The alias names the module, so a bare-name lookup — same module first —
     // would land on a same-named resource of the referring module instead.
     if (declared.length === 1) return declared[0];
-    return names.inModule(target, module, importPathThrough(source, alias));
+    return answerLookup(lookup, names);
   };
 
   /** The declaration of `found`'s name in `source`'s own module instance, where
@@ -893,6 +911,7 @@ export function buildCallGraph(
         resolveName,
         ...(within ? { within } : {}),
         edges,
+        boundEdges,
         stepEdgesByPath,
       });
     }
@@ -900,11 +919,11 @@ export function buildCallGraph(
   };
 
   for (const node of topLevel) {
-    collectStepsFor(
-      node,
-      (name, written) =>
-        instanceThrough(written, node.manifest) ?? names.resolve(name, declaringModule(node.manifest)),
-    );
+    collectStepsFor(node, (name, written) => {
+      const bound = boundTarget(written, node.manifest);
+      if (bound) return bound.node;
+      return instanceThrough(written, node.manifest) ?? names.resolve(name, declaringModule(node.manifest));
+    });
   }
 
   /** Re-resolve `ownerId`'s step edges against the scopes it declares. */
@@ -915,7 +934,7 @@ export function buildCallGraph(
     module: string | undefined,
   ): void => {
     for (const [key, edge] of stepEdgesByPath) {
-      if (!key.startsWith(`${ownerId}\0`)) continue;
+      if (!key.startsWith(`${ownerId}\0`) || boundEdges.has(edge)) continue;
       const within = scopeSiteAtPath(holder, scopes, edge.path);
       if (within) edge.within = within;
       const found = names.locate(edge.toName, module, within);
@@ -998,9 +1017,11 @@ export function buildCallGraph(
         };
         const within = scopeSiteAt(address, ownScopes, site.keys);
         if (within) edge.within = within;
-        const target = names.locate(targetName, module, within);
-        if (target) edge.to = target.declaration.id;
-        if (target?.address.scope) edge.scoped = true;
+        const bound = boundTarget(site.data, view);
+        const target = bound ? undefined : names.locate(targetName, module, within);
+        if (bound?.node) edge.to = bound.node.id;
+        else if (target) edge.to = target.declaration.id;
+        if (bound?.node?.scoped || target?.address.scope) edge.scoped = true;
         if (useBy !== undefined) edge.useBy = useBy;
         if (unresolved) edge.unresolved = unresolved;
         if (unresolvedReason) edge.unresolvedReason = unresolvedReason;
@@ -1011,7 +1032,11 @@ export function buildCallGraph(
       // Its step arrays too, resolved scope-local first.
       collectStepsFor(
         node,
-        (name, written) => instanceThrough(written, view) ?? names.resolve(name, module, site),
+        (name, written) => {
+          const bound = boundTarget(written, view);
+          if (bound) return bound.node;
+          return instanceThrough(written, view) ?? names.resolve(name, module, site);
+        },
         site,
       );
       if (declareScopedMembers(node.id, address, ownScopes, module)) {
@@ -1086,12 +1111,14 @@ export function buildCallGraph(
           path: event.concretePath,
           use,
         };
-        const found = names.locate(targetName, declaringModule(event.source), event.within);
+        const bound = boundTarget(event.value, event.source);
+        const found = bound ? undefined : names.locate(targetName, declaringModule(event.source), event.within);
         // A reference through an import of a module imported several times
         // reaches that import's instance; a bare one written in an instance's
         // copy, that same instance's.
-        const instance =
-          instanceThrough(event.value, event.source) ?? ownInstance(event.source, found?.declaration);
+        const instance = bound
+          ? bound.node
+          : (instanceThrough(event.value, event.source) ?? ownInstance(event.source, found?.declaration));
         if (instance) edge.to = instance.id;
         else if (found) edge.to = found.declaration.id;
         if (useBy !== undefined) edge.useBy = useBy;
@@ -1103,7 +1130,7 @@ export function buildCallGraph(
         if (alias !== undefined) edge.alias = alias;
         if (event.nested) edge.nested = true;
         else edge.injected = true;
-        if (found?.address.scope) edge.scoped = true;
+        if (found?.address.scope || bound?.node?.scoped) edge.scoped = true;
         if (event.within) edge.within = event.within;
         edges.push(edge);
       },
@@ -1160,6 +1187,16 @@ export function buildCallGraph(
       if (target) edge.to = target.id;
       edges.push(edge);
     }
+  }
+
+  // A re-exported copy stands for the declaration it re-exports: every edge to
+  // it reaches that declaration's node, so a resource named directly and
+  // through a re-export is one target.
+  for (const edge of edges) {
+    const node = edge.to ? nodes.get(edge.to) : undefined;
+    const owner =
+      node?.type === "resource" ? reExportedOwner(node.manifest, names.declarationsOf(node.name), (n) => n.manifest) : undefined;
+    if (owner) edge.to = owner.id;
   }
 
   let domainsMemo: ReturnType<typeof lifetimeDomains> | undefined;
@@ -1382,6 +1419,33 @@ export function lifetimeDomains(
       return instance ? domain.get(instance) : undefined;
     },
   };
+}
+
+/**
+ * The declaration a re-exported copy (`forwardedExport` under a module other
+ * than its `declaringModule`) stands for, among `sameNamed` — the declarations
+ * sharing its name: of the declaring module, the same file, the instance whose
+ * import path extends the copy's — when exactly one does. Undefined for
+ * anything else.
+ */
+export function reExportedOwner<T>(
+  copy: ResourceManifest,
+  sameNamed: readonly T[],
+  manifestOf: (candidate: T) => ResourceManifest,
+): T | undefined {
+  const meta = copy.metadata as
+    | { module?: string; declaringModule?: string; source?: string; forwardedExport?: boolean }
+    | undefined;
+  if (!meta?.forwardedExport || !meta.declaringModule || meta.declaringModule === meta.module) return undefined;
+  const own = importPathOf(copy) ?? [];
+  const owners = sameNamed.filter((candidate) => {
+    const manifest = manifestOf(candidate);
+    const m = manifest.metadata as { module?: string; source?: string } | undefined;
+    if (manifest === copy || m?.module !== meta.declaringModule || m?.source !== meta.source) return false;
+    const path = importPathOf(manifest) ?? [];
+    return path.length > own.length && own.every((segment, i) => path[i] === segment);
+  });
+  return owners.length === 1 ? owners[0] : undefined;
 }
 
 /** The import alias a ref site's value is written through, `Self` excluded. */

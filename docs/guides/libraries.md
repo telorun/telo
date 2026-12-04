@@ -252,6 +252,40 @@ curl 'http://localhost:8845/v2/hello?name=World'   # the same, from the second m
   the handler is declared inline in the route, so it is not exported and cannot
   be mounted or invoked on its own.
 
+### Starting what a library runs — `Telo.Target`
+
+Nothing of an import starts on its own: the application's `targets:` decides
+what runs. A library holding several services — a schema, a background worker,
+a server — exports one `Telo.Target` naming them in order, beside the instances
+its consumers reference. `Telo.Target` is built in and takes `targets:` in the
+application's own grammar (`!ref`, `{ ref, when }`, an inline invoke step):
+
+```yaml
+# libs/monitoring/telo.yaml
+exports:
+  resources: [stack, store, server]
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets: [!ref schema, !ref worker, !ref server]
+```
+
+```yaml
+# telo.yaml
+targets:
+  - !ref Monitoring.stack
+  - !ref ownServer
+```
+
+Its run starts each entry in turn and returns once the last has; a failing entry
+stops the ones after it. A service the library adds to `stack` later starts with
+no edit to the application. **An instance starts once per run**: an entry
+reaching one an earlier entry started — `!ref Monitoring.server` listed beside
+`!ref Monitoring.stack` — starts nothing, and `telo check` warns
+`TARGET_DUPLICATE` at it. Two libraries importing one `lifecycle: shared`
+library may each start its target; that is one instance, started once, with no
+warning.
+
 ## Which one do I want?
 
 | Situation | Use |
@@ -259,6 +293,7 @@ curl 'http://localhost:8845/v2/hello?name=World'   # the same, from the second m
 | A reusable piece with its own configuration | a `Telo.Library` in-repo, imported by relative path |
 | Consumers should not have to know which backend you chose | a library exporting the configured **instance** |
 | Consumers need to declare many of these themselves | a library exporting the **kind** |
+| Consumers boot a set of services and reference some of them | exported **instances** plus one `Telo.Target` naming the services |
 | Other teams or repositories need it | publish the library — [Authoring a module](/extend/authoring-a-module) |
 | One app, one scope, files just getting long | `include:` — see below |
 

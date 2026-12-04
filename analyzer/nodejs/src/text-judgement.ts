@@ -278,14 +278,56 @@ export function literalValueKind(kind: string | undefined): { kind: MessageValue
   return { kind: "refused", describe: `a ${kind}` };
 }
 
-/** What a declared schema admits as a message value, by its `type`; `unknown`
- *  where it states none. */
-export function schemaValueKind(schema: unknown): { kind: MessageValueKind; describe: string } {
-  const type = schema && typeof schema === "object" ? (schema as { type?: unknown }).type : undefined;
-  if (type === "string") return { kind: "string", describe: "a string" };
-  if (type === "integer" || type === "number") return { kind: "number", describe: `a value declared ${type}` };
-  if (type === "boolean" || type === "null" || type === "array" || type === "object") {
-    return { kind: "refused", describe: `a value declared ${type}` };
+/** The JSON types a schema node admits, as far as its keywords constrain them
+ *  — `integer` read as `number` — or undefined where none does. */
+function admittedTypes(schema: unknown, seen: Set<object>): Set<string> | undefined {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema) || seen.has(schema)) return undefined;
+  seen.add(schema);
+  const node = schema as Record<string, unknown>;
+  const jsonType = (value: unknown): string =>
+    value === null ? "null" : Array.isArray(value) ? "array" : typeof value === "object" ? "object" : typeof value;
+  const named = (type: unknown): string | undefined => (type === "integer" ? "number" : typeof type === "string" ? type : undefined);
+  let admitted: Set<string> | undefined;
+  const narrow = (types: Set<string> | undefined) => {
+    if (!types) return;
+    admitted = admitted ? new Set([...admitted].filter((type) => types.has(type))) : types;
+  };
+  if (typeof node.type === "string" || Array.isArray(node.type)) {
+    narrow(new Set((Array.isArray(node.type) ? node.type : [node.type]).map(named).filter((t): t is string => t !== undefined)));
   }
-  return { kind: "unknown", describe: "a value of unknown type" };
+  if ("const" in node) narrow(new Set([jsonType(node.const)]));
+  if (Array.isArray(node.enum)) narrow(new Set(node.enum.map(jsonType)));
+  for (const union of ["anyOf", "oneOf"] as const) {
+    const branches = node[union];
+    if (!Array.isArray(branches) || branches.length === 0) continue;
+    // One branch admitting anything leaves the union unconstrained.
+    const each = branches.map((branch) => admittedTypes(branch, new Set(seen)));
+    if (each.every((types) => types !== undefined)) narrow(new Set(each.flatMap((types) => [...types!])));
+  }
+  if (Array.isArray(node.allOf)) {
+    for (const part of node.allOf) narrow(admittedTypes(part, new Set(seen)));
+  }
+  return admitted;
+}
+
+/**
+ * What a declared schema admits as a message value — the one reader of every
+ * place a text's values are typed. It reads `type` (one or a list), `const`,
+ * `enum`, `anyOf` / `oneOf` (every branch) and `allOf` (the parts that
+ * declare): a value whose every admitted value is a string or a number fills a
+ * placeholder (`string` when it may be text, `number` when it is always a
+ * number, which alone selects a plural case); one that may be anything else is
+ * `refused`; `unknown` where the schema declares nothing, each caller deciding
+ * what that means.
+ */
+export function schemaValueKind(schema: unknown): { kind: MessageValueKind; describe: string } {
+  const admitted = admittedTypes(schema, new Set());
+  if (admitted === undefined) return { kind: "unknown", describe: "a value of unknown type" };
+  const types = [...admitted];
+  if (types.length > 0 && types.every((type) => type === "number")) return { kind: "number", describe: "a number" };
+  if (types.length > 0 && types.every((type) => type === "string")) return { kind: "string", describe: "a string" };
+  if (types.length > 0 && types.every((type) => type === "string" || type === "number")) {
+    return { kind: "string", describe: "a string or a number" };
+  }
+  return { kind: "refused", describe: types.length === 0 ? "a value its schema admits none of" : `a value declared ${types.join(" or ")}` };
 }

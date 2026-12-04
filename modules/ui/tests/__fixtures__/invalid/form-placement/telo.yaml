@@ -1,0 +1,88 @@
+# A form's write reads the roots bound where it is placed: outside any query
+# `data` and `form` are withheld, and inside one an input is held to the
+# mutation's input model.
+kind: Telo.Application
+metadata: { name: UiInvalidFormPlacementApp, version: 1.0.0 }
+imports: { Ui: ../../../../ }
+---
+kind: Telo.JsonSchema
+metadata: { name: Selection }
+schema: { type: object, required: [group], properties: { group: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Rule }
+schema:
+  type: object
+  required: [threshold]
+  properties: { threshold: { type: integer } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Edit }
+schema:
+  type: object
+  required: [threshold]
+  properties: { threshold: { type: integer } }
+---
+kind: Ui.Form
+metadata: { name: picker }
+model: !ref Selection
+---
+kind: Ui.Mutation
+metadata: { name: saveRule }
+inputModel:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [group, threshold]
+    properties: { group: { type: string }, threshold: { type: integer } }
+method: PUT
+url: { path: "/api/groups/{group}", pathParams: { group: !cel "input.group" } }
+---
+kind: Ui.Query
+metadata: { name: ruleQuery }
+form: !ref picker
+model: !ref Rule
+url: { path: "/api/groups/{group}", pathParams: { group: !cel "form.group" } }
+---
+kind: Ui.Page
+metadata: { name: outside }
+path: /outside
+title: Outside
+children:
+  - type: composite
+    ref:
+      kind: Ui.Form
+      model: !ref Edit
+      onSubmit:
+        mutation: !ref saveRule
+        inputs: { group: !cel "form.group", threshold: !cel "data.threshold" }
+  - type: composite
+    ref:
+      kind: Ui.Form
+      model: !ref Edit
+      autosave:
+        mutation: !ref saveRule
+        inputs: { group: !cel "form.group", threshold: !cel "data.threshold" }
+---
+kind: Ui.Page
+metadata: { name: inside }
+path: /inside
+title: Inside
+children:
+  - type: query
+    query: !ref ruleQuery
+    content:
+      - type: composite
+        ref:
+          kind: Ui.Form
+          model: !ref Edit
+          onSubmit:
+            mutation: !ref saveRule
+            inputs: { group: !cel "form.group", threshold: !cel "form.group" }
+      - type: composite
+        ref:
+          kind: Ui.Form
+          model: !ref Edit
+          autosave:
+            mutation: !ref saveRule
+            inputs: { threshold: !cel "data.threshold" }

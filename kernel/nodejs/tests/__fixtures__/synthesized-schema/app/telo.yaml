@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata: { name: SynthesizedApp }
+imports: { Acme: ../kinds }
+---
+kind: Acme.Table
+metadata: { name: dispatches }
+columns:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [reason, region]
+    properties: { reason: { type: string }, region: { type: string } }
+---
+kind: Acme.Query
+metadata: { name: byReason }
+expr: { group: [reason], of: { scan: !ref dispatches } }

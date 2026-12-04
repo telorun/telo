@@ -11,10 +11,10 @@ import {
 } from "./read-place.js";
 import { CEL_ENGINE, isRefSentinel, isTaggedSentinel, PATH_ENGINE } from "@telorun/templating";
 import {
-  elementSchemaOf,
   isLiveSlot,
   mergeTypeSchemas,
   parseCanonicalTypeSchemaId,
+  parseTeloTypeRef,
   X_TELO_TYPE,
   type ResourceDefinition,
   type ResourceManifest,
@@ -29,15 +29,19 @@ import { isInjectedDeclaration } from "./resource-input.js";
 import { ELEMENT_FROM_ITEM } from "./element-from-item.js";
 import { inheritedCapability, type DefResolver } from "./extends-resolution.js";
 import { kindDeclarationOf } from "./kind-declaration.js";
-import { scopeReadAt } from "./scoped-name-resolver.js";
+import { referenceLookup, scopeReadAt, type ReferenceName } from "./scoped-name-resolver.js";
 import { listRequests, type DeclarationRequests } from "./declaration-requests.js";
 import { argumentRecordSchema, readParams } from "./callable-signature.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { withRefSlotsAsReadings } from "./ref-slot-reading.js";
 import { withJoinedRootContext } from "./root-context-inheritance.js";
 import { inlineNamedShapes } from "./schema-compat.js";
+import { canonicalShapeSchema } from "./resolve-schema-type-refs.js";
+import { schemaReferenceParts } from "./schema-reference.js";
+import { inheritSchemaPlaces } from "./schema-provenance.js";
 import { dispatchTargetOf } from "./template-body.js";
 import { valueDerivedContract, valueDerivedSlot } from "./value-derived-contract.js";
+import { elementOfCollection, schemaAtTypePath } from "./type-path.js";
 // Where CEL is evaluated is one reader (`eval-paths.ts`), and the region half of
 // it moved there so the scope walk and the `x-telo-eval` walk answer the same
 // question in one place. Re-exported: this module is where every existing
@@ -56,7 +60,8 @@ import {
   type ProjectionTrail,
 } from "./schema-projection.js";
 import { namedShapeReading } from "./named-shape-reading.js";
-import type { ValueSchemaHost } from "./value-schema-slot.js";
+import { declaredShapeOf } from "./derived-shape.js";
+import { concreteSegments, resolveContractValueSchemas, synthesisOf, type ValueSchemaHost } from "./value-schema-slot.js";
 
 /** True when a node's value is decided at load or dispatch rather than written
  *  — a tagged sentinel (`!cel`, `!sql`, an embed) or an already-compiled value.
@@ -82,6 +87,45 @@ function openDynamicProperties(
   return out ?? props;
 }
 
+/** Each property map read once per writing module. */
+const canonicalMaps = new WeakMap<object, Map<string, Record<string, any>>>();
+
+/**
+ * A property map an author wrote as schemas, read in the scope of the module
+ * that wrote it: each `telo://<Alias>/<Type>` reference beneath it made the
+ * canonical `telo:<module>/<Type>`, a recursive shape staying a reference. One
+ * naming nothing stays as written, for the reference finding at its node.
+ */
+function writtenSchemaMap(
+  map: Record<string, any>,
+  holder: Record<string, any> | undefined,
+  opts: ContextResolveOpts,
+): Record<string, any> {
+  if (!holdsAuthoredShapeReference(map)) return map;
+  const declared = (holder?.metadata ?? opts.manifestRoot?.metadata) as { module?: unknown } | undefined;
+  const metadata = typeof declared?.module === "string" ? declared : opts.writtenIn ? { module: opts.writtenIn } : undefined;
+  const module = metadata?.module;
+  if (typeof module !== "string") return map;
+  let byModule = canonicalMaps.get(map);
+  if (!byModule) canonicalMaps.set(map, (byModule = new Map()));
+  const known = byModule.get(module);
+  if (known) return known;
+  const scope = moduleAliasScope(metadata, opts.aliases, opts.aliasesByModule);
+  const declaringModule = (alias: string, name: string) => scope?.declaringModule?.(alias, name);
+  const canonical = canonicalShapeSchema(map, module, declaringModule);
+  inheritSchemaPlaces(canonical, map);
+  byModule.set(module, canonical);
+  return canonical;
+}
+
+function holdsAuthoredShapeReference(value: unknown): boolean {
+  if (!value || typeof value !== "object" || isDynamicNode(value)) return false;
+  if (Array.isArray(value)) return value.some(holdsAuthoredShapeReference);
+  const ref = (value as { $ref?: unknown }).$ref;
+  if (typeof ref === "string" && parseTeloTypeRef(schemaReferenceParts(ref).shape) !== undefined) return true;
+  return Object.values(value).some(holdsAuthoredShapeReference);
+}
+
 /** Turns an ordered parameter list into a CEL scope. */
 export const PARAMETERS_FROM_ANNOTATION = "x-telo-context-parameters-from";
 
@@ -95,6 +139,13 @@ export const PARAMETERS_FROM_ANNOTATION = "x-telo-context-parameters-from";
  */
 export function isParameterScope(context: Record<string, any> | undefined): boolean {
   return typeof context?.[PARAMETERS_FROM_ANNOTATION] === "string";
+}
+
+/** A module's alias table, as the context readers ask it. */
+export interface ContextAliasScope {
+  resolveKind(kind: string): string | undefined;
+  /** The module declaring `name` that `alias` reaches, re-exports followed. */
+  declaringModule?(alias: string, name: string): string | undefined;
 }
 
 export interface ContextResolveOpts {
@@ -126,16 +177,17 @@ export interface ContextResolveOpts {
     /** What a definition means along `extends`. */
     effectiveKindOf?(definition: any): { readonly status?: Record<string, any> } | undefined;
   };
-  aliases?: {
-    resolveKind(kind: string): string | undefined;
-  };
+  aliases?: ContextAliasScope;
   /** Per-declaring-module alias tables, so a kind read off a forwarded
    *  definition resolves in the module that wrote it. */
-  aliasesByModule?: ReadonlyMap<string, { resolveKind(kind: string): string | undefined }>;
+  aliasesByModule?: ReadonlyMap<string, ContextAliasScope>;
   /** The declarations a named type or a reference is read from. */
   declarations?: DeclarationRequests;
   /** A named shape by its id; absent, the registry's (`defs.schemaForId`). */
   shapes?: NamedShapeLookup;
+  /** The module that wrote a declaration carrying no module of its own — a
+   *  template body entry's, the definition's declaring module. */
+  writtenIn?: string;
   /** The concrete path on `manifestRoot` of the expression being typed — where
    *  a reference `x-telo-context-ref-from` follows is read. */
   sitePath?: string;
@@ -249,7 +301,7 @@ export function resolveTypeFieldToSchema(
     if (ancestry.has(value)) return undefined;
     // Named type reference — find a Telo.Type resource by name
     const isShape = (m: Record<string, any>): boolean =>
-      isTypeKind(m.kind, declarations) && typeof m.schema === "object" && m.schema !== null;
+      isTypeKind(m.kind, declarations) && declaredShapeOf(m, declarations) !== undefined;
     const names = declarations.names;
     const member = names.scopeMember(value, scopeReadAt(reader));
     const typeManifest = (
@@ -257,7 +309,7 @@ export function resolveTypeFieldToSchema(
     ) as Record<string, any> | undefined;
     if (!typeManifest) return undefined;
     return applyExtends(
-      typeManifest.schema as Record<string, any>,
+      declaredShapeOf(typeManifest, declarations)!,
       typeManifest.extends,
       declarations,
       new Set(ancestry).add(value),
@@ -270,6 +322,12 @@ export function resolveTypeFieldToSchema(
     // A reference written in a scope member names its scope's member first,
     // whatever module-level id the canonical pass stamped beside it.
     const written = isResolvedReference(value) ? value : undefined;
+    if (written?.bound) {
+      const bound = boundDeclaration(written, declarations);
+      const boundShape = bound && isTypeKind(bound.kind, declarations) ? declaredShapeOf(bound, declarations) : undefined;
+      if (!bound || !boundShape) return undefined;
+      return applyExtends(boundShape, bound.extends, declarations, new Set(ancestry).add(written.name), reader);
+    }
     if (
       written &&
       (written.alias === undefined || written.alias === "Self") &&
@@ -294,12 +352,11 @@ export function resolveTypeFieldToSchema(
           (m) =>
             (m.metadata as { module?: unknown }).module === canonical.moduleName &&
             isTypeKind(m.kind, declarations) &&
-            typeof (m as Record<string, any>).schema === "object" &&
-            (m as Record<string, any>).schema !== null,
+            declaredShapeOf(m, declarations) !== undefined,
         ) as Record<string, any> | undefined;
       if (owned) {
         return applyExtends(
-          owned.schema as Record<string, any>,
+          declaredShapeOf(owned, declarations)!,
           owned.extends,
           declarations,
           new Set(ancestry).add(obj.$ref),
@@ -318,8 +375,9 @@ export function resolveTypeFieldToSchema(
     if (obj.schema && typeof obj.schema === "object") {
       return applyExtends(obj.schema as Record<string, any>, obj.extends, declarations, ancestry, reader);
     }
-    // Raw JSON Schema (has type or properties)
-    if (obj.type || obj.properties) {
+    // Raw JSON Schema (has type or properties, or names a value type — a
+    // stream's contract is `{ x-telo-type: { name: Telo.Stream, of } }` alone)
+    if (obj.type || obj.properties || obj[X_TELO_TYPE] !== undefined) {
       return obj;
     }
     // Named type reference resolved from a `!ref` → { kind, name }. Reached only
@@ -450,26 +508,8 @@ function inputsContractSchema(
     : undefined;
 }
 
-/**
- * What ITERATING a collection schema yields.
- *
- * An array answers with `items`; anything else answers through the value-type
- * vocabulary, which is where "what is the element of this" is declared. No type
- * is named here on purpose: a future iterable value type is covered by declaring
- * `element` on one of its parameters, with nothing to change in the analyzer.
- */
-export function elementOfCollection(
-  collection: Record<string, any> | undefined,
-): Record<string, any> | undefined {
-  if (!collection || typeof collection !== "object") return undefined;
-  if (collection.type === "array") {
-    return collection.items && typeof collection.items === "object"
-      ? (collection.items as Record<string, any>)
-      : undefined;
-  }
-  const element = elementSchemaOf(collection);
-  return element && typeof element === "object" ? (element as Record<string, any>) : undefined;
-}
+/** What ITERATING a collection schema yields — the one element reader. */
+export { elementOfCollection };
 
 /**
  * True when a context binding naming this collection must NOT be bound.
@@ -580,17 +620,34 @@ export function resolveContextAnnotations(
     if (reading.unresolved) return open;
     const properties: Record<string, any> = {};
     let required: string[] | undefined;
-    for (const { value, holder, atReference } of reading.values) {
+    for (const { value, holder, atReference, typeTail, at } of reading.values) {
+      // A value at a synthesizing node — a reference included, read whole —
+      // stands for the schema it computes.
+      const synthesized =
+        !typeTail?.length && at !== undefined && referenceHost
+          ? synthesisOf(referenceHost).schemaAt(holder, concreteSegments(at))
+          : undefined;
+      if (synthesized) {
+        if (synthesized.additionalProperties !== false) return open;
+        Object.assign(properties, synthesized.properties ?? {});
+        if (Array.isArray(synthesized.required)) required = [...(required ?? []), ...synthesized.required];
+        continue;
+      }
       if (isDynamicNode(value)) return open;
       if (atReference) {
-        const type =
+        const declared =
           referenceHost?.typeSchemaOf(value, holder) ??
           resolveTypeFieldToSchema(value, declarations ?? NO_DECLARATIONS, holder);
-        if (!type || typeof type !== "object") return open;
+        if (!declared || typeof declared !== "object") return open;
+        // A tail naming nothing in the type leaves the node as it declares itself.
+        const type = typeTail?.length
+          ? schemaAtTypePath(declared, typeTail, shapes ?? defs?.schemaForId?.bind(defs) ?? referenceHost?.shapes)
+          : declared;
+        if (!type) return schema;
         Object.assign(properties, openDynamicProperties(type.properties as Record<string, any> | undefined) ?? {});
         if (Array.isArray(type.required)) required = [...(required ?? []), ...type.required];
       } else if (value && typeof value === "object" && !Array.isArray(value)) {
-        Object.assign(properties, openDynamicProperties(value as Record<string, any>));
+        Object.assign(properties, openDynamicProperties(writtenSchemaMap(value as Record<string, any>, holder, normalizedOpts)));
       }
     }
     // A member typed by an annotation of its own is the kind's, never the
@@ -758,6 +815,13 @@ export function resolveContextAnnotations(
       if (reading.state === "nothing") continue;
       if (reading.ref) {
         const typed = refFromType(reading.ref, reading.subpath, site, defs, aliases);
+        const tail = reading.state === "named" ? reading.tail : [];
+        if (typed.schema && tail.length > 0) {
+          // The tail reads what the prefix types alone; naming nothing there,
+          // the node keeps what it declares itself.
+          const reached = schemaAtTypePath(typed.schema, tail, site.shapes);
+          return reached ? keepDeclaredNullability(schema, reached) : refFromOwnReading(unwithheld);
+        }
         if (typed.schema) return keepDeclaredNullability(schema, typed.schema);
         if (reading.state === "named" && reading.fieldAbsent && !typed.held) return refFromOwnReading(unwithheld);
       }
@@ -876,8 +940,12 @@ function refFromSchema(
     return resolved && typeof resolved === "object" ? resolved : undefined;
   }
   const schemas: Record<string, any>[] = [];
-  for (const { value, holder } of declarationValuesAt(refManifest, segments, host.scope)) {
-    const schema = host.typeSchemaOf(value, holder) ?? resolveTypeFieldToSchema(value, declarations, holder);
+  for (const { value, holder, typeTail } of declarationValuesAt(refManifest, segments, host.scope)) {
+    const declared = host.typeSchemaOf(value, holder) ?? resolveTypeFieldToSchema(value, declarations, holder);
+    const schema =
+      declared && typeof declared === "object" && typeTail?.length
+        ? schemaAtTypePath(declared, typeTail, host.shapes ?? declarations.shapes)
+        : declared;
     if (schema && typeof schema === "object" && !schemas.includes(schema)) schemas.push(schema);
   }
   return schemas.length === 1 ? schemas[0] : undefined;
@@ -963,6 +1031,9 @@ export type RefFromReading =
       readonly declaration: Record<string, any>;
       readonly field: readonly string[];
       readonly fieldAbsent: boolean;
+      /** The segments written after the type field the walk landed on, read
+       *  through that type (`type-path.ts`); empty for a path ending there. */
+      readonly tail: readonly string[];
     };
 
 const NAMES_NOTHING: RefFromReading = { state: "nothing" };
@@ -1019,18 +1090,27 @@ function readPastFirstSlot(
     const next = value[subpath[j]!];
     const field = subpath.slice(start);
     if (j === subpath.length - 1) {
-      return { state: "named", ref, subpath, declaration, field, fieldAbsent: holdsNothing(next) };
+      return { state: "named", ref, subpath, declaration, field, fieldAbsent: holdsNothing(next), tail: [] };
+    }
+    // A contract field of the declaration reached is a type field: what follows
+    // is read through the contract it resolves to.
+    if (j === start && isContractField(subpath[j]!)) {
+      return typeFieldReading(ref, subpath, j, declaration, start, holdsNothing(next));
     }
     if (holdsNothing(next)) {
       const kindSchema = host ? kindSchemaOf(declaration, host) : undefined;
       if (!kindSchema) return unknown;
       return crossesSlotFrom(kindSchema, field, j - start, site.shapes)
         ? NAMES_NOTHING
-        : { state: "named", ref, subpath, declaration, field, fieldAbsent: true };
+        : { state: "named", ref, subpath, declaration, field, fieldAbsent: true, tail: [] };
     }
     if (isReference(next)) {
       const found = host?.scope.resolveManifest(next, declaration, trail);
       if (!found || !("manifest" in found) || isInjectedDeclaration(found.manifest as ResourceManifest)) return unknown;
+      // A reference to a type is a type field: what follows is read through it.
+      if (host && namesType(found.manifest, host)) {
+        return typeFieldReading(ref, subpath, j, declaration, start, false);
+      }
       declaration = found.manifest;
       trail = found.trail;
       start = j + 1;
@@ -1043,11 +1123,45 @@ function readPastFirstSlot(
   return unknown;
 }
 
+const isContractField = (key: string): boolean => key === "inputType" || key === "outputType";
+
+/** The reading of a path landing on a type field at `subpath[j]`: the field
+ *  named as a path ending there would name it, and the rest as its type tail. */
+function typeFieldReading(
+  ref: Record<string, any>,
+  subpath: readonly string[],
+  j: number,
+  declaration: Record<string, any>,
+  start: number,
+  fieldAbsent: boolean,
+): RefFromReading {
+  return {
+    state: "named",
+    ref,
+    subpath: subpath.slice(0, j + 1),
+    declaration,
+    field: subpath.slice(start, j + 1),
+    fieldAbsent,
+    tail: subpath.slice(j + 1),
+  };
+}
+
+/** Whether `declaration` is a named shape: its kind's capability, inherited
+ *  along `extends`, is `Telo.Type`. */
+function namesType(declaration: Record<string, any>, host: ValueSchemaHost): boolean {
+  if (typeof declaration.kind !== "string") return false;
+  const resolve: DefResolver = (kind, from) =>
+    host.scope.resolveDefinition(kind, from as Record<string, any> | undefined) as ResourceDefinition | undefined;
+  const definition = resolve(declaration.kind, declaration as ResourceDefinition);
+  return inheritedCapability(definition, resolve) === "Telo.Type";
+}
+
 /** The declaration the first slot's reference names, read where the expression
  *  is written: in a region of a scope the resource declares, or in a scope
  *  member's own fields, the scope's members come first. */
 function firstDeclarationOf(ref: Record<string, any>, site: RefFromSite): Record<string, any> | undefined {
   if (!isResolvedReference(ref)) return crossedDeclaration(ref, site.manifestRoot, site.referenceHost);
+  if (ref.bound) return boundDeclaration(ref, site.declarations);
   const names = site.declarations.names;
   const member = names.scopeMember(ref.name, scopeReadAt(site.manifestRoot, site.sitePath));
   if (member) return member.kind === ref.kind ? (member as Record<string, any>) : undefined;
@@ -1055,6 +1169,16 @@ function firstDeclarationOf(ref: Record<string, any>, site: RefFromSite): Record
     (names.declarationsOf(ref.name).find((m) => m.kind === ref.kind) as Record<string, any> | undefined) ??
     crossedDeclaration(ref, site.manifestRoot, site.referenceHost)
   );
+}
+
+/** The declaration a bound reference names, among every declaration held. */
+function boundDeclaration(ref: ReferenceName, declarations: DeclarationRequests): Record<string, any> | undefined {
+  const lookup = referenceLookup(ref, undefined, () => undefined);
+  if (lookup?.by !== "bound") return undefined;
+  const names = declarations.names;
+  return (lookup.within ? names.resolve(ref.name, lookup.module, lookup.within) : names.inModule(ref.name, lookup.module, lookup.importPath)) as
+    | Record<string, any>
+    | undefined;
 }
 
 /** The author-facing schema of `declaration`'s kind, inheritance resolved. */
@@ -1082,11 +1206,20 @@ function refFromType(
   const { declarations, referenceHost } = site;
   const segments = [...subpath];
   const refManifest = firstDeclarationOf(ref, site);
+  // A contract read whole is the one the instance is bound to: every node its
+  // `x-telo-value-schema-from` types, as the kernel binds it at `create()`.
+  const boundContract = (schema: Record<string, any>): Record<string, any> =>
+    refManifest && referenceHost && segments.length === 1 && isContractField(segments[0]!)
+      ? (resolveContractValueSchemas(schema, refManifest, referenceHost) as Record<string, any>)
+      : schema;
   let held = false;
+  // A path landing on a synthesizing node reads the schema it computes.
+  const synthesized = refManifest && referenceHost ? synthesisOf(referenceHost).schemaAt(refManifest, segments) : undefined;
+  if (synthesized) return { schema: synthesized, held: true };
   if (refManifest) {
     const folded = foldedShape(declarations)(refManifest);
     const resolved = refFromSchema(folded, segments, declarations, referenceHost);
-    if (resolved) return { schema: resolved, held: true };
+    if (resolved) return { schema: boundContract(resolved), held: true };
     held = segments.length === 1 && navigatePath(folded, segments) !== undefined;
   }
   // The instance declares nothing, so fall back to its KIND's declaration —
@@ -1100,7 +1233,7 @@ function refFromType(
     if (def) {
       const declared = navigatePath(def, segments);
       const resolved = resolveTypeFieldToSchema(declared as unknown, declarations);
-      if (resolved && typeof resolved === "object") return { schema: resolved, held: true };
+      if (resolved && typeof resolved === "object") return { schema: boundContract(resolved), held: true };
       held ||= declared !== undefined;
       // Neither declares the contract: the instance's own value slot for it
       // (a sequence's `outputs:`) is what it produces.

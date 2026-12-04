@@ -1,0 +1,108 @@
+kind: Telo.Application
+metadata:
+  name: MetricsRecordedQueries
+  version: 1.0.0
+  description: |
+    Gauge samples written as a list, their `job` and `instance` labels becoming
+    the series' target; a query's answer streamed into another gauge through a
+    holder handing it to `Metrics.Write` as its samples, a non-finite value
+    included; both read back through queries. A streamed sample whose labels
+    the gauge does not declare, which nothing can see before it is read, is
+    refused as the write reads it.
+requires: { telo: ">=unreleased" }
+imports:
+  Metrics: ../
+  Store: ./__fixtures__/memory-store
+  Recorder: ./__fixtures__/recorder
+  Stream: ../../stream
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: queueDepth }
+name: test.queue.depth
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [queue, region]
+    properties: { queue: { type: string }, region: { type: string } }
+---
+kind: Metrics.Gauge
+metadata: { name: depthByQueue }
+name: test.queue.depth_by_queue
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [queue]
+    properties: { queue: { type: string } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: written
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref queueDepth }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples:
+        - { labels: { job: shop/api, instance: a, queue: orders, region: eu }, value: 3 }
+        - { labels: { queue: orders, region: us }, value: 4 }
+        - { labels: { queue: mail, region: eu }, value: +Inf }
+  - name: verifyWritten
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.written.result", expected: { accepted: 3, duplicates: 0, rejected: 0 } }
+  - name: depths
+    invoke: { kind: Metrics.Query, source: !ref store, expr: { metric: !ref queueDepth } }
+    inputs: { time: "2026-01-01T00:00:00Z" }
+  - name: depthItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.depths.result.samples" }
+  - name: verifyTargets
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.depthItems.result.items.map(s, [s.labels.job, s.labels.instance, s.labels.queue, s.labels.region])"
+      expected: [[shop/api, a, orders, eu], ["", "", orders, us], ["", "", mail, eu]]
+  - name: recorded
+    invoke:
+      kind: Recorder.Recorder
+      source:
+        kind: Metrics.Query
+        source: !ref store
+        expr: { aggregate: sum, by: [queue], expr: { metric: !ref queueDepth } }
+      record: { kind: Metrics.Write, store: !ref store, instrument: !ref depthByQueue }
+    inputs: { time: "2026-01-01T00:00:00Z" }
+  - name: verifyRecorded
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.recorded.result", expected: { accepted: 2, duplicates: 0, rejected: 0 } }
+  - name: byQueue
+    invoke: { kind: Metrics.Query, source: !ref store, expr: { metric: !ref depthByQueue } }
+    inputs: { time: "2026-01-01T00:00:00Z" }
+  - name: byQueueItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.byQueue.result.samples" }
+  - name: verifyByQueue
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.byQueueItems.result.items.map(s, [s.labels.queue, s.value])"
+      expected: [[orders, 7], [mail, +Inf]]
+  - name: unfit
+    try:
+      - name: unfitItems
+        invoke: { kind: Stream.Of }
+        inputs: { items: [{ labels: { queue: mail, region: eu }, value: 1 }] }
+      - name: unfitWrite
+        invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref depthByQueue }
+        inputs: { time: "2026-01-01T00:01:00Z", samples: !cel "steps.unfitItems.result.output" }
+      - { name: unfitOutcome, value: admitted }
+    catch:
+      - { name: unfitOutcome, value: !cel "error.code" }
+  - name: verifyUnfit
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.unfitOutcome.result", expected: ERR_INPUT_INVALID }

@@ -96,6 +96,7 @@ two independent claims, and a rule anchored `/indexes` while filtering
 | `this` | the element `in:` iterates — an array item, or a map entry's **value** — or, with `reachable:`, each declaration the walk finds |
 | `key` | the map key, when the collection is a map (`null` for an array) |
 | `coReferrers` | *(with `coReferrers:`)* the other resources this rule judges whose slot names the declaration mine names |
+| `coDeclared` | *(with `coDeclared: true`)* the other resources this rule judges that my module declares |
 
 `self` stays in scope inside the loop, which is how a rule correlates an element
 against the whole (`c in self.columns`) with no path language. Correlating an
@@ -179,8 +180,8 @@ kind's author for the manifest author's mistake.
 It is opt-in so that no existing rule changes what it reads.
 
 **A bound declaration is equal only to itself.** `==`, `!=` and `in` decide a
-declaration a rule bound — `self`, a declaration `resolve:` or `coReferrers:`
-binds, `this` under `reachable:` — by which declaration it is (the module that
+declaration a rule bound — `self`, a declaration `resolve:`, `coReferrers:` or
+`coDeclared:` binds, `this` under `reachable:` — by which declaration it is (the module that
 declares it and its name), never by what it holds. So
 `self.languages.exists(l, l == self.primary)` runs over models whose fields hold
 expressions, a declaration reached through an import alias equals the same one
@@ -228,6 +229,69 @@ linear in the resources the analysis holds.
 An analyzer released before `coReferrers:` evaluates the condition with the name
 unbound and reports a defect against the module that wrote it, so that module
 declares a `requires: telo:` floor at the release that carries the binding.
+
+### Others my module declares: `coDeclared:`
+
+Some names are unique within a module and nowhere else. Two counters one module
+declares under one name would be one instrument of that module, while the same name
+in two libraries is two instruments that never meet. No reference joins the two
+declarations, so `coReferrers:` has nothing to follow. `coDeclared: true` binds the
+module itself:
+
+```yaml
+x-telo-resource-rules:
+  - coDeclared: true
+    condition: !cel "!coDeclared.exists(o, o.name.lowerAscii() == self.name.lowerAscii())"
+    code: GAUGE_NAME_DUPLICATE
+    message: is named like another gauge this module declares.
+```
+
+`coDeclared` binds every other resource of my module that is of this kind or of a
+descendant inheriting its rules. My module is the module document and its
+`include:` partials, with a resource declared in a `with:` scope counted as a
+declaration of the module holding it — the module the runtime attributes the
+resource to. The set is per module source, not per instance: a library imported
+twice holds each declaration once, so its resources never conflict with
+themselves. Each member binds as `coReferrers` binds: as written, references
+resolved one level, equal only to itself. The rule still runs once per resource;
+an empty set passes. A computed member the condition reads (`name: !cel "…"`)
+makes the rule `RESOURCE_RULE_SKIPPED` there. A `base:` child inherits no rule, so
+it joins no set; the controller's runtime guard covers it, as it covers a computed
+name. A forward view of a template body binds no set, since the runtime attributes
+what it stands for to the module defining the template.
+
+Any value of `coDeclared` other than `true` is `RESOURCE_RULE_INVALID` at the
+kind. Each set is built once per rule and module, so building them stays linear in
+the resources the analysis holds; a condition comparing every member, as the one
+above does, is evaluated once per resource over its module's set.
+
+Binding every resource of a kind in the whole analysis stays rejected (see
+[referrer rules](./referrer-rules.md)): a name is scoped by what owns it, and the
+module is that owner only for a name the runtime scopes by module.
+
+### Asking what kind a declaration is: `kinds:` and `satisfies`
+
+A rule often cares about the KIND of what a reference names — a selector reading
+buckets needs a histogram, a rate needs a counter. `kinds:` names lists of kinds,
+alias-qualified as anywhere else in the kind's schema, and the condition asks with
+`satisfies(<bound declaration>, kinds.<name>)`, which holds when the declaration's
+kind is, or extends, one listed:
+
+```yaml
+x-telo-resource-rules:
+  - resolve: [/metric]
+    kinds: { distribution: [Self.Histogram, Self.RuntimeHistogram] }
+    condition: !cel "!has(self.component) || satisfies(self.metric, kinds.distribution)"
+    code: COMPONENT_INVALID
+    message: reads a component of an instrument that records no distribution.
+```
+
+The first argument is a declaration the rule binds — through `resolve:`,
+`coReferrers:`, `coDeclared:` or `reachable:`; anything else leaves the condition
+undecided, as an unbound read does. A kind extending a listed one satisfies it, so
+a module of another author adding a histogram kind that `extends` yours is
+accepted with no change to the rule. A single kind may be written without the
+list; a malformed block is `RESOURCE_RULE_INVALID` at its name.
 
 ### Every reference reachable: `reachable:`
 
@@ -289,10 +353,13 @@ sentence.
 Checked at `telo check` on the **kind**, so a bad rule is caught where it is
 written rather than on somebody's manifest:
 
-- **No host-backed functions.** `sha256`, `md5`, `sha1`, `sha512`, `hmac`,
-  `base64Encode`, `base64Decode` and `json` are supplied by the kernel at boot
-  (they need Node `crypto` / `Buffer`, which the analyzer must not import). The
-  analyzer registers throwing stubs, so a rule calling one could never run.
+- **No functions only the running host supplies.** `sha256`, `md5`, `sha1`,
+  `sha512`, `hmac`, `base64Encode`, `base64Decode`, `json` and `joinPath` are
+  answered by the running host, so a rule calling one could never run at
+  `telo check`; the refusal names the function's library (`'sha256()' belongs to
+  the 'hashing' library, which only the running host supplies`). `plainSchema`
+  is answered by Telo itself everywhere, so a rule may call it — and so may a
+  CEL function the rule calls.
 - **No non-deterministic functions.** `nowIso`, `uuidv4` and friends evaluate
   fine and would make a verdict depend on when it ran.
 - **`in:` must name a collection this kind declares** — otherwise the anchor

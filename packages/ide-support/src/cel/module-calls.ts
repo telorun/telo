@@ -129,8 +129,8 @@ export function describeFunction(fn: ResolvedFunction, flags: CallableFlags | un
         ? "deterministic"
         : `non-deterministic${flags.nondeterministicVia.length ? ` (${renderChain(flags.nondeterministicVia)})` : ""}`,
     );
-    if (flags.hostBacked) {
-      facts.push(`host-backed${flags.hostBackedVia.length ? ` (${renderChain(flags.hostBackedVia)})` : ""}`);
+    if (flags.needsRuntimeHost) {
+      facts.push(`host-backed${flags.needsRuntimeHostVia.length ? ` (${renderChain(flags.needsRuntimeHostVia)})` : ""}`);
     }
     lines.push(facts.join(" · "));
   }

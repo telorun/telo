@@ -5,6 +5,7 @@ import { withCoReferrerKinds, withRefSlotKinds } from "./ref-slot.js";
 import { REFERRER_RULES_ANNOTATION, hasReferrerRules, withReferrerRuleKinds } from "./referrer-rule.js";
 import { hasTextKeys, withTextKeysKinds } from "./text-keys.js";
 import { RESOURCE_RULES_ANNOTATION, hasResourceRules, withReachableRuleKinds } from "./resource-rule.js";
+import { withRuleKinds } from "./rule-kinds.js";
 import { hasRequiresZone, withRequiresZoneKind } from "./zone-slot.js";
 
 const REF_ANNOTATION = "x-telo-ref";
@@ -34,7 +35,7 @@ export interface RefConstraintIssue {
    *  (the default), an `x-telo-requires-zone` provider kind, or an
    *  `x-telo-referrer-rules` `referrer:` filter — the caller reports those as
    *  ZONE_PROVIDER_UNRESOLVED and REFERRER_RULE_INVALID. */
-  annotation?: "ref" | "zone" | "referrer" | "reachable";
+  annotation?: "ref" | "zone" | "referrer" | "reachable" | "resourceRuleKinds" | "referrerRuleKinds";
   /** For `gated`: the target module and the kinds it does export. */
   gate?: { module: string; exported: string[] };
   /** Aliases the declaring scope does know — the "did you mean" material for
@@ -52,7 +53,16 @@ export function isLegacyRefIdentity(ref: string): boolean {
  *  `x-telo-referrer-rules` `referrer:` filter, an `x-telo-resource-rules`
  *  `reachable.kind` and an `x-telo-text-keys` entry — and, beside them, the
  *  evaluation environment an `x-telo-eval` names, canonicalized by the same walk. */
-type KindAnnotation = "ref" | "coReferrer" | "zone" | "referrer" | "reachable" | "textKeys" | "environment";
+type KindAnnotation =
+  | "ref"
+  | "coReferrer"
+  | "zone"
+  | "referrer"
+  | "reachable"
+  | "resourceRuleKinds"
+  | "referrerRuleKinds"
+  | "textKeys"
+  | "environment";
 
 /** What one kind name maps to — `undefined` keeps it as written. `path` is the
  *  dotted path to the name's place in the document. */
@@ -95,6 +105,11 @@ function withAnnotationKinds(value: unknown, path: string, map: KindMap): unknow
   if (hasResourceRules(node)) {
     node = withReachableRuleKinds(node, (kind, index) =>
       map(kind, "reachable", `${path}.${RESOURCE_RULES_ANNOTATION}[${index}].reachable.kind`),
+    );
+  }
+  for (const annotation of [RESOURCE_RULES_ANNOTATION, REFERRER_RULES_ANNOTATION]) {
+    node = withRuleKinds(node, annotation, (kind, at) =>
+      map(kind, annotation === RESOURCE_RULES_ANNOTATION ? "resourceRuleKinds" : "referrerRuleKinds", `${path}.${annotation}${at}`),
     );
   }
   if (hasTextKeys(node)) node = withTextKeysKinds(node, (kind) => map(kind, "textKeys", path));

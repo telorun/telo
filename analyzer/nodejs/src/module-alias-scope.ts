@@ -87,6 +87,9 @@ export interface KindResolver {
   resolveKind(kind: string): string | undefined;
   /** The module an import alias names, where the resolver holds an alias table. */
   moduleForAlias?(alias: string): string | undefined;
+  /** The module declaring the named shape `name` reached through `alias`,
+   *  where the resolver holds an alias table (`AliasResolver.declaringModule`). */
+  declaringModule?(alias: string, name: string): string | undefined;
 }
 
 /** A table with no import, shared: a non-root module with no aliases of its own

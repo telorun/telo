@@ -28,6 +28,7 @@ import { EmbeddedContext, RecordLinkContext, RendererContext, RootsContext, unde
 import { NavbarNode, NavigationColumnNode, type NavbarNodeSpec, type NavigationColumnNodeSpec } from "./site-navigation.js";
 import { SplitNode, type SplitNodeSpec } from "./split-view.js";
 import { TabsNode } from "./tabs-node.js";
+import { TimeSeriesChart, type TimeSeriesChartNodeSpec } from "./time-series-chart.js";
 import { TimeValue } from "./time-value.js";
 import { Presented } from "./value-cell.js";
 import { formatOwn, holdsOwn, TextsContext, useSay, useText } from "./texts.js";
@@ -333,6 +334,8 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
       return <ChatNode node={node as unknown as ChatNodeSpec} embedded={embedded} />;
     case "split":
       return <SplitNode node={node as unknown as SplitNodeSpec} />;
+    case "time-series-chart":
+      return <TimeSeriesChart node={node as unknown as TimeSeriesChartNodeSpec} />;
     case "navbar":
       return <NavbarNode node={node as unknown as NavbarNodeSpec} />;
     case "navigation-column":

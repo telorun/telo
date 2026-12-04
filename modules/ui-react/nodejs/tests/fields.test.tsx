@@ -219,6 +219,16 @@ describe("live validation", () => {
     expect(rendered.part("field-error").textContent).toBe("Is not in the expected format");
   });
 
+  it("holds a duration property, delivered as text in its grammar, to that grammar before submit", async () => {
+    const pattern = "^[-+]?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d|w))+)$";
+    const schema = { type: "object", properties: { for: { type: "string", title: "For", pattern } } };
+    rendered = await show([form([input("for", "For")], { schema, state: memoryState(["for"]) })]);
+    await rendered.enter(rendered.part("input"), "5 minutes");
+    expect(rendered.part("field-error").textContent).toBe("Is not in the expected format");
+    await rendered.enter(rendered.part("input"), "5m");
+    expect(rendered.parts("field-error")).toEqual([]);
+  });
+
   it("lands an issue about a member of a property on the field entering it", async () => {
     const range = rangeField("period", { presets: null });
     rendered = await show([form([range])], {

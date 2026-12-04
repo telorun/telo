@@ -1,0 +1,74 @@
+# A firing alert is posted again once `resendDelay` has passed since it was
+# last posted, every time with the instant it started and an `endsAt` four
+# resend periods ahead, so an alert manager keeps it active between posts.
+kind: Telo.Application
+metadata:
+  name: AlertRulesResend
+  version: 1.0.0
+  description: Firing alerts resent every resendDelay with endsAt ahead.
+lang: en
+imports:
+  AlertRules: ../
+  Fixture: ./__fixtures__/memory-store
+  Timer: ../../timer
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.SetFeed
+metadata: { name: setFeed }
+feed: !ref feed
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+kind: Fixture.Received
+metadata: { name: received }
+inbox: !ref manager
+---
+kind: AlertRules.RuleGroup
+metadata: { name: resent }
+store: !ref store
+name: resent
+interval: 50ms
+rules:
+  - kind: AlertRules.AlertingRule
+    name: Up
+    source: { kind: Fixture.FeedSource, feed: !ref feed }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [!ref manager]
+resendDelay: 150ms
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - { name: set, invoke: !ref setFeed, inputs: { samples: [{ labels: { service: a }, value: 1 }] } }
+  - { name: posted, invoke: !ref received }
+  - name: untilThree
+    while: !cel "steps.posted.result.calls < 3"
+    maxIterations: 200
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: posted, invoke: !ref received }
+  - name: resent
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        oneAlertEach: !cel "steps.posted.result.accepted.all(c, size(c.alerts) == 1)"
+        sameStart: !cel "steps.posted.result.accepted.all(c, c.alerts[0].startsAt == steps.posted.result.accepted[0].alerts[0].startsAt)"
+        endsAhead: !cel "steps.posted.result.accepted.all(c, c.alerts[0].endsAt - c.alerts[0].startsAt >= 600)"
+        spaced: !cel "steps.posted.result.accepted[1].alerts[0].endsAt - steps.posted.result.accepted[0].alerts[0].endsAt >= 150 && steps.posted.result.accepted[2].alerts[0].endsAt - steps.posted.result.accepted[1].alerts[0].endsAt >= 150"
+      expected: { oneAlertEach: true, sameStart: true, endsAhead: true, spaced: true }

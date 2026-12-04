@@ -1,0 +1,72 @@
+kind: Telo.Application
+metadata:
+  name: UiPlainFormTest
+  version: 1.0.0
+  description: |
+    A property holding a value type is entered in the JSON its values are
+    written in, and the form's served model says so: a duration is text in its
+    grammar, an instant `date-time` text, an address `uri` text, with no value
+    type named.
+imports: { Ui: .., Assert: ../../assert, Probe: ./__fixtures__/probe }
+targets: [!ref main]
+---
+kind: Telo.JsonSchema
+metadata: { name: Alert }
+schema:
+  type: object
+  required: [for]
+  properties:
+    for: { title: For, x-telo-type: { name: Telo.Duration, minimum: 0s } }
+    since: { x-telo-type: Telo.Timestamp }
+    docs: { x-telo-type: Telo.Url }
+    port: { x-telo-type: { name: Telo.TcpPort } }
+---
+kind: Ui.Form
+metadata: { name: byName }
+model: !ref Alert
+fields: [for, since, docs, port]
+---
+kind: Ui.Form
+metadata: { name: byWildcard }
+model: !ref Alert
+fields: ["*"]
+---
+kind: Ui.Form
+metadata: { name: byField }
+model: !ref Alert
+fields:
+  - { kind: Ui.InputField, property: for, control: auto }
+  - "*"
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: byName
+    invoke: { kind: Probe.Read, source: !ref byName }
+  - name: byWildcard
+    invoke: { kind: Probe.Read, source: !ref byWildcard }
+  - name: byField
+    invoke: { kind: Probe.Read, source: !ref byField }
+  - name: model
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.byName.result.node.schema"
+      expected:
+        type: object
+        required: [for]
+        properties:
+          for:
+            title: For
+            type: string
+            pattern: "^[-+]?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d|w))+)$"
+          since: { type: string, format: date-time }
+          docs: { type: string, format: uri }
+          port: { type: integer }
+  - name: entered
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'byName': steps.byName.result.node.fields.map(f, [f.property, f.type]), 'byWildcard': steps.byWildcard.result.node.fields.map(f, [f.property, f.type]), 'byField': steps.byField.result.node.fields.map(f, [f.property, f.type])}"
+      expected:
+        byName: [[for, input], [since, input], [docs, input], [port, input]]
+        byWildcard: [[for, input], [since, input], [docs, input], [port, input]]
+        byField: [[for, input], [since, input], [docs, input], [port, input]]

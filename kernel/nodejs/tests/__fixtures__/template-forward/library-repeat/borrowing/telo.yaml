@@ -1,0 +1,20 @@
+kind: Telo.Library
+metadata:
+  name: LibraryRepeatBorrowing
+  version: 1.0.0
+  description: Test fixture, a library whose holder is a resource its importer supplies.
+imports: { Acme: ../kinds }
+resources: { holder: { kind: Acme.Holder } }
+exports: { resources: [api, board] }
+---
+kind: Acme.Relay
+metadata: { name: relay }
+holder: !ref holder
+---
+kind: Acme.Api
+metadata: { name: api }
+holder: !ref holder
+---
+kind: Acme.Board
+metadata: { name: board }
+relay: !ref relay

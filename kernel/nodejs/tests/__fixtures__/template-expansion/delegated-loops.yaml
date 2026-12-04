@@ -1,0 +1,49 @@
+kind: Telo.Application
+metadata: { name: App }
+targets: [!ref deck]
+---
+kind: Telo.CelEnvironment
+metadata: { name: Painter }
+context:
+  type: object
+  properties: { data: { type: object, properties: { source: { type: string } } } }
+---
+kind: Telo.Definition
+metadata: { name: Card }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
+schema:
+  type: object
+  properties:
+    visible: { type: boolean, x-telo-eval: { mode: delegated, environment: Self.Painter } }
+    inputs: { type: object, additionalProperties: {}, x-telo-eval: { mode: delegated, environment: Self.Painter } }
+---
+kind: Telo.Definition
+metadata: { name: Deck }
+capability: Telo.Runnable
+schema:
+  type: object
+  properties:
+    sources:
+      type: object
+      additionalProperties: { type: object, properties: { title: { type: string } } }
+resources:
+  - !for-each
+    metadata: { name: cards }
+    in: !cel "self.sources"
+    as: src
+    emit:
+      kind: Self.Card
+      visible: !cel "data.source == src.key"
+      inputs:
+        source: !cel "src.key"
+        title: !interpolate "${{ src.value.title }} #${{ src.index }}"
+targets:
+  - !for-each
+    in: !cel "self.sources"
+    as: src
+    emit: !ref cards[src.key]
+---
+kind: Self.Deck
+metadata: { name: deck }
+sources: { alpha: { title: First }, beta: { title: Second } }

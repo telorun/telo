@@ -1,0 +1,42 @@
+# A query groups a table's columns; a group names a column of what it groups.
+kind: Telo.Library
+metadata: { name: SynthesizedKinds }
+exports: { kinds: [Table, Query], resources: [Expression] }
+---
+kind: Telo.Definition
+metadata: { name: Table, description: A table whose columns are a named shape. }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Inert]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { columns: { x-telo-ref: { kind: Telo.Type, use: schema } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Expression }
+schema:
+  oneOf:
+    - type: object
+      required: [scan]
+      additionalProperties: false
+      properties: { scan: { x-telo-ref: { kind: Self.Table, use: dependency } } }
+      x-telo-synthesized-schema: { from: 0/scan/columns }
+    - type: object
+      required: [group, of]
+      additionalProperties: false
+      properties:
+        group:
+          type: array
+          items: { type: string, x-telo-property-name-of: { from: 2/of } }
+        of: { $ref: "telo://Self/Expression" }
+      x-telo-synthesized-schema: { pick: { from: 0/of }, names: { at: 0/group } }
+---
+kind: Telo.Definition
+metadata: { name: Query, description: A query grouping a table's columns. }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Inert]
+schema:
+  type: object
+  additionalProperties: false
+  required: [expr]
+  properties: { expr: { $ref: "telo://Self/Expression" } }

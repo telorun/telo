@@ -1,0 +1,15 @@
+# Declares and exports the shape the libraries next door re-export.
+kind: Telo.Library
+metadata:
+  name: ShapeOwnerLib
+  version: 1.0.0
+  description: Fixture library exporting a named shape another library re-exports.
+exports: { resources: [Item] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Item }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, count]
+  properties: { name: { type: string, minLength: 1 }, count: { type: integer } }

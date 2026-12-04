@@ -1,0 +1,5 @@
+units:
+  modules/http-server: Fixed
+body: An Http.Api route answers a request body refused inside a union (oneOf / anyOf)
+  with the findings of the branch the body meant, judged as telo check judges it,
+  instead of one issue per branch the validator tried.

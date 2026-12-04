@@ -1,0 +1,94 @@
+kind: Telo.Library
+metadata:
+  name: LibraryRepeatKinds
+  version: 1.0.0
+  description: >-
+    Test fixture: kinds whose body makes an entry per item of a holder it
+    reaches through one reference or two, each entry reading its item's label.
+exports: { kinds: [Item, Holder, Relay, Entry, Api, Board] }
+---
+kind: Telo.Definition
+metadata: { name: Item }
+capability: Telo.Invocable
+schema: { type: object, properties: { label: { type: string } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: read }, value: !cel "self.label" }
+invoke: !ref read
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    items:
+      type: object
+      additionalProperties: { x-telo-ref: { kind: Self.Item, use: dependency } }
+resources:
+  - { kind: Telo.Value, metadata: { name: read }, value: holder }
+invoke: !ref read
+---
+kind: Telo.Definition
+metadata: { name: Relay }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { holder: { x-telo-ref: { kind: Self.Holder, use: dependency } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: read }, value: relay }
+invoke: !ref read
+---
+kind: Telo.Definition
+metadata: { name: Entry }
+capability: Telo.Invocable
+schema:
+  type: object
+  required: [item]
+  properties: { item: { x-telo-ref: { kind: Self.Item, use: dependency } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: read }, value: !cel "self.item.label" }
+invoke: !ref read
+---
+kind: Telo.Definition
+metadata: { name: Api }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { holder: { x-telo-ref: { kind: Self.Holder, use: dependency } } }
+resources:
+  - !for-each
+    metadata: { name: entries }
+    in: !cel "self.holder.items"
+    as: it
+    emit: { kind: Self.Entry, item: !cel "self.holder.items[it.key]" }
+  - kind: Telo.Sequence
+    metadata: { name: collect }
+    steps:
+      - !for-each
+        name: labels
+        in: !cel "self.holder.items"
+        as: it
+        emit: { invoke: !ref "entries[it.key]" }
+invoke: !ref collect
+---
+kind: Telo.Definition
+metadata: { name: Board }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { relay: { x-telo-ref: { kind: Self.Relay, use: dependency } } }
+resources:
+  - !for-each
+    metadata: { name: entries }
+    in: !cel "self.relay.holder.items"
+    as: it
+    emit: { kind: Self.Entry, item: !cel "self.relay.holder.items[it.key]" }
+  - kind: Telo.Sequence
+    metadata: { name: collect }
+    steps:
+      - !for-each
+        name: labels
+        in: !cel "self.relay.holder.items"
+        as: it
+        emit: { invoke: !ref "entries[it.key]" }
+invoke: !ref collect

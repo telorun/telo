@@ -1,0 +1,16 @@
+# A slot whose outputTo names the value handed over by something that is no
+# JSON Pointer.
+kind: Telo.Library
+metadata: { name: OutputToFromMalformedLib }
+imports: { Run: ../../../../../modules/run }
+exports: { kinds: [Relay] }
+---
+kind: Telo.Definition
+metadata: { name: Relay, description: A relay handing part of its source's answer to its target. }
+extends: Run.Value
+schema:
+  type: object
+  properties:
+    source: { x-telo-ref: { kind: Telo.Executable, use: call, outputTo: { slot: /target, member: body, from: items } } }
+    target: { x-telo-ref: { kind: Telo.Executable, use: call } }
+base: { value: relay }

@@ -1,0 +1,105 @@
+kind: Telo.Library
+metadata:
+  name: Acme
+  version: 1.0.0
+  description: >-
+    Test fixture for zone enlistment: resources whose kinds enlist what they
+    reference into a zone keyed on them, a zone provider, a probe and a kindless
+    requirer.
+exports: { kinds: [Connection, Store, Ledger, Loop, Plain, Change, Probe, Writer] }
+files: ["nodejs/*.mjs"]
+---
+kind: Telo.Definition
+metadata: { name: Connection }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#connection]
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#store]
+schema:
+  type: object
+  required: [connection]
+  additionalProperties: false
+  x-telo-zone-enlists: /connection
+  properties: { connection: { x-telo-ref: { kind: Self.Connection, use: dependency } } }
+---
+# Enlists a store, which enlists its connection: enlistment is transitive.
+kind: Telo.Definition
+metadata: { name: Ledger }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#ledger]
+schema:
+  type: object
+  required: [store]
+  additionalProperties: false
+  x-telo-zone-enlists: [/store]
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }
+---
+# Two of these naming each other make an enlistment cycle.
+kind: Telo.Definition
+metadata: { name: Loop }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#loop]
+schema:
+  type: object
+  required: [peer]
+  additionalProperties: false
+  x-telo-zone-enlists: /peer
+  properties: { peer: { x-telo-ref: { kind: Self.Loop, use: schema } } }
+---
+# References a connection and enlists nothing.
+kind: Telo.Definition
+metadata: { name: Plain }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#plain]
+schema:
+  type: object
+  required: [connection]
+  additionalProperties: false
+  properties: { connection: { x-telo-ref: { kind: Self.Connection, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Change }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#change]
+schema:
+  type: object
+  required: [target, steps]
+  additionalProperties: false
+  properties:
+    target:
+      x-telo-ref: { kind: [Self.Store, Self.Ledger, Self.Loop, Self.Plain], use: dependency }
+    steps:
+      x-telo-ref: { kind: Telo.Executable, use: call }
+      x-telo-provides-zone:
+        key: /target
+        atomic: the change commits or rolls back as one
+        noSuspend: the change holds an open transaction
+---
+kind: Telo.Definition
+metadata: { name: Probe }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#probe]
+schema:
+  type: object
+  required: [target]
+  additionalProperties: false
+  properties:
+    target: { x-telo-ref: { kind: [Self.Connection, Self.Loop], use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Writer }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#writer]
+schema:
+  type: object
+  required: [connection]
+  additionalProperties: false
+  x-telo-requires-zone:
+    key: /connection
+    attributes: [atomic]
+    reason: the write must commit with the change around it
+  properties: { connection: { x-telo-ref: { kind: Self.Connection, use: dependency } } }

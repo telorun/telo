@@ -1,0 +1,123 @@
+kind: Telo.Library
+metadata:
+  name: AlertRulesPostgres
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Storage]
+  description: >-
+    Scheduled alerting and recording rules whose groups, versions, leases and pending
+    and firing state live in the application's own PostgreSQL database, so replicas
+    share one schedule and a restart neither drops nor repeats an alert. One import
+    gives the rules, the ruler and evaluator, the runtime group operations and the store.
+requires: { telo: ">=unreleased" }
+imports: { AlertRulesSql: ../alert-rules-sql, AlertRules: ../alert-rules, Postgres: ../postgres }
+exports:
+  kinds: [GroupTable, StateTable, Store, AlertRules.RuleGroup, AlertRules.AlertingRule, AlertRules.RecordingRule, AlertRules.Ruler, AlertRules.Evaluator, AlertRules.SaveGroup, AlertRules.RemoveGroup, AlertRules.Enable, AlertRules.Disable, AlertRules.Preview, AlertRules.ListGroups, AlertRules.GetRuleVersion, AlertRules.GetGroup]
+  resources: [AlertRules.Sample, AlertRules.PostableAlert, AlertRules.Actor, AlertRules.RuleDefinition, AlertRules.GroupDefinition, AlertRules.RuleAdded, AlertRules.RuleChanged, AlertRules.RuleEnabled, AlertRules.RuleDisabled, AlertRules.RuleRemoved]
+---
+kind: Telo.Definition
+metadata:
+  name: GroupTable
+  description: >-
+    The PostgreSQL table a rule store keeps every rule group, its lease and its saved versions in.
+    The application names the table; its columns belong to the store. Created and migrated by the schema that lists it.
+extends: Postgres.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: alert_rule_groups }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  internalColumns:
+    id: { type: text, primaryKey: true, nullable: false }
+    row_kind: { type: text, nullable: false }
+    group_id: { type: text, nullable: false }
+    name: { type: text }
+    version: { type: bigint }
+    due_at: { type: bigint }
+    lease_owner: { type: text }
+    lease_token: { type: bigint }
+    lease_expires_at: { type: bigint }
+    doc: { type: text, nullable: false }
+  indexes: !cel >-
+    { 'alert_rules_' + self.table + '_name': { 'columns': ['name'], 'unique': true },
+      'alert_rules_' + self.table + '_group': { 'columns': ['group_id', 'row_kind'] },
+      'alert_rules_' + self.table + '_due': { 'columns': ['row_kind', 'due_at'] } }
+---
+kind: Telo.Definition
+metadata:
+  name: StateTable
+  description: >-
+    The PostgreSQL table a rule store keeps each series' pending and firing state in. The application
+    names the table; its columns belong to the store. Created and migrated by the schema that lists it.
+extends: Postgres.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: alert_rule_state }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  internalColumns:
+    id: { type: text, primaryKey: true, nullable: false }
+    group_id: { type: text, nullable: false }
+    rule: { type: text, nullable: false }
+    fingerprint: { type: text, nullable: false }
+    doc: { type: text, nullable: false }
+  indexes: !cel >-
+    { 'alert_rules_' + self.table + '_group': { 'columns': ['group_id'] } }
+---
+kind: Telo.Definition
+metadata:
+  name: Store
+  description: >-
+    A rule store in two PostgreSQL tables on the same connection as the application's data. Changes and
+    the handlers they announce share one transaction, and replicas lease groups under fenced leases.
+capability: Telo.Provider
+extends: AlertRulesSql.Store
+controllers: [pkg:telo/local/js?path=./nodejs/alert-rules-postgres.mjs&local_path=./nodejs/src/index.ts#Store]
+# Narrows the storage slots to this engine's own kinds.
+schema:
+  type: object
+  required: [connection, schema, groups, state]
+  additionalProperties: false
+  examples:
+    - connection: !ref db
+      schema: !ref appSchema
+      groups: !ref ruleGroups
+      state: !ref ruleState
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's tables live on.
+      x-telo-ref: { kind: Postgres.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: The schema that lists the store's tables, on the same connection. It creates and migrates them.
+      x-telo-ref: { kind: Postgres.Schema, use: dependency }
+    groups:
+      title: Groups table
+      description: The table the rule groups, their leases and their versions are stored in.
+      x-telo-ref: { kind: Self.GroupTable, use: dependency }
+    state:
+      title: State table
+      description: The table the series states are stored in.
+      x-telo-ref: { kind: Self.StateTable, use: dependency }

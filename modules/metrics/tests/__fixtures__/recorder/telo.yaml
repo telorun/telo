@@ -1,0 +1,41 @@
+# A stand-in for a recording rule: calls its source at an instant and hands the
+# answer to `record` as its `samples`, so a query's labels are held to a gauge's.
+# Either slot takes any executable whose input contract declares what it passes.
+kind: Telo.Library
+metadata:
+  name: RecorderFixture
+  version: 1.0.0
+  description: Calls a source at an instant and writes what it answers through a record target, for tests.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../.. }
+exports: { kinds: [Recorder] }
+---
+kind: Telo.Definition
+metadata:
+  name: Recorder
+  description: Calls `source` with `{ time }` and `record` with `{ time, samples }`, the samples being the `samples` the source answered; answers what `record` answered.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./recorder.mjs&local_path=./recorder.ts#Recorder]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [time]
+    properties: { time: { x-telo-type: Telo.Timestamp } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [source, record]
+  properties:
+    source:
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputType: { type: object, properties: { time: { x-telo-type: Telo.Timestamp } } }
+        outputTo: { slot: /record, member: samples, from: /samples }
+    record:
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        inputType: { type: object, properties: { time: { x-telo-type: Telo.Timestamp } } }

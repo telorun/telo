@@ -8,7 +8,10 @@ import { withReachedFragmentDefs } from "@telorun/analyzer";
 import { canonicalTypeSchemaId, mergeTypeSchemas, RuntimeError } from "@telorun/sdk";
 import { ruleCondition } from "../../type-rule-condition.js";
 import { refuseInvalidCompletedWhen } from "../resource-definition/completed-when-guard.js";
+import { refuseInvalidOutputTo } from "../resource-definition/output-to-guard.js";
+import { refuseInvalidRestInputs } from "../resource-definition/rest-inputs-guard.js";
 import { refuseInPlaceCycleShape } from "../resource-definition/in-place-cycle-guard.js";
+import { refuseSchemaExpressionAnnotations } from "../resource-definition/schema-expression-guard.js";
 
 /**
  * `Telo.JsonSchema` — a named data shape.
@@ -71,6 +74,8 @@ export async function create(
   const qualifiedName = `${resource.metadata.module}.${resource.metadata.name}`;
   const ownSchema = resource.schema as Record<string, unknown>;
   refuseInvalidCompletedWhen(resource, ownSchema, ctx);
+  refuseInvalidOutputTo(resource, ownSchema, ctx);
+  refuseInvalidRestInputs(resource, ownSchema);
 
   let schema: Record<string, unknown> = ownSchema;
 
@@ -104,6 +109,14 @@ export async function create(
       ctx.lookupSchema(id),
     );
   }
+
+  refuseSchemaExpressionAnnotations(
+    resource.kind,
+    String(resource.metadata.name),
+    ownSchema,
+    (id) => ctx.lookupSchema(id) as Record<string, any> | undefined,
+    false,
+  );
 
   const rules = (Array.isArray(resource.rules) ? resource.rules : []) as TypeRule[];
 

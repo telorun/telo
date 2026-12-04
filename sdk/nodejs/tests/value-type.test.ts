@@ -96,6 +96,19 @@ describe("value-type vocabulary", () => {
     expect(hostPath({ base: "integer", fromHost: "working-directory" })).toThrow(/needs a 'string' base/);
     expect(hostPath({ fromHost: "home-directory" })).toThrow(/is not an anchor this runtime knows/);
   });
+
+  it("reads a plain schema beside an encoding, and refuses one missing or anywhere else", () => {
+    expect(VALUE_TYPES.get("Telo.Timestamp")!.plainSchema).toEqual({ type: "string", format: "date-time" });
+    const entry = (fields: Record<string, unknown>) => () =>
+      parseValueTypeEntry("plain.json", { name: "Telo.Plain", description: "x", ...fields });
+    expect(entry({ representation: "instance", binding: "timestamp", encoding: "rfc3339" })).toThrow(/needs 'plainSchema'/);
+    expect(entry({ representation: "json", base: "string", plainSchema: { type: "string" } })).toThrow(
+      /takes no 'binding', 'encoding' or 'plainSchema'/,
+    );
+    expect(entry({ representation: "instance", binding: "stream", live: true, plainSchema: {} })).toThrow(
+      /takes no 'encoding' or 'plainSchema'/,
+    );
+  });
 });
 
 describe("a value type with members", () => {
@@ -105,6 +118,7 @@ describe("a value type with members", () => {
       representation: "instance",
       binding: "url",
       encoding: "url-text",
+      plainSchema: { type: "string" },
       description: "x",
       ...fields,
     });
@@ -192,6 +206,7 @@ describe("a value type's integer form", () => {
         representation: "instance",
         binding: "duration",
         encoding: "cel-duration",
+        plainSchema: { type: "string" },
         integerForm,
         description: "x",
         ...extra,
@@ -199,7 +214,7 @@ describe("a value type's integer form", () => {
     expect(entry({ unit: "y" })).toThrow(/'0y' does not decode/);
     expect(entry({ unit: "ms", base: 1 })).toThrow(/exactly 'unit'|takes no 'base'/);
     expect(entry({ units: "ms" })).toThrow(/exactly 'unit'/);
-    expect(entry({ unit: "ms" }, { live: true, encoding: undefined })).toThrow(
+    expect(entry({ unit: "ms" }, { live: true, encoding: undefined, plainSchema: undefined })).toThrow(
       /'integerForm' belongs to a non-live 'instance'/,
     );
   });
@@ -213,6 +228,7 @@ describe("a value type's bound parameters", () => {
         representation: "instance",
         binding: "duration",
         encoding: "cel-duration",
+        plainSchema: { type: "string" },
         parameters,
         description: "x",
         ...extra,
@@ -225,7 +241,7 @@ describe("a value type's bound parameters", () => {
         { name: "b", bound: "minimum" },
       ]),
     ).toThrow(/at most one parameter may declare 'bound: minimum'/);
-    expect(entry([{ name: "min", bound: "minimum" }], { representation: "json", base: "integer", binding: undefined, encoding: undefined })).toThrow(
+    expect(entry([{ name: "min", bound: "minimum" }], { representation: "json", base: "integer", binding: undefined, encoding: undefined, plainSchema: undefined })).toThrow(
       /'bound' belongs to a parameter of a non-live 'instance' with an 'encoding'/,
     );
   });

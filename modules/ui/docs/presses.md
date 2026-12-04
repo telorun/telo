@@ -95,7 +95,7 @@ unknown kind is.
 
 A destination's delegated values — `href`, `pathParams`, `queryParams` — read the
 roots bound where its `to` is written (`row`, `data`, `query`, `params`,
-`values`, `result`, `input`), each typed as that place types it: a misspelt
+`values`, `result`, `input`, `form`), each typed as that place types it: a misspelt
 member is `CEL_UNKNOWN_FIELD`. A root the place does not bind is
 `CEL_UNKNOWN_IDENTIFIER`, naming the resource holding the `to`:
 

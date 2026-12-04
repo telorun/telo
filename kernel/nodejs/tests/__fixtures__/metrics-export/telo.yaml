@@ -1,0 +1,21 @@
+# Metrics through the built-in log metric sink: every exported point becomes
+# one JSON record on stdout. `EXPORT_METRICS=false` leaves the sink unattached.
+kind: Telo.Application
+metadata: { name: MetricsExportApp, version: 1.2.0 }
+variables: { exportMetrics: { env: EXPORT_METRICS, type: boolean, default: true } }
+logging:
+  sinks:
+    - { kind: Telo.ConsoleSink, destination: stdout, encoding: json }
+metrics:
+  sinks:
+    - sink: { kind: Telo.LogMetricSink, interval: 1s }
+      when: !cel "variables.exportMetrics"
+---
+kind: Telo.Value
+metadata: { name: greet }
+value: hello
+---
+kind: Telo.Sequence
+metadata: { name: refuse }
+steps:
+  - { name: fail, throw: { code: ERR_REFUSED, message: refused } }

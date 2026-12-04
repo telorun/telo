@@ -1,0 +1,20 @@
+kind: Telo.Library
+metadata:
+  name: UiInvalidKeyValuePromptFixedLib
+  version: 1.0.0
+  description: Test fixture exporting one prompt whose key-value field is refused.
+imports: { Ui: ../../../../../ }
+exports: { resources: [subject] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Model }
+schema:
+  type: object
+  properties:
+    meta: { type: object, properties: { a: { type: string } }, additionalProperties: { type: string } }
+---
+kind: Ui.Prompt
+metadata: { name: subject }
+model: !ref Model
+fields:
+  - { kind: Ui.KeyValueField, property: meta }

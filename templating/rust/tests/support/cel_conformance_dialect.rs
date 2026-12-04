@@ -69,8 +69,10 @@ fn text(value: &str) -> CelValue {
     CelValue::String(value.into())
 }
 
-/// The conformance handler set: each answers its own name and the typed-frame text of every
-/// argument it was handed, and is defined only over values the typed frame writes.
+/// The conformance handler set, by each handler's declared result: one returning `string`
+/// answers its own name and the typed-frame text of every argument it was handed (defined
+/// only over values the typed frame writes), one returning `map` the one-entry map of its
+/// name to the list of its arguments as it received them.
 pub fn conformance_handlers() -> CelHandlers {
     let one = |name: &'static str| -> Option<Arc<dyn Fn(&str) -> Result<String, CatalogRefusal> + Send + Sync>> {
         Some(Arc::new(move |value: &str| frame_args(name, &[text(value)])))
@@ -87,6 +89,9 @@ pub fn conformance_handlers() -> CelHandlers {
         base64_decode: one("base64Decode"),
         json: Some(Arc::new(|value: &CelValue| frame_args("json", std::slice::from_ref(value)))),
         join_path: Some(Arc::new(|base: &str, relative: &str| frame_args("joinPath", &[text(base), text(relative)]))),
+        plain_schema: Some(Arc::new(|schema: &CelValue| {
+            Ok(CelValue::Record([("plainSchema", CelValue::List(vec![schema.clone()].into()))].into_iter().collect()))
+        })),
     }
 }
 

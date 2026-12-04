@@ -1,3 +1,4 @@
+import { importerDefResolver } from "./extends-resolution.js";
 import { localRefName } from "./ref-sentinel-target.js";
 import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
 import { isEntryOwned } from "./entry-ownership.js";
@@ -292,8 +293,7 @@ export function validateTemplateBody(
     }
 
     // --- targets: the entries a run starts ---
-    const resolveDef: DefResolver = (k) =>
-      registry.resolve(aliases.resolveKind(k) ?? k) ?? registry.resolve(k);
+    const resolveDef: DefResolver = importerDefResolver(registry, aliases);
     const capability = inheritedCapability(m as ResourceDefinition, resolveDef);
     const definingScope = moduleAliasScope(meta, aliases, aliasesByModule);
     const capabilityOf = (kind: string): string | undefined => {

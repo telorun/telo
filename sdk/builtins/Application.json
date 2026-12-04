@@ -2,7 +2,7 @@
   "kind": "Telo.Definition",
   "metadata": {
     "name": "Application",
-    "description": "A runnable entry point: the module a runtime starts. Declares its imports, the variables, secrets, ports and needs it reads from its host and command line, its boot sequence, logging and tracing destinations, the translations of its texts, and the runtime range it is verified against."
+    "description": "A runnable entry point: the module a runtime starts. Declares its imports, the variables, secrets, ports and needs it reads from its host and command line, its boot sequence, logging, tracing and metrics destinations, the translations of its texts, and the runtime range it is verified against."
   },
   "capability": "Telo.Template",
   "schema": {
@@ -362,6 +362,104 @@
                   "additionalProperties": false
                 }
               ]
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "metrics": {
+        "type": "object",
+        "x-telo-eval": "compile",
+        "x-telo-unbound-calls": "the Application's metrics: block is resolved when the application is loaded, before any resource — any function among them — has been created",
+        "properties": {
+          "sinks": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "kind"
+                  ],
+                  "x-telo-ref": {
+                    "kind": "Telo.MetricSink",
+                    "use": "dependency"
+                  },
+                  "x-telo-inline": true
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "sink"
+                  ],
+                  "properties": {
+                    "sink": {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "x-telo-ref": {
+                        "kind": "Telo.MetricSink",
+                        "use": "dependency"
+                      },
+                      "x-telo-inline": true
+                    },
+                    "when": {
+                      "type": "boolean",
+                      "default": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "views": {
+            "description": "Reshape an instrument's exported stream: rename it, keep only some attribute keys, cap its series, change or drop its aggregation. Every view selecting an instrument yields a stream of its own.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "instrument"
+              ],
+              "properties": {
+                "instrument": {
+                  "description": "The instrument name the view selects; `*` matches any run of characters and `?` one character.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "scope": {
+                  "description": "The instrumentation scope the view selects (a module name, `telo` for the runtime); any scope when omitted.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "description": "The name the stream is exported under; only beside an instrument selector naming one instrument.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": {
+                  "description": "The description the stream is exported with.",
+                  "type": "string"
+                },
+                "attributes": {
+                  "description": "The attribute keys the stream keeps; every other key is dropped before aggregation.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "uniqueItems": true
+                },
+                "aggregation": {
+                  "$ref": "telo://manifest#/$defs/MetricAggregation"
+                },
+                "cardinalityLimit": {
+                  "description": "Most series the stream holds before new attribute sets fold into one overflow series; 2000 when omitted.",
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false
             }
           }
         },

@@ -1,0 +1,5 @@
+units:
+  modules/otlp: Added
+body: "Otlp.MetricSink exports the application's metrics over OTLP/HTTP, as protobuf or
+  JSON, optionally gzipped: batched, retried with backoff and Retry-After, dropping the
+  oldest batch when its buffer is full and counting every drop in telo.sink.dropped."

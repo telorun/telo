@@ -1,0 +1,36 @@
+kind: Telo.Application
+metadata:
+  name: AlertingDispatcherHold
+  version: 1.0.0
+  description: A running dispatcher holds the application open, and releases it when it stops.
+imports: { Alerting: ../, Fixture: ./__fixtures__/memory-store, Timer: ../../timer, Assert: ../../assert }
+targets: [!ref runDispatcher, !ref heldThenReleased]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Alerting.Receiver
+metadata: { name: primary }
+integrations: { page: { invoke: { kind: Fixture.Inbox } } }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref primary, groupWait: 0s, groupInterval: 100ms, repeatInterval: 1h }
+---
+kind: Telo.Sequence
+metadata: { name: runDispatcher }
+with:
+  - kind: Alerting.Dispatcher
+    metadata: { name: dispatcher }
+    manager: !ref manager
+targets: [!ref dispatcher]
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+---
+kind: Assert.Events
+metadata: { name: heldThenReleased }
+filter: [{ type: "Kernel.*" }]
+expect:
+  - { event: Kernel.Blocked, times: 1 }
+  - { event: Kernel.Unblocked, times: 1 }

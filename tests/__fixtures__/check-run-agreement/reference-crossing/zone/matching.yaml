@@ -1,0 +1,16 @@
+# The guarded operation's holder is another module's (`!ref Lib.holder`), and the
+# transaction is open on the connection that holder names (`!ref Lib.conn`).
+kind: Telo.Application
+metadata: { name: ReferenceCrossingZoneMatching, version: 1.0.0 }
+imports: { Lib: ./lib, Kinds: ../../root-zone/kinds, Sql: ../../../../../modules/sql }
+targets:
+  - invoke: !ref writesTx
+---
+kind: Sql.Transaction
+metadata: { name: writesTx }
+connection: !ref Lib.conn
+steps: !ref guarded
+---
+kind: Kinds.Guarded
+metadata: { name: guarded }
+holder: !ref Lib.holder

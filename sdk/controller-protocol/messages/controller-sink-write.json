@@ -12,7 +12,7 @@
         "minLength": 1
       },
       "record": {
-        "description": "A log record or a span record, as the sink's own contract declares."
+        "description": "A log record, a span record, or a metric sink's batch, as the sink's own contract declares."
       }
     },
     "required": [

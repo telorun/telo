@@ -1,0 +1,6 @@
+# A sum cannot aggregate a gauge's observations.
+kind: Telo.Application
+metadata: { name: MetricViewIncompatible, version: 1.0.0 }
+metrics:
+  views:
+    - { instrument: process.uptime, aggregation: { sum: {} } }

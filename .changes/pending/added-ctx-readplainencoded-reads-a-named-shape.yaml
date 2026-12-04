@@ -1,0 +1,8 @@
+units:
+  sdk: Added
+  kernel: Added
+body: "ctx.readPlainEncoded reads a named shape the schema references ($ref:
+  \"telo://<Alias>/<Shape>\") in the resource's module scope, decoding the instance
+  types beneath it, and ctx.lookupSchema accepts such a reference. plainSchemaWithShapes
+  answers a schema's plain encoding together with every named shape it reaches, each as
+  a document of its own, so a validator outside Telo can register them."

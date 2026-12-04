@@ -15,7 +15,7 @@ metadata:
 requires:
   # The checks resolve the renderer's built entries through ui-react;
   # its floor is this module's.
-  telo: ">=0.142.0"
+  telo: ">=unreleased"
 restrictions:
   - requires: { telo: ">=0.142.0" }
     reason: The checks load the renderer's CEL engine through ctx.resolveBuiltinBrowserEntry, which kernels before this release lack.

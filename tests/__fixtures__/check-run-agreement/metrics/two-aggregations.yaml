@@ -1,0 +1,6 @@
+# A view naming two aggregations: a stream is aggregated one way.
+kind: Telo.Application
+metadata: { name: MetricViewTwoAggregations, version: 1.0.0 }
+metrics:
+  views:
+    - { instrument: telo.dispatch.duration, aggregation: { sum: {}, drop: {} } }

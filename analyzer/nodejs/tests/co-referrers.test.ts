@@ -91,6 +91,26 @@ describe("callsCoReferrers", () => {
     ]);
   }, 120_000);
 
+  it("warns at a listener no announce reaches, and not at one an announce reaches", async () => {
+    expect(await findings("unreached/telo.yaml", "CO_REFERRER_")).toEqual([
+      "CO_REFERRER_UNREACHED onLeft topic: Co.Listener 'onLeft' names Left at 'topic', but no dispatch through a 'callsCoReferrers' slot names that Left in this application, so it is never called.",
+    ]);
+  }, 120_000);
+
+  it("names an isolated library imported twice when the announce reaches another instance", async () => {
+    expect(await findings("unreached/twice.yaml", "CO_REFERRER_")).toEqual([
+      "CO_REFERRER_UNREACHED onJoined topic: Co.Listener 'onJoined' names Topic.Joined at 'topic', but no dispatch through a 'callsCoReferrers' slot names that Topic.Joined: the dispatch names another instance of it, because module 'IsolatedTopic' is imported more than once as isolated. Declare that library 'lifecycle: shared' so every import reaches one instance.",
+    ]);
+  }, 120_000);
+
+  it("does not warn where an announce in a template body names a target it cannot place", async () => {
+    expect(await findings("unreached/body.yaml", "CO_REFERRER_")).toEqual([]);
+  }, 120_000);
+
+  it("leaves a library's listener to whoever imports it", async () => {
+    expect(await findings("unreached/listening/telo.yaml", "CO_REFERRER_")).toEqual([]);
+  }, 120_000);
+
   it("draws each co-referrer call in the module graph, from a named and an inline declaration", async () => {
     const loaded = await loadFile(join(FIXTURES, "topology/telo.yaml"));
     const registry = new AnalysisRegistry();

@@ -50,12 +50,13 @@ export const SCOPE = [
  * a bare mention says nothing about the module. Their kinds and paths are still
  * refused. Compared in normalized form: lower case, separators removed.
  */
+// "metrics" is the kernel's own signal (the `metrics:` block), though a metrics module exists.
 const GENERIC_NAMES = new Set([
   "ai", "apikey", "app", "assert", "auth", "blob", "broadcast", "cache", "channel",
   "codec", "collection", "config", "console", "container", "crud", "crypto", "data",
   "datamodel", "desktop", "dev", "docker", "domain", "durable", "embedding",
   "filesystem", "font", "fs", "graph", "gzip", "html", "idempotency", "identity",
-  "image", "javascript", "lease", "log", "mediatype", "openai", "otlp", "pdf",
+  "image", "javascript", "lease", "log", "mediatype", "metrics", "openai", "otlp", "pdf",
   "postgres", "protection", "queue", "queues", "recordstream", "run", "scheduler",
   "session", "shell", "sql", "sqlite", "stream", "tar", "test", "timer", "type", "ui",
   "watch", "yaml",
@@ -76,7 +77,12 @@ const git = (...args) =>
     .split("\n")
     .filter(Boolean);
 
-const trackedFiles = () => git("ls-files", "--cached", "--others", "--exclude-standard");
+const trackedFiles = () => {
+  const deleted = new Set(git("ls-files", "--deleted"));
+  return git("ls-files", "--cached", "--others", "--exclude-standard").filter(
+    (file) => !deleted.has(file),
+  );
+};
 const manifestFiles = (tracked) => tracked.filter((file) => /\.ya?ml$/.test(file));
 
 const normalize = (name) => name.toLowerCase().replace(/[-_]/g, "");

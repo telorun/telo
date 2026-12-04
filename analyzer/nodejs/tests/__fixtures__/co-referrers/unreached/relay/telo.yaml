@@ -1,0 +1,16 @@
+# A kind whose template body announces the topic of the library's own import of
+# the topic library.
+kind: Telo.Library
+metadata: { name: TopicRelay }
+imports: { Co: ../../kinds, Topic: ../topic }
+exports: { kinds: [Relayer] }
+---
+kind: Telo.Definition
+metadata: { name: Relayer }
+capability: Telo.Invocable
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Co.Announce
+    metadata: { name: inner }
+    topic: !ref Topic.Joined
+invoke: !ref inner

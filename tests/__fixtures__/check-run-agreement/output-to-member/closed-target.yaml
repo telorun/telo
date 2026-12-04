@@ -1,0 +1,12 @@
+# The record target's closed contract declares only `time`: the `samples` the
+# recorder hands it from its source is undeclared.
+kind: Telo.Application
+metadata: { name: OutputToMemberClosedTarget, version: 1.0.0 }
+imports: { Acme: ../../output-to-member/kinds.yaml }
+targets:
+  - invoke: !ref recorder
+---
+kind: Acme.Recorder
+metadata: { name: recorder }
+source: { kind: Acme.Feed }
+record: { kind: Acme.ClosedSink }

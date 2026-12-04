@@ -1,0 +1,12 @@
+units:
+  analyzer: Added
+body: "x-telo-synthesized-schema lets a kind state, per node shape of a tree-shaped
+  value, the JSON Schema its result has (from, schema, pick, omit, add, merge, either,
+  cases); x-telo-value-schema-from, x-telo-context-ref-from and x-telo-context-from read
+  what it computes, so a consumer of a query result is typed from the query tree.
+  x-telo-property-name-of holds a string to the properties such a schema declares
+  (PROPERTY_NAME_UNDECLARED); a malformed annotation is SYNTHESIZED_SCHEMA_INVALID /
+  PROPERTY_NAME_OF_INVALID, a dependency's at the import reaching it. Resource and
+  referrer rules take kinds: { <name>: [<Alias>.<Kind>] } and a condition asks
+  satisfies(<bound declaration>, kinds.<name>), true when the declaration is of a listed
+  kind or one extending it."

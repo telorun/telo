@@ -6,8 +6,8 @@
 
 use std::sync::Arc;
 
-use telo_templating::{build_cel_environment, build_cel_language_environment, CelHandlers};
-use telorun_cel::{CelEnvironment, CelEvaluateError, CelHostValue, EvaluateOptions, PropertyMap};
+use telo_templating::{build_cel_environment, build_cel_language_environment, cel_function_catalog, dialect_supplied_libraries, CelHandlers};
+use telorun_cel::{catalog_known_libraries, catalog_library_members, CelEnvironment, CelEvaluateError, CelHostValue, EvaluateOptions, PropertyMap};
 use telorun_cel_value::{CelTimestamp, CelValue};
 
 fn s(text: &str) -> CelValue {
@@ -93,6 +93,63 @@ fn registers_stream_as_a_live_handle_carried_through_with_no_member_to_read() {
     assert_eq!(diagnostics[0].code.as_str(), "CEL_TYPE_ERROR");
     assert_eq!(diagnostics[0].message, "Stream holds no members");
     assert_eq!((diagnostics[0].range.start, diagnostics[0].range.end), (6, 10));
+}
+
+/// `plainSchema` is answered by the SDK's plain form unless the host supplies a handler.
+#[test]
+fn answers_plain_schema_by_the_sdks_plain_form_by_default() {
+    let lowered = eval(&dialect(), "plainSchema({'title': 'Home', 'x-telo-type': 'Telo.Url'})");
+    let expected = eval(&dialect(), "{'title': 'Home', 'type': 'string', 'format': 'uri'}");
+    assert_eq!(lowered, expected);
+}
+
+/// A literal per parameter type a dialect-supplied function's signature names; a type
+/// missing here fails the test, so a new member is given an argument rather than skipped.
+fn sample_call(signature: &str) -> String {
+    let (name, rest) = signature.split_once('(').unwrap();
+    let parameters = rest.split_once("):").unwrap().0;
+    let args: Vec<&str> = parameters
+        .split(',')
+        .map(str::trim)
+        .filter(|parameter| !parameter.is_empty())
+        .map(|parameter| match parameter.split('<').next().unwrap() {
+            "map" => "{'type': 'string'}",
+            "string" => "'a'",
+            "dyn" => "1",
+            other => panic!("no sample argument for '{other}' in {signature}"),
+        })
+        .collect();
+    format!("{name}({})", args.join(", "))
+}
+
+#[test]
+fn answers_every_dialect_supplied_function_with_no_handler_and_leaves_the_rest_to_the_host() {
+    let catalog = cel_function_catalog();
+    let supplied = dialect_supplied_libraries();
+    let known = catalog_known_libraries(&catalog);
+    let mut members = Vec::new();
+    for (name, version) in &supplied {
+        assert!(known.iter().any(|library| library.name == *name && library.versions.contains(version)), "{name} v{version}");
+        members.extend(catalog_library_members(name, *version, &catalog));
+    }
+    assert!(!members.is_empty());
+    let env = dialect();
+    let mut others = 0;
+    for entry in catalog.iter().filter(|entry| entry.host_backed) {
+        for signature in entry.signatures.iter().filter(|signature| signature.starts_with(&format!("{}(", entry.name))) {
+            let answer = env.evaluate(&sample_call(signature), &(), &EvaluateOptions::default());
+            if members.contains(&entry.name) {
+                assert!(answer.is_ok(), "{signature}: {answer:?}");
+            } else {
+                others += 1;
+                match answer {
+                    Err(CelEvaluateError::Evaluation(error)) => assert_eq!(error.code.as_str(), "unbound_function", "{signature}"),
+                    other => panic!("{signature} answered {other:?}"),
+                }
+            }
+        }
+    }
+    assert!(others > 0);
 }
 
 /// A difference: Node's stub handlers throw `sha256() is not available in this
@@ -223,7 +280,7 @@ fn routes_hashing_and_base64_through_host_handlers() {
 }
 
 /// The dialect's listing, as Node lists it: the types in registration order, and as many
-/// functions — the language's 214 and the dialect's 307.
+/// functions — the language's 214 and the dialect's 308.
 #[test]
 fn lists_the_dialects_types_in_nodes_order_and_its_functions_at_nodes_count() {
     let definitions = dialect().definitions();
@@ -251,7 +308,7 @@ fn lists_the_dialects_types_in_nodes_order_and_its_functions_at_nodes_count() {
     .map(|(name, ty)| (name.to_owned(), ty.to_owned()))
     .collect();
     assert_eq!(url_fields, expected);
-    assert_eq!(definitions.functions.len(), 307);
+    assert_eq!(definitions.functions.len(), 308);
     assert_eq!(build_cel_language_environment().definitions().functions.len(), 214);
     let conversions: Vec<String> =
         dialect().functions_named("string").into_iter().map(|function| function.signature).collect();

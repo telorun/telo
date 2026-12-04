@@ -17,6 +17,7 @@ import {
 } from "@telorun/analyzer";
 import { isCompiledValue, RuntimeError, type ResourceManifest } from "@telorun/sdk";
 import { CEL_ENGINE, isTaggedSentinel, makeTaggedSentinel } from "@telorun/templating";
+import { writtenLoopBindingsOf } from "./controllers/resource-definition/template-instance-expansion.js";
 
 /**
  * A DELEGATED FIELD IS JUDGED AND PREPARED HERE, NEVER EVALUATED.
@@ -29,8 +30,10 @@ import { CEL_ENGINE, isTaggedSentinel, makeTaggedSentinel } from "@telorun/templ
  * the analyzer's one writer produces. The kernel never folds an expression: one
  * reading no root is still delivered as an expression.
  *
- * Nothing but `variables` is substituted, so no secret, resource reading or
- * need value can reach a delivered value: a read of any of them is refused.
+ * Nothing but `variables` and the bindings of the loops an emitted item's
+ * expression closes over is substituted, so no secret, resource reading or need
+ * value can reach a delivered value: a read of any of them is refused, and so is
+ * a read of a binding reaching a resource or a reference.
  */
 
 /** Where an expression a wrapper forwarded was written, by the leaf that stands
@@ -140,7 +143,13 @@ export function judgeDelegatedFields(
       column: position?.column ?? 1,
     };
   };
-  const writing: DelegatedWriting = { variables: host.variables, declaredVariables: host.declaredVariables, moduleNames: host.moduleNames, locate: written };
+  const writing: DelegatedWriting = {
+    variables: host.variables,
+    declaredVariables: host.declaredVariables,
+    moduleNames: host.moduleNames,
+    locate: written,
+    loopBindings: writtenLoopBindingsOf,
+  };
   for (const field of fields) {
     const environment = host.environment(field.site.environment);
     if (!environment) {

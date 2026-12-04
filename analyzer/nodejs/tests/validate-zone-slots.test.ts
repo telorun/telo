@@ -1,7 +1,7 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
-import { readProvidesZone, readRequiresZone } from "../src/zone-slot.js";
-import { validateZoneSlotDeclarations } from "../src/validate-zone-slots.js";
+import { readProvidesZone, readRequiresZone, readZoneEnlists } from "../src/zone-slot.js";
+import { validateZoneSlotDeclarations, zoneEnlistsHopIssues } from "../src/validate-zone-slots.js";
 
 /** A definition whose one slot carries the given annotations. */
 function withSlot(annotations: Record<string, unknown>): ResourceManifest {
@@ -129,14 +129,21 @@ describe("validate-zone-slots — x-telo-requires-zone", () => {
     ).toEqual([]);
   });
 
-  it("rejects an object with no `zone` — the requirement would be silently unenforced", () => {
+  it("rejects an object with neither `zone` nor `attributes` — the requirement would be silently unenforced", () => {
     const annotation = { "x-telo-requires-zone": { key: "/connection" } };
-    const found = messages(withSlot(annotation));
-    expect(found).toHaveLength(1);
-    expect(found[0]).toMatch(/declares no 'zone'/);
+    const issues = validateZoneSlotDeclarations(withSlot(annotation));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.message).toMatch(/names neither a 'zone' nor any 'attributes'/);
+    expect(issues[0]!.refusedAtRegistration).toBe(true);
     // The reader drops it entirely, so without this check nothing statically
     // reports it and the resource throws at dispatch instead.
     expect(readRequiresZone(annotation)).toBeUndefined();
+  });
+
+  it("accepts a kindless requirement naming attributes, read with no zone", () => {
+    const annotation = { "x-telo-requires-zone": { key: "/connection", attributes: ["atomic"] } };
+    expect(messages(withSlot(annotation))).toEqual([]);
+    expect(readRequiresZone(annotation)).toEqual({ key: ["/connection"], attributes: ["atomic"] });
   });
 
   it("rejects a key that is not a pointer, where the two halves would disagree", () => {
@@ -184,5 +191,45 @@ describe("validate-zone-slots — x-telo-requires-zone", () => {
       },
     } as unknown as ResourceManifest;
     expect(validateZoneSlotDeclarations(nested)).toHaveLength(1);
+  });
+});
+
+describe("validate-zone-slots — x-telo-zone-enlists", () => {
+  /** A definition with a reference slot `connection`, a plain field `label`
+   *  and the given schema-root annotation. */
+  const enlisting = (value: unknown): ResourceManifest =>
+    ({
+      kind: "Telo.Definition",
+      metadata: { name: "Store", module: "test" },
+      capability: "Telo.Provider",
+      schema: {
+        type: "object",
+        "x-telo-zone-enlists": value,
+        properties: {
+          connection: { "x-telo-ref": { kind: "Self.Connection", use: "dependency" } },
+          label: { type: "string" },
+        },
+      },
+    }) as unknown as ResourceManifest;
+  const all = (m: ResourceManifest): string[] =>
+    [...validateZoneSlotDeclarations(m), ...zoneEnlistsHopIssues(m, undefined)].map((i) => i.message);
+
+  it("accepts a pointer or a list of pointers starting at a reference property", () => {
+    expect(all(enlisting("/connection"))).toEqual([]);
+    expect(all(enlisting(["/connection", "/connection/store"]))).toEqual([]);
+    expect(readZoneEnlists(enlisting(["/connection"]).schema as Record<string, unknown>)).toEqual(["/connection"]);
+  });
+
+  it("rejects a value that is no pointer, an empty list and a first hop that is no reference property", () => {
+    expect(all(enlisting("connection"))[0]).toMatch(/not a self-relative JSON Pointer/);
+    expect(all(enlisting([]))[0]).toMatch(/empty list/);
+    expect(all(enlisting("/label"))[0]).toMatch(/'label' is not a reference property/);
+    expect(all(enlisting("/missing"))[0]).toMatch(/'missing' is not a reference property/);
+  });
+
+  it("rejects it anywhere but the schema root", () => {
+    const found = messages(withSlot({ "x-telo-zone-enlists": "/connection" }));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/not at the kind's schema root/);
   });
 });

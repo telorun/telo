@@ -1,0 +1,138 @@
+/**
+ * `CONTRACT_SLOT_INPUTS_UNDECLARED` — every member a reference slot's HOLDER
+ * passes its target must be declared by the target's resolved input contract:
+ * the members the slot's `x-telo-ref` `inputType` names, and the member a
+ * sibling slot's `outputTo` fills with its own target's output.
+ *
+ * A slot may accept any kind (`Telo.Executable`), so whether a target takes
+ * what its holder hands it is known only at the declaration, where both ends
+ * are. The contract is resolved as every call site resolves it — the
+ * instance's own `inputType`, then its kind's along `extends`, replacing — and
+ * an open contract (or none at all) that does not name the member refuses it
+ * too: the target would receive a member it never says it reads. A target
+ * whose contract the analysis cannot read — an unresolved kind or target, a
+ * reference it cannot follow, a library's kind-only stand-in whose concrete
+ * resource the importer supplies — gives no verdict.
+ *
+ * The member's TYPE is judged elsewhere: an `inputType` member by the call-site
+ * check (`CONTRACT_INPUTS_MISMATCH`), a fed one by the `outputTo` comparison at
+ * the source.
+ *
+ * Browser-safe: no Node built-ins.
+ */
+import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
+import type { AliasResolver } from "./alias-resolver.js";
+import type { DeclarationRequests } from "./declaration-requests.js";
+import { slotHolderInputs, type SlotHolderInputs } from "./derived-slots.js";
+import type { DefinitionRegistry } from "./definition-registry.js";
+import { effectiveContractField } from "./extends-resolution.js";
+import { analyzerContractScope, resolveContract } from "./invocation-contract.js";
+import { holderInputNames } from "./ref-slot.js";
+import type { ReachSite } from "./reference-reach.js";
+import { isInjectedDeclaration } from "./resource-input.js";
+import { isResolvedReference } from "./resolved-reference.js";
+import { followSchemaReferences, type NamedShapeLookup } from "./schema-reference.js";
+import { targetLabel, type ReferenceOutputIssue } from "./validate-reference-output.js";
+import type { CallScopes } from "./validate-step-inputs.js";
+import { safeRegExp } from "./value-schema-walk.js";
+
+type Schema = Record<string, any>;
+
+export const HOLDER_MEMBER_UNDECLARED = "CONTRACT_SLOT_INPUTS_UNDECLARED";
+
+const isSchema = (node: unknown): node is Schema => !!node && typeof node === "object" && !Array.isArray(node);
+
+/**
+ * Whether `contract` declares the member `name`: under `properties`, by a
+ * `patternProperties` pattern, or in any `allOf` / `anyOf` / `oneOf` part,
+ * references followed through `lookup`. Undefined where a reference on the way
+ * cannot be followed, so nothing is decided.
+ */
+export function contractDeclaresMember(
+  contract: Schema,
+  name: string,
+  lookup: NamedShapeLookup | undefined,
+  document: Schema | undefined = contract,
+  seen: Set<object> = new Set(),
+): boolean | undefined {
+  const { node, document: within } = followSchemaReferences(contract, document, lookup);
+  if (typeof node.$ref === "string") return undefined;
+  if (seen.has(node)) return false;
+  seen.add(node);
+  if (isSchema(node.properties) && isSchema(node.properties[name])) return true;
+  if (isSchema(node.patternProperties)) {
+    for (const pattern of Object.keys(node.patternProperties)) if (safeRegExp(pattern)?.test(name)) return true;
+  }
+  let unread = false;
+  for (const key of ["allOf", "anyOf", "oneOf"] as const) {
+    if (!Array.isArray(node[key])) continue;
+    for (const part of node[key] as unknown[]) {
+      if (!isSchema(part)) continue;
+      const declares = contractDeclaresMember(part, name, lookup, within, seen);
+      if (declares === true) return true;
+      if (declares === undefined) unread = true;
+    }
+  }
+  return unread ? undefined : false;
+}
+
+/** One member the holder passes, and the sibling whose output fills it. */
+interface PassedMember {
+  readonly member: string;
+  readonly from?: string;
+}
+
+function passedMembers(holder: SlotHolderInputs): PassedMember[] {
+  const out: PassedMember[] = holderInputNames(holder).map((member) => ({ member }));
+  for (const { member, from } of holder.fed) if (!out.some((known) => known.member === member)) out.push({ member, from });
+  return out;
+}
+
+/**
+ * The members the holder of `site`'s slot passes that its target's resolved
+ * input contract does not declare — one issue each, at the slot. Empty when
+ * the slot's holder passes nothing, or when the target or its contract cannot
+ * be read. `resolveTarget` resolves the reference as written at the site.
+ */
+export function undeclaredHolderMemberIssuesAt(
+  manifest: Record<string, any>,
+  site: ReachSite,
+  types: DeclarationRequests,
+  defs: DefinitionRegistry,
+  aliases: AliasResolver,
+  scopes: CallScopes,
+  resolveTarget: (reference: Record<string, any>, path?: string) => Record<string, any> | undefined,
+): ReferenceOutputIssue[] {
+  const holder = slotHolderInputs(site);
+  const reference = site.data;
+  if (!holder || !isResolvedReference(reference)) return [];
+  const target = resolveTarget(reference as Record<string, any>, site.path);
+  if (!target || isInjectedDeclaration(target as ResourceManifest)) return [];
+  const contractScope = analyzerContractScope(defs, aliases, scopes, types);
+  const readingModule = (manifest.metadata as { module?: string } | undefined)?.module;
+  const definition = contractScope.resolveIn((reference as Record<string, any>).kind, readingModule) as ResourceDefinition | undefined;
+  if (!definition) return [];
+  const contract = resolveContract("inputType", target, definition, contractScope)?.schema;
+  if (!contract) {
+    // A contract written but not resolved is unread, never absent.
+    const written = target.inputType ?? effectiveContractField(definition, contractScope.resolveDefinition, "inputType");
+    if (written !== undefined && written !== null) return [];
+  }
+  const lookup = (id: string) => defs.schemaForId(id);
+  const label = targetLabel(target);
+  const out: ReferenceOutputIssue[] = [];
+  for (const { member, from } of passedMembers(holder)) {
+    if (contract && contractDeclaresMember(contract, member, lookup) !== false) continue;
+    const how = from === undefined ? "itself" : `from the output of '${from}'`;
+    out.push({
+      path: site.path,
+      message:
+        `the slot at '${site.path}' passes '${member}' to ${label} ${how}, but ` +
+        (contract
+          ? `its input contract declares no member '${member}'`
+          : `it declares no input contract, so it declares no member '${member}'`) +
+        `. Declare '${member}' in the input contract of ${label}, or reference a resource whose input contract declares it.`,
+    });
+  }
+  return out;
+}

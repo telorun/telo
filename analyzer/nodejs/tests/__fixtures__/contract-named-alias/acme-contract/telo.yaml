@@ -1,0 +1,18 @@
+# A contract: an abstract store and a concrete kind holding a slot of it.
+kind: Telo.Library
+metadata: { name: Acme }
+exports: { kinds: [Store, Write] }
+---
+kind: Telo.Abstract
+metadata: { name: Store }
+capability: Telo.Provider
+schema: { type: object, required: [label], properties: { label: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Write }
+capability: Telo.Invocable
+controllers: [pkg:npm/none@0.0.0]
+schema:
+  type: object
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }

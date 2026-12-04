@@ -110,7 +110,11 @@ export class KernelLogging {
     return this.pipeline.errorValueOf(thrown, scope ?? this.#rootScope);
   }
 
+  /** Told of every counted drop — the kernel records it as `telo.sink.dropped`. */
+  onDrop: ((sinkId: string, cause: DropCause, count: number) => void) | undefined;
+
   recordDrop(sinkId: string, cause: DropCause, count = 1): void {
+    this.onDrop?.(sinkId, cause, count);
     // Routed through the pipeline so the recovery warning §10.4 requires is
     // emitted as an ordinary record and reaches every sink.
     this.pipeline.recordDrop(sinkId, cause, count);

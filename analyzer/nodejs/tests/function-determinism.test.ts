@@ -472,3 +472,137 @@ body: !cel "${body}"`;
     );
   });
 });
+
+describe("a catalog function Telo's dialect supplies everywhere", () => {
+  const URL_FORMAT = "plainSchema({'x-telo-type': 'Telo.Url'}).format";
+  const rules = (condition: string, extra = "") => `kind: Telo.Library
+metadata: { name: Plain, version: 0.1.0 }
+---
+kind: Telo.Function
+metadata: { name: urlFormat }
+returns:
+  schema: { type: string }
+body: !cel "${URL_FORMAT}"
+---
+kind: Telo.Function
+metadata: { name: digest }
+returns:
+  schema: { type: string }
+body: !cel "sha256('a')"
+---
+kind: Telo.Function
+metadata: { name: fresh }
+returns:
+  schema: { type: string }
+body: !cel "uuidv4()"
+---
+kind: Telo.Definition
+metadata: { name: Link }
+capability: Telo.Provider
+schema:
+  type: object
+  properties:
+    format: { type: string }
+  x-telo-resource-rules:
+    - condition: !cel "${condition}"
+      code: LINK_FORMAT
+      message: a link's format is a URL's
+  x-telo-referrer-rules:
+    - condition: !cel "plainSchema({'x-telo-type': 'Telo.Url'}).format == self.format"
+      code: LINK_REFERENCED_FORMAT
+      message: a referenced link's format is a URL's
+controllers:
+  - ${NATIVE}#Link
+---
+kind: Self.Link
+metadata: { name: wrong }
+format: date-time
+---
+kind: Telo.Definition
+metadata: { name: Page }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    link:
+      x-telo-ref: { kind: Self.Link, use: dependency }
+controllers:
+  - ${NATIVE}#Page
+---
+kind: Self.Page
+metadata: { name: page }
+link: !ref wrong
+${extra}`;
+
+  it("is evaluated by a resource rule and a referrer rule", async () => {
+    expect(await check(rules(`${URL_FORMAT} == self.format`))).toEqual([
+      ["RESOURCE_RULE_VIOLATED", "Self.Link/wrong: a link's format is a URL's"],
+      ["REFERRER_RULE_VIOLATED", expect.stringContaining("a referenced link's format is a URL's")],
+    ]);
+  });
+
+  it("leaves a function body calling it evaluable, while one only the host supplies or a volatile one is refused", async () => {
+    const diagnostics = await check(rules("Self.urlFormat() == self.format && Self.digest() != '' && Self.fresh() != ''"));
+    expect(diagnostics.filter(([code]) => code === "RESOURCE_RULE_INVALID").map(([, message]) => message)).toEqual([
+      expect.stringContaining("calls 'Self.digest', which needs the runtime's host (Self.digest → sha256())"),
+      expect.stringContaining("calls 'Self.fresh', which re-evaluates per call (Self.fresh → uuidv4())"),
+    ]);
+    expect(await check(rules("Self.urlFormat() == self.format"))).toEqual([
+      ["RESOURCE_RULE_VIOLATED", "Self.Link/wrong: a link's format is a URL's"],
+      ["REFERRER_RULE_VIOLATED", expect.stringContaining("a referenced link's format is a URL's")],
+    ]);
+  });
+
+  const template = (key: string) => `kind: Telo.Library
+metadata: { name: Spliced, version: 0.1.0 }
+---
+kind: Telo.Definition
+metadata: { name: Shaped }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    fields: { type: object, additionalProperties: { type: integer } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: shaped }
+    value:
+      ...: !for-each
+        in: !cel "self.fields"
+        key: !cel "${key}"
+        emit: !cel "each.value"
+invoke: !ref shaped
+---
+kind: Self.Shaped
+metadata: { name: shaped }
+fields: { a: 1 }
+`;
+
+  it("may compute a template's splice key, where a function only the host supplies may not", async () => {
+    expect(await check(template(`${URL_FORMAT} + each.key`))).toEqual([]);
+    expect(await check(template("sha256(each.key)"))).toContainEqual([
+      "REPEAT_KEY_INVALID",
+      "Telo.Definition/Shaped: The 'key:' of '!for-each' cannot run before boot: 'sha256()' belongs to the 'hashing' library, which only the running host supplies.",
+    ]);
+  });
+
+  const choice = (condition: string) => `kind: Telo.Library
+metadata: { name: Chosen, version: 0.1.0 }
+---
+kind: Telo.Value
+metadata: { name: main }
+value: !if
+  if: !cel "${condition}"
+  then: 1
+  else: 2
+`;
+
+  it("decides a choice, where a function only the host supplies cannot", async () => {
+    expect(await check(choice(`${URL_FORMAT} == 'uri'`))).toEqual([
+      ["BRANCH_CASE_UNREACHABLE", expect.stringContaining("The 'else:' branch of '!if' is taken in no configuration")],
+    ]);
+    expect(await check(choice("sha256('a') == ''"))).toEqual([
+      [expect.any(String), "Telo.Value/main: The condition of '!if': 'sha256()' belongs to the 'hashing' library, which only the running host supplies, so it cannot be decided before boot."],
+    ]);
+  });
+});

@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata: { name: NamedShapeUnknownMember }
+imports: { Http: ../../../, Sp: ./spans }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request:
+      method: POST
+      path: /widen
+      schema:
+        body:
+          type: object
+          required: [window]
+          properties: { window: { $ref: "telo://Sp/Window" } }
+    handler: { kind: Telo.Value, value: {} }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body:
+              widened: !cel "request.body.window.length"

@@ -1,0 +1,29 @@
+# As acme-lib, its body entry writing a field the internal kind lacks.
+kind: Telo.Library
+metadata: { name: Acme }
+exports: { kinds: [Job] }
+---
+kind: Telo.Definition
+metadata: { name: Worker }
+capability: Telo.Invocable
+controllers: [pkg:npm/none@0.0.0]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    limit: { type: integer }
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Invocable
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    limit: { type: integer }
+resources:
+  - kind: Self.Worker
+    metadata: { name: worker }
+    limit: !cel "self.limit"
+    bogus: 1
+invoke: !ref worker

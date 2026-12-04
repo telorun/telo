@@ -1,0 +1,45 @@
+# The probe kinds, declared apart from the application holding their resources:
+# what a probe records through `ctx.meter` is the application's, through
+# `ctx.controllerMeter` this library's. One controller of each carrier the Node
+# kernel hosts — a JavaScript one in its own process, a Rust one over napi.
+kind: Telo.Library
+metadata: { name: ControllerMeterKinds, version: 2.0.0 }
+exports: { kinds: [JsMeterProbe, RustMeterProbe] }
+---
+kind: Telo.Definition
+metadata: { name: JsMeterProbe }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/meter.mjs#probe]
+schema:
+  type: object
+  properties: { prefix: { type: string } }
+  required: [prefix]
+  additionalProperties: false
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { conflict: { type: boolean } }, additionalProperties: false }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties: { recorded: { type: boolean }, conflict: { type: string } }
+    additionalProperties: false
+---
+kind: Telo.Definition
+metadata: { name: RustMeterProbe }
+capability: Telo.Invocable
+controllers: [pkg:cargo/napi-controller-meter?local_path=../../napi-controller-meter]
+schema:
+  type: object
+  properties: { prefix: { type: string } }
+  required: [prefix]
+  additionalProperties: false
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { conflict: { type: boolean } }, additionalProperties: false }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties: { recorded: { type: boolean }, conflict: { type: string } }
+    additionalProperties: false

@@ -1,0 +1,27 @@
+# A sampler calls the source it names, passing `at` itself beside what the
+# author's `inputs:` map supplies.
+kind: Telo.Library
+metadata:
+  name: HolderInputs
+  version: 1.0.0
+  description: Fixture kind passing an argument of its own to the target it calls.
+exports: { kinds: [Sampler] }
+---
+kind: Telo.Definition
+metadata:
+  name: Sampler
+  description: Calls its source with its own `at` merged into the written inputs, and answers what the source answered.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Sampler]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source:
+      x-telo-ref:
+        kind: Telo.Invocable
+        use: call
+        inputs: /inputs
+        inputType: { type: object, properties: { at: { type: string } } }
+    inputs: { type: object, default: {} }

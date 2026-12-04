@@ -1,0 +1,11 @@
+units:
+  analyzer: Added
+  kernel: Added
+body: "A reference slot may declare `restInputs: data` on `x-telo-ref`: the target
+  inputs its holder does not pass and its `inputs:` map does not fill arrive per call as
+  data the holder judges itself, so a required one is no
+  `CONTRACT_SLOT_INPUTS_UNSATISFIABLE`. Each such input must be serializable — one
+  holding a live value is `SCHEMA_NOT_SERIALIZABLE` at the slot and
+  `ERR_SCHEMA_NOT_SERIALIZABLE` when the holder is created — and any other value is
+  `X_TELO_REF_INVALID_REST_INPUTS` at the kind, `ERR_X_TELO_REF_INVALID_REST_INPUTS` at
+  registration."

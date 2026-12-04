@@ -87,12 +87,14 @@ export {
   rendersCurrentInstant,
   rendersInstantArithmetic,
   rendersLockSkipping,
+  rendersTextListMembership,
 } from "./schema/sql-schema.js";
 export type {
   SqlInstantArithmeticSchema,
   SqlInstantSchema,
   SqlLockSchema,
   SqlSchema,
+  SqlTextListSchema,
 } from "./schema/sql-schema.js";
 export {
   signedSecondsText,

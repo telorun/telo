@@ -1,0 +1,20 @@
+# A holder keyed by an integer-like key, in an imported library and in what
+# this application supplies to another.
+kind: Telo.Application
+metadata: { name: OddRepeats }
+imports:
+  Acme: ./kinds.yaml
+  OddStack: ./stack-odd.yaml
+  Borrowing: { source: ./borrowing.yaml, resources: { holder: !ref holder } }
+---
+kind: Acme.Item
+metadata: { name: cpu }
+label: CPU
+---
+kind: Acme.Item
+metadata: { name: disk }
+label: Disk
+---
+kind: Acme.Holder
+metadata: { name: holder }
+items: { load: !ref cpu, "2024": !ref disk }

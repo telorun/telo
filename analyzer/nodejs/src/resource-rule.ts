@@ -5,7 +5,8 @@
  * whose two sides differ in length, a rename whose source is still declared.
  *
  * The predicate is CEL over `self` (the whole resource), `this` (the element
- * under test) and, with `coReferrers:`, `coReferrers`, so correlating two
+ * under test) and, with `coReferrers:` / `coDeclared:`, `coReferrers` /
+ * `coDeclared`, so correlating two
  * collections is a comprehension closure rather than a path language with
  * wildcard bindings to design. `in:` names the
  * collection to iterate and IS the diagnostic anchor: iterating what the pointer
@@ -24,6 +25,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { readRuleKinds, type RuleKinds } from "./rule-kinds.js";
 import {
   CEL_ENGINE,
   EACH_SEGMENT,
@@ -75,11 +77,16 @@ export interface ResourceRule {
    *  other declaration judged by this rule whose slot there resolves to the
    *  declaration `self`'s does, each with its references resolved one level. */
   readonly coReferrers?: string;
+  /** Binds `coDeclared`: every other declaration of the same module judged by
+   *  this rule, each with its references resolved one level. */
+  readonly coDeclared?: true;
   /** Iterates, as `this`, the declaration every reference of `kind` at a slot
    *  of use `use` names, reachable from the resource through slots — and step
    *  `invoke:` targets, of use `call` — whose use is in `through`. Exclusive
    *  with `in:`. */
   readonly reachable?: ReachableSpec;
+  /** Binds `kinds`: named lists of canonical kinds `satisfies` asks about. */
+  readonly kinds?: RuleKinds;
   /** CEL source. TRUE when the rule holds. */
   readonly condition: string;
   /** The rule's own name, carried in `data.rule`. Never a diagnostic code —
@@ -238,13 +245,18 @@ export function readResourceRules(schema: unknown): ResourceRule[] {
     }
     const coReferrers = entry.coReferrers;
     if (coReferrers !== undefined && !isSlotPointer(coReferrers)) return;
+    if (entry.coDeclared !== undefined && entry.coDeclared !== true) return;
     const reachable = entry.reachable === undefined ? undefined : readReachable(entry.reachable);
     if (entry.reachable !== undefined && (!reachable || pointer !== undefined)) return;
+    const kinds = entry.kinds === undefined ? undefined : readRuleKinds(entry.kinds);
+    if (entry.kinds !== undefined && !kinds) return;
     rules.push({
       ...(pointer === undefined ? {} : { in: pointer }),
       ...(resolve === undefined ? {} : { resolve: resolve as string[] }),
       ...(coReferrers === undefined ? {} : { coReferrers: coReferrers as string }),
+      ...(entry.coDeclared === true ? { coDeclared: true as const } : {}),
       ...(reachable === undefined ? {} : { reachable }),
+      ...(kinds === undefined ? {} : { kinds }),
       condition,
       code,
       message,
@@ -864,19 +876,24 @@ export function ruleReferentReads(
 
 /**
  * What a `coReferrers:` rule reads in each declaration referencing the one
- * `self`'s slot names: every place its kind's schema may hold a reference at,
+ * `self`'s slot names — or a `coDeclared:` rule in each other declaration of
+ * its module, `binding` naming which: every place its kind's schema may hold a reference at,
  * by identity — a co-referrer is bound with its references resolved — and,
  * with what each reference there names, every member its condition reads
  * through a co-referrer, or the whole declaration where it reads one whole.
  */
-export function coReferrerReads(rule: { readonly condition: string }, moduleNames?: ReadonlySet<string>): ReferrerReads {
+export function coReferrerReads(
+  rule: { readonly condition: string },
+  moduleNames?: ReadonlySet<string>,
+  binding: "coReferrers" | "coDeclared" = "coReferrers",
+): ReferrerReads {
   const compiled = compileRuleCondition(rule.condition, moduleNames);
   const members = new Set<string>();
   let whole = "reason" in compiled;
   if (!("reason" in compiled)) {
     for (const chain of compiled.chains) {
-      if (chain[0] !== "coReferrers" || chain.length === 1) {
-        if (chain[0] === "coReferrers") whole = true;
+      if (chain[0] !== binding || chain.length === 1) {
+        if (chain[0] === binding) whole = true;
         continue;
       }
       const element = chain[1]!;
@@ -925,6 +942,9 @@ export interface ResourceRuleReads {
   /** The module functions its conditions call, as written. */
   readonly calls: readonly string[];
   readonly targets: readonly { readonly at: ReadKeys; readonly reads: ReferentReads }[];
+  /** For each `coDeclared:` rule, what it reads in every other declaration of
+   *  the module. */
+  readonly coDeclared: readonly ReferrerReads[];
 }
 
 /**
@@ -965,6 +985,7 @@ export function resourceRuleReads(rules: readonly ResourceRule[], moduleNames?: 
   const read = (keys: ReadKeys) => places.set(JSON.stringify(keys), keys);
   const targets: { at: ReadKeys; reads: ReferentReads }[] = [];
   const calls = new Set<string>();
+  const coDeclared: ReferrerReads[] = [];
   for (const rule of rules) {
     let item: string[] = [];
     if (rule.in !== undefined) {
@@ -996,6 +1017,7 @@ export function resourceRuleReads(rules: readonly ResourceRule[], moduleNames?: 
       const referrers: ReferentPlace = { kind: "referrers", reads: coReferrerReads(rule, moduleNames) };
       targets.push({ at, reads: () => [referrers] });
     }
+    if (rule.coDeclared) coDeclared.push(coReferrerReads(rule, moduleNames, "coDeclared"));
     if (rule.reachable !== undefined) {
       // The walk starts at any slot of the resource, and reads in each
       // declaration it reaches every place a slot or step may name another
@@ -1009,15 +1031,26 @@ export function resourceRuleReads(rules: readonly ResourceRule[], moduleNames?: 
     places: all.filter((keys) => !all.some((other) => other !== keys && other.length < keys.length && other.every((key, i) => String(key) === String(keys[i])))),
     calls: [...calls],
     targets,
+    coDeclared,
   };
 }
 
 /** Every name a resource rule's condition is evaluated with — the activation
  *  `evaluateResourceRules` builds: the resource, the subject, its key, and the
- *  co-referrers where the rule asks for them. */
+ *  co-referrers and co-declarations where the rule asks for them. */
 export const RESOURCE_RULE_BINDINGS = ["self", "this", "key"] as const;
 
 /** The bindings one resource rule's condition reads from. */
-export function resourceRuleBindings(rule: { readonly coReferrers?: unknown }): readonly string[] {
-  return rule.coReferrers === undefined ? RESOURCE_RULE_BINDINGS : [...RESOURCE_RULE_BINDINGS, "coReferrers"];
+export function resourceRuleBindings(rule: {
+  readonly coReferrers?: unknown;
+  readonly coDeclared?: unknown;
+  readonly kinds?: unknown;
+}): readonly string[] {
+  if (rule.coReferrers === undefined && rule.coDeclared !== true && rule.kinds === undefined) return RESOURCE_RULE_BINDINGS;
+  return [
+    ...RESOURCE_RULE_BINDINGS,
+    ...(rule.coReferrers === undefined ? [] : ["coReferrers"]),
+    ...(rule.coDeclared === true ? ["coDeclared"] : []),
+    ...(rule.kinds === undefined ? [] : ["kinds"]),
+  ];
 }

@@ -1,0 +1,21 @@
+kind: Telo.Library
+metadata: { name: Spans, version: 1.0.0 }
+exports: { resources: [Window, Extent] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Window }
+schema:
+  type: object
+  additionalProperties: false
+  required: [range]
+  properties: { range: { x-telo-type: Telo.Duration }, inner: { $ref: "telo://Self/Window" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Extent }
+schema:
+  oneOf:
+    - { $ref: "telo://Self/Window" }
+    - type: object
+      additionalProperties: false
+      required: [at]
+      properties: { at: { type: string } }

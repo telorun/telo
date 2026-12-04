@@ -13,4 +13,4 @@ imports:
     variables:
       title: !cel "variables.raw"
 variables: { raw: { default: x } }
-exports: { resources: [Literal.shown, Untyped.shown] }
+exports: { resources: [Literal.shown] }

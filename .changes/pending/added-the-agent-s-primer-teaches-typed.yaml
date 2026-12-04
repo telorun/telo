@@ -1,0 +1,6 @@
+units:
+  apps/authoring-agent: Added
+body: "The agent's primer teaches typed query labels (every label name held to what its
+  operand carries, a query's output labels typed from its tree),
+  x-telo-synthesized-schema and x-telo-property-name-of, and a rule's kinds: with
+  satisfies."

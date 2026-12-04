@@ -24,6 +24,7 @@ import {
   isLiveSlot,
   KindRef,
   plainSchemaOf,
+  plainSchemaWithShapes,
   Ref,
   ResourceContext,
   ResourceInstance,
@@ -44,6 +45,8 @@ import {
   textPartValidator,
   type RequestLocation,
 } from "./request-validation-problem.js";
+
+const UNION_KEYWORDS: ReadonlySet<string> = new Set(["oneOf", "anyOf"]);
 
 const HttpApiRouteManifest = Type.Object({
   request: Type.Object({
@@ -262,13 +265,21 @@ export class HttpServerApi implements ResourceInstance {
 
     // Fastify validates, and OpenAPI documents, the TEXT a client sends: an
     // instance-typed slot (`Telo.Timestamp`) is registered as its plain
-    // encoding's schema. Every declared location is then read as its declaration
-    // says before the handler — instances decoded, declared integers made CEL
-    // integers — since `request.*` is read by CEL.
+    // encoding's schema, and a named shape it references as a shared schema —
+    // its plain twin where it reaches one. Every declared location is then read
+    // as its declaration says before the handler — instances decoded, declared
+    // integers made CEL integers — since `request.*` is read by CEL.
     const declaredRequest = new Map<RequestLocation, Record<string, any>>();
     const register = (location: RequestLocation, key: string, declared: unknown) => {
       if (!declared) return;
-      schema[key] = plainSchemaOf(declared as Record<string, any>);
+      const plain = plainSchemaWithShapes(
+        declared as Record<string, any>,
+        (ref) => this.ctx.lookupSchema(ref) as Record<string, unknown> | undefined,
+      );
+      for (const [id, shape] of Object.entries(plain.shapes)) {
+        if (!app.getSchema(id)) app.addSchema(shape);
+      }
+      schema[key] = plain.schema;
       declaredRequest.set(location, declared as Record<string, any>);
     };
     register("query", "querystring", route.request.schema?.query);
@@ -316,7 +327,19 @@ export class HttpServerApi implements ResourceInstance {
       } as never,
       // Replaces the server's `maxBodyBytes` for this route, larger or smaller.
       ...(route.maxBodyBytes === undefined ? {} : { bodyLimit: Number(route.maxBodyBytes) }),
+      // A body refused at a union is answered from the runtime's judged reading
+      // below: the transport's validator reports every branch it tried.
+      attachValidation: true,
       handler: async (request: FastifyRequest, reply: FastifyReply) => {
+        const transportRefusal = request.validationError as
+          | (Error & { validationContext?: string; validation?: Array<{ keyword?: string }> })
+          | undefined;
+        // A union's branches are judged by the runtime, never mapped finding by finding.
+        const bodyRefused =
+          transportRefusal?.validationContext === "body" &&
+          (transportRefusal.validation ?? []).some((finding) => UNION_KEYWORDS.has(finding.keyword ?? ""));
+        // Anything else is answered as the server answers a refused request.
+        if (transportRefusal && !bodyRefused) throw transportRefusal;
         if (!requestScope) {
           // Dispatching without one would root a trace of its own, detached from
           // the request's span and from its cancellation.
@@ -347,6 +370,17 @@ export class HttpServerApi implements ResourceInstance {
           headers: request.headers,
           cookies: parseCookieHeader(request.headers.cookie),
         };
+        if (bodyRefused) {
+          // The transport stopped at the body, so no later part was read yet.
+          try {
+            this.ctx.readPlainEncoded(received.body, declaredRequest.get("body")!, { validated: false });
+          } catch (err) {
+            if (!isInvokeError(err) || err.code !== ERR_INPUT_INVALID) throw err;
+            return refuseInput(err, plainEncodedIssues("body", err.data));
+          }
+          // Two validators of one schema disagreeing: the transport's refusal stands.
+          throw transportRefusal;
+        }
         const cookieIssues = cookiesRefused?.(received.cookies);
         if (cookieIssues) {
           return refuseInput(

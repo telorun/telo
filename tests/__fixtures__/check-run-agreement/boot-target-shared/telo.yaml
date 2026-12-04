@@ -1,0 +1,5 @@
+# Two importers of a shared library each start its target: it starts once.
+kind: Telo.Application
+metadata: { name: BootTargetShared, version: 1.0.0 }
+imports: { First: ./first, Second: ./second }
+targets: [!ref First.stack, !ref Second.stack]

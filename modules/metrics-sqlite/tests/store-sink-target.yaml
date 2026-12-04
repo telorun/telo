@@ -1,0 +1,86 @@
+kind: Telo.Application
+metadata:
+  name: MetricsSqliteSinkTarget
+  version: 2.3.4
+  description: |
+    The application's own metrics reach a store with the application as their
+    `job`, its kernel instance as their `instance`, and its version as the
+    attribute of one `target_info` series.
+requires: { telo: ">=unreleased" }
+imports:
+  Metrics: ../
+  SQLite: ../../sqlite
+  Timer: ../../timer
+  Assert: ../../assert
+metrics:
+  sinks:
+    - { kind: Metrics.StoreSink, store: !ref store, interval: 1s }
+targets: [!ref appSchema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Metrics.SeriesTable
+metadata: { name: series }
+table: metric_series
+---
+kind: Metrics.PointTable
+metadata: { name: points }
+table: metric_points
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref series, !ref points]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref appSchema
+series: !ref series
+points: !ref points
+retention: 3650d
+---
+kind: Metrics.Counter
+metadata: { name: orders }
+name: sinktarget.orders
+---
+kind: Metrics.Series
+metadata: { name: seriesOf }
+source: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: record
+    invoke: { kind: Metrics.Record, instrument: !ref orders }
+    inputs: { value: 1 }
+  - name: orderSeries
+    invoke: !ref seriesOf
+    inputs: { match: [{ metric: sinktarget.orders }], start: !cel "clock.now - duration('1h')", end: !cel "clock.now + duration('1h')" }
+  - name: info
+    invoke: !ref seriesOf
+    inputs: { match: [{ metric: target_info }], start: !cel "clock.now - duration('1h')", end: !cel "clock.now + duration('1h')" }
+  - { name: polls, value: 0 }
+  # Until the sink's export has written both, bounded by a count of polls rather than a wait.
+  - name: untilExported
+    while: !cel "(size(steps.orderSeries.result.series) == 0 || size(steps.info.result.series) == 0) && steps.polls.result < 400"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 50ms } }
+      - name: orderSeries
+        invoke: !ref seriesOf
+        inputs: { match: [{ metric: sinktarget.orders }], start: !cel "clock.now - duration('1h')", end: !cel "clock.now + duration('1h')" }
+      - name: info
+        invoke: !ref seriesOf
+        inputs: { match: [{ metric: target_info }], start: !cel "clock.now - duration('1h')", end: !cel "clock.now + duration('1h')" }
+      - { name: polls, value: !cel "steps.polls.result + 1" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        orders: !cel "steps.orderSeries.result.series.map(s, {'job': s.job, 'hasInstance': s.instance != ''})"
+        info: !cel "steps.info.result.series.map(s, {'job': s.job, 'hasInstance': s.instance != '', 'version': s['service.version']})"
+      expected:
+        orders: [{ job: MetricsSqliteSinkTarget, hasInstance: true }]
+        info: [{ job: MetricsSqliteSinkTarget, hasInstance: true, version: 2.3.4 }]

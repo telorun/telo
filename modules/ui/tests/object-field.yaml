@@ -1,0 +1,116 @@
+kind: Telo.Application
+metadata:
+  name: UiObjectFieldTest
+  version: 1.0.0
+  description: |
+    A form entering one object property through a nested field list over a
+    model of its own: an open object property admitting a closed model, an
+    object field inside an object field, a parsed-text field judged against the
+    nested model, a model that is a derived declaration, and the wire spec the
+    renderer receives.
+imports:
+  Ui: ..
+  Derived: ./__fixtures__/derived-model
+  Assert: ../../assert
+  Probe: ./__fixtures__/probe
+targets: [!ref main]
+---
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema: { type: object, additionalProperties: false, required: [x, y], properties: { x: { type: integer }, y: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Rule }
+schema:
+  type: object
+  required: [name, inputs]
+  properties: { name: { type: string }, inputs: { type: object } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Extra }
+schema: { type: object, additionalProperties: false, properties: { depth: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Arguments }
+schema:
+  type: object
+  additionalProperties: false
+  required: [window]
+  properties:
+    window: { type: string, title: Window }
+    at: { $ref: "telo://Self/Point" }
+    extra: { type: object, properties: { depth: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RecorderInput }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { time: { type: string }, n: { type: integer }, label: { type: string } }
+---
+kind: Telo.Value
+metadata: { name: recorder }
+inputType: !ref RecorderInput
+value: !cel "inputs.n"
+---
+kind: Telo.JsonSchema
+metadata: { name: Holder }
+schema: { type: object, required: [args], properties: { args: { type: object } } }
+---
+kind: Ui.Form
+metadata: { name: nested }
+model: !ref Rule
+fields:
+  - name
+  - kind: Ui.ObjectField
+    property: inputs
+    model: !ref Arguments
+    groups: [{ name: main, label: Main }]
+    fields:
+      - { kind: Ui.InputField, property: window, group: main }
+      - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Point, parse: /api/point/parse, format: /api/point/format }
+      - kind: Ui.ObjectField
+        property: extra
+        model: !ref Extra
+        fields: ["*"]
+---
+kind: Ui.Form
+metadata: { name: derived }
+model: !ref Holder
+fields:
+  - kind: Ui.ObjectField
+    property: args
+    model: { kind: Derived.Recording, source: !ref recorder }
+    fields: ["*"]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: nested
+    invoke: { kind: Probe.Read, source: !ref nested }
+  - name: derived
+    invoke: { kind: Probe.Read, source: !ref derived }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        {'outer': steps.nested.result.node.fields.map(f, [f.type, f.property]),
+         'inputs': steps.nested.result.node.fields[1].model,
+         'groups': steps.nested.result.node.fields[1].groups.map(g, g.name),
+         'inner': steps.nested.result.node.fields[1].fields.map(f, [f.type, f.property]),
+         'extra': steps.nested.result.node.fields[1].fields[2].fields.map(f, [f.type, f.property]),
+         'derived': steps.derived.result.node.fields[0].fields.map(f, [f.type, f.property])}
+      expected:
+        outer: [[input, name], [object, inputs]]
+        inputs:
+          type: object
+          additionalProperties: false
+          required: [window]
+          properties:
+            window: { type: string, title: Window }
+            at: { type: object, additionalProperties: false, required: [x, y], properties: { x: { type: integer }, y: { type: integer } } }
+            extra: { type: object, properties: { depth: { type: integer } } }
+        groups: [main]
+        inner: [[input, window], [parsedText, at], [object, extra]]
+        extra: [[input, depth]]
+        derived: [[input, n], [input, label]]

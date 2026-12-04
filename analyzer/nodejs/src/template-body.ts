@@ -1,10 +1,11 @@
-import { localRefName } from "./ref-sentinel-target.js";
+import { localRefName, refSentinelTarget } from "./ref-sentinel-target.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isRefSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import type { ModuleScopes } from "./alias-resolver.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
+import { isResolvedReference, referenceBindingOf } from "./resolved-reference.js";
 
 /**
  * A `Telo.Definition`'s `resources:` entries — the bodies a kind writes for
@@ -83,6 +84,51 @@ export function templateBodies(
     const definition = registry.resolve(kind) ?? (canonical ? registry.resolve(canonical) : undefined);
     return { prefix, scopePrefix: `$.resources[${index}]`, manifest, definition };
   });
+}
+
+/** The sibling entry a value at a reference slot of a body entry names: a
+ *  `!ref <entry>` (or `Self.<entry>`), or the resolved reference an inline
+ *  declaration's extraction left there — never a bound reference, which names
+ *  a declaration of the module. */
+function siblingNamed(value: unknown): string | undefined {
+  const target = refSentinelTarget(value);
+  if (target) {
+    return (target.alias === undefined || target.alias === "Self") && target.indexes.length === 0
+      ? target.name
+      : undefined;
+  }
+  return isResolvedReference(value) && value.alias === undefined && value.indexes.length === 0 && !referenceBindingOf(value)
+    ? value.name
+    : undefined;
+}
+
+/**
+ * Every reference slot of `m`'s body entries that names the entry called
+ * `name` — the body's referrers of one of its own entries, as the template's
+ * child context resolves them, sibling first. Each comes with the body holding
+ * it and the slot's path within that entry.
+ */
+export function bodyReferrersOf(
+  m: ResourceManifest,
+  name: string,
+  registry: DefinitionRegistry,
+  aliases: AliasResolver | undefined,
+  scopes: ModuleScopes | undefined,
+): Array<{ body: TemplateBody; path: string }> {
+  const module = (m.metadata as { module?: string } | undefined)?.module;
+  const out: Array<{ body: TemplateBody; path: string }> = [];
+  for (const body of templateBodies(m, registry, aliases, scopes)) {
+    if (body.manifest.metadata?.name === name) continue;
+    // Read in the defining module, where the body's kinds are written.
+    const view = {
+      ...body.manifest,
+      metadata: { ...(body.manifest.metadata ?? {}), module },
+    } as ResourceManifest;
+    for (const site of registry.referenceSites(view, aliases, scopes?.aliasesByModule, body.manifest)) {
+      if (site.refs.length > 0 && siblingNamed(site.data) === name) out.push({ body, path: site.path });
+    }
+  }
+  return out;
 }
 
 /** What a definition's dispatch slot names: the `resources:` entry a `!ref` at

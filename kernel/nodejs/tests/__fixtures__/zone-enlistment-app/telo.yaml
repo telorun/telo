@@ -1,0 +1,78 @@
+kind: Telo.Application
+metadata: { name: EnlistmentApp, version: 1.0.0 }
+imports: { Acme: ../zone-enlistment/telo.yaml }
+---
+kind: Acme.Connection
+metadata: { name: db }
+---
+kind: Acme.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: Acme.Ledger
+metadata: { name: ledger }
+store: !ref store
+---
+kind: Acme.Loop
+metadata: { name: loopA }
+peer: !ref loopB
+---
+kind: Acme.Loop
+metadata: { name: loopB }
+peer: !ref loopA
+---
+kind: Acme.Plain
+metadata: { name: plain }
+connection: !ref db
+---
+kind: Acme.Probe
+metadata: { name: probeDb }
+target: !ref db
+---
+kind: Acme.Probe
+metadata: { name: probeLoopB }
+target: !ref loopB
+---
+kind: Acme.Change
+metadata: { name: onStore }
+target: !ref store
+steps:
+  kind: Telo.Sequence
+  steps:
+    - name: probe
+      invoke: !ref probeDb
+    - name: write
+      invoke: { kind: Acme.Writer, connection: !ref db }
+  outputs:
+    zones: !cel "steps.probe.result.zones"
+    written: !cel "steps.write.result"
+---
+kind: Acme.Change
+metadata: { name: onLedger }
+target: !ref ledger
+steps:
+  kind: Telo.Sequence
+  steps:
+    - name: probe
+      invoke: !ref probeDb
+  outputs: { zones: !cel "steps.probe.result.zones" }
+---
+kind: Acme.Change
+metadata: { name: onLoop }
+target: !ref loopA
+steps:
+  kind: Telo.Sequence
+  steps:
+    - name: probe
+      invoke: !ref probeLoopB
+  outputs: { zones: !cel "steps.probe.result.zones" }
+---
+kind: Acme.Change
+metadata: { name: onPlain }
+target: !ref plain
+steps:
+  kind: Telo.Sequence
+  steps:
+    - name: probe
+      invoke: !ref probeDb
+  outputs: { zones: !cel "steps.probe.result.zones" }

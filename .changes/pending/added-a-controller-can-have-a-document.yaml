@@ -1,0 +1,15 @@
+units:
+  kernel: Added
+  sdk: Added
+  analyzer: Added
+body: "A controller can have a document its own users stored — an alert rule, a saved
+  query — judged and evaluated as a declaration of its module without creating a
+  resource: `ctx.prepareDeclaration(text, { references })` reads one YAML document,
+  fills each reference slot from a pointer into the controller's own declaration, checks
+  it as `telo check` checks a declaration written there (its CEL reading only its kind's
+  bindings and `clock`, any tag but `!cel`, `!interpolate` and `!literal` refused as
+  `PREPARED_TAG_UNSUPPORTED`, a written loader stamp, `metadata.xTeloJudged` included,
+  as `METADATA_RESERVED_FIELD`), and answers its diagnostics and, when none is an error,
+  a handle the controller expands per call and releases (protocol messages
+  `Declaration.Prepare` / `Declaration.Release`). A declaration judged in a library now
+  joins the co-referrer and co-declared groups of that library's own declarations."

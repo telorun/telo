@@ -5,6 +5,7 @@
  */
 import type { NamedShapeLookup } from "./eval-paths.js";
 import { InPlaceCycleGuard } from "./schema-in-place-cycle.js";
+import { countValidatorCompile, dropAfterJudgement, keepsValidator } from "./validator-cache.js";
 import { schemaWithTagsAsText } from "./schema-tag-text.js";
 import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
 import { type KindResolver } from "./module-alias-scope.js";
@@ -40,7 +41,7 @@ export function shapeId(
   if (parseCanonicalTypeSchemaId(ref)) return ref;
   const authored = parseTeloTypeRef(ref);
   if (!authored) return undefined;
-  const owner = authored.authority === "Self" ? module : scope?.moduleForAlias?.(authored.authority);
+  const owner = authored.authority === "Self" ? module : scope?.declaringModule?.(authored.authority, authored.typeName);
   return owner === undefined ? undefined : canonicalTypeSchemaId(owner, authored.typeName);
 }
 
@@ -76,6 +77,9 @@ export class DefinitionSchemaStore {
    *  (and thus each AnalysisContext) has its own schema store — no stale schemas
    *  across analyze() calls and no unbounded growth across the process lifetime. */
   private sharedStore: SchemaStore = { ajv: createAjv(), compiled: new WeakMap() };
+  /** How many validators the shared store keeps — one per registry-held
+   *  schema compiled, until a registration replacing a kind rebuilds it. */
+  private keptValidators = 0;
   /** The run's named-shape layer, while one is open. */
   private layer: ShapeLayer | undefined;
   /** How the unions of a value judged in parts are decided, while a judgement
@@ -514,19 +518,43 @@ export class DefinitionSchemaStore {
     const cached = store.compiled.get(schema);
     if (cached) return cached;
     try {
-      const validate = this.compileResolvingKinds(() =>
-        this.store.ajv.compile(schemaWithTagsAsText(this.withFragments(schema)) as object),
-      );
+      let compiledSchema: object | undefined;
+      const validate = this.compileResolvingKinds(() => {
+        compiledSchema = schemaWithTagsAsText(this.withFragments(schema)) as object;
+        return this.store.ajv.compile(compiledSchema);
+      });
+      countValidatorCompile();
+      // Kept only for a frozen schema this registry holds: a schema a judged
+      // document carries is compiled for that judgement alone.
+      const kept = keepsValidator(schema);
+      if (!kept) {
+        const on = this.store.ajv;
+        const held = compiledSchema!;
+        dropAfterJudgement(() => on.removeSchema(held));
+      }
       // A schema recursing in place never finishes validating; its declaration
       // is refused (`SCHEMA_IN_PLACE_CYCLE`), and nothing is validated against it.
       store.cycles ??= new InPlaceCycleGuard((id) => this.schemaForId(id));
       if (store.cycles.holds(schema)) return undefined;
-      this.store.compiled.set(schema, validate);
+      if (kept) {
+        this.store.compiled.set(schema, validate);
+        if (store === this.sharedStore) this.keptValidators++;
+      }
       return validate;
     } catch (err) {
       this.refuseWithheld(missingSchemaOf(err));
       return undefined;
     }
+  }
+
+  /** Drops every compiled validator this store keeps. */
+  dropCompiledValidators(): void {
+    this.rebuildStores();
+  }
+
+  /** How many compiled validators this store keeps. */
+  keptValidatorCount(): number {
+    return this.keptValidators;
   }
 
   /** Returns the AJV compile error for `schema`, or `undefined` when it compiles.
@@ -647,6 +675,7 @@ export class DefinitionSchemaStore {
     const ajv = createAjv();
     for (const { schema, id } of this.registeredSchemas) ajv.addSchema(schema, id, undefined, false);
     this.sharedStore = { ajv, compiled: new WeakMap() };
+    this.keptValidators = 0;
     const layer = this.layer;
     if (layer?.store) {
       this.releaseLayerStore(layer);

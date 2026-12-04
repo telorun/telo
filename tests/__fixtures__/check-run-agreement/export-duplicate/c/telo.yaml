@@ -1,0 +1,11 @@
+kind: Telo.Library
+metadata: { name: ExportDuplicateC }
+exports: { resources: [Table] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Table }
+schema:
+  type: object
+  additionalProperties: false
+  required: [rows]
+  properties: { rows: { type: integer } }

@@ -1,0 +1,17 @@
+units:
+  kernel: Added
+  sdk: Added
+body: "A metrics signal with no SDK: a root Application's metrics.sinks lists
+  Telo.MetricSink sinks (Telo.LogMetricSink built in), each collected at its own
+  interval as cumulative totals or deltas from the kernel's in-process aggregation
+  (sums, last values, explicit and base-2 exponential histograms). Every application
+  records telo.dispatch.duration and telo.dispatch.active per resource and outcome,
+  telo.sink.dropped and the OpenTelemetry process metrics; a controller records its own
+  counters, histograms, gauges and observable instruments through ctx.meter, whose types
+  @telorun/sdk exports with the batch shapes a metric sink receives. metrics.views
+  rename, filter, re-aggregate or drop streams and bound their series (2000 by default,
+  the rest in one otel.metric.overflow series); a measurement inside a traced span
+  carries it as an exemplar. A view the kernel cannot apply is refused at load
+  (ERR_METRIC_VIEW_INVALID), and an instrument reusing a name with another kind or unit,
+  or under the reserved telo. prefix, is ERR_METRIC_INSTRUMENT_CONFLICT. Nothing is
+  recorded while no metric sink is listed."

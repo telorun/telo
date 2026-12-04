@@ -1,3 +1,5 @@
+import { refuseSchemaExpressionAnnotations } from "./controllers/resource-definition/schema-expression-guard.js";
+import { registerDerivedShape } from "./derived-shapes.js";
 import { randomUUID } from "crypto";
 import { accessSync, constants } from "fs";
 import {
@@ -8,6 +10,10 @@ import {
   browserExportSites,
   pathParamsAnnotationProblems,
   pathParamsProblems,
+  propertyNameFindings,
+  schemaExpressionAnnotationProblems,
+  synthesisOf,
+  type ValueSchemaHost,
   buildEvalPaths,
   celEvalSites,
   evalAnnotationProblem,
@@ -34,6 +40,9 @@ import {
   valueTypeRefusalCode,
   schemaIssues,
   serializableProblems,
+  restInputsLiveMember,
+  restInputsLiveMessage,
+  restInputsSites,
   implicitEvalSites,
   callableBodyField,
   isCallableKind,
@@ -79,6 +88,7 @@ import {
   type StandIns,
   type DeclarationRequests,
   type RegisteredGraph,
+  type JudgedLoad,
   loadRefusal,
   isKindDocument,
   listRequests,
@@ -90,6 +100,12 @@ import {
   type ReplacingDeclaration,
   declaredCelViewAt,
   declaredViewPaths,
+  compilePreparedDocument,
+  moduleCallNamesByModule,
+  moduleCallNamesOf,
+  readPreparedDocument,
+  renderPointer,
+  resolvedReference,
 } from "@telorun/analyzer";
 import {
   createArchiveReader,
@@ -130,6 +146,10 @@ import {
   stepValueSlots,
 } from "@telorun/analyzer";
 import { spanRecordOf } from "./span-export.js";
+import { metricViewProblems } from "@telorun/analyzer";
+import { KernelMeter } from "./metrics/kernel-meter.js";
+import { MetricExport, metricSinkSettings } from "./metrics/metric-export.js";
+import { observeProcess } from "./metrics/process-instruments.js";
 import { CoReferrerIndex } from "./co-referrer-index.js";
 import { refuseOutlivingCoReferrers, refuseScopedCoReferrers } from "./scoped-co-referrers.js";
 import { sharedLibraries } from "./controllers/module/shared-libraries.js";
@@ -154,6 +174,8 @@ import {
   type ModuleContext as IModuleContext,
   type LoadOptions,
   type TraceSinkInstance,
+  type Meter,
+  type MetricSinkInstance,
   type BrowserEntryFiles,
   type ApplicationTranslations,
 } from "@telorun/sdk";
@@ -161,10 +183,25 @@ import type {
   ClaimedListener,
   HandedConnection,
   Logger,
+  PrepareDeclarationOptions,
+  PreparedDeclaration,
+  PreparedDeclarationDiagnostic,
+  PreparedDeclarationResult,
   RuntimeDiagnostic,
   TextRecord,
   TimeZoneCandidate,
 } from "@telorun/sdk";
+import type { CelEnvironment } from "@telorun/cel";
+import { buildCelEnvironment } from "@telorun/templating";
+import {
+  callerRecord,
+  mappedReferences,
+  mappedTargets,
+  PreparedDeclarations,
+  readReferenceMapping,
+  valueAt,
+} from "./prepared-declarations.js";
+import type { EffectScope } from "./effect-scope.js";
 import { applicationTimeZone, DEFAULT_TIME_ZONE, resolveTimeZone } from "./time-zone-resolution.js";
 import { TELO_RUNTIME_VERSION } from "./telo-runtime-version.js";
 import { ControllerRegistry } from "./controller-registry.js";
@@ -300,6 +337,7 @@ import {
   recordTextProvenance,
   settleResourceTexts,
   WrittenFields,
+  type LateTexts,
   syncInjectedReferences,
   textProvenanceOf,
 } from "./text-records.js";
@@ -317,7 +355,7 @@ import {
   definitionScopeOf,
   recordKindScope,
 } from "./controllers/resource-definition/declaring-context.js";
-import { forwardedValue, type WrittenScope } from "./controllers/resource-definition/reference-crossing.js";
+import { forwardedValue, type WrittenScope } from "./reference-crossing.js";
 import { withListenerQuery } from "./resource-timing.js";
 import {
   computeAnalysisSignature,
@@ -481,6 +519,10 @@ export class Kernel implements IKernel {
   private controllers: ControllerRegistry = new ControllerRegistry();
   private eventBus: EventBus = new EventBus();
   private readonly tracer = new KernelTracer();
+  /** The metrics signal (`kernel/specs/metrics.md`): on while `metrics.sinks` lists a sink. */
+  private readonly meter = new KernelMeter();
+  /** The export each attached metric sink is collected by, until it detaches. */
+  private readonly metricExports = new Map<AttachableSink, MetricExport>();
   /** Where the `startup <name>` span begins; only a time is kept until a trace
    *  sink is attached. */
   private readonly startedAt: bigint;
@@ -514,6 +556,9 @@ export class Kernel implements IKernel {
   /** The load-time flattened set as written, every choice still in it — what a
    *  library's own choices are judged against at its import. */
   private loadTimeDocuments: ResourceManifest[] = [];
+  /** The running configuration's declarations and the registration the load's
+   *  analysis read: a declaration handed in after load is judged against them. */
+  private loadAnalysis: JudgedLoad | undefined;
   private _entryUrl?: string;
   /** Root Application `ports:` resolved in `load()` — integer + declared protocol
    *  per name. Surfaced via {@link getResolvedPorts} so a host can advertise where
@@ -694,6 +739,17 @@ export class Kernel implements IKernel {
     this.logging.setEntryDirectoryProvider(() =>
       this._entryUrl === undefined ? undefined : (resolveEntryDir(this._entryUrl) ?? undefined),
     );
+    this.meter.log = this.logging.kernelLogger();
+    // An exemplar names the dispatch span a measurement was made in.
+    this.meter.spanProvider = () => {
+      const ambient = ambientInvokeContext();
+      if (!ambient?.traceId || ambient.invocationId === undefined) return undefined;
+      const spanId = formatSpanCounter(ambient.invocationId);
+      return spanId === undefined ? undefined : { traceId: ambient.traceId, spanId };
+    };
+    this.meter.setResource({ "service.instance.id": this.kernelInstanceId });
+    this.logging.onDrop = (sinkId, cause, count) => this.meter.sinkDropped(sinkId, cause, count);
+    observeProcess(this.meter);
     this.logging.setTraceContextProvider(() => {
       const explicit = explicitRecordTraceIdentity();
       if (explicit) return explicit;
@@ -860,6 +916,7 @@ export class Kernel implements IKernel {
     if (pathParams) {
       throw new RuntimeError("ERR_PATH_PARAMS_FOR_INVALID", `${definition.kind} ${pathParams.message}`);
     }
+    refuseSchemaExpressionAnnotations(definition.kind, String(definition.metadata?.name), definition.schema, shapeOf, true);
     this.controllers.registerDefinition(definition);
     this.registry.registerDefinition(definition, canonicalExtends);
   }
@@ -1206,6 +1263,7 @@ export class Kernel implements IKernel {
       ),
     );
     this.rootContext.tracer = this.tracer;
+    this.rootContext.meter = this.meter;
     this.rootContext.clock = this._clock;
     // Initialize built-in Runtime definitions first
     await this.loadBuiltinDefinitions();
@@ -1308,6 +1366,7 @@ export class Kernel implements IKernel {
     }
     const previousManifests = this.staticManifests;
     const previousLoadTimeManifests = this.loadTimeManifests;
+    const previousLoadAnalysis = this.loadAnalysis;
     const previousSignatures = this._declarationSignatures;
     this._reconciling = true;
     try {
@@ -1317,6 +1376,7 @@ export class Kernel implements IKernel {
         produceOptions,
         previousManifests,
         previousLoadTimeManifests,
+        previousLoadAnalysis,
         previousSignatures,
       );
     } finally {
@@ -1330,6 +1390,7 @@ export class Kernel implements IKernel {
     produceOptions: NonNullable<Kernel["_produceOptions"]>,
     previousManifests: ResourceManifest[],
     previousLoadTimeManifests: ResourceManifest[],
+    previousLoadAnalysis: JudgedLoad | undefined,
     previousSignatures: Map<string, string>,
   ): Promise<ReconcileOutcome> {
 
@@ -1337,6 +1398,9 @@ export class Kernel implements IKernel {
     // change underneath one Loader — precisely what a reload breaks — so every
     // file the previous graph read is dropped before it is asked for again.
     for (const source of graphFileSources(previousGraph)) this.loader.forget(source);
+    // The validators the registry compiled belong to the registration a
+    // reconcile replaces.
+    this.registry.dropCompiledValidators();
 
     // `produceManifests` writes the kernel's static half as it goes — the graph,
     // the flattened set, the module artifacts, the definition registry. Those
@@ -1350,6 +1414,7 @@ export class Kernel implements IKernel {
       this.staticManifests = previousManifests;
       this.loadTimeManifests = previousLoadTimeManifests;
       this.loadTimeDocuments = previousLoadTimeManifests;
+      this.loadAnalysis = previousLoadAnalysis;
       this._declarationSignatures = previousSignatures;
     };
 
@@ -1626,6 +1691,12 @@ export class Kernel implements IKernel {
           ? await readAnalysisStamp(stampKey, analysisDir, this.logging.kernelLogger())
           : undefined;
         skipValidation = stamp?.signature === analysisSignature;
+        this.loadAnalysis = {
+          manifests: staticManifests,
+          registration: registered!.registration,
+          moduleDocuments: registered!.moduleDocuments,
+          applicationSources: registered!.applicationSources,
+        };
         return this.analyzer.analyzeRegistered(
           staticManifests,
           // Imported libraries' full documents, for the zone stage's per-library
@@ -1845,6 +1916,8 @@ export class Kernel implements IKernel {
     this.staticManifests = configured;
     this.loadTimeManifests = configured;
     this.rootContext.setAnalysisView(this.registry.forConfiguration(configured));
+    // A declaration handed in after load is judged in the configuration running.
+    if (this.loadAnalysis) this.loadAnalysis = { ...this.loadAnalysis, manifests: configured };
 
     // Load runtime configuration — root module gets access to host env.
     // Imports are loaded separately via the import-controller; this load is
@@ -2175,10 +2248,15 @@ export class Kernel implements IKernel {
     this.importedListedSinks = [];
     const logging = rootApplicationManifest["logging"];
     const tracing = rootApplicationManifest["tracing"];
+    const metrics = rootApplicationManifest["metrics"];
+    const metricsBlock = metrics === undefined ? undefined : this.expandRootBlock("metrics", metrics);
     const listed = [
       ...readListedSinks("logging", logging === undefined ? undefined : this.expandRootBlock("logging", logging)),
       ...readListedSinks("tracing", tracing === undefined ? undefined : this.expandRootBlock("tracing", tracing)),
+      ...readListedSinks("metrics", metricsBlock),
     ];
+    this.configureMeter(rootApplicationManifest, metricsBlock);
+    this.meter.enabled = listed.some((entry) => entry.list === "metrics" && entry.attach);
     for (const sink of listed) {
       if (sink.alias !== undefined) {
         this.importedListedSinks.push(sink);
@@ -2188,6 +2266,49 @@ export class Kernel implements IKernel {
       forName.push(sink);
       this.listedSinks.set(sink.name, forName);
     }
+  }
+
+  /**
+   * The root Application's `metrics.views`, each refused when the kernel cannot
+   * apply it (`ERR_METRIC_VIEW_INVALID`, the static `METRIC_VIEW_INVALID`'s
+   * reader), and the resource attributes every batch carries.
+   */
+  private configureMeter(rootApplicationManifest: Record<string, any>, block: unknown): void {
+    const views = (block as { views?: unknown } | undefined)?.views;
+    const list = Array.isArray(views) ? (views as Record<string, unknown>[]) : [];
+    const problems = list.flatMap((view, index) =>
+      metricViewProblems(view).map((problem) => `metrics.views[${index}] ${problem.message}`),
+    );
+    if (problems.length > 0) {
+      throw new RuntimeError("ERR_METRIC_VIEW_INVALID", `${problems.join("; ")}.`);
+    }
+    this.meter.configure(list);
+    const metadata = (rootApplicationManifest.metadata ?? {}) as { name?: unknown; version?: unknown };
+    this.meter.setResource({
+      ...(typeof metadata.name === "string" ? { "service.name": metadata.name } : {}),
+      ...(typeof metadata.version === "string" ? { "service.version": metadata.version } : {}),
+      "service.instance.id": this.kernelInstanceId,
+    });
+  }
+
+  /** A meter creating instruments under the scope of `module`, at that
+   *  module's version when it declares one: `ctx.meter` passes the module
+   *  declaring the resource, `ctx.controllerMeter` the one declaring its kind. */
+  meterForModule(module: string): Meter {
+    const version = (this.moduleDocuments.get(module)?.metadata as { version?: unknown } | undefined)?.version;
+    return this.meter.meterFor({ name: module, ...(typeof version === "string" ? { version } : {}) });
+  }
+
+  /** The name of the module declaring `kind`, read off its registered
+   *  definition — never its spelling, which an alias or a re-export changes. */
+  moduleNameDeclaringKind(kind: string | undefined): string {
+    const definition = kind === undefined ? undefined : this.registry.resolveDefinition(kind);
+    const module = (definition?.metadata as { module?: unknown } | undefined)?.module;
+    if (typeof module === "string" && module) return module;
+    throw new RuntimeError(
+      "ERR_FATAL",
+      `No registered definition of kind '${kind ?? "(none)"}' names the module declaring it.`,
+    );
   }
 
   /** The root Application's `timeZone:`, resolved at load. */
@@ -2342,15 +2463,53 @@ export class Kernel implements IKernel {
     return false;
   }
 
-  /** Attach `sink` to the destination its list feeds. */
-  private attachSink(listed: ListedSink, sink: AttachableSink): void {
+  /** Attach `sink` to the destination its list feeds; a metric sink is collected
+   *  at the `interval` and in the temporality its `configuration` holds. */
+  private attachSink(listed: ListedSink, sink: AttachableSink, configuration: Record<string, unknown> | undefined): void {
     if (listed.list === "logging") this.logging.pipeline.attach(sink as unknown as LogSinkInstance);
-    else this.tracer.attach(sink as unknown as TraceSinkInstance);
+    else if (listed.list === "tracing") this.tracer.attach(sink as unknown as TraceSinkInstance);
+    else if (!this.metricExports.has(sink)) {
+      this.metricExports.set(
+        sink,
+        new MetricExport(this.meter, sink as unknown as MetricSinkInstance, metricSinkSettings(configuration), (sinkId, error, points) => {
+          this.logging
+            .kernelLogger()
+            .error(`metric sink "${sinkId}" failed to accept a batch`, { "telo.sink.id": sinkId }, { error });
+          this.logging.recordDrop(sinkId, "sink_error", points);
+        }),
+      );
+    }
   }
 
-  private detachSink(listed: ListedSink, sink: AttachableSink): void {
+  /**
+   * Every metric sink receives the batch of its last interval, flushed, before
+   * any resource unwinds: a sink is unwound last, after what it writes into (a
+   * store's connection), so its own undo only closes it.
+   */
+  private async finishMetricExports(): Promise<void> {
+    for (const [sink, exported] of [...this.metricExports]) {
+      this.metricExports.delete(sink);
+      await exported.stop();
+      const instance = sink as unknown as MetricSinkInstance;
+      try {
+        await instance.flush();
+      } catch (error) {
+        this.logging
+          .kernelLogger()
+          .error(`metric sink "${instance.sinkId}" failed to flush its last interval`, { "telo.sink.id": instance.sinkId }, { error });
+      }
+    }
+  }
+
+  /** Detach `sink`; a metric sink first receives the batch of its last interval. */
+  private async detachSink(listed: ListedSink, sink: AttachableSink): Promise<void> {
     if (listed.list === "logging") this.logging.pipeline.detach(sink as unknown as LogSinkInstance);
-    else this.tracer.detach(sink as unknown as TraceSinkInstance);
+    else if (listed.list === "tracing") this.tracer.detach(sink as unknown as TraceSinkInstance);
+    else {
+      const exported = this.metricExports.get(sink);
+      this.metricExports.delete(sink);
+      await exported?.stop();
+    }
   }
 
   /**
@@ -2389,12 +2548,14 @@ export class Kernel implements IKernel {
     for (const entry of attaching.slice(1)) assertSinkContract(instance, entry);
     await ctx
       .effect("sink", async () => {
-        for (const entry of attaching) this.attachSink(entry, sink);
+        const configuration = receivedConfigurationOf(resource) as Record<string, unknown>;
+        for (const entry of attaching) this.attachSink(entry, sink, configuration);
         return {
           result: sink,
           inverse: async () => {
+            for (const entry of attaching) if (entry.list === "metrics") await this.detachSink(entry, sink);
             await sink.flush();
-            for (const entry of attaching) this.detachSink(entry, sink);
+            for (const entry of attaching) if (entry.list !== "metrics") await this.detachSink(entry, sink);
             await sink.close();
           },
         };
@@ -2416,10 +2577,12 @@ export class Kernel implements IKernel {
       if (!entry.attach) continue;
       const instance = this.rootContext.resolveImportedInstance(entry.alias!, entry.name);
       const sink = assertSinkContract(instance, entry);
-      this.attachSink(entry, sink);
+      const declaration = declarationOfInstance(instance);
+      this.attachSink(entry, sink, declaration ? receivedConfigurationOf(declaration) : undefined);
       this.importedSinkDetachers.push(async () => {
+        if (entry.list === "metrics") await this.detachSink(entry, sink);
         await sink.flush();
-        this.detachSink(entry, sink);
+        if (entry.list !== "metrics") await this.detachSink(entry, sink);
       });
     }
   }
@@ -2453,7 +2616,7 @@ export class Kernel implements IKernel {
    * anything the block names is created or attached. A `when` producing the
    * string `"false"` is refused here, never read as "not false".
    */
-  private expandRootBlock(key: "logging" | "tracing", raw: unknown): unknown {
+  private expandRootBlock(key: "logging" | "tracing" | "metrics", raw: unknown): unknown {
     const expanded = this.rootContext.expandWith(raw, {});
     const applicationSchema = this.registry.effectiveKind("Telo.Application")?.schema as
       | Record<string, any>
@@ -2720,6 +2883,7 @@ export class Kernel implements IKernel {
 
     await this.eventBus.emit("Kernel.Stopping", {});
     for (const detach of this.importedSinkDetachers.splice(0)) await detach();
+    await this.finishMetricExports();
     try {
       if (this.rootContext) {
         await this.rootContext.teardownResources();
@@ -2742,6 +2906,7 @@ export class Kernel implements IKernel {
     this.staticManifests = [];
     this.loadTimeManifests = [];
     this.loadTimeDocuments = [];
+    this.loadAnalysis = undefined;
     this.coReferrers = undefined;
     try {
       await this.eventBus.emit("Kernel.Stopped", { exitCode: this._exitCode });
@@ -3330,6 +3495,294 @@ export class Kernel implements IKernel {
     };
   }
 
+  /** The prepared declarations live in this kernel, each until released. */
+  readonly preparedDeclarations = new PreparedDeclarations();
+
+  /** The CEL environment a stored document is compiled in, as the loader
+   *  compiles a manifest. */
+  private preparationEnvironment: CelEnvironment | undefined;
+
+  /** The module call names per module of a load, for compiling a stored
+   *  document as one of the module's own. */
+  private readonly preparationNames = new WeakMap<object, ReadonlyMap<string, ReadonlySet<string>>>();
+
+  /**
+   * `ctx.prepareDeclaration` of the resource `caller`: the stored document read,
+   * its references filled from the caller's mapping, judged by the load's
+   * analysis as a declaration of the caller's module — an untrusted one — and,
+   * with no error found, evaluated as its creation would evaluate it, in a
+   * context holding nothing of the application.
+   */
+  async prepareDeclaration(
+    caller: {
+      readonly label: string;
+      readonly kind: string;
+      readonly context: IEvaluationContext;
+      readonly declaration: ResourceManifest | undefined;
+      readonly effects: EffectScope;
+    },
+    text: unknown,
+    options: unknown,
+  ): Promise<PreparedDeclarationResult> {
+    const { label } = caller;
+    if (typeof text !== "string") {
+      throw new RuntimeError("ERR_INVALID_VALUE", `${label}: the text of a stored declaration must be a string.`);
+    }
+    if (options !== undefined && (options === null || typeof options !== "object" || Array.isArray(options))) {
+      throw new RuntimeError("ERR_INVALID_VALUE", `${label}: the options of a prepared declaration must be a map.`);
+    }
+    const mapping = readReferenceMapping(label, (options as PrepareDeclarationOptions | undefined)?.references);
+    const load = this.loadAnalysis;
+    if (!load) throw new RuntimeError("ERR_FATAL", `${label}: no load's analysis is held to judge a declaration against.`);
+    const crossing = this.registry.analysisOf(load.manifests).crossing;
+    const record = caller.declaration
+      ? callerRecord(crossing, caller.context, caller.declaration, (context) => (findEnclosingModule(context) ?? this.rootContext).needPath)
+      : undefined;
+    const placement = record ? crossing.placementOf(record.start) : undefined;
+    if (!record || placement?.module === undefined) {
+      throw new RuntimeError("ERR_FATAL", `${label}: its declaration is not one the load's analysis holds.`);
+    }
+    const fills = mappedReferences(label, caller.kind, crossing, record, mapping);
+
+    // The kind is spelled as the module declaring the caller's kind spells it.
+    const kindModule = this.moduleNameDeclaringKind(caller.kind);
+    const view = kindModule === this.rootContext.ownModuleName() ? this.registry : this.registry.forModule(kindModule);
+    const reading = readPreparedDocument(text, {
+      resolveKind: (written) => {
+        const canonical =
+          view.resolveKind(written) ??
+          (written.startsWith(`${kindModule}.`) && view.resolveDefinition(written) ? written : undefined);
+        if (!canonical) {
+          return { code: "UNDEFINED_KIND", message: `'${written}' names no kind module '${kindModule}' declares or imports.` };
+        }
+        if (view.effectiveKind(canonical)?.capability === "Telo.Template") {
+          return { code: "UNDEFINED_KIND", message: `'${written}' is a document kind; a stored declaration declares a resource.` };
+        }
+        return { kind: canonical };
+      },
+      references: fills,
+      referenceSites: (document) => this.registry.referenceSitesOf(document),
+    });
+    const refused = reading.findings.map((f) => ({ pointer: f.pointer, code: f.code, message: f.message, severity: "error" as const }));
+    if (!reading.document) return { diagnostics: refused };
+
+    this.preparationEnvironment ??= buildCelEnvironment(nodeCelHandlers);
+    const module = placement.module;
+    const diagnostics: PreparedDeclarationDiagnostic[] = this.analyzer
+      .judgeDeclaration(
+        load,
+        reading.document,
+        { module, ...(placement.importPath ? { importPath: placement.importPath } : {}) },
+        { untrusted: true },
+      )
+      .map((f) => ({
+        ...(f.pointer !== undefined ? { pointer: f.pointer } : {}),
+        code: f.code,
+        message: f.message,
+        severity: f.severity,
+      }));
+    if (diagnostics.some((d) => d.severity === "error")) return { diagnostics };
+
+    const compiled = compilePreparedDocument(reading.document, this.preparationEnvironment, this.preparationNamesOf(load, module));
+    const isolated = new EvaluationContext(
+      caller.context instanceof EvaluationContext ? caller.context.source : this.rootContext.source,
+      {},
+      async () => null,
+      new Set(),
+      this.rootContext.emit,
+    );
+    isolated.clock = this.clock;
+    // A call target is the declaration the mapping's reference reaches where
+    // it was written; any other reference is the caller's module's.
+    const targets = mappedTargets(mapping, compiled, caller, (declaration) => this.readAcrossReference(declaration));
+    const moduleScope = findEnclosingModule(caller.context) ?? this.rootContext;
+    const resolveTarget = (ref: Record<string, any>): Record<string, any> => {
+      const target = targets.has(ref)
+        ? targets.get(ref)
+        : isResolvedReference(ref)
+          ? moduleScope.resolveDeclaredManifest(ref.name, ref.alias)
+          : undefined;
+      if (!target) {
+        throw new RuntimeError(
+          "ERR_FATAL",
+          `${label}: the judged document calls '${String(ref.name)}', which resolves to no declaration.`,
+        );
+      }
+      return target;
+    };
+    // Each inline declaration is prepared by its own kind, with what it holds
+    // inline set apart, and put back in place.
+    const inlines = reading.inlines ?? [];
+    const parts: { keys: readonly string[]; declaration: ResourceManifest }[] = [];
+    for (const inline of [...inlines].reverse()) {
+      const parent = valueAt(compiled, inline.keys.slice(0, -1)) as Record<string, unknown>;
+      const key = inline.keys[inline.keys.length - 1]!;
+      const declaration = parent[key] as ResourceManifest;
+      parts.unshift({ keys: inline.keys, declaration });
+      const placeholder = resolvedReference(inline.kind, renderPointer(inline.keys));
+      targets.set(placeholder, declaration);
+      parent[key] = placeholder;
+    }
+    const evaluated: { keys: readonly string[]; manifest: ResourceManifest }[] = [];
+    const late: LateTexts[] = [];
+    for (const part of [{ keys: [] as readonly string[], declaration: compiled }, ...parts]) {
+      const pointer = renderPointer(part.keys);
+      try {
+        const prepared = this.evaluatePrepared(
+          pointer ? `${label} ${pointer}` : label,
+          part.declaration,
+          module,
+          caller.context,
+          isolated,
+          resolveTarget,
+        );
+        evaluated.push({ keys: part.keys, manifest: prepared.manifest });
+        if (prepared.late) late.push(prepared.late);
+      } catch (error) {
+        if (!(error instanceof RuntimeError) || error.code === "ERR_FATAL") throw error;
+        return { diagnostics: [...diagnostics, { pointer, code: error.code, message: error.message, severity: "error" }] };
+      }
+    }
+    const [{ manifest }, ...placed] = evaluated;
+    for (const { keys, manifest: inline } of placed) {
+      (valueAt(manifest, keys.slice(0, -1)) as Record<string, unknown>)[keys[keys.length - 1]!] = inline;
+    }
+
+    let released = false;
+    const name = typeof compiled.metadata?.name === "string" ? ` '${compiled.metadata.name}'` : "";
+    const handle: PreparedDeclaration = {
+      manifest,
+      expandValue: (value, context) => {
+        if (released) {
+          throw new RuntimeError("ERR_INVALID_VALUE", `${label}: the prepared ${compiled.kind}${name} was released.`);
+        }
+        return late.reduce((expanded, texts) => texts.settle(value, expanded), isolated.expandWith(value, context));
+      },
+      release: () => dispose(),
+    };
+    this.preparedDeclarations.add(handle);
+    const dispose = caller.effects.register(`prepared declaration ${compiled.kind}${name}`, () => {
+      released = true;
+      this.preparedDeclarations.delete(handle);
+    });
+    return { diagnostics, declaration: handle };
+  }
+
+  private preparationNamesOf(load: JudgedLoad, module: string): ReadonlySet<string> {
+    let byModule = this.preparationNames.get(load.manifests);
+    if (!byModule) {
+      byModule = moduleCallNamesByModule([...load.manifests, ...load.moduleDocuments.flatMap((d) => d.manifests)]);
+      this.preparationNames.set(load.manifests, byModule);
+    }
+    return byModule.get(module) ?? moduleCallNamesOf(byModule, undefined);
+  }
+
+  /**
+   * A judged stored document evaluated as `create()` evaluates a resource's
+   * configuration for its controller — creation-time fields expanded, accessor
+   * and delegated fields delivered, each `Text` its record in the root
+   * Application's language — in a context holding no binding of the
+   * application, so its per-call fields read only what the caller binds. A
+   * call's literals are read against the declaration `resolveTarget` names.
+   */
+  private evaluatePrepared(
+    label: string,
+    resource: ResourceManifest,
+    module: string,
+    caller: IEvaluationContext,
+    isolated: EvaluationContext,
+    resolveTarget: (ref: Record<string, any>) => Record<string, any>,
+  ): { manifest: ResourceManifest; late: LateTexts | undefined } {
+    const definition = this.registry.resolveDefinition(resource.kind);
+    const effective = this.registry.effectiveKindOf(definition);
+    const configSchema = effective?.schema as Record<string, any> | undefined;
+    if (!definition || !configSchema) {
+      throw new RuntimeError("ERR_FATAL", `${label}: the judged kind '${resource.kind}' has no schema.`);
+    }
+    const parentDef = effective?.capability ? this.controllers.getDefinition(effective.capability) : undefined;
+    const shapes = this.registry.shapeLookup;
+    const parentEval = parentDef?.schema ? buildEvalPaths(parentDef.schema, shapes) : { compile: [], runtime: [] };
+    const ownEval = buildEvalPaths(configSchema, shapes);
+    const implicitEval = implicitEvalSites(definition);
+    const compile = [...parentEval.compile, ...ownEval.compile, ...implicitEval.compile];
+    const runtime = [...parentEval.runtime, ...ownEval.runtime];
+    const parentSites = parentDef?.schema ? celEvalSites(parentDef.schema, shapes) : undefined;
+    const ownSites = celEvalSites(configSchema, shapes);
+    const accessor = [...(parentSites?.accessor ?? []), ...(ownSites.accessor ?? [])];
+    const accessorContexts = [...(parentSites?.contexts ?? []), ...(ownSites.contexts ?? [])];
+    const delegated = [...(parentSites?.delegated ?? []), ...(ownSites.delegated ?? [])];
+    const deliverySites: CelEvalSites = { compile: [], runtime: [], regions: [], accessor, delegated, contexts: accessorContexts };
+    const schemaForRef = (ref: string) =>
+      (this.sharedSchemaValidator.getSchema(ref) as Record<string, any> | undefined) ?? this.registry.schemaForId(ref);
+
+    decodeResourceLiterals(resource, configSchema, isolated, this.literalDecodingHost, schemaForRef, resolveTarget);
+    const textSite = { label, schema: configSchema, resolveRef: schemaForRef };
+    const provenance = prepareResourceTexts(resource, textSite, this.moduleLang(this.rootContext.source), undefined);
+
+    const controlling =
+      isInheritedDelegation(definition, this.scopedDefResolver())
+        ? controllerBearingAncestor(definition, this.scopedDefResolver())
+        : definition;
+    const forwardsConfig =
+      !!inheritedMapper(definition, this.scopedDefResolver()) ||
+      (!!controlling && hasOwnControllerOrTemplate(controlling) && !controlling.controllers?.length);
+    const accessorHeld = refuseNonChainAccessors(label, resource, accessor, accessorContexts);
+    // A stored document reads no variable of the application.
+    const delegatedHeld = judgeDelegatedFields(label, resource as Record<string, unknown>, deliverySites, {
+      environment: (name) => this.registry.environment(name),
+      variables: {},
+      declaredVariables: new Set(),
+      moduleNames: new Set(),
+      module,
+      moduleSource: undefined,
+      position: () => undefined,
+    });
+
+    const expanded = (
+      compile.length
+        ? isolated.expandPaths(resource as Record<string, unknown>, compile, runtime, [
+            ...accessor.map((site) => site.path),
+            ...delegated.map((site) => site.path),
+          ])
+        : resource
+    ) as ResourceManifest;
+    const { redacted, refusals } = buildMembersValues(
+      expanded as Record<string, unknown>,
+      configSchema,
+      acceptsBy(this.sharedSchemaValidator),
+      schemaForRef,
+    );
+    const [unbuilt] = refusals;
+    if (unbuilt) {
+      throw new RuntimeError(unbuilt.code, `${label}: ${unbuilt.pointer} is not a ${unbuilt.type}: ${unbuilt.reason}`);
+    }
+    refuseMismatchedHostPaths(expanded as Record<string, unknown>, configSchema, label, schemaForRef);
+    if (compile.length) {
+      refuseRelativeHostPaths(expanded as Record<string, unknown>, configSchema, label, schemaForRef);
+      refuseMalformedFormats(expanded as Record<string, unknown>, configSchema, label, schemaForRef);
+      refuseMistypedResults(
+        resource,
+        expanded,
+        configSchema,
+        this.sharedSchemaValidator,
+        (path, problem) => new RuntimeError("ERR_RESOURCE_SCHEMA_VALIDATION_FAILED", `${label}: ${path} ${problem}.`),
+        { external: schemaForRef },
+      );
+    }
+    const processed = forwardsConfig
+      ? forwardDelegated(expanded, delegatedHeld.fields, delegatedHeld.writing)
+      : deliverDelegated(withAccessorBindings(expanded, accessorHeld), delegatedHeld.fields, delegatedHeld.writing);
+    if (redacted.length > 0) (this.findModuleContext(caller) as unknown as RedactionHost).addRedactedValues(redacted);
+    const settled = settleResourceTexts(
+      processed,
+      textSite,
+      provenance,
+      !forwardsConfig,
+      new WrittenFields([...accessorHeld, ...delegatedHeld.fields]),
+    );
+    return { manifest: settled?.copy?.resource ?? processed, late: settled?.late };
+  }
+
   /**
    * Walk up the parent chain from a given evaluation context to find the nearest
    * ModuleContext ancestor. Falls back to rootContext if none found.
@@ -3345,7 +3798,7 @@ export class Kernel implements IKernel {
     owningContext?: IEvaluationContext,
     resolvedKind?: string,
   ): ResourceContext {
-    return new ResourceContextImpl(
+    const ctx = new ResourceContextImpl(
       this,
       moduleContext,
       resource.metadata,
@@ -3358,6 +3811,8 @@ export class Kernel implements IKernel {
       owningContext ?? moduleContext,
       resolvedKind,
     );
+    ctx.bindCreationManifest(resource);
+    return ctx;
   }
 
   /**
@@ -3672,6 +4127,7 @@ export class Kernel implements IKernel {
     if (unserializable) {
       throw new RuntimeError("ERR_SCHEMA_NOT_SERIALIZABLE", `${resourceLabel}: ${unserializable.message}`);
     }
+    this.refuseLiveRestInputs(configSchema as Record<string, any>, resource, evalContext, resourceLabel, schemaForRef);
 
     // A map of path variables against the template it fills, judged as written:
     // an expression at the template field is never expanded. A reference there
@@ -3935,6 +4391,10 @@ export class Kernel implements IKernel {
         mappedBy?.declaredKind ?? resolvedKind,
       );
       if (settledTexts?.late) (ctx as ResourceContextImpl).bindLateTexts(settledTexts.late);
+      const synthesisCtx = ctx;
+      (ctx as ResourceContextImpl).bindSynthesizedSchemas((place) =>
+        this.synthesizedSchemaAt(processedResource, synthesisCtx, place),
+      );
       // A mapped configuration spells its kind in the module that wrote the
       // mapping; the copies the pipeline made carry that too, so a template
       // controller receiving one resolves its body's scope from there.
@@ -3951,6 +4411,7 @@ export class Kernel implements IKernel {
         nativeFunction ? (functionContextOf(ctx) as unknown as ResourceContext) : ctx,
       );
       if (!instance) return null;
+      registerDerivedShape(processedResource, effective, ctx as ResourceContextImpl);
     }
     if (callable) {
       const signature = resolveSignature(processedResource, definition, this.scopedDefResolver());
@@ -4046,6 +4507,7 @@ export class Kernel implements IKernel {
     for (const layer of mappingLayers) {
       bindDispatchMapping(instance, layer.definition, layer.context, layer.self, layer.forward);
     }
+    this.refuseUndeclaredPropertyNames(processedResource, ctx);
     this.bindInvocationContract(instance, processedResource, resolvedKind, ctx);
 
     if (!nested) {
@@ -4134,6 +4596,44 @@ export class Kernel implements IKernel {
   };
 
   /**
+   * A target's inputs that a `restInputs: data` slot of `resource` leaves to
+   * per-call data are serialized, so none holds a live value — the walk
+   * `telo check` reads, over the declarations the load holds. A target whose
+   * declaration or contract cannot be read gives no verdict.
+   */
+  private refuseLiveRestInputs(
+    configSchema: Record<string, any>,
+    resource: ResourceManifest,
+    evalContext: unknown,
+    resourceLabel: string,
+    schemaForRef: (ref: string) => Record<string, any> | undefined,
+  ): void {
+    for (const site of restInputsSites(configSchema, resource, schemaForRef)) {
+      const value = site.value;
+      const target =
+        (declarationOfInstance(value) as unknown as Record<string, any> | undefined) ??
+        (isResolvedReference(value)
+          ? ((declarationScopeOf(resource as unknown as Record<string, any>) ??
+              (evalContext instanceof EvaluationContext ? evalContext : undefined)
+            )?.resolveDeclaredManifest?.(value.name, value.alias) as Record<string, any> | undefined)
+          : undefined);
+      if (!target || typeof target.kind !== "string") continue;
+      const definition = this.registry.resolveDefinitionIn(target.kind, target.metadata?.module);
+      const declared = target.inputType ?? effectiveContractField(definition, this.scopedDefResolver(), "inputType");
+      if (declared === undefined || declared === null) continue;
+      const contract =
+        this.resolveNamedContractShape(declared, target)?.schema ?? resolveTypeFieldSchema(declared, schemaForRef);
+      const live = contract && restInputsLiveMember(contract, site.passed, schemaForRef);
+      if (!live) continue;
+      const name = (target.metadata?.name as string | undefined) ?? (isResolvedReference(value) ? value.name : "");
+      throw new RuntimeError(
+        "ERR_SCHEMA_NOT_SERIALIZABLE",
+        `${resourceLabel}: ${restInputsLiveMessage(name, site.pointer.slice(1).replace(/\//g, "."), live)}`,
+      );
+    }
+  }
+
+  /**
    * The named shape a contract field of `holder` names — in whichever module
    * declares it, `extends` parents folded — read from the declarations the load
    * holds, so it answers before any shape is created or any import initialized.
@@ -4175,6 +4675,7 @@ export class Kernel implements IKernel {
         declarations,
         requests: listRequests(declarations as unknown as ResourceManifest[], {
           shapes: (id) => this.registry.shapeLookup(id),
+          derivedShapes: (id) => this.registry.derivedShapeLookup(id),
         }),
       };
     }
@@ -4232,25 +4733,10 @@ export class Kernel implements IKernel {
     return declaringContextOf(resource, ctx, declarer);
   }
 
-  /**
-   * Resolve and bind both directions of a resource's invocation contract.
-   *
-   * The declaration is layered instance-manifest → nearest along `extends`;
-   * contracts never merge (a call signature is not additive the way construction
-   * config is), so a definition that declares one fully replaces its ancestor's.
-   * Resolution runs in the scope that DECLARED each definition — an `extends`
-   * alias is lexical, and a `telo#Type` reference goes through import aliases, so
-   * a chain crossing module boundaries re-scopes at every hop.
-   */
-  private bindInvocationContract(
-    instance: ResourceInstance,
-    resource: ResourceManifest,
-    resolvedKind: string,
-    ctx: ResourceContext,
-  ): void {
-    const definition = this.controllers.getDefinition(resolvedKind);
-    if (!definition) return;
-
+  /** What a contract and a synthesized schema are resolved through for a
+   *  resource created under `ctx`: its type validators, and the projection
+   *  scope reading the live declarations. */
+  private contractScope(ctx: ResourceContext): { factory: ContractValidatorFactory; projections: ProjectionScope } {
     const impl = ctx as ResourceContextImpl;
     const factory = Object.assign((typeRef: unknown) => impl.createTypeValidator(typeRef as any), {
       schemaOf: (typeRef: unknown) => impl.resolveTypeSchema(typeRef),
@@ -4261,8 +4747,6 @@ export class Kernel implements IKernel {
         impl.createSchemaValidator(schema).isValid(value),
     }) as ContractValidatorFactory;
 
-    const resolveDef = this.scopedDefResolver();
-
     // A DECLARATION-derived slot resolves each reference in the context that
     // DECLARED the declaration holding it — this resource's own for the first
     // hop, so a bare name means the same thing here as it does to `!ref` and to
@@ -4272,10 +4756,21 @@ export class Kernel implements IKernel {
       resolveDefinition: (kind, declaration) => {
         const direct = this.controllers.getDefinition(kind);
         if (direct) return direct as unknown as Record<string, any>;
-        const canonical = declarationScopeOf(declaration)?.kindResolver?.(kind);
-        return canonical === undefined
-          ? undefined
-          : (this.controllers.getDefinition(canonical) as unknown as Record<string, any> | undefined);
+        const scope = declarationScopeOf(declaration);
+        if (scope) {
+          const canonical = scope.kindResolver?.(kind);
+          return canonical === undefined
+            ? undefined
+            : (this.controllers.getDefinition(canonical) as unknown as Record<string, any> | undefined);
+        }
+        // A declaration not registered yet — the one being created, an entry a
+        // template body holds — resolves in the module stamped on it.
+        const module = declaration?.metadata?.module;
+        if (typeof module !== "string") return undefined;
+        const found = this.registry.resolveDefinitionIn(kind, module);
+        if (!found) return undefined;
+        const canonical = `${found.metadata.module}.${found.metadata.name}`;
+        return (this.controllers.getDefinition(canonical) ?? found) as unknown as Record<string, any>;
       },
       effectiveKind: (definition) => this.registry.effectiveKindOf(definition as unknown as ResourceDefinition),
       // The slot holds the LIVE INSTANCE by now — Phase-5 injection runs before
@@ -4312,6 +4807,63 @@ export class Kernel implements IKernel {
         (authoredDeclarationOf(declaration) as unknown as Record<string, any> | undefined) ??
         declaration,
     };
+
+    return { factory, projections };
+  }
+
+  /** The JSON Schema the value at `place` in `resource` stands for under
+   *  `x-telo-synthesized-schema`, read over the live declarations — what
+   *  `ctx.resolveSynthesizedSchema` answers. */
+  private synthesizedSchemaAt(
+    resource: ResourceManifest,
+    ctx: ResourceContext,
+    place: readonly string[],
+  ): Record<string, unknown> | undefined {
+    const { factory, projections } = this.contractScope(ctx);
+    const host: ValueSchemaHost = { scope: projections, typeSchemaOf: (value) => factory.schemaOf(value) };
+    return synthesisOf(host).schemaAt(resource as unknown as Record<string, any>, place);
+  }
+
+  /**
+   * Refuses a string naming a property the schema it is held to does not
+   * declare (`x-telo-property-name-of`), read over the live declarations — the
+   * twin of `telo check`'s `PROPERTY_NAME_UNDECLARED`, which a dependency's
+   * resource never reaches.
+   */
+  private refuseUndeclaredPropertyNames(resource: ResourceManifest, ctx: ResourceContext): void {
+    const { factory, projections } = this.contractScope(ctx);
+    const host: ValueSchemaHost = { scope: projections, typeSchemaOf: (value) => factory.schemaOf(value) };
+    const [finding] = propertyNameFindings(resource as unknown as Record<string, any>, synthesisOf(host));
+    if (finding) {
+      throw new RuntimeError(
+        "ERR_PROPERTY_NAME_UNDECLARED",
+        `${resource.kind}/${resource.metadata?.name ?? "<unnamed>"}: field '${finding.path}': ${finding.message}`,
+      );
+    }
+  }
+
+  /**
+   * Resolve and bind both directions of a resource's invocation contract.
+   *
+   * The declaration is layered instance-manifest → nearest along `extends`;
+   * contracts never merge (a call signature is not additive the way construction
+   * config is), so a definition that declares one fully replaces its ancestor's.
+   * Resolution runs in the scope that DECLARED each definition — an `extends`
+   * alias is lexical, and a `telo#Type` reference goes through import aliases, so
+   * a chain crossing module boundaries re-scopes at every hop.
+   */
+  private bindInvocationContract(
+    instance: ResourceInstance,
+    resource: ResourceManifest,
+    resolvedKind: string,
+    ctx: ResourceContext,
+  ): void {
+    const definition = this.controllers.getDefinition(resolvedKind);
+    if (!definition) return;
+
+    const impl = ctx as ResourceContextImpl;
+    const resolveDef = this.scopedDefResolver();
+    const { factory, projections } = this.contractScope(ctx);
 
     refuseNonShapeReferences(
       `${resolvedKind}/${resource.metadata?.name ?? "<unnamed>"}`,

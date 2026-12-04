@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: UiInvalidFieldWildcardDerivedApp, version: 1.0.0 }
+imports: { Lib: ../field-wildcard, Probe: ../../probe }
+targets:
+  - invoke: !ref read
+---
+kind: Probe.Read
+metadata: { name: read }
+source: !ref Lib.derivedUnsupported

@@ -1,0 +1,64 @@
+{
+  "description": "The label view of a stored series, the target a resource names, and the target_info series an ingest adds. `views` rows give a series and the labels PromQL reads on it; `targets` rows a resource's attributes and its job and instance; `targetInfo` rows an ingest request and the series it adds.",
+  "views": [
+    {
+      "name": "attributes, target and scope",
+      "series": { "type": "sum", "scope": { "name": "Shop", "version": "1.2.0" }, "job": "shop/api", "instance": "a", "attributes": { "reason": "payment", "code": 7 } },
+      "labels": { "reason": "payment", "code": "7", "otel_scope_name": "Shop", "otel_scope_version": "1.2.0", "job": "shop/api", "instance": "a" }
+    },
+    {
+      "name": "empty values are absent, the scope labels too",
+      "series": { "type": "gauge", "scope": { "name": "" }, "job": "", "instance": "", "attributes": { "empty": "", "kept": "x" } },
+      "labels": { "kept": "x" }
+    },
+    {
+      "name": "an attribute named like a label the view fills is exported_",
+      "series": { "type": "sum", "scope": { "name": "Shop" }, "job": "api", "instance": "a", "attributes": { "job": "x", "instance": "y", "otel_scope_name": "z", "otel_scope_version": "1", "__name__": "n" } },
+      "labels": { "exported_job": "x", "exported_instance": "y", "exported_otel_scope_name": "z", "exported_otel_scope_version": "1", "exported___name__": "n", "otel_scope_name": "Shop", "job": "api", "instance": "a" }
+    },
+    {
+      "name": "le is reserved on a histogram only",
+      "series": { "type": "histogram", "scope": { "name": "" }, "job": "", "instance": "", "attributes": { "le": "1" } },
+      "labels": { "exported_le": "1" }
+    },
+    {
+      "name": "le is an ordinary label on a sum",
+      "series": { "type": "sum", "scope": { "name": "" }, "job": "", "instance": "", "attributes": { "le": "1" } },
+      "labels": { "le": "1" }
+    }
+  ],
+  "targets": [
+    { "name": "namespace and name", "resource": { "service.namespace": "shop", "service.name": "api", "service.instance.id": "a" }, "job": "shop/api", "instance": "a" },
+    { "name": "name alone", "resource": { "service.name": "api" }, "job": "api", "instance": "" },
+    { "name": "no name", "resource": { "service.namespace": "shop", "service.instance.id": "a" }, "job": "", "instance": "a" },
+    { "name": "an empty namespace", "resource": { "service.namespace": "", "service.name": "api" }, "job": "api", "instance": "" },
+    { "name": "a non-string instance is text", "resource": { "service.name": "api", "service.instance.id": 3 }, "job": "api", "instance": "3" },
+    { "name": "nothing", "resource": { "host.name": "h" }, "job": "", "instance": "" }
+  ],
+  "targetInfo": [
+    {
+      "name": "every other resource attribute, one point at the latest instant",
+      "resource": { "service.namespace": "shop", "service.name": "api", "service.instance.id": "a", "host.name": "h", "service.version": "2" },
+      "points": [[1000, 5], [2000, 9]],
+      "series": [{ "name": "target_info", "job": "shop/api", "instance": "a", "attributes": { "host.name": "h", "service.version": "2" }, "scope": { "name": "" }, "type": "gauge", "points": [{ "timeUnixNano": "9", "value": 1 }] }]
+    },
+    {
+      "name": "none without another attribute",
+      "resource": { "service.name": "api", "service.instance.id": "a" },
+      "points": [[1000, 5]],
+      "series": []
+    },
+    {
+      "name": "none without a target",
+      "resource": { "host.name": "h" },
+      "points": [[1000, 5]],
+      "series": []
+    },
+    {
+      "name": "none for a request with no points",
+      "resource": { "service.name": "api", "host.name": "h" },
+      "points": [],
+      "series": []
+    }
+  ]
+}

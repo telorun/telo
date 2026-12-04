@@ -1,0 +1,22 @@
+# A library's body entry handed the consumer's connection through the holder the
+# consumer declared: the entry receives the consumer's connection.
+kind: Telo.Application
+metadata: { name: ReferenceCrossingForward, version: 1.0.0 }
+imports:
+  Lib: ./lib
+  Kinds: ../../root-zone/kinds
+  SQLite: ../../../../../modules/sqlite
+targets:
+  - invoke: !ref probe
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Kinds.Holder
+metadata: { name: holder }
+connection: !ref db
+---
+kind: Lib.Probe
+metadata: { name: probe }
+holder: !ref holder

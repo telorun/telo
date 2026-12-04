@@ -1,0 +1,4293 @@
+{
+ "rows": [
+  {
+   "id": "from/value-type",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "metric": "m",
+     "attributes": {
+      "kind": "Telo.JsonSchema",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "reason": {
+         "type": "string"
+        },
+        "region": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "reason",
+        "region"
+       ],
+       "additionalProperties": false
+      }
+     }
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason",
+     "region"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "from/unknown",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "metric": "m"
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object"
+   }
+  },
+  {
+   "id": "schema/literal",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "fixed": "x"
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "job": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "job"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "pick/names-at",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "sum": {
+      "metric": "m",
+      "attributes": {
+       "kind": "Telo.JsonSchema",
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reason": {
+          "type": "string"
+         },
+         "region": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "reason",
+         "region"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "by": [
+      "reason"
+     ]
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "pick/from-open",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "sum": {
+      "metric": "m"
+     },
+     "by": [
+      "anything"
+     ]
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "anything": {}
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "cases/absent",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "sum": {
+      "metric": "m",
+      "attributes": {
+       "kind": "Telo.JsonSchema",
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reason": {
+          "type": "string"
+         },
+         "region": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "reason",
+         "region"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "omit/name-at",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "drop": {
+      "metric": "m",
+      "attributes": {
+       "kind": "Telo.JsonSchema",
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reason": {
+          "type": "string"
+         },
+         "region": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "reason",
+         "region"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "label": "region"
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "omit/from-open",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "drop": {
+      "metric": "m"
+     },
+     "label": "region"
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object"
+   }
+  },
+  {
+   "id": "add/name-at",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "join": {
+      "fixed": "x"
+     },
+     "label": "dst"
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "job": {
+      "type": "string"
+     },
+     "dst": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "job",
+     "dst"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "merge/closed",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "both": [
+      {
+       "fixed": "x"
+      },
+      {
+       "metric": "m",
+       "attributes": {
+        "kind": "Telo.JsonSchema",
+        "schema": {
+         "type": "object",
+         "properties": {
+          "reason": {
+           "type": "string"
+          },
+          "region": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "reason",
+          "region"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     ]
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "job": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "job",
+     "reason",
+     "region"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "merge/open-operand",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "both": [
+      {
+       "fixed": "x"
+      },
+      {
+       "metric": "m"
+      }
+     ]
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "job": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "job"
+    ]
+   }
+  },
+  {
+   "id": "either/closed",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "from": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "fixed"
+        ],
+        "properties": {
+         "fixed": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "job": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "job"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "drop"
+        ],
+        "properties": {
+         "drop": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "omit": {
+          "from": "0/drop"
+         },
+         "names": {
+          "at": "0/label"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "join"
+        ],
+        "properties": {
+         "join": {
+          "$ref": "#/$defs/E"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "add": {
+          "from": "0/join"
+         },
+         "name": {
+          "at": "0/label"
+         },
+         "schema": {
+          "type": "string"
+         },
+         "required": true
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "both"
+        ],
+        "properties": {
+         "both": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "merge": [
+          {
+           "from": "0/both/0"
+          },
+          {
+           "from": "0/both/1"
+          }
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "any"
+        ],
+        "properties": {
+         "any": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/E"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "either": [
+          {
+           "from": "0/any/0"
+          },
+          {
+           "from": "0/any/1"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "any": [
+      {
+       "fixed": "x"
+      },
+      {
+       "metric": "m",
+       "attributes": {
+        "kind": "Telo.JsonSchema",
+        "schema": {
+         "type": "object",
+         "properties": {
+          "reason": {
+           "type": "string"
+          },
+          "region": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "reason",
+          "region"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     ]
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "job": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "stringify/non-text-members",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "stringify": {
+          "from": "0/attributes"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "metric": "m",
+     "attributes": {
+      "kind": "Telo.JsonSchema",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "code": {
+         "type": "integer"
+        },
+        "ratio": {
+         "type": "number"
+        },
+        "cached": {
+         "type": "boolean"
+        },
+        "tags": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "either": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "integer"
+          }
+         ]
+        }
+       },
+       "required": [
+        "code",
+        "cached"
+       ],
+       "additionalProperties": false
+      }
+     }
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "ratio": {
+      "type": "string"
+     },
+     "cached": {
+      "type": "string"
+     },
+     "tags": {
+      "type": "string"
+     },
+     "either": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "cached"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "stringify/text-members",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "stringify": {
+          "from": "0/attributes"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "metric": "m",
+     "attributes": {
+      "kind": "Telo.JsonSchema",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "reason": {
+         "enum": [
+          "payment",
+          "stock"
+         ]
+        },
+        "host": {
+         "type": "string",
+         "pattern": "^h[0-9]+$"
+        },
+        "tier": {
+         "const": "gold"
+        },
+        "zone": {
+         "anyOf": [
+          {
+           "enum": [
+            "a",
+            "b"
+           ]
+          },
+          {
+           "type": "string",
+           "pattern": "^z"
+          }
+         ]
+        }
+       },
+       "required": [
+        "reason"
+       ],
+       "additionalProperties": false
+      }
+     }
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "enum": [
+       "payment",
+       "stock"
+      ]
+     },
+     "host": {
+      "type": "string",
+      "pattern": "^h[0-9]+$"
+     },
+     "tier": {
+      "const": "gold"
+     },
+     "zone": {
+      "anyOf": [
+       {
+        "enum": [
+         "a",
+         "b"
+        ]
+       },
+       {
+        "type": "string",
+        "pattern": "^z"
+       }
+      ]
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "stringify/value-type",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "stringify": {
+          "from": "0/attributes"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "metric": "m",
+     "attributes": {
+      "kind": "Telo.JsonSchema",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "since": {
+         "type": "string",
+         "x-telo-type": "Telo.Timestamp"
+        },
+        "mixed": {
+         "enum": [
+          "a",
+          1
+         ]
+        }
+       },
+       "required": [
+        "since"
+       ],
+       "additionalProperties": false
+      }
+     }
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "since": {
+      "type": "string"
+     },
+     "mixed": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "since"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "stringify/open-object",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "stringify": {
+          "from": "0/attributes"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "metric": "m",
+     "attributes": {
+      "kind": "Telo.JsonSchema",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "code": {
+         "type": "integer"
+        }
+       },
+       "additionalProperties": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "code": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": {
+     "type": "string"
+    }
+   }
+  },
+  {
+   "id": "stringify/unknown",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "stringify": {
+          "from": "0/attributes"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "metric": "m"
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "string"
+    }
+   }
+  },
+  {
+   "id": "stringify/pick-from-open",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "stringify": {
+          "from": "0/attributes"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Query",
+    "metadata": {
+     "name": "q"
+    },
+    "expr": {
+     "sum": {
+      "metric": "m"
+     },
+     "by": [
+      "anything"
+     ]
+    }
+   },
+   "at": [
+    "expr"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "anything": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "stringify/extra-key",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "stringify": {
+          "from": "0/attributes"
+         },
+         "names": [
+          "a"
+         ]
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "refused": [
+    {
+     "path": "/properties/expr/oneOf/0/x-telo-synthesized-schema",
+     "message": "the expression has 'names', which is not a key of 'stringify' — it takes 'stringify'"
+    }
+   ]
+  },
+  {
+   "id": "stringify/operand-malformed",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "$ref": "#/$defs/E"
+     }
+    },
+    "$defs": {
+     "E": {
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "metric"
+        ],
+        "properties": {
+         "metric": {
+          "type": "string"
+         },
+         "attributes": {
+          "x-telo-ref": {
+           "kind": "Telo.JsonSchema",
+           "use": "schema"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "stringify": "0/attributes"
+        }
+       },
+       {
+        "type": "object",
+        "required": [
+         "sum"
+        ],
+        "properties": {
+         "sum": {
+          "$ref": "#/$defs/E"
+         },
+         "by": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "additionalProperties": false,
+        "x-telo-synthesized-schema": {
+         "cases": [
+          {
+           "when": {
+            "at": "0/by",
+            "absent": true
+           },
+           "then": {
+            "schema": {
+             "type": "object",
+             "additionalProperties": false
+            }
+           }
+          }
+         ],
+         "otherwise": {
+          "pick": {
+           "from": "0/sum"
+          },
+          "names": {
+           "at": "0/by"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "refused": [
+    {
+     "path": "/properties/expr/oneOf/0/x-telo-synthesized-schema",
+     "message": "the expression.stringify must be an object naming one operator (from, schema, pick, omit, add, merge, either, cases, stringify)"
+    }
+   ]
+  },
+  {
+   "id": "from/contract-own",
+   "schema": {
+    "type": "object",
+    "required": [
+     "source"
+    ],
+    "properties": {
+     "source": {
+      "x-telo-ref": {
+       "kind": "Telo.Invocable",
+       "use": "schema"
+      }
+     }
+    },
+    "additionalProperties": false,
+    "x-telo-synthesized-schema": {
+     "omit": {
+      "from": "0/source/inputType"
+     },
+     "names": [
+      "time"
+     ]
+    }
+   },
+   "kinds": {
+    "Acme.Op": {}
+   },
+   "value": {
+    "kind": "Acme.Derived",
+    "source": {
+     "kind": "Acme.Op",
+     "inputType": {
+      "kind": "Telo.JsonSchema",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "time": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "value": {
+         "type": "number"
+        },
+        "unit": {
+         "$ref": "telo:Acme/Unit"
+        }
+       },
+       "required": [
+        "time",
+        "value"
+       ],
+       "additionalProperties": false
+      }
+     }
+    }
+   },
+   "at": [],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "type": "number"
+     },
+     "unit": {
+      "$ref": "telo:Acme/Unit"
+     }
+    },
+    "required": [
+     "value"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "from/contract-kind",
+   "schema": {
+    "type": "object",
+    "required": [
+     "source"
+    ],
+    "properties": {
+     "source": {
+      "x-telo-ref": {
+       "kind": "Telo.Invocable",
+       "use": "schema"
+      }
+     }
+    },
+    "additionalProperties": false,
+    "x-telo-synthesized-schema": {
+     "omit": {
+      "from": "0/source/inputType"
+     },
+     "names": [
+      "time"
+     ]
+    }
+   },
+   "kinds": {
+    "Acme.Op": {
+     "inputType": {
+      "kind": "Telo.JsonSchema",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "time": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "value": {
+         "type": "number"
+        },
+        "unit": {
+         "$ref": "telo:Acme/Unit"
+        }
+       },
+       "required": [
+        "time",
+        "value"
+       ],
+       "additionalProperties": false
+      }
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Derived",
+    "source": {
+     "kind": "Acme.Op"
+    }
+   },
+   "at": [],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "type": "number"
+     },
+     "unit": {
+      "$ref": "telo:Acme/Unit"
+     }
+    },
+    "required": [
+     "value"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "from/contract-extends",
+   "schema": {
+    "type": "object",
+    "required": [
+     "source"
+    ],
+    "properties": {
+     "source": {
+      "x-telo-ref": {
+       "kind": "Telo.Invocable",
+       "use": "schema"
+      }
+     }
+    },
+    "additionalProperties": false,
+    "x-telo-synthesized-schema": {
+     "omit": {
+      "from": "0/source/outputType"
+     },
+     "names": [
+      "time"
+     ]
+    }
+   },
+   "kinds": {
+    "Acme.Child": {
+     "extends": "Acme.Op"
+    },
+    "Acme.Op": {
+     "outputType": {
+      "kind": "Telo.JsonSchema",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "time": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "value": {
+         "type": "number"
+        },
+        "unit": {
+         "$ref": "telo:Acme/Unit"
+        }
+       },
+       "required": [
+        "time",
+        "value"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "inputType": {
+      "kind": "Telo.JsonSchema",
+      "schema": {
+       "type": "object"
+      }
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Derived",
+    "source": {
+     "kind": "Acme.Child"
+    }
+   },
+   "at": [],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "type": "number"
+     },
+     "unit": {
+      "$ref": "telo:Acme/Unit"
+     }
+    },
+    "required": [
+     "value"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "from/contract-absent",
+   "schema": {
+    "type": "object",
+    "required": [
+     "source"
+    ],
+    "properties": {
+     "source": {
+      "x-telo-ref": {
+       "kind": "Telo.Invocable",
+       "use": "schema"
+      }
+     }
+    },
+    "additionalProperties": false,
+    "x-telo-synthesized-schema": {
+     "omit": {
+      "from": "0/source/inputType"
+     },
+     "names": [
+      "time"
+     ]
+    }
+   },
+   "kinds": {
+    "Acme.Op": {}
+   },
+   "value": {
+    "kind": "Acme.Derived",
+    "source": {
+     "kind": "Acme.Op"
+    }
+   },
+   "at": [],
+   "yields": {
+    "type": "object"
+   }
+  },
+  {
+   "id": "from/derived-shape",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "model": {
+      "x-telo-ref": {
+       "kind": "Telo.Type",
+       "use": "schema"
+      }
+     },
+     "view": {
+      "type": "object",
+      "x-telo-synthesized-schema": {
+       "pick": {
+        "from": "1/model"
+       },
+       "names": [
+        "value"
+       ]
+      }
+     }
+    }
+   },
+   "kinds": {
+    "Acme.Derived": {
+     "schema": {
+      "type": "object",
+      "required": [
+       "source"
+      ],
+      "properties": {
+       "source": {
+        "x-telo-ref": {
+         "kind": "Telo.Invocable",
+         "use": "schema"
+        }
+       }
+      },
+      "additionalProperties": false,
+      "x-telo-synthesized-schema": {
+       "omit": {
+        "from": "0/source/inputType"
+       },
+       "names": [
+        "time"
+       ]
+      }
+     }
+    },
+    "Acme.Op": {
+     "inputType": {
+      "kind": "Telo.JsonSchema",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "time": {
+         "type": "string",
+         "format": "date-time"
+        },
+        "value": {
+         "type": "number"
+        },
+        "unit": {
+         "$ref": "telo:Acme/Unit"
+        }
+       },
+       "required": [
+        "time",
+        "value"
+       ],
+       "additionalProperties": false
+      }
+     }
+    }
+   },
+   "value": {
+    "kind": "Acme.Form",
+    "model": {
+     "kind": "Acme.Derived",
+     "source": {
+      "kind": "Acme.Op"
+     }
+    },
+    "view": {}
+   },
+   "at": [
+    "view"
+   ],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "value"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "schema/shape-reference-kept",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "expr": {
+      "type": "object"
+     }
+    },
+    "x-telo-synthesized-schema": {
+     "schema": {
+      "type": "object",
+      "properties": {
+       "unit": {
+        "$ref": "telo:Acme/Unit"
+       },
+       "at": {
+        "$ref": "telo:Acme/Clock#/properties/now"
+       }
+      }
+     }
+    }
+   },
+   "documents": [
+    {
+     "id": "telo:Acme/Unit",
+     "schema": {
+      "type": "string",
+      "enum": [
+       "ms",
+       "s"
+      ]
+     }
+    }
+   ],
+   "value": {
+    "expr": {}
+   },
+   "at": [],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "unit": {
+      "$ref": "telo:Acme/Unit"
+     },
+     "at": {
+      "$ref": "telo:Acme/Clock#/properties/now"
+     }
+    }
+   }
+  }
+ ]
+}

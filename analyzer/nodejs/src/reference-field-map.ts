@@ -5,7 +5,7 @@
  * WHERE the slots are, and which concrete sites of a resource they reach, is
  * `reference-reach.ts`: the one enumeration every consumer reads.
  */
-import { type CoReferrerCall, type NeedConstraint, type RefOutputTo, type RefUse, type RefUseCases, readRefSlot } from "./ref-slot.js";
+import { type CoReferrerCall, type NeedConstraint, type RefOutputTo, type RefUse, type RefUseCases, type RestInputs, readRefSlot } from "./ref-slot.js";
 import {
   reachOfSchema,
   valueBranchSchema,
@@ -35,6 +35,10 @@ export interface RefFieldEntry {
   /** JSON Pointer (relative to the object enclosing the slot) naming the field
    *  carrying this call's arguments. */
   inputs?: string;
+  /** See {@link RefSlot.inputType}. */
+  inputType?: Record<string, any>;
+  /** See {@link RefSlot.restInputs}. */
+  restInputs?: RestInputs;
   /** See {@link RefSlot.completedWhen}. */
   completedWhen?: string;
   /** True when the field path traversed through at least one array (path contains "[]"). */

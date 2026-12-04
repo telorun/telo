@@ -1,0 +1,150 @@
+kind: Telo.Application
+metadata:
+  name: MonitoringExample
+  version: 1.0.0
+  categories: [Observability, Storage]
+  description: |
+    An application that monitors itself. It reports the depth of a job queue as a
+    metric, keeps the metric in SQLite, evaluates an alert rule over it every
+    interval, emails a firing alert to the on-call address and serves one console
+    with the metrics explorer, the alerts and the rule editor.
+
+    The mail goes to a stand-in mailbox the example starts itself — nothing is
+    sent anywhere; read it at `/messages` on the mailbox port:
+        telo run ./examples/monitoring
+    The queue depth is a variable, so lowering `QUEUE_DEPTH` below the rule's
+    threshold lets the alert resolve.
+requires: { telo: ">=unreleased" }
+imports:
+  Monitoring:
+    source: ../../blueprints/monitoring
+    resources: { connection: !ref db, mail: !ref mail }
+    variables:
+      port: !cel "variables.port"
+      recipient: !cel "variables.recipient"
+      groupWait: !cel "variables.groupWait"
+  Metrics: ../../modules/metrics-sqlite
+  AlertRules: ../../modules/alert-rules-sqlite
+  SQLite: ../../modules/sqlite
+  Mail: ../../modules/mail
+  Http: ../../modules/http-server
+variables:
+  port:
+    env: PORT
+    type: integer
+    default: 8080
+    description: Port the console is served on; the same as `ports.http`.
+  dbFile:
+    env: DB_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: monitoring.db
+    description: The SQLite file the metrics, alerts and rules are kept in.
+  recipient:
+    env: RECIPIENT
+    type: string
+    default: oncall@example.com
+    description: The address a firing alert is emailed to.
+  queueDepth:
+    env: QUEUE_DEPTH
+    type: integer
+    default: 40
+    description: The depth the example's job queue reports; the rule fires above 25.
+  recordEvery:
+    env: RECORD_EVERY
+    type: string
+    x-telo-type: Telo.Duration
+    default: 5s
+    description: How often the application's metrics are stored.
+  evaluateEvery:
+    env: EVALUATE_EVERY
+    type: string
+    x-telo-type: Telo.Duration
+    default: 15s
+    description: How often the alert rule is evaluated.
+  groupWait:
+    env: GROUP_WAIT
+    type: string
+    x-telo-type: Telo.Duration
+    default: 10s
+    description: How long the manager waits for more alerts before the first email.
+ports:
+  http: { env: PORT, default: 8080 }
+  mailbox: { env: MAILBOX_PORT, default: 8081 }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+metrics:
+  sinks:
+    - { kind: Metrics.StoreSink, store: !ref Monitoring.metricsStore, interval: !cel "variables.recordEvery" }
+targets:
+  - !ref Monitoring.stack
+  - !ref mailboxServer
+  - name: openConsole
+    invoke: !ref openUrl
+    inputs:
+      url: !interpolate "${{ resources.site != null ? resources.site.url : resources.Monitoring.server.status.localUrl }}/alerts"
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+# The stand-in for a mail server: messages are kept in memory and read at /messages.
+kind: Mail.Capture
+metadata: { name: mail }
+---
+kind: Http.Api
+metadata: { name: mailboxApi }
+routes:
+  - request: { path: /messages, method: GET }
+    summary: Every message the stand-in mail server received, oldest first.
+    handler:
+      kind: Mail.CaptureRead
+      capture: !ref mail
+    returns:
+      - status: 200
+        content: { application/json: { body: !cel "result" } }
+---
+kind: Http.Server
+metadata: { name: mailboxServer }
+listen: { port: !cel "ports.mailbox" }
+mounts:
+  - { path: /, mount: !ref mailboxApi, authentication: { anonymous: allow } }
+---
+kind: Metrics.ObservableGauge
+metadata: { name: queueDepthGauge }
+name: example.queue.depth
+unit: "{message}"
+description: Messages waiting in the example's job queue.
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [queue]
+    properties: { queue: { type: string } }
+observe:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    measurements:
+      - { attributes: { queue: orders }, value: !cel "variables.queueDepth" }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: queueRules }
+store: !ref Monitoring.ruleStore
+name: queue
+interval: !cel "variables.evaluateEvery"
+rules:
+  - kind: AlertRules.AlertingRule
+    name: QueueBacklog
+    source:
+      kind: Metrics.Query
+      source: !ref Monitoring.metricsStore
+      expr: { metric: !ref queueDepthGauge }
+    condition: !cel "type(sample.value) == double && sample.value > 25.0"
+    # The gauge has no point until the first store; that is not an alert.
+    onNoData: ok
+    labels: { severity: warning }
+    annotations: { summary: "Queue {$queue} holds {$value} messages" }
+---
+kind: Telo.OpenUrl
+metadata: { name: openUrl }

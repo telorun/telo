@@ -1,0 +1,90 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesSqliteReexports
+  version: 1.0.0
+  description: One import of this module is enough to declare a group, evaluate it and read what the store kept, with no import of the alert-rules module.
+imports: { AlertRules: ../, SQLite: ../../sqlite, Timer: ../../timer, Assert: ../../assert }
+targets: [!ref schema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AlertRules.GroupTable
+metadata: { name: groups }
+table: alert_rule_groups
+---
+kind: AlertRules.StateTable
+metadata: { name: state }
+table: alert_rule_state
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref groups, !ref state]
+---
+kind: AlertRules.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref schema
+groups: !ref groups
+state: !ref state
+---
+kind: Telo.Sequence
+metadata: { name: queueDepth }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [time], properties: { time: { x-telo-type: Telo.Timestamp } } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [samples]
+    properties:
+      samples:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [labels, value]
+          properties: { labels: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }, value: { type: integer } }
+steps: []
+outputs: { samples: [{ labels: { queue: mail }, value: 3 }] }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: checks }
+store: !ref store
+name: checks
+interval: 100ms
+rules:
+  - kind: AlertRules.AlertingRule
+    name: DeepQueue
+    source: !ref queueDepth
+    condition: !cel "sample.value > 2"
+    labels: { queue: !cel "sample.labels.queue" }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: AlertRules.ListGroups
+metadata: { name: list }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: evaluator }, ruler: !ref ruler }
+targets: [!ref evaluator]
+steps:
+  - { name: groups, invoke: !ref list }
+  - name: untilEvaluated
+    while: !cel "size(steps.groups.result.groups) == 0 || steps.groups.result.groups.exists(g, g.lastEvaluation == null)"
+    maxIterations: 300
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: groups, invoke: !ref list }
+  - name: evaluated
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.groups.result.groups.map(g, [g.name, g.declared, g.rules.map(r, [r.name, r.health, r.firing])])"
+      expected: [[checks, true, [[DeepQueue, ok, 1]]]]

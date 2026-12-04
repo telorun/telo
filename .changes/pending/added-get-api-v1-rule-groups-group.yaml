@@ -1,0 +1,4 @@
+units:
+  modules/alert-rules-http: Added
+body: "`GET /api/v1/rule-groups/{group}?version=` reads a rule group whole at a version
+  (the current one when omitted), with a declared group answering no definition."

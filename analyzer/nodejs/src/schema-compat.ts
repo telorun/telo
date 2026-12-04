@@ -51,6 +51,11 @@ export interface CompatibilityOptions {
    *  member whose own schema declares a `default` is never missing. Off for a
    *  contract no validator fills, such as an ancestor's `outputType`. */
   targetFillsDefaults?: boolean;
+  /** The target is the schema the value is validated against as a whole (an
+   *  input contract), so a member a closed object does not name is refused.
+   *  Off where a value is read through the target, whose reader ignores a
+   *  member it does not name. */
+  targetRefusesUndeclared?: boolean;
 }
 
 /** The alternatives a union node declares, or undefined when it is not one.
@@ -203,6 +208,7 @@ interface JudgeScope {
   readonly unions: UnionTerm[];
   readonly deferred: DeferredPair[];
   readonly under: readonly UnionTerm[];
+  readonly refusesUndeclared: boolean;
 }
 
 /** The comparison of {@link checkSchemaCompatibility}, read through `lookup`. */
@@ -216,7 +222,14 @@ export function judgeSchemaCompatibility(
     readonly beneathTypeArgument?: boolean;
   } = {},
 ): CompatJudgement {
-  const scope: JudgeScope = { conflicts: [], pairs: [], unions: [], deferred: [], under: [] };
+  const scope: JudgeScope = {
+    conflicts: [],
+    pairs: [],
+    unions: [],
+    deferred: [],
+    under: [],
+    refusesUndeclared: options.targetRefusesUndeclared === true,
+  };
   compare(source, target, "", scope, lookup, new Set(), roles, options.beneathTypeArgument === true, options.targetFillsDefaults === true);
   return scope;
 }
@@ -238,6 +251,23 @@ const beneath = (side: CompatSide, node: Record<string, any>, ...keys: (string |
   at: `${side.at}/${keys.map(segment).join("/")}`,
   doc: side.doc,
 });
+
+/** Keywords that annotate a node and constrain no value. */
+const ANNOTATION_KEYWORDS = new Set(["title", "description", "$comment", "examples", "deprecated", "readOnly", "writeOnly"]);
+
+/** A node constraining nothing but its `type`, beside an `allOf` of one inline
+ *  part, read as that part: the two are the same conjunction, which the judge
+ *  otherwise leaves unjudged. A part that is a reference, a type the part
+ *  contradicts, or any other keyword beside keeps the node as it is. */
+function soleConjunct(side: CompatSide): CompatSide {
+  const { allOf, type, ...rest } = side.node;
+  if (!Array.isArray(allOf) || allOf.length !== 1) return side;
+  const part = allOf[0];
+  if (!part || typeof part !== "object" || typeof part.$ref === "string") return side;
+  if (Object.keys(rest).some((key) => !ANNOTATION_KEYWORDS.has(key))) return side;
+  if (type !== undefined && part.type !== undefined && JSON.stringify(type) !== JSON.stringify(part.type)) return side;
+  return beneath(side, type === undefined || part.type !== undefined ? part : { type, ...part }, "allOf", 0);
+}
 
 /** A union node's alternatives as sides, each at its written index: a value of
  *  one is the union's shared base AND the branch, so a branch is read with the
@@ -306,8 +336,8 @@ function compare(
     if (seen.has(key)) return;
     seen.add(key);
   }
-  const sourceSide = lookup.follow(rawSource, rawTarget);
-  const targetSide = lookup.follow(rawTarget, rawSource);
+  const sourceSide = soleConjunct(lookup.follow(rawSource, rawTarget));
+  const targetSide = soleConjunct(lookup.follow(rawTarget, rawSource));
   if (deferred(sourceSide, targetSide, path, scope, lookup, beneathTypeArgument, fillsDefaults)) return;
   const source = sourceSide.node;
   const target = targetSide.node;
@@ -332,7 +362,14 @@ function compare(
     const kept: DeferredPair[] = [];
     for (const left of lefts) {
       for (const right of rights) {
-        const probe: JudgeScope = { conflicts: [], pairs: [], unions: [], deferred: [], under: [...scope.under, union] };
+        const probe: JudgeScope = {
+          conflicts: [],
+          pairs: [],
+          unions: [],
+          deferred: [],
+          under: [...scope.under, union],
+          refusesUndeclared: scope.refusesUndeclared,
+        };
         // A fresh `seen` per probe: a pair rejected on one branch must not mark
         // a reference pair visited for the next, which would silently pass it.
         compare(left, right, path, probe, lookup, new Set(seen), roles, beneathTypeArgument, fillsDefaults);
@@ -495,9 +532,12 @@ function compare(
   const targetRequired: string[] = Array.isArray(target.required) ? target.required : [];
   const sourceProps: Record<string, any> = source.properties ?? {};
   const targetProps: Record<string, any> = target.properties ?? {};
-  // A member the source always carries where the target forbids it.
+  // A member the source always carries where the target forbids it: by a
+  // `false` schema, or — where the target refuses what it does not name — by a
+  // closed object naming no such member.
+  const closed = scope.refusesUndeclared && target.additionalProperties === false && target.patternProperties === undefined;
   for (const field of Array.isArray(source.required) ? (source.required as unknown[]) : []) {
-    if (typeof field === "string" && targetProps[field] === false) {
+    if (typeof field === "string" && (targetProps[field] === false || (closed && !Object.hasOwn(targetProps, field)))) {
       issues.push(`${path}/${field}: always present in ${roles.source} but not allowed by ${roles.target}`);
     }
   }

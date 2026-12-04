@@ -1,5 +1,5 @@
 /**
- * Static validation of the two execution-zone annotations themselves — the
+ * Static validation of the execution-zone annotations themselves — the
  * strict half of the accessor split, mirroring `validate-ref-slots.ts`.
  *
  * `readProvidesZone` / `readRequiresZone` are deliberately lenient: they return
@@ -28,6 +28,7 @@
  */
 import { ZONE_ATTRIBUTES, zoneAttributeNames, type ResourceManifest } from "@telorun/sdk";
 import { distance } from "./levenshtein.js";
+import { isRefSlot } from "./ref-slot.js";
 
 export interface ZoneSlotIssue {
   code: "ZONE_ANNOTATION_INVALID" | "ZONE_ATTRIBUTE_UNKNOWN" | "ZONE_ATTRIBUTE_INCOMPLETE";
@@ -35,11 +36,15 @@ export interface ZoneSlotIssue {
   /** Schema path of the annotated slot. */
   path: string;
   message: string;
+  /** The kernel refuses this one when the kind registers
+   *  (`ERR_ZONE_ANNOTATION_INVALID`), so a dependency's is refused too. */
+  refusedAtRegistration?: true;
 }
 
 const PROVIDES = "x-telo-provides-zone";
 const REQUIRES = "x-telo-requires-zone";
 const VIOLATES = "x-telo-violates-zone";
+const ENLISTS = "x-telo-zone-enlists";
 
 /** A self-relative JSON Pointer, the only correlation-key spelling both halves
  *  read identically. `""` (whole document) is meaningless as a key, so a
@@ -217,20 +222,33 @@ function checkRequires(
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     fail(
       `${REQUIRES} at '${path}' is ${describe(raw)}. It takes an alias-qualified kind name ` +
-        `(e.g. 'Self.Transaction') or an object with 'zone', an optional 'key' and an ` +
-        `optional 'reason'.`,
+        `(e.g. 'Self.Transaction') or an object with 'zone' and/or 'attributes', an optional ` +
+        `'key' and an optional 'reason'.`,
     );
     return;
   }
 
   const obj = raw as Record<string, unknown>;
-  if (typeof obj.zone !== "string" || !obj.zone) {
+  if (obj.zone !== undefined && (typeof obj.zone !== "string" || !obj.zone)) {
     fail(
-      `${REQUIRES} at '${path}' declares no 'zone'. Name the providing kind with the same ` +
-        `alias-qualified grammar 'extends' and 'x-telo-ref' use — '<Alias>.<Kind>', ` +
-        `'Self.<Kind>', or 'Telo.<Kind>'. Without it the requirement is silently ` +
-        `unenforced, and the resource throws at dispatch instead.`,
+      `${REQUIRES} at '${path}' declares 'zone' as ${describe(obj.zone)}. Name the providing ` +
+        `kind with the same alias-qualified grammar 'extends' and 'x-telo-ref' use — ` +
+        `'<Alias>.<Kind>', 'Self.<Kind>', or 'Telo.<Kind>'.`,
     );
+  }
+  // A requirement naming neither a kind nor a guarantee asks for nothing: it
+  // would be silently unenforced, and the resource would throw at dispatch.
+  if (obj.zone === undefined && (!Array.isArray(obj.attributes) || obj.attributes.length === 0)) {
+    issues.push({
+      code: "ZONE_ANNOTATION_INVALID",
+      manifest: definition,
+      path,
+      refusedAtRegistration: true,
+      message:
+        `${REQUIRES} at '${path}' names neither a 'zone' nor any 'attributes'. Name the ` +
+        `providing kind ('Self.<Kind>', '<Alias>.<Kind>'), or list the zone attributes any ` +
+        `zone keyed on the target must declare (attributes: [atomic]).`,
+    });
   }
 
   if (obj.key !== undefined) {
@@ -322,6 +340,75 @@ function checkViolates(
   checkAttributes(raw as Record<string, unknown>, definition, path, issues, VIOLATES);
 }
 
+/**
+ * The fourth annotation: what a kind enlists into a zone keyed on one of its
+ * instances. Only at the schema root, as one self-relative pointer or a
+ * non-empty list of them, each starting at one of the kind's reference
+ * properties — the one hop the kernel crosses from the instance. The first-hop
+ * check needs the kind's effective schema, so it is {@link zoneEnlistsHopIssues}.
+ */
+function checkEnlists(
+  raw: unknown,
+  definition: ResourceManifest,
+  path: string,
+  issues: ZoneSlotIssue[],
+): void {
+  const fail = (message: string): void => {
+    issues.push({ code: "ZONE_ANNOTATION_INVALID", manifest: definition, path, message, refusedAtRegistration: true });
+  };
+  if (path !== "schema") {
+    fail(
+      `${ENLISTS} at '${path}' is not at the kind's schema root. It says what a zone keyed on ` +
+        `an instance of the kind is also keyed on, so it belongs to the kind as a whole.`,
+    );
+    return;
+  }
+  const pointers = Array.isArray(raw) ? raw : [raw];
+  if (Array.isArray(raw) && raw.length === 0) {
+    fail(`${ENLISTS} at '${path}' is an empty list; omit it instead.`);
+    return;
+  }
+  for (const pointer of pointers) {
+    if (isPointer(pointer)) continue;
+    fail(
+      `${ENLISTS} at '${path}' declares ${describe(pointer)}, which is not a self-relative JSON ` +
+        `Pointer. Write '/connection' (or a list of pointers), each starting at one of this ` +
+        `kind's reference properties.`,
+    );
+  }
+}
+
+/**
+ * The first hop of each `x-telo-zone-enlists` pointer, judged against the
+ * kind's effective schema: it must name a reference property of the kind, since
+ * a pointer that crosses nothing names no resource to key a zone on.
+ */
+export function zoneEnlistsHopIssues(
+  definition: ResourceManifest,
+  effectiveSchema: Record<string, unknown> | undefined,
+): ZoneSlotIssue[] {
+  const schema = (definition as Record<string, unknown>).schema as Record<string, unknown> | undefined;
+  const raw = schema?.[ENLISTS];
+  if (raw === undefined) return [];
+  const properties = ((effectiveSchema ?? schema)?.properties ?? {}) as Record<string, Record<string, any>>;
+  const issues: ZoneSlotIssue[] = [];
+  for (const pointer of (Array.isArray(raw) ? raw : [raw]).filter(isPointer)) {
+    const first = pointer.slice(1).split("/")[0]!.replace(/~1/g, "/").replace(/~0/g, "~");
+    if (Object.hasOwn(properties, first) && isRefSlot(properties[first])) continue;
+    issues.push({
+      code: "ZONE_ANNOTATION_INVALID",
+      manifest: definition,
+      path: "schema",
+      refusedAtRegistration: true,
+      message:
+        `${ENLISTS} at 'schema' declares '${pointer}', whose first segment '${first}' is not a ` +
+        `reference property of this kind. Each pointer starts at a property declaring ` +
+        `'x-telo-ref' — the resource a zone keyed on an instance of this kind is also keyed on.`,
+    });
+  }
+  return issues;
+}
+
 /** Walk a definition schema, reporting every zone annotation it cannot read.
  *  Pure-schema walk, so it needs a visited guard for cyclic `$defs`. */
 function walkSchema(
@@ -342,8 +429,9 @@ function walkSchema(
   if (obj[PROVIDES] !== undefined) checkProvides(obj[PROVIDES], definition, path, issues);
   if (obj[REQUIRES] !== undefined) checkRequires(obj[REQUIRES], definition, path, issues);
   if (obj[VIOLATES] !== undefined) checkViolates(obj[VIOLATES], definition, path, issues);
+  if (obj[ENLISTS] !== undefined) checkEnlists(obj[ENLISTS], definition, path, issues);
   for (const [key, value] of Object.entries(obj)) {
-    if (key === PROVIDES || key === REQUIRES || key === VIOLATES) continue;
+    if (key === PROVIDES || key === REQUIRES || key === VIOLATES || key === ENLISTS) continue;
     if (key === "examples" || key === "default") continue;
     walkSchema(value, path ? `${path}.${key}` : key, visited, definition, issues);
   }

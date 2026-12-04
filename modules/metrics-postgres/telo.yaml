@@ -1,0 +1,146 @@
+kind: Telo.Library
+metadata:
+  name: MetricsPostgres
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Storage]
+  description: >-
+    Application metrics kept in a PostgreSQL database beside the application's own
+    data: declare instruments, record measurements, store every point exactly
+    once, query with PromQL semantics, roll old points up into coarser
+    resolutions and expire them past retention. One import gives the instruments,
+    the store, the queries and the maintenance service.
+requires: { telo: ">=unreleased" }
+imports: { MetricsSql: ../metrics-sql, Metrics: ../metrics, Postgres: ../postgres }
+exports:
+  kinds: [SeriesTable, PointTable, Store, Metrics.Counter, Metrics.UpDownCounter, Metrics.Histogram, Metrics.Gauge, Metrics.ObservableCounter, Metrics.ObservableUpDownCounter, Metrics.ObservableGauge, Metrics.Record, Metrics.StoreSink, Metrics.Query, Metrics.Evaluate, Metrics.EvaluateRange, Metrics.Series, Metrics.LabelNames, Metrics.LabelValues, Metrics.Metadata, Metrics.Exemplars, Metrics.Write, MetricsSql.Maintenance]
+  resources: [Metrics.Expression, Metrics.dispatchDuration, Metrics.dispatchActive, Metrics.sinkDropped, Metrics.PointsPurged]
+---
+# The identity of every series a store has seen: the author names only the physical
+# table; every column and index is the store's own, added by `base:` as internal.
+kind: Telo.Definition
+metadata:
+  name: SeriesTable
+  description: >-
+    The PostgreSQL table a metrics store keeps its series in: one row per metric
+    name, scope, job, instance and attribute set. The application names the table; its columns
+    belong to the store. Created and migrated by the schema that lists it.
+extends: Postgres.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: metric_series }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  internalColumns:
+    digest: { type: text, primaryKey: true, nullable: false }
+    name: { type: text, nullable: false }
+    scope_name: { type: text, nullable: false }
+    scope_version: { type: text }
+    job: { type: text, nullable: false }
+    instance: { type: text, nullable: false }
+    attributes: { type: text, nullable: false }
+    unit: { type: text, nullable: false }
+    description: { type: text, nullable: false }
+    metric_type: { type: text, nullable: false }
+    temporality: { type: text }
+    is_monotonic: { type: integer }
+    updated_ms: { type: bigint, nullable: false }
+  # A query finds a metric's series by its name, then its job.
+  indexes: !cel >-
+    { 'metrics_' + self.table + '_name_job': { 'columns': ['name', 'job'] } }
+---
+# The points of every tier, stored once per series, tier and instant (the unique
+# index), so a re-sent batch stores nothing twice.
+kind: Telo.Definition
+metadata:
+  name: PointTable
+  description: >-
+    The PostgreSQL table a metrics store keeps its points in, raw and rolled up. The
+    application names the table; its columns belong to the store. Created and
+    migrated by the schema that lists it.
+extends: Postgres.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: metric_points }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  # Instants are fixed-width decimal nanoseconds as text, so text order is time
+  # order; `time_ms` is the same instant for the retention and rollup cut-offs.
+  internalColumns:
+    seq: { type: bigint, primaryKey: true, identity: always }
+    series: { type: text, nullable: false }
+    tier: { type: bigint, nullable: false }
+    time_ms: { type: bigint, nullable: false }
+    time_nanos: { type: text, nullable: false }
+    payload: { type: text, nullable: false }
+    rolled: { type: integer, nullable: false }
+  # Maintenance finds due work by tier, `rolled` state and age.
+  indexes: !cel >-
+    {
+      'metrics_' + self.table + '_point': { 'columns': ['series', 'tier', 'time_nanos'], 'unique': true },
+      'metrics_' + self.table + '_maintenance': { 'columns': ['tier', 'rolled', 'time_ms'] }
+    }
+---
+kind: Telo.Definition
+metadata:
+  name: Store
+  description: >-
+    A metrics store in two PostgreSQL tables on the same connection as the
+    application's data. Keeps points of every kind exactly once per series and
+    instant, answers queries from the finest resolution covering their range,
+    and limits how many series one metric may create.
+capability: Telo.Provider
+extends: MetricsSql.Store
+controllers: [pkg:telo/local/js?path=./nodejs/metrics-postgres.mjs&local_path=./nodejs/src/index.ts#Store]
+# Narrows the four storage slots to this engine's own kinds; the retention,
+# downsampling, series limit and query bounds are the abstract's, merged in unchanged.
+schema:
+  type: object
+  required: [connection, schema, series, points]
+  additionalProperties: false
+  examples:
+    - connection: !ref db
+      schema: !ref appSchema
+      series: !ref series
+      points: !ref points
+      retention: 30d
+      downsampling:
+        - { resolution: 5m, after: 2d, retention: 180d }
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's tables live on.
+      x-telo-ref: { kind: Postgres.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: The schema that lists the store's tables, on the same connection. It creates and migrates them.
+      x-telo-ref: { kind: Postgres.Schema, use: dependency }
+    series:
+      title: Series table
+      description: The table the series are stored in.
+      x-telo-ref: { kind: Self.SeriesTable, use: dependency }
+    points:
+      title: Points table
+      description: The table the points are stored in.
+      x-telo-ref: { kind: Self.PointTable, use: dependency }

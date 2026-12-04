@@ -1,0 +1,8 @@
+units:
+  modules/alert-rules: Added
+body: "A saved rule's inputs are stored and digested in their plain encoding and checked
+  against its source's contract at save: a duration computed by the caller is stored as
+  its text, text the contract cannot read is RULE_INVALID at its pointer under
+  /group/rules/<i>/inputs, and the source receives each value typed as its contract
+  declares. GetRuleVersion reads a stored definition back through RuleDefinition.
+  AlertRules.PreviewInput is exported as the named shape of Preview's input."

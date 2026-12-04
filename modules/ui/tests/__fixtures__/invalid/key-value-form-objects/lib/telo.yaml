@@ -1,0 +1,19 @@
+kind: Telo.Library
+metadata:
+  name: UiInvalidKeyValueFormObjectsLib
+  version: 1.0.0
+  description: Test fixture exporting one form whose key-value field is refused.
+imports: { Ui: ../../../../../ }
+exports: { resources: [subject] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Model }
+schema:
+  type: object
+  properties: { labels: { type: object, additionalProperties: { type: object } } }
+---
+kind: Ui.Form
+metadata: { name: subject }
+model: !ref Model
+fields:
+  - { kind: Ui.KeyValueField, property: labels }

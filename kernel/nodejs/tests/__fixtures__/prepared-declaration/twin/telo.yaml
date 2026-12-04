@@ -1,0 +1,69 @@
+# The application with each stored rule the parity test prepares written beside
+# the others, so `telo check` judges what preparation judges.
+kind: Telo.Application
+metadata: { name: PreparedApp }
+lang: pl
+imports:
+  Acme:
+    source: ../kinds
+    resources: { borrowed: !ref appRegional }
+---
+kind: Acme.Source
+metadata: { name: appSource }
+---
+# Lent to the library, whose kinds are not spelled until the import exists.
+kind: Telo.Value
+metadata: { name: appRegional }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [window, region]
+    properties: { window: { type: string }, region: { type: string } }
+value: !cel "inputs"
+---
+kind: Acme.Board
+metadata: { name: appBoard }
+---
+kind: Acme.Rule
+metadata: { name: appRule }
+name: dup
+source: !ref appSource
+board: !ref appBoard
+---
+kind: Acme.Rule
+metadata: { name: misspelled }
+name: misspelled
+source: !ref appSource
+board: !ref appBoard
+when: !cel "sample.valu > 1"
+---
+kind: Acme.Rule
+metadata: { name: clash }
+name: dup
+source: !ref appSource
+board: !ref appBoard
+---
+kind: Acme.Rule
+metadata: { name: mistyped }
+name: 7
+source: !ref appSource
+board: !ref appBoard
+---
+kind: Acme.Rule
+metadata: { name: overwritten }
+name: overwritten
+source: !ref appSource
+args: { window: 1h }
+board: !ref appBoard
+---
+kind: Acme.Group
+metadata: { name: itemized }
+name: itemized
+board: !ref appBoard
+items:
+  - kind: Acme.Item
+    name: a
+    condition: !cel "sample.valu > 1"
+    nested: { kind: Acme.Item, name: deep, summary: !cel "sample" }
+  - { kind: Acme.Item, name: a }

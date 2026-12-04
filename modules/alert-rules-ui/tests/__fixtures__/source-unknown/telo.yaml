@@ -1,0 +1,36 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesUiSourceUnknown
+  version: 1.0.0
+  description: Fields written for a source the ruler does not declare.
+imports:
+  AlertRulesUi: ../../../
+  AlertRules: ../../../../alert-rules
+  Fixture: ../../../../alert-rules/tests/__fixtures__/memory-store
+  Ui: ../../../../ui
+---
+kind: Telo.Value
+metadata: { name: scalarSource }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [time], properties: { time: { x-telo-type: Telo.Timestamp } } }
+value: { samples: [] }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+sources: { scalar: !ref scalarSource }
+---
+kind: AlertRulesUi.Api
+metadata: { name: rulesApi }
+ruler: !ref ruler
+---
+kind: AlertRulesUi.Admin
+metadata: { name: rules }
+api: !ref rulesApi
+basePath: /api/rules
+sources:
+  metric: { fields: [{ kind: Ui.InputField, property: threshold }] }

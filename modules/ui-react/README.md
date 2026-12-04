@@ -149,7 +149,7 @@ by a React renderer this module ships prebuilt.
 | --- | --- |
 | [`UiReact.defaultTheme`](docs/theme.md#the-default-theme) | The built-in look: every part styled, light and dark. |
 
-Also: [what it serves](docs/urls.md), [Markdown](docs/markdown.md), [the chat](docs/chat.md),
+Also: [what it serves](docs/urls.md), [Markdown](docs/markdown.md), [the chat](docs/chat.md), [the time series chart](docs/time-series-chart.md),
 [the styling contract](docs/styling.md),
 [the controls contract](docs/controls-abi.md) every text box, choice, list,
 overlay and glyph is drawn under, [the component ABI](docs/component-abi.md),

@@ -1,0 +1,36 @@
+kind: Telo.Application
+metadata: { name: QueryLabel, version: 1.0.0, description: A rule's label reading a label the query drops. }
+lang: en
+imports: { AlertRules: ../../../, Fixture: ../memory-store, Metrics: ../../../../metrics, MetricsStore: ../../../../metrics/tests/__fixtures__/memory-store }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: MetricsStore.Store
+metadata: { name: points }
+retention: 1d
+---
+kind: Metrics.Gauge
+metadata: { name: busy }
+name: test.busy
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [service, worker], properties: { service: { type: string }, worker: { type: string } } }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: checks }
+store: !ref store
+name: checks
+interval: 1m
+rules:
+  - kind: AlertRules.AlertingRule
+    name: Busy
+    source:
+      kind: Metrics.Query
+      source: !ref points
+      expr: { aggregate: sum, by: [service], expr: { metric: !ref busy } }
+    labels: { worker: !cel "sample.labels.worker" }

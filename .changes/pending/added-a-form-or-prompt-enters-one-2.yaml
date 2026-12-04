@@ -1,0 +1,7 @@
+units:
+  modules/ui-react: Added
+body: "A form or prompt enters one object property through `Ui.ObjectField`: a nested
+  field list over a model of its own, validated, held unsaved, reset and given a 400's
+  issues at `/body/<property>/<rest>` as one record, every field-fit check firing one
+  level down; `UI_FIELD_MODEL_MISMATCH` refuses a model its property does not admit, and
+  the wire field gains `type: object`."

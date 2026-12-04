@@ -1,0 +1,4 @@
+units:
+  modules/crud: Added
+body: A shape slot that is an inline declaration (or reference) of a derived data-shape
+  kind is read as the shape it stands for.

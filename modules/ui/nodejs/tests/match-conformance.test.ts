@@ -20,6 +20,8 @@ const NESTED: Record<string, "schema" | "list" | "map"> = {
   allOf: "list",
   anyOf: "list",
   properties: "map",
+  additionalProperties: "schema",
+  propertyNames: "schema",
 };
 
 /** Every keyword a schema uses, at any depth, that the profile does not declare. */

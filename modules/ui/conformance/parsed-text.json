@@ -1,0 +1,146 @@
+{
+  "description": "What a parsed-text field shows, holds and asks for: a held value formatted once for its text, typed text read after the typing pause or at a commit, the latest edit winning over an older answer, empty text leaving the value absent with no request, and whether a submission waits, is blocked or goes. Each row is a sequence of steps; a step names what happened and what is expected right after it.",
+  "rows": [
+    {
+      "name": "a held value is formatted once for its text",
+      "pause": 300,
+      "steps": [
+        { "start": { "metric": "x" }, "sent": [{ "format": { "metric": "x" } }], "entry": { "text": "", "value": { "metric": "x" }, "phase": "held" }, "readiness": "ready" },
+        { "follow": { "text": "", "value": { "metric": "x" }, "phase": "held" } },
+        { "answer": 0, "with": { "text": "x" }, "entry": { "text": "x", "value": { "metric": "x" }, "phase": "shown" } }
+      ]
+    },
+    {
+      "name": "no value held asks nothing",
+      "pause": 300,
+      "steps": [{ "start": null, "entry": { "text": "", "phase": "shown" }, "readiness": "ready" }]
+    },
+    {
+      "name": "typed text is read once typing pauses",
+      "pause": 300,
+      "steps": [
+        { "start": null },
+        { "type": "a", "entry": { "text": "a", "phase": "typing" }, "readiness": "waiting" },
+        { "elapse": 299 },
+        { "type": "ab" },
+        { "elapse": 299 },
+        { "elapse": 1, "sent": [{ "parse": "ab" }], "readiness": "waiting" },
+        { "answer": 0, "with": { "value": 2 }, "entry": { "text": "ab", "value": 2, "phase": "shown" }, "readiness": "ready" }
+      ]
+    },
+    {
+      "name": "a commit reads typed text at once",
+      "pause": 300,
+      "steps": [
+        { "start": null },
+        { "type": "a" },
+        { "commit": true, "sent": [{ "parse": "a" }], "readiness": "waiting" },
+        { "elapse": 300 },
+        { "answer": 0, "with": { "value": 1 }, "entry": { "text": "a", "value": 1, "phase": "shown" }, "readiness": "ready" }
+      ]
+    },
+    {
+      "name": "the latest edit wins: an answer for older text is dropped",
+      "pause": 300,
+      "steps": [
+        { "start": null },
+        { "type": "a" },
+        { "commit": true, "sent": [{ "parse": "a" }] },
+        { "type": "ab" },
+        { "commit": true, "sent": [{ "parse": "ab" }] },
+        { "answer": 0, "with": { "value": 1 }, "entry": { "text": "ab", "phase": "typing" }, "readiness": "waiting" },
+        { "answer": 1, "with": { "value": 2 }, "entry": { "text": "ab", "value": 2, "phase": "shown" } }
+      ]
+    },
+    {
+      "name": "an older answer arriving last is dropped",
+      "pause": 300,
+      "steps": [
+        { "start": null },
+        { "type": "a" },
+        { "commit": true, "sent": [{ "parse": "a" }] },
+        { "type": "ab" },
+        { "commit": true, "sent": [{ "parse": "ab" }] },
+        { "answer": 1, "with": { "value": 2 }, "entry": { "text": "ab", "value": 2, "phase": "shown" } },
+        { "answer": 0, "with": { "value": 1 }, "entry": { "text": "ab", "value": 2, "phase": "shown" } }
+      ]
+    },
+    {
+      "name": "empty text leaves the value absent with no request",
+      "pause": 300,
+      "steps": [
+        { "start": 5, "sent": [{ "format": 5 }] },
+        { "answer": 0, "with": { "text": "five" } },
+        { "type": "", "entry": { "text": "", "phase": "shown" }, "readiness": "ready" },
+        { "elapse": 300 },
+        { "commit": true }
+      ]
+    },
+    {
+      "name": "emptying the text drops an answer still awaited",
+      "pause": 300,
+      "steps": [
+        { "start": null },
+        { "type": "a" },
+        { "commit": true, "sent": [{ "parse": "a" }] },
+        { "type": "", "entry": { "text": "", "phase": "shown" }, "readiness": "ready" },
+        { "answer": 0, "with": { "value": 1 }, "entry": { "text": "", "phase": "shown" } }
+      ]
+    },
+    {
+      "name": "text the value stands for asks nothing",
+      "pause": 300,
+      "steps": [
+        { "start": null },
+        { "type": "a" },
+        { "commit": true, "sent": [{ "parse": "a" }] },
+        { "answer": 0, "with": { "value": 1 } },
+        { "type": "ab", "entry": { "text": "ab", "value": 1, "phase": "typing" } },
+        { "type": "a", "entry": { "text": "a", "value": 1, "phase": "shown" }, "readiness": "ready" },
+        { "elapse": 300 }
+      ]
+    },
+    {
+      "name": "a refused text blocks a submission until it is read",
+      "pause": 300,
+      "steps": [
+        { "start": 5, "sent": [{ "format": 5 }] },
+        { "answer": 0, "with": { "text": "five" } },
+        { "type": "fiv" },
+        { "commit": true, "sent": [{ "parse": "fiv" }] },
+        { "answer": 1, "with": { "refused": "unreadable" }, "entry": { "text": "fiv", "value": 5, "phase": "refused", "error": "unreadable" }, "readiness": "blocked" },
+        { "type": "six", "entry": { "text": "six", "value": 5, "phase": "typing" }, "readiness": "waiting" },
+        { "commit": true, "sent": [{ "parse": "six" }] },
+        { "answer": 2, "with": { "value": 6 }, "entry": { "text": "six", "value": 6, "phase": "shown" }, "readiness": "ready" }
+      ]
+    },
+    {
+      "name": "a value held while the field shows text is formatted",
+      "pause": 300,
+      "steps": [
+        { "start": null },
+        { "type": "a" },
+        { "follow": { "text": "", "value": 7, "phase": "held" }, "sent": [{ "format": 7 }], "entry": { "text": "", "value": 7, "phase": "held" } },
+        { "elapse": 300 },
+        { "answer": 0, "with": { "text": "seven" }, "entry": { "text": "seven", "value": 7, "phase": "shown" } }
+      ]
+    },
+    {
+      "name": "typing before the held value's text arrives drops it",
+      "pause": 300,
+      "steps": [
+        { "start": 7, "sent": [{ "format": 7 }] },
+        { "type": "q", "entry": { "text": "q", "value": 7, "phase": "typing" } },
+        { "answer": 0, "with": { "text": "seven" }, "entry": { "text": "q", "value": 7, "phase": "typing" } }
+      ]
+    },
+    {
+      "name": "a failed format keeps the value held, the failure on the field",
+      "pause": 300,
+      "steps": [
+        { "start": 7, "sent": [{ "format": 7 }] },
+        { "answer": 0, "with": { "refused": "unavailable" }, "entry": { "text": "", "value": 7, "phase": "held", "error": "unavailable" }, "readiness": "ready" }
+      ]
+    }
+  ]
+}

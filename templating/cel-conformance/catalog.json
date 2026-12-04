@@ -3686,6 +3686,89 @@
       }
     },
     {
+      "id": "catalog/plainSchema/hands_the_schema_to_the_host",
+      "tag": "cel",
+      "source": "plainSchema({'type': 'string'})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [
+            {
+              "name": "plainSchema",
+              "form": "global",
+              "arity": 1,
+              "start": 0,
+              "end": 31,
+              "deterministic": true,
+              "hostBacked": true
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 31
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": {
+          "plainSchema": [
+            {
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "catalog/plainSchema/hands_an_int_and_a_nested_map_as_written",
+      "tag": "cel",
+      "source": "plainSchema({'type': 'object', 'minProperties': 1, 'properties': {'a': {'type': 'string'}}})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [
+            {
+              "name": "plainSchema",
+              "form": "global",
+              "arity": 1,
+              "start": 0,
+              "end": 92,
+              "deterministic": true,
+              "hostBacked": true
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 92
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": {
+          "plainSchema": [
+            {
+              "minProperties": {
+                "$telo": "int",
+                "value": "1"
+              },
+              "properties": {
+                "a": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "catalog/joinPath/receiver",
       "tag": "cel",
       "source": "'/data'.joinPath('reports')",

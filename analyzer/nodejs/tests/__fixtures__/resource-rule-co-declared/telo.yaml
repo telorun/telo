@@ -1,0 +1,55 @@
+kind: Telo.Application
+metadata: { name: CoDeclared }
+imports: { Co: ./kinds }
+---
+kind: Co.Gauge
+metadata: { name: first }
+name: shop.x
+---
+kind: Co.Tagged
+metadata: { name: second }
+name: Shop.X
+tag: t
+---
+kind: Co.Gauge
+metadata: { name: distinct }
+name: shop.y
+---
+kind: Co.Renamed
+metadata: { name: renamed }
+alias: shop.y
+---
+kind: Co.Other
+metadata: { name: unrelated }
+name: shop.x
+---
+kind: Telo.Sequence
+metadata: { name: run }
+with:
+  - { kind: Co.Gauge, metadata: { name: member }, name: shop.z }
+steps: []
+---
+kind: Co.Gauge
+metadata: { name: beside }
+name: SHOP.Z
+---
+# Malformed: `coDeclared` takes only true.
+kind: Telo.Definition
+metadata: { name: ByFalse }
+capability: Telo.Provider
+controllers: [pkg:npm/none@0.0.0]
+schema:
+  type: object
+  properties: { name: { type: string } }
+  x-telo-resource-rules:
+    - { coDeclared: false, condition: !cel "true", code: C, message: m }
+---
+kind: Telo.Definition
+metadata: { name: ByText }
+capability: Telo.Provider
+controllers: [pkg:npm/none@0.0.0]
+schema:
+  type: object
+  properties: { name: { type: string } }
+  x-telo-resource-rules:
+    - { coDeclared: "true", condition: !cel "true", code: C, message: m }

@@ -1,0 +1,172 @@
+kind: Telo.Application
+metadata:
+  name: PrometheusQueryApi
+  version: 1.0.0
+  description: |
+    Gauge samples written to a store and read back through the Prometheus HTTP
+    API: an instant query, a range query, a form POST, the series, label and
+    metadata lookups, and the error envelopes of a bad query, a bad step and a
+    query reading past the source's bounds.
+requires: { telo: ">=unreleased" }
+imports:
+  Prometheus: ../
+  Metrics: ../../metrics
+  Store: ../../metrics/tests/__fixtures__/memory-store
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 3650d
+---
+kind: Store.Store
+metadata: { name: small }
+retention: 3650d
+maxSeries: 1
+---
+kind: Metrics.Gauge
+metadata: { name: failureRate }
+name: test.failure_rate
+unit: "1"
+description: The share of orders that failed.
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock] } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19533 }
+    mounts:
+      - { path: /prom, mount: { kind: Prometheus.QueryApi, source: !ref store } }
+      - { path: /small, mount: { kind: Prometheus.QueryApi, source: !ref small } }
+targets:
+  - !ref server
+steps:
+  - name: first
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.5 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: second
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:01:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.75 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: smallWrite
+    invoke: { kind: Metrics.Write, store: !ref small, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.5 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: instant
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/prom/api/v1/query" }
+    inputs: { query: { query: '{"test.failure_rate"}', time: "2026-01-01T00:01:30Z" } }
+  - name: sum
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/prom/api/v1/query" }
+    inputs:
+      query: { query: 'sum(avg_over_time({"test.failure_rate"}[2m]))', time: "1767225690" }
+  - name: range
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/prom/api/v1/query_range" }
+    inputs:
+      query: { query: 'sum by (reason) ({"test.failure_rate"})', start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:01:00Z", step: "30" }
+  - name: form
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/prom/api/v1/query", method: POST }
+    inputs:
+      headers: { content-type: application/x-www-form-urlencoded }
+      body: "query=%7B%22test.failure_rate%22%7D&time=2026-01-01T00%3A01%3A30Z"
+  - name: series
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/prom/api/v1/series" }
+    inputs: { query: { "match[]": '{reason="stock"}' } }
+  - name: labels
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/prom/api/v1/labels" }
+    inputs: {}
+  - name: values
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/prom/api/v1/label/reason/values" }
+    inputs: {}
+  - name: metadata
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/prom/api/v1/metadata" }
+    inputs: {}
+  - name: buildinfo
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/prom/api/v1/status/buildinfo" }
+    inputs: {}
+  - name: badQuery
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/prom/api/v1/query" }
+    inputs: { query: { query: "sum(" } }
+  - name: badStep
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/prom/api/v1/query_range" }
+    inputs:
+      query: { query: '{"test.failure_rate"}', start: "0", end: "10", step: "0" }
+  - name: tooLarge
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19533/small/api/v1/query" }
+    inputs: { query: { query: '{"test.failure_rate"}', time: "2026-01-01T00:01:30Z" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        instant: !cel "steps.instant.result.body"
+        sum: !cel "steps.sum.result.body"
+        range: !cel "steps.range.result.body"
+        form: !cel "steps.form.result.body"
+        series: !cel "steps.series.result.body"
+        labels: !cel "steps.labels.result.body"
+        values: !cel "steps.values.result.body"
+        metadata: !cel "steps.metadata.result.body"
+        buildinfo: !cel "steps.buildinfo.result.body.status"
+      expected:
+        instant: &instant
+          status: success
+          data:
+            resultType: vector
+            result:
+              - metric: { __name__: test.failure_rate, otel_scope_name: PrometheusQueryApi, otel_scope_version: 1.0.0, reason: payment }
+                value: [1767225690, "0.75"]
+              - metric: { __name__: test.failure_rate, otel_scope_name: PrometheusQueryApi, otel_scope_version: 1.0.0, reason: stock }
+                value: [1767225690, "0.25"]
+        sum:
+          status: success
+          data: { resultType: vector, result: [{ metric: {}, value: [1767225690, "0.875"] }] }
+        range:
+          status: success
+          data:
+            resultType: matrix
+            result:
+              - metric: { reason: payment }
+                values: [[1767225600, "0.5"], [1767225630, "0.5"], [1767225660, "0.75"]]
+              - metric: { reason: stock }
+                values: [[1767225600, "0.25"], [1767225630, "0.25"], [1767225660, "0.25"]]
+        form: *instant
+        series:
+          status: success
+          data:
+            - { __name__: test.failure_rate, otel_scope_name: PrometheusQueryApi, otel_scope_version: 1.0.0, reason: stock }
+        labels: { status: success, data: [__name__, otel_scope_name, otel_scope_version, reason] }
+        values: { status: success, data: [payment, stock] }
+        metadata:
+          status: success
+          data:
+            test.failure_rate: [{ type: gauge, help: The share of orders that failed., unit: "1" }]
+        buildinfo: success
+  - name: verifyErrors
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        badQuery: { status: !cel "steps.badQuery.result.status", errorType: !cel "steps.badQuery.result.body.errorType" }
+        badStep: { status: !cel "steps.badStep.result.status", body: !cel "steps.badStep.result.body" }
+        tooLarge: { status: !cel "steps.tooLarge.result.status", errorType: !cel "steps.tooLarge.result.body.errorType" }
+      expected:
+        badQuery: { status: 400, errorType: bad_data }
+        badStep:
+          status: 400
+          body:
+            status: error
+            errorType: bad_data
+            error: 'invalid parameter "step": zero or negative query resolution step widths are not accepted. Try a positive integer'
+        tooLarge: { status: 422, errorType: execution }

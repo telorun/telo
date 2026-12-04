@@ -1,0 +1,29 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesEvaluatorHold
+  version: 1.0.0
+  description: A running evaluator holds the application open, and releases it when it stops.
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Timer: ../../timer, Assert: ../../assert }
+targets: [!ref runEvaluator, !ref heldThenReleased]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: runEvaluator }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: evaluator }, ruler: !ref ruler }
+targets: [!ref evaluator]
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
+---
+kind: Assert.Events
+metadata: { name: heldThenReleased }
+filter: [{ type: "Kernel.*" }]
+expect:
+  - { event: Kernel.Blocked, times: 1 }
+  - { event: Kernel.Unblocked, times: 1 }

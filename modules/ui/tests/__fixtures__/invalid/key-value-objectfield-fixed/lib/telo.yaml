@@ -1,0 +1,28 @@
+kind: Telo.Library
+metadata:
+  name: UiInvalidKeyValueObjectfieldFixedLib
+  version: 1.0.0
+  description: Test fixture exporting one objectfield whose key-value field is refused.
+imports: { Ui: ../../../../../ }
+exports: { resources: [subject] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Model }
+schema:
+  type: object
+  properties:
+    meta: { type: object, properties: { a: { type: string } }, additionalProperties: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema: { type: object, properties: { inner: { type: object } } }
+---
+kind: Ui.Form
+metadata: { name: subject }
+model: !ref Outer
+fields:
+  - kind: Ui.ObjectField
+    property: inner
+    model: !ref Model
+    fields:
+      - { kind: Ui.KeyValueField, property: meta }

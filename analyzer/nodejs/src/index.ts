@@ -35,6 +35,9 @@ export {
 export { runtimeCodeOf } from "./load-refusal-code.js";
 export { analyzeLoadedGraph, type GraphAnalysis, type GraphAnalysisOptions } from "./graph-analysis.js";
 export { registerLoadedGraph, type RegisteredGraph } from "./graph-registration.js";
+export { type DeclarationFinding, type DeclarationPlacement, type JudgedLoad } from "./declaration-judgement.js";
+export { JUDGED_DECLARATION_STAMP } from "./judged-declaration.js";
+export { validatorCompiles } from "./validator-cache.js";
 export {
   observeDefinitionRegistrations,
   registerDefinitions,
@@ -68,6 +71,13 @@ export type {
     LoadedModule,
     ParseError,
 } from "./loaded-types.js";
+export {
+    exportDuplicateCode,
+    exportDuplicates,
+    exportDuplicateSentence,
+    type ExportDuplicate,
+    type ExportList,
+} from "./export-duplicates.js";
 export {
     collectModuleDocuments,
     flattenForAnalyzer,
@@ -159,7 +169,16 @@ export type {
   NamedShapeLookup,
   ScopeMatch,
 } from "./eval-paths.js";
-export { isSelfForward, SELF_PATH } from "./template-self-forward.js";
+export {
+  forwardKeys,
+  isIndexedForward,
+  isSelfForward,
+  plainSelfPath,
+  readForwardPath,
+  type ForwardIndex,
+  type ForwardPath,
+  type ForwardSegment,
+} from "./template-self-forward.js";
 export {
   injectedDeclarations,
   isInjectedDeclaration,
@@ -229,6 +248,8 @@ export {
 } from "./co-referrer-slot.js";
 export type { CoReferrerCallProblem } from "./co-referrer-slot.js";
 export { COMPLETED_WHEN_CODE, completedWhenProblems } from "./completed-when-slot.js";
+export { OUTPUT_TO_CODE, outputToProblems } from "./output-to-slot.js";
+export type { OutputToProblem } from "./output-to-slot.js";
 export { withReachedFragmentDefs } from "./pointer-base-fragments.js";
 export {
   followSchemaReferences,
@@ -251,6 +272,7 @@ export {
 } from "./co-referrers.js";
 export type { CoReferrerInstance, CoReferrerReading } from "./co-referrers.js";
 export { CO_REFERRER_SCOPED } from "./validate-co-referrers.js";
+export { CO_REFERRER_UNREACHED } from "./validate-unreached-co-referrers.js";
 export type {
   NeedEnvField,
   NeedApplicationSite,
@@ -484,6 +506,22 @@ export type { NotData, NotDataReason } from "./callable-data-slot.js";
 export { validateSensitiveSlots } from "./validate-sensitive-slots.js";
 export type { SensitiveSlotIssue } from "./validate-sensitive-slots.js";
 export { validateSpanAttributes } from "./validate-span-attributes.js";
+export {
+  aggregationRefusal,
+  defaultAggregationOf,
+  DISPATCH_DURATION_BOUNDARIES,
+  METRIC_AGGREGATIONS,
+  metricViewProblems,
+  RUNTIME_INSTRUMENT_PREFIX,
+  RUNTIME_INSTRUMENTS,
+  RUNTIME_METER_SCOPE,
+  viewAggregationKey,
+  viewSelects,
+  type MetricAggregationKey,
+  type MetricViewProblem,
+  type RuntimeInstrument,
+} from "./metric-view.js";
+export { validateMetricViews } from "./validate-metric-views.js";
 export type { SpanAttributeIssue } from "./validate-span-attributes.js";
 export {
   describeSpanAttributeProblem,
@@ -652,6 +690,16 @@ export {
   writtenNestedStamps,
   type WrittenStampPlace,
 } from "./metadata-stamps.js";
+export {
+  compilePreparedDocument,
+  readPreparedDocument,
+  renderPointer,
+  type MappedReference,
+  type PreparedDocumentFinding,
+  type PreparedDocumentHost,
+  type PreparedDocumentReading,
+  type PreparedInline,
+} from "./prepared-document.js";
 export { readTemplateConsumers } from "./template-consumers.js";
 export {
   createConsumerExpander,
@@ -772,8 +820,17 @@ export type {
   NamedContractShape,
   ValueSchemaFromProblem,
 } from "./validate-value-schema-location.js";
-export { resolveContractValueSchemas } from "./value-schema-slot.js";
+export { resolveContractValueSchemas, synthesisOf } from "./value-schema-slot.js";
 export type { ValueSchemaHost } from "./value-schema-slot.js";
+export {
+  PROPERTY_NAME_OF,
+  PROPERTY_NAME_OF_INVALID,
+  PROPERTY_NAME_UNDECLARED,
+  propertyNameFindings,
+  schemaExpressionAnnotationProblems,
+} from "./property-name-of.js";
+export { SchemaSynthesis, SYNTHESIZED_SCHEMA, SYNTHESIZED_SCHEMA_INVALID } from "./synthesized-schema.js";
+export type { SynthesisHost } from "./synthesized-schema.js";
 export {
   hasDeclaredUse,
   isNeedConstraint,
@@ -788,7 +845,7 @@ export {
   transfersControl,
   withRefSlotKinds,
 } from "./ref-slot.js";
-export type { CoReferrerCall, NeedConstraint, RefSlot, RefUse, RefUseCases } from "./ref-slot.js";
+export type { CoReferrerCall, NeedConstraint, RefSlot, RefUse, RefUseCases, RestInputs } from "./ref-slot.js";
 export { isStepSlot, readStepSlot, STEP_FRAGMENT } from "./step-slot.js";
 export type { StepSlot } from "./step-slot.js";
 // The built-in text vocabulary: the fragments' and annotations' one reader, the
@@ -815,6 +872,7 @@ export {
   isTextOrRecordUnion,
   producesTextRecord,
   relativePointerOf,
+  textValuesSourcesOf,
   textFragmentOf,
   textParameterFragment,
   textSites,
@@ -835,6 +893,8 @@ export type {
   TextExpressionSite,
   TextFragment,
   TextSite,
+  TextValuesSource,
+  TextValuesSourceSpec,
   TextValuesSite,
   TextWalk,
   TextWalkOptions,
@@ -885,8 +945,14 @@ export {
   declaredValueRefusal,
   judgeDataValues,
   judgeDeclaredValues,
+  judgeSourcedValues,
+  scopeSourceValues,
   textValuesProblems,
 } from "./text-values.js";
+export type { SourcedValues } from "./text-values.js";
+export { scopePathSchema } from "./scope-path-schema.js";
+export type { ScopePathHost } from "./scope-path-schema.js";
+export { ELEMENT_SEGMENT, schemaAtTypePath } from "./type-path.js";
 export {
   isKeyedTranslationsDoc,
   judgeKeyedCatalog,
@@ -1007,6 +1073,7 @@ export {
   readProvidesZone,
   readRequiresZone,
   readViolatesZone,
+  readZoneEnlists,
 } from "./zone-slot.js";
 export type { ProvidesZoneSlot, RequiresZoneSlot } from "./zone-slot.js";
 export {
@@ -1022,7 +1089,7 @@ export type {
   ZoneRequirementSpec,
 } from "./resolve-zone-requirements.js";
 export type { ModuleDocuments } from "./module-documents.js";
-export { validateZoneSlotDeclarations } from "./validate-zone-slots.js";
+export { validateZoneSlotDeclarations, zoneEnlistsHopIssues } from "./validate-zone-slots.js";
 export {
   RESOURCE_RULES_ANNOTATION,
   readResourceRules,
@@ -1116,7 +1183,9 @@ export {
   type ZoneRegion,
 } from "./resolve-zone-containment.js";
 export type { ZoneSlotIssue } from "./validate-zone-slots.js";
-export { validateDynamicSelectors, validateRefSlotDeclarations } from "./validate-ref-slots.js";
+export { REST_INPUTS_CODE, restInputsProblems, validateDynamicSelectors, validateRefSlotDeclarations } from "./validate-ref-slots.js";
+export { restInputsLiveMember, restInputsLiveMessage, restInputsSites } from "./rest-inputs-slot.js";
+export type { RestInputsSite } from "./rest-inputs-slot.js";
 export { producedOutputContract, referenceOutputRefusal } from "./validate-reference-output.js";
 export type { RefSlotIssue } from "./validate-ref-slots.js";
 export { validateValueTypeSlots } from "./validate-value-type-slots.js";
@@ -1526,6 +1595,8 @@ export type { CelScopeQueryContext, ContextDeclarationSite } from "./cel-scope-q
 export { navigateConcretePath } from "./manifest-path.js";
 export { ManifestAnalysis } from "./manifest-analysis.js";
 export type { ManifestRef } from "./manifest-analysis.js";
+export { DeclarationCrossing } from "./declaration-crossing.js";
+export type { CrossingAnswer, CrossingScope, Placement } from "./declaration-crossing.js";
 // What a module does, read from its manifest — `ManifestAnalysis.outline`.
 export { OUTLINE_VERSION } from "./outline.js";
 // A value as written, as the module graph's `match` and the outline carry it.

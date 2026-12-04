@@ -331,6 +331,65 @@ ${fields}
   });
 });
 
+describe("a delegated field an emitted item holds", () => {
+  const library = (columns: string, text = `!cel "data.title"`, rows = `!cel "string(r.index) + r.value.label"`) =>
+    LIBRARY(
+      ENVIRONMENT,
+      `---
+kind: Telo.Definition
+metadata: { name: Grouped }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    groups:
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        properties:
+          label: { type: string }
+          size: { type: integer }
+          handler: { x-telo-ref: { kind: Telo.Invocable, use: dependency } }
+    rows: { type: array, items: { type: object, additionalProperties: false, properties: { label: { type: string } } } }
+resources:
+  - kind: Self.Widget
+    metadata: { name: inner }
+    content:
+      text: ${text}
+      columns:
+        - !for-each
+          in: !cel "self.groups"
+          as: g
+          emit: { value: ${columns} }
+        - !for-each
+          in: !cel "self.rows"
+          as: r
+          emit: { value: ${rows} }
+invoke: !ref inner
+`,
+    );
+  const found = async (columns: string, text?: string, rows?: string) =>
+    codes(await check({ "/acme/telo.yaml": library(columns, text, rows) }, "/acme/telo.yaml"));
+
+  it("reads the loop's key, index and data members, typed", async () => {
+    expect(await found(`!cel "g.key + ':' + g.value.label + string(g.index + g.value.size) + data.title"`)).toEqual([]);
+    expect(await found(`!cel "g.value.nope"`)).toEqual(["CEL_UNKNOWN_FIELD"]);
+    expect(await found(`!cel "g.key"`, undefined, `!cel "r.key"`)).toEqual(["CEL_UNKNOWN_FIELD"]);
+  });
+
+  it("refuses the binding read whole, and a resource it holds", async () => {
+    expect(await found(`!cel "g"`)).toEqual(["CEL_UNKNOWN_IDENTIFIER"]);
+    expect(await found(`!cel "g.value.handler"`)).toEqual(["CEL_UNKNOWN_IDENTIFIER"]);
+    expect(await found(`!cel "g.value"`)).toEqual(["CEL_UNKNOWN_IDENTIFIER"]);
+  });
+
+  it("is out of scope outside the loop", async () => {
+    expect(await found(`!cel "g.key"`, `!cel "g.key"`)).toEqual(["CEL_UNKNOWN_IDENTIFIER"]);
+    expect(await found(`!cel "r.index"`)).toEqual(["CEL_UNKNOWN_IDENTIFIER"]);
+  });
+});
+
 describe("the environment document", () => {
   const library = async (environment: string, kind = "", rest = "") =>
     (await check({ "/acme/telo.yaml": `kind: Telo.Library\nmetadata: { name: Acme, version: 0.1.0 }\n---\n${environment}\n${kind ? `---\n${kind}` : ""}${rest}` }, "/acme/telo.yaml")).map(

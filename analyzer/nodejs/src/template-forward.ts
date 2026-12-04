@@ -1,6 +1,6 @@
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { collectScopeMembers, declareInScopeOf } from "./scope-members.js";
-import { CEL_ENGINE, isRefSentinel, isTaggedSentinel, REF_ENGINE } from "@telorun/templating";
+import { CEL_ENGINE, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js";
 import type { Assignment } from "./configuration-dimensions.js";
 import {
@@ -47,8 +47,9 @@ import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { schemaDefaults, type SchemaDefaults } from "./schema-defaults.js";
 import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
 import type { NamedShapeLookup } from "./schema-reference.js";
-import { isResolvedReference, resolvedReference } from "./resolved-reference.js";
-import { SELF_PATH } from "./template-self-forward.js";
+import { boundReference, isResolvedReference, resolvedReference, type ReferenceBinding, type ResolvedReference } from "./resolved-reference.js";
+import { importPathOf, importPathThrough } from "./scoped-name-resolver.js";
+import { plainSelfPath } from "./template-self-forward.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import type { ViewBinding } from "./view-binding.js";
 
@@ -120,8 +121,9 @@ export interface ForwardRoute {
 export interface TemplateForward {
   /** Where it sits in the entry (`routes`, `openapi.info.title`, `mounts[0].mount`). */
   readonly at: readonly Segment[];
-  /** The `self` path it forwards (`["workflows"]`). */
-  readonly self: readonly string[];
+  /** The `self` path it forwards (`["workflows"]`); an index a loop's binding
+   *  read is the key or index it read. */
+  readonly self: readonly Segment[];
   /** A loop binding's forward, as one consumer's expansion resolved it: what
    *  the consumer wrote at these keys. */
   readonly consumer?: ConsumerForward["__templateForward"];
@@ -129,13 +131,12 @@ export interface TemplateForward {
   readonly route: readonly ForwardRoute[];
 }
 
-/** The `self` path a value forwards verbatim, in any spelling a `!cel` arrives
- *  in, or undefined when it is anything else. The pattern is the kernel's. */
+/** The `self` path a value forwards verbatim, indexing nothing, in any
+ *  spelling a `!cel` arrives in, or undefined when it is anything else. The
+ *  reading is the kernel's. */
 export function selfForwardPath(value: unknown): string[] | undefined {
   const source = celSource(value);
-  if (source === undefined) return undefined;
-  const match = SELF_PATH.exec(source.trim());
-  return match ? match[1]!.split(".").slice(1) : undefined;
+  return source === undefined ? undefined : plainSelfPath(source);
 }
 
 /** Every bare `self.<path>` forward in a body entry, outside its `kind` and
@@ -151,7 +152,8 @@ export function templateForwardsOf(entry: unknown): TemplateForward[] {
       return;
     }
     if (at.length > 0 && isConsumerForward(value)) {
-      out.push({ at, self: [], consumer: value.__templateForward, route });
+      const forward = value.__templateForward;
+      out.push(forward.self ? { at, self: forward.keys, route } : { at, self: [], consumer: forward, route });
       return;
     }
     const self = at.length > 0 ? selfForwardPath(value) : undefined;
@@ -253,6 +255,11 @@ export class TemplateForwardViews {
   /** The view of the body entry named `entryName` that `holder` forwards into. */
   viewFor(holder: ResourceManifest, entryName: string): ResourceManifest | undefined {
     return this.outgoing.get(holder)?.find((entry) => entry.entryName === entryName)?.view;
+  }
+
+  /** What `view` is a view of: undefined for any other declaration. */
+  entryOf(view: ResourceManifest): ForwardedEntry | undefined {
+    return this.byView.get(view);
   }
 
   /** The definition whose body wrote the value `view` holds at `path` — none
@@ -944,10 +951,6 @@ interface ForeignReference {
   set(value: unknown): void;
 }
 
-/** The alias of a reference that resolves to nothing in any scope — never an
- *  identifier, so never an alias. */
-const UNREACHABLE_ALIAS = "⟨defining module⟩";
-
 /** A reference to a sibling entry, as a view holds it. */
 interface SiblingReference {
   readonly sibling: string;
@@ -1030,7 +1033,7 @@ function forwardedEntries(
       union,
     );
     for (const reference of foreign) {
-      reference.set(inDefiningModule(reference.value, entry.manifest, body, holder, entry.holding, input));
+      reference.set(boundInDefiningModule(reference.value, entry.manifest, body, entry.holding, input));
     }
     const links: ForwardLink[] = [];
     const crossed: ForwardCrossed[] = [];
@@ -1136,7 +1139,13 @@ function instantiatedEntry(
       });
       return new Alternatives(options);
     }
-    if (isConsumerForward(value)) return value;
+    if (isConsumerForward(value)) {
+      // An indexed `self` forward stays the expression it was written as until
+      // the forward is placed over it.
+      if (!value.__templateForward.self) return value;
+      expressions.push(formatPath(keys));
+      return value.__templateForward.self.source;
+    }
     if (isRefSentinel(value) || isResolvedReference(value)) {
       references.push(formatPath(keys));
       foreign.push({ value, set });
@@ -1175,48 +1184,68 @@ function instantiatedEntry(
 }
 
 /**
- * A body reference to a declaration of the defining module, as the view holds
- * it: the declaration it names there, spelled so the consumer's scope resolves
- * it to that declaration — bare, or through an alias the consumer imports the
- * module under — or, when the analysis holds no such declaration or no
- * spelling reaches it, a reference resolving to nothing, never to a resource
- * of the consumer's that happens to share its name.
+ * A body reference to anything but a sibling, as the view holds it: BOUND to the
+ * declaration it names where the body wrote it — a resource of the defining
+ * module, or what an import of it reaches — so every reader resolves it there,
+ * never in the consumer's scope, where the body's names may mean nothing or
+ * another resource. A declaration this analysis does not hold is bound where
+ * the body's spelling reaches, and resolves to nothing.
  */
-function inDefiningModule(
+function boundInDefiningModule(
   value: unknown,
   entry: ResourceManifest,
   body: ResourceManifest,
-  holder: Holder,
   holding: Holding,
   input: ForwardViewInput,
 ): unknown {
+  const reference = referenceValueOf(value);
+  if (!reference) return value;
   const { crossing, aliases, scopes } = input;
   const definingModule = moduleOf(body);
   const reader = { ...entry, metadata: { ...(entry.metadata ?? {}), module: definingModule } } as ResourceManifest;
+  const aliased = reference.alias !== undefined && reference.alias !== "Self";
+  const reached = aliased
+    ? moduleAliasScope(reader.metadata, aliases, scopes.aliasesByModule)?.moduleForAlias(reference.alias!)
+    : definingModule;
   const found = crossing.targets(value, reader, holding)?.map((target) => target.declaration);
-  // Only a declaration OF the defining module: a name resolution falls back to
-  // a name declared once anywhere, which may be the consumer's own.
-  const declaration = found?.length === 1 && found[0] && moduleOf(found[0]) === definingModule ? found[0] : undefined;
-  const named = isRefSentinel(value) ? refSentinelTarget(value)?.name : isResolvedReference(value) ? value.name : undefined;
+  // Only a declaration of the module the spelling reaches: a bare name falls
+  // back to a name declared once anywhere, which may be the consumer's own.
+  const declaration = found?.length === 1 && found[0] && moduleOf(found[0]) === reached ? found[0] : undefined;
   if (!declaration || typeof declaration.metadata?.name !== "string" || typeof declaration.kind !== "string") {
-    return resolvedReference("", named ?? "", UNREACHABLE_ALIAS);
+    // An alias the defining module does not import reaches no module: the name
+    // as written, which no declaration can carry, in the defining module.
+    return reached === undefined
+      ? boundReference("", `${reference.alias}.${reference.name}`, bindingIn(definingModule))
+      : boundReference("", reference.name, bindingIn(reached, aliased ? importPathThrough(reader, reference.alias!) : undefined));
   }
+  return referenceBoundTo(declaration as ResourceManifest & { metadata: { name: string } }, aliases, scopes.aliasesByModule);
+}
+
+/** A reference bound to `declaration`, wherever it is read: its kind canonical
+ *  in the module declaring it, its binding that module's instance — inside its
+ *  scope for a scope member. */
+export function referenceBoundTo(
+  declaration: ResourceManifest & { metadata: { name: string } },
+  aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver>,
+): ResolvedReference {
   const module = moduleOf(declaration);
   const written = declaration.kind;
   const kind = written.startsWith("Self.") && module
     ? `${module}.${written.slice("Self.".length)}`
-    : (moduleAliasScope(declaration.metadata, aliases, scopes.aliasesByModule)?.resolveKind(written) ?? written);
-  const consumerScope = moduleAliasScope(holder.root.manifest.metadata, aliases, scopes.aliasesByModule);
-  const spellings = [undefined, ...(module ? (consumerScope?.aliasesFor(module) ?? []) : [])];
-  for (const alias of spellings) {
-    // Asked as the `!ref` the consumer would write, which every crossing reads.
-    const source = alias === undefined ? declaration.metadata.name : `${alias}.${declaration.metadata.name}`;
-    const back = crossing.targets({ __tagged: true, engine: REF_ENGINE, source }, holder.root.manifest, holding);
-    if (back?.length === 1 && back[0]!.declaration === declaration) {
-      return resolvedReference(kind, declaration.metadata.name, alias);
-    }
-  }
-  return resolvedReference(kind, declaration.metadata.name, UNREACHABLE_ALIAS);
+    : (moduleAliasScope(declaration.metadata, aliases, aliasesByModule)?.resolveKind(written) ?? written);
+  const scope = declaringScopeOf(declaration);
+  return boundReference(kind, declaration.metadata.name, bindingIn(module, importPathOf(declaration), scope));
+}
+
+/** The binding of a declaration of `module` — of the instance at `importPath`,
+ *  inside `scope` for a scope member. */
+function bindingIn(module: string | undefined, importPath?: readonly string[], scope?: ScopeSite): ReferenceBinding {
+  return {
+    ...(module !== undefined ? { module } : {}),
+    ...(importPath !== undefined ? { importPath: [...importPath] } : {}),
+    ...(scope !== undefined ? { scope } : {}),
+  };
 }
 
 /** A plain mapping a manifest holds — never a value of another domain. */
@@ -1331,7 +1360,7 @@ function forwardNode(reached: readonly Reached[], space: ConditionSpace): Altern
  */
 function fromSelf(
   holder: Holder,
-  self: readonly string[],
+  self: readonly Segment[],
   input: ForwardViewInput,
   mapped: SelfMapping = UNMAPPED,
 ): Sourced | typeof ABSENT | undefined {
@@ -1344,7 +1373,7 @@ function fromSelf(
   let crossedAt: Segment[] | undefined;
   const crossed = new Map<ResourceManifest, Map<string, ForwardCrossed>>();
   const defaults = selfDefaults(holder, input, mapped !== UNMAPPED);
-  const runnerKeys = (keys: readonly string[]): string[] =>
+  const runnerKeys = (keys: readonly Segment[]): Segment[] =>
     keys.length <= mapped.from ? [...mapped.at] : [...mapped.at, ...keys.slice(mapped.from)];
   // What `self` holds above a place: the mapping builds what lies above
   // `mapped.at`, so that is not known here.
@@ -1372,7 +1401,7 @@ function fromSelf(
   const unset = (declaration: ResourceManifest, within: Segment[], values: readonly unknown[], holding: Holding): void => {
     let filled: unknown;
     if (declaration === holder.manifest) {
-      const missing = runnerKeys(within as string[]);
+      const missing = runnerKeys(within);
       filled = defaults.missingAt(missing, runnerKeys([...self]).slice(missing.length), runnerPath(values));
       if (holdsHeld(filled)) {
         unknown = true;
@@ -1418,12 +1447,14 @@ function fromSelf(
       reached.push({ node: filled, written, exact, holding });
       return;
     }
-    if (!isPlainObject(node)) {
+    const segment = self[i]!;
+    // A list is indexed only by a loop binding's index.
+    const indexed = Array.isArray(node) && typeof segment === "number";
+    if (!indexed && !isPlainObject(node)) {
       if (node !== null) unknown = true;
       return;
     }
-    const segment = self[i]!;
-    const next = (node as Record<string, unknown>)[segment];
+    const next = indexed ? (node as unknown[])[segment] : (node as Record<string | number, unknown>)[segment];
     const nextWritten = written && !exact ? [...written, segment] : written;
     const nextValues = [...values, node];
     if (i === self.length - 1) walk(next, declaration, [...within, segment], nextValues, i + 1, nextWritten, exact, holding);
@@ -1482,7 +1513,7 @@ function fromSelf(
 /** Where a path of the declaration a holder's `self` is built from stands in
  *  that `self`: its first `from` segments at `at` — a `base:` mapping's forward. */
 interface SelfMapping {
-  readonly at: readonly string[];
+  readonly at: readonly Segment[];
   readonly from: number;
 }
 
@@ -1634,7 +1665,7 @@ function fromConsumer(
  */
 function throughBase(
   base: unknown,
-  self: readonly string[],
+  self: readonly Segment[],
   holder: Holder,
   input: ForwardViewInput,
 ): Sourced | typeof ABSENT | undefined {

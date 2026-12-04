@@ -71,7 +71,16 @@ targets:
   - !ref templateDuplicateEntryAtRuntime
   - !ref templateBodyRefKind
   - !ref templateBodyRefKindAtRuntime
+  - !ref bodyOutputToInternal
+  - !ref bodyOutputToInternalAtRuntime
   - !ref badExports
+  - !ref exportKindDuplicate
+  - !ref exportKindDuplicateAtRuntime
+  - !ref exportResourceDuplicate
+  - !ref exportResourceDuplicateAtRuntime
+  - !ref exportKindAndShapeShareName
+  - !ref reExportedShape
+  - !ref reExportedShapeTwoHops
   - !ref libraryResourceSchema
   - !ref libraryResourceSchemaAtRuntime
   - !ref childAliasScope
@@ -335,6 +344,12 @@ targets:
   - !ref tracingOnLibraryAtRuntime
   - !ref translationsOnLibrary
   - !ref translationsOnLibraryAtRuntime
+  - !ref metricsOnLibrary
+  - !ref metricsOnLibraryAtRuntime
+  - !ref metricViewTwoAggregations
+  - !ref metricViewBoundaries
+  - !ref metricViewIncompatible
+  - !ref metricViewBoundariesComputed
   - !ref projectionDerivation
   - !ref projectionSecondHopAtRuntime
   - !ref projectionCycleAtRuntime
@@ -653,6 +668,22 @@ targets:
   - !ref textValuesSelectorStringAtRuntime
   - !ref textValuesInvalid
   - !ref textValuesInvalidAtRuntime
+  - !ref holderInputWrittenTwice
+  - !ref outputToMemberFits
+  - !ref outputToMemberWrittenTwice
+  - !ref outputToMemberClosedTarget
+  - !ref outputToMemberOpenTarget
+  - !ref outputToMemberSequenceTarget
+  - !ref holderInputOpenTarget
+  - !ref outputToMemberUntypedSource
+  - !ref outputToNonSlot
+  - !ref outputToNonSlotAtRuntime
+  - !ref outputToFromFits
+  - !ref outputToFromAbsentMember
+  - !ref outputToFromMalformed
+  - !ref outputToFromMalformedAtRuntime
+  - !ref textValuesScopeSourceInvalid
+  - !ref textValuesScopeSourceInvalidAtRuntime
   - !ref textKeysInvalid
   - !ref textKeysInvalidAtRuntime
   - !ref textKeysOutsideSchema
@@ -675,6 +706,7 @@ targets:
   - !ref throwDisplayMessageComputedAtRuntime
   - !ref codeDisplayMessagePlaceholder
   - !ref codeDisplayMessagePlaceholderAtRuntime
+  - !ref codeDisplayMessageUnionData
   - !ref rethrowInFinally
   - !ref rethrowInFinallyAtRuntime
   - !ref rethrowOutsideCatch
@@ -759,8 +791,23 @@ targets:
   - !ref templateBodyLiteralAtRuntime
   - !ref rootZoneOutside
   - !ref rootZoneForeignConnection
+  - !ref crossingZoneForeign
+  - !ref crossingZoneMatching
+  - !ref crossingZoneTwoInstances
+  - !ref crossingZoneOneOfTwo
+  - !ref kindlessZoneEnlisted
+  - !ref kindlessZoneNotEnlisted
+  - !ref templateDispatchZone
+  - !ref templateDispatchZoneChoice
+  - !ref zoneEnlistsNotReference
+  - !ref zoneRequiresNeither
+  - !ref crossingForward
   - !ref schemaNotSerializable
   - !ref schemaNotSerializableAtRuntime
+  - !ref restInputsLive
+  - !ref restInputsLiveAtRuntime
+  - !ref restInputsInvalid
+  - !ref restInputsInvalidAtRuntime
   - !ref durationBound
   - !ref durationBoundAtRuntime
   - !ref abstractExtendsChain
@@ -778,6 +825,15 @@ targets:
   - !ref pathParamsThroughClean
   - !ref pathParamsForInvalid
   - !ref pathParamsForInvalidAtRuntime
+  - !ref propertyNameUndeclared
+  - !ref propertyNameUndeclaredAtRuntime
+  - !ref synthesizedSchemaInvalid
+  - !ref synthesizedSchemaInvalidAtRuntime
+  - !ref derivedShapeRule
+  - !ref derivedShapeRuleAtRuntime
+  - !ref derivedShapeRuleInBody
+  - !ref propertyNameOfInvalid
+  - !ref propertyNameOfInvalidAtRuntime
   - !ref evalModeBranchConflict
   - !ref evalModeBranchConflictAtRuntime
   - !ref evalModeRegionConflict
@@ -806,6 +862,9 @@ targets:
   - !ref delegatedVariablesComputed
   - !ref delegatedVariablesComputedAtRuntime
   - !ref delegatedResourcesAtRuntime
+  - !ref delegatedLoopsRun
+  - !ref delegatedLoopsReference
+  - !ref delegatedLoopsReferenceAtRuntime
   - !ref kindUndeclared
   - !ref kindUndeclaredInLibrary
   - !ref scopeInputsUndeclaredField
@@ -880,6 +939,10 @@ targets:
   - !ref clockInBootTargetRuns
   - !ref clockInScopeMember
   - !ref clockInScopeMemberRuns
+  - !ref bootTargetStack
+  - !ref bootTargetDuplicate
+  - !ref bootTargetShared
+  - !ref bootTargetCycle
 ---
 # The two legacy spellings a published artifact may carry. DEPRECATIONS, not
 # errors: the kernel still reads them, so refusing them statically would be the
@@ -1022,6 +1085,28 @@ expect:
     - { code: REFERENCE_KIND_MISMATCH, message: "Telo.Definition/Wrapper: reference at 'src' on the Self.Holder entry 'byModule' → 'Self.User' (resolved: 'BodyRefKind.User') does not match required 'BodyRefKind.Thing'" }
   runs: true
 ---
+# A forwarded output handed, through a template body's `outputTo`, to a
+# declaration the defining library does not export: the composing module's
+# check holds the output to it…
+kind: Assert.Manifest
+metadata: { name: bodyOutputToInternal }
+source: ./__fixtures__/check-run-agreement/body-output-to-internal/composed/telo.yaml
+expect:
+  errors:
+    - code: CONTRACT_INPUTS_MISMATCH
+      message: "Acme.Pipeline/pipe: 'source' is forwarded into the Kinds.Holder entry 'hold' as 'source', which checks it as its own field — at 'source', Kinds.Count 'count' produces what Kinds.Verifier 'check' at 'verifier' cannot take as its 'presentation' input: /: type mismatch — the source's output is 'integer', the member it fills expects 'string'."
+---
+# …and the kernel refuses the input at dispatch, from a consumer whose check
+# reports the composing library's finding.
+kind: Assert.Manifest
+metadata: { name: bodyOutputToInternalAtRuntime }
+source: ./__fixtures__/check-run-agreement/body-output-to-internal/telo.yaml
+expect:
+  errors:
+    - code: CONTRACT_INPUTS_MISMATCH
+      message: "Acme.Pipeline/pipe: 'source' is forwarded into the Kinds.Holder entry 'hold' as 'source', which checks it as its own field — at 'source', Kinds.Count 'count' produces what Kinds.Verifier 'check' at 'verifier' cannot take as its 'presentation' input: /: type mismatch — the source's output is 'integer', the member it fills expects 'string'."
+  runFails: "AcmeKinds.Verifier/check: inputs do not satisfy the declared inputType: Invalid value passed: {\"presentation\":7}. Error: /presentation must be string"
+---
 kind: Assert.Manifest
 metadata: { name: templateEntrySchemaAtRuntime }
 source: ./__fixtures__/check-run-agreement/template-entry-schema/telo.yaml
@@ -1050,6 +1135,61 @@ expect:
     - { code: EXPORT_KIND_UNKNOWN, message: "an imported kind", fix: "Http.Client" }
     - code: EXPORT_RESOURCE_UNKNOWN
       message: "names no resource declared in this library"
+---
+# One name exported twice by one list resolves to one entry only, so the library
+# is refused at the later entry naming both…
+kind: Assert.Manifest
+metadata: { name: exportKindDuplicate }
+source: ./__fixtures__/check-run-agreement/export-duplicate/kinds/telo.yaml
+expect:
+  errors:
+    - { code: EXPORT_KIND_DUPLICATE, message: "Telo.Library exports.kinds[1]: 'B.Table' exports the name 'Table', which exports.kinds[0] ('A.Table') already exports." }
+---
+# …and a consumer's check reports the library's finding, while the kernel
+# refuses the import where it builds the export table.
+kind: Assert.Manifest
+metadata: { name: exportKindDuplicateAtRuntime }
+source: ./__fixtures__/check-run-agreement/export-duplicate/kinds-consumer.yaml
+expect:
+  errors:
+    - { code: EXPORT_KIND_DUPLICATE, message: "Telo.Library exports.kinds[1]: 'B.Table' exports the name 'Table'" }
+  runFails: "ERR_EXPORT_KIND_DUPLICATE"
+---
+kind: Assert.Manifest
+metadata: { name: exportResourceDuplicate }
+source: ./__fixtures__/check-run-agreement/export-duplicate/resources/telo.yaml
+expect:
+  errors:
+    - { code: EXPORT_RESOURCE_DUPLICATE, message: "Telo.Library exports.resources[1]: 'B.Item' exports the name 'Item', which exports.resources[0] ('A.Item') already exports." }
+---
+kind: Assert.Manifest
+metadata: { name: exportResourceDuplicateAtRuntime }
+source: ./__fixtures__/check-run-agreement/export-duplicate/resources-consumer.yaml
+expect:
+  errors:
+    - { code: EXPORT_RESOURCE_DUPLICATE, message: "Telo.Library exports.resources[1]: 'B.Item' exports the name 'Item'" }
+  runFails: "ERR_EXPORT_RESOURCE_DUPLICATE"
+---
+# A kind and a shape may share an exported name: each list is judged on its own,
+# and the re-exported shape keeps its owner's identity.
+kind: Assert.Manifest
+metadata: { name: exportKindAndShapeShareName }
+source: ./__fixtures__/check-run-agreement/export-duplicate/shared-name-consumer.yaml
+expect: { runs: true }
+---
+# A shape re-exported through `exports.resources` resolves to its owner's id:
+# `!ref Re.Item` at a contract and at a shape slot, and `telo://Re/Item` with and
+# without a pointer, check clean and run…
+kind: Assert.Manifest
+metadata: { name: reExportedShape }
+source: ./__fixtures__/check-run-agreement/re-exported-shape/one-hop.yaml
+expect: { runs: true }
+---
+# …through any number of re-exporting hops.
+kind: Assert.Manifest
+metadata: { name: reExportedShapeTwoHops }
+source: ./__fixtures__/check-run-agreement/re-exported-shape/two-hop.yaml
+expect: { runs: true }
 ---
 # A template body whose kinds are written through the DEFINING library's alias:
 # the consumer declares no `Http`, so the children resolve only if injection is
@@ -3594,6 +3734,62 @@ expect:
     - { code: SCHEMA_VIOLATION, message: "Telo.Library/TranslationsOnLibrary: / must NOT have additional properties ('translations' is not allowed)" }
   runFails: "('translations' is not allowed)"
 ---
+# `metrics:` is a root-Application key: exporting metrics is the application's
+# decision, never an imported library's. Refused at the library…
+kind: Assert.Manifest
+metadata: { name: metricsOnLibrary }
+source: ./__fixtures__/check-run-agreement/metrics/on-library/lib/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "('metrics' is not allowed)" }
+---
+# …and by the kernel when the library is imported.
+kind: Assert.Manifest
+metadata: { name: metricsOnLibraryAtRuntime }
+source: ./__fixtures__/check-run-agreement/metrics/on-library/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Telo.Library/MetricsOnLibrary: / must NOT have additional properties ('metrics' is not allowed)" }
+  runFails: "('metrics' is not allowed)"
+---
+# A `metrics.views[]` entry the kernel cannot apply is refused by `telo check`
+# and by the load: two aggregations, boundaries that do not increase, an
+# aggregation the selected runtime instrument cannot take…
+kind: Assert.Manifest
+metadata: { name: metricViewTwoAggregations }
+source: ./__fixtures__/check-run-agreement/metrics/two-aggregations.yaml
+expect:
+  errors:
+    - code: METRIC_VIEW_INVALID
+      message: "Telo.Application/MetricViewTwoAggregations: metrics.views[0] names 2 aggregations (sum, drop): a view takes exactly one."
+  runFails: "[METRIC_VIEW_INVALID] Telo.Application/MetricViewTwoAggregations: metrics.views[0] names 2 aggregations (sum, drop): a view takes exactly one."
+---
+kind: Assert.Manifest
+metadata: { name: metricViewBoundaries }
+source: ./__fixtures__/check-run-agreement/metrics/boundaries-not-increasing.yaml
+expect:
+  errors:
+    - code: METRIC_VIEW_INVALID
+      message: "Telo.Application/MetricViewBoundaries: metrics.views[0] bucket boundaries must be strictly increasing, but 1 follows 1."
+  runFails: "[METRIC_VIEW_INVALID] Telo.Application/MetricViewBoundaries: metrics.views[0] bucket boundaries must be strictly increasing, but 1 follows 1."
+---
+kind: Assert.Manifest
+metadata: { name: metricViewIncompatible }
+source: ./__fixtures__/check-run-agreement/metrics/aggregation-incompatible.yaml
+expect:
+  errors:
+    - code: METRIC_VIEW_INVALID
+      message: "Telo.Application/MetricViewIncompatible: metrics.views[0] selects 'process.uptime': aggregation 'sum' cannot aggregate an observable gauge: use one of drop, lastValue."
+  runFails: "[METRIC_VIEW_INVALID] Telo.Application/MetricViewIncompatible: metrics.views[0] selects 'process.uptime'"
+---
+# …and boundaries a variable computes, which only the load can judge.
+kind: Assert.Manifest
+metadata: { name: metricViewBoundariesComputed }
+source: ./__fixtures__/check-run-agreement/metrics/boundaries-computed.yaml
+expect:
+  errors: []
+  runFails: "metrics.views[0] bucket boundaries must be strictly increasing, but 1 follows 1."
+---
 # A predicate — a sink's `when`, a boot target's `when`, a step's `if:` — is a
 # boolean. Reported where its expression is typed as something else, and refused
 # by the kernel where only the result says so (a `dyn` value), never read by
@@ -4724,7 +4920,7 @@ expect:
     - code: UNRESOLVED_REFERENCE
       message: "Shape.ViaSelfShape/missing: reference at 'tree.children[0].children[0].target' → resource 'nosuch' not found"
     - code: REFERENCE_KIND_MISMATCH
-      message: "Shape.ViaAliasShape/wrongKind: reference at 'tree.children[0].target' → 'Telo.JsonSchema' does not implement 'Telo.Invocable'"
+      message: "Shape.ViaAliasShape/wrongKind: reference at 'tree.children[0].target' → 'Telo.JsonSchema' (capability 'Telo.Type') does not implement 'Telo.Invocable'"
 ---
 # …and a consumer invoking the resource fails at run.
 kind: Assert.Manifest
@@ -4733,7 +4929,7 @@ source: ./__fixtures__/check-run-agreement/ref-slot-shape/unresolved/telo.yaml
 expect:
   errors:
     - { code: UNRESOLVED_REFERENCE, message: "Shape.ViaSelfShape/missing: reference at 'tree.children[0].children[0].target' → resource 'nosuch' not found" }
-    - { code: REFERENCE_KIND_MISMATCH, message: "Shape.ViaAliasShape/wrongKind: reference at 'tree.children[0].target' → 'Telo.JsonSchema' does not implement 'Telo.Invocable' (known implementations: Telo.OpenUrl, Telo.Value, RefSlotShape.ViaSelfShape, RefSlotShape.ViaAliasShape, RefSlotShape.ViaRuntimeShape)" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Shape.ViaAliasShape/wrongKind: reference at 'tree.children[0].target' → 'Telo.JsonSchema' (capability 'Telo.Type') does not implement 'Telo.Invocable' (known implementations: Telo.OpenUrl, Telo.Value, RefSlotShape.ViaSelfShape, RefSlotShape.ViaAliasShape, RefSlotShape.ViaRuntimeShape)" }
   runFails: "Resource 'nosuch' not found in module context"
 ---
 # A computed value holding such a slot, in a field the kind evaluates at
@@ -6936,6 +7132,148 @@ expect:
     - { code: TEXT_VALUES_INVALID, message: "Telo.Definition 'Counter' declares 'schema.properties.count.x-telo-text-values' on a node that is no text: it declares the values a Text or a Message is formatted with, so write it beside the text's `$ref: telo://manifest#/$defs/Text`." }
   runFails: "[TEXT_VALUES_INVALID] Imported library 'TextValuesMisuseLib', reached through import 'Kinds': Telo.Definition 'Counter' declares 'schema.properties.count.x-telo-text-values' on a node that is no text"
 ---
+# The author's `inputs:` map writes a member the slot's holder passes itself
+# (`x-telo-ref` `inputType`): the call would carry it twice. Refused at check and
+# at load; the kernel's `holderInputs` merge refuses the same as ERR_INPUT_INVALID.
+kind: Assert.Manifest
+metadata: { name: holderInputWrittenTwice }
+source: ./__fixtures__/check-run-agreement/holder-inputs/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Kinds.Sampler/sampler: 'at' is passed to echo by the slot at 'source' itself, so the 'inputs:' map may not write it — the call would carry it twice. Remove it from the map." }
+  runFails: "[CONTRACT_INPUTS_MISMATCH] Kinds.Sampler/sampler: 'at' is passed to echo by the slot at 'source' itself"
+---
+# A source's stream output handed through `outputTo` to a member typed as a list
+# or a stream: compared by the stream branch's item, and the member counts as
+# passed by the holder, so the map leaving it out is not unsatisfiable.
+kind: Assert.Manifest
+metadata: { name: outputToMemberFits }
+source: ./__fixtures__/check-run-agreement/output-to-member/fits.yaml
+expect: { runs: true }
+---
+# The author's map writes the member `outputTo` fills: the call would carry it
+# twice. Refused at check and at load.
+kind: Assert.Manifest
+metadata: { name: outputToMemberWrittenTwice }
+source: ./__fixtures__/check-run-agreement/output-to-member/written-twice.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Acme.Recorder/recorder: 'samples' is passed to the inline Acme.Sink by the slot at 'record', from the output of 'source', so the 'inputs:' map may not write it — the call would carry it twice. Remove it from the map." }
+  runFails: "[CONTRACT_INPUTS_MISMATCH] Acme.Recorder/recorder: 'samples' is passed to the inline Acme.Sink by the slot at 'record'"
+---
+# Every member a slot's holder passes its target — from a sibling's output
+# (`outputTo`) or itself (`inputType`) — must be declared by the target's input
+# contract, closed, open or absent. Refused by the load's analysis.
+kind: Assert.Manifest
+metadata: { name: outputToMemberClosedTarget }
+source: ./__fixtures__/check-run-agreement/output-to-member/closed-target.yaml
+expect:
+  errors:
+    - { code: CONTRACT_SLOT_INPUTS_UNDECLARED, message: "Acme.Recorder/recorder: the slot at 'record' passes 'samples' to the inline Acme.ClosedSink from the output of 'source', but its input contract declares no member 'samples'. Declare 'samples' in the input contract of the inline Acme.ClosedSink, or reference a resource whose input contract declares it." }
+  runFails: "[CONTRACT_SLOT_INPUTS_UNDECLARED] Acme.Recorder/recorder: the slot at 'record' passes 'samples' to the inline Acme.ClosedSink from the output of 'source'"
+---
+kind: Assert.Manifest
+metadata: { name: outputToMemberOpenTarget }
+source: ./__fixtures__/check-run-agreement/output-to-member/open-target.yaml
+expect:
+  errors:
+    - { code: CONTRACT_SLOT_INPUTS_UNDECLARED, message: "Acme.Recorder/recorder: the slot at 'record' passes 'samples' to the inline Acme.OpenSink from the output of 'source', but its input contract declares no member 'samples'. Declare 'samples' in the input contract of the inline Acme.OpenSink, or reference a resource whose input contract declares it." }
+  runFails: "[CONTRACT_SLOT_INPUTS_UNDECLARED] Acme.Recorder/recorder: the slot at 'record' passes 'samples' to the inline Acme.OpenSink from the output of 'source'"
+---
+kind: Assert.Manifest
+metadata: { name: outputToMemberSequenceTarget }
+source: ./__fixtures__/check-run-agreement/output-to-member/sequence-target.yaml
+expect:
+  errors:
+    - { code: CONTRACT_SLOT_INPUTS_UNDECLARED, message: "Acme.Recorder/recorder: the slot at 'record' passes 'samples' to the inline Telo.Sequence from the output of 'source', but it declares no input contract, so it declares no member 'samples'. Declare 'samples' in the input contract of the inline Telo.Sequence, or reference a resource whose input contract declares it." }
+    - { code: CONTRACT_SLOT_INPUTS_UNDECLARED, message: "Acme.Recorder/recorder: the slot at 'record' passes 'time' to the inline Telo.Sequence itself, but it declares no input contract, so it declares no member 'time'. Declare 'time' in the input contract of the inline Telo.Sequence, or reference a resource whose input contract declares it." }
+  runFails: "[CONTRACT_SLOT_INPUTS_UNDECLARED] Acme.Recorder/recorder: the slot at 'record' passes "
+---
+kind: Assert.Manifest
+metadata: { name: holderInputOpenTarget }
+source: ./__fixtures__/check-run-agreement/holder-inputs/open-target.yaml
+expect:
+  errors:
+    - { code: CONTRACT_SLOT_INPUTS_UNDECLARED, message: "Kinds.Sampler/sampler: the slot at 'source' passes 'at' to Telo.Value 'echo' itself, but its input contract declares no member 'at'. Declare 'at' in the input contract of Telo.Value 'echo', or reference a resource whose input contract declares it." }
+  runFails: "[CONTRACT_SLOT_INPUTS_UNDECLARED] Kinds.Sampler/sampler: the slot at 'source' passes 'at' to Telo.Value 'echo' itself"
+---
+# A source declaring no output contract is not judged against the member it fills.
+kind: Assert.Manifest
+metadata: { name: outputToMemberUntypedSource }
+source: ./__fixtures__/check-run-agreement/output-to-member/untyped-source.yaml
+expect: { runs: true }
+---
+# `outputTo` names a sibling reference slot other than its own — refused at the
+# kind, a dependency's at the import reaching it, and when the kernel registers it.
+kind: Assert.Manifest
+metadata: { name: outputToNonSlot }
+source: ./__fixtures__/check-run-agreement/output-to-member/non-slot-lib/telo.yaml
+expect:
+  errors:
+    - code: X_TELO_REF_INVALID_OUTPUT_TO
+      message: "Telo.Definition 'Relay': x-telo-ref at 'schema.properties.source' declares 'outputTo: { slot: /note, member: body }', but '/note' is not a reference slot, so nothing takes the output."
+---
+kind: Assert.Manifest
+metadata: { name: outputToNonSlotAtRuntime }
+source: ./__fixtures__/check-run-agreement/output-to-member/non-slot.yaml
+expect:
+  errors:
+    - { code: X_TELO_REF_INVALID_OUTPUT_TO, message: "Telo.Definition 'Relay': x-telo-ref at 'schema.properties.source' declares 'outputTo: { slot: /note, member: body }', but '/note' is not a reference slot, so nothing takes the output." }
+  runFails: "[X_TELO_REF_INVALID_OUTPUT_TO] Imported library 'OutputToNonSlotLib', reached through import 'Lib': Telo.Definition 'Relay': x-telo-ref at 'schema.properties.source' declares 'outputTo: { slot: /note, member: body }'"
+---
+# `outputTo.from` names the value in the source's output handed to the member:
+# the envelope's items fit a list-or-stream member.
+kind: Assert.Manifest
+metadata: { name: outputToFromFits }
+source: ./__fixtures__/check-run-agreement/output-to-member/from-fits.yaml
+expect: { runs: true }
+---
+# A value at `from` the source's output may lack, handed to a member the target
+# requires: refused at the source, and by the load's analysis.
+kind: Assert.Manifest
+metadata: { name: outputToFromAbsentMember }
+source: ./__fixtures__/check-run-agreement/output-to-member/from-absent-member.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Acme.EnvelopeRecorder/recorder: at 'source', the inline Acme.PartialEnvelope produces at '/items' what the inline Acme.Sink at 'record' cannot take as its 'samples' input: the source's output may lack '/items', and the member 'samples' it fills is required." }
+  runFails: "[CONTRACT_INPUTS_MISMATCH] Acme.EnvelopeRecorder/recorder: at 'source', the inline Acme.PartialEnvelope produces at '/items'"
+---
+# A `from` that is no JSON Pointer — refused at the kind, a dependency's at the
+# import reaching it, and when the kernel registers it.
+kind: Assert.Manifest
+metadata: { name: outputToFromMalformed }
+source: ./__fixtures__/check-run-agreement/output-to-member/from-malformed-lib/telo.yaml
+expect:
+  errors:
+    - code: X_TELO_REF_INVALID_OUTPUT_TO
+      message: "Telo.Definition 'Relay': x-telo-ref at 'schema.properties.source' declares 'outputTo: {\"slot\":\"/target\",\"member\":\"body\",\"from\":\"items\"}', but its 'from' \"items\" is no JSON Pointer into the source's output: write one as '/items', or leave 'from' out to hand over the whole output."
+---
+kind: Assert.Manifest
+metadata: { name: outputToFromMalformedAtRuntime }
+source: ./__fixtures__/check-run-agreement/output-to-member/from-malformed.yaml
+expect:
+  errors:
+    - { code: X_TELO_REF_INVALID_OUTPUT_TO, message: "Telo.Definition 'Relay': x-telo-ref at 'schema.properties.source' declares 'outputTo: {\"slot\":\"/target\",\"member\":\"body\",\"from\":\"items\"}', but its 'from' \"items\" is no JSON Pointer into the source's output: write one as '/items', or leave 'from' out to hand over the whole output." }
+  runFails: "[X_TELO_REF_INVALID_OUTPUT_TO] Imported library 'OutputToFromMalformedLib', reached through import 'Lib': Telo.Definition 'Relay': x-telo-ref at 'schema.properties.source' declares 'outputTo:"
+---
+# A text naming its values by a scope path whose binding no region covering the
+# text declares: refused at the kind, and at a consumer's `imports:` entry.
+kind: Assert.Manifest
+metadata: { name: textValuesScopeSourceInvalid }
+source: ./__fixtures__/check-run-agreement/text-vocabulary/text-values/scope-source-lib/telo.yaml
+expect:
+  errors:
+    - code: TEXT_VALUES_INVALID
+      message: "Telo.Definition 'Alert' declares 'schema.properties.annotations.additionalProperties.x-telo-text-values-from' naming 'nothing/labels', whose binding 'nothing' no x-telo-context region covering the text declares (in scope: 'sample')."
+---
+kind: Assert.Manifest
+metadata: { name: textValuesScopeSourceInvalidAtRuntime }
+source: ./__fixtures__/check-run-agreement/text-vocabulary/text-values/scope-source/telo.yaml
+expect:
+  errors:
+    - { code: TEXT_VALUES_INVALID, message: "Telo.Definition 'Alert' declares 'schema.properties.annotations.additionalProperties.x-telo-text-values-from' naming 'nothing/labels', whose binding 'nothing' no x-telo-context region covering the text declares (in scope: 'sample')." }
+  runFails: "[TEXT_VALUES_INVALID] Imported library 'TextValuesScopeSourceLib', reached through import 'Kinds': Telo.Definition 'Alert' declares 'schema.properties.annotations.additionalProperties.x-telo-text-values-from' naming 'nothing/labels'"
+---
 # `x-telo-text-keys` below a schema's root, and naming a kind that translates
 # texts by their source text: refused at the library declaring the kinds…
 kind: Assert.Manifest
@@ -7149,6 +7487,13 @@ expect:
   errors:
     - { code: MESSAGE_PLACEHOLDER_UNBOUND, message: "Telo.Abstract/Lookup: the text at 'throws.codes.ITEM_MISSING.displayMessage' is refused: no value is given for id, which the message reads, but this text is formatted with the required properties of 'throws.codes.ITEM_MISSING.data', which declares none — name only those, or declare the property and list it under required." }
   runFails: "[ERR_MESSAGE_PLACEHOLDER_UNBOUND] RuntimeError: Telo.Abstract/Lookup: the text at 'throws.codes.ITEM_MISSING.displayMessage' is refused: no value is given for id, which the message reads"
+---
+# A data property typed as a union of strings and numbers fills a code's display
+# message: accepted by `telo check` and when the kernel registers the kind.
+kind: Assert.Manifest
+metadata: { name: codeDisplayMessageUnionData }
+source: ./__fixtures__/check-run-agreement/code-display-message-union/telo.yaml
+expect: { runs: true }
 ---
 # A rethrow where no caught failure is in scope — in a finally: branch, or
 # outside every catch: — has nothing to re-raise. The consumer's analysis is
@@ -8240,6 +8585,110 @@ expect:
       message: "requires a SQL.Transaction zone on SQLite.Connection 'dbB'"
   runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"
 ---
+# A key crossing `!ref Lib.holder` is resolved where each hop was written, so
+# its target is the library's connection: a transaction on the application's own
+# connection does not discharge it…
+kind: Assert.Manifest
+metadata: { name: crossingZoneForeign }
+source: ./__fixtures__/check-run-agreement/reference-crossing/zone/foreign.yaml
+expect:
+  errors:
+    - code: ZONE_REQUIREMENT_UNSATISFIED
+      message: "requires a SQL.Transaction zone on SQLite.Connection 'conn'"
+  runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"
+---
+# …and one on `!ref Lib.conn` does, in both halves.
+kind: Assert.Manifest
+metadata: { name: crossingZoneMatching }
+source: ./__fixtures__/check-run-agreement/reference-crossing/zone/matching.yaml
+expect: { errors: [], runs: true }
+---
+# Two `isolated` imports of one library are two correlation targets: a
+# transaction on the first's connection does not discharge the second's holder…
+kind: Assert.Manifest
+metadata: { name: crossingZoneTwoInstances }
+source: ./__fixtures__/check-run-agreement/reference-crossing/zone/two-instances.yaml
+expect:
+  errors:
+    - code: ZONE_REQUIREMENT_UNSATISFIED
+      message: "requires a SQL.Transaction zone on SQLite.Connection 'conn'"
+  runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"
+---
+# …while it discharges the first's.
+kind: Assert.Manifest
+metadata: { name: crossingZoneOneOfTwo }
+source: ./__fixtures__/check-run-agreement/reference-crossing/zone/one-of-two.yaml
+expect: { errors: [], runs: true }
+---
+# A requirement naming only `attributes` on a connection is met by a zone keyed
+# on a store whose kind enlists that connection (`x-telo-zone-enlists`)…
+kind: Assert.Manifest
+metadata: { name: kindlessZoneEnlisted }
+source: ./__fixtures__/check-run-agreement/zone-enlistment/satisfied.yaml
+expect: { errors: [], runs: true }
+---
+# …and refused, in both halves, when it names a connection the store does not
+# enlist.
+kind: Assert.Manifest
+metadata: { name: kindlessZoneNotEnlisted }
+source: ./__fixtures__/check-run-agreement/zone-enlistment/unsatisfied.yaml
+expect:
+  errors:
+    - code: ZONE_REQUIREMENT_UNSATISFIED
+      message: "requires a zone declaring atomic on SQLite.Connection 'otherDb'"
+  runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"
+---
+# A requirement inside a template body leaves it through the consumer's call into
+# the body's dispatch entry, and reaches the boot targets in both halves.
+kind: Assert.Manifest
+metadata: { name: templateDispatchZone }
+source: ./__fixtures__/check-run-agreement/zone-enlistment/template-dispatch.yaml
+expect:
+  errors:
+    - code: ZONE_REQUIREMENT_UNSATISFIED
+      message: "`Template.Post` body entry `writer` requires a zone declaring atomic on SQLite.Connection 'otherDb'"
+  runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"
+---
+# The same call followed by the analysis over every configuration, in an
+# application holding a choice.
+kind: Assert.Manifest
+metadata: { name: templateDispatchZoneChoice }
+source: ./__fixtures__/check-run-agreement/zone-enlistment/template-dispatch-choice.yaml
+expect:
+  errors:
+    - code: ZONE_REQUIREMENT_UNSATISFIED
+      message: "`Template.Post` body entry `writer` requires a zone declaring atomic on SQLite.Connection 'otherDb'"
+  runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"
+---
+# An enlistment starting at a field that is no reference: refused at the library
+# that declares it, and the kernel refuses the kind at registration.
+kind: Assert.Manifest
+metadata: { name: zoneEnlistsNotReference }
+source: ./__fixtures__/check-run-agreement/zone-enlistment/enlists-not-reference.yaml
+expect:
+  errors:
+    - code: ZONE_ANNOTATION_INVALID
+      message: "x-telo-zone-enlists at 'schema' declares '/label', whose first segment 'label' is not a reference property of this kind"
+  runFails: "Telo.Definition 'Labelled': x-telo-zone-enlists at 'schema' declares '/label'"
+---
+# A zone requirement naming neither a zone kind nor any attribute.
+kind: Assert.Manifest
+metadata: { name: zoneRequiresNeither }
+source: ./__fixtures__/check-run-agreement/zone-enlistment/requires-neither.yaml
+expect:
+  errors:
+    - code: ZONE_ANNOTATION_INVALID
+      message: "x-telo-requires-zone at 'schema' names neither a 'zone' nor any 'attributes'"
+  runFails: "Telo.Definition 'Vague': x-telo-requires-zone at 'schema' names neither a 'zone' nor any 'attributes'"
+---
+# A library body forwards `self.holder.connection` off an application-declared
+# holder: the entry receives the application's connection, resolved where the
+# application wrote it.
+kind: Assert.Manifest
+metadata: { name: crossingForward }
+source: ./__fixtures__/check-run-agreement/reference-crossing/forward/telo.yaml
+expect: { errors: [], runs: true }
+---
 # A slot marked `x-telo-serializable` names a shape holding a live value: the
 # analyzer and the kernel read it through one walk.
 kind: Assert.Manifest
@@ -8257,6 +8706,43 @@ expect:
   errors:
     - { code: SCHEMA_NOT_SERIALIZABLE, message: "Self.Box/box: 'shape' names a shape whose values are stored or serialized, but it holds a live Telo.Stream at /parts/* — a live value exists once, as it is consumed, so it cannot be written down and read back. Declare that member as the data it carries instead." }
   runFails: "[ERR_SCHEMA_NOT_SERIALIZABLE] RuntimeError: SchemaNotSerializableLib.Box/box: 'shape' names a shape whose values are stored or serialized, but it holds a live Telo.Stream at /parts/*"
+---
+# A slot leaving its target's remaining inputs to per-call data (`restInputs:
+# data`) wired to a target whose remaining member is a live stream: refused at
+# the slot, and when the kernel creates the holder.
+kind: Assert.Manifest
+metadata: { name: restInputsLive }
+source: ./__fixtures__/check-run-agreement/rest-inputs/live-lib/telo.yaml
+expect:
+  errors:
+    - code: SCHEMA_NOT_SERIALIZABLE
+      message: "its input contract holds a live Telo.Stream at /body"
+---
+kind: Assert.Manifest
+metadata: { name: restInputsLiveAtRuntime }
+source: ./__fixtures__/check-run-agreement/rest-inputs/live.yaml
+expect:
+  errors:
+    - { code: SCHEMA_NOT_SERIALIZABLE, message: "Self.Caller/caller: 'echo' is wired at 'source', whose target's remaining inputs arrive per call as data (restInputs: data), but its input contract holds a live Telo.Stream at /body — a live value exists once, as it is consumed, so it cannot be written down and read back. Declare that member as the data it carries, or have the holder pass it." }
+  runFails: "[ERR_SCHEMA_NOT_SERIALIZABLE] RuntimeError: RestInputsLiveLib.Caller/caller: 'echo' is wired at 'source', whose target's remaining inputs arrive per call as data (restInputs: data), but its input contract holds a live Telo.Stream at /body"
+---
+# `restInputs` naming no source of the remaining inputs — refused at the kind,
+# and when the kernel registers a dependency's.
+kind: Assert.Manifest
+metadata: { name: restInputsInvalid }
+source: ./__fixtures__/check-run-agreement/rest-inputs/invalid-lib/telo.yaml
+expect:
+  errors:
+    - code: X_TELO_REF_INVALID_REST_INPUTS
+      message: "x-telo-ref at 'schema.properties.source' declares 'restInputs: \"rows\"', which names no source of the target's remaining inputs."
+---
+kind: Assert.Manifest
+metadata: { name: restInputsInvalidAtRuntime }
+source: ./__fixtures__/check-run-agreement/rest-inputs/invalid.yaml
+expect:
+  errors:
+    - { code: X_TELO_REF_INVALID_REST_INPUTS, message: "x-telo-ref at 'schema.properties.source' declares 'restInputs: \"rows\"', which names no source of the target's remaining inputs." }
+  runFails: "[ERR_X_TELO_REF_INVALID_REST_INPUTS] RuntimeError: Telo.Definition 'Caller': x-telo-ref at 'schema.properties.source' declares 'restInputs: \"rows\"'"
 ---
 # A duration outside the bound its slot's type declares: the `x-telo-type`
 # keyword both halves register refuses it.
@@ -8424,6 +8910,91 @@ expect:
   errors:
     - { code: PATH_PARAMS_FOR_INVALID, message: "Telo.Definition 'Link' declares 'schema.properties.id.x-telo-path-params-for' on a property that holds no object: it belongs on the map whose keys name the template's variables, declared 'type: object'." }
   runFails: "[PATH_PARAMS_FOR_INVALID] Imported library 'PathParamsForInvalidLib', reached through import 'Lib': Telo.Definition 'Link' declares 'schema.properties.id.x-telo-path-params-for' on a property that holds no object"
+---
+# A group naming a column its table does not declare is refused at the library
+# writing it…
+kind: Assert.Manifest
+metadata: { name: propertyNameUndeclared }
+source: ./__fixtures__/check-run-agreement/synthesized-schema/undeclared/lib/telo.yaml
+expect:
+  errors:
+    - { code: PROPERTY_NAME_UNDECLARED, message: "Kinds.Query/byReasn: 'reasn' names no property of the schema it is held to, which declares 'reason'" }
+---
+# …and by the kernel when the import creates the resource.
+kind: Assert.Manifest
+metadata: { name: propertyNameUndeclaredAtRuntime }
+source: ./__fixtures__/check-run-agreement/synthesized-schema/undeclared/telo.yaml
+expect:
+  errors:
+    - { code: PROPERTY_NAME_UNDECLARED, message: "Kinds.Query/byReasn: 'reasn' names no property of the schema it is held to, which declares 'reason'" }
+  runFails: "[ERR_PROPERTY_NAME_UNDECLARED] RuntimeError: Kinds.Query/byReasn: field 'expr.group[0]': 'reasn' names no property of the schema it is held to, which declares 'reason'"
+---
+# A rule reading the model a form names sees what a derived shape stands for —
+# a declaration whose kind's schema root synthesizes — by reference and inline…
+kind: Assert.Manifest
+metadata: { name: derivedShapeRule }
+source: ./__fixtures__/check-run-agreement/derived-shape/rule.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Self.Form/ByReference: names a field its model does not declare." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Self.Form/Inline: names a field its model does not declare." }
+---
+# …so the load refuses it too.
+kind: Assert.Manifest
+metadata: { name: derivedShapeRuleAtRuntime }
+source: ./__fixtures__/check-run-agreement/derived-shape/rule.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Self.Form/ByReference: names a field its model does not declare." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Self.Form/Inline: names a field its model does not declare." }
+  runFails: "[RESOURCE_RULE_VIOLATED] Self.Form/ByReference: names a field its model does not declare."
+---
+# A derived shape a template body's entry declares inline, its source the
+# consumer's, is read by the rule the same way, and the load refuses it.
+kind: Assert.Manifest
+metadata: { name: derivedShapeRuleInBody }
+source: ./__fixtures__/check-run-agreement/derived-shape/body.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Self.Panel/panel: `Self.Panel` body entry `form`: names a field its model does not declare." }
+  runFails: "[RESOURCE_RULE_VIOLATED] Self.Panel/panel: `Self.Panel` body entry `form`: names a field its model does not declare."
+---
+# A malformed synthesized schema is refused at the kind writing it…
+kind: Assert.Manifest
+metadata: { name: synthesizedSchemaInvalid }
+source: ./__fixtures__/check-run-agreement/synthesized-schema/synthesized-invalid/lib/telo.yaml
+expect:
+  errors:
+    - { code: SYNTHESIZED_SCHEMA_INVALID, message: "Telo.Definition 'Grouping' declares 'schema.properties.of.x-telo-synthesized-schema': the expression: 'pick' needs 'names'" }
+---
+# …and at the import reaching it, since the kernel refuses the kind when the
+# import registers it.
+kind: Assert.Manifest
+metadata: { name: synthesizedSchemaInvalidAtRuntime }
+source: ./__fixtures__/check-run-agreement/synthesized-schema/synthesized-invalid/telo.yaml
+expect:
+  errors:
+    - { code: SYNTHESIZED_SCHEMA_INVALID, message: "Telo.Definition 'Grouping' declares 'schema.properties.of.x-telo-synthesized-schema': the expression: 'pick' needs 'names'" }
+  runFails: "[SYNTHESIZED_SCHEMA_INVALID] Imported library 'SynthesizedSchemaInvalidLib', reached through import 'Lib': Telo.Definition 'Grouping' declares 'schema.properties.of.x-telo-synthesized-schema': the expression: 'pick' needs 'names'"
+---
+# A property-name annotation on a node holding no string is refused at the
+# named shape writing it…
+kind: Assert.Manifest
+metadata: { name: propertyNameOfInvalid }
+source: ./__fixtures__/check-run-agreement/synthesized-schema/name-of-invalid/lib/telo.yaml
+expect:
+  errors:
+    - { code: PROPERTY_NAME_OF_INVALID, message: "Telo.JsonSchema 'Grouping' declares 'schema.properties.group.x-telo-property-name-of': it is on a node that is no string" }
+---
+# …and at the import reaching it, since the kernel refuses the shape when the
+# import registers it.
+kind: Assert.Manifest
+metadata: { name: propertyNameOfInvalidAtRuntime }
+source: ./__fixtures__/check-run-agreement/synthesized-schema/name-of-invalid/telo.yaml
+expect:
+  errors:
+    - { code: PROPERTY_NAME_OF_INVALID, message: "Telo.JsonSchema 'Grouping' declares 'schema.properties.group.x-telo-property-name-of': it is on a node that is no string" }
+  runFails: "[PROPERTY_NAME_OF_INVALID] Imported library 'PropertyNameOfInvalidLib', reached through import 'Lib': Telo.JsonSchema 'Grouping' declares 'schema.properties.group.x-telo-property-name-of': it is on a node that is no string"
 ---
 # One property an accessor in one union branch and a literal in the other: the
 # eval-site walk reads both branches at one path, so it is refused at the kind…
@@ -9393,3 +9964,63 @@ expect:
   errors:
     - { code: CEL_UNKNOWN_IDENTIFIER, message: "Deleg.Card/resourceful: !cel: 'resources' is not available here" }
   runFails: "[ERR_CEL_UNKNOWN_IDENTIFIER] RuntimeError: DelegatedKinds.Card/resourceful: 'body.title: !cel \"resources.other.name\"' reads 'resources', which is not in scope: the expression is delegated to 'DelegatedKinds.Painter', which evaluates it over 'clock', 'data', 'locale' and the module's variables."
+---
+# An emitted item's delegated expression reads its loops' bindings, each written
+# in as a literal per member: a map's key, a list's index, a member's data.
+kind: Assert.Manifest
+metadata: { name: delegatedLoopsRun }
+source: ./__fixtures__/check-run-agreement/delegated/loops/telo.yaml
+expect: { errors: [], runs: true }
+---
+# A binding reaching a resource has no literal to be written as…
+kind: Assert.Manifest
+metadata: { name: delegatedLoopsReference }
+source: ./__fixtures__/check-run-agreement/delegated/loops/reference/lib/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/Deck: !cel: 'src.value.handler' is not available here" }
+---
+# …and the kernel refuses the read when it creates the emitted card.
+kind: Assert.Manifest
+metadata: { name: delegatedLoopsReferenceAtRuntime }
+source: ./__fixtures__/check-run-agreement/delegated/loops/reference/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/Deck: !cel: 'src.value.handler' is not available here" }
+  runFails: "[ERR_CEL_UNKNOWN_IDENTIFIER] RuntimeError: DelegatedKinds.Card/card: 'body.props.alpha: !cel \"src.value.handler == null\"' reads 'src.value.handler', which cannot be written into an expression delegated to 'DelegatedKinds.Painter': a value of this kind has no CEL literal."
+---
+# A library's `Telo.Target` starts every startable it names, in order, from one
+# boot entry of the importing application: adding one to the target starts it
+# with no edit to the application.
+kind: Assert.Manifest
+metadata: { name: bootTargetStack }
+source: ./__fixtures__/check-run-agreement/boot-target-stack/telo.yaml
+expect: { stdout: "greet\nwave\n" }
+---
+# An instance two boot entries reach is started once: the check warns at the
+# second entry, naming the first, and the run starts it once.
+kind: Assert.Manifest
+metadata: { name: bootTargetDuplicate }
+source: ./__fixtures__/check-run-agreement/boot-target-stack/duplicate.yaml
+expect:
+  warnings:
+    - code: TARGET_DUPLICATE
+      message: "Telo.Application/BootTargetDuplicate 'targets[1]' starts 'Acme.greet', which Telo.Application/BootTargetDuplicate 'targets[0]' already started through Telo.Target/stack; an instance starts once, so this entry starts nothing. Remove one of the two."
+  stdout: "greet\nwave\n"
+---
+# Two importers of a shared library each start its target: one instance, started
+# once, and no warning — naming it is what every importer is meant to do.
+kind: Assert.Manifest
+metadata: { name: bootTargetShared }
+source: ./__fixtures__/check-run-agreement/boot-target-shared/telo.yaml
+expect: { stdout: "greet\n" }
+---
+# Two targets naming each other: refused as a reference cycle by both halves.
+kind: Assert.Manifest
+metadata: { name: bootTargetCycle }
+source: ./__fixtures__/check-run-agreement/boot-target-stack/cycle.yaml
+expect:
+  errors:
+    - code: DEPENDENCY_CYCLE
+      message: "Circular dependency detected:\n  Telo.Target \"first\"\n    → Telo.Target \"second\"\n    → Telo.Target \"first\""
+  runFails: "[DEPENDENCY_CYCLE] Circular dependency detected"

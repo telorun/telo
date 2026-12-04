@@ -21,15 +21,15 @@ source: ./__fixtures__/revisions/over-current-store.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.ListRevisions/listRevisions: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.RevisionedStore'"
+      message: "GraphLayers.ListRevisions/listRevisions: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.RevisionedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.PinBase/pinBase: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.RevisionedStore'"
+      message: "GraphLayers.PinBase/pinBase: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.RevisionedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.UnpinBase/unpinBase: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.RevisionedStore'"
+      message: "GraphLayers.UnpinBase/unpinBase: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.RevisionedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.ListBases/listBases: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.RevisionedStore'"
+      message: "GraphLayers.ListBases/listBases: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.RevisionedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.LabelRevision/labelRevision: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.RevisionedStore'"
+      message: "GraphLayers.LabelRevision/labelRevision: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.RevisionedStore'"
 ---
 kind: Assert.Manifest
 metadata: { name: overDraftsStore }
@@ -37,12 +37,12 @@ source: ./__fixtures__/revisions/over-drafts-store.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.ListRevisions/listRevisions: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.RevisionedStore'"
+      message: "GraphLayers.ListRevisions/listRevisions: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.RevisionedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.PinBase/pinBase: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.RevisionedStore'"
+      message: "GraphLayers.PinBase/pinBase: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.RevisionedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.UnpinBase/unpinBase: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.RevisionedStore'"
+      message: "GraphLayers.UnpinBase/unpinBase: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.RevisionedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.ListBases/listBases: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.RevisionedStore'"
+      message: "GraphLayers.ListBases/listBases: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.RevisionedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.LabelRevision/labelRevision: reference at 'store' → 'Layers.Store' does not implement 'GraphLayers.RevisionedStore'"
+      message: "GraphLayers.LabelRevision/labelRevision: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.RevisionedStore'"

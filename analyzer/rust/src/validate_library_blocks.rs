@@ -1,13 +1,16 @@
 //! What a `Telo.Library` document refuses in its own blocks: `env:` and `arg:` on a
 //! `variables` / `secrets` entry (only an Application's entries bind the host), and a
 //! non-string `exports.resources` entry (the `!ref` tag parses to a sentinel the schema's CEL
-//! exemption would silently pass). Mirrors `../../nodejs/src/validate-library-blocks.ts`.
+//! exemption would silently pass), and an `exports.kinds` / `exports.resources` entry exporting
+//! a name an earlier entry of the same list exports, reported at the later entry naming both.
+//! Mirrors `../../nodejs/src/validate-library-blocks.ts`.
 //!
 //! A library declaring no `metadata.name` is not judged, since the diagnostic Node writes for
 //! it names no resource, which this crate's diagnostic cannot say — an under-report.
 
 use serde_json::Value;
 
+use crate::export_duplicates::{export_duplicate_code, export_duplicate_sentence, export_duplicates};
 use crate::system_kinds::LIBRARY;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::validate_requires::SourcedDocument;
@@ -49,6 +52,18 @@ pub fn library_block_diagnostics(documents: &[SourcedDocument]) -> Vec<AnalysisD
                     ));
                 }
             }
+        }
+        for duplicate in export_duplicates(manifest.get("exports")) {
+            out.push(AnalysisDiagnostic::error(
+                export_duplicate_code(&duplicate),
+                format!(
+                    "Telo.Library exports.{}[{}]: {}",
+                    duplicate.list,
+                    duplicate.index,
+                    export_duplicate_sentence(&duplicate)
+                ),
+                at(format!("exports.{}.{}", duplicate.list, duplicate.index)),
+            ));
         }
         let Some(exported) = manifest.get("exports").and_then(|exports| exports.get("resources")).and_then(Value::as_array)
         else {

@@ -1,0 +1,7 @@
+units:
+  kernel: Fixed
+body: At teardown every metric sink receives and flushes its last interval before any
+  resource is unwound, so a sink writing into a store no longer fails against a
+  connection already closed; ctx.controllerMeter's scope is the module whose registered
+  definition declares the kind, ERR_FATAL when none does, never a guess from the kind's
+  spelling.

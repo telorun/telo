@@ -1,0 +1,470 @@
+{
+  "description": "What a form field does with a stored value its control cannot enter — one of another branch of a union. `fields` are field specs (`type`, `property`, label omitted) over `schema`; `stored` is the record the form starts from; each step is a `remove` of a property (or of its `row`, for a key-value field) or an `enter` of a text value there. `shows` says per property (`property/row` for a row) whether the value is `held` read-only or `entered`; `sent` is the record the fields make; `problems` the properties the record is refused at.",
+  "rows": [
+    {
+      "name": "a stored value of another branch is shown read-only and sent unchanged",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "k"
+                ],
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "annotations": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "fields": [
+        {
+          "type": "input",
+          "property": "name"
+        },
+        {
+          "type": "input",
+          "property": "summary"
+        }
+      ],
+      "stored": {
+        "name": "a",
+        "summary": {
+          "k": "v",
+          "extra": "x"
+        }
+      },
+      "steps": [],
+      "shows": {
+        "summary": "held"
+      },
+      "sent": {
+        "name": "a",
+        "summary": {
+          "k": "v",
+          "extra": "x"
+        }
+      },
+      "problems": []
+    },
+    {
+      "name": "a stored value of the entered branch is shown entered and sent unchanged",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "k"
+                ],
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "annotations": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "fields": [
+        {
+          "type": "input",
+          "property": "summary"
+        }
+      ],
+      "stored": {
+        "summary": "text"
+      },
+      "steps": [],
+      "shows": {
+        "summary": "entered"
+      },
+      "sent": {
+        "summary": "text"
+      },
+      "problems": []
+    },
+    {
+      "name": "a held value the person removes is left out of the record",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "k"
+                ],
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "annotations": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "fields": [
+        {
+          "type": "input",
+          "property": "name"
+        },
+        {
+          "type": "input",
+          "property": "summary"
+        }
+      ],
+      "stored": {
+        "name": "a",
+        "summary": {
+          "k": "v"
+        }
+      },
+      "steps": [
+        {
+          "remove": "summary"
+        }
+      ],
+      "shows": {
+        "summary": "entered"
+      },
+      "sent": {
+        "name": "a"
+      },
+      "problems": []
+    },
+    {
+      "name": "a held value is replaced by a value of the entered branch",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "k"
+                ],
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "annotations": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "fields": [
+        {
+          "type": "input",
+          "property": "summary"
+        }
+      ],
+      "stored": {
+        "summary": {
+          "k": "v"
+        }
+      },
+      "steps": [
+        {
+          "remove": "summary"
+        },
+        {
+          "enter": "summary",
+          "value": "words"
+        }
+      ],
+      "shows": {
+        "summary": "entered"
+      },
+      "sent": {
+        "summary": "words"
+      },
+      "problems": []
+    },
+    {
+      "name": "a held value is still held to the model",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "k"
+                ],
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "annotations": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "fields": [
+        {
+          "type": "input",
+          "property": "summary"
+        }
+      ],
+      "stored": {
+        "summary": {
+          "other": "v"
+        }
+      },
+      "steps": [],
+      "shows": {
+        "summary": "held"
+      },
+      "sent": {
+        "summary": {
+          "other": "v"
+        }
+      },
+      "problems": [
+        "summary"
+      ]
+    },
+    {
+      "name": "a key-value row holding a value of another branch is shown read-only and sent unchanged",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "k"
+                ],
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "annotations": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "fields": [
+        {
+          "type": "keyValue",
+          "property": "annotations"
+        }
+      ],
+      "stored": {
+        "annotations": {
+          "runbook": "wiki",
+          "links": {
+            "a": "b"
+          }
+        }
+      },
+      "steps": [],
+      "shows": {
+        "annotations/0": "entered",
+        "annotations/1": "held"
+      },
+      "sent": {
+        "annotations": {
+          "runbook": "wiki",
+          "links": {
+            "a": "b"
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "name": "a held value of a key-value row is replaced by a value of the entered branch",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "k"
+                ],
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "annotations": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "fields": [
+        {
+          "type": "keyValue",
+          "property": "annotations"
+        }
+      ],
+      "stored": {
+        "annotations": {
+          "links": {
+            "a": "b"
+          }
+        }
+      },
+      "steps": [
+        {
+          "remove": "annotations",
+          "row": 0
+        },
+        {
+          "enter": "annotations",
+          "row": 0,
+          "value": "wiki"
+        }
+      ],
+      "shows": {
+        "annotations/0": "entered"
+      },
+      "sent": {
+        "annotations": {
+          "links": "wiki"
+        }
+      },
+      "problems": []
+    }
+  ]
+}

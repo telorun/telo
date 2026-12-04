@@ -43,7 +43,8 @@ import {
   catalogsComputedAbove,
   judgeCatalog,
   isTextOrRecordUnion,
-  judgeDataValues,
+  dataTextValues,
+  judgeSourcedValues,
   judgeDeclaredValues,
   judgeMessage,
   judgeText,
@@ -51,7 +52,7 @@ import {
   renderValuePath,
   runtimeValueKind,
   schemaValueSites,
-  SELF_PATH,
+  plainSelfPath,
   siteValueOf,
   TEXT_CONTEXT_ANNOTATION,
   TEXT_VALUES_FOR_ANNOTATION,
@@ -209,7 +210,7 @@ export function textProvenanceOf(manifest: object): TextProvenance | undefined {
 export function provenanceAlong(
   value: unknown,
   provenance: TextProvenance,
-  keys: readonly string[],
+  keys: readonly (string | number)[],
 ): TextProvenance {
   let current: unknown = value;
   let at = provenance;
@@ -222,7 +223,7 @@ export function provenanceAlong(
       current = declaration;
     }
     at = at.below([key]);
-    current = current && typeof current === "object" ? (current as Record<string, unknown>)[key] : undefined;
+    current = current && typeof current === "object" ? (current as Record<string | number, unknown>)[key] : undefined;
   }
   return at;
 }
@@ -409,7 +410,16 @@ function settleText(
   const what = fragment === "Message" ? "the message" : "the text";
   const judgeDeclared = (message: Message | undefined) => {
     if (message && declared) refuseFirst(site, judgeDeclaredValues(message, declared), path, what);
-    if (message && valuesFrom) refuseFirst(site, judgeDataValues(message, valuesFrom.schema, valuesFrom.path), path, what);
+    // A scope path is typed by the CEL scope at the text, which only `telo
+    // check` reads: such a text's values are judged there alone.
+    if (message && valuesFrom && valuesFrom.every((source) => "path" in source)) {
+      const sources = valuesFrom.flatMap((source) =>
+        "path" in source
+          ? [{ label: `'${renderValuePath(source.path)}'`, values: dataTextValues(source.schema), data: true as const }]
+          : [],
+      );
+      refuseFirst(site, judgeSourcedValues(message, sources), path, what);
+    }
   };
   if (isTextRecord(value)) {
     judgeDeclared(messageOf(value));
@@ -784,8 +794,8 @@ export function mappingProvenance(
   const out = TextProvenance.of({ computed: false });
   const visit = (value: unknown, path: (string | number)[]): void => {
     if (isCompiledValue(value)) {
-      const forwarded = typeof value.source === "string" ? value.source.trim().match(SELF_PATH) : null;
-      if (forwarded) out.graft(path, provenanceAlong(self, selfProvenance, forwarded[1]!.split(".").slice(1)));
+      const forwarded = typeof value.source === "string" ? plainSelfPath(value.source) : undefined;
+      if (forwarded) out.graft(path, provenanceAlong(self, selfProvenance, forwarded));
       else out.markComputed(path);
       return;
     }

@@ -44,6 +44,27 @@ describe("withheld context nodes", () => {
     ]);
   }, 120_000);
 
+  it("types a node from its referrers inside a template body, where entries reference each other", async () => {
+    // A templated kind's own check: `posts` binds `row` at its press (inline),
+    // `holder` through a composite nesting the listing, `archive` for the
+    // named `shared`; `home` and `about` bind none, `orphan` is referenced by
+    // nothing, and `typo` misspells a member `posts` binds.
+    expect(findings(await analysis("body/kinds/telo.yaml"))).toEqual([
+      "CEL_UNKNOWN_FIELD resources[1].press.href: Telo.Definition/Screen: !cel: 'row.nope' is not defined (available: id)",
+      "CEL_UNKNOWN_IDENTIFIER resources[2].link.href: Telo.Definition/Screen: !cel: 'row' is not available here — Acme.Page/home withholds it: a destination reads only the roots bound where it is written.",
+      "CEL_UNKNOWN_IDENTIFIER resources[4].href: Telo.Definition/Screen: !cel: 'row' is not available here — Acme.Page/about withholds it: a destination reads only the roots bound where it is written.",
+      "CEL_UNKNOWN_IDENTIFIER resources[7].href: Telo.Definition/Screen: !cel: 'row' is not available here: a destination reads only the roots bound where it is written.",
+    ]);
+    // The consumer judges what it forwards through its view of the entry:
+    // `fine` passes, `misspelt` is refused at its own field.
+    const consumer = findings(await analysis("body/telo.yaml")).filter(
+      (f) => !f.includes("Telo.Definition/Screen"),
+    );
+    expect(consumer).toEqual([
+      "CEL_UNKNOWN_FIELD link: Acme.Screen/misspelt: 'link' is forwarded into the Self.Listing entry 'forwarded' as 'press.href', which checks it as its own field — !cel: 'row.nope' is not defined (available: id)",
+    ]);
+  }, 120_000);
+
   it("refuses the mark off a binding or beside a type, and one holding no sentence — never beside a referrer typing", async () => {
     const diagnostics = (await analysis("invalid/telo.yaml")).filter(
       (d) => d.code === "CONTEXT_WITHHELD_INVALID" || d.code === "SCHEMA_VIOLATION",

@@ -14,7 +14,7 @@ metadata:
     back-office screen without frontend code.
 requires:
   # Measured by `telo release floor`: no published telo reads this file.
-  telo: ">=0.142.0"
+  telo: ">=unreleased"
 restrictions:
   - requires: { telo: ">=0.139.0" }
     reason: >-
@@ -31,7 +31,7 @@ restrictions:
       the earlier spellings.
 lang: en
 # The conformance rows a renderer's tests read.
-files: [conformance/match.json, conformance/control-fits.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/form-writes.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json, conformance/defaults.json]
+files: [conformance/match.json, conformance/control-fits.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/form-writes.json, conformance/form-placement.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json, conformance/defaults.json, conformance/parsed-text.json, conformance/issue-landing.json, conformance/held-values.json]
 # ui's own texts translated, one `Self.Translations` per language.
 include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
 imports: { Font: ../font, DataModel: ../data-model, Conversation: ../conversation }
@@ -81,7 +81,7 @@ migrations:
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
 exports:
-  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionSource, ConversationSource, CollectionPresentation, Chat, SplitView, Listing, ListingLayout, TableLayout, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions]
+  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionSource, ConversationSource, CollectionPresentation, Chat, SplitView, Listing, ListingLayout, TableLayout, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, KeyValueField]
   resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relations, ListingLayoutSpec, ListingLayoutAnswer, controlFits, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside, PageRoute]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
@@ -151,6 +151,8 @@ schema:
     anyOf: { type: array, minItems: 1, items: { $ref: "#" } }
     required: { type: array, uniqueItems: true, items: { type: string } }
     properties: { type: object, additionalProperties: { $ref: "#" } }
+    additionalProperties: { $ref: "#" }
+    propertyNames: { $ref: "#" }
     items: { $ref: "#" }
     minItems: { type: integer, minimum: 0 }
     maxItems: { type: integer, minimum: 0 }
@@ -809,14 +811,17 @@ schema:
 ---
 # Whether a control can enter a property, its type read with `null` set aside. `operator` is null for
 # a form field, whose value is a list when the property is an `array`. `absent` holds whether the
-# property is missing, so it is entered as a toggle.
+# property is missing, so it is entered as a toggle. A union (`anyOf`, no `type`) fits when exactly
+# one branch does. The property is read in its plain JSON form first, so a value type fits as the
+# JSON its values are written in.
 kind: Telo.Function
 metadata:
   name: controlFits
   description: >-
     Whether a control fits a property: auto, select, options, toggle, slider or
     tags, over a filter's operator or a form field's property. A filter on
-    whether a property is absent is entered with a toggle.
+    whether a property is absent is entered with a toggle. A value type is
+    judged as the JSON its values are written in.
 params:
   - { name: control, schema: { type: string } }
   - { name: property, schema: { type: object } }
@@ -824,20 +829,24 @@ params:
 returns: { schema: { type: boolean } }
 body: !cel >-
   operator == 'absent' ? control in ['auto', 'toggle', 'none'] :
-  cel.bind(declared, !('type' in property) ? [] : (type(property.type) == type([]) ? property.type : [property.type]).filter(t, t != 'null'),
+  cel.bind(plain, plainSchema(property),
+  cel.bind(branches, !('type' in plain) && 'anyOf' in plain && type(plain.anyOf) == type([])
+    ? plain.anyOf.filter(b, type(b) == type({})) : [plain],
+  branches.filter(node,
+  cel.bind(declared, !('type' in node) ? [] : (type(node.type) == type([]) ? node.type : [node.type]).filter(t, t != 'null'),
   cel.bind(listed, operator == null && declared == ['array'],
-  cel.bind(element, !listed ? property : ('items' in property && type(property.items) == type({}) ? property.items : {}),
+  cel.bind(element, !listed ? node : ('items' in node && type(node.items) == type({}) ? node.items : {}),
   cel.bind(types, !('type' in element) ? [] : (type(element.type) == type([]) ? element.type : [element.type]).filter(t, t != 'null'),
-  cel.bind(plain, types.size() == 0 ? ('enum' in element && type(element.enum) == type([])) : types.all(t, t in ['string', 'number', 'integer', 'boolean']),
+  cel.bind(scalar, types.size() == 0 ? ('enum' in element && type(element.enum) == type([])) : types.all(t, t in ['string', 'number', 'integer', 'boolean']),
   cel.bind(single, operator == null ? !listed : operator in ['eq', 'gt', 'gte', 'lt', 'lte'],
-    (operator != null || plain)
-    && (control == 'auto' ? plain
+    (operator != null || scalar)
+    && (control == 'auto' ? scalar
       : control == 'select' || control == 'options' ? ('enum' in element && type(element.enum) == type([])) || types == ['boolean']
       : control == 'toggle' ? types == ['boolean'] && (operator == null ? !listed : operator == 'eq')
       : control == 'slider' ? types.size() > 0 && types.all(t, t in ['number', 'integer'])
           && 'minimum' in element && 'maximum' in element && single
       : control == 'tags' ? (operator == null ? listed : operator == 'in')
-      : control == 'none' && operator != null)))))))
+      : control == 'none' && operator != null)))))))).size() == 1))
 ---
 # A mutation run by a press, and the effects run after its answer: the part of
 # a call every holder shares. A button's call, a row's action, a toast's
@@ -1021,7 +1030,7 @@ schema:
   required: [offered, enabled]
   properties:
     offered: { description: Whether the owner offers the command here; a command node over one it does not is not drawn., type: boolean }
-    enabled: { description: Whether it can run now; while it cannot, its button is disabled., type: boolean }
+    enabled: { description: "Whether it can run now; while it cannot, its button is disabled.", type: boolean }
 ---
 # What pressing a region does — a container node, a listing's record — and the
 # name the press is announced by. `label` reads the roots of the place holding
@@ -1970,6 +1979,30 @@ schema:
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
+    # A time series: lines or areas over a range, drawn with zoom, series
+    # toggles and a readout. Every member is present, `null` when not written.
+    - additionalProperties: false
+      required: [type, series, label, from, to, mode, stacked, format, unit, zoom, fill]
+      properties:
+        type: { const: time-series-chart }
+        series: { $ref: "#/$defs/Binding" }
+        label: { anyOf: [{ type: "null" }, { $ref: "#/$defs/Binding" }] }
+        from: { anyOf: [{ type: "null" }, { $ref: "#/$defs/Binding" }] }
+        to: { anyOf: [{ type: "null" }, { $ref: "#/$defs/Binding" }] }
+        mode: { enum: [line, area] }
+        stacked: { type: boolean }
+        format: { enum: [number, percent, bytes, duration] }
+        unit: { $ref: "#/$defs/Description" }
+        zoom:
+          anyOf:
+            - { type: "null" }
+            - type: object
+              additionalProperties: false
+              required: [from, to]
+              properties: { from: { type: string }, to: { type: string } }
+        style: { $ref: "#/$defs/Style" }
+        visible: { $ref: "#/$defs/Visible" }
+        fill: { type: boolean }
     # A title and a navigation drawn by its placement, with the nodes before
     # and after them.
     - additionalProperties: false
@@ -2189,6 +2222,9 @@ schema:
         - { $ref: "#/$defs/ChoiceField" }
         - { $ref: "#/$defs/PickerField" }
         - { $ref: "#/$defs/DateRangeField" }
+        - { $ref: "#/$defs/ParsedTextField" }
+        - { $ref: "#/$defs/ObjectField" }
+        - { $ref: "#/$defs/KeyValueField" }
     # Entered with a control: derived from the property (`auto`) or the one named.
     InputField:
       type: object
@@ -2253,6 +2289,52 @@ schema:
         warnLongerThan: { $ref: "#/$defs/RangeLength" }
         weekNumbers: { type: boolean }
         surface: { $ref: "telo:Ui/OverlaySpec" }
+        group: { type: string }
+        visible: { $ref: "#/$defs/Visible" }
+    # Text the viewer edits standing for a value of the property: `parse` reads
+    # typed text into the value, `format` writes a held value as text.
+    ParsedTextField:
+      type: object
+      additionalProperties: false
+      required: [type, property, label, description, parse, format]
+      properties:
+        type: { const: parsedText }
+        property: { type: string }
+        label: { $ref: "#/$defs/Text" }
+        description: { $ref: "#/$defs/Description" }
+        parse: { $ref: "#/$defs/Address" }
+        format: { $ref: "#/$defs/Address" }
+        group: { type: string }
+        visible: { $ref: "#/$defs/Visible" }
+    # One object property entered as a nested record of its own fields, held to
+    # `model` as well as to the property.
+    ObjectField:
+      type: object
+      additionalProperties: false
+      required: [type, property, label, description, labels, model, fields, groups]
+      properties:
+        type: { const: object }
+        property: { type: string }
+        label: { $ref: "#/$defs/Text" }
+        description: { $ref: "#/$defs/Description" }
+        labels: { $ref: "#/$defs/Labels" }
+        model: { type: object }
+        fields: { type: array, items: { $ref: "#/$defs/Field" } }
+        groups: { type: array, items: { $ref: "#/$defs/Group" } }
+        group: { type: string }
+        visible: { $ref: "#/$defs/Visible" }
+    # A map property entered as rows of a typed key and a value, each value drawn
+    # with `control`.
+    KeyValueField:
+      type: object
+      additionalProperties: false
+      required: [type, property, label, description, control]
+      properties:
+        type: { const: keyValue }
+        property: { type: string }
+        label: { $ref: "#/$defs/Text" }
+        description: { $ref: "#/$defs/Description" }
+        control: { $ref: "telo:Ui/Control" }
         group: { type: string }
         visible: { $ref: "#/$defs/Visible" }
     RangeLength:
@@ -4208,6 +4290,7 @@ schema:
       values: { x-telo-context-eval: delegated, x-telo-context-from-referrer: values, x-telo-context-withheld: a destination reads only the roots bound where it is written }
       result: { x-telo-context-eval: delegated, x-telo-context-from-referrer: result, x-telo-context-withheld: a destination reads only the roots bound where it is written }
       input: { x-telo-context-eval: delegated, x-telo-context-from-referrer: input, x-telo-context-withheld: a destination reads only the roots bound where it is written }
+      form: { x-telo-context-eval: delegated, x-telo-context-from-referrer: form, x-telo-context-withheld: a destination reads only the roots bound where it is written }
 ---
 kind: Telo.Definition
 metadata:
@@ -4236,6 +4319,7 @@ schema:
       values: { x-telo-context-eval: delegated, x-telo-context-from-referrer: values, x-telo-context-withheld: a toast reads only the roots bound where it is written }
       result: { x-telo-context-eval: delegated, x-telo-context-from-referrer: result, x-telo-context-withheld: a toast reads only the roots bound where it is written }
       input: { x-telo-context-eval: delegated, x-telo-context-from-referrer: input, x-telo-context-withheld: a toast reads only the roots bound where it is written }
+      form: { x-telo-context-eval: delegated, x-telo-context-from-referrer: form, x-telo-context-withheld: a toast reads only the roots bound where it is written }
       error: { x-telo-context-eval: delegated, x-telo-context-from-referrer: error, x-telo-context-withheld: a toast reads only the roots bound where it is written }
   properties:
     text:
@@ -5421,6 +5505,117 @@ schema:
       message: >-
         names a compact surface that declares a compact surface of its own.
         Only one level applies: remove `compact` from it.
+---
+kind: Telo.Definition
+metadata:
+  name: TimeSeriesChart
+  description: >-
+    An interactive chart of one or more time series over a range, drawn as lines
+    or areas, stacked or not. The viewer drags across it to zoom and resets,
+    clicks a legend entry to hide or show a series, and reads every series' value
+    at the hovered time or with the arrow keys, formatted as a number, a
+    percentage, a size in bytes or a duration in the viewer's language and time
+    zone. Gaps in the data stay gaps. A zoom can be written to the page address.
+capability: Telo.Provider
+extends: Self.Composite
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TimeSeriesChartController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [series]
+  properties:
+    series:
+      title: Series
+      description: >-
+        The series drawn, a chain over the roots where the chart is placed. Each
+        has its `labels` and its `points`, each point a `time` and a `value`; a
+        value that is not a finite number is a gap.
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
+      type: array
+      items:
+        type: object
+        required: [points]
+        properties:
+          labels: { type: object, additionalProperties: { type: string } }
+          points:
+            type: array
+            items:
+              type: object
+              required: [time, value]
+              properties:
+                time: { type: string, format: date-time }
+                value: { anyOf: [{ type: number }, { type: string }, { type: "null" }] }
+      x-telo-context: &chartRoots
+        type: object
+        properties:
+          data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
+          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
+    label:
+      title: Label
+      description: >-
+        A series' name in the legend and the readout, over `series` (the one
+        series) beside the roots where the chart is placed. Omitted, the
+        series' labels as `name=value` pairs.
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
+      type: string
+      x-telo-context:
+        type: object
+        properties:
+          series: { x-telo-context-element-from-item: 0/series, x-telo-context-eval: delegated }
+          data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
+          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
+    from:
+      title: From
+      description: The start of the range drawn. Omitted, the earliest point.
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
+      type: string
+      format: date-time
+      x-telo-context: *chartRoots
+    to:
+      title: To
+      description: The end of the range drawn. Omitted, the latest point.
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
+      type: string
+      format: date-time
+      x-telo-context: *chartRoots
+    mode:
+      title: Mode
+      description: Whether each series is a `line` or a filled `area`.
+      enum: [line, area]
+      default: line
+    stacked:
+      title: Stacked
+      description: Whether the series add up, each drawn on top of those before it; the readout still shows each series' own value.
+      type: boolean
+      default: false
+    format:
+      title: Format
+      description: >-
+        How values are written on the axis and in the readout: `number`;
+        `percent`, a ratio where 1 is 100 %; `bytes`, a size in binary units; or
+        `duration`, seconds.
+      enum: [number, percent, bytes, duration]
+      default: number
+    unit:
+      title: Unit
+      description: Written after every value, as in `req/s`; the format already says a percentage, a size or a duration.
+      $ref: "telo://manifest#/$defs/Text"
+      x-telo-text-values: {}
+    zoom:
+      title: Zoom
+      description: >-
+        Where a zoom is written: the names of two query parameters of the page
+        address, replaced as the viewer zooms and removed when the zoom is
+        reset, so a page reads them as `query` and gives them back as `from` and
+        `to`. Omitted, a zoom lasts as long as the chart is shown.
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from: { title: From, description: The query parameter holding the start of the zoomed range., type: string, pattern: "^[A-Za-z][A-Za-z0-9_-]*$" }
+        to: { title: To, description: The query parameter holding the end of the zoomed range., type: string, pattern: "^[A-Za-z][A-Za-z0-9_-]*$" }
 ---
 # How one set of screens shows a collection: its source, and how each related
 # record is read and labelled. Listings, filter bars and forms over the same
@@ -6750,6 +6945,7 @@ schema:
           values: { x-telo-context-eval: delegated, x-telo-context-from-referrer: values, x-telo-context-withheld: a form reads only the roots bound where it is placed }
           result: { x-telo-context-eval: delegated, x-telo-context-from-referrer: result, x-telo-context-withheld: a form reads only the roots bound where it is placed }
           input: { x-telo-context-eval: delegated, x-telo-context-from-referrer: input, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+          form: { x-telo-context-eval: delegated, x-telo-context-from-referrer: form, x-telo-context-withheld: a form reads only the roots bound where it is placed }
     initialValues:
       title: Initial values
       description: >-
@@ -6778,8 +6974,9 @@ schema:
       description: >-
         The fields, top to bottom: a property name, entered as the model says
         — with a picker of related records where the presentation presents the
-        property's relation — or a field kind. Omitted, every model property a
-        control can enter: a scalar, or a list of scalars.
+        property's relation — or a field kind. `*` enters every property no
+        other entry enters, in declaration order. Omitted, every model property
+        a control can enter: a scalar, or a list of scalars.
       type: array
       x-telo-context:
         type: object
@@ -6836,8 +7033,13 @@ schema:
             type: object
             properties:
               values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
+              row: { x-telo-context-eval: delegated, x-telo-context-from-referrer: row, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+              data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a form reads only the roots bound where it is placed }
               query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a form reads only the roots bound where it is placed }
               params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+              result: { x-telo-context-eval: delegated, x-telo-context-from-referrer: result, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+              input: { x-telo-context-eval: delegated, x-telo-context-from-referrer: input, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+              form: { x-telo-context-eval: delegated, x-telo-context-from-referrer: form, x-telo-context-withheld: a form reads only the roots bound where it is placed }
           additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         label:
           title: Label
@@ -7018,22 +7220,27 @@ schema:
       condition: !cel >-
         !has(self.model) ||
         cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
-          has(m.properties) && (type(this) == string ? this : this.property) in m.properties)
+          (type(this) == string && this == '*')
+          || (has(m.properties) && (type(this) == string ? this : this.property) in m.properties))
       code: UI_FIELD_UNKNOWN_PROPERTY
       message: >-
         lists a field for a property the model does not declare. Use a property
         of `model`, or add this one to it.
-    - resolve: [/model]
+    - resolve: [/model, /fields]
       in: /fields
       condition: !cel >-
         !has(self.model) ||
         cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
-          type(this) != string || !has(m.properties) || !(this in m.properties)
-          || Self.controlFits('auto', m.properties[this], null))
+          type(this) != string || !has(m.properties)
+          || (this == '*'
+              ? m.properties.all(p,
+                  self.fields.exists(e, !(type(e) == string && e == '*') && (type(e) == string ? e : e.property) == p)
+                  || Self.controlFits('auto', m.properties[p], null))
+              : (!(this in m.properties) || Self.controlFits('auto', m.properties[this], null))))
       code: UI_FIELD_UNSUPPORTED
       message: >-
         lists a property no control can enter. A property name enters a
-        string, a number, a boolean, one of an `enum`, or a list of those:
+        string, a number, a boolean, one of an `enum`, or a list of those, a value type as the JSON it is written in; a value with no plain JSON form (a stream) cannot be entered:
         remove it, give `model` a property of such a type, or name a field
         kind that enters it.
     - resolve: [/model, /fields]
@@ -7043,6 +7250,7 @@ schema:
           !has(m.required) || m.required.all(r,
             has(self.fields)
               ? self.fields.exists(e, (type(e) == string ? e : e.property) == r)
+                || (has(m.properties) && r in m.properties && self.fields.exists(e, type(e) == string && e == '*'))
               : has(m.properties) && r in m.properties && Self.controlFits('auto', m.properties[r], null)))
       code: UI_FIELD_REQUIRED_NOT_ENTERED
       message: >-
@@ -7052,8 +7260,8 @@ schema:
     - resolve: [/fields]
       in: /fields
       condition: !cel >-
-        cel.bind(p, type(this) == string ? this : this.property,
-          self.fields.filter(e, (type(e) == string ? e : e.property) == p).size() == 1)
+        cel.bind(p, type(this) == string ? (this == '*' ? [] : [this]) : [this.property],
+          self.fields.filter(e, (type(e) == string ? (e == '*' ? [] : [e]) : [e.property]) == p).size() == 1)
       code: UI_FIELD_DUPLICATE
       message: >-
         enters a property another field enters too. Each property is entered by
@@ -7090,6 +7298,7 @@ schema:
           !has(self.state) || !has(self.state.fields) || self.state.fields.all(k,
             has(self.fields)
               ? self.fields.exists(e, (type(e) == string ? e : e.property) == k)
+                || (has(m.properties) && k in m.properties && self.fields.exists(e, type(e) == string && e == '*'))
               : has(m.properties) && k in m.properties && Self.controlFits('auto', m.properties[k], null)))
       code: UI_STATE_FIELD_UNKNOWN
       message: >-
@@ -7131,7 +7340,8 @@ schema:
       title: Fields
       description: >-
         The fields, top to bottom: a property name, entered as the model says,
-        or a field kind. Omitted, every model property a control can enter: a
+        or a field kind. `*` enters every property no other entry enters, in
+        declaration order. Omitted, every model property a control can enter: a
         scalar, or a list of scalars.
       type: array
       x-telo-context:
@@ -7166,22 +7376,27 @@ schema:
       condition: !cel >-
         !has(self.model) ||
         cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
-          has(m.properties) && (type(this) == string ? this : this.property) in m.properties)
+          (type(this) == string && this == '*')
+          || (has(m.properties) && (type(this) == string ? this : this.property) in m.properties))
       code: UI_FIELD_UNKNOWN_PROPERTY
       message: >-
         lists a field for a property the model does not declare. Use a property
         of `model`, or add this one to it.
-    - resolve: [/model]
+    - resolve: [/model, /fields]
       in: /fields
       condition: !cel >-
         !has(self.model) ||
         cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
-          type(this) != string || !has(m.properties) || !(this in m.properties)
-          || Self.controlFits('auto', m.properties[this], null))
+          type(this) != string || !has(m.properties)
+          || (this == '*'
+              ? m.properties.all(p,
+                  self.fields.exists(e, !(type(e) == string && e == '*') && (type(e) == string ? e : e.property) == p)
+                  || Self.controlFits('auto', m.properties[p], null))
+              : (!(this in m.properties) || Self.controlFits('auto', m.properties[this], null))))
       code: UI_FIELD_UNSUPPORTED
       message: >-
         lists a property no control can enter. A property name enters a
-        string, a number, a boolean, one of an `enum`, or a list of those:
+        string, a number, a boolean, one of an `enum`, or a list of those, a value type as the JSON it is written in; a value with no plain JSON form (a stream) cannot be entered:
         remove it, give `model` a property of such a type, or name a field
         kind that enters it.
     - resolve: [/model, /fields]
@@ -7191,6 +7406,7 @@ schema:
           !has(m.required) || m.required.all(r,
             has(self.fields)
               ? self.fields.exists(e, (type(e) == string ? e : e.property) == r)
+                || (has(m.properties) && r in m.properties && self.fields.exists(e, type(e) == string && e == '*'))
               : has(m.properties) && r in m.properties && Self.controlFits('auto', m.properties[r], null)))
       code: UI_FIELD_REQUIRED_NOT_ENTERED
       message: >-
@@ -7200,8 +7416,8 @@ schema:
     - resolve: [/fields]
       in: /fields
       condition: !cel >-
-        cel.bind(p, type(this) == string ? this : this.property,
-          self.fields.filter(e, (type(e) == string ? e : e.property) == p).size() == 1)
+        cel.bind(p, type(this) == string ? (this == '*' ? [] : [this]) : [this.property],
+          self.fields.filter(e, (type(e) == string ? (e == '*' ? [] : [e]) : [e.property]) == p).size() == 1)
       code: UI_FIELD_DUPLICATE
       message: >-
         enters a property another field enters too. Each property is entered by
@@ -7417,7 +7633,7 @@ schema:
       required: [unit, offset]
       properties:
         unit: { title: Unit, enum: [minute, hour, day, week, month, year] }
-        offset: { title: Offset, description: Units to move by, negative into the past., type: integer }
+        offset: { title: Offset, description: "Units to move by, negative into the past.", type: integer }
   x-telo-resource-rules:
     # A filter kind answers for itself what it sends, with a rule of its own.
     - resolve: [/presentation/source/collection, /fields]
@@ -7767,6 +7983,18 @@ schema:
         needs one plain value or a list of them; `select` and `options` need an
         `enum` or a boolean, `toggle` a boolean, `slider` a number declaring
         `minimum` and `maximum`, and `tags` a list.
+    - referrer: Self.ObjectField
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties)
+          || Self.controlFits(has(self.control) ? self.control : 'auto', m.properties[self.property], null))
+      code: UI_FIELD_CONTROL_UNSUPPORTED
+      message: >-
+        asks for a control its property cannot be entered with. Every control
+        needs one plain value or a list of them; `select` and `options` need an
+        `enum` or a boolean, `toggle` a boolean, `slider` a number declaring
+        `minimum` and `maximum`, and `tags` a list.
 ---
 kind: Telo.Definition
 metadata:
@@ -7824,6 +8052,18 @@ schema:
         asks for a control a choice cannot be drawn with, or for a property no
         choice can enter. A choice is a `select` list or `options` side by side,
         over a string, a number, a boolean, or a list of those.
+    - referrer: Self.ObjectField
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties)
+          || ((!has(self.control) || self.control in ['auto', 'select', 'options'])
+              && Self.controlFits('auto', m.properties[self.property], null)))
+      code: UI_FIELD_CONTROL_UNSUPPORTED
+      message: >-
+        asks for a control a choice cannot be drawn with, or for a property no
+        choice can enter. A choice is a `select` list or `options` side by side,
+        over a string, a number, a boolean, or a list of those.
     - referrer: Self.Form
       resolve: [/model]
       resolveSelf: [/options/model]
@@ -7846,6 +8086,27 @@ schema:
         or than its items hold for a list. Make the source's `value` read a
         property of the property's type, or enter another property.
     - referrer: Self.Prompt
+      resolve: [/model]
+      resolveSelf: [/options/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+        cel.bind(o, has(self.options.model.schema) ? self.options.model.schema : self.options.model,
+          !has(m.properties) || !(self.property in m.properties)
+          || !('root' in self.options.value) || size(self.options.value.path) != 1
+          || !has(o.properties) || !(self.options.value.path[0] in o.properties)
+          || cel.bind(p, m.properties[self.property],
+             cel.bind(e, (!('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null')) == ['array'] ? ('items' in p && type(p.items) == map ? p.items : {}) : p,
+             cel.bind(want, (!('type' in e) ? [] : (type(e.type) == list ? e.type : [e.type]).filter(t, t != 'null')),
+             cel.bind(v, o.properties[self.options.value.path[0]],
+             cel.bind(have, (!('type' in v) ? [] : (type(v.type) == list ? v.type : [v.type]).filter(t, t != 'null')),
+               want.size() == 0 || have.size() == 0
+               || have.all(t, t in want || (t == 'integer' && 'number' in want)))))))))
+      code: UI_FIELD_OPTION_VALUE_MISMATCH
+      message: >-
+        offers options whose value is of another type than the property holds,
+        or than its items hold for a list. Make the source's `value` read a
+        property of the property's type, or enter another property.
+    - referrer: Self.ObjectField
       resolve: [/model]
       resolveSelf: [/options/model]
       condition: !cel >-
@@ -7938,6 +8199,27 @@ schema:
         offers options whose value is of another type than the property holds,
         or than its items hold for a list. Make the source's `value` read a
         property of the property's type, or enter another property.
+    - referrer: Self.ObjectField
+      resolve: [/model]
+      resolveSelf: [/options/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+        cel.bind(o, has(self.options.model.schema) ? self.options.model.schema : self.options.model,
+          !has(m.properties) || !(self.property in m.properties)
+          || !('root' in self.options.value) || size(self.options.value.path) != 1
+          || !has(o.properties) || !(self.options.value.path[0] in o.properties)
+          || cel.bind(p, m.properties[self.property],
+             cel.bind(e, (!('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null')) == ['array'] ? ('items' in p && type(p.items) == map ? p.items : {}) : p,
+             cel.bind(want, (!('type' in e) ? [] : (type(e.type) == list ? e.type : [e.type]).filter(t, t != 'null')),
+             cel.bind(v, o.properties[self.options.value.path[0]],
+             cel.bind(have, (!('type' in v) ? [] : (type(v.type) == list ? v.type : [v.type]).filter(t, t != 'null')),
+               want.size() == 0 || have.size() == 0
+               || have.all(t, t in want || (t == 'integer' && 'number' in want)))))))))
+      code: UI_FIELD_OPTION_VALUE_MISMATCH
+      message: >-
+        offers options whose value is of another type than the property holds,
+        or than its items hold for a list. Make the source's `value` read a
+        property of the property's type, or enter another property.
 ---
 kind: Telo.Definition
 metadata:
@@ -7974,8 +8256,8 @@ schema:
             type: string
             pattern: "^[A-Za-z][A-Za-z0-9]*$"
           label: { title: Label, description: How the preset is shown., $ref: "telo://manifest#/$defs/Text", x-telo-text-values: {} }
-          from: { title: From, description: The first day, or the period whose first day it is., $ref: "#/$defs/Bound" }
-          to: { title: To, description: The last day, or the period whose last day it is., $ref: "#/$defs/Bound" }
+          from: { title: From, description: "The first day, or the period whose first day it is.", $ref: "#/$defs/Bound" }
+          to: { title: To, description: "The last day, or the period whose last day it is.", $ref: "#/$defs/Bound" }
     default:
       title: Default
       description: The name of the preset a control starts at when nothing else chooses one.
@@ -8116,6 +8398,20 @@ schema:
       message: >-
         enters a property that is not a date range: an object of exactly `from`
         and `to`, each `type: string` with `format: date`.
+    - referrer: Self.ObjectField
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties)
+          || cel.bind(p, m.properties[self.property],
+             'type' in p && p.type == 'object' && 'properties' in p && type(p.properties) == map
+             && size(p.properties) == 2 && 'from' in p.properties && 'to' in p.properties
+             && [p.properties.from, p.properties.to].all(d,
+                  type(d) == map && 'type' in d && d.type == 'string' && 'format' in d && d.format == 'date')))
+      code: UI_DATE_RANGE_PROPERTY_INVALID
+      message: >-
+        enters a property that is not a date range: an object of exactly `from`
+        and `to`, each `type: string` with `format: date`.
     - referrer: Self.Form
       resolve: [/model]
       condition: !cel >-
@@ -8136,6 +8432,403 @@ schema:
       message: >-
         starts at a preset while the model gives the property a `default` too.
         Remove the field's `default`, or the property's.
+    - referrer: Self.ObjectField
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(self.default) || !has(m.properties) || !(self.property in m.properties)
+          || !('default' in m.properties[self.property]))
+      code: UI_DATE_RANGE_DEFAULT_CONFLICT
+      message: >-
+        starts at a preset while the model gives the property a `default` too.
+        Remove the field's `default`, or the property's.
+---
+kind: Telo.Definition
+metadata:
+  name: ParsedTextField
+  description: >-
+    A form field showing a structured value as text the viewer edits, such as
+    a query language, a cron schedule or a color: typed text is read into the
+    value by one route and a held value written back as text by another, so
+    the record stores only the value. A property of another shape is caught
+    before deploy.
+capability: Telo.Invocable
+extends: Self.Field
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ParsedTextFieldController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [valueModel, parse, format]
+  properties:
+    valueModel:
+      title: Value model
+      description: The named shape the field holds; the property must reference this very shape.
+      x-telo-ref: { kind: Telo.Type, use: schema }
+    parse:
+      title: Parse
+      description: >-
+        Where typed text is read into a value: `POST { text }` answers
+        `{ value }`, or a 400 problem whose issue at `/body/text` lands on the field.
+      $ref: "telo://Self/RequestTarget"
+    format:
+      title: Format
+      description: >-
+        Where a held value is written as text: `POST { value }` answers `{ text }`.
+      $ref: "telo://Self/RequestTarget"
+  x-telo-referrer-rules:
+    - referrer: Self.Form
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties)
+          || (type(m.properties[self.property]) == map && '$ref' in m.properties[self.property]
+              && '$ref' in self.valueModel && m.properties[self.property]['$ref'] == self.valueModel['$ref']))
+      code: UI_FIELD_VALUE_MODEL_MISMATCH
+      message: >-
+        enters a property that is not the shape its `valueModel` names. Make
+        the property reference that shape, or name the property's shape as
+        `valueModel`.
+    - referrer: Self.Prompt
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties)
+          || (type(m.properties[self.property]) == map && '$ref' in m.properties[self.property]
+              && '$ref' in self.valueModel && m.properties[self.property]['$ref'] == self.valueModel['$ref']))
+      code: UI_FIELD_VALUE_MODEL_MISMATCH
+      message: >-
+        enters a property that is not the shape its `valueModel` names. Make
+        the property reference that shape, or name the property's shape as
+        `valueModel`.
+    - referrer: Self.ObjectField
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties)
+          || (type(m.properties[self.property]) == map && '$ref' in m.properties[self.property]
+              && '$ref' in self.valueModel && m.properties[self.property]['$ref'] == self.valueModel['$ref']))
+      code: UI_FIELD_VALUE_MODEL_MISMATCH
+      message: >-
+        enters a property that is not the shape its `valueModel` names. Make
+        the property reference that shape, or name the property's shape as
+        `valueModel`.
+---
+kind: Telo.Definition
+metadata:
+  name: ObjectField
+  description: >-
+    A form field entering one object property as a nested record of its own
+    fields, over a model of its own: the record is validated, held unsaved,
+    reset and given the server's field errors as one, and every field inside is
+    checked against the nested model. Suits a part of a record whose shape is
+    typed elsewhere.
+capability: Telo.Invocable
+extends: Self.Field
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ObjectFieldController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [model]
+  properties:
+    model:
+      title: Model
+      description: The shape of the nested record, which the property admits.
+      x-telo-ref: { kind: Telo.Type, use: schema }
+    fields:
+      title: Fields
+      description: >-
+        The fields of the nested record, top to bottom: a property name or a
+        field kind, `*` entering every property no other entry enters. Omitted,
+        every model property a control can enter.
+      type: array
+      x-telo-context:
+        type: object
+        properties:
+          values:
+            x-telo-context-from-root: "model"
+            x-telo-context-eval: delegated
+            x-telo-context-item-fills: ["", "/property"]
+      items:
+        anyOf:
+          - title: Property
+            description: A property, entered with the control its schema calls for.
+            type: string
+          - title: Field
+            description: A field kind entering one property.
+            x-telo-ref: { kind: Self.Field, use: call }
+    groups:
+      title: Groups
+      description: Labelled sections the fields name by `group`, listed one after another.
+      type: array
+      x-telo-context:
+        type: object
+        properties: { values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
+      items: { $ref: "telo://Self/FieldGroup" }
+  x-telo-resource-rules:
+    - resolve: [/model, /fields]
+      in: /fields
+      condition: !cel >-
+        !has(self.model) ||
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          (type(this) == string && this == '*')
+          || (has(m.properties) && (type(this) == string ? this : this.property) in m.properties))
+      code: UI_FIELD_UNKNOWN_PROPERTY
+      message: >-
+        lists a field for a property the model does not declare. Use a property
+        of `model`, or add this one to it.
+    - resolve: [/model, /fields]
+      in: /fields
+      condition: !cel >-
+        !has(self.model) ||
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          type(this) != string || !has(m.properties)
+          || (this == '*'
+              ? m.properties.all(p,
+                  self.fields.exists(e, !(type(e) == string && e == '*') && (type(e) == string ? e : e.property) == p)
+                  || Self.controlFits('auto', m.properties[p], null))
+              : (!(this in m.properties) || Self.controlFits('auto', m.properties[this], null))))
+      code: UI_FIELD_UNSUPPORTED
+      message: >-
+        lists a property no control can enter. A property name enters a
+        string, a number, a boolean, one of an `enum`, or a list of those, a value type as the JSON it is written in; a value with no plain JSON form (a stream) cannot be entered:
+        remove it, give `model` a property of such a type, or name a field
+        kind that enters it.
+    - resolve: [/model, /fields]
+      condition: !cel >-
+        !has(self.model) ||
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          !has(m.required) || m.required.all(r,
+            has(self.fields)
+              ? self.fields.exists(e, (type(e) == string ? e : e.property) == r)
+                || (has(m.properties) && r in m.properties && self.fields.exists(e, type(e) == string && e == '*'))
+              : has(m.properties) && r in m.properties && Self.controlFits('auto', m.properties[r], null)))
+      code: UI_FIELD_REQUIRED_NOT_ENTERED
+      message: >-
+        leaves a property the model requires with no field, so a valid record
+        could never be sent. List a field for every required property, or leave
+        `fields` out where each one is a scalar or a list of scalars.
+    - resolve: [/fields]
+      in: /fields
+      condition: !cel >-
+        cel.bind(p, type(this) == string ? (this == '*' ? [] : [this]) : [this.property],
+          self.fields.filter(e, (type(e) == string ? (e == '*' ? [] : [e]) : [e.property]) == p).size() == 1)
+      code: UI_FIELD_DUPLICATE
+      message: >-
+        enters a property another field enters too. Each property is entered by
+        one field: remove one of the two.
+    - resolve: [/fields]
+      in: /fields
+      condition: !cel >-
+        type(this) == string || !('group' in this)
+        || (has(self.groups) && self.groups.exists(g, g.name == this.group))
+      code: UI_FIELD_GROUP_UNKNOWN
+      message: >-
+        names a group `groups` does not declare. Declare it under `groups`, or
+        correct the name.
+    - in: /groups
+      condition: !cel "self.groups.exists_one(g, g.name == this.name)"
+      code: UI_FIELD_GROUP_DUPLICATE
+      message: >-
+        has the name of another group. A field names its group: give each its
+        own.
+    - resolve: [/fields]
+      in: /groups
+      condition: !cel >-
+        !has(self.fields) || cel.bind(gs, self.fields.map(e, type(e) != string && 'group' in e ? e.group : ''),
+          enumerate(gs).filter(p, p.value == this.name && (p.index == 0 || gs[p.index - 1] != this.name)).size() <= 1)
+      code: UI_FIELD_GROUP_SPLIT
+      message: >-
+        is named by fields that are not listed one after another. A group is
+        drawn where its fields are: list them together.
+  x-telo-referrer-rules:
+    - referrer: Self.Form
+      resolve: [/model]
+      resolveSelf: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+        cel.bind(o, (has(self.model.schema) ? self.model.schema : self.model),
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || cel.bind(p, m.properties[self.property],
+             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
+             cel.bind(pp, ('properties' in p && type(p.properties) == map) ? p.properties : {},
+             cel.bind(op, ('properties' in o && type(o.properties) == map) ? o.properties : {},
+               (pt.size() == 0 || pt == ['object'])
+               && (!('required' in p) || p.required.all(r, 'required' in o && r in o.required))
+               && (!('additionalProperties' in p && type(p.additionalProperties) == bool && !p.additionalProperties) || op.all(n, n in pp))
+               && op.all(n, !(n in pp) || type(op[n]) != map || type(pp[n]) != map
+                    || !('type' in op[n]) || !('type' in pp[n])
+                    || cel.bind(have, (type(op[n].type) == list ? op[n].type : [op[n].type]).filter(t, t != 'null'),
+                       cel.bind(want, (type(pp[n].type) == list ? pp[n].type : [pp[n].type]).filter(t, t != 'null'),
+                         have.all(t, t in want || (t == 'integer' && 'number' in want)))))))))))
+      code: UI_FIELD_MODEL_MISMATCH
+      message: >-
+        enters a property its `model` does not fit: the property must be an
+        object, and `model` must declare a type for each member the property
+        types alike, require every member the property requires and add none
+        a closed property refuses. Give the property the shape of `model`, or
+        `model` a shape the property admits.
+    - referrer: Self.Prompt
+      resolve: [/model]
+      resolveSelf: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+        cel.bind(o, (has(self.model.schema) ? self.model.schema : self.model),
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || cel.bind(p, m.properties[self.property],
+             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
+             cel.bind(pp, ('properties' in p && type(p.properties) == map) ? p.properties : {},
+             cel.bind(op, ('properties' in o && type(o.properties) == map) ? o.properties : {},
+               (pt.size() == 0 || pt == ['object'])
+               && (!('required' in p) || p.required.all(r, 'required' in o && r in o.required))
+               && (!('additionalProperties' in p && type(p.additionalProperties) == bool && !p.additionalProperties) || op.all(n, n in pp))
+               && op.all(n, !(n in pp) || type(op[n]) != map || type(pp[n]) != map
+                    || !('type' in op[n]) || !('type' in pp[n])
+                    || cel.bind(have, (type(op[n].type) == list ? op[n].type : [op[n].type]).filter(t, t != 'null'),
+                       cel.bind(want, (type(pp[n].type) == list ? pp[n].type : [pp[n].type]).filter(t, t != 'null'),
+                         have.all(t, t in want || (t == 'integer' && 'number' in want)))))))))))
+      code: UI_FIELD_MODEL_MISMATCH
+      message: >-
+        enters a property its `model` does not fit: the property must be an
+        object, and `model` must declare a type for each member the property
+        types alike, require every member the property requires and add none
+        a closed property refuses. Give the property the shape of `model`, or
+        `model` a shape the property admits.
+    - referrer: Self.ObjectField
+      resolve: [/model]
+      resolveSelf: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+        cel.bind(o, (has(self.model.schema) ? self.model.schema : self.model),
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || cel.bind(p, m.properties[self.property],
+             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
+             cel.bind(pp, ('properties' in p && type(p.properties) == map) ? p.properties : {},
+             cel.bind(op, ('properties' in o && type(o.properties) == map) ? o.properties : {},
+               (pt.size() == 0 || pt == ['object'])
+               && (!('required' in p) || p.required.all(r, 'required' in o && r in o.required))
+               && (!('additionalProperties' in p && type(p.additionalProperties) == bool && !p.additionalProperties) || op.all(n, n in pp))
+               && op.all(n, !(n in pp) || type(op[n]) != map || type(pp[n]) != map
+                    || !('type' in op[n]) || !('type' in pp[n])
+                    || cel.bind(have, (type(op[n].type) == list ? op[n].type : [op[n].type]).filter(t, t != 'null'),
+                       cel.bind(want, (type(pp[n].type) == list ? pp[n].type : [pp[n].type]).filter(t, t != 'null'),
+                         have.all(t, t in want || (t == 'integer' && 'number' in want)))))))))))
+      code: UI_FIELD_MODEL_MISMATCH
+      message: >-
+        enters a property its `model` does not fit: the property must be an
+        object, and `model` must declare a type for each member the property
+        types alike, require every member the property requires and add none
+        a closed property refuses. Give the property the shape of `model`, or
+        `model` a shape the property admits.
+---
+kind: Telo.Definition
+metadata:
+  name: KeyValueField
+  description: >-
+    A form field entering a map property as rows of a typed key and a value: the
+    values drawn with the control a value schema calls for, keys checked against
+    the model's key pattern, a repeated or empty key refused, an emptied map left
+    out of the record sent. Suits labels, annotations and other free-form
+    string maps.
+capability: Telo.Invocable
+extends: Self.Field
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#KeyValueFieldController]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    control:
+      title: Control
+      description: "How each value is entered: derived from the value schema (`auto`), or the control named."
+      $ref: "telo://Self/Control"
+      default: auto
+  x-telo-referrer-rules:
+    - referrer: Self.Form
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || cel.bind(p, m.properties[self.property],
+             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
+               pt == ['object'] && (!('properties' in p) || size(p.properties) == 0)
+               && 'additionalProperties' in p && type(p.additionalProperties) == map)))
+      code: UI_KEY_VALUE_PROPERTY_INVALID
+      message: >-
+        enters a property that is not a map: an object with no `properties` and
+        an `additionalProperties` schema.
+    - referrer: Self.Form
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || !cel.bind(p, m.properties[self.property],
+             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
+               pt == ['object'] && (!('properties' in p) || size(p.properties) == 0)
+               && 'additionalProperties' in p && type(p.additionalProperties) == map))
+          || Self.controlFits(has(self.control) ? self.control : 'auto', m.properties[self.property].additionalProperties, null))
+      code: UI_FIELD_CONTROL_UNSUPPORTED
+      message: >-
+        asks for a control the map's values cannot be entered with. Every control
+        needs one plain value or a list of them; `select` and `options` need an
+        `enum` or a boolean, `toggle` a boolean, `slider` a number declaring
+        `minimum` and `maximum`, and `tags` a list.
+    - referrer: Self.Prompt
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || cel.bind(p, m.properties[self.property],
+             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
+               pt == ['object'] && (!('properties' in p) || size(p.properties) == 0)
+               && 'additionalProperties' in p && type(p.additionalProperties) == map)))
+      code: UI_KEY_VALUE_PROPERTY_INVALID
+      message: >-
+        enters a property that is not a map: an object with no `properties` and
+        an `additionalProperties` schema.
+    - referrer: Self.Prompt
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || !cel.bind(p, m.properties[self.property],
+             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
+               pt == ['object'] && (!('properties' in p) || size(p.properties) == 0)
+               && 'additionalProperties' in p && type(p.additionalProperties) == map))
+          || Self.controlFits(has(self.control) ? self.control : 'auto', m.properties[self.property].additionalProperties, null))
+      code: UI_FIELD_CONTROL_UNSUPPORTED
+      message: >-
+        asks for a control the map's values cannot be entered with. Every control
+        needs one plain value or a list of them; `select` and `options` need an
+        `enum` or a boolean, `toggle` a boolean, `slider` a number declaring
+        `minimum` and `maximum`, and `tags` a list.
+    - referrer: Self.ObjectField
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || cel.bind(p, m.properties[self.property],
+             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
+               pt == ['object'] && (!('properties' in p) || size(p.properties) == 0)
+               && 'additionalProperties' in p && type(p.additionalProperties) == map)))
+      code: UI_KEY_VALUE_PROPERTY_INVALID
+      message: >-
+        enters a property that is not a map: an object with no `properties` and
+        an `additionalProperties` schema.
+    - referrer: Self.ObjectField
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || !cel.bind(p, m.properties[self.property],
+             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
+               pt == ['object'] && (!('properties' in p) || size(p.properties) == 0)
+               && 'additionalProperties' in p && type(p.additionalProperties) == map))
+          || Self.controlFits(has(self.control) ? self.control : 'auto', m.properties[self.property].additionalProperties, null))
+      code: UI_FIELD_CONTROL_UNSUPPORTED
+      message: >-
+        asks for a control the map's values cannot be entered with. Every control
+        needs one plain value or a list of them; `select` and `options` need an
+        `enum` or a boolean, `toggle` a boolean, `slider` a number declaring
+        `minimum` and `maximum`, and `tags` a list.
 ---
 kind: Telo.Definition
 metadata:
@@ -9072,3 +9765,19 @@ keys:
   rowActionsMenu:
     message: "Actions"
     description: "Names the button that opens a record's actions menu."
+  chartEmpty: { message: No data in this range., description: Drawn in place of a time series chart whose series hold no value. }
+  chartPlot:
+    message: "Chart of {$count} series. Left and right arrows move the readout, plus and minus zoom, Escape clears it."
+    values: { count: { type: integer } }
+    description: Names the plot of a time series chart for assistive technology and says how to use it from the keyboard.
+  chartSeries: { message: Series, description: Names the list of toggles that hide and show the series of a time series chart. }
+  chartReadout: { message: Readout, description: "Names the readout of a time series chart, listing every series' value at one time." }
+  chartNoValue: { message: No value, description: A series' value in a chart's readout where it has none at that time. }
+  chartSeriesUntitled: { message: "Series {$number}", values: { number: { type: integer } }, description: Names a series of a time series chart that has no labels. }
+  chartResetZoom: { message: Reset zoom, description: Returns a time series chart to the whole range. }
+  entryKey: { message: Key, description: Names the key box of one row of a key-value field. }
+  entryValue: { message: Value, description: Names the value control of one row of a key-value field. }
+  addEntry: { message: Add entry, description: The button adding a row to a key-value field. }
+  removeEntry: { message: Remove entry, description: "The button removing a row of a key-value field, or a value a field holds but cannot edit." }
+  duplicateKey: { message: Another entry has this key, description: Said under a key-value field where two rows share a key. }
+  emptyKey: { message: A key is required, description: Said under a key-value field where a row has no key. }

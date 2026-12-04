@@ -1,0 +1,10 @@
+# A library counting cache hits under the same instrument name as its sibling.
+kind: Telo.Library
+metadata: { name: CacheA, version: 1.0.0, description: Counts cache hits as cache.hits. }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../.. }
+exports: { kinds: [], resources: [hits] }
+---
+kind: Metrics.Counter
+metadata: { name: hits }
+name: cache.hits

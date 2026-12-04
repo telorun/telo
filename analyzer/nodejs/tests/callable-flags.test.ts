@@ -41,13 +41,22 @@ describe("derived function flags", () => {
     });
   });
 
+  it("needs the running host only through a function the dialect does not supply", () => {
+    const { flags, manifest } = index({ plain: "plainSchema({'type': 'string'})", hashed: "Self.digest('a')", digest: "sha256('a')" });
+    expect(flags.ofResource(manifest("plain"), "plain")).toMatchObject({ needsRuntimeHost: false, needsRuntimeHostVia: [] });
+    expect(flags.ofResource(manifest("hashed"), "hashed")).toMatchObject({
+      needsRuntimeHost: true,
+      needsRuntimeHostVia: ["hashed", "Self.digest", "sha256()"],
+    });
+  });
+
   it("treats a call reaching no function as neither deterministic nor host-free", () => {
     const { flags, manifest } = index({ a: "Self.missing(1)" });
     expect(flags.ofResource(manifest("a"), "a")).toEqual({
       deterministic: false,
-      hostBacked: true,
+      needsRuntimeHost: true,
       nondeterministicVia: ["a", "Self.missing"],
-      hostBackedVia: ["a", "Self.missing"],
+      needsRuntimeHostVia: ["a", "Self.missing"],
     });
   });
 });

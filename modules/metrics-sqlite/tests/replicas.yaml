@@ -1,0 +1,219 @@
+kind: Telo.Application
+metadata:
+  name: MetricsSqliteReplicas
+  version: 1.0.0
+  description: |
+    Two replicas of one service sending one counter with equal attributes to a
+    receiver over a SQLite store are two series that differ in `instance`, and
+    the rate of their sum is the sum of their rates. A series carries the
+    `job` and `instance` its resource names, a sender with no instance id has
+    none, the resource's other attributes are one `target_info` series however
+    often a request is retried, and a point attribute named like a label the
+    view fills shows as `exported_<name>`.
+requires: { telo: ">=unreleased" }
+imports:
+  Metrics: ../
+  SQLite: ../../sqlite
+  OTLPReceiver: ../../otlp-receiver
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Stream: ../../stream
+  Assert: ../../assert
+targets: [!ref appSchema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Metrics.SeriesTable
+metadata: { name: series }
+table: metric_series
+---
+kind: Metrics.PointTable
+metadata: { name: points }
+table: metric_points
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref series, !ref points]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref appSchema
+series: !ref series
+points: !ref points
+retention: 3650d
+---
+kind: Metrics.Counter
+metadata: { name: orders }
+name: shop.orders
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { reason: { type: string } }
+---
+kind: Metrics.Query
+metadata: { name: rawOrders }
+source: !ref store
+expr: { metric: !ref orders }
+---
+kind: Metrics.Query
+metadata: { name: totalRate }
+source: !ref store
+expr:
+  aggregate: sum
+  expr: { call: rate, args: [{ range: 2m, selector: { metric: !ref orders } }] }
+---
+kind: Metrics.Evaluate
+metadata: { name: evaluate }
+source: !ref store
+---
+kind: Metrics.Series
+metadata: { name: seriesOf }
+source: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19542 }
+    mounts:
+      - { path: /otlp, mount: { kind: OTLPReceiver.HttpEndpoint, store: !ref store } }
+targets:
+  - !ref server
+steps:
+  # Replica a of shop/api, sending twice: the second request stores nothing.
+  - name: replicaA
+    invoke: &send { kind: HttpClient.Request, url: "http://127.0.0.1:19542/otlp/v1/metrics", method: POST }
+    inputs: &bodyOfA
+      body:
+        resourceMetrics:
+          - resource:
+              attributes:
+                - { key: service.namespace, value: { stringValue: shop } }
+                - { key: service.name, value: { stringValue: api } }
+                - { key: service.instance.id, value: { stringValue: a } }
+                - { key: host.name, value: { stringValue: host-a } }
+            scopeMetrics:
+              - scope: { name: MetricsSqliteReplicas, version: 1.0.0 }
+                metrics:
+                  - name: shop.orders
+                    sum:
+                      aggregationTemporality: 2
+                      isMonotonic: true
+                      dataPoints:
+                        - { attributes: [{ key: reason, value: { stringValue: x } }], startTimeUnixNano: "1767225600000000000", timeUnixNano: "1767225660000000000", asDouble: 10 }
+                        - { attributes: [{ key: reason, value: { stringValue: x } }], startTimeUnixNano: "1767225600000000000", timeUnixNano: "1767225720000000000", asDouble: 70 }
+                  - name: shop.exported
+                    gauge:
+                      dataPoints:
+                        - { attributes: [{ key: job, value: { stringValue: attribute } }], timeUnixNano: "1767225720000000000", asDouble: 1 }
+  - name: replicaARetried
+    invoke: *send
+    inputs: *bodyOfA
+  # Replica b: the same counter and attributes, a different instance.
+  - name: replicaB
+    invoke: *send
+    inputs:
+      body:
+        resourceMetrics:
+          - resource:
+              attributes:
+                - { key: service.namespace, value: { stringValue: shop } }
+                - { key: service.name, value: { stringValue: api } }
+                - { key: service.instance.id, value: { stringValue: b } }
+            scopeMetrics:
+              - scope: { name: MetricsSqliteReplicas, version: 1.0.0 }
+                metrics:
+                  - name: shop.orders
+                    sum:
+                      aggregationTemporality: 2
+                      isMonotonic: true
+                      dataPoints:
+                        - { attributes: [{ key: reason, value: { stringValue: x } }], startTimeUnixNano: "1767225600000000000", timeUnixNano: "1767225660000000000", asDouble: 0 }
+                        - { attributes: [{ key: reason, value: { stringValue: x } }], startTimeUnixNano: "1767225600000000000", timeUnixNano: "1767225720000000000", asDouble: 30 }
+  # A sender naming only its service, with no instance id.
+  - name: anonymous
+    invoke: *send
+    inputs:
+      body:
+        resourceMetrics:
+          - resource: { attributes: [{ key: service.name, value: { stringValue: batch } }] }
+            scopeMetrics:
+              - scope: { name: MetricsSqliteReplicas, version: 1.0.0 }
+                metrics:
+                  - name: shop.orders
+                    sum:
+                      aggregationTemporality: 2
+                      isMonotonic: true
+                      dataPoints:
+                        - { attributes: [{ key: reason, value: { stringValue: x } }], startTimeUnixNano: "1767225600000000000", timeUnixNano: "1767225720000000000", asDouble: 5 }
+  - name: raw
+    invoke: !ref rawOrders
+    inputs: { time: "2026-01-01T00:02:00Z" }
+  - name: rawItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.raw.result.samples" }
+  - name: rates
+    invoke: !ref evaluate
+    inputs: { time: "2026-01-01T00:02:00Z", expr: { call: rate, args: [{ range: 2m, selector: { metric: shop.orders } }] } }
+  - name: rateItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.rates.result.samples" }
+  - name: total
+    invoke: !ref totalRate
+    inputs: { time: "2026-01-01T00:02:00Z" }
+  - name: totalItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.total.result.samples" }
+  - name: found
+    invoke: !ref seriesOf
+    inputs: { match: [{ metric: shop.orders }], start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:03:00Z" }
+  - name: info
+    invoke: !ref evaluate
+    inputs: { time: "2026-01-01T00:02:00Z", expr: { call: count_over_time, args: [{ range: 10m, selector: { metric: target_info, matchers: [{ label: instance, op: "=", value: a }] } }] } }
+  - name: infoItems
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.info.result.samples" }
+  - name: infoSeries
+    invoke: !ref seriesOf
+    inputs: { match: [{ metric: target_info }], start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:03:00Z" }
+  - name: exported
+    invoke: !ref seriesOf
+    inputs: { match: [{ metric: shop.exported }], start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:03:00Z" }
+  - name: verifyInstances
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "sort(steps.rawItems.result.items.map(i, i.labels.job + '|' + i.labels.instance + '|' + string(i.value)))"
+      expected: ["batch||5", "shop/api|a|70", "shop/api|b|30"]
+  - name: verifyRates
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        rates: !cel "sort(steps.rateItems.result.items.map(i, i.labels.instance + '=' + string(i.value)))"
+        total: !cel "steps.totalItems.result.items.map(i, i.value)"
+      expected: { rates: ["a=0.5833333333333334", "b=0.25"], total: [0.8333333333333334] }
+  - name: verifySeries
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "sort(steps.found.result.series.map(s, s.job + '|' + (has(s.instance) ? s.instance : '<none>')))"
+      expected: ["batch|<none>", "shop/api|a", "shop/api|b"]
+  - name: verifyTargetInfo
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        points: !cel "steps.infoItems.result.items.map(i, i.value)"
+        series: !cel "steps.infoSeries.result.series.map(s, {'job': s.job, 'instance': s.instance, 'host': s['host.name']})"
+      expected:
+        points: [1]
+        series: [{ job: shop/api, instance: a, host: host-a }]
+  - name: verifyExported
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.exported.result.series.map(s, {'job': s.job, 'exported': s.exported_job})"
+      expected: [{ job: shop/api, exported: attribute }]

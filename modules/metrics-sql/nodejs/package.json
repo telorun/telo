@@ -1,0 +1,30 @@
+{
+  "name": "@telorun/metrics-sql",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Telo metrics-sql module — the SQL family's shared half of the metrics store: ingest, reads, rollups and retention written against the Sql contracts and never an engine.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@telorun/sql": "workspace:*"
+  },
+  "devDependencies": {
+    "@telorun/sdk": "workspace:*",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

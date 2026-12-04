@@ -1,0 +1,132 @@
+# Delivery: a failing integration is retried with backoff while later
+# notifications for it wait their turn, another integration of the same receiver
+# is delivered on its own, any executable can be an integration's target, and two
+# dispatchers over one manager deliver each notification once.
+kind: Telo.Application
+metadata:
+  name: AlertingDelivery
+  version: 1.0.0
+  description: Ordered, retried delivery through two integrations shared by two dispatchers.
+imports:
+  Alerting: ../
+  Fixture: ./__fixtures__/memory-store
+  Domain: ../../domain-events
+  Timer: ../../timer
+  Assert: ../../assert
+targets: [!ref test, !ref announced]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+failFirst: 2
+---
+kind: Fixture.Inbox
+metadata: { name: auditLog }
+---
+kind: Telo.Sequence
+metadata: { name: audit }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [alerts]
+    properties: { alerts: { type: array, items: { type: string } } }
+steps:
+  - { name: record, invoke: !ref auditLog, inputs: { alerts: !cel "inputs.alerts" } }
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page:
+    invoke: !ref pager
+    inputs: { alerts: !cel "sort(notification.alerts.map(a, a.labels.service))" }
+  audit:
+    invoke: !ref audit
+    inputs: { alerts: !cel "sort(notification.alerts.map(a, a.labels.service))" }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall, groupWait: 0s, groupInterval: 100ms, repeatInterval: 1h }
+---
+kind: Alerting.PostAlerts
+metadata: { name: post }
+manager: !ref manager
+---
+kind: Fixture.Received
+metadata: { name: paged }
+inbox: !ref pager
+---
+kind: Fixture.Received
+metadata: { name: audited }
+inbox: !ref auditLog
+---
+kind: Fixture.Inbox
+metadata: { name: events }
+---
+kind: Domain.Handler
+metadata: { name: onSent }
+event: !ref Alerting.NotificationSent
+invoke: !ref events
+inputs: !cel "event"
+---
+kind: Domain.Handler
+metadata: { name: onFailed }
+event: !ref Alerting.NotificationFailed
+invoke: !ref events
+inputs: !cel "event"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Alerting.Dispatcher
+    metadata: { name: dispatcherA }
+    manager: !ref manager
+  - kind: Alerting.Dispatcher
+    metadata: { name: dispatcherB }
+    manager: !ref manager
+targets: [!ref dispatcherA, !ref dispatcherB]
+steps:
+  - name: first
+    invoke: !ref post
+    inputs: { alerts: [{ labels: { alertname: Down, service: a }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - { name: audited, invoke: !ref audited }
+  - name: untilAudited
+    while: !cel "size(steps.audited.result.accepted) < 1"
+    maxIterations: 200
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 10ms } }
+      - { name: audited, invoke: !ref audited }
+  - name: second
+    invoke: !ref post
+    inputs: { alerts: [{ labels: { alertname: Down, service: b }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - { name: paged, invoke: !ref paged }
+  - name: untilPaged
+    while: !cel "size(steps.paged.result.accepted) < 2"
+    maxIterations: 300
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: paged, invoke: !ref paged }
+  - { name: settle, invoke: { kind: Timer.Delay }, inputs: { duration: 300ms } }
+  - { name: finalPaged, invoke: !ref paged }
+  - { name: finalAudited, invoke: !ref audited }
+  - name: delivered
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { paged: !cel "steps.finalPaged.result", audited: !cel "steps.finalAudited.result" }
+      expected:
+        paged: { calls: 4, accepted: [{ alerts: [a] }, { alerts: [a, b] }] }
+        audited: { calls: 2, accepted: [{ alerts: [a] }, { alerts: [a, b] }] }
+---
+kind: Assert.Events
+metadata: { name: announced }
+filter: [{ type: "*.Invoked" }]
+expect:
+  - { event: onFailed.Invoked, times: 1, payload: { inputs: { integration: page, attempt: 1, retrying: true, error: { code: INBOX_UNAVAILABLE } } } }
+  - { event: onFailed.Invoked, times: 1, payload: { inputs: { integration: page, attempt: 2, retrying: true, error: { code: INBOX_UNAVAILABLE } } } }
+  - { event: onSent.Invoked, times: 1, payload: { inputs: { integration: page, attempt: 3 } } }
+  - { event: onSent.Invoked, times: 1, payload: { inputs: { integration: page, attempt: 1 } } }
+  - { event: onSent.Invoked, times: 2, payload: { inputs: { integration: audit, attempt: 1 } } }

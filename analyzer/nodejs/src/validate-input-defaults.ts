@@ -25,8 +25,8 @@ export function canonicalInModule(schema: Schema, module: string, scope: InputDe
     aliasesByModule: scope.aliasesByModule,
     rootModules: new Set(scope.rootModules),
   });
-  const moduleForAlias = (alias: string) => aliases.moduleForAlias(alias);
-  return canonicalShapeSchema(withCanonicalRefSentinels(schema, module, moduleForAlias) as Schema, module, moduleForAlias);
+  const declaringModule = (alias: string, name: string) => aliases.declaringModule(alias, name);
+  return canonicalShapeSchema(withCanonicalRefSentinels(schema, module, declaringModule) as Schema, module, declaringModule);
 }
 
 const SOURCE = "telo-analyzer";

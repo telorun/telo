@@ -10,7 +10,7 @@ import { useHost } from "./host.js";
 import { MutationRunnerContext, type MutationCallSpec, type Outcome } from "./mutation-call.js";
 import { Node } from "./nodes.js";
 import { RowMenu, type RowMenuEntry } from "./row-menu.js";
-import { useRecordEntry } from "./record-entry.js";
+import { useParsedSubmit, useRecordEntry } from "./record-entry.js";
 import { Fields, refusalOf } from "./record-fields.js";
 import { RendererContext, RootsContext } from "./renderer-context.js";
 import { Reasoned, unavailable } from "./reasoned.js";
@@ -416,6 +416,9 @@ function PressDialog({ entry, busy, failure, onSend, onClose }: PressDialogProps
     }
   };
 
+  // A parsed-text field's typed text is read before the prompt is checked and sent.
+  const send = useParsedSubmit(entered.shown, entered.values, () => void submit());
+
   return (
     <StepContext.Provider value={shown}>
     <Confirmation
@@ -424,7 +427,7 @@ function PressDialog({ entry, busy, failure, onSend, onClose }: PressDialogProps
       danger={false}
       busy={busy}
       failure={failure && { type: "error", code: failure.code ?? "", message: failure.message ?? "" }}
-      onConfirm={() => void submit()}
+      onConfirm={send}
       onClose={onClose}
     >
       {prompt && (
@@ -435,7 +438,7 @@ function PressDialog({ entry, busy, failure, onSend, onClose }: PressDialogProps
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            send();
           }}
         >
           <Fields id={id} schema={entered.schema} fields={entered.shown} groups={entered.groups} values={entered.values} roots={entered.roots} errors={entered.errors} onChange={entered.change} />

@@ -1,0 +1,13 @@
+# A name only known once the resource is created: every rule reading it skips.
+kind: Telo.Application
+metadata: { name: CoDeclaredComputed }
+imports: { Co: ../kinds }
+variables: { name: { env: GAUGE_NAME, type: string, default: shop.x } }
+---
+kind: Co.Gauge
+metadata: { name: first }
+name: shop.x
+---
+kind: Co.Gauge
+metadata: { name: computed }
+name: !cel "variables.name"

@@ -1,0 +1,59 @@
+{
+  "description": "Where an issue of a 400 problem lands on a form's fields: the field its pointer names after /body, descending through object fields while the path still names a nested field, else under the form. Each row is a field tree and one issue pointer; `at` is the place the issue lands on — the property, `/`-joined with each nested field's below an object field, each segment written with `~` as `~0` and `/` as `~1` — or null where it lands under the form.",
+  "rows": [
+    {
+      "name": "a pointer naming a field lands on it, whatever follows",
+      "fields": [{ "property": "period", "type": "dateRange" }],
+      "pointer": "/body/period/from",
+      "at": "period"
+    },
+    {
+      "name": "a pointer naming a nested field lands on the nested field",
+      "fields": [{ "property": "name", "type": "input" }, { "property": "inputs", "type": "object", "fields": [{ "property": "expr", "type": "input" }] }],
+      "pointer": "/body/inputs/expr",
+      "at": "inputs/expr"
+    },
+    {
+      "name": "an object field nested in an object field lands two levels down",
+      "fields": [{ "property": "inputs", "type": "object", "fields": [{ "property": "extra", "type": "object", "fields": [{ "property": "depth", "type": "input" }] }] }],
+      "pointer": "/body/inputs/extra/depth",
+      "at": "inputs/extra/depth"
+    },
+    {
+      "name": "a pointer going on below a nested field lands on that field",
+      "fields": [{ "property": "inputs", "type": "object", "fields": [{ "property": "range", "type": "dateRange" }] }],
+      "pointer": "/body/inputs/range/to",
+      "at": "inputs/range"
+    },
+    {
+      "name": "a pointer naming no nested field lands on the object field",
+      "fields": [{ "property": "inputs", "type": "object", "fields": [{ "property": "expr", "type": "input" }] }],
+      "pointer": "/body/inputs/other",
+      "at": "inputs"
+    },
+    {
+      "name": "a pointer naming the object field itself lands on it",
+      "fields": [{ "property": "inputs", "type": "object", "fields": [{ "property": "expr", "type": "input" }] }],
+      "pointer": "/body/inputs",
+      "at": "inputs"
+    },
+    {
+      "name": "a pointer naming no field lands under the form",
+      "fields": [{ "property": "inputs", "type": "object", "fields": [{ "property": "expr", "type": "input" }] }],
+      "pointer": "/body/other/expr",
+      "at": null
+    },
+    {
+      "name": "a pointer outside the body lands under the form",
+      "fields": [{ "property": "inputs", "type": "object", "fields": [{ "property": "expr", "type": "input" }] }],
+      "pointer": "/query/inputs/expr",
+      "at": null
+    },
+    {
+      "name": "a segment holding a slash or a tilde is escaped in the place",
+      "fields": [{ "property": "a/b", "type": "object", "fields": [{ "property": "c~d", "type": "input" }] }],
+      "pointer": "/body/a~1b/c~0d",
+      "at": "a~1b/c~0d"
+    }
+  ]
+}

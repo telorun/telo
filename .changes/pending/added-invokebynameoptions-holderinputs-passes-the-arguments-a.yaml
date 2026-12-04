@@ -1,0 +1,6 @@
+units:
+  sdk: Added
+body: "`InvokeByNameOptions.holderInputs` passes the arguments a reference slot's holder
+  supplies its target itself, and `textValuesFromSources` (Rust:
+  `text_values_from_sources`) builds a text's values from its `x-telo-text-values-from`
+  sources and the bindings in scope."

@@ -1,0 +1,9 @@
+units:
+  analyzer: Added
+body: "outputTo fits a stream output into a member that takes a list or a stream by the
+  stream branch's item, refuses a member the source always carries that the target's
+  closed object does not name, and counts the member it fills as passed by the holder: a
+  required member the inputs map leaves out is no CONTRACT_SLOT_INPUTS_UNSATISFIABLE,
+  and writing it in the map is CONTRACT_INPUTS_MISMATCH. Schema comparison reads a node
+  holding one inline allOf part beside its type as that part, and a synthesizing node at
+  a reference slot read whole stands for the schema it computes."

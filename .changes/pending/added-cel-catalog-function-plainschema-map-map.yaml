@@ -1,0 +1,7 @@
+units:
+  cel: Added
+body: "CEL catalog function `plainSchema(map): map`, host-backed, in its own catalog
+  library `plainSchema` v1: the host answers it through the new
+  `CelCatalogHandlers.plainSchema` handler (Rust `plain_schema`), and the conformance
+  handler set answers a function declared to return `map` with the one-entry map of its
+  name to its arguments as received."

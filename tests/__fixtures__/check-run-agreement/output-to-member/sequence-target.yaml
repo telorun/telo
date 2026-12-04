@@ -1,0 +1,15 @@
+# A sequence declaring no input contract is handed `time` and `samples`: it
+# declares neither.
+kind: Telo.Application
+metadata: { name: OutputToMemberSequenceTarget, version: 1.0.0 }
+imports: { Acme: ../../output-to-member/kinds.yaml }
+targets:
+  - invoke: !ref recorder
+---
+kind: Acme.Recorder
+metadata: { name: recorder }
+source: { kind: Acme.Feed }
+record:
+  kind: Telo.Sequence
+  steps:
+    - { name: done, value: done }

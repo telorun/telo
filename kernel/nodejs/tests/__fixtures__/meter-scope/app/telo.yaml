@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: MeterScopeApp, version: 1.0.0 }
+imports: { Api: ../api }
+logging:
+  sinks:
+    - { kind: Telo.ConsoleSink, destination: stdout, encoding: json }
+metrics:
+  sinks:
+    - { kind: Telo.LogMetricSink, interval: 1s }
+---
+kind: Api.Probe
+metadata: { name: probe }

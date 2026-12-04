@@ -1,0 +1,24 @@
+# A text naming its values by a scope path whose binding no region covering the
+# text declares.
+kind: Telo.Library
+metadata:
+  name: TextValuesScopeSourceLib
+  version: 1.0.0
+  description: Fixture kind naming a text's values by a binding nothing declares.
+exports: { kinds: [Alert] }
+---
+kind: Telo.Definition
+metadata: { name: Alert }
+capability: Telo.Provider
+schema:
+  type: object
+  properties:
+    annotations:
+      type: object
+      x-telo-context: { type: object, properties: { sample: { type: object } } }
+      additionalProperties:
+        $ref: "telo://manifest#/$defs/Text"
+        x-telo-text-values-from: [nothing/labels]
+provide: !ref shape
+resources:
+  - { kind: Telo.JsonSchema, metadata: { name: shape }, schema: { type: object } }

@@ -5,7 +5,8 @@
  * It owns every structural decision and refusal: each choice decided by the
  * consumer's literal values (read through any chain of bare `self.` /
  * `<binding>.value.` forwards, across a reference into a declaration of the
- * consumer's own module — as written, its kind's defaults filled by one filler
+ * module that wrote it, or into what an importer supplied for a resource input
+ * — as written, its kind's defaults filled by one filler
  * over the effective schema — or by a dimension a value is chained to); each
  * repeat iterating the consumer's literal collection in declaration order; each
  * splice keyed per element; and what is refused where the consumer wrote it
@@ -59,6 +60,7 @@ import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js"
 import type { NamedShapeLookup } from "./schema-reference.js";
 import { gatherPropertySchemas, resolveLocalRef } from "./schema-walk.js";
 import { templateTargetProblems } from "./template-targets.js";
+import { forwardKeys, isIndexedForward, readForwardPath, type ForwardIndex } from "./template-self-forward.js";
 import {
   expandTemplateBody,
   parseKeys,
@@ -108,6 +110,18 @@ export interface ConsumerExpansion {
   readonly locate: (instance: LoopInstance) => Location | undefined;
 }
 
+/** What a reference names, as a seam answers it. */
+export interface CrossedDeclaration {
+  readonly declaration: ResourceManifest | undefined;
+  readonly module: string | undefined;
+  /** The reference names a resource input of its writer's module: the
+   *  declaration its importer supplied, read past wherever it was written. */
+  readonly borrowed?: true;
+  /** The reference names a resource input whose supplied declaration this
+   *  reading cannot know; the run reads it. */
+  readonly undecided?: true;
+}
+
 export interface ConsumerExpansionEnvironment {
   readonly registry: DefinitionRegistry;
   /** The named shapes a schema `$ref` names; the registry's when absent. */
@@ -121,14 +135,20 @@ export interface ConsumerExpansionEnvironment {
     value: unknown,
     at: Location,
     consumer: ResourceManifest,
-  ): { declaration: ResourceManifest | undefined; module: string | undefined } | undefined;
+  ): CrossedDeclaration | undefined;
   /** SEAM. A declaration a reference names, as it is read past the reference:
    *  a named shape with its `extends` parents folded. */
   readDeclaration(declaration: ResourceManifest): ResourceManifest;
   /** SEAM. What an emitted item receives for a CEL value that reads a loop's
    *  binding; `forward` is where the consumer wrote the value when the
-   *  expression is a bare `<binding>.value.<path>`. */
-  emitted(value: unknown, instance: LoopInstance, forward: Location | undefined): unknown;
+   *  expression is a bare `<binding>.value.<path>`, and `self` the path it
+   *  reads when it is a bare `self` forward indexed by a binding. */
+  emitted(
+    value: unknown,
+    instance: LoopInstance,
+    forward: Location | undefined,
+    self?: readonly (string | number)[],
+  ): unknown;
   /** The value `source`, written in `holder` (`node` its value), has in the
    *  configuration in force — undefined when it does not decide it. */
   decidedValue(holder: ResourceManifest, source: string, node?: unknown): { value: unknown } | undefined;
@@ -149,13 +169,19 @@ export interface ConsumerLift {
     value: unknown,
     at: Location,
     consumer: ResourceManifest,
-  ): readonly { readonly declaration: ResourceManifest | undefined; readonly module: string | undefined; readonly holding: Holding }[] | undefined;
+  ): readonly (CrossedDeclaration & { readonly holding: Holding })[] | undefined;
   /** Every value `source`, written in `holder`, takes, each where it holds;
    *  undefined when no configuration decides it. */
   valueOutcomes(holder: ResourceManifest, source: string): readonly { readonly value: unknown; readonly holding: Holding }[] | undefined;
   /** What an emitted item receives for a value reading a loop's binding:
-   *  `forwards` every place it reads, each where it holds. */
-  emitted(value: unknown, instance: LoopInstance, forwards: readonly LiftedForward[] | undefined): unknown;
+   *  `forwards` every place it reads, each where it holds; `self` as the
+   *  unlifted seam's. */
+  emitted(
+    value: unknown,
+    instance: LoopInstance,
+    forwards: readonly LiftedForward[] | undefined,
+    self?: readonly (string | number)[],
+  ): unknown;
   /** Where a consumer's root is written in its holder's document. */
   writtenAt(consumer: ResourceManifest): readonly (string | number)[];
 }
@@ -234,7 +260,6 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
     recording: boolean,
   ) => {
     const runnerDoc = runner as unknown as ResourceManifest;
-    const consumerModule = moduleOf(consumer);
     /** What the consumer's `self` holds at `keys`, the last of which its value
      *  leaves out: the one default rule over its kind's schema. */
     let ownDefaults: SchemaDefaults | undefined;
@@ -325,8 +350,9 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
           return;
         }
         const segment = segments[i]!;
-        // Lifted, a reference is still the `!ref` its consumer wrote.
-        const crossable = lift ? isRefSentinel(node) || !isTaggedSentinel(node) : !isTaggedSentinel(node);
+        // A reference may still be the `!ref` its writer wrote (lifted, or a
+        // dependency's declaration as written).
+        const crossable = isRefSentinel(node) || !isTaggedSentinel(node);
         if (crossable && !isCompiledValue(node)) {
           const location = { holder, keys, ...(written ? { written } : {}) };
           const crossings = lift
@@ -340,10 +366,17 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
               const h = both(holding, crossed.holding);
               if (!holds(h)) continue;
               if (!crossed.declaration) {
-                out.push({ resolved: { kind: "open", at: { holder, keys }, reason: `the reference names nothing` }, holding: h });
+                out.push({
+                  resolved: crossed.undecided
+                    ? { kind: "open", at: { holder, keys }, reason: `it names a resource input whose supplied declaration is not known here`, undecided: true }
+                    : { kind: "open", at: { holder, keys }, reason: `the reference names nothing` },
+                  holding: h,
+                });
                 continue;
               }
-              if (crossed.module !== consumerModule) {
+              // A crossing stays in the module of the declaration it leaves,
+              // which a borrowed resource input's supply extends.
+              if (crossed.module !== moduleOf(holder) && !crossed.borrowed) {
                 out.push({
                   resolved: {
                     kind: "open",
@@ -720,7 +753,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
         if (!site) return undefined;
         const binding = bindingOf(site);
         const source = celSource((sentinel as Record<string, unknown>).in);
-        const chain = source?.trim().split(".");
+        const chain = source === undefined ? undefined : forwardChain(source, instance);
         if (!chain) return undefined;
         const resolved = resolveChain(chain, instance);
         if (!resolved) return undefined;
@@ -757,13 +790,18 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       key: (sentinel, instance) => keysOf(sentinel, instance)[0]?.key,
       emitted: (value, instance) => {
         const source = celSource(value);
-        const match = source ? /^([A-Za-z_][A-Za-z0-9_]*)\.value((?:\.[A-Za-z_$][\w$]*)*)$/.exec(source.trim()) : null;
-        const frame = match ? [...instance].reverse().find((f) => f.binding.name === match[1]) : undefined;
+        const path = source === undefined ? undefined : readForwardPath(source);
+        const keys = path && forwardKeys(path, (name) => bindingIndexOf(instance, name));
+        if (path?.root === "self") {
+          const self = keys && isIndexedForward(path) ? keys : undefined;
+          return lift ? lift.emitted(value, instance, undefined, self) : env.emitted(value, instance, undefined, self);
+        }
+        const frame = path && keys ? [...instance].reverse().find((f) => f.binding.name === path.root) : undefined;
         const at = frame ? located.get(frame.element) : undefined;
-        const rest = match?.[2] ? match[2].slice(1).split(".") : [];
+        const rest = keys ?? [];
         if (lift) {
           const forwards = at
-            ? navigate(frame!.element.value, at, rest).flatMap((o) =>
+            ? navigate(frame!.element.value, at, rest.map(String)).flatMap((o) =>
                 o.resolved.kind === "value" && o.resolved.at
                   ? [{
                       holder: o.resolved.at.holder,
@@ -852,6 +890,13 @@ export function forwardMarker(at: Location): ConsumerForward {
   return { __templateForward: { holder: at.holder, keys: at.keys } };
 }
 
+/** The marker the analyzer's consumer check hands an emitted item for a bare
+ *  `self` forward indexed by a loop's binding: `self` at `keys`, the binding's
+ *  key or index read in. */
+export function selfForwardMarker(source: unknown, keys: readonly (string | number)[]): ConsumerForward {
+  return { __templateForward: { holder: undefined as unknown as ResourceManifest, keys, self: { source } } };
+}
+
 export function runnerLabel(runner: ResourceDefinition): string {
   const { name, module } = runner.metadata;
   return `the template of ${module ? `${module}.${name}` : name}`;
@@ -905,4 +950,21 @@ function setPath(target: Record<string, unknown>, segments: readonly string[], v
     if (!next || typeof next !== "object") at[segment] = {};
     at = at[segment] as Record<string, unknown>;
   });
+}
+
+/** What the innermost loop binding `name` of `instance` indexes by. */
+function bindingIndexOf(instance: LoopInstance, name: string): ForwardIndex | undefined {
+  const frame = [...instance].reverse().find((f) => f.binding.name === name);
+  return frame && { ...(frame.element.key !== undefined ? { key: frame.element.key } : {}), index: frame.element.index };
+}
+
+/** A repeat source as the chain it reads in `instance` — each index a binding
+ *  reads written in — or split as written when it is no bare forward. A binding
+ *  holding no such index leaves no chain. */
+function forwardChain(source: string, instance: LoopInstance): string[] | undefined {
+  const path = readForwardPath(source);
+  if (!path) return source.trim().split(".");
+  const keys = forwardKeys(path, (name) => bindingIndexOf(instance, name));
+  if (!keys) return undefined;
+  return [path.root, ...(path.root === "self" ? [] : ["value"]), ...keys.map(String)];
 }

@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: BorrowingRepeats }
+imports:
+  Acme: ./kinds.yaml
+  Borrowing: { source: ./borrowing.yaml, resources: { holder: !ref holder } }
+---
+kind: Acme.Item
+metadata: { name: cpu }
+label: CPU
+---
+kind: Acme.Item
+metadata: { name: disk }
+label: Disk
+---
+kind: Acme.Holder
+metadata: { name: holder }
+items: { load: !ref cpu, space: !ref disk }

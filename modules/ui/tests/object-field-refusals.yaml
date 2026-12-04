@@ -1,0 +1,64 @@
+kind: Telo.Application
+metadata:
+  name: UiObjectFieldRefusalsTest
+  version: 1.0.0
+  description: |
+    What an object field refuses — a nested property no control enters, a
+    model its property does not admit, a control or a parsed-text shape that
+    does not fit the nested model — statically, and again when the form is
+    first read.
+imports: { Assert: ../../assert }
+targets:
+  - !ref objectFieldRules
+  - !ref objectFieldUnsupportedAtRuntime
+  - !ref objectFieldMismatchAtRuntime
+---
+kind: Assert.Manifest
+metadata: { name: objectFieldRules }
+source: ./__fixtures__/invalid/object-field/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.ObjectField/unsupported_fields_1 at 'fields[1].fields[0]': lists a property no control can enter"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/mismatch at 'fields[1]': required by Ui.ObjectField — enters a property its `model` does not fit"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/notObject at 'fields[0]': required by Ui.ObjectField — enters a property its `model` does not fit"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.ObjectField/control_fields_1 at 'fields[1].fields[0]': required by Ui.InputField — asks for a control its property cannot be entered with"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.ObjectField/valueModel_fields_1 at 'fields[1].fields[0]': required by Ui.ParsedTextField — enters a property that is not the shape its `valueModel` names"
+---
+kind: Assert.Manifest
+metadata: { name: objectFieldUnsupportedAtRuntime }
+source: ./__fixtures__/invalid/object-field-unsupported-at-runtime/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.ObjectField/unsupported_fields_1 at 'fields[1].fields[0]': lists a property no control can enter"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/mismatch at 'fields[1]': required by Ui.ObjectField — enters a property its `model` does not fit"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/notObject at 'fields[0]': required by Ui.ObjectField — enters a property its `model` does not fit"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.ObjectField/control_fields_1 at 'fields[1].fields[0]': required by Ui.InputField — asks for a control its property cannot be entered with"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.ObjectField/valueModel_fields_1 at 'fields[1].fields[0]': required by Ui.ParsedTextField — enters a property that is not the shape its `valueModel` names"
+  runFails: "Ui.ObjectField 'unsupported_fields_1': 'fields[0]' (*) covers a property no control can enter ('pages')"
+---
+kind: Assert.Manifest
+metadata: { name: objectFieldMismatchAtRuntime }
+source: ./__fixtures__/invalid/object-field-mismatch-at-runtime/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.ObjectField/unsupported_fields_1 at 'fields[1].fields[0]': lists a property no control can enter"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/mismatch at 'fields[1]': required by Ui.ObjectField — enters a property its `model` does not fit"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/notObject at 'fields[0]': required by Ui.ObjectField — enters a property its `model` does not fit"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.ObjectField/control_fields_1 at 'fields[1].fields[0]': required by Ui.InputField — asks for a control its property cannot be entered with"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.ObjectField/valueModel_fields_1 at 'fields[1].fields[0]': required by Ui.ParsedTextField — enters a property that is not the shape its `valueModel` names"
+  runFails: "Ui.Form 'mismatch': 'fields[1]' enters a property its 'model' does not fit ('strict')"

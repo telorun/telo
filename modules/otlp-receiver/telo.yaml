@@ -1,0 +1,43 @@
+kind: Telo.Library
+metadata:
+  name: OTLPReceiver
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Transport]
+  description: >-
+    Receives metrics another application or an OpenTelemetry collector exports
+    over OTLP/HTTP and stores them in this application's metric store. Accepts
+    protobuf and JSON, optionally gzipped, bounds the request body, reports data
+    points a store refused, and asks senders to retry while the store is
+    unavailable, so a retried export is stored once.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../metrics }
+exports: { kinds: [HttpEndpoint] }
+---
+kind: Telo.Definition
+metadata:
+  name: HttpEndpoint
+  description: >-
+    Serves OTLP metrics ingestion at `/v1/metrics` below the path it is mounted
+    at, writing every data point to a metric store. Answers `partial_success` for
+    points over the store's series limit, `413` past `maxBodyBytes`, and `503`
+    with `Retry-After` while the store fails.
+capability: Telo.Mount
+controllers: [pkg:telo/local/js?path=./nodejs/otlp-receiver.mjs&local_path=./nodejs/src/index.ts#HttpEndpointController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The store every received data point is written to.
+      x-telo-ref: { kind: Metrics.Store, use: dependency }
+    maxBodyBytes:
+      title: Max body bytes
+      description: >-
+        The most bytes one request may carry after decompression, `4194304` when
+        omitted; a larger body is refused with `413`.
+      type: integer
+      minimum: 1

@@ -1,0 +1,6 @@
+units:
+  modules/ui-react: Added
+body: Key-value rows for Ui.KeyValueField (parts entries, entry, entry-add,
+  entry-remove), and a stored value of another branch of a union drawn read-only as
+  held-value, sent unchanged and still validated until removed or replaced. The browser
+  validates additionalProperties and propertyNames.

@@ -1,0 +1,9 @@
+# Announces the topic of its own import of the topic library.
+kind: Telo.Library
+metadata: { name: TopicAnnouncer }
+imports: { Co: ../../kinds, Topic: ../topic }
+exports: { resources: [announce] }
+---
+kind: Co.Announce
+metadata: { name: announce }
+topic: !ref Topic.Joined

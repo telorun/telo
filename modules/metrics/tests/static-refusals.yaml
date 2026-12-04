@@ -1,0 +1,193 @@
+# What the instrument kinds refuse, as `telo check` and the kernel report it: a
+# measurement that does not fit its instrument; an instrument under the runtime's
+# reserved `telo.` prefix, a query whose labels do not fit the gauge a holder
+# writes its answer to (refused at the holder's `source`, and at load), an attribute named like a label the query view fills
+# (`job`, `instance`, …), and two instruments of one module with one name — each
+# refused at the declaring library, and at run from a consumer; a duplicate only
+# the controller can see (a `base:` child, which inherits no rule); a query
+# reading a component of an instrument that has none, a label its operand lacks,
+# or a counter function over a gauge; a reader of a label a query drops; and
+# arithmetic on a label, which is text whatever its attribute declares.
+kind: Telo.Application
+metadata:
+  name: MetricsStaticRefusals
+  version: 1.0.0
+  description: The metrics module's refusals, as `telo check` and the kernel report them.
+requires: { telo: ">=unreleased" }
+imports: { Assert: ../../assert }
+targets:
+  - !ref documentedUse
+  - !ref recordingMisfits
+  - !ref recordedQueryMisfits
+  - !ref recordedUndeclaredLabel
+  - !ref recordedTextIntoInteger
+  - !ref reservedName
+  - !ref reservedNameFromConsumer
+  - !ref reservedAttribute
+  - !ref reservedAttributeFromConsumer
+  - !ref duplicateName
+  - !ref duplicateNameFromConsumer
+  - !ref duplicateBaseChild
+  - !ref componentOfGauge
+  - !ref componentOfGaugeFromConsumer
+  - !ref labelRefusals
+  - !ref labelsAccepted
+  - !ref labelFromDependency
+  - !ref labelReaders
+  - !ref labelTyping
+---
+kind: Assert.Manifest
+metadata: { name: documentedUse }
+source: ./__fixtures__/valid/telo.yaml
+expect: {}
+---
+kind: Assert.Manifest
+metadata: { name: recordingMisfits }
+source: ./__fixtures__/bad-records/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/attributes must NOT have additional properties ('user' is not allowed)" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/attributes/reason must be equal to one of the allowed values (payment | stock | timeout)" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "steps[2].inputs.value' do not satisfy the inline Metrics.Record's declared inputType: /value must be >= 0" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "steps[3].inputs.value' do not satisfy the inline Metrics.Record's declared inputType: /value must be >= 0" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/samples/0/labels/reason must be equal to one of the allowed values (payment | stock | timeout)" }
+---
+kind: Assert.Manifest
+metadata: { name: recordedQueryMisfits }
+source: ./__fixtures__/recorder-misfit/library/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/undeclaredLabel: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: always present in the source's output but not allowed by the member it fills" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/textIntoInteger: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: type mismatch — the source's output is 'string', the member it fills expects 'integer'" }
+---
+kind: Assert.Manifest
+metadata: { name: recordedUndeclaredLabel }
+source: ./__fixtures__/recorder-misfit/undeclaredLabel.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/undeclaredLabel: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: always present in the source's output but not allowed by the member it fills" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/textIntoInteger: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: type mismatch — the source's output is 'string', the member it fills expects 'integer'" }
+  runFails: "[CONTRACT_INPUTS_MISMATCH] Recorder.Recorder/undeclaredLabel: at 'source'"
+---
+kind: Assert.Manifest
+metadata: { name: recordedTextIntoInteger }
+source: ./__fixtures__/recorder-misfit/textIntoInteger.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/undeclaredLabel: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: always present in the source's output but not allowed by the member it fills" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/textIntoInteger: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: type mismatch — the source's output is 'string', the member it fills expects 'integer'" }
+  runFails: "[CONTRACT_INPUTS_MISMATCH] Recorder.Recorder/textIntoInteger: at 'source'"
+---
+kind: Assert.Manifest
+metadata: { name: reservedName }
+source: ./__fixtures__/reserved-name/library/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Counter/shadowing: is named under the reserved `telo.` prefix" }
+---
+kind: Assert.Manifest
+metadata: { name: reservedNameFromConsumer }
+source: ./__fixtures__/reserved-name/consumer.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Counter/shadowing: is named under the reserved `telo.` prefix" }
+  runFails: "ERR_METRICS_INSTRUMENT_RESERVED"
+---
+kind: Assert.Manifest
+metadata: { name: reservedAttribute }
+source: ./__fixtures__/reserved-attribute/library/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Counter/tagged: declares an attribute named like a label the query view fills itself" }
+---
+kind: Assert.Manifest
+metadata: { name: reservedAttributeFromConsumer }
+source: ./__fixtures__/reserved-attribute/consumer.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Counter/tagged: declares an attribute named like a label the query view fills itself" }
+  runFails: "ERR_METRICS_ATTRIBUTE_RESERVED"
+---
+kind: Assert.Manifest
+metadata: { name: duplicateName }
+source: ./__fixtures__/duplicate-name/library/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Counter/first: is named like another instrument this module declares" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.ObservableGauge/second: is named like another instrument this module declares" }
+---
+kind: Assert.Manifest
+metadata: { name: duplicateNameFromConsumer }
+source: ./__fixtures__/duplicate-name/consumer.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Counter/first: is named like another instrument this module declares" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.ObservableGauge/second: is named like another instrument this module declares" }
+  runFails: "ERR_METRICS_INSTRUMENT_NAME_DUPLICATE"
+---
+kind: Assert.Manifest
+metadata: { name: duplicateBaseChild }
+source: ./__fixtures__/duplicate-base/consumer.yaml
+expect: { runFails: "ERR_METRICS_INSTRUMENT_NAME_DUPLICATE" }
+---
+kind: Assert.Manifest
+metadata: { name: componentOfGauge }
+source: ./__fixtures__/component-invalid/library/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/depthBuckets at '.expr': reads a bucket, count or sum of an instrument that records no distribution" }
+---
+kind: Assert.Manifest
+metadata: { name: componentOfGaugeFromConsumer }
+source: ./__fixtures__/component-invalid/consumer.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/depthBuckets at '.expr': reads a bucket, count or sum of an instrument that records no distribution" }
+  runFails: "ERR_METRICS_COMPONENT_INVALID"
+---
+kind: Assert.Manifest
+metadata: { name: labelRefusals }
+source: ./__fixtures__/label-refusals/telo.yaml
+expect:
+  errors:
+    - { code: PROPERTY_NAME_UNDECLARED, message: "Metrics.Query/byReasn: 'reasn' names no property of the schema it is held to, which declares 'instance', 'job', 'otel_scope_name', 'otel_scope_version', 'reason'" }
+    - { code: PROPERTY_NAME_UNDECLARED, message: "Metrics.Query/joined: 'reasn' names no property of the schema it is held to, which declares 'instance', 'job', 'otel_scope_name', 'otel_scope_version', 'reason'" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/depthBuckets at 'expr.expr': reads a bucket, count or sum of an instrument that records no distribution" }
+  warnings:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/activeRate at '.expr': applies a function to an instrument of the wrong kind" }
+---
+kind: Assert.Manifest
+metadata: { name: labelsAccepted }
+source: ./__fixtures__/label-refusals/accepted.yaml
+expect: { runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: labelFromDependency }
+source: ./__fixtures__/label-dependency/consumer.yaml
+expect:
+  errors:
+    - { code: PROPERTY_NAME_UNDECLARED, message: "Metrics.Query/byReasn: 'reasn' names no property of the schema it is held to, which declares 'instance', 'job', 'otel_scope_name', 'otel_scope_version', 'reason'" }
+  runFails: "ERR_PROPERTY_NAME_UNDECLARED"
+---
+kind: Assert.Manifest
+metadata: { name: labelReaders }
+source: ./__fixtures__/label-readers/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Self.Rule/failures: !cel: \"reasn\" is not declared here (declared: reason)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Self.Rule/groupedTargetReads: !cel: \"instance\" is not declared here (declared: reason)" }
+    - { code: MESSAGE_PLACEHOLDER_UNBOUND, message: "no value is given for region" }
+---
+kind: Assert.Manifest
+metadata: { name: labelTyping }
+source: ./__fixtures__/label-typing/telo.yaml
+expect:
+  errors:
+    - { code: CEL_TYPE_ERROR, message: "Self.Rule/arithmetic: !cel: no \"+\" is declared over string, int" }
+    - { code: CEL_TYPE_ERROR, message: "Self.Rule/wireName: !cel: no \"+\" is declared over string, int" }

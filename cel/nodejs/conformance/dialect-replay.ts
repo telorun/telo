@@ -48,7 +48,7 @@ import {
 
 /** The two files this driver answers for, each with its row count pinned: a row deleted leaves every other count true. */
 export const CATALOG_FILE = "catalog.json";
-export const CATALOG_ROWS = 219;
+export const CATALOG_ROWS = 221;
 export const TYPES_FILE = "types.json";
 export const TYPES_ROWS = 75;
 
@@ -90,9 +90,11 @@ export interface DialectProjection {
 }
 
 /**
- * The conformance handler set: each of the nine host-backed functions answers with its own
- * name and each argument's conformance text. A row then pins exactly what the engine hands
- * the host, and a second engine reproduces the text with its own writer.
+ * The conformance handler set, by each host-backed function's declared result: one returning
+ * `string` answers its own name and each argument's conformance text, one returning `map`
+ * the one-entry map of its name to the list of its arguments, each as the host received it.
+ * A row then pins exactly what the engine hands the host, and a second engine reproduces the
+ * answer with its own writer.
  */
 export function conformanceHandlers(): CelCatalogHandlers {
   const answer = (name: string, args: readonly CelValue[]): string =>
@@ -107,6 +109,7 @@ export function conformanceHandlers(): CelCatalogHandlers {
     base64Decode: (text) => answer("base64Decode", [text]),
     json: (value) => answer("json", [value]),
     joinPath: (base, relative) => answer("joinPath", [base, relative]),
+    plainSchema: (schema) => ({ plainSchema: [schema] }),
   };
 }
 

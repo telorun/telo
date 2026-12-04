@@ -1,0 +1,30 @@
+# A templated kind whose dispatch entry is a change around a writer on the
+# connection its consumer names: what the writer requires leaves the body only
+# through the consumer's call into that entry.
+kind: Telo.Library
+metadata:
+  name: ZoneTemplate
+  version: 1.0.0
+  description: Fixture kind running a writer inside a change, both forwarded the consumer's store and connection.
+imports: { Kinds: ../kinds, Sql: ../../../../../modules/sql }
+exports: { kinds: [Post] }
+---
+kind: Telo.Definition
+metadata: { name: Post, description: Writes on a connection inside a change on a store. }
+capability: Telo.Invocable
+schema:
+  type: object
+  additionalProperties: false
+  required: [store, connection]
+  properties:
+    store: { x-telo-ref: { kind: Kinds.Store, use: dependency } }
+    connection: { x-telo-ref: { kind: Sql.Connection, use: dependency } }
+resources:
+  - kind: Kinds.Writer
+    metadata: { name: writer }
+    connection: !cel "self.connection"
+  - kind: Kinds.Change
+    metadata: { name: change }
+    store: !cel "self.store"
+    steps: !ref writer
+invoke: !ref change

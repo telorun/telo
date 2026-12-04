@@ -4,7 +4,7 @@ import { presentationAt } from "./collection-presentation.js";
 import { effectsAt } from "./effect.js";
 import { enablementRules } from "./enablement.js";
 import { enteredFields, type GroupConfig } from "./entered-fields.js";
-import { modelSchema } from "./model-schema.js";
+import { declaredModel, modelSchema } from "./model-schema.js";
 import { formWrite, type FormWriteConfig } from "./mutation-calls.js";
 import { queryId } from "./query-controller.js";
 import type { Binding } from "./row-binding.js";
@@ -48,6 +48,7 @@ class Form implements ResourceInstance {
     if (written && record) assertWriteShape(schema, written.collection, key !== null, owner);
     const { fields, groups } = await enteredFields(
       schema,
+      declaredModel(this.resource.model, this.ctx, owner),
       this.resource.fields,
       this.resource.groups,
       this.ctx,

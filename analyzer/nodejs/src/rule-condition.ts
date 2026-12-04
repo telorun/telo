@@ -38,10 +38,12 @@ import {
   type CelTimestamp,
 } from "@telorun/cel";
 import type { ModuleCallDispatch } from "@telorun/templating";
+import { catalogCallNeedsRuntimeHost, runtimeHostReason } from "./runtime-host-supply.js";
 import { renderChain, type CallableFlags } from "./callable-flags.js";
 import { moduleNamesEnvironment, namespaceDispatchOf } from "./cel-environment.js";
 import type { DiagnosticFix } from "./types.js";
 import { declarationIdentityOf } from "./rule-binding-marks.js";
+import { kindTestOf } from "./rule-kinds.js";
 
 /**
  * Wall-clock ceiling for one rule over one resource. The rules run on the
@@ -105,12 +107,7 @@ export function untaggedConditionFix(condition: string): DiagnosticFix | undefin
   return interpolationShape(condition) === "none" ? { replacement: condition, tag: "cel" } : undefined;
 }
 
-// Read off the catalog's one listing surface, which carries both flags per function.
-const HOST_BACKED = new Set(
-  celFunctionCatalog()
-    .filter((f) => f.hostBacked)
-    .map((f) => f.name),
-);
+// Read off the catalog's one listing surface.
 const NON_DETERMINISTIC = new Set(
   celFunctionCatalog()
     .filter((f) => !f.deterministic)
@@ -144,9 +141,28 @@ export function ruleValuesEqual(left: unknown, right: unknown): boolean {
   return celEqual(left as CelValue, right as CelValue);
 }
 
+/** `satisfies(<bound declaration>, kinds.<name>)` — whether the declaration's
+ *  kind is, or extends, a kind of the list; a rule condition's own function. */
+export function registerSatisfies(env: ReturnType<typeof buildCelEnvironment>): void {
+  env.registerFunction(
+    { name: "satisfies", form: "global", parameters: [DYN, DYN], returns: BOOL },
+    {
+      implementation: (ctx, declaration, kinds) => {
+        const test = kindTestOf(declaration);
+        if (!test || !Array.isArray(kinds) || !kinds.every((kind) => typeof kind === "string")) {
+          return celError("invalid_argument", "'satisfies' takes a declaration the rule bound and a list of kinds ('kinds.<name>')", ctx.range);
+        }
+        const held = test(kinds as string[]);
+        return held === undefined ? celError("invalid_argument", "whether the declaration's kind satisfies the list is not known here", ctx.range) : held;
+      },
+    },
+  );
+}
+
 let sharedEnv: ReturnType<typeof buildCelEnvironment> | undefined;
-/** The analyzer's own environment — no host handlers, so every `hostBacked`
- *  entry is a throwing stub. Built once; it is stateless. */
+/** The analyzer's own environment — no host handlers, so every catalog function
+ *  only the running host supplies is a throwing stub, while a dialect-supplied
+ *  one answers. Built once; it is stateless. */
 export function ruleEnv(): ReturnType<typeof buildCelEnvironment> {
   if (sharedEnv) return sharedEnv;
   const env = buildCelEnvironment();
@@ -166,6 +182,7 @@ export function ruleEnv(): ReturnType<typeof buildCelEnvironment> {
       },
     },
   );
+  registerSatisfies(env);
   sharedEnv = env;
   return env;
 }
@@ -364,7 +381,7 @@ function cacheKey(condition: string, moduleNames?: ReadonlySet<string>): string 
  * Why a condition cannot serve as a check, as messages for the declaring kind.
  *
  * Two refusals beyond the CEL diagnostics themselves, for a catalog function: one
- * the kernel supplies at boot (a throwing stub here, so the rule could never run
+ * only the running host supplies (a throwing stub here, so the rule could never run
  * at `telo check`), and a non-deterministic one (a verdict that depends on when
  * it ran is not a verdict). A MODULE call is judged by the same two flags,
  * derived for the function it reaches — {@link conditionCallRefusals}, asked
@@ -395,13 +412,8 @@ export function conditionRefusals(
   }
   for (const call of result.calls) {
     const forbidden = forbiddenCatalogCall(call);
-    if (forbidden === "host-backed") {
-      out.push({
-        message:
-          `Rule condition calls '${call.name}()', which the kernel supplies at boot ` +
-          "(it needs Node crypto / Buffer). The analyzer registers a throwing stub, so " +
-          "the rule cannot run at telo check.",
-      });
+    if (forbidden === "runtime-host") {
+      out.push({ message: `Rule condition: ${runtimeHostReason(call.name)}, so the rule cannot run at telo check.` });
     } else if (forbidden === "non-deterministic") {
       out.push({
         message:
@@ -446,15 +458,16 @@ export interface RuleConditionFinding {
 }
 
 /** Why a catalog call cannot appear in an expression the analyzer evaluates
- *  before boot — one the kernel supplies, or one that re-evaluates per call —
- *  or undefined. A module call is judged by its callee's flags instead. */
+ *  before boot — one only the running host supplies (`runtimeHostReason` words
+ *  it), or one that re-evaluates per call — or undefined. A module call is judged
+ *  by its callee's flags instead. */
 export function forbiddenCatalogCall(call: {
   readonly name: string;
   readonly moduleCall?: true;
   readonly deterministic?: boolean;
-}): "host-backed" | "non-deterministic" | undefined {
+}): "runtime-host" | "non-deterministic" | undefined {
   if (call.moduleCall) return undefined;
-  if (HOST_BACKED.has(call.name)) return "host-backed";
+  if (catalogCallNeedsRuntimeHost(call.name)) return "runtime-host";
   if (NON_DETERMINISTIC.has(call.name) || call.deterministic === false) return "non-deterministic";
   return undefined;
 }
@@ -464,8 +477,8 @@ export function forbiddenCatalogCall(call: {
  * catalog's two refusals applied through each function's derived flags.
  *
  * A function written in CEL whose body reaches neither kind of leaf passes, and
- * is evaluated by the analyzer when the rule runs. One that reaches a host-backed
- * function — a native function above all, whose code the analyzer never has —
+ * is evaluated by the analyzer when the rule runs. One that reaches a function
+ * only the running host supplies — a native function above all, whose code the analyzer never has —
  * could never run here; one that reaches a non-deterministic function would make
  * the verdict depend on when it ran. Each message names the chain to the leaf.
  * A call reaching no function at all could not run either.
@@ -490,10 +503,10 @@ export function conditionCallRefusals(
           "A rule is evaluated at telo check, so every call it makes must reach a function " +
           "written in CEL.",
       );
-    } else if (flags.hostBacked) {
+    } else if (flags.needsRuntimeHost) {
       out.push(
         `Rule condition calls '${qualified}', which needs the runtime's host ` +
-          `(${renderChain(flags.hostBackedVia)}): a native function's code is never available ` +
+          `(${renderChain(flags.needsRuntimeHostVia)}): a native function's code is never available ` +
           "to the analyzer, so the rule could never run at telo check.",
       );
     } else if (!flags.deterministic) {

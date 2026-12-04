@@ -1,0 +1,230 @@
+# Two evaluators over one store evaluate each group once per aligned instant
+# between them; and an evaluator started again over a store keeps the state the
+# last one left: a firing alert stays firing from the same instant and is not
+# posted again before `resendDelay`; and a stopped evaluator releases the leases it held.
+kind: Telo.Application
+metadata:
+  name: AlertRulesLeases
+  version: 1.0.0
+  description: Replicas share groups by lease, and a restarted evaluator resumes the stored state.
+lang: en
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref replicas, !ref restarted, !ref leaseReleased]
+---
+kind: Fixture.Store
+metadata: { name: shared }
+---
+kind: Fixture.Feed
+metadata: { name: raw }
+---
+kind: Fixture.Feed
+metadata: { name: copiedOne }
+---
+kind: Fixture.Feed
+metadata: { name: copiedTwo }
+---
+kind: Fixture.SetFeed
+metadata: { name: setRaw }
+feed: !ref raw
+---
+kind: Fixture.FeedWrites
+metadata: { name: writesOne }
+feed: !ref copiedOne
+---
+kind: Fixture.FeedWrites
+metadata: { name: writesTwo }
+feed: !ref copiedTwo
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: sharedEvaluated }
+store: !ref shared
+---
+kind: AlertRules.RuleGroup
+metadata: { name: one }
+store: !ref shared
+name: one
+interval: 50ms
+rules:
+  - kind: AlertRules.RecordingRule
+    name: Copy
+    source: { kind: Fixture.FeedSource, feed: !ref raw }
+    record: { kind: Fixture.FeedRecord, feed: !ref copiedOne }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: two }
+store: !ref shared
+name: two
+interval: 50ms
+rules:
+  - kind: AlertRules.RecordingRule
+    name: Copy
+    source: { kind: Fixture.FeedSource, feed: !ref raw }
+    record: { kind: Fixture.FeedRecord, feed: !ref copiedTwo }
+---
+kind: AlertRules.Ruler
+metadata: { name: sharedRuler }
+store: !ref shared
+---
+kind: Telo.Sequence
+metadata: { name: replicas }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: replicaA }, ruler: !ref sharedRuler }
+  - { kind: AlertRules.Evaluator, metadata: { name: replicaB }, ruler: !ref sharedRuler }
+targets: [!ref replicaA, !ref replicaB]
+steps:
+  - { name: set, invoke: !ref setRaw, inputs: { samples: [{ labels: { service: a }, value: 1 }] } }
+  - { name: first, invoke: !ref sharedEvaluated, inputs: { group: two } }
+  - { name: one, invoke: !ref writesOne }
+  - { name: two, invoke: !ref writesTwo }
+  - name: several
+    while: !cel "size(steps.one.result.writes) < 8 || size(steps.two.result.writes) < 8"
+    maxIterations: 40
+    do:
+      - { name: next, invoke: !ref sharedEvaluated, inputs: { group: two } }
+      - { name: one, invoke: !ref writesOne }
+      - { name: two, invoke: !ref writesTwo }
+  - name: once
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        one: !cel "steps.one.result.writes.all(w, size(steps.one.result.writes.filter(x, x.time == w.time)) == 1 && w.time % 50 == 0)"
+        two: !cel "steps.two.result.writes.all(w, size(steps.two.result.writes.filter(x, x.time == w.time)) == 1 && w.time % 50 == 0)"
+        many: !cel "size(steps.one.result.writes) >= 8 && size(steps.two.result.writes) >= 8"
+      expected: { one: true, two: true, many: true }
+---
+kind: Fixture.Store
+metadata: { name: kept }
+---
+kind: Fixture.Feed
+metadata: { name: high }
+---
+kind: Fixture.SetFeed
+metadata: { name: setHigh }
+feed: !ref high
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+kind: Fixture.Received
+metadata: { name: received }
+inbox: !ref manager
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: keptEvaluated }
+store: !ref kept
+---
+kind: AlertRules.RuleGroup
+metadata: { name: firing }
+store: !ref kept
+name: firing
+interval: 50ms
+rules:
+  - kind: AlertRules.AlertingRule
+    name: High
+    source: { kind: Fixture.FeedSource, feed: !ref high }
+---
+kind: AlertRules.Ruler
+metadata: { name: keptRuler }
+store: !ref kept
+alertmanagers: [!ref manager]
+resendDelay: 1h
+---
+kind: Telo.Sequence
+metadata: { name: firstRun }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [series]
+    properties: { series: { type: array, items: { type: object, properties: { activeAt: { type: integer }, state: { type: string } } } } }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: first }, ruler: !ref keptRuler }
+targets: [!ref first]
+steps:
+  - { name: set, invoke: !ref setHigh, inputs: { samples: [{ labels: { service: a }, value: 1 }] } }
+  - { name: evaluated, invoke: !ref keptEvaluated, inputs: { group: firing } }
+outputs: { series: !cel "steps.evaluated.result.series" }
+---
+kind: Telo.Sequence
+metadata: { name: secondRun }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [series]
+    properties: { series: { type: array, items: { type: object, properties: { activeAt: { type: integer }, state: { type: string } } } } }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: second }, ruler: !ref keptRuler }
+targets: [!ref second]
+steps:
+  - { name: evaluated, invoke: !ref keptEvaluated, inputs: { group: firing } }
+  - { name: again, invoke: !ref keptEvaluated, inputs: { group: firing } }
+outputs: { series: !cel "steps.again.result.series" }
+---
+kind: Telo.Sequence
+metadata: { name: restarted }
+steps:
+  - { name: before, invoke: !ref firstRun }
+  - { name: run, invoke: !ref secondRun }
+  - { name: posted, invoke: !ref received }
+  - name: resumed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        series: !cel "steps.run.result.series.map(s, [s.state, s.activeAt])"
+        posted: !cel "steps.posted.result.calls"
+        firedFirst: !cel "steps.before.result.series.map(s, s.state)"
+      expected:
+        firedFirst: [firing]
+        series: !cel "steps.before.result.series.map(s, [s.state, s.activeAt])"
+        posted: 1
+---
+# An evaluator stopped while a pass holds a group's lease releases it, so one
+# started again over the store evaluates the group at once rather than after
+# the lease would have lapsed.
+kind: Fixture.Store
+metadata: { name: stuck }
+---
+kind: Fixture.Feed
+metadata: { name: slow }
+---
+kind: Fixture.SetFeed
+metadata: { name: setSlow }
+feed: !ref slow
+---
+kind: AlertRules.RuleGroup
+metadata: { name: hanging }
+store: !ref stuck
+name: hanging
+interval: 50ms
+rules: [{ kind: AlertRules.AlertingRule, name: Slow, source: { kind: Fixture.FeedSource, feed: !ref slow }, onNoData: ok }]
+---
+kind: AlertRules.Ruler
+metadata: { name: stuckRuler }
+store: !ref stuck
+---
+kind: Telo.Sequence
+metadata: { name: stoppedMidPass }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: holding }, ruler: !ref stuckRuler }
+targets: [!ref holding]
+steps:
+  - { name: hang, invoke: !ref setSlow, inputs: { hang: true } }
+  - { name: held, invoke: { kind: Fixture.AwaitHang, feed: !ref slow } }
+---
+kind: Telo.Sequence
+metadata: { name: startedAgain }
+with:
+  - { kind: AlertRules.Evaluator, metadata: { name: resuming }, ruler: !ref stuckRuler }
+targets: [!ref resuming]
+steps:
+  - { name: answer, invoke: !ref setSlow, inputs: { samples: [] } }
+  - { name: evaluated, invoke: { kind: Fixture.AwaitEvaluation, store: !ref stuck }, inputs: { group: hanging } }
+---
+kind: Telo.Sequence
+metadata: { name: leaseReleased }
+steps:
+  - { name: stopped, invoke: !ref stoppedMidPass }
+  - { name: restarted, invoke: !ref startedAgain }

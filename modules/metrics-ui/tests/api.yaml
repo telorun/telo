@@ -1,0 +1,169 @@
+kind: Telo.Application
+metadata:
+  name: MetricsUiApiTest
+  version: 1.0.0
+  description: |
+    The JSON API an explorer page reads: a range query given as PromQL text,
+    label names and values, metric metadata, exemplars, the check of a text,
+    whose syntax error is answered 400 with the position placed on the field,
+    and the two routes an expression field reads and writes its text through.
+requires: { telo: ">=unreleased" }
+imports:
+  MetricsUi: ../
+  Metrics: ../../metrics
+  Store: ../../metrics/tests/__fixtures__/memory-store
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 3650d
+---
+kind: MetricsUi.Api
+metadata: { name: api }
+source: !ref store
+---
+kind: Metrics.Gauge
+metadata: { name: failureRate }
+name: test.failure_rate
+unit: "1"
+description: The share of orders that failed.
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [reason]
+    properties: { reason: { enum: [payment, stock] } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19541 }
+    mounts:
+      - { path: /explorer, mount: !ref api }
+targets:
+  - !ref server
+steps:
+  - name: first
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.5 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: second
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref failureRate }
+    inputs:
+      time: "2026-01-01T00:01:00Z"
+      samples: [{ labels: { reason: payment }, value: 0.75 }, { labels: { reason: stock }, value: 0.25 }]
+  - name: range
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/range" }
+    inputs:
+      query: { expr: 'sum by (reason) ({"test.failure_rate"})', from: "2026-01-01T00:00:00Z", to: "2026-01-01T00:01:00Z", step: 30s }
+  - name: labels
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/labels" }
+    inputs: {}
+  - name: values
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/label-values" }
+    inputs: { query: { label: reason } }
+  - name: names
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/label-values" }
+    inputs: {}
+  - name: metadata
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/metadata" }
+    inputs: {}
+  - name: exemplars
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/exemplars" }
+    inputs:
+      query: { expr: '{"test.failure_rate"}', from: "2026-01-01T00:00:00Z", to: "2026-01-01T00:01:00Z" }
+  - name: check
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/expression", method: PUT }
+    inputs:
+      headers: { content-type: application/json }
+      body: { expression: 'sum   by(reason)({"test.failure_rate"})' }
+  - name: syntax
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/expression", method: PUT }
+    inputs: { headers: { content-type: application/json }, body: { expression: "sum(" } }
+  - name: parsed
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/expression/parse", method: POST }
+    inputs: { headers: { content-type: application/json }, body: { text: "rate(x[5m]  offset 1h)" } }
+  - name: formatted
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/expression/format", method: POST }
+    inputs: { headers: { content-type: application/json }, body: { value: !cel "steps.parsed.result.body.value" } }
+  - name: malformed
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/expression/format", method: POST }
+    inputs: { headers: { content-type: application/json }, body: { value: { range: five, selector: { metric: x } } } }
+  - name: rate
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/range" }
+    inputs:
+      query: { expr: 'rate({"test.failure_rate"}[5m])', from: "2026-01-01T00:00:00Z", to: "2026-01-01T00:01:00Z", step: 30s }
+  - name: unparsed
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/expression/parse", method: POST }
+    inputs: { headers: { content-type: application/json }, body: { text: "rate(" } }
+  - name: badRange
+    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19541/explorer/range" }
+    inputs: { query: { expr: "sum(" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        range: !cel "steps.range.result.body"
+        labels: !cel "steps.labels.result.body"
+        values: !cel "steps.values.result.body"
+        names: !cel "steps.names.result.body"
+        metadata: !cel "steps.metadata.result.body"
+        exemplars: !cel "steps.exemplars.result.body"
+        check: !cel "steps.check.result.body"
+      expected:
+        range:
+          series:
+            - labels: { reason: payment }
+              points:
+                - { time: "2026-01-01T00:00:00Z", value: 0.5 }
+                - { time: "2026-01-01T00:00:30Z", value: 0.5 }
+                - { time: "2026-01-01T00:01:00Z", value: 0.75 }
+            - labels: { reason: stock }
+              points:
+                - { time: "2026-01-01T00:00:00Z", value: 0.25 }
+                - { time: "2026-01-01T00:00:30Z", value: 0.25 }
+                - { time: "2026-01-01T00:01:00Z", value: 0.25 }
+        labels: { names: [__name__, otel_scope_name, otel_scope_version, reason] }
+        values: { values: [payment, stock] }
+        names: { values: [test.failure_rate] }
+        metadata: { metrics: [{ name: test.failure_rate, type: gauge, help: The share of orders that failed., unit: "1" }] }
+        exemplars: { exemplars: [] }
+        check: { expression: 'sum by (reason) ({"test.failure_rate"})' }
+  - name: verifyErrors
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        syntax: { status: !cel "steps.syntax.result.status", body: !cel "steps.syntax.result.body" }
+        badRange: !cel "steps.badRange.result.status"
+        parsed: !cel "steps.parsed.result.body"
+        roundTrip: !cel "[steps.parsed.result.status, steps.formatted.result.status, steps.formatted.result.body]"
+        malformed: !cel "[steps.malformed.result.status, steps.malformed.result.body.data.issues.map(i, i.pointer)]"
+        rate: !cel "[steps.rate.result.status, steps.rate.result.body.series.map(s, s.labels.reason)]"
+        unparsed: { status: !cel "steps.unparsed.result.status", detail: !cel "steps.unparsed.result.body.detail", issues: !cel "steps.unparsed.result.body.data.issues" }
+      expected:
+        syntax:
+          status: 400
+          body:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: unexpected end of input
+            code: ERR_INPUT_INVALID
+            data:
+              issues: [{ pointer: /body/expression, keyword: format, params: { format: promql, position: 4 } }]
+        badRange: 400
+        parsed: { value: { call: rate, args: [{ range: "300s", selector: { metric: x, offset: "3600s" } }] } }
+        roundTrip: [200, 200, { text: "rate(x[5m] offset 1h)" }]
+        malformed: [400, [/body/value/range]]
+        rate: [200, [payment, stock]]
+        unparsed:
+          status: 400
+          detail: unexpected end of input
+          issues: [{ pointer: /body/text, keyword: format, params: { format: promql, position: 5 } }]

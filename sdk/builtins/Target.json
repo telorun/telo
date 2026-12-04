@@ -1,0 +1,104 @@
+{
+  "kind": "Telo.Definition",
+  "metadata": {
+    "name": "Target",
+    "description": "Starts a set of services and one-shot tasks in a fixed order as one unit, so an application starts a whole stack a library provides with a single boot entry. Each entry starts once, in order; its run ends when the last entry has started, and a failing entry stops the ones after it."
+  },
+  "capability": "Telo.Service",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "targets"
+    ],
+    "properties": {
+      "targets": {
+        "title": "Targets",
+        "description": "What starts, in order: a `!ref` to a service or task, `{ ref, when }` to start it only when `when` holds, or an inline invoke step. An entry already started by an earlier one is not started again.",
+        "x-telo-step-context": {
+          "invoke": "invoke",
+          "outputType": "outputType"
+        },
+        "type": "array",
+        "items": {
+          "x-telo-ref": {
+            "kind": [
+              "Telo.Runnable",
+              "Telo.Service"
+            ],
+            "use": "call"
+          },
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "name"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            },
+            {
+              "type": "object",
+              "required": [
+                "ref"
+              ],
+              "properties": {
+                "ref": {
+                  "x-telo-ref": {
+                    "kind": [
+                      "Telo.Runnable",
+                      "Telo.Service"
+                    ],
+                    "use": "call"
+                  },
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "name"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  ]
+                },
+                "when": {
+                  "title": "When",
+                  "description": "CEL guard — the target runs only when it evaluates true.",
+                  "x-telo-topology-role": "predicate",
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "$ref": "telo://manifest#/$defs/InvokeStep"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

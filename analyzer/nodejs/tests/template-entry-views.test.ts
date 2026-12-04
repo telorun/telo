@@ -45,7 +45,8 @@ describe("a body entry as each consumer instantiates it", () => {
   it("resolves a body reference in the defining module, never to a consumer's resource of the same name", () => {
     expect(at("UNRESOLVED_REFERENCE")).toEqual([]);
     expect(at("REFERRER_RULE_INVALID")).toEqual([]);
-    // Unexported, the presentation is not held here: the rule says it did not run.
-    expect(at("REFERRER_RULE_SKIPPED")).toEqual([["hidden", "layout"]]);
+    // Unexported, the presentation is forwarded with the body referencing it,
+    // so the rule runs at the consumer (and holds: `status` is filtered).
+    expect(at("REFERRER_RULE_SKIPPED")).toEqual([]);
   });
 });

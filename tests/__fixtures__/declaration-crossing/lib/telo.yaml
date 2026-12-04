@@ -1,0 +1,90 @@
+kind: Telo.Library
+metadata:
+  name: Acme
+  version: 1.0.0
+  description: >-
+    Test fixture for the declaration crossing: stores over connections, a probe
+    reading through them, templates nesting one another, an exported instance
+    and a resource input.
+imports: { Base: ../base/telo.yaml }
+exports:
+  kinds: [Store, Probe, Pair, Outer]
+  resources: [sharedStore, inputStore, inputProbe]
+resources: { connection: { kind: Base.Connection } }
+files: ["nodejs/*.mjs"]
+---
+kind: Telo.Definition
+metadata: { name: Store }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#store]
+schema:
+  type: object
+  required: [connection]
+  additionalProperties: false
+  properties: { connection: { x-telo-ref: { kind: Base.Connection, use: dependency } } }
+---
+# Hands its label and itself to the test's hook when invoked.
+kind: Telo.Definition
+metadata: { name: Probe }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs#probe]
+schema:
+  type: object
+  required: [label, target]
+  additionalProperties: false
+  properties:
+    label: { type: string, x-telo-eval: compile }
+    target: { x-telo-ref: { kind: Self.Store, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Pair }
+capability: Telo.Invocable
+schema:
+  type: object
+  required: [label, connection]
+  additionalProperties: false
+  properties:
+    label: { type: string }
+    connection: { x-telo-ref: { kind: Base.Connection, use: dependency } }
+resources:
+  - kind: Self.Store
+    metadata: { name: store }
+    connection: !cel "self.connection"
+  - kind: Self.Probe
+    metadata: { name: reader }
+    label: !cel "self.label"
+    target: !ref store
+invoke: !ref reader
+---
+kind: Telo.Definition
+metadata: { name: Outer }
+capability: Telo.Invocable
+schema:
+  type: object
+  required: [label, connection]
+  additionalProperties: false
+  properties:
+    label: { type: string }
+    connection: { x-telo-ref: { kind: Base.Connection, use: dependency } }
+resources:
+  - kind: Self.Pair
+    metadata: { name: inner }
+    label: !cel "self.label"
+    connection: !cel "self.connection"
+invoke: !ref inner
+---
+kind: Base.Connection
+metadata: { name: sharedDb }
+---
+kind: Self.Store
+metadata: { name: sharedStore }
+connection: !ref sharedDb
+---
+kind: Self.Store
+metadata: { name: inputStore }
+connection: !ref connection
+---
+kind: Self.Probe
+metadata: { name: inputProbe }
+label: inputProbe
+target: !ref inputStore

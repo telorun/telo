@@ -1,7 +1,7 @@
 /**
  * The two environments, now built on `@telorun/cel`.
  *
- * **The dialect is no longer declared here.** Telo's 67 functions and their 86 signatures
+ * **The dialect is no longer declared here.** Telo's 68 functions and their 87 signatures
  * ship inside the engine as data plus implementations, registered through the very
  * `registerFunction` a host uses, so this package no longer carries a catalog table of its
  * own: `registerFunctionCatalog` is what the dialect IS, and `functionCatalog()` is the one
@@ -13,23 +13,36 @@
  * `buildCelEnvironment(handlers?)` is the dialect built on it.
  */
 import catalogPlaceholders from "./catalog-placeholders.json" with { type: "json" };
+import dialectSuppliedLibraries from "./dialect-supplied-libraries.json" with { type: "json" };
 import {
   CelEnvironment,
   functionCatalog,
   registerFunctionCatalog,
   type CelCatalogHandlers,
+  type SuppliedLibraries,
 } from "@telorun/cel";
+import { plainSchemaOfValue } from "@telorun/sdk";
 import { registerValueTypes } from "./value-types.js";
 
-/** The nine functions the host answers for. The engine's own seam, re-exported so a
- *  consumer naming it does not have to name the engine. */
-export type CelHandlers = CelCatalogHandlers;
+/** The functions a host answers for — the engine's seam, re-exported so a consumer
+ *  naming it does not have to name the engine — less `plainSchema`, which Telo's own
+ *  definition answers unless the host supplies another. */
+export type CelHandlers = Omit<CelCatalogHandlers, "plainSchema"> & Partial<Pick<CelCatalogHandlers, "plainSchema">>;
 
 const stub = (name: string) => () => {
   throw new Error(
     `${name}() is not available in this environment. ` +
       `Construct StaticAnalyzer or Loader with celHandlers to enable it.`,
   );
+};
+
+/**
+ * The handlers every Telo host supplies alike, so this package installs them unless a host
+ * replaces one: `plainSchema` is the SDK's plain form of a schema, read from the value-type
+ * entries, and reaches no platform facility.
+ */
+const TELO_HANDLERS: Pick<CelCatalogHandlers, "plainSchema"> = {
+  plainSchema: (schema) => plainSchemaOfValue(schema) as ReturnType<CelCatalogHandlers["plainSchema"]>,
 };
 
 /**
@@ -40,7 +53,7 @@ const stub = (name: string) => () => {
  * throw instead, keeping the message this package has always produced for a caller that
  * built an analyzer-only environment and then evaluated through it.
  */
-const STUB_HANDLERS: CelHandlers = {
+const STUB_HANDLERS: Omit<CelHandlers, "plainSchema"> = {
   sha256: stub("sha256"),
   md5: stub("md5"),
   sha1: stub("sha1"),
@@ -89,12 +102,20 @@ export function celBuiltinFunctions(): ReturnType<CelEnvironment["definitions"]>
  */
 export const CATALOG_PLACEHOLDERS: Readonly<Record<string, string>> = catalogPlaceholders;
 
-/** Telo's dialect: the language, the function catalog, every value type's CEL face, and
- *  the live `Stream` type. */
+/**
+ * The catalog libraries Telo's dialect answers itself, under every host, in the
+ * `{ name: version }` form of `Telo.CelEnvironment.libraries`: their functions need no
+ * running host, so an expression evaluated before boot may call them. Data, read in place
+ * by both templating twins; `buildCelEnvironment` installs a real handler for each member.
+ */
+export const DIALECT_SUPPLIED_LIBRARIES: SuppliedLibraries = dialectSuppliedLibraries;
+
+/** Telo's dialect: the language, the function catalog (its `plainSchema` handler the SDK's
+ *  unless `handlers` replaces it), every value type's CEL face, and the live `Stream` type. */
 export function buildCelEnvironment(handlers: Partial<CelHandlers> = {}): CelEnvironment {
   const environment = buildCelLanguageEnvironment();
   registerFunctionCatalog(environment, {
-    handlers: { ...STUB_HANDLERS, ...handlers },
+    handlers: { ...STUB_HANDLERS, ...TELO_HANDLERS, ...handlers },
     placeholders: CATALOG_PLACEHOLDERS,
   });
   registerValueTypes(environment);

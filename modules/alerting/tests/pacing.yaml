@@ -1,0 +1,84 @@
+# Pacing: a new group waits `groupWait` before its first notification, a change
+# waits for `groupInterval` after the last one, an unchanged group is told again
+# after `repeatInterval`, and acknowledging every alert stops the repeats.
+kind: Telo.Application
+metadata:
+  name: AlertingPacing
+  version: 1.0.0
+  description: One group paced by groupWait, groupInterval and repeatInterval, then acknowledged.
+imports:
+  Alerting: ../
+  Fixture: ./__fixtures__/memory-store
+  Timer: ../../timer
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Inbox
+metadata: { name: pager }
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page:
+    invoke: !ref pager
+    inputs: { services: !cel "join(sort(notification.alerts.map(a, a.labels.service)), ',')" }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall, groupBy: [alertname], groupWait: 400ms, groupInterval: 800ms, repeatInterval: 1500ms }
+---
+kind: Alerting.PostAlerts
+metadata: { name: post }
+manager: !ref manager
+---
+kind: Fixture.Received
+metadata: { name: paged }
+inbox: !ref pager
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Alerting.Dispatcher
+    metadata: { name: dispatcher }
+    manager: !ref manager
+targets: [!ref dispatcher]
+steps:
+  - name: first
+    invoke: !ref post
+    inputs: { alerts: [{ labels: { alertname: Slow, service: a }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - { name: early, invoke: { kind: Timer.Delay }, inputs: { duration: 150ms } }
+  - { name: waiting, invoke: !ref paged }
+  - { name: heldByGroupWait, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.waiting.result.calls", expected: 0 } }
+  - { name: paged, invoke: !ref paged }
+  - name: untilFirst
+    while: !cel "size(steps.paged.result.accepted) < 1"
+    maxIterations: 200
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: paged, invoke: !ref paged }
+  - name: second
+    invoke: !ref post
+    inputs: { alerts: [{ labels: { alertname: Slow, service: b }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - { name: soon, invoke: { kind: Timer.Delay }, inputs: { duration: 150ms } }
+  - { name: changed, invoke: !ref paged }
+  - { name: heldByGroupInterval, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.changed.result.calls", expected: 1 } }
+  - name: untilRepeated
+    while: !cel "size(steps.paged.result.accepted) < 3"
+    maxIterations: 300
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - { name: paged, invoke: !ref paged }
+  - name: acknowledged
+    invoke: { kind: Alerting.Acknowledge, manager: !ref manager }
+    inputs: { matchers: [{ label: alertname, op: "=", value: Slow }], actor: { kind: user, id: ada } }
+  - { name: quiet, invoke: { kind: Timer.Delay }, inputs: { duration: 1800ms } }
+  - { name: final, invoke: !ref paged }
+  - name: pages
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.final.result.accepted.map(p, p.services)"
+      expected: ["a", "a,b", "a,b"]

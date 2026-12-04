@@ -46,7 +46,7 @@ expect:
     - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/clearUnknown at 'clearAnswerOn[1]': clears its answers on a property the model does not declare" }
     - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/bareObject at 'fields[0]': lists a property no control can enter" }
     - { code: CEL_UNKNOWN_FIELD, message: "Ui.Form/resultTypo: !cel: 'result.titel' is not defined (available: id, name)" }
-    - { code: REFERENCE_KIND_MISMATCH, message: "Ui.Form/effectNotAnEffect: reference at 'onSuccess[0]' → 'Ui.Dialog' does not implement 'Ui.Effect'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Ui.Form/effectNotAnEffect: reference at 'onSuccess[0]' → 'Ui.Dialog' (capability 'Telo.Provider') does not implement 'Ui.Effect'" }
     - { code: CEL_UNKNOWN_FIELD, message: "Ui.Form/answerTypo: !cel: 'result.titel' is not defined (available: kind, files, id)" }
     - { code: UNDEFINED_KIND, message: "No Telo.Definition found for kind 'Ui.Action'" }
     - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.Query/formless: !cel: 'form' is not available here: the query names no form in `form`." }

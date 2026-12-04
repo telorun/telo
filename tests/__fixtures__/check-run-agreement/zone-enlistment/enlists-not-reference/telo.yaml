@@ -1,0 +1,19 @@
+# Enlists a field that holds a string, not a reference.
+kind: Telo.Library
+metadata:
+  name: EnlistsNotReference
+  version: 1.0.0
+  description: Fixture kind enlisting a field that is no reference.
+exports: { kinds: [Labelled] }
+---
+kind: Telo.Definition
+metadata:
+  name: Labelled
+  description: A provider whose enlistment starts at a string field.
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./kind.mjs#Labelled]
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-zone-enlists: /label
+  properties: { label: { type: string } }

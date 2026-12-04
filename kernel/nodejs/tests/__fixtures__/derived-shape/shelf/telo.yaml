@@ -1,0 +1,44 @@
+# A body declaring a slot-less derived shape inline where it is used, in an
+# inline declaration of its own.
+kind: Telo.Library
+metadata: { name: DerivedShapeShelf }
+exports: { kinds: [Shelf] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Unit }
+schema: { type: object, properties: { label: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Stamped }
+capability: Telo.Type
+schema:
+  type: object
+  x-telo-synthesized-schema: { add: { schema: { $ref: "telo://Self/Unit" } }, name: day, schema: { type: string }, required: true }
+---
+kind: Telo.Definition
+metadata: { name: Probe }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Probe]
+schema:
+  type: object
+  required: [model]
+  properties: { model: { x-telo-ref: { kind: Telo.Type, use: schema } } }
+---
+kind: Telo.Definition
+metadata: { name: Relay }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Relay]
+schema:
+  type: object
+  required: [target]
+  properties: { target: { x-telo-ref: { kind: Self.Probe, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Shelf }
+capability: Telo.Invocable
+schema: { type: object }
+resources:
+  - kind: Self.Relay
+    metadata: { name: relay }
+    target: { kind: Self.Probe, model: { kind: Self.Stamped } }
+invoke: !ref relay

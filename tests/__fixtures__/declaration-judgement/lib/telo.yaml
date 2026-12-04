@@ -1,0 +1,96 @@
+kind: Telo.Library
+metadata:
+  name: Acme
+  version: 1.0.0
+  description: >-
+    Test fixture for declaration judgement: jobs calling handlers and posting
+    on boards, a templated job kind, and a handler the library keeps to itself.
+lang: en
+exports: { kinds: [Handler, Board, Job], resources: [libraryJob] }
+---
+kind: Telo.Definition
+metadata: { name: Handler }
+capability: Telo.Invocable
+controllers: [pkg:npm/none@0.0.0]
+inputType: { type: object, required: [id], properties: { id: { type: string } } }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { label: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Board }
+capability: Telo.Provider
+controllers: [pkg:npm/none@0.0.0]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { open: { type: boolean } }
+  x-telo-referrer-rules:
+    - referrer: Self.Job
+      condition: !cel "referrer.name != 'closed'"
+      code: BOARD_NAME_RESERVED
+      message: posts under the name 'closed', which a board reserves
+---
+kind: Telo.Definition
+metadata: { name: Relay }
+capability: Telo.Invocable
+controllers: [pkg:npm/none@0.0.0]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { target: { x-telo-ref: { kind: Self.Handler, use: call } } }
+---
+# Calls a handler with its arguments when its condition holds, and posts on a board.
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Invocable
+schema:
+  type: object
+  additionalProperties: false
+  required: [handler, board, name]
+  properties:
+    handler: { x-telo-ref: { kind: Self.Handler, use: call, inputs: /args } }
+    args: { type: object, default: {} }
+    board: { x-telo-ref: { kind: Self.Board, use: dependency } }
+    name: { type: string }
+    when:
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          event:
+            type: object
+            additionalProperties: false
+            properties: { id: { type: string }, size: { type: integer } }
+    title:
+      $ref: "telo://manifest#/$defs/Text"
+      x-telo-text-values: { count: { type: integer } }
+  x-telo-resource-rules:
+    - condition: !cel "self.name.size() <= 12"
+      code: JOB_NAME_TOO_LONG
+      message: has a name longer than twelve characters
+    - coReferrers: /board
+      condition: !cel "!coReferrers.exists(o, o.name == self.name)"
+      code: JOB_NAME_DUPLICATE
+      message: claims a name another job on this board claims
+resources:
+  - kind: Self.Relay
+    metadata: { name: relay }
+    target: !cel "self.handler"
+invoke: !ref relay
+---
+kind: Self.Handler
+metadata: { name: internalHandler }
+label: internal
+---
+kind: Self.Board
+metadata: { name: libraryBoard }
+---
+kind: Self.Job
+metadata: { name: libraryJob }
+handler: !ref internalHandler
+board: !ref libraryBoard
+name: library
+args: { id: "1" }

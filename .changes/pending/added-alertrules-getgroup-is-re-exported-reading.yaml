@@ -1,0 +1,4 @@
+units:
+  modules/alert-rules-sqlite: Added
+  modules/alert-rules-postgres: Added
+body: "`AlertRules.GetGroup` is re-exported, reading a saved rule group whole by version."

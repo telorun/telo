@@ -1,3 +1,4 @@
+import { importerDefResolver } from "./extends-resolution.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isEntryOwned } from "./entry-ownership.js";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -50,8 +51,7 @@ export function validateProviderCoherence(
     const label = `${m.kind}/${name}`;
 
     const md = m as Record<string, unknown>;
-    const resolveDef: DefResolver = (k) =>
-      registry.resolve(aliases.resolveKind(k) ?? k) ?? registry.resolve(k);
+    const resolveDef: DefResolver = importerDefResolver(registry, aliases);
     // The INHERITED capability, not the declared one: an `extends` child writes
     // none of its own, so reading `md.capability` reported a child that inherits
     // `Telo.Provider` and declares `provide:` as PROVIDE_ON_NON_PROVIDER

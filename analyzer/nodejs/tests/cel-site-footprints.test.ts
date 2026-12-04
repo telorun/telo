@@ -666,6 +666,8 @@ describe("the per-site model's boundary", () => {
       "template-consumer-expansion.ts",
       // Its variant labels through the cover; converted in card 3c-7.
       "template-definition-check.ts",
+      // Calls into a template's dispatch entry, each edge under its condition.
+      "template-dispatch-edges.ts",
       // The one body expansion, lifted for the forward views.
       "template-expansion.ts",
       // The one forward-view builder, lifted over the union.

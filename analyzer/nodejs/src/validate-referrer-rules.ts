@@ -22,6 +22,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { ruleKindsProblems } from "./rule-kinds.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { MODULE_CALL_DISPATCH_KEY, type ModuleCallDispatch } from "@telorun/templating";
 import type { CallableFlags } from "./callable-flags.js";
@@ -244,6 +245,10 @@ export function validateReferrerRuleDeclarations(
     validateCoReferrersDeclaration(entry, at, issue, context);
     validateResolveDeclaration(entry, at, issue, context);
     validateResolveSelfDeclaration(entry, at, issue, context);
+    if (entry.kinds !== undefined) {
+      const named = typeof entry.code === "string" && entry.code.length > 0 ? entry.code : String(index);
+      for (const problem of ruleKindsProblems(entry.kinds, named)) issue(`${at}${problem.at}`, problem.message);
+    }
 
     if (condition) {
       for (const refusal of conditionRefusals(condition, context.moduleNames, referrerRuleBindings(entry))) {
@@ -564,6 +569,7 @@ export function evaluateReferrerRuleAt(
   const scope: Record<string, unknown> = {
     ...always,
     ...(context.functions ? { [MODULE_CALL_DISPATCH_KEY]: context.functions } : {}),
+    ...(rule.kinds ? { kinds: rule.kinds } : {}),
   };
   if (rule.peers !== undefined) {
     const bound = context.peerBinder

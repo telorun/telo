@@ -1,0 +1,118 @@
+# Any invocable answering `{ samples }` is a rule source: a sequence over one SQL
+# query maps its rows to samples with CEL, and a sequence combining two queries
+# does the same over both, each driving an alerting rule with no rule-specific
+# module.
+kind: Telo.Application
+metadata:
+  name: AlertRulesSqlSource
+  version: 1.0.0
+  description: Sequences over SQLite as alerting rule sources.
+lang: en
+imports:
+  AlertRules: ../
+  Fixture: ./__fixtures__/memory-store
+  Sql: ../../sql
+  SQLite: ../../sqlite
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Telo.JsonSchema
+metadata: { name: Backlog }
+schema:
+  type: object
+  additionalProperties: false
+  required: [samples]
+  properties:
+    samples:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [labels, value]
+        properties: { labels: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }, value: { type: integer } }
+---
+kind: Telo.Sequence
+metadata: { name: queueDepth }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [time], properties: { time: { x-telo-type: Telo.Timestamp } } } }
+outputType: !ref Backlog
+steps:
+  - name: rows
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT queue, count(*) AS depth FROM jobs GROUP BY queue" }
+outputs:
+  samples: !cel "steps.rows.result.rows.map(r, {'labels': {'queue': r.queue}, 'value': r.depth})"
+---
+kind: Telo.Sequence
+metadata: { name: combinedDepth }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [time], properties: { time: { x-telo-type: Telo.Timestamp } } } }
+outputType: !ref Backlog
+steps:
+  - name: jobs
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT queue, count(*) AS depth FROM jobs GROUP BY queue" }
+  - name: retries
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT queue, count(*) AS depth FROM retries GROUP BY queue" }
+outputs:
+  samples: !cel >-
+    steps.jobs.result.rows.map(r, {'labels': {'queue': r.queue}, 'value': r.depth})
+    + steps.retries.result.rows.map(r, {'labels': {'queue': r.queue + '-retry'}, 'value': r.depth})
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+kind: AlertRules.RuleGroup
+metadata: { name: backlog }
+store: !ref store
+name: backlog
+interval: 100ms
+rules:
+  - kind: AlertRules.AlertingRule
+    name: DeepQueue
+    source: !ref queueDepth
+    condition: !cel "sample.labels.queue == 'mail' && sample.value > 1"
+    labels: { queue: !cel "sample.labels.queue" }
+    annotations: { summary: "{$queue} holds {$value} jobs" }
+  - kind: AlertRules.AlertingRule
+    name: DeepAnyQueue
+    source: !ref combinedDepth
+    condition: !cel "sample.value > 2"
+    labels: { queue: !cel "sample.labels.queue" }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - { name: jobs, invoke: { kind: Sql.Command, connection: !ref db }, inputs: { sql: "CREATE TABLE jobs (queue TEXT NOT NULL)" } }
+  - { name: retries, invoke: { kind: Sql.Command, connection: !ref db }, inputs: { sql: "CREATE TABLE retries (queue TEXT NOT NULL)" } }
+  - name: fill
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "INSERT INTO jobs VALUES ('mail'), ('mail'), ('mail'), ('sms')" }
+  - name: fillRetries
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: "INSERT INTO retries VALUES ('mail'), ('mail'), ('mail')" }
+  - { name: evaluation, invoke: !ref evaluated, inputs: { group: backlog } }
+  - name: alerts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.evaluation.result.series.map(s, [s.rule, s.labels.queue, s.annotations])"
+      expected:
+        - [DeepAnyQueue, mail, {}]
+        - [DeepAnyQueue, mail-retry, {}]
+        - [DeepQueue, mail, { summary: mail holds 3 jobs }]

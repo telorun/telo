@@ -1,0 +1,6 @@
+units:
+  kernel: Added
+body: The kernel navigates a template body's indexed forward (`self.labels[src.key]`,
+  `self.titles[n.index]`) off the loop binding the expression was closed over, handing
+  the entry the member — references included — that `telo check` judged, and nothing
+  where it is absent.

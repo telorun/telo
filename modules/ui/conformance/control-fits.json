@@ -433,6 +433,321 @@
       },
       "operator": "absent",
       "fits": false
+    },
+    {
+      "name": "auto enters a union with one scalar branch",
+      "control": "auto",
+      "property": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "operator": null,
+      "fits": true
+    },
+    {
+      "name": "auto enters a nullable union of one scalar branch",
+      "control": "auto",
+      "property": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "operator": null,
+      "fits": true
+    },
+    {
+      "name": "auto enters no union of two scalar branches",
+      "control": "auto",
+      "property": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          }
+        ]
+      },
+      "operator": null,
+      "fits": false
+    },
+    {
+      "name": "auto enters no union of objects",
+      "control": "auto",
+      "property": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        ]
+      },
+      "operator": null,
+      "fits": false
+    },
+    {
+      "name": "select enters a union with one enum branch",
+      "control": "select",
+      "property": {
+        "anyOf": [
+          {
+            "enum": [
+              "a",
+              "b"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "operator": null,
+      "fits": true
+    },
+    {
+      "name": "select enters no union of two enum branches",
+      "control": "select",
+      "property": {
+        "anyOf": [
+          {
+            "enum": [
+              "a"
+            ]
+          },
+          {
+            "enum": [
+              "b"
+            ]
+          }
+        ]
+      },
+      "operator": null,
+      "fits": false
+    },
+    {
+      "name": "toggle enters a union with one boolean branch",
+      "control": "toggle",
+      "property": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "operator": null,
+      "fits": true
+    },
+    {
+      "name": "a filter control judges a union by its one fitting branch",
+      "control": "auto",
+      "property": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "operator": "eq",
+      "fits": true
+    },
+    {
+      "name": "auto enters a bounded duration, written as the text of its grammar",
+      "control": "auto",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Duration",
+          "minimum": "0s"
+        }
+      },
+      "operator": null,
+      "fits": true
+    },
+    {
+      "name": "a filter on a bounded duration compares with gt",
+      "control": "auto",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Duration",
+          "minimum": "0s"
+        }
+      },
+      "operator": "gt",
+      "fits": true
+    },
+    {
+      "name": "select enters no duration",
+      "control": "select",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Duration",
+          "minimum": "0s"
+        }
+      },
+      "operator": null,
+      "fits": false
+    },
+    {
+      "name": "toggle enters no duration",
+      "control": "toggle",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Duration",
+          "minimum": "0s"
+        }
+      },
+      "operator": null,
+      "fits": false
+    },
+    {
+      "name": "slider enters no bounded duration",
+      "control": "slider",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Duration",
+          "minimum": "0s"
+        }
+      },
+      "operator": null,
+      "fits": false
+    },
+    {
+      "name": "tags enters no single duration",
+      "control": "tags",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Duration",
+          "minimum": "0s"
+        }
+      },
+      "operator": null,
+      "fits": false
+    },
+    {
+      "name": "auto enters a list of durations",
+      "control": "auto",
+      "property": {
+        "type": "array",
+        "items": {
+          "x-telo-type": "Telo.Duration"
+        }
+      },
+      "operator": null,
+      "fits": true
+    },
+    {
+      "name": "tags enters a list of durations",
+      "control": "tags",
+      "property": {
+        "type": "array",
+        "items": {
+          "x-telo-type": "Telo.Duration"
+        }
+      },
+      "operator": null,
+      "fits": true
+    },
+    {
+      "name": "auto enters a timestamp",
+      "control": "auto",
+      "property": {
+        "x-telo-type": "Telo.Timestamp"
+      },
+      "operator": null,
+      "fits": true
+    },
+    {
+      "name": "auto enters a URL",
+      "control": "auto",
+      "property": {
+        "x-telo-type": "Telo.Url"
+      },
+      "operator": null,
+      "fits": true
+    },
+    {
+      "name": "slider enters a port with a minimum and a maximum",
+      "control": "slider",
+      "property": {
+        "x-telo-type": "Telo.TcpPort",
+        "minimum": 1024,
+        "maximum": 65535
+      },
+      "operator": null,
+      "fits": true
+    },
+    {
+      "name": "auto enters no stream",
+      "control": "auto",
+      "property": {
+        "x-telo-type": "Telo.Stream"
+      },
+      "operator": null,
+      "fits": false
+    },
+    {
+      "name": "tags enters no list of streams",
+      "control": "tags",
+      "property": {
+        "type": "array",
+        "items": {
+          "x-telo-type": "Telo.Stream"
+        }
+      },
+      "operator": null,
+      "fits": false
+    },
+    {
+      "name": "auto enters no union of a duration and a timestamp",
+      "control": "auto",
+      "property": {
+        "anyOf": [
+          {
+            "x-telo-type": "Telo.Duration"
+          },
+          {
+            "x-telo-type": "Telo.Timestamp"
+          }
+        ]
+      },
+      "operator": null,
+      "fits": false
     }
   ]
 }

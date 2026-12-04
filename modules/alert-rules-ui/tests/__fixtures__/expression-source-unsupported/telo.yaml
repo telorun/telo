@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesUiExpressionSourceUnsupported
+  version: 1.0.0
+  description: A source taking an expression, with no field written for it.
+imports:
+  AlertRulesUi: ../../../
+  AlertRules: ../../../../alert-rules
+  Fixture: ../../../../alert-rules/tests/__fixtures__/memory-store
+  Metrics: ../../../../metrics
+  Ui: ../../../../ui
+  Probe: ../../../../ui/tests/__fixtures__/probe
+targets: [!ref main]
+---
+kind: Telo.Value
+metadata: { name: expressionSource }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [time, expr], properties: { time: { x-telo-type: Telo.Timestamp }, expr: { $ref: "telo:Metrics/Expression" } } }
+value: { samples: [] }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+sources: { metrics: !ref expressionSource }
+---
+kind: AlertRulesUi.Api
+metadata: { name: rulesApi }
+ruler: !ref ruler
+---
+kind: AlertRulesUi.Admin
+metadata: { name: rules }
+api: !ref rulesApi
+basePath: /api/rules
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: read, invoke: { kind: Probe.Read, source: !ref rules } }

@@ -1,0 +1,25 @@
+# The template's change is keyed on the store and the `db` it enlists, while its
+# writer is handed `otherDb`: calling the templated resource calls the change, so
+# the requirement reaches the boot targets.
+kind: Telo.Application
+metadata: { name: ZoneTemplateDispatch, version: 1.0.0 }
+imports: { Kinds: ./kinds, Template: ./template, SQLite: ../../../../modules/sqlite }
+targets:
+  - invoke: !ref post
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Connection
+metadata: { name: otherDb }
+file: ":memory:"
+---
+kind: Kinds.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: Template.Post
+metadata: { name: post }
+store: !ref store
+connection: !ref otherDb

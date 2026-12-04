@@ -1,0 +1,61 @@
+kind: Telo.Library
+metadata:
+  name: Prometheus
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Transport]
+  description: >-
+    Serves an application's metrics over the Prometheus HTTP API so Grafana and
+    promtool read them as they read Prometheus, and reads metrics from any
+    server that speaks that API. PromQL queries, series, label and metadata
+    lookups and exemplars are answered by the application's own query engine.
+    One import also gives the instruments, recording and every query kind.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../metrics, HttpClient: ../http-client }
+exports:
+  kinds: [QueryApi, Source, Metrics.Counter, Metrics.UpDownCounter, Metrics.Histogram, Metrics.Gauge, Metrics.ObservableCounter, Metrics.ObservableUpDownCounter, Metrics.ObservableGauge, Metrics.Record, Metrics.Query, Metrics.Evaluate, Metrics.EvaluateRange, Metrics.Series, Metrics.LabelNames, Metrics.LabelValues, Metrics.Metadata, Metrics.Exemplars]
+  resources: [Metrics.Expression, Metrics.dispatchDuration, Metrics.dispatchActive, Metrics.sinkDropped]
+---
+kind: Telo.Definition
+metadata:
+  name: QueryApi
+  description: >-
+    Serves the Prometheus HTTP API below the path it is mounted at: instant and
+    range queries, series, label names and values, metric metadata and
+    exemplars, as GET or form POST, with Prometheus' response envelope and error
+    types. PromQL text is parsed and evaluated over a metric source.
+capability: Telo.Mount
+controllers: [pkg:telo/local/js?path=./nodejs/prometheus.mjs&local_path=./nodejs/src/index.ts#QueryApiController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source:
+      title: Source
+      description: The metrics every request is answered from.
+      x-telo-ref: { kind: Metrics.Source, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: Source
+  description: >-
+    Metrics read from a server that speaks the Prometheus HTTP API, through an
+    HTTP client that carries its address, credential and timeout. Queries over
+    it are evaluated by this application's engine on the raw samples the server
+    returns. Native histograms are not read.
+extends: Metrics.Source
+controllers: [pkg:telo/local/js?path=./nodejs/prometheus.mjs&local_path=./nodejs/src/index.ts#SourceController]
+schema:
+  type: object
+  required: [client, url]
+  properties:
+    client:
+      title: Client
+      description: The HTTP client every request goes through; it carries the credential, headers and timeout.
+      x-telo-ref: { kind: HttpClient.Client, use: dependency }
+    url:
+      title: URL
+      description: Where the server is reached, an absolute URL or a path joined to the client's `baseUrl`; the API's `/api/v1/…` paths are appended to it.
+      type: string

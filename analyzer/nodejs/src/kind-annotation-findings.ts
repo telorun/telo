@@ -7,16 +7,16 @@
  * a named shape its contract names carries for it. Its scope is the kind
  * documents and the named-shape declarations their schemas are built from: a
  * kind document never varies, so each of its own is judged once; a named
- * shape's own `completedWhen` is judged per declaration, as its own choices
- * decide it, reached or not.
+ * shape's own `completedWhen` and `outputTo` are judged per declaration, as its
+ * own choices decide it, reached or not.
  *
  * The three walks that follow references into named shapes read each shape
  * through the named-shape reader (`kind-shape-walk.ts`): the kind's own
  * content once, each class of each shape it reaches once per pointer, and
  * what a walk finds inside a shape held where its class is reached. A shape
  * the walk names directly — the node a reference names, the fields of an
- * object it names — is read per class. An `outputTo` follows its sibling
- * pointer and its member through the shapes on the way (`pathEnds`), and a
+ * object it names — is read per class. An `outputTo` and a `completedWhen`
+ * follow their sibling pointer through the shapes on the way (`pathEnds`), and a
  * shape a contract names carries its value-schema-from annotations per class.
  *
  * A shape of a library imported more than once is read as the classes of
@@ -46,11 +46,12 @@ import {
 } from "./kind-shape-walk.js";
 import type { NamedShapeReader, ShapeEdge } from "./named-shape-reader.js";
 import { isEntryOwned } from "./entry-ownership.js";
-import { contractDeclarer, effectiveContractField, inheritedCapability, type DefResolver } from "./extends-resolution.js";
+import { inheritedCapability, type DefResolver } from "./extends-resolution.js";
 import { contractRoot } from "./kind-contract-findings.js";
 import { registeredDefinitionCopy } from "./resolve-schema-type-refs.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
-import { outputToProblems } from "./output-to-slot.js";
+import { heldOutputToProblems } from "./output-to-slot.js";
+import { schemaExpressionAnnotationProblems } from "./property-name-of.js";
 import { schemaReferenceParts } from "./schema-reference.js";
 import { DiagnosticSeverity } from "./types.js";
 import { withQuotedPath } from "./quoted-place.js";
@@ -232,17 +233,22 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
   };
 
   const out: ReadFinding[] = [];
-  /** A document's misdirected `completedWhen`s, its schema `schema` read once
-   *  within `at`, each held where the shapes on its sibling path hold. */
-  const completedWhen = (m: ResourceManifest, module: string | undefined, schema: Schema | undefined, at: Condition): void => {
+  /** A document's misdirected `completedWhen`s and `outputTo`s, its schema
+   *  `schema` read once within `at`, each held where the shapes on its sibling
+   *  path hold. */
+  const siblingAnnotations = (m: ResourceManifest, module: string | undefined, schema: Schema | undefined, at: Condition): void => {
     const byText = new Map<string, { problem: KindDocumentProblem; slotPath: string; held: Condition }>();
     const reads = {
       everywhere: at,
       follow: (node: Schema, document: Schema, segments: readonly string[], within: Condition) =>
         pathEnds(shapes, kindSchemaOf, node, document, segments, within),
     };
-    for (const { held, slotPath, ...problem } of heldCompletedWhenProblems(schema, `'${String(m.metadata?.name)}'`, "schema", reads)) {
-      const key = JSON.stringify([problem.path, problem.message]);
+    const name = `'${String(m.metadata?.name)}'`;
+    for (const { held, slotPath, ...problem } of [
+      ...heldCompletedWhenProblems(schema, name, "schema", reads),
+      ...heldOutputToProblems(schema, name, "schema", reads),
+    ]) {
+      const key = JSON.stringify([problem.code, problem.path, problem.message]);
       const known = byText.get(key);
       if (known) known.held = space.or(known.held, held);
       else byText.set(key, { problem, slotPath, held });
@@ -255,8 +261,8 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
   const canonicalIn = (schema: unknown, module: string): Schema | undefined => {
     if (!schema || typeof schema !== "object") return undefined;
     const moduleScope = declaringModuleScope(module, scope.aliases, compileScope);
-    const moduleForAlias = (alias: string) => moduleScope.moduleForAlias(alias);
-    return canonicalShapeSchema(withCanonicalRefSentinels(schema, module, moduleForAlias) as Schema, module, moduleForAlias);
+    const declaringModule = (alias: string, name: string) => moduleScope.declaringModule(alias, name);
+    return canonicalShapeSchema(withCanonicalRefSentinels(schema, module, declaringModule) as Schema, module, declaringModule);
   };
 
   const judged = new Set<string>();
@@ -314,7 +320,7 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
         shapes,
         valuesVerdict,
         (access, met) =>
-          schema ? walkTextValues({ node: schema, root: schema, path: at, inner: [], holders: 0 }, access.lookup, { stops: access.stops, met }) : [],
+          schema ? walkTextValues({ node: schema, root: schema, path: at, inner: [], holders: 0, bindings: new Set() }, access.lookup, { stops: access.stops, met }) : [],
         (entry, path, within) => ({ held: within, render: () => textValuesProblemOf(name, entry, path ?? entry.path) }),
       ),
     );
@@ -324,6 +330,7 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
     always("TEXT_KEYS_INVALID", textKeysProblems(name, registered.schema, (kind) => defs.resolve(kind)));
     always("BROWSER_EXPORT_ANNOTATION_INVALID", browserExportAnnotationProblems(name, m.schema));
     always("APPLICATION_SOURCE_ANNOTATION_INVALID", applicationSourceAnnotationProblems(name, m.schema));
+    for (const { code, ...problem } of schemaExpressionAnnotationProblems(name, schema, kindSchemaOf, true)) always(code, [problem]);
     held(
       "PATH_PARAMS_FOR_INVALID",
       walkFindings(
@@ -337,7 +344,7 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
     for (const problem of coReferrerCallProblems(registered, registered.schema, (kind) => defs.resolve(kind), true).problems) {
       always(problem.code, [problem]);
     }
-    completedWhen(m, ownModule, schema, TRUE);
+    siblingAnnotations(m, ownModule, schema, TRUE);
     if (!isEntryOwned(m, scope.rootModules)) continue;
     const entryOwned = (code: string, path: string, message: string): AnalysisDiagnostic => ({
       severity: DiagnosticSeverity.Error,
@@ -364,21 +371,6 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
         out.push({ held: found.held, render: () => [found.quotes === undefined ? diagnostic : withQuotedPath(diagnostic, found.quotes)] });
       }
     };
-
-    merged(
-      outputToProblems(registered, schema, resolveDef, {
-        everywhere: shapes.source.universe,
-        follow: (node, document, segments, within) => pathEnds(shapes, kindSchemaOf, node, document, segments, within),
-        inputContract: (target) => {
-          const declared = effectiveContractField(target, resolveDef, "inputType");
-          if (declared === undefined || declared === null) return undefined;
-          const declarer = contractDeclarer(target, resolveDef, "inputType");
-          const module = (declarer?.metadata as { module?: string } | undefined)?.module;
-          return contractRoot(declared, undefined, module, moduleAliasScope(declarer?.metadata, scope.aliases, scope.aliasesByModule), shapes)?.node;
-        },
-      }).map((problem) => ({ ...problem, quotes: problem.slotPath })),
-      "X_TELO_REF_INVALID_OUTPUT_TO",
-    );
 
     // The value-schema-from annotations a named shape the kind's contract names
     // carries for it: read once per class of the shape, judged against the
@@ -433,7 +425,13 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
       const start = space.and(shapes.source.universe, declaration.condition);
       if (start === FALSE) continue;
       for (const part of splitByReads(space, start, (read) => declaration.project(read))) {
-        if (part.value) completedWhen(part.value, module, canonicalIn(part.value.schema, module), part.condition);
+        if (!part.value) continue;
+        const shapeSchema = canonicalIn(part.value.schema, module);
+        siblingAnnotations(part.value, module, shapeSchema, part.condition);
+        const shapeDoc = part.value;
+        for (const problem of schemaExpressionAnnotationProblems(String(shapeDoc.metadata?.name), shapeSchema, kindSchemaOf, false)) {
+          out.push({ held: part.condition, render: () => [kindDocumentProblemDiagnostic(shapeDoc, module, problem, reach)] });
+        }
       }
     }
   }
@@ -450,7 +448,11 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
       const kindDocument = m.kind === "Telo.Definition" || m.kind === "Telo.Abstract";
       if (!kindDocument && inheritedCapability(defs.resolve(libraryScope.resolveKind(m.kind) ?? m.kind), (k) => defs.resolve(k)) !== "Telo.Type") continue;
       judged.add(key);
-      completedWhen(m, library.module, canonicalIn(m.schema, library.module), TRUE);
+      const librarySchema = canonicalIn(m.schema, library.module);
+      siblingAnnotations(m, library.module, librarySchema, TRUE);
+      for (const problem of schemaExpressionAnnotationProblems(name, librarySchema, kindSchemaOf, kindDocument)) {
+        out.push({ held: TRUE, render: () => [kindDocumentProblemDiagnostic(m, library.module, problem, reach)] });
+      }
     }
   }
   return out;

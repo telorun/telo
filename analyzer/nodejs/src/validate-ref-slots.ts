@@ -37,7 +37,7 @@ import { buildCallGraph, type CallGraph } from "./call-graph.js";
 import { CALLABLE_CAPABILITY, isCallableKind, resolveSignature } from "./callable-signature.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import type { DefResolver } from "./extends-resolution.js";
-import { isRefUse, readOutputTo, readRefSlot, REF_USES, type RefUse } from "./ref-slot.js";
+import { isHolderInputType, isRefUse, isRestInputs, readRefSlot, REF_USES, REST_INPUTS, type RefUse } from "./ref-slot.js";
 import { argumentMapDefaultProblems } from "./argument-map-default.js";
 
 export interface RefSlotIssue {
@@ -50,7 +50,8 @@ export interface RefSlotIssue {
     | "X_TELO_REF_UNKNOWN_KEY"
     | "X_TELO_REF_INVALID_THROWS_THROUGH"
     | "X_TELO_REF_INVALID_OUTPUT_TYPE"
-    | "X_TELO_REF_INVALID_OUTPUT_TO"
+    | "X_TELO_REF_INVALID_INPUT_TYPE"
+    | typeof REST_INPUTS_CODE
     | "X_TELO_REF_INVALID_OBSERVES"
     | "X_TELO_REF_INVALID_COMPLETED_WHEN"
     | "ARGUMENT_MAP_DEFAULT_INVALID";
@@ -192,31 +193,19 @@ function checkAnnotation(
     });
   }
 
-  // Read only in its exact shape, so anything else is silently absent and the
-  // output would feed its sibling unchecked.
-  if (obj.outputTo !== undefined && !readOutputTo(obj.outputTo)) {
+  // Read only as a schema naming its members, so anything else is silently
+  // absent and the author's map would be judged as the whole call.
+  if (obj.inputType !== undefined && !isHolderInputType(obj.inputType)) {
     issues.push({
-      code: "X_TELO_REF_INVALID_OUTPUT_TO",
+      code: "X_TELO_REF_INVALID_INPUT_TYPE",
       manifest,
       path,
       message:
-        `x-telo-ref at '${path}' declares 'outputTo: ${JSON.stringify(obj.outputTo)}', which is not ` +
-        `'{ slot: <JSON Pointer to a sibling reference slot>, member: <input member> }' ` +
-        `(e.g. '{ slot: /verifier, member: presentation }'); anything else reads as absent, so the ` +
-        `target's output would feed that slot unchecked.`,
+        `x-telo-ref at '${path}' declares 'inputType: ${JSON.stringify(obj.inputType)}', which is ` +
+        `not a JSON Schema object naming the members the holder passes under 'properties' ` +
+        `(e.g. '{ properties: { time: { x-telo-type: Telo.Timestamp } } }'); anything else reads as ` +
+        `absent, so the target would be judged as if the author's map were the whole call.`,
     });
-  } else if (obj.outputTo !== undefined) {
-    const extra = Object.keys(obj.outputTo as object).filter((key) => key !== "slot" && key !== "member");
-    if (extra.length > 0) {
-      issues.push({
-        code: "X_TELO_REF_INVALID_OUTPUT_TO",
-        manifest,
-        path,
-        message:
-          `x-telo-ref at '${path}' declares 'outputTo' with unrecognized key${extra.length === 1 ? "" : "s"} ` +
-          `${extra.map((key) => `'${key}'`).join(", ")}. It takes only 'slot' and 'member'.`,
-      });
-    }
   }
 
   // Closed, for the reason the token sets are: a misspelled key is indexed by
@@ -244,6 +233,8 @@ const REF_ANNOTATION_KEYS = new Set([
   "kind",
   "use",
   "inputs",
+  "inputType",
+  "restInputs",
   "completedWhen",
   "throwsThrough",
   "outputType",
@@ -315,6 +306,51 @@ function walkSchema(
   }
 }
 
+export const REST_INPUTS_CODE = "X_TELO_REF_INVALID_REST_INPUTS";
+
+/** A `restInputs` naming no source the remaining inputs come from. */
+export interface RestInputsProblem {
+  readonly code: typeof REST_INPUTS_CODE;
+  /** Schema path of the annotation's carrier, from `at`. */
+  readonly path: string;
+  readonly message: string;
+}
+
+/**
+ * Every `x-telo-ref` of a schema whose `restInputs` is not one of
+ * {@link REST_INPUTS}: read as absent, it would leave a required input the
+ * holder does not pass refused as unsatisfiable. `telo check` reports it at the
+ * kind, the kernel at registration (`ERR_X_TELO_REF_INVALID_REST_INPUTS`).
+ */
+export function restInputsProblems(schema: unknown, at = "schema"): RestInputsProblem[] {
+  const out: RestInputsProblem[] = [];
+  const judge = (annotation: unknown, path: string): void => {
+    if (!annotation || typeof annotation !== "object" || Array.isArray(annotation)) return;
+    const value = (annotation as Record<string, unknown>).restInputs;
+    if (value === undefined || isRestInputs(value)) return;
+    out.push({
+      code: REST_INPUTS_CODE,
+      path,
+      message:
+        `x-telo-ref at '${path}' declares 'restInputs: ${JSON.stringify(value)}', which names no source of the ` +
+        `target's remaining inputs. Known: ${REST_INPUTS.join(", ")} — the inputs the holder does not pass and ` +
+        `the 'inputs:' map does not fill arrive per call as data. Anything else reads as absent, so a required ` +
+        `one would be refused as unsatisfiable.`,
+    });
+  };
+  walkSchema(schema, at, new Set(), new Set(), (node, path) => {
+    judge(node["x-telo-ref"], path);
+    for (const key of ["anyOf", "oneOf"] as const) {
+      const branches = node[key];
+      if (!Array.isArray(branches)) continue;
+      branches.forEach((branch, i) => {
+        if (branch && typeof branch === "object") judge((branch as Record<string, unknown>)["x-telo-ref"], `${path}.${key}[${i}]`);
+      });
+    }
+  });
+  return out;
+}
+
 /** Schema-level checks over one definition/abstract manifest. */
 export function validateRefSlotDeclarations(definition: ResourceManifest): RefSlotIssue[] {
   const issues: RefSlotIssue[] = [];
@@ -357,6 +393,8 @@ export function validateRefSlotDeclarations(definition: ResourceManifest): RefSl
       }
     }
   });
+
+  for (const problem of restInputsProblems(schema)) issues.push({ ...problem, manifest: definition });
 
   for (const problem of argumentMapDefaultProblems(schema as Record<string, any>)) {
     issues.push({

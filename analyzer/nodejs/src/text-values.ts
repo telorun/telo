@@ -24,8 +24,8 @@ import {
 } from "./text-judgement.js";
 import {
   pointerSegments,
-  relativePointerOf,
   renderValuePath,
+  textValuesSourcesOf,
   TEXT_VALUES_ANNOTATION,
   TEXT_VALUES_FOR_ANNOTATION,
   TEXT_VALUES_FROM_ANNOTATION,
@@ -35,6 +35,8 @@ import {
 import { enclosingKeys, placeAt, type ReadReporter } from "./read-place.js";
 
 type Schema = Record<string, any>;
+
+const CONTEXT_ANNOTATION = "x-telo-context";
 
 const isSchema = (node: unknown): node is Schema => !!node && typeof node === "object" && !Array.isArray(node);
 
@@ -49,13 +51,17 @@ export interface TextValuesProblem {
   readonly message: string;
 }
 
-/** Why one declared value cannot be formatted into a message — its schema is not
- *  typed `string`, `integer` or `number` — or undefined when it can. The rule of
- *  every place a text's values are declared. */
+/** Why one declared value cannot be formatted into a message — its schema
+ *  admits something other than a string or a number, or declares nothing —
+ *  or undefined when it can. The rule of every place a text's values are
+ *  declared. */
 export function declaredValueRefusal(name: string, schema: unknown): string | undefined {
-  const type = isSchema(schema) ? schema.type : undefined;
-  if (type === "string" || type === "integer" || type === "number") return undefined;
-  return `'${name}' typed as neither a string nor a number: a message formats only those. Declare it 'type: string', 'integer' or 'number'.`;
+  const { kind } = schemaValueKind(schema);
+  if (kind === "string" || kind === "number") return undefined;
+  return (
+    `'${name}' typed as neither a string nor a number: a message formats only those. Declare it 'type: string', ` +
+    "'integer' or 'number', or an 'enum', 'const' or union of strings and numbers."
+  );
 }
 
 /** The text fragment a node is, or reaches through a `$ref`. */
@@ -116,6 +122,10 @@ export interface TextValuesStart {
   readonly inner: ValuePath;
   /** The objects a value at `node` sits in, out to the walk's root. */
   readonly holders: number | undefined;
+  /** The bindings the `x-telo-context` regions covering `node` declare;
+   *  undefined where the walk does not start at a kind's schema, so which
+   *  regions cover the node is not known. */
+  readonly bindings?: ReadonlySet<string>;
 }
 
 /** A walk that stops at a reference `stops` answers, naming it to `met`. */
@@ -139,7 +149,7 @@ export function textValuesProblems(
   at: ValuePath = ["schema"],
 ): TextValuesProblem[] {
   if (!isSchema(schema)) return [];
-  return walkTextValues({ node: schema, root: schema, path: at, inner: [], holders: 0 }, resolveRef).map((entry) =>
+  return walkTextValues({ node: schema, root: schema, path: at, inner: [], holders: 0, bindings: new Set() }, resolveRef).map((entry) =>
     textValuesProblemOf(kind, entry),
   );
 }
@@ -172,9 +182,12 @@ export function walkTextValues(
     shape: string | undefined,
     inner: ValuePath,
     holders: number | undefined,
+    inherited: ReadonlySet<string> | undefined,
   ): void => {
     if (!isSchema(node) || visited.has(node)) return;
     visited.add(node);
+    const region = isSchema(node[CONTEXT_ANNOTATION]) ? node[CONTEXT_ANNOTATION].properties : undefined;
+    const bindings = inherited && isSchema(region) ? new Set([...inherited, ...Object.keys(region)]) : inherited;
     const step = (key: ValuePath): [ValuePath, ValuePath] => (shape ? [path, [...inner, ...key]] : [[...path, ...key], inner]);
     if (TEXT_VALUES_ANNOTATION in node) {
       const declared = node[TEXT_VALUES_ANNOTATION];
@@ -195,27 +208,45 @@ export function walkTextValues(
       const from = (why: string) => report(path, shape, inner, why, TEXT_VALUES_FROM_ANNOTATION);
       if (fragment !== "Text" && fragment !== "Message") {
         from("on a node that is no text: it names the schema whose required properties a Text or a Message is formatted with, so write it beside the text's `$ref: telo://manifest#/$defs/Text`.");
-      } else if (!relativePointerOf(node[TEXT_VALUES_FROM_ANNOTATION])) {
-        from("as something other than a relative JSON pointer (`0/data` names the sibling `data`).");
-      } else if (TEXT_VALUES_ANNOTATION in node) {
-        from(`beside ${TEXT_VALUES_ANNOTATION}: a text's values are declared one way. Remove one of the two.`);
-      } else if (holders !== undefined && relativePointerOf(node[TEXT_VALUES_FROM_ANNOTATION])!.up >= holders) {
-        const up = relativePointerOf(node[TEXT_VALUES_FROM_ANNOTATION])!.up;
-        from(
-          shape
-            ? `climbing ${up} level${up === 1 ? "" : "s"} from the object holding the text, above the named shape: a relative pointer inside a named shape stays within it.`
-            : `climbing ${up} level${up === 1 ? "" : "s"} from the object holding the text, above the resource.`,
-        );
+      } else {
+        const sources = textValuesSourcesOf(node[TEXT_VALUES_FROM_ANNOTATION]);
+        if (!sources) {
+          from(
+            "as neither a source nor a non-empty list of them: a source is a relative JSON pointer (`0/data` names the sibling `data`) or a scope path naming a binding in scope at the text and its members (`sample/labels`).",
+          );
+        } else if (TEXT_VALUES_ANNOTATION in node) {
+          from(`beside ${TEXT_VALUES_ANNOTATION}: a text's values are declared one way. Remove one of the two.`);
+        } else {
+          for (const source of sources) {
+            if ("relative" in source) {
+              const up = source.relative.up;
+              if (holders === undefined || up < holders) continue;
+              from(
+                shape
+                  ? `climbing ${up} level${up === 1 ? "" : "s"} from the object holding the text, above the named shape: a relative pointer inside a named shape stays within it.`
+                  : `climbing ${up} level${up === 1 ? "" : "s"} from the object holding the text, above the resource.`,
+              );
+            } else if (bindings && !bindings.has(source.scope[0]!)) {
+              from(
+                `naming '${source.scope.join("/")}', whose binding '${source.scope[0]}' no ${CONTEXT_ANNOTATION} region covering the text declares` +
+                  (bindings.size > 0 ? ` (in scope: ${[...bindings].map((b) => `'${b}'`).join(", ")}).` : " — none covers it."),
+              );
+            }
+          }
+        }
       }
     }
     if (isSchema(node.properties)) {
       // A text naming a sibling for its values must name one this object declares.
       for (const [key, child] of Object.entries(node.properties)) {
-        const relative = relativePointerOf(isSchema(child) ? child[TEXT_VALUES_FROM_ANNOTATION] : undefined);
-        if (!relative || relative.up !== 0 || relative.segments.length === 0) continue;
-        if (!Object.hasOwn(node.properties, relative.segments[0]!)) {
-          const [p, i] = step(["properties", key]);
-          report(p, shape, i, `naming '${relative.segments[0]}', which the object holding the text does not declare.`, TEXT_VALUES_FROM_ANNOTATION);
+        for (const source of textValuesSourcesOf(isSchema(child) ? child[TEXT_VALUES_FROM_ANNOTATION] : undefined) ?? []) {
+          if (!("relative" in source)) continue;
+          const relative = source.relative;
+          if (relative.up !== 0 || relative.segments.length === 0) continue;
+          if (!Object.hasOwn(node.properties, relative.segments[0]!)) {
+            const [p, i] = step(["properties", key]);
+            report(p, shape, i, `naming '${relative.segments[0]}', which the object holding the text does not declare.`, TEXT_VALUES_FROM_ANNOTATION);
+          }
         }
       }
       // A text a sibling pairs values with is formatted with those values.
@@ -231,27 +262,27 @@ export function walkTextValues(
       }
       for (const [key, child] of Object.entries(node.properties)) {
         const [p, i] = step(["properties", key]);
-        visit(child, root, p, shape, i, holders === undefined ? undefined : holders + 1);
+        visit(child, root, p, shape, i, holders === undefined ? undefined : holders + 1, bindings);
       }
     }
     for (const mapKey of ["patternProperties", "$defs", "definitions"] as const) {
       if (!isSchema(node[mapKey])) continue;
       for (const [key, child] of Object.entries(node[mapKey])) {
         const [p, i] = step([mapKey, key]);
-        visit(child, root, p, shape, i, mapKey === "patternProperties" && holders !== undefined ? holders + 1 : undefined);
+        visit(child, root, p, shape, i, mapKey === "patternProperties" && holders !== undefined ? holders + 1 : undefined, mapKey === "patternProperties" ? bindings : undefined);
       }
     }
     for (const single of ["additionalProperties", "items", "then", "else"] as const) {
       if (isSchema(node[single])) {
         const [p, i] = step([single]);
-        visit(node[single], root, p, shape, i, single === "additionalProperties" && holders !== undefined ? holders + 1 : holders);
+        visit(node[single], root, p, shape, i, single === "additionalProperties" && holders !== undefined ? holders + 1 : holders, bindings);
       }
     }
     for (const union of ["oneOf", "anyOf", "allOf"] as const) {
       if (Array.isArray(node[union])) {
         node[union].forEach((branch: unknown, index: number) => {
           const [p, i] = step([union, index]);
-          visit(branch, root, p, shape, i, holders);
+          visit(branch, root, p, shape, i, holders, bindings);
         });
       }
     }
@@ -263,26 +294,18 @@ export function walkTextValues(
       const named = resolveSchemaReference(node.$ref, root, resolveRef);
       const id = named?.shape ?? node.$ref;
       const name = parseCanonicalTypeSchemaId(id)?.typeName ?? id;
-      if (named) visit(named.node, named.document, path, shape ?? name, shape ? inner : [], holdersAlong(node.$ref));
+      if (named) visit(named.node, named.document, path, shape ?? name, shape ? inner : [], holdersAlong(node.$ref), bindings);
     }
   };
-  visit(start.node, start.root, start.path, start.shape, start.inner, start.holders);
+  visit(start.node, start.root, start.path, start.shape, start.inner, start.holders, start.bindings);
   return problems;
 }
 
-/** What a property schema admits as a message value, read strictly: only a
- *  value DECLARED a string or a number can fill a placeholder, so one of no
- *  declared type is refused rather than trusted. */
+/** What a property schema admits as a message value, read strictly: a value
+ *  that declares nothing is refused rather than trusted. */
 function dataValueKind(schema: unknown): { kind: MessageValueKind; describe: string } {
-  const type = isSchema(schema) ? schema.type : undefined;
-  const types = (Array.isArray(type) ? type : type === undefined ? [] : [type]) as unknown[];
-  if (types.length === 0) return { kind: "refused", describe: "a value of no declared type" };
-  if (types.every((t) => t === "string")) return { kind: "string", describe: "a string" };
-  if (types.every((t) => t === "integer" || t === "number")) return { kind: "number", describe: "a number" };
-  if (types.every((t) => t === "string" || t === "integer" || t === "number")) {
-    return { kind: "string", describe: "a string or a number" };
-  }
-  return { kind: "refused", describe: `a value declared ${types.join(" or ")}` };
+  const read = schemaValueKind(schema);
+  return read.kind === "unknown" ? { kind: "refused", describe: "a value of no declared type" } : read;
 }
 
 /** The values a text naming `x-telo-text-values-from` is formatted with: each
@@ -292,7 +315,15 @@ export function dataTextValues(schema: unknown): KnownValues {
   if (!isSchema(schema)) return new Map();
   const properties = isSchema(schema.properties) ? schema.properties : {};
   const required = Array.isArray(schema.required) ? schema.required.filter((n): n is string => typeof n === "string") : [];
-  return new Map(required.map((name) => [name, dataValueKind(properties[name])]));
+  const values = new Map(required.map((name) => [name, dataValueKind(properties[name])]));
+  // Every part of an `allOf` holds, so what each requires is a value too.
+  for (const part of Array.isArray(schema.allOf) ? schema.allOf : []) {
+    for (const [name, kind] of dataTextValues(part)) {
+      const known = values.get(name);
+      if (!known || known.kind === "refused") values.set(name, kind);
+    }
+  }
+  return values;
 }
 
 /** A text judged against the values its sibling data schema guarantees. */
@@ -301,12 +332,51 @@ export function judgeDataValues(
   schema: unknown,
   dataPath: ValuePath,
 ): TextProblem[] {
-  const known = dataTextValues(schema);
-  const names = [...known.keys()];
+  return judgeSourcedValues(message, [{ label: `'${renderValuePath(dataPath)}'`, values: dataTextValues(schema), data: true }]);
+}
+
+/** What one source of `x-telo-text-values-from` supplies: its values, or
+ *  `undefined` where its type is not known. */
+export interface SourcedValues {
+  /** How the source is named in advice (`'data'`, `'sample/labels'`). */
+  readonly label: string;
+  readonly values: KnownValues | undefined;
+  /** Set for a relative pointer's data schema, whose values are its required
+   *  properties. */
+  readonly data?: true;
+}
+
+/** The values a scope-path source supplies from the schema it types to: an
+ *  object's required properties, or one value named by the path's last segment. */
+export function scopeSourceValues(segments: readonly string[], schema: Schema): KnownValues {
+  const isObject = schema.type === "object" || (schema.type === undefined && isSchema(schema.properties));
+  if (isObject) return dataTextValues(schema);
+  return new Map([[segments[segments.length - 1]!, dataValueKind(schema)]]);
+}
+
+/**
+ * A text judged against the values its sources supply, merged in written order
+ * — a later name replacing an earlier one. A source whose type is not known
+ * leaves the text's placeholders unjudged.
+ */
+export function judgeSourcedValues(
+  message: Parameters<typeof judgeValues>[0],
+  sources: readonly SourcedValues[],
+): TextProblem[] {
+  if (sources.some((source) => source.values === undefined)) return [];
+  const merged = new Map<string, ReturnType<KnownValues["get"]> & {}>();
+  for (const source of sources) for (const [name, kind] of source.values!) merged.set(name, kind);
+  const known: KnownValues = merged;
+  const each = sources.map((source) => {
+    const names = [...source.values!.keys()];
+    return `${source.label} ${names.length === 0 ? "gives none" : `gives ${names.map((name) => `{$${name}}`).join(", ")}`}`;
+  });
   const advice =
-    `this text is formatted with the required properties of '${renderValuePath(dataPath)}'` +
-    (names.length === 0 ? ", which declares none" : `: ${names.map((name) => `{$${name}}`).join(", ")}`) +
-    " — name only those, or declare the property and list it under required";
+    sources.length === 1 && sources[0]!.data
+      ? `this text is formatted with the required properties of ${sources[0]!.label}` +
+        (known.size === 0 ? ", which declares none" : `: ${[...known.keys()].map((name) => `{$${name}}`).join(", ")}`) +
+        " — name only those, or declare the property and list it under required"
+      : `this text is formatted with the values its sources give — ${each.join("; ")} — name only those`;
   return judgeValues(message, known).map((problem) =>
     problem.code === "MESSAGE_PLACEHOLDER_UNBOUND" ? { ...problem, message: `${problem.message}, but ${advice}` } : problem,
   );

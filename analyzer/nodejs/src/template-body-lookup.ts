@@ -154,6 +154,7 @@ export function bodyDeclarationRequests(
     callables: () => requests.callables(),
     catchScope: () => requests.catchScope(),
     referrersOf: (m) => requests.referrersOf(m),
+    declaredInModule: (module) => requests.declaredInModule(module),
     ...(requests.holdsContentOf ? { holdsContentOf: (m: ResourceManifest) => requests.holdsContentOf!(m) } : {}),
     ...(requests.shapes ? { shapes: requests.shapes } : {}),
   };

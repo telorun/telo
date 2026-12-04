@@ -1,3 +1,4 @@
+import { importerDefResolver } from "./extends-resolution.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isEntryOwned } from "./entry-ownership.js";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -179,8 +180,7 @@ export function validateExtends(
               // extended. What inheritance must NOT do is change the lifecycle
               // role — a child that restates `capability` differently from an
               // ancestor is a hard error (no silent capability change).
-              const resolveDef: DefResolver = (k) =>
-                registry.resolve(aliases.resolveKind(k) ?? k) ?? registry.resolve(k);
+              const resolveDef: DefResolver = importerDefResolver(registry, aliases);
               // Only a roster role is compared: any other value is the roster's
               // one diagnostic (`CAPABILITY_UNKNOWN`), not a second one here.
               const ownCap = (m as { capability?: unknown }).capability;

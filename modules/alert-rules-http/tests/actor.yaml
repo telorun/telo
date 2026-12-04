@@ -1,0 +1,124 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesHttpActor
+  version: 1.0.0
+  description: |
+    A rule group saved through a mount that authenticates its callers is saved
+    by the request's principal; one saved through an anonymous mount is saved
+    by the system acting through the API.
+lang: en
+imports:
+  AlertRulesHttp: ../
+  AlertRules: ../../alert-rules
+  Fixture: ../../alert-rules/tests/__fixtures__/memory-store
+  AuthBasic: ../../auth-basic
+  Identity: ../../identity
+  Crypto: ../../crypto
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+secrets:
+  aliceHash: { env: ALERT_RULES_HTTP_ACTOR_ALICE_HASH, type: string, default: "$2a$04$bWQ5OzYiRTH.LdL6b33ZJuPX1wW1ae1I6UZ2AOsrVwTEZZpEt2lUy" }
+targets: [!ref test]
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: Identity.DeclaredUsers
+metadata: { name: users }
+hasher: !ref hasher
+users:
+  alice: { passwordHash: !cel "secrets.aliceHash" }
+---
+kind: AuthBasic.Verifier
+metadata: { name: basic }
+passwords: !ref users
+realm: Rules
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: Fixture.FeedSource
+metadata: { name: feedSource }
+feed: !ref feed
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: http://127.0.0.1:19540
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [!ref manager]
+sources: { feed: !ref feedSource }
+---
+kind: AlertRulesHttp.Api
+metadata: { name: api }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19540 }
+    mounts:
+      - path: /open
+        mount: !ref api
+        authentication: { anonymous: allow }
+      - path: /secured
+        mount: !ref api
+        authentication:
+          verifiers:
+            - verifier: !ref basic
+              from: { kind: Http.FromBasic }
+targets: [!ref server]
+steps:
+  - name: saveAnonymous
+    invoke: !ref call
+    inputs:
+      url: /open/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json }
+      body: '{"group":{"name":"open","interval":"1h","rules":[{"type":"alerting","name":"r","source":"feed","condition":"sample.value > 1.0"}]}}'
+  # alice:alice-pass
+  - name: saveAsAlice
+    invoke: !ref call
+    inputs:
+      url: /secured/api/v1/rule-groups
+      method: POST
+      headers: { content-type: application/json, authorization: "Basic YWxpY2U6YWxpY2UtcGFzcw==" }
+      body: '{"group":{"name":"secured","interval":"1h","rules":[{"type":"alerting","name":"r","source":"feed","condition":"sample.value > 1.0"}]}}'
+  - name: anonymousRefused
+    invoke: !ref call
+    inputs: { url: /secured/api/v1/rules }
+  - name: openVersion
+    invoke: !ref call
+    inputs: { url: /open/api/v1/rule-groups/open/rules/r }
+  - name: securedVersion
+    invoke: !ref call
+    inputs: { url: /open/api/v1/rule-groups/secured/rules/r }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        saved: !cel "[steps.saveAnonymous.result.status, steps.saveAsAlice.result.status]"
+        actors: !cel "[steps.openVersion.result.body.actor, steps.securedVersion.result.body.actor]"
+        anonymousRefused: !cel "steps.anonymousRefused.result.status"
+      expected:
+        saved: [200, 200]
+        actors: [{ kind: system, id: http }, { kind: user, id: alice }]
+        anonymousRefused: 401

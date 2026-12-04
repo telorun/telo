@@ -1,0 +1,13 @@
+# The announcer imports the isolated topic library too, so its announce names
+# the topic of another instance than the one `onJoined` listens on.
+kind: Telo.Application
+metadata: { name: TwiceImportedTopic }
+imports: { Co: ../kinds, Topic: ./topic, Announcer: ./announcer }
+targets:
+  - invoke: !ref Announcer.announce
+    inputs: { userId: u1 }
+---
+kind: Co.Listener
+metadata: { name: onJoined }
+topic: !ref Topic.Joined
+invoke: { kind: Co.Guarded }

@@ -1,0 +1,115 @@
+# A query scans a table's columns and groups them; a rule reads each row the
+# query streams. What a row's labels hold is synthesized from the expression.
+kind: Telo.Library
+metadata: { name: Acme, lang: en }
+exports: { kinds: [Table, Query, Rule, Probe], resources: [Expression] }
+---
+kind: Telo.Definition
+metadata: { name: Table }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    columns:
+      x-telo-ref: { kind: Telo.Type, use: schema }
+      default: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Expression }
+schema:
+  oneOf:
+    - type: object
+      required: [scan]
+      additionalProperties: false
+      properties:
+        scan:
+          anyOf:
+            - { type: string }
+            - x-telo-ref: { kind: Self.Table, use: dependency }
+      x-telo-synthesized-schema: { from: 0/scan/columns }
+    - type: object
+      required: [group, of]
+      additionalProperties: false
+      properties:
+        group:
+          type: array
+          items: { type: string, x-telo-property-name-of: { from: 2/of } }
+        of: { $ref: "telo://Self/Expression" }
+      x-telo-synthesized-schema: { pick: { from: 0/of }, names: { at: 0/group } }
+    - type: object
+      required: [tag, of]
+      additionalProperties: false
+      properties:
+        tag: { type: string }
+        of: { $ref: "telo://Self/Expression" }
+      x-telo-synthesized-schema: { add: { from: 0/of }, name: { at: 0/tag }, schema: { type: string }, required: false }
+---
+kind: Telo.Definition
+metadata: { name: Query }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+inputType: { type: object }
+outputType:
+  x-telo-type:
+    name: Telo.Stream
+    of:
+      type: object
+      required: [labels, value]
+      additionalProperties: false
+      properties:
+        labels: { type: object, x-telo-value-schema-from: /expr }
+        value: { type: number }
+schema:
+  type: object
+  additionalProperties: false
+  required: [expr]
+  properties:
+    expr: { $ref: "telo://Self/Expression" }
+---
+kind: Telo.Definition
+metadata: { name: Rule }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties:
+    source: { x-telo-ref: { kind: Self.Query, use: call } }
+    condition:
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          sample: { x-telo-context-ref-from: source/outputType/*, x-telo-context-eval: runtime }
+    annotations:
+      type: object
+      x-telo-context:
+        type: object
+        properties:
+          sample: { x-telo-context-ref-from: source/outputType/*, x-telo-context-eval: runtime }
+      additionalProperties:
+        $ref: "telo://manifest#/$defs/Text"
+        x-telo-text-values-from: [sample/labels, sample/value]
+---
+# Reads a query's expression directly: as a property map, and as one value.
+kind: Telo.Definition
+metadata: { name: Probe }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    source: { x-telo-ref: { kind: Self.Query, use: call } }
+    check:
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          labels: { type: object, x-telo-context-from: source/expr }
+          row: { x-telo-context-ref-from: source/expr, x-telo-context-eval: runtime }

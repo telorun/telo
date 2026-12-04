@@ -1,0 +1,6 @@
+units:
+  apps/hub: Added
+  apps/authoring-agent: Added
+body: "The library design guidance covers events a contract library declares for its
+  implementations to announce: that library is lifecycle: shared, the implementing kind
+  announces from its template body, and the application declares no emit."

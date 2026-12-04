@@ -1,0 +1,16 @@
+# A library declaring a counter whose attribute is named like a label the query view fills.
+kind: Telo.Library
+metadata: { name: ReservedAttributeLib, version: 1.0.0, description: Declares an instrument with a reserved attribute name. }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../.. }
+exports: { kinds: [] }
+---
+kind: Metrics.Counter
+metadata: { name: tagged }
+name: shop.tagged
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { instance: { type: string } }

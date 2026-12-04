@@ -1,0 +1,10 @@
+units:
+  modules/metrics: Added
+  modules/prometheus: Added
+body: "Every metrics read operation answers an object that can grow: Metrics.Query and
+  Evaluate answer { samples } (the stream), EvaluateRange, Series and Exemplars answer {
+  series }, LabelNames { names } and LabelValues { values }, and an observable
+  instrument's observe answers { measurements: [{ attributes, value }] } from any
+  executable, so a Telo.Sequence over SQL can report a queue depth. Breaking: read
+  steps.<name>.result.samples (and .series, .names, .values) instead of the bare list or
+  stream, and wrap an observe value in { measurements }."

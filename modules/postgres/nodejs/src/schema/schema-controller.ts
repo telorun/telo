@@ -7,9 +7,10 @@ import {
   type DeclaredTable,
   type ReclaimPolicy,
   type SqlConnection,
-  type SqlFragments,
+  SqlFragments,
   type SqlInstantArithmeticSchema,
   type SqlLockSchema,
+  type SqlTextListSchema,
 } from "@telorun/sql";
 import { PostgresSchemaDriver } from "./postgres-schema-driver.js";
 import {
@@ -42,7 +43,7 @@ interface PostgresSchemaManifest {
  * two schema resources, and schema-per-tenant falls out as one per tenant, each
  * with its own migration history and reclaim clock.
  */
-class PostgresSchemaResource implements SqlInstantArithmeticSchema, SqlLockSchema {
+class PostgresSchemaResource implements SqlInstantArithmeticSchema, SqlLockSchema, SqlTextListSchema {
   constructor(
     private readonly manifest: PostgresSchemaManifest,
     private readonly ctx: ResourceContext,
@@ -87,6 +88,11 @@ class PostgresSchemaResource implements SqlInstantArithmeticSchema, SqlLockSchem
 
   skipLockedClause(): string {
     return POSTGRES_SKIP_LOCKED_CLAUSE;
+  }
+
+  /** The list bound as one `text[]` value. */
+  textInList(expression: string, values: readonly string[]): SqlFragments {
+    return new SqlFragments().text(`${expression} = ANY(CAST(`).value([...values]).text(" AS text[]))");
   }
 
   async run(): Promise<void> {

@@ -10,6 +10,7 @@ import { readLibraryLifecycle, readResourceInputs, type ResourceInput } from "./
 import { readNeeds, type NeedDeclaration } from "./need-type.js";
 import { collectModuleDocuments, collectModuleManifests } from "./module-documents.js";
 import { forwardedShapeFieldsOf, refSentinelsIn } from "./contract-shapes.js";
+import { templateBodyEntries } from "./template-body.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { moduleCallSites } from "./cel-access-chains.js";
 import { moduleCallNamesOfFile, SELF_ALIAS } from "./module-call-names.js";
@@ -25,9 +26,11 @@ import {
   parseExportEntry,
   resolveExportedEnvironments,
   resolveExportedKinds,
+  resolveExportedResourceOwners,
   stampExportedEnvironments,
   stampExportedKinds,
   stampReExportedKinds,
+  stampReExportedResources,
 } from "./export-entries.js";
 import { forwardReExportManifests, reExportSpecsFromExports, type ReExportSpec } from "./re-export-forwarding.js";
 import { readModuleGlobals, type ModuleGlobals } from "./module-globals.js";
@@ -41,7 +44,7 @@ import {
 import { stampScopedImportIdentity } from "./scoped-import-stamps.js";
 
 // Re-exported so importers keep this path.
-export { parseExportEntry, resolveExportedEnvironments, resolveExportedKinds, stampExportedEnvironments, stampExportedKinds, stampReExportedKinds };
+export { parseExportEntry, resolveExportedEnvironments, resolveExportedKinds, resolveExportedResourceOwners, stampExportedEnvironments, stampExportedKinds, stampReExportedKinds, stampReExportedResources };
 export type { ParsedExportEntry } from "./export-entries.js";
 export { forwardReExportManifests, reExportSpecsFromExports };
 export type { ReExportSpec };
@@ -132,6 +135,7 @@ export function selectModuleManifestsForAnalysis(
       });
     }
   }
+  out.push(...forwardedBodyReferents(moduleManifests, out, libDoc, moduleGlobals));
   out.push(...forwardedInternalCalls(moduleManifests, out, libDoc, moduleGlobals));
   // A forwarded manifest's `variables` / `secrets` are read where the library
   // writes them, and the shapes their entries name travel with them.
@@ -208,6 +212,65 @@ function forwardedInternalCalls(
       out.push(internal);
       queue.push(internal);
     }
+  }
+  return out;
+}
+
+/**
+ * The library's own declarations a forwarded kind's template body references
+ * outside its entries, closed over the references those make in turn. A view
+ * of the body in a consumer holds such a reference bound to the library, so
+ * what is checked through it (a slot's kind, an `outputTo` contract) needs the
+ * declaration in the consumer's set. Stamped `forwardedInternal`.
+ */
+function forwardedBodyReferents(
+  moduleManifests: readonly ResourceManifest[],
+  forwarded: readonly ResourceManifest[],
+  libDoc: ResourceManifest | undefined,
+  moduleGlobals: ModuleGlobals | undefined,
+): ResourceManifest[] {
+  const ownNames = ownModuleNames(libDoc);
+  const byName = new Map<string, ResourceManifest>();
+  for (const m of moduleManifests) {
+    const name = m.metadata?.name;
+    if (typeof name !== "string" || isModuleKind(m.kind) || declaresKindOrImport(m)) continue;
+    byName.set(name, m);
+  }
+  const present = new Set(
+    forwarded.filter((m) => !isModuleKind(m.kind) && !isKindDocument(m)).map((m) => m.metadata?.name as string),
+  );
+  const out: ResourceManifest[] = [];
+  const queue: ResourceManifest[] = [];
+  const follow = (value: unknown, siblings: ReadonlySet<string>): void => {
+    for (const { sentinel } of refSentinelsIn(value, "")) {
+      const target = refSentinelTarget(sentinel);
+      if (!target || (target.alias !== undefined && !ownNames.has(target.alias))) continue;
+      if (siblings.has(target.name) || present.has(target.name)) continue;
+      const declaration = byName.get(target.name);
+      if (!declaration) continue;
+      present.add(target.name);
+      const internal = {
+        ...declaration,
+        metadata: {
+          ...declaration.metadata,
+          forwardedInternal: true,
+          ...(moduleGlobals ? { moduleGlobals } : {}),
+        } as ResourceManifest["metadata"],
+      };
+      out.push(internal);
+      queue.push(internal);
+    }
+  };
+  for (const m of forwarded) {
+    const entries = templateBodyEntries(m);
+    if (entries.length === 0) continue;
+    const siblings = new Set(entries.map((e) => e.manifest.metadata?.name).filter((n): n is string => typeof n === "string"));
+    const definition = m as Record<string, unknown>;
+    for (const value of [definition.resources, definition.targets, definition.inputs]) follow(value, siblings);
+  }
+  while (queue.length > 0) {
+    const internal = queue.shift()!;
+    follow(Object.entries(internal).filter(([key]) => key !== "metadata"), new Set());
   }
   return out;
 }
@@ -673,6 +736,7 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
   stampReExportedKinds(imports, exportedKinds);
   stampExportedKinds(imports, declaredKinds);
   stampExportedEnvironments(imports, resolveExportedEnvironments(environmentModules, aliasToModule));
+  stampReExportedResources(imports, resolveExportedResourceOwners(environmentModules, aliasToModule));
   stampRequiredResources(imports, requiredResources, aliasToModule);
   stampRequiredNeeds(imports, requiredNeeds);
   stampSharedLifecycle(imports, sharedModules);

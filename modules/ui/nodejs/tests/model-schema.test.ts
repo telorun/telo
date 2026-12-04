@@ -32,7 +32,7 @@ describe("the schema a model slot is delivered as", () => {
     expect(closed.properties.totals).toEqual({ $ref: "#/$defs/S0" });
     expect(closed.$defs).toEqual({ S0: { type: "object", properties: { count: { type: "integer" }, next: { $ref: "#/$defs/S0" } } } });
     expect(JSON.stringify(closed)).not.toContain("telo:");
-    expect(closed.properties.port).toEqual({ "x-telo-type": "Telo.TcpPort", type: "integer" });
+    expect(closed.properties.port).toEqual({ type: "integer" });
     expect(modelSchema({ name: "Report", $ref: "telo:App/Report" }, shapeCtx, "t")).toEqual(closed);
   });
 
@@ -42,12 +42,12 @@ describe("the schema a model slot is delivered as", () => {
 });
 
 describe("an unsigned value type", () => {
-  it("is delivered as an integer of the uint64 format, whether it states its type or not", () => {
+  it("is delivered as an integer of the uint64 format, with no value type named, whether it states its type or not", () => {
     const written = { type: "object", properties: { a: { "x-telo-type": "Telo.Uint64" }, b: { "x-telo-type": "Telo.Uint64", type: "integer" } } };
     const closed = modelSchema(written, ctx, "t");
     expect([closed.properties.a, closed.properties.b]).toEqual([
-      { "x-telo-type": "Telo.Uint64", type: "integer", format: "uint64" },
-      { "x-telo-type": "Telo.Uint64", type: "integer", format: "uint64" },
+      { type: "integer", format: "uint64" },
+      { type: "integer", format: "uint64" },
     ]);
   });
 });

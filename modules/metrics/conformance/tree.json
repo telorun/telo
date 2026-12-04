@@ -1,0 +1,192 @@
+[
+  {
+    "text": "{\"shop.orders.failed\"}",
+    "tree": {
+      "metric": "shop.orders.failed"
+    }
+  },
+  {
+    "text": "sum by (\"service.name\") (rate({\"http.server.request.duration\", \"http.route\"=\"/checkout\"}[5m]))",
+    "tree": {
+      "aggregate": "sum",
+      "by": [
+        "service.name"
+      ],
+      "expr": {
+        "call": "rate",
+        "args": [
+          {
+            "range": 300000,
+            "selector": {
+              "metric": "http.server.request.duration",
+              "matchers": [
+                {
+                  "label": "http.route",
+                  "op": "=",
+                  "value": "/checkout"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "printed": "sum by (\"service.name\") (rate({\"http.server.request.duration\",\"http.route\"=\"/checkout\"}[5m]))"
+  },
+  {
+    "text": "histogram_quantile(0.99, sum by (le) (rate(latency_bucket[5m] offset 1h)))",
+    "tree": {
+      "call": "histogram_quantile",
+      "args": [
+        0.99,
+        {
+          "aggregate": "sum",
+          "by": [
+            "le"
+          ],
+          "expr": {
+            "call": "rate",
+            "args": [
+              {
+                "range": 300000,
+                "selector": {
+                  "metric": "latency_bucket",
+                  "offset": 3600000
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "text": "label_replace(up, \"host\", \"$1\", \"instance\", \"(.*):.*\")",
+    "tree": {
+      "call": "label_replace",
+      "args": [
+        {
+          "metric": "up"
+        },
+        {
+          "string": "host"
+        },
+        {
+          "string": "$1"
+        },
+        {
+          "label": "instance"
+        },
+        {
+          "string": "(.*):.*"
+        }
+      ]
+    }
+  },
+  {
+    "text": "sort_by_label(up, \"job\", \"instance\")",
+    "tree": {
+      "call": "sort_by_label",
+      "args": [
+        {
+          "metric": "up"
+        },
+        {
+          "label": "job"
+        },
+        {
+          "label": "instance"
+        }
+      ]
+    }
+  },
+  {
+    "text": "a / on (job) group_left (team) b > bool 0.5",
+    "tree": {
+      "binary": ">",
+      "left": {
+        "binary": "/",
+        "left": {
+          "metric": "a"
+        },
+        "right": {
+          "metric": "b"
+        },
+        "on": [
+          "job"
+        ],
+        "group": {
+          "side": "left",
+          "labels": [
+            "team"
+          ]
+        }
+      },
+      "right": 0.5,
+      "bool": true
+    }
+  },
+  {
+    "text": "-(a + b) ^ 2",
+    "tree": {
+      "negate": {
+        "binary": "^",
+        "left": {
+          "binary": "+",
+          "left": {
+            "metric": "a"
+          },
+          "right": {
+            "metric": "b"
+          }
+        },
+        "right": 2
+      }
+    }
+  },
+  {
+    "text": "max_over_time(rate(a[1m])[1h:5m] @ 1700000000.000)",
+    "tree": {
+      "call": "max_over_time",
+      "args": [
+        {
+          "subquery": {
+            "call": "rate",
+            "args": [
+              {
+                "range": 60000,
+                "selector": {
+                  "metric": "a"
+                }
+              }
+            ]
+          },
+          "range": 3600000,
+          "step": 300000,
+          "at": 1700000000
+        }
+      ]
+    }
+  },
+  {
+    "text": "topk(3, a) or vector(Inf)",
+    "tree": {
+      "binary": "or",
+      "left": {
+        "aggregate": "topk",
+        "param": 3,
+        "expr": {
+          "metric": "a"
+        }
+      },
+      "right": {
+        "call": "vector",
+        "args": [
+          {
+            "number": "Inf"
+          }
+        ]
+      }
+    }
+  }
+]

@@ -1,0 +1,60 @@
+kind: Telo.Application
+metadata: { name: DerivedShapeApp }
+imports: { Shelf: ./shelf }
+---
+kind: Telo.Definition
+metadata: { name: Recording }
+capability: Telo.Type
+schema:
+  type: object
+  required: [source]
+  properties: { source: { x-telo-ref: { kind: Telo.Invocable, use: schema } } }
+  x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
+---
+kind: Telo.Definition
+metadata: { name: Probe }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Probe]
+schema:
+  type: object
+  required: [model]
+  properties: { model: { x-telo-ref: { kind: Telo.Type, use: schema } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Unit }
+schema: { type: object, properties: { label: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RecorderInput }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    time: { type: string }
+    at: { $ref: "telo://Self/Unit" }
+    n: { type: integer }
+---
+kind: Telo.Value
+metadata: { name: recorder }
+inputType: !ref RecorderInput
+value: !cel "inputs.n"
+---
+kind: Self.Recording
+metadata: { name: Recorded }
+source: !ref recorder
+---
+kind: Self.Probe
+metadata: { name: byReference }
+model: !ref Recorded
+---
+kind: Self.Probe
+metadata: { name: inline }
+model: { kind: Self.Recording, source: !ref recorder }
+---
+kind: Telo.Value
+metadata: { name: typed }
+inputType: !ref Recorded
+value: !cel "inputs.n"
+---
+kind: Shelf.Shelf
+metadata: { name: shelf }

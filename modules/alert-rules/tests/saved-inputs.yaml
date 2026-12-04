@@ -1,0 +1,128 @@
+# A saved rule's `inputs` are written in their plain encoding and read against
+# its source's contract: text a duration slot reads arrives as a duration, a
+# duration computed by the caller is stored as its text, text that slot cannot
+# read is refused at save, at its place in the group, and so is a required input
+# left out.
+kind: Telo.Application
+metadata:
+  name: AlertRulesSavedInputs
+  version: 1.0.0
+  description: A saved rule's inputs, read against its source's contract.
+lang: en
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Telo.JsonSchema
+metadata: { name: Window }
+schema: { type: object, required: [span], properties: { span: { x-telo-type: Telo.Duration } } }
+---
+# One sample labelled with the minutes its window spans, read off the duration it receives.
+kind: Telo.Sequence
+metadata: { name: spanned }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [time, window]
+    properties: { time: { x-telo-type: Telo.Timestamp }, window: { $ref: "telo://Self/Window" } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [samples]
+    properties:
+      samples:
+        type: array
+        items:
+          type: object
+          required: [labels, value]
+          properties: { labels: { type: object, required: [minutes], properties: { minutes: { type: string } } }, value: { type: number } }
+steps:
+  - { name: minutes, value: !cel "inputs.window.span.getMinutes()" }
+outputs: { samples: !cel "[{'labels': {'minutes': string(steps.minutes.result)}, 'value': 1.0}]" }
+---
+kind: Fixture.Inbox
+metadata: { name: manager }
+---
+# Not a boot target: nothing evaluates or posts while the test runs.
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [!ref manager]
+sources: { spanned: !ref spanned }
+---
+kind: AlertRules.SaveGroup
+metadata: { name: save }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: saved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group:
+        name: spans
+        interval: 1m
+        rules: [{ type: alerting, name: Span, source: spanned, inputs: { window: { span: 300s } }, condition: "sample.value > 0.0" }]
+  - name: previewed
+    invoke: { kind: AlertRules.Preview, ruler: !ref ruler }
+    inputs: { rule: { group: spans, name: Span }, start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:00:00Z" }
+  - name: computed
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      group:
+        name: computed
+        interval: 1m
+        rules:
+          - type: alerting
+            name: Span
+            source: spanned
+            inputs: { window: { span: !cel "duration('5m')" } }
+  - name: version
+    invoke: { kind: AlertRules.GetRuleVersion, ruler: !ref ruler }
+    inputs: { group: computed, rule: Span }
+  - name: refusal
+    try:
+      - name: refused
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          group:
+            name: refused
+            interval: 1m
+            rules: [{ type: alerting, name: Span, source: spanned, inputs: { window: { span: 5 minutes } } }]
+    catch:
+      - { name: refused, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
+  - name: missing
+    try:
+      - name: missing
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          group:
+            name: missing
+            interval: 1m
+            rules: [{ type: alerting, name: Span, source: spanned, condition: "sample.value > 0.0" }]
+    catch:
+      - { name: missing, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
+  - name: answers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        saved: !cel "steps.saved.result.changed"
+        previewed: !cel "steps.previewed.result.alerts.map(a, a.labels)"
+        stored: !cel "steps.version.result.definition == null ? null : steps.version.result.definition.inputs"
+        refused: !cel "steps.refused.result"
+        missing: !cel "steps.missing.result"
+      expected:
+        saved: true
+        previewed: [{ alertname: Span, minutes: "5" }]
+        stored: { window: { span: 300s } }
+        refused: [RULE_INVALID, [[/group/rules/0/inputs/window/span, CONTRACT_INPUTS_MISMATCH]]]
+        missing: [RULE_INVALID, [[/group/rules/0/inputs, CONTRACT_SLOT_INPUTS_UNSATISFIABLE]]]

@@ -1,0 +1,28 @@
+kind: Telo.Application
+metadata: { name: RuleNames, version: 1.0.0, description: Two rules of one group with one name. }
+lang: en
+imports: { AlertRules: ../../../, Fixture: ../memory-store }
+targets: [!ref evaluator]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: AlertRules.Evaluator
+metadata: { name: evaluator }
+ruler: !ref ruler
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: first }
+store: !ref store
+name: checks
+interval: 1m
+rules:
+  - { kind: AlertRules.AlertingRule, name: Same, source: { kind: Fixture.FeedSource, feed: !ref feed } }
+  - { kind: AlertRules.AlertingRule, name: Same, source: { kind: Fixture.FeedSource, feed: !ref feed } }

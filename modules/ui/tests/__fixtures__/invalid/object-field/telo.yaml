@@ -1,0 +1,87 @@
+# Object fields whose nested list or model is refused: a property no control
+# enters, a model the property does not admit, a control that does not fit and
+# a parsed-text field over another shape than its property holds.
+kind: Telo.Library
+metadata:
+  name: UiInvalidObjectField
+  version: 1.0.0
+  description: Test fixture exporting forms whose object field is refused for an unentered property, a model its property does not admit, a misfit control and a misfit parsed-text shape.
+imports: { Ui: ../../../../ }
+exports: { resources: [unsupported, mismatch, notObject, control, valueModel] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema:
+  type: object
+  properties:
+    inputs: { type: object }
+    strict: { type: object, required: [window], properties: { window: { type: string } } }
+    name: { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: Report }
+schema:
+  type: object
+  properties: { month: { type: string }, pages: { type: array, items: { type: object } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Loose }
+schema: { type: object, properties: { window: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema: { type: object, additionalProperties: false, required: [x, y], properties: { x: { type: integer }, y: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Size }
+schema: { type: object, additionalProperties: false, required: [width], properties: { width: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Located }
+schema: { type: object, properties: { at: { $ref: "telo://Self/Point" } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outside }
+schema: { type: object, properties: { place: { type: object, properties: { at: { $ref: "telo://Self/Point" } } } } }
+---
+kind: Ui.Form
+metadata: { name: unsupported }
+model: !ref Outer
+fields:
+  - name
+  - { kind: Ui.ObjectField, property: inputs, model: !ref Report, fields: ["*"] }
+---
+kind: Ui.Form
+metadata: { name: mismatch }
+model: !ref Outer
+fields:
+  - name
+  - { kind: Ui.ObjectField, property: strict, model: !ref Loose }
+---
+kind: Ui.Form
+metadata: { name: notObject }
+model: !ref Outer
+fields:
+  - { kind: Ui.ObjectField, property: name, model: !ref Loose }
+---
+kind: Ui.Form
+metadata: { name: control }
+model: !ref Outer
+fields:
+  - name
+  - kind: Ui.ObjectField
+    property: inputs
+    model: !ref Loose
+    fields:
+      - { kind: Ui.InputField, property: window, control: slider }
+---
+kind: Ui.Form
+metadata: { name: valueModel }
+model: !ref Outer
+fields:
+  - name
+  - kind: Ui.ObjectField
+    property: inputs
+    model: !ref Located
+    fields:
+      - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Size, parse: /api/size/parse, format: /api/size/format }

@@ -244,9 +244,10 @@ export class SchemaLinker {
   private declaredSchema(value: unknown, module: SchemaModule): { ref: string; document: Schema } | undefined {
     const reference = refSentinelTarget(value);
     if (reference) {
-      const owner =
+      const imported =
         reference.alias === undefined || reference.alias === "Self" ? module : module.imports.get(reference.alias);
-      const target = owner && this.target(owner, reference.name);
+      const target =
+        imported === module ? this.target(module, reference.name) : imported && this.exportedTarget(imported, reference.name);
       return target && { ref: linkedRef(target, "#"), document: { $defs: this.hoisted(new Map([[target.key, target]])) } };
     }
     if (!isSchema(value)) return undefined;
@@ -367,8 +368,9 @@ export class SchemaLinker {
   private shapeTarget(shape: string, module: SchemaModule): LinkedTarget | undefined {
     const authored = parseTeloTypeRef(shape);
     if (authored) {
-      const owner = authored.authority === "Self" ? module : module.imports.get(authored.authority);
-      return owner && this.target(owner, authored.typeName);
+      if (authored.authority === "Self") return this.target(module, authored.typeName);
+      const imported = module.imports.get(authored.authority);
+      return imported && this.exportedTarget(imported, authored.typeName);
     }
     const canonical = parseCanonicalTypeSchemaId(shape);
     const owner = canonical ? this.moduleNamed(canonical.moduleName, module) : undefined;
@@ -383,6 +385,12 @@ export class SchemaLinker {
 
   /** The schema `module` declares under `name`, or undefined when it declares
    *  none: a kind's, or a named shape's. */
+  /** `name` as an import of `module` reaches it: declared there, or re-exported
+   *  through `exports.resources` from the module declaring it. */
+  private exportedTarget(module: SchemaModule, name: string): LinkedTarget | undefined {
+    return this.target(this.instance(name, module)?.module ?? module, name);
+  }
+
   private target(module: SchemaModule, name: string): LinkedTarget | undefined {
     const id = `${module.id}.${name}`;
     const known = this.targets.get(id);

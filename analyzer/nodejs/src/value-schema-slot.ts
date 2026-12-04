@@ -10,12 +10,20 @@
  * reader, so no two of them disagree about what the annotation marks or where
  * its location leads.
  */
-import { isCompiledValue } from "@telorun/sdk";
+import { isCompiledValue, readValueTypeSlot, X_TELO_TYPE as X_TELO_TYPE_KEYWORD } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { isRefSlot, readRefSlot } from "./ref-slot.js";
 import { setOwnProperty } from "./own-property.js";
 import { resolveSchemaPointer } from "./manifest-navigation.js";
-import { declarationValuesAt, type ProjectionScope } from "./schema-projection.js";
+import {
+  declarationAtReference,
+  declarationContractOf,
+  declarationValuesAt,
+  type ProjectionScope,
+} from "./schema-projection.js";
+import { schemaSynthesisFor, type SchemaSynthesis, type SynthesisHost } from "./synthesized-schema.js";
+import { schemaAtTypePath } from "./type-path.js";
+import type { NamedShapeLookup } from "./schema-reference.js";
 import {
   enclosingKeys,
   fieldPlace,
@@ -49,6 +57,37 @@ export type ValueSchemaLocation =
   | { readonly raw: unknown; readonly invalid: string };
 
 const decodeSegment = (segment: string) => segment.replace(/~1/g, "/").replace(/~0/g, "~");
+
+/** A named shape read as the host reads a type field naming it, where the host
+ *  holds no lookup of its own. */
+function shapeLookupOf(host: ValueSchemaHost, holder: Record<string, any>): NamedShapeLookup {
+  return (id) => {
+    const schema = host.typeSchemaOf({ $ref: id }, holder);
+    return schema && typeof schema === "object" ? (schema as Record<string, any>) : undefined;
+  };
+}
+
+/** What folding a declaration's synthesizing nodes reads from a host. */
+export function synthesisHostOf(host: ValueSchemaHost): SynthesisHost {
+  return {
+    kindSchemaOf: (declaration, scope) => {
+      if (typeof declaration.kind !== "string") return undefined;
+      const definition = host.scope.resolveDefinition(declaration.kind, scope);
+      if (!definition) return undefined;
+      const schema = host.scope.effectiveKind?.(definition)?.schema ?? definition.schema;
+      return schema && typeof schema === "object" ? (schema as Record<string, any>) : undefined;
+    },
+    shapesFor: (declaration) => host.shapes ?? shapeLookupOf(host, declaration),
+    declarationAt: (value, holder) => declarationAtReference(value, holder, host.scope),
+    typeSchemaOf: (value, holder) => host.typeSchemaOf(value, holder),
+    contractOf: (declaration, direction) => declarationContractOf(declaration, direction, host.scope),
+  };
+}
+
+/** The fold every reader through `host` shares, memoized per projection scope. */
+export function synthesisOf(host: ValueSchemaHost): SchemaSynthesis {
+  return schemaSynthesisFor(host.scope, () => synthesisHostOf(host));
+}
 
 /** A member as written, or undefined when it is none: a Relative JSON Pointer
  *  (a non-negative integer, then `#` or a non-empty JSON Pointer), or a
@@ -146,6 +185,8 @@ export interface ValueSchemaHost {
   /** The JSON Schema the type field value `value` names, read in the scope of
    *  the declaration holding it. */
   typeSchemaOf(value: unknown, holder: Record<string, any>): Record<string, any> | undefined;
+  /** The named shapes a location's type tail reads through. */
+  readonly shapes?: NamedShapeLookup;
 }
 
 /** One type an annotation's locations reach, and the member of it the value
@@ -156,6 +197,9 @@ export interface ValueSchemaReach {
   /** For an absolute member, the property name read from the declaration
    *  holding this type. */
   readonly memberName?: string;
+  /** The type a synthesizing node computed: one self-contained document, so a
+   *  contract holds it in place rather than by a reference into its root. */
+  readonly synthesized?: true;
 }
 
 /** Every type the locations `from` names reach from `declaration`, each with its
@@ -172,7 +216,18 @@ export function valueSchemaTypes(
     if ("invalid" in location) continue;
     const { member } = location;
     for (const found of declarationValuesAt(declaration, location.segments, host.scope)) {
-      const schema = host.typeSchemaOf(found.value, found.holder);
+      // A value at a node carrying `x-telo-synthesized-schema` — a reference
+      // included, read whole — stands for the schema its expression computes;
+      // any other value names its type.
+      const synthesized =
+        !found.typeTail?.length && found.at !== undefined
+          ? synthesisOf(host).schemaAt(found.holder, concreteSegments(found.at))
+          : undefined;
+      const typed = synthesized ?? host.typeSchemaOf(found.value, found.holder);
+      const schema =
+        typed && typeof typed === "object" && found.typeTail?.length
+          ? schemaAtTypePath(typed, found.typeTail, host.shapes ?? shapeLookupOf(host, found.holder))
+          : typed;
       if (!schema || typeof schema !== "object") continue;
       const memberName =
         member && "absolute" in member
@@ -180,7 +235,12 @@ export function valueSchemaTypes(
           : undefined;
       if (member && "absolute" in member && memberName === undefined) continue;
       if (reaches.some((r) => r.schema === schema && r.member === member && r.memberName === memberName)) continue;
-      reaches.push({ schema, member, ...(memberName !== undefined ? { memberName } : {}) });
+      reaches.push({
+        schema,
+        member,
+        ...(memberName !== undefined ? { memberName } : {}),
+        ...(synthesized !== undefined && schema === synthesized ? { synthesized: true } : {}),
+      });
     }
   }
   return reaches;
@@ -264,6 +324,13 @@ const isSchemaNode = (value: unknown): value is Record<string, any> =>
 export function schemaChildren(node: Record<string, any>): SchemaChild[] {
   const out: SchemaChild[] = [];
   for (const [keyword, value] of Object.entries(node)) {
+    if (keyword === X_TELO_TYPE_KEYWORD && isSchemaNode(value)) {
+      // A value type's element argument is a schema: the items a stream yields.
+      for (const parameter of readValueTypeSlot({ [X_TELO_TYPE_KEYWORD]: value })?.entry?.parameters ?? []) {
+        if (parameter.element && isSchemaNode(value[parameter.name])) out.push({ keyword, at: parameter.name, schema: value[parameter.name] });
+      }
+      continue;
+    }
     if (keyword.startsWith("x-telo-") || DATA_KEYWORDS.has(keyword)) continue;
     if (Array.isArray(value)) {
       value.forEach((schema, at) => {
@@ -353,9 +420,12 @@ export function resolveContractValueSchemas(
   // values are typed on the map (`mapConjuncts`); a member any other place names
   // is data, unknown to a contract, and contributes nothing.
   const conjunct = (
-    { schema: type, member, memberName }: ValueSchemaReach,
+    { schema: type, member, memberName, synthesized }: ValueSchemaReach,
     key: string | undefined,
   ): Record<string, any> | undefined => {
+    // Held in place, it stays readable where a reader detaches the node from
+    // the contract's root (a stream's item).
+    if (!member && synthesized) return type;
     if (!member) return refTo(type);
     if ("absolute" in member) {
       const pointer = memberPointerOf(type, memberName!);
@@ -904,7 +974,7 @@ export function resolveScopeValues(
 }
 
 /** The segments of a concrete path (`a.b[2].c` → `a`, `b`, `2`, `c`). */
-function concreteSegments(path: string): string[] {
+export function concreteSegments(path: string): string[] {
   const out: string[] = [];
   for (const part of path.split(".")) {
     const parsed = /^([^[\]]*)((?:\[\d+\])*)$/.exec(part);

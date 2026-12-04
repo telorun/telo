@@ -1,0 +1,51 @@
+kind: Telo.Application
+metadata: { name: RecordMisfit, version: 1.0.0, description: Recording rules whose samples do not fit the gauge they write. }
+lang: en
+imports: { AlertRules: ../../../, Fixture: ../memory-store, Metrics: ../../../../metrics, MetricsStore: ../../../../metrics/tests/__fixtures__/memory-store }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: MetricsStore.Store
+metadata: { name: points }
+retention: 1d
+---
+kind: Metrics.Gauge
+metadata: { name: requests }
+name: test.requests
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [code, route], properties: { code: { type: string }, route: { type: string } } }
+---
+kind: Metrics.Gauge
+metadata: { name: byCode }
+name: test.requests_by_code
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [code], properties: { code: { type: integer } } }
+---
+kind: Metrics.Gauge
+metadata: { name: byCodeAndRegion }
+name: test.requests_by_code_and_region
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [code, region], properties: { code: { type: string }, region: { type: string } } }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: recorded }
+store: !ref store
+name: recorded
+interval: 1m
+rules:
+  - kind: AlertRules.RecordingRule
+    name: TextIntoInteger
+    source: { kind: Metrics.Query, source: !ref points, expr: { aggregate: sum, by: [code], expr: { metric: !ref requests } } }
+    record: { kind: Metrics.Write, store: !ref points, instrument: !ref byCode }
+  - kind: AlertRules.RecordingRule
+    name: MissingRegion
+    source: { kind: Metrics.Query, source: !ref points, expr: { aggregate: sum, by: [code], expr: { metric: !ref requests } } }
+    record: { kind: Metrics.Write, store: !ref points, instrument: !ref byCodeAndRegion }

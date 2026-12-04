@@ -1,0 +1,567 @@
+kind: Telo.Library
+metadata:
+  name: MetricsUi
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Observability, Visualization]
+  description: >-
+    A metrics explorer page from one declaration: type PromQL, see the series on a
+    zoomable chart and in a table, browse label names and each metric's type, help
+    and unit, and follow exemplars to the trace that recorded them. A JSON API over
+    any metric source serves the page, and a field edits a stored expression as text.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../metrics, Ui: ../ui, Http: ../http-server }
+exports: { kinds: [ParseExpression, PrintExpression, ExpressionField, Api, Explorer] }
+---
+kind: Telo.Definition
+metadata:
+  name: ParseExpression
+  description: >-
+    Reads PromQL text into the expression tree a metrics query takes. Takes
+    `{ text }` and answers `{ expr }`. Raises with the position of the first
+    syntax error.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics-ui.mjs&local_path=./nodejs/src/index.ts#ParseExpressionController]
+throws:
+  codes:
+    ERR_METRICS_UI_PROMQL_SYNTAX:
+      description: The text is not PromQL.
+      data:
+        type: object
+        additionalProperties: false
+        required: [message, position]
+        properties:
+          message: { type: string }
+          position: { type: integer, description: The offset in the text the error was found at. }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [expr], properties: { expr: { $ref: "telo://Metrics/Expression" } } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata:
+  name: PrintExpression
+  description: >-
+    Writes a metrics expression tree as canonical PromQL text. Takes `{ expr }`
+    and answers `{ text }`; reading that text back gives the same tree.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/metrics-ui.mjs&local_path=./nodejs/src/index.ts#PrintExpressionController]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [expr], properties: { expr: { $ref: "telo://Metrics/Expression" } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string } } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata:
+  name: ExpressionField
+  description: >-
+    A form field for a metrics expression shown as PromQL text: the viewer
+    types PromQL, the record holds the expression tree, and text that is not
+    PromQL is refused on the field with the position of the error. A property
+    of any other shape is refused where the form is written.
+capability: Telo.Invocable
+extends: Ui.Field
+controllers: [pkg:telo/local/js?path=./nodejs/metrics-ui.mjs&local_path=./nodejs/src/index.ts#ExpressionFieldController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [basePath]
+  properties:
+    basePath:
+      title: Base path
+      description: The app-relative path a `MetricsUi.Api` is mounted at, whose expression routes read and write the text.
+      type: string
+  x-telo-referrer-rules:
+    - referrer: Ui.Form
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
+          !has(m.properties) || !(self.property in m.properties)
+          || (type(m.properties[self.property]) == map && '$ref' in m.properties[self.property]
+              && m.properties[self.property]['$ref'] == 'telo:Metrics/Expression'))
+      code: METRICS_UI_EXPRESSION_PROPERTY_INVALID
+      message: enters a property that is not a metrics expression; PromQL text in a string property is a plain text field.
+    - referrer: Ui.Prompt
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
+          !has(m.properties) || !(self.property in m.properties)
+          || (type(m.properties[self.property]) == map && '$ref' in m.properties[self.property]
+              && m.properties[self.property]['$ref'] == 'telo:Metrics/Expression'))
+      code: METRICS_UI_EXPRESSION_PROPERTY_INVALID
+      message: enters a property that is not a metrics expression; PromQL text in a string property is a plain text field.
+    - referrer: Ui.ObjectField
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
+          !has(m.properties) || !(self.property in m.properties)
+          || (type(m.properties[self.property]) == map && '$ref' in m.properties[self.property]
+              && m.properties[self.property]['$ref'] == 'telo:Metrics/Expression'))
+      code: METRICS_UI_EXPRESSION_PROPERTY_INVALID
+      message: enters a property that is not a metrics expression; PromQL text in a string property is a plain text field.
+---
+kind: Telo.JsonSchema
+metadata: { name: Series, description: "One series of a range: its labels and its points." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [labels, points]
+  properties:
+    labels: { type: object, additionalProperties: { type: string } }
+    points:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [time, value]
+        properties:
+          time: { type: string, format: date-time }
+          value: { anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }] }
+---
+kind: Telo.JsonSchema
+metadata: { name: RangeAnswer, description: The series a range query answers. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [series]
+  properties: { series: { type: array, items: { $ref: "telo://Self/Series" } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: LabelNamesAnswer, description: The label names a source holds. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [names]
+  properties: { names: { type: array, items: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: LabelValuesAnswer, description: The values one label takes. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [values]
+  properties: { values: { type: array, items: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: MetadataAnswer, description: What each metric is. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [metrics]
+  properties:
+    metrics:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, type, help, unit]
+        properties:
+          name: { type: string }
+          type: { enum: [counter, gauge, histogram, summary] }
+          help: { type: string }
+          unit: { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: ExemplarsAnswer, description: "The exemplars of an expression's series, one row each." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [exemplars]
+  properties:
+    exemplars:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [series, traceId, traceHref, spanId, time, value]
+        properties:
+          series: { type: string, description: The series' labels written as PromQL. }
+          traceId: { type: string }
+          traceHref: { type: string, format: uri-reference, description: The trace's address from the request's `traceUrl`; empty when there is none. }
+          spanId: { type: string }
+          time: { type: string, format: date-time }
+          value: { anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }] }
+---
+kind: Telo.JsonSchema
+metadata: { name: ExpressionText, description: An expression as PromQL text. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [expression]
+  properties: { expression: { type: string, minLength: 1, title: Expression } }
+---
+kind: Telo.Definition
+metadata:
+  name: Api
+  description: >-
+    Serves what a metrics explorer page reads below the path it is mounted at:
+    a range query over PromQL text, label names and values, metric metadata,
+    exemplars, a check that a text is PromQL, and the reading and writing of an
+    expression tree as PromQL text. Every route answers JSON, and a text that is
+    not PromQL is answered 400 with the error placed on the field.
+capability: Telo.Mount
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  examples:
+    - { source: !ref metricsStore }
+  properties:
+    source:
+      title: Source
+      description: The metrics every request is answered from.
+      x-telo-ref: { kind: Metrics.Source, use: dependency }
+mount: !ref api
+resources:
+  - { kind: Self.ParseExpression, metadata: { name: parse } }
+  - { kind: Self.PrintExpression, metadata: { name: print } }
+  - kind: Metrics.EvaluateRange
+    metadata: { name: evaluateRange }
+    source: !cel "self.source"
+  - kind: Metrics.LabelNames
+    metadata: { name: labelNames }
+    source: !cel "self.source"
+  - kind: Metrics.LabelValues
+    metadata: { name: labelValues }
+    source: !cel "self.source"
+  - kind: Metrics.Metadata
+    metadata: { name: metadata }
+    source: !cel "self.source"
+  - kind: Metrics.Exemplars
+    metadata: { name: exemplars }
+    source: !cel "self.source"
+  - kind: Telo.Sequence
+    metadata: { name: rangeRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [text, start, end, step]
+        properties:
+          text: { type: string }
+          start: { x-telo-type: Telo.Timestamp }
+          end: { x-telo-type: Telo.Timestamp }
+          step: { x-telo-type: Telo.Duration }
+    steps:
+      - { name: parsed, invoke: !ref parse, inputs: { text: !cel "inputs.text" } }
+      - name: range
+        invoke: !ref evaluateRange
+        inputs: { start: !cel "inputs.start", end: !cel "inputs.end", step: !cel "inputs.step", expr: !cel "steps.parsed.result.expr" }
+    outputs:
+      series: !cel "steps.range.result.series"
+  - kind: Telo.Sequence
+    metadata: { name: exemplarsRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [text, start, end, traceUrl]
+        properties:
+          text: { type: string }
+          start: { x-telo-type: Telo.Timestamp }
+          end: { x-telo-type: Telo.Timestamp }
+          traceUrl: { type: string }
+    steps:
+      - { name: parsed, invoke: !ref parse, inputs: { text: !cel "inputs.text" } }
+      - name: found
+        invoke: !ref exemplars
+        inputs: { start: !cel "inputs.start", end: !cel "inputs.end", expr: !cel "steps.parsed.result.expr" }
+    outputs:
+      exemplars: !cel >-
+        flatten(steps.found.result.series.map(s,
+          s.exemplars.map(e, {
+            'series': string(s.seriesLabels),
+            'traceId': 'trace_id' in e.labels ? e.labels['trace_id'] : '',
+            'traceHref': 'trace_id' in e.labels ? replace(inputs.traceUrl, '{traceId}', e.labels['trace_id']) : '',
+            'spanId': 'span_id' in e.labels ? e.labels['span_id'] : '',
+            'time': e.time,
+            'value': e.value
+          })))
+  - kind: Telo.Sequence
+    metadata: { name: checkRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string } } }
+    steps:
+      - { name: parsed, invoke: !ref parse, inputs: { text: !cel "inputs.text" } }
+      - { name: printed, invoke: !ref print, inputs: { expr: !cel "steps.parsed.result.expr" } }
+    outputs:
+      expression: !cel "steps.printed.result.text"
+  - kind: Http.Api
+    metadata: { name: api }
+    catches:
+      - when: !cel "error.code == 'ERR_METRICS_UI_PROMQL_SYNTAX'"
+        status: 400
+        content:
+          application/problem+json:
+            body:
+              type: about:blank
+              title: Bad Request
+              status: 400
+              detail: !cel "error.data.message"
+              code: ERR_INPUT_INVALID
+              data:
+                issues: [{ pointer: /body/expression, keyword: format, params: { format: promql, position: !cel "error.data.position" } }]
+      - when: !cel "error.code == 'ERR_METRICS_QUERY_TOO_LARGE'"
+        status: 413
+        content: { application/problem+json: {} }
+      - { status: 422, content: { application/problem+json: {} } }
+    routes:
+      - request:
+          method: GET
+          path: /range
+          schema:
+            query:
+              type: object
+              required: [expr]
+              properties:
+                expr: { type: string, minLength: 1 }
+                from: { type: string, format: date-time }
+                to: { type: string, format: date-time }
+                step: { type: string, pattern: "^[0-9]+(ms|s|m|h|d)$" }
+        handler: !ref rangeRoute
+        inputs:
+          text: !cel "request.query.expr"
+          start: !cel "has(request.query.from) ? timestamp(request.query.from) : clock.now - duration('1h')"
+          end: !cel "has(request.query.to) ? timestamp(request.query.to) : clock.now"
+          step: !cel "duration(has(request.query.step) ? request.query.step : '60s')"
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request: { method: GET, path: /labels }
+        handler: !ref labelNames
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: GET
+          path: /label-values
+          schema:
+            query: { type: object, properties: { label: { type: string, minLength: 1 } } }
+        handler: !ref labelValues
+        inputs:
+          label: !cel "has(request.query.label) ? request.query.label : '__name__'"
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request: { method: GET, path: /metadata }
+        handler: !ref metadata
+        inputs: {}
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  metrics: !cel "result.map(name, {'name': name, 'type': result[name][0].type, 'help': result[name][0].help, 'unit': result[name][0].unit})"
+      - request:
+          method: GET
+          path: /exemplars
+          schema:
+            query:
+              type: object
+              required: [expr]
+              properties:
+                expr: { type: string, minLength: 1 }
+                from: { type: string, format: date-time }
+                to: { type: string, format: date-time }
+                traceUrl: { type: string }
+        handler: !ref exemplarsRoute
+        inputs:
+          text: !cel "request.query.expr"
+          start: !cel "has(request.query.from) ? timestamp(request.query.from) : clock.now - duration('1h')"
+          end: !cel "has(request.query.to) ? timestamp(request.query.to) : clock.now"
+          traceUrl: !cel "has(request.query.traceUrl) ? request.query.traceUrl : ''"
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: POST
+          path: /expression/parse
+          schema:
+            body: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string, minLength: 1 } } }
+        handler: !ref parse
+        inputs:
+          text: !cel "request.body.text"
+        returns:
+          - status: 200
+            content: { application/json: { body: { value: !cel "result.expr" } } }
+        catches:
+          - when: !cel "error.code == 'ERR_METRICS_UI_PROMQL_SYNTAX'"
+            status: 400
+            content:
+              application/problem+json:
+                body:
+                  type: about:blank
+                  title: Bad Request
+                  status: 400
+                  detail: !cel "error.data.message"
+                  code: ERR_INPUT_INVALID
+                  data:
+                    issues: [{ pointer: /body/text, keyword: format, params: { format: promql, position: !cel "error.data.position" } }]
+      - request:
+          method: POST
+          path: /expression/format
+          schema:
+            body: { type: object, additionalProperties: false, required: [value], properties: { value: { $ref: "telo://Metrics/Expression" } } }
+        handler: !ref print
+        inputs:
+          expr: !cel "request.body.value"
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: PUT
+          path: /expression
+          schema:
+            body: { type: object, additionalProperties: false, required: [expression], properties: { expression: { type: string, minLength: 1 } } }
+        handler: !ref checkRoute
+        inputs:
+          text: !cel "request.body.expression"
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: ExplorerInput, description: What the explorer's form enters. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [expression, step]
+  properties:
+    expression: { type: string, minLength: 1, title: Expression, description: A PromQL expression. }
+    step: { enum: [15s, 30s, 1m, 5m, 15m, 1h], default: 1m, title: Step, description: The distance between points of the chart. }
+    label: { type: string, title: Label, description: A label whose values are listed below; empty lists the metric names. }
+---
+kind: Telo.Definition
+metadata:
+  name: Explorer
+  description: >-
+    A metrics explorer drawn on a page: a PromQL field with a step, a chart of
+    the series that zooms with the page's range, a table of each series' latest
+    value, label names and the values of one label, each metric's type, help and
+    unit, and the exemplars of the expression with a link to each one's trace.
+capability: Telo.Provider
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [basePath]
+  examples:
+    - { basePath: /api/metrics }
+  properties:
+    basePath:
+      title: Base path
+      description: The app-relative path a `MetricsUi.Api` is mounted at.
+      type: string
+    traceUrl:
+      title: Trace URL
+      description: >-
+        Where an exemplar's trace is opened, an app-relative path or an absolute
+        address with `{traceId}` for the trace. Omitted, exemplars show their
+        trace id without a link.
+      type: string
+      default: ''
+resources:
+  - kind: Ui.Form
+    metadata: { name: form }
+    model: !ref ExplorerInput
+    fields: [expression, step, label]
+    autosave:
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref ExpressionText
+        method: PUT
+        url: !cel "self.basePath + '/expression'"
+      inputs: { expression: !cel "values.expression" }
+    state: { key: metricsExplorer, address: true }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      type: stack
+      children:
+        - { type: composite, ref: !ref form }
+        - type: query
+          query:
+            kind: Ui.Query
+            form: !ref form
+            model: !ref RangeAnswer
+            query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+            url:
+              path: !cel "self.basePath + '/range'"
+              queryParams: { expr: !cel "form.expression", step: !cel "form.step", from: !cel "query.from", to: !cel "query.to" }
+          content:
+            - type: composite
+              ref:
+                kind: Ui.TimeSeriesChart
+                series: !cel "data.series"
+                from: !cel "query.from"
+                to: !cel "query.to"
+                zoom: { from: from, to: to }
+            - type: list
+              heading: Latest values
+              rows: !cel "data.series"
+              columns:
+                - { header: Series, value: !cel "string(row.labels)" }
+                - { header: Value, value: !cel "size(row.points) > 0 ? string(row.points[size(row.points) - 1].value) : ''" }
+        - type: columns
+          children:
+            - type: query
+              query:
+                kind: Ui.Query
+                model: !ref LabelNamesAnswer
+                url: !cel "self.basePath + '/labels'"
+              content:
+                - { type: list, heading: Labels, rows: !cel "data.names", columns: [{ header: Name, value: !cel "row" }] }
+            - type: query
+              query:
+                kind: Ui.Query
+                form: !ref form
+                model: !ref LabelValuesAnswer
+                url:
+                  path: !cel "self.basePath + '/label-values'"
+                  queryParams: { label: !cel "form.label" }
+              content:
+                - { type: list, heading: Values, rows: !cel "data.values", columns: [{ header: Value, value: !cel "row" }] }
+        - type: query
+          query:
+            kind: Ui.Query
+            model: !ref MetadataAnswer
+            url: !cel "self.basePath + '/metadata'"
+          content:
+            - type: list
+              heading: Metrics
+              rows: !cel "data.metrics"
+              columns:
+                - { header: Name, value: !cel "row.name" }
+                - { header: Type, value: !cel "row.type" }
+                - { header: Help, value: !cel "row.help" }
+                - { header: Unit, value: !cel "row.unit" }
+        - type: query
+          query:
+            kind: Ui.Query
+            form: !ref form
+            model: !ref ExemplarsAnswer
+            query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+            url:
+              path: !cel "self.basePath + '/exemplars'"
+              queryParams: { expr: !cel "form.expression", from: !cel "query.from", to: !cel "query.to", traceUrl: !cel "self.traceUrl" }
+          content:
+            - type: list
+              heading: Exemplars
+              rows: !cel "data.exemplars"
+              columns:
+                - { header: Series, value: !cel "row.series" }
+                - { header: Value, value: !cel "string(row.value)" }
+                - { type: time, header: Time, value: !cel "row.time" }
+                - { header: Trace id, value: !cel "row.traceId" }
+                - { header: Trace, value: !cel "row.traceHref" }
+provide: !ref view

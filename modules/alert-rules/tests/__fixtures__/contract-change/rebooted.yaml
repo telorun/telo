@@ -1,0 +1,66 @@
+# The second boot: `feed` is now a source answering `region` only, so the saved
+# condition reading `shard` no longer validates.
+kind: Telo.Application
+metadata: { name: AlertRulesContractChangeRebooted, version: 1.0.0, description: Reboots over a changed source contract. }
+lang: en
+variables:
+  stateFile: { env: ALERT_RULES_STATE_FILE, type: string, x-telo-type: Telo.HostPath }
+imports: { AlertRules: ../../../, Fixture: ../memory-store, Assert: ../../../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+file: !cel "variables.stateFile"
+---
+kind: Telo.Sequence
+metadata: { name: regions }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [time], properties: { time: { x-telo-type: Telo.Timestamp } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [samples]
+    properties:
+      samples:
+        type: array
+        items:
+          type: object
+          required: [labels, value]
+          properties: { labels: { type: object, additionalProperties: false, required: [region], properties: { region: { type: string } } }, value: { type: number } }
+steps: []
+outputs: { samples: [] }
+---
+kind: Fixture.AwaitEvaluation
+metadata: { name: evaluated }
+store: !ref store
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+sources: { feed: !ref regions }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: AlertRules.Evaluator
+    metadata: { name: evaluator }
+    ruler: !ref ruler
+targets: [!ref evaluator]
+steps:
+  - { name: evaluation, invoke: !ref evaluated, inputs: { group: shards } }
+  - name: invalid
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        rules: !cel "steps.evaluation.result.rules"
+        # Not evaluated: the series the first boot left stands as it was.
+        series: !cel "steps.evaluation.result.series.map(s, s.labels)"
+      expected:
+        rules:
+          - name: ShardOne
+            enabled: true
+            health: error
+            lastError: "the saved group no longer validates: /group/rules/0/condition: [CEL_UNKNOWN_FIELD] AlertRules.RuleGroup: !cel: 'sample.labels.shard' is not defined (available: region)"
+        series: [{ alertname: ShardOne, rule_state: noData }]

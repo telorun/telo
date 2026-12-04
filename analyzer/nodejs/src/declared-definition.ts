@@ -12,6 +12,7 @@ import { scopeResolverForModule, type AliasResolver } from "./alias-resolver.js"
 import { isStandInDeclaration } from "./choice-expansion.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
+import { isJudgedDeclaration, isJudgementPeer } from "./judged-declaration.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { isInstantiableDefinition } from "./instantiable-kind.js";
 import { BUILTIN_VOCABULARY_KIND } from "./builtin-vocabulary.js";
@@ -50,6 +51,8 @@ export type DeclaredDefinition =
       readonly ownModule: string | undefined;
       /** Whether the declaration is the entry's own, not an analysis-only view. */
       readonly entryScoped: boolean;
+      /** Whether the declaration is an analysis-only view (a forward view). */
+      readonly analysisOnly: boolean;
       readonly scopeResolver: AliasResolver | undefined;
     };
 
@@ -69,9 +72,13 @@ export function declaredDefinitionOf(m: ResourceManifest, scope: DeclaredDefinit
   if (isStandInDeclaration(m)) return { status: "skip" };
   if (!m.kind || !m.metadata?.name) return { status: "missing", path: !m.kind ? "kind" : "metadata.name" };
   if (m.kind === "Telo.Abstract") return { status: "abstract-document" };
-  if (isForwardedDeclaration(m) || isInjectedDeclaration(m)) return { status: "skip" };
+  if ((isForwardedDeclaration(m) && !isJudgementPeer(m)) || isInjectedDeclaration(m)) return { status: "skip" };
   const ownModule = (m.metadata as { module?: string } | undefined)?.module;
-  const scopeResolver = scopeResolverForModule(ownModule, rootModules, aliasesByModule);
+  // A judgement reads a library it places a declaration in as an analysed
+  // module, while that library's own declarations stay spelled in its aliases.
+  const scopeResolver =
+    (isJudgementPeer(m) && ownModule ? aliasesByModule.get(ownModule) : undefined) ??
+    scopeResolverForModule(ownModule, rootModules, aliasesByModule);
   // Either scope resolving it wins; otherwise a gate rejection is more specific
   // than "unknown alias".
   const scoped = scopeResolver?.resolveKindResult(m.kind);
@@ -82,7 +89,26 @@ export function declaredDefinitionOf(m: ResourceManifest, scope: DeclaredDefinit
   // identity; the gate then before any definition lookup, since the registry is
   // keyed `<module>.<Kind>` and an alias equal to its module's name would
   // otherwise reach a kind the module does not export.
-  if (kindResult.status === "gated") {
+  // A view is spelled by canonical kind, which a consumer alias equal to the
+  // library's name would read as an alias: the defining module's own kinds are
+  // visible to its bodies, never gated by the consumer.
+  const viewOfCanonicalKind = kindResult.status === "gated" && scope.analysisOnly(m) && defs.resolve(m.kind) !== undefined;
+  // A judged declaration is handed in spelled by its canonical kind.
+  const judgedCanonical = isJudgedDeclaration(m) ? defs.resolve(m.kind) : undefined;
+  if (judgedCanonical) {
+    return isInstantiableDefinition(judgedCanonical)
+      ? {
+          status: "ok",
+          definition: judgedCanonical,
+          resolvedKind: m.kind,
+          ownModule,
+          entryScoped: !ownModule || rootModules.has(ownModule),
+          analysisOnly: false,
+          scopeResolver,
+        }
+      : { status: "not-instantiable", definition: judgedCanonical, resolvedKind: m.kind, scopeResolver };
+  }
+  if (kindResult.status === "gated" && !viewOfCanonicalKind) {
     const name = m.kind.slice(m.kind.indexOf(".") + 1);
     if (!defs.resolve(`${kindResult.module}.${name}`)) return { status: "undeclared", module: kindResult.module, name };
     return { status: "gated", module: kindResult.module, exported: kindResult.exported };
@@ -108,7 +134,7 @@ export function declaredDefinitionOf(m: ResourceManifest, scope: DeclaredDefinit
   if (!isInstantiableDefinition(definition)) {
     return { status: "not-instantiable", definition, resolvedKind, scopeResolver };
   }
-  return { status: "ok", definition, resolvedKind, ownModule, entryScoped, scopeResolver };
+  return { status: "ok", definition, resolvedKind, ownModule, entryScoped, analysisOnly, scopeResolver };
 }
 
 /** Every import of `manifests`, by the module it loads. */

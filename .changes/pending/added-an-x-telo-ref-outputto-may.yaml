@@ -1,0 +1,12 @@
+units:
+  analyzer: Added
+  kernel: Added
+body: "An `x-telo-ref` `outputTo` may name the part of the source's output it hands over
+  with `from`, a JSON Pointer into that output (`from: /items`); `telo check` holds the
+  value there to the target's member, refuses a pointer the output does not declare or
+  may lack where the member is required, and refuses a `from` that is no JSON Pointer at
+  the kind, as the kernel does at registration. A text's placeholder now takes a value
+  typed as a union, `enum` or `const` of strings and numbers — in `x-telo-text-values`,
+  `x-telo-text-values-from` and a throws code's `displayMessage` over its `data` — so
+  `anyOf: [{ type: number }, { enum: [NaN, +Inf, -Inf] }]` fills one; a plural selection
+  still selects over numbers only."

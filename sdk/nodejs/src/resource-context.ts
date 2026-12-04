@@ -12,12 +12,14 @@ import { ControllerContext } from "./controller-context.js";
 import type { Logger } from "./logger.js";
 import type { ErrorValue } from "./log-record.js";
 import type { LoggingHost } from "./log-sink.js";
+import type { Meter } from "./meter.js";
 import { ControllerPolicy } from "./controller-policy.js";
 import { EvaluationContext } from "./evaluation-context.js";
 import { ModuleContext } from "./module-context.js";
 import type { KindRef } from "./ref.js";
 import type { NeedObservation, NeedResolution } from "./need-resolution.js";
 import type { CoReferrer } from "./co-referrer.js";
+import type { PrepareDeclarationOptions, PreparedDeclarationResult } from "./prepared-declaration.js";
 import type { ClaimedListener, HandedConnection } from "./host-listener.js";
 import { ResourceInstance } from "./resource-instance.js";
 import { ResourceManifest } from "./resource-manifest.js";
@@ -83,6 +85,12 @@ export class NoopValidator implements DataValidator {
 export interface InvokeByNameOptions {
   /** Seeds the invocation context, replacing the ambient. */
   ctx?: InvokeContext;
+  /** The arguments the dispatching resource passes the target itself — what its
+   *  reference slot declares as `x-telo-ref` `inputType` — merged with the
+   *  author's `inputs` before dispatch. A member both write is
+   *  `ERR_INPUT_INVALID` with `data.issues`; the merged map is held to the
+   *  target's input contract as any call is. Node kernel only. */
+  holderInputs?: Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -236,17 +244,18 @@ export interface ResourceContext extends ControllerContext {
   /** Like {@link requireZone} but absence is a valid answer, not an error. */
   findZone(ctx?: InvokeContext): ZoneEntry | undefined;
   findZone(field: string, ctx?: InvokeContext): ZoneEntry | undefined;
-  /** Ambient zones correlated on an instance the caller holds, innermost first —
-   *  the undeclared case (a statement with no `transaction:` still joins an open
-   *  one). No kind parameter: the provider's own per-instance map already
-   *  discriminates — a zone this instance's owner did not open simply misses. */
+  /** Ambient zones keyed on an instance the caller holds (its handle is among
+   *  the entry's `keys`), innermost first — the undeclared case (a statement with
+   *  no `transaction:` still joins an open one). No kind parameter: the
+   *  provider's own per-instance map already discriminates — a zone this
+   *  instance's owner did not open simply misses. */
   zonesFor(instance: ResourceInstance, ctx?: InvokeContext): readonly ZoneEntry[];
   /**
    * Every open zone with what it DECLARES about its contents, innermost first —
    * the runtime half of `x-telo-provides-zone`'s attributes.
    *
    * Read off the declaring kind's schema, never off the entry: a
-   * {@link ZoneEntry} is three identities *because* that keeps it
+   * {@link ZoneEntry} is identities only *because* that keeps it
    * ABI-serializable and stops any module reading another's private state off
    * the stack, and hanging attributes on it would trade that away for every
    * zone. The kernel resolves the schema instead — the one place that lookup is
@@ -322,6 +331,14 @@ export interface ResourceContext extends ControllerContext {
    *  request): `openSpan(…, { inbound: carrier })` continues it as a child of that
    *  span. `undefined` when tracing is off or no span is current. */
   traceCarrier(ctx?: InvokeContext): TraceCarrier | undefined;
+  /** Instruments recorded under the scope of the module declaring this resource
+   *  — what the resource's author declared it to measure — exported through the
+   *  root Application's `metrics.sinks`. A measurement made inside a span carries
+   *  it as an exemplar while tracing is on. */
+  readonly meter: Meter;
+  /** As {@link meter}, under the scope of the module declaring this resource's
+   *  kind: what a controller records about its own behaviour. */
+  readonly controllerMeter: Meter;
   /** Dispatch by name through the traced chokepoint. See
    *  {@link InvokeByNameOptions} for `ctx` — an inbound registrant passes
    *  {@link rootContext} there so the handler inherits nothing ambient
@@ -406,6 +423,30 @@ export interface ResourceContext extends ControllerContext {
    */
   resolveCoReferrers(slot: string): CoReferrer[];
   /**
+   * The JSON Schema the value at `pointer` — a JSON Pointer into this
+   * resource's own declaration — stands for under its kind's
+   * `x-telo-synthesized-schema` (`/expr`: what a query's result holds), read
+   * as `telo check` reads it; `undefined` where no node synthesizes. A pointer
+   * that is not one is `ERR_INVALID_VALUE`.
+   *
+   * Optional because a third-party context implementation must keep compiling;
+   * a controller that needs it refuses to start without it.
+   */
+  resolveSynthesizedSchema?(pointer: string): Record<string, unknown> | undefined;
+  /**
+   * Judge `text` — one stored YAML document an untrusted author wrote — as a
+   * declaration of this resource's module, and hand it back compiled
+   * (`Declaration.Prepare`). Its kind is spelled as the module declaring this
+   * resource's kind spells it; each key of `references` is a JSON Pointer into
+   * the document, filled with what the self-relative pointer it maps to reaches
+   * in this resource's own declaration. Every finding about the document comes
+   * back as a diagnostic; only a malformed call is `ERR_INVALID_VALUE`.
+   *
+   * Optional because a third-party context implementation must keep compiling;
+   * a controller that needs it refuses to start without it.
+   */
+  prepareDeclaration?(text: string, options?: PrepareDeclarationOptions): Promise<PreparedDeclarationResult>;
+  /**
    * Claim the socket the host holds for a `tcp` port number (`Listener.Claim`),
    * so a server serves the connections the host admitted rather than binding
    * the port itself. Resolves to `null` when the host holds no socket for the
@@ -457,11 +498,17 @@ export interface ResourceContext extends ControllerContext {
    * reading the value types it as its declaration says. Normalized along a copy;
    * the value passed in is not rewritten there.
    *
+   * A named shape the schema references (`telo://<Alias>/<Type>`) is read as
+   * the resource's module names it, and followed like any other node.
+   *
    * For a caller that has already validated the value against this schema, as
-   * a transport has: a schema with no plain-encoded slot is only normalized, not
-   * validated a second time.
+   * a transport has: a schema with no plain-encoded slot, the shapes it
+   * references included, is only normalized, not validated a second time.
+   * `validated: false` says the caller has not (its own validator refused the
+   * value), so the value is validated whatever the schema holds and every union
+   * in a refusal is judged as `telo check` judges it.
    */
-  readPlainEncoded(value: unknown, schema: Record<string, any>): unknown;
+  readPlainEncoded(value: unknown, schema: Record<string, any>, options?: { validated?: boolean }): unknown;
   /** Compile an author-written JSON Schema from a resource field into a
    *  reusable validator, through the runtime's own engine — so its formats and
    *  `x-telo-*` keywords apply and one process never holds two disagreeing
@@ -470,6 +517,9 @@ export interface ResourceContext extends ControllerContext {
    *  cache, which only warms kind schemas and invocation contracts. */
   createSchemaValidator(schema: any): DataValidator;
   registerSchema(name: string, schema: object): void;
+  /** A named shape's schema: by canonical id (`telo:<Module>/<Type>`), by a
+   *  `telo://<Self|Alias>/<Type>` reference read in the resource's module scope,
+   *  or by a bare name this resource's module declares. */
   lookupSchema(name: string): object | undefined;
   registerTypeRules(name: string, rules: TypeRule[]): void;
   lookupTypeRules(name: string): TypeRule[] | undefined;

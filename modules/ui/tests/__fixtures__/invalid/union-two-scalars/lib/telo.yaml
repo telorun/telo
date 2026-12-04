@@ -1,0 +1,16 @@
+kind: Telo.Library
+metadata:
+  name: UiInvalidUnionTwoScalarsLib
+  version: 1.0.0
+  description: Test fixture exporting a form entering a property that is a union of two scalar branches by name.
+imports: { Ui: ../../../../../ }
+exports: { resources: [subject] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Model }
+schema: { type: object, properties: { size: { anyOf: [{ type: string }, { type: number }] } } }
+---
+kind: Ui.Form
+metadata: { name: subject }
+model: !ref Model
+fields: [size]

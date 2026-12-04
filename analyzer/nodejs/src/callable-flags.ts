@@ -3,9 +3,10 @@
  * derived for a function written in CEL, claimed by a native one.
  *
  * A body's two flags follow from everything it calls: a catalog function carries
- * its own (`now()` is non-deterministic, `sha256()` host-backed), and a module
+ * its own (`now()` is non-deterministic, `sha256()` needs the running host — a
+ * host-backed function the dialect does not supply everywhere), and a module
  * function carries what this derivation says about it, recursively. A native
- * callable is always host-backed — the analyzer never has its code — and is
+ * callable always needs the running host — the analyzer never has its code — and is
  * deterministic only where the kind supplying its controller claims
  * `deterministic: true`. Derived rather than declared, so a body's flags can
  * never be written wrong.
@@ -19,28 +20,29 @@
  * Browser-safe: no Node built-ins.
  */
 import type { ResourceManifest } from "@telorun/sdk";
-import { auditCalls, buildCelEnvironment } from "@telorun/templating";
+import { auditCalls, buildCelEnvironment, type ModuleCallFlags } from "@telorun/templating";
 import { moduleNamesEnvironment } from "./cel-environment.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
 import type { ModuleFunctionIndex } from "./module-function-index.js";
+import { catalogCallNeedsRuntimeHost } from "./runtime-host-supply.js";
 
 export interface CallableFlags {
   readonly deterministic: boolean;
-  readonly hostBacked: boolean;
+  readonly needsRuntimeHost: boolean;
   /** The calls from the function to the leaf that makes it non-deterministic,
    *  as written — empty when it is deterministic. */
   readonly nondeterministicVia: readonly string[];
   /** The calls from the function to the leaf that needs the host — empty when
    *  it does not. */
-  readonly hostBackedVia: readonly string[];
+  readonly needsRuntimeHostVia: readonly string[];
 }
 
 interface Derived {
   readonly deterministic: boolean;
-  readonly hostBacked: boolean;
+  readonly needsRuntimeHost: boolean;
   /** The chain BELOW the function itself. */
   readonly nondeterministicTail: readonly string[];
-  readonly hostBackedTail: readonly string[];
+  readonly needsRuntimeHostTail: readonly string[];
 }
 
 /** A function the analyzer is still deriving: a call reaching it again is a
@@ -48,12 +50,21 @@ interface Derived {
  *  function being derived accounts for its own calls. */
 const IN_PROGRESS: Derived = {
   deterministic: true,
-  hostBacked: false,
+  needsRuntimeHost: false,
   nondeterministicTail: [],
-  hostBackedTail: [],
+  needsRuntimeHostTail: [],
 };
 
 let parseEnv: ReturnType<typeof buildCelEnvironment> | undefined;
+
+/** Function flags as templating's call audit reads a module call's: its
+ *  `hostBacked` is whether the callee needs the running host. */
+export function auditFlagsOf(flagsOf: (qualified: string) => CallableFlags | undefined): ModuleCallFlags {
+  return (qualified) => {
+    const flags = flagsOf(qualified);
+    return flags && { deterministic: flags.deterministic, hostBacked: flags.needsRuntimeHost };
+  };
+}
 
 /** A chain rendered for a message. */
 export function renderChain(via: readonly string[]): string {
@@ -91,9 +102,9 @@ export class CallableFlagsIndex {
   private withHead(derived: Derived, head: string): CallableFlags {
     return {
       deterministic: derived.deterministic,
-      hostBacked: derived.hostBacked,
+      needsRuntimeHost: derived.needsRuntimeHost,
       nondeterministicVia: derived.deterministic ? [] : [head, ...derived.nondeterministicTail],
-      hostBackedVia: derived.hostBacked ? [head, ...derived.hostBackedTail] : [],
+      needsRuntimeHostVia: derived.needsRuntimeHost ? [head, ...derived.needsRuntimeHostTail] : [],
     };
   }
 
@@ -130,19 +141,19 @@ export class CallableFlagsIndex {
     if (!body) {
       return {
         deterministic: this.functions.claimsDeterministic(manifest),
-        hostBacked: true,
+        needsRuntimeHost: true,
         nondeterministicTail: [],
-        hostBackedTail: [],
+        needsRuntimeHostTail: [],
       };
     }
 
     let deterministic = true;
-    let hostBacked = false;
+    let needsRuntimeHost = false;
     let nondeterministicTail: readonly string[] = [];
-    let hostBackedTail: readonly string[] = [];
+    let needsRuntimeHostTail: readonly string[] = [];
     const source = body.source;
     if (source === undefined) {
-      return { deterministic, hostBacked, nondeterministicTail, hostBackedTail };
+      return { deterministic, needsRuntimeHost, nondeterministicTail, needsRuntimeHostTail };
     }
 
     parseEnv ??= buildCelEnvironment();
@@ -154,28 +165,26 @@ export class CallableFlagsIndex {
     if (parsed.diagnostics.length > 0) {
       // A body that does not parse is `CEL_SYNTAX_ERROR`'s to report, and calls
       // nothing anything could evaluate.
-      return { deterministic, hostBacked, nondeterministicTail, hostBackedTail };
+      return { deterministic, needsRuntimeHost, nondeterministicTail, needsRuntimeHostTail };
     }
-    const calls = auditCalls(source, parsed.root, env, (qualified) =>
-      this.ofCall(manifest, qualified),
-    ).calls;
+    const calls = auditCalls(source, parsed.root, env, auditFlagsOf((qualified) => this.ofCall(manifest, qualified))).calls;
     for (const call of calls) {
       if (call.moduleCall) {
         // A call reaching no function is `FUNCTION_UNRESOLVED`'s to report; what
         // it would do is unknown, so it makes no promise either way.
         const flags = this.ofCall(manifest, call.name) ?? {
           deterministic: false,
-          hostBacked: true,
+          needsRuntimeHost: true,
           nondeterministicVia: [call.name],
-          hostBackedVia: [call.name],
+          needsRuntimeHostVia: [call.name],
         };
         if (deterministic && !flags.deterministic) {
           deterministic = false;
           nondeterministicTail = flags.nondeterministicVia;
         }
-        if (!hostBacked && flags.hostBacked) {
-          hostBacked = true;
-          hostBackedTail = flags.hostBackedVia;
+        if (!needsRuntimeHost && flags.needsRuntimeHost) {
+          needsRuntimeHost = true;
+          needsRuntimeHostTail = flags.needsRuntimeHostVia;
         }
         continue;
       }
@@ -183,11 +192,11 @@ export class CallableFlagsIndex {
         deterministic = false;
         nondeterministicTail = [`${call.name}()`];
       }
-      if (!hostBacked && call.hostBacked === true) {
-        hostBacked = true;
-        hostBackedTail = [`${call.name}()`];
+      if (!needsRuntimeHost && call.hostBacked === true && catalogCallNeedsRuntimeHost(call.name)) {
+        needsRuntimeHost = true;
+        needsRuntimeHostTail = [`${call.name}()`];
       }
     }
-    return { deterministic, hostBacked, nondeterministicTail, hostBackedTail };
+    return { deterministic, needsRuntimeHost, nondeterministicTail, needsRuntimeHostTail };
   }
 }

@@ -1,0 +1,99 @@
+kind: Telo.Application
+metadata:
+  name: PrometheusTargets
+  version: 1.0.0
+  description: |
+    A source reading a Telo query API over a store holding series of two targets
+    returns each series with the same job and instance and the same series
+    digest as the store holds, and the API lists the labels `job`, `instance`.
+requires: { telo: ">=unreleased" }
+imports:
+  Prometheus: ../
+  Metrics: ../../metrics
+  Store: ../../metrics/tests/__fixtures__/memory-store
+  Descriptors: ./__fixtures__/descriptors
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: depth }
+name: test.depth
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [queue]
+    properties: { queue: { type: string } }
+---
+kind: HttpClient.Client
+metadata: { name: remote }
+baseUrl: http://127.0.0.1:19561
+---
+kind: Prometheus.Source
+metadata: { name: viaApi }
+client: !ref remote
+url: /prom
+---
+kind: Descriptors.Descriptors
+metadata: { name: local }
+source: !ref store
+---
+kind: Descriptors.Descriptors
+metadata: { name: remoteDescriptors }
+source: !ref viaApi
+---
+kind: Metrics.LabelNames
+metadata: { name: labelNames }
+source: !ref viaApi
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: 19561 }
+    mounts:
+      - { path: /prom, mount: { kind: Prometheus.QueryApi, source: !ref store } }
+targets:
+  - !ref server
+steps:
+  - name: write
+    invoke: { kind: Metrics.Write, store: !ref store, instrument: !ref depth }
+    inputs:
+      time: "2026-01-01T00:00:00Z"
+      samples:
+        - { labels: { job: shop/api, instance: a, queue: x }, value: 1 }
+        - { labels: { job: shop/api, instance: b, queue: x }, value: 2 }
+        - { labels: { queue: x }, value: 3 }
+  - name: held
+    invoke: !ref local
+    inputs: { start: "2025-12-31T00:00:00Z", end: "2026-01-02T00:00:00Z" }
+  - name: read
+    invoke: !ref remoteDescriptors
+    inputs: { start: "2025-12-31T00:00:00Z", end: "2026-01-02T00:00:00Z" }
+  - name: names
+    invoke: !ref labelNames
+    inputs: { start: "2025-12-31T00:00:00Z", end: "2026-01-02T00:00:00Z" }
+  - name: verifyTargets
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.map(d, {'job': d.job, 'instance': d.instance})"
+      expected:
+        - { job: "", instance: "" }
+        - { job: shop/api, instance: a }
+        - { job: shop/api, instance: b }
+  - name: verifySameIdentity
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.read.result", expected: !cel "steps.held.result" }
+  - name: verifyLabelNames
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.names.result.names"
+      expected: [__name__, instance, job, otel_scope_name, otel_scope_version, queue]

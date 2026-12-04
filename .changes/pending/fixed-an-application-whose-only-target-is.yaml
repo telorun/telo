@@ -1,0 +1,4 @@
+units:
+  modules/alerting: Fixed
+body: An application whose only target is `Alerting.Dispatcher` stays up while the
+  dispatcher runs, rather than exiting at once with the process out of work.

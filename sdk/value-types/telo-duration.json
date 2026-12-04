@@ -3,6 +3,10 @@
   "representation": "instance",
   "binding": "duration",
   "encoding": "cel-duration",
+  "plainSchema": {
+    "type": "string",
+    "pattern": "^[-+]?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d|w))+)$"
+  },
   "integerForm": { "unit": "ms" },
   "parameters": [
     {

@@ -1,0 +1,7 @@
+units:
+  modules/metrics-sql: Added
+body: "Maintenance works in bounded batches of due work found by index instead of
+  walking every series: purges delete up to 500 points per transaction across series and
+  remove the series they empty, rollups fold chunks of the series that owe a tier, and a
+  pass with nothing due only probes the index and writes no row. A maintenance-only
+  application stays running until it is stopped."

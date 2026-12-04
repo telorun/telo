@@ -5,6 +5,9 @@ import type { DefinitionRegistry } from "./definition-registry.js";
 import { type ContractDirection, type DefResolver, effectiveContractField } from "./extends-resolution.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { reachSites, siteRefEntry } from "./reference-reach.js";
+import { holderPassedNames, slotHolderInputs } from "./derived-slots.js";
+import { holderInputNames } from "./ref-slot.js";
+import { restInputsLiveMember, restInputsLiveMessage } from "./rest-inputs-slot.js";
 import { finishedValidation, SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, validateAgainstSchemaWithDefaults } from "./schema-validation.js";
 import { type SignatureMismatch } from "./signature-substitution.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
@@ -68,7 +71,7 @@ export function validateInvocationContract(
     const definition = resolveDef(m.kind, m as unknown as ResourceDefinition);
     if (!definition) continue;
     const kindSchema = registry.effectiveSchemaOf(definition) as Record<string, any> | undefined;
-    checkRefSlotWiring(m, kindSchema, manifests, resolveDef, resource, filePath, diagnostics);
+    checkRefSlotWiring(m, kindSchema, manifests, resolveDef, resource, filePath, diagnostics, (ref) => registry.schemaForId(ref));
   }
 
   return diagnostics;
@@ -88,7 +91,10 @@ export function validateInvocationContract(
  *    arguments and can see both sides, so the call site check covers it;
  *  - the consumer's controller builds the arguments and knows only the slot's
  *    kind → the wired resource must not require anything that kind does not
- *    declare, because nothing could ever supply it.
+ *    declare, because nothing could ever supply it;
+ *  - the slot declares `restInputs: data` → what the holder does not pass
+ *    arrives per call as data, so nothing is unsatisfiable, but every such
+ *    member must be serializable (`SCHEMA_NOT_SERIALIZABLE`).
  *
  * The run-site case is the same rule with an empty argument set: a `run()`
  * dispatch passes nothing at all, so a target requiring any input can never be
@@ -103,6 +109,7 @@ function checkRefSlotWiring(
   resource: { kind: string; name: string },
   filePath: string | undefined,
   diagnostics: AnalysisDiagnostic[],
+  external: (ref: string) => Record<string, any> | undefined,
 ): void {
   if (!schema) return;
 
@@ -114,9 +121,18 @@ function checkRefSlotWiring(
     // (`CONTRACT_INPUTS_MISMATCH`), against the target's own contract.
     if (site.refs.some((ref) => ref.slot.inputs !== undefined)) continue;
     const entry = siteRefEntry(site);
-    const slotDeclares = slotDeclaredInputs(entry.refs, resolveDef, manifests);
+    const holder = slotHolderInputs(site);
+    // A holder declaring what it passes itself supplies exactly those members,
+    // and a sibling's `outputTo` the member it fills.
+    const declared = entry.inputType
+      ? Object.keys(entry.inputType.properties as Record<string, unknown>)
+      : slotDeclaredInputs(entry.refs, resolveDef, manifests);
+    const fed = holder?.fed.map(({ member }) => member) ?? [];
+    const slotDeclares = declared === undefined && fed.length === 0 ? undefined : [...new Set([...(declared ?? []), ...fed])];
     const runSite = isRunOnlySlot(entry.refs, resolveDef);
-    if (!runSite && slotDeclares === undefined) continue;
+    // The inputs the holder does not pass arrive per call as data.
+    const rest = entry.restInputs === "data" && !runSite;
+    if (!runSite && !rest && slotDeclares === undefined) continue;
 
     const path = site.path;
     for (const name of referencedNames(site.data)) {
@@ -161,6 +177,19 @@ function checkRefSlotWiring(
         }
         continue;
       }
+      if (rest) {
+        const live = targetSchema && restInputsLiveMember(targetSchema, [...holderInputNames(entry), ...fed], external);
+        if (live) {
+          diagnostics.push({
+            severity: DiagnosticSeverity.Error,
+            code: "SCHEMA_NOT_SERIALIZABLE",
+            source: SOURCE,
+            message: `${m.kind}/${resource.name}: ${restInputsLiveMessage(name, path, live)}`,
+            data: { resource, filePath, path },
+          });
+        }
+        continue;
+      }
       const targetRequired = requiredInputsOf(targetSchema);
       if (!targetRequired || targetRequired.length === 0) continue;
 
@@ -172,9 +201,13 @@ function checkRefSlotWiring(
         code: "CONTRACT_SLOT_INPUTS_UNSATISFIABLE",
         source: SOURCE,
         message:
-          `${m.kind}/${resource.name}: '${name}' is wired at '${path}', where the consumer builds the ` +
-          `arguments from the slot's declared kind alone, but its contract requires ${list(unsatisfiable)} ` +
-          `which that kind does not declare. Nothing could supply them.`,
+          entry.inputType && holder
+            ? `${m.kind}/${resource.name}: '${name}' is wired at '${path}', whose holder passes only ` +
+              `${list(holderPassedNames(holder)) || "nothing"} itself, ` +
+              `but its contract requires ${list(unsatisfiable)}. Nothing could supply them.`
+            : `${m.kind}/${resource.name}: '${name}' is wired at '${path}', where the consumer builds the ` +
+              `arguments from the slot's declared kind alone, but its contract requires ${list(unsatisfiable)} ` +
+              `which that kind does not declare. Nothing could supply them.`,
         data: { resource, filePath, path },
       });
     }

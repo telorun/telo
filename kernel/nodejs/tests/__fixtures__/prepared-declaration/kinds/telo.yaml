@@ -1,0 +1,194 @@
+# Rules an evaluator stores and prepares: each calls a source with the window
+# its holder passes, and claims a name on a board.
+kind: Telo.Library
+metadata: { name: Acme }
+lang: en
+exports:
+  kinds: [Source, RegionalSource, Board, Rule, Item, Group, Evaluator, Outer]
+  resources: [libraryEvaluator]
+resources: { borrowed: { kind: Telo.Value } }
+---
+kind: Telo.Definition
+metadata: { name: Source }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Source]
+inputType: { type: object, required: [window], properties: { window: { type: string } } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: RegionalSource }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Source]
+inputType:
+  type: object
+  required: [window, region]
+  properties: { window: { type: string }, region: { type: string } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: Board }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Board]
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: Rule }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Rule]
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, source, board]
+  properties:
+    name: { type: string }
+    source:
+      x-telo-ref:
+        kind: Telo.Invocable
+        use: call
+        inputs: /args
+        inputType: { type: object, properties: { window: { type: string } } }
+    args: { type: object, default: {} }
+    board: { x-telo-ref: { kind: Self.Board, use: dependency } }
+    when:
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          sample: { type: object, additionalProperties: false, properties: { value: { type: number } } }
+    summary: { $ref: "telo://manifest#/$defs/Text" }
+  x-telo-resource-rules:
+    - coReferrers: /board
+      condition: !cel "!coReferrers.exists(o, o.name == self.name)"
+      code: RULE_NAME_DUPLICATE
+      message: claims a name another rule on this board claims
+---
+# A group holds its items inline, each read, never dispatched.
+kind: Telo.Definition
+metadata: { name: Item }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Rule]
+schema:
+  type: object
+  additionalProperties: false
+  required: [name]
+  properties:
+    name: { type: string }
+    condition:
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          sample: { type: object, additionalProperties: false, properties: { value: { type: number } } }
+    summary: { $ref: "telo://manifest#/$defs/Text" }
+    target:
+      x-telo-ref:
+        kind: Telo.Invocable
+        use: call
+        inputs: /args
+        inputType: { type: object, properties: { window: { type: string } } }
+    args: { type: object, default: {} }
+    timer: { x-telo-ref: { kind: Telo.Invocable, use: call, inputs: /timerArgs } }
+    timerArgs: { type: object, default: {} }
+    nested: { x-telo-ref: { kind: Self.Item, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Group }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Rule]
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, board]
+  properties:
+    name: { type: string }
+    board: { x-telo-ref: { kind: Self.Board, use: dependency } }
+    items: { type: array, items: { x-telo-ref: { kind: Self.Item, use: dependency } } }
+    handler: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  x-telo-resource-rules:
+    - coReferrers: /board
+      condition: !cel "!coReferrers.exists(o, o.name == self.name)"
+      code: GROUP_NAME_DUPLICATE
+      message: claims a name another group on this board claims
+    - resolve: [/items/*]
+      in: /items
+      condition: !cel "size(self.items.filter(o, o.name == this.name)) == 1"
+      code: ITEM_NAME_DUPLICATE
+      message: names an item another item of this group names
+---
+kind: Telo.Definition
+metadata: { name: Evaluator }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Evaluator]
+schema:
+  type: object
+  additionalProperties: false
+  required: [label, source, board]
+  properties:
+    label: { type: string }
+    source: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    board: { x-telo-ref: { kind: Self.Board, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Inner }
+capability: Telo.Invocable
+schema:
+  type: object
+  additionalProperties: false
+  required: [label, source, board]
+  properties:
+    label: { type: string }
+    source: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    board: { x-telo-ref: { kind: Self.Board, use: dependency } }
+resources:
+  - kind: Self.Evaluator
+    metadata: { name: evaluator }
+    label: !cel "self.label"
+    source: !cel "self.source"
+    board: !cel "self.board"
+invoke: !ref evaluator
+---
+kind: Telo.Definition
+metadata: { name: Outer }
+capability: Telo.Invocable
+schema:
+  type: object
+  additionalProperties: false
+  required: [label, source, board]
+  properties:
+    label: { type: string }
+    source: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    board: { x-telo-ref: { kind: Self.Board, use: dependency } }
+resources:
+  - kind: Self.Inner
+    metadata: { name: inner }
+    label: !cel "self.label"
+    source: !cel "self.source"
+    board: !cel "self.board"
+invoke: !ref inner
+---
+kind: Self.RegionalSource
+metadata: { name: libraryRegional }
+---
+kind: Self.Board
+metadata: { name: libraryBoard }
+---
+kind: Self.Rule
+metadata: { name: libraryRule }
+name: dup
+source: !ref libraryRegional
+args: { region: eu }
+board: !ref libraryBoard
+---
+kind: Self.Evaluator
+metadata: { name: libraryEvaluator }
+label: library
+source: !ref libraryRegional
+board: !ref libraryBoard
+---
+kind: Self.Evaluator
+metadata: { name: borrowingEvaluator }
+label: borrowing
+source: !ref borrowed
+board: !ref libraryBoard

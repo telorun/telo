@@ -23,7 +23,7 @@ import { isCompiledValue } from "@telorun/sdk";
 import { auditCalls, buildCelEnvironment, isTaggedSentinel, celExpressionsOf } from "@telorun/templating";
 import type { CallGraph, CallGraphNode, StepGraphNode } from "./call-graph.js";
 import { moduleNamesEnvironment } from "./cel-environment.js";
-import { renderChain, type CallableFlags } from "./callable-flags.js";
+import { auditFlagsOf, renderChain, type CallableFlags } from "./callable-flags.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { liveValueIn } from "./serializable-slot.js";
@@ -73,7 +73,7 @@ export function impureCalls(
     return [];
   }
   const labels: string[] = [];
-  for (const call of auditCalls(source, parsed.root, env, moduleCallFlags).calls) {
+  for (const call of auditCalls(source, parsed.root, env, auditFlagsOf(moduleCallFlags)).calls) {
     if (call.deterministic !== false) continue;
     const label = call.moduleCall
       ? renderChain(moduleCallFlags(call.name)?.nondeterministicVia ?? [call.name])

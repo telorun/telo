@@ -1,0 +1,4 @@
+units:
+  apps/authoring-agent: Added
+body: "The agent's primer teaches moving metrics between applications: the OTLP metric
+  sink, the OTLP receiver mount and the Prometheus query API and source."

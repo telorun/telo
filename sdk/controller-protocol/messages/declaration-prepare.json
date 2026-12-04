@@ -1,0 +1,97 @@
+{
+  "name": "Declaration.Prepare",
+  "direction": "controller-to-kernel",
+  "spec": "7. Resolution & schema",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Judge one stored manifest document as a declaration of the asking instance's module, exactly as static analysis judges one written there, and hand it back compiled. The document names no resource: each of its reference slots is filled through `references`, from a place in the asking instance's own declaration.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "text": {
+        "description": "One YAML manifest document, its tags as tags.",
+        "type": "string"
+      },
+      "references": {
+        "description": "A JSON Pointer into the document → a self-relative JSON Pointer into the asking instance's declaration; the document's reference at the first is what the second reaches.",
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "instance",
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Every finding about the document, and — exactly when none is an error — the prepared declaration: a handle `Value.Expand` and `Declaration.Release` address, and the document as a controller of its kind receives its own declaration.",
+    "type": "object",
+    "properties": {
+      "diagnostics": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "pointer": {
+              "description": "Where in the document; absent for a finding at another declaration a relation of the document's makes.",
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "severity": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint"
+              ]
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "severity"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "declaration": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "minLength": 1
+          },
+          "manifest": {
+            "description": "The document compiled: creation-time fields evaluated, each `Text` its record, per-call fields still compiled, each reference slot holding what its mapping reached, and each inline declaration a reading slot admits prepared in place by its own kind."
+          }
+        },
+        "required": [
+          "handle",
+          "manifest"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "diagnostics"
+    ],
+    "additionalProperties": false
+  },
+  "errors": [
+    "ERR_INVALID_VALUE"
+  ],
+  "synchronous": false,
+  "reentrant": false
+}

@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: RecorderMisfitConsumer, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Lib: ./library }
+targets:
+  - invoke: !ref Lib.seed
+    inputs: { time: "2026-01-01T00:00:00Z", samples: [{ labels: { code: 500, route: /orders }, value: 1 }] }
+  - invoke: !ref Lib.undeclaredLabel
+    inputs: { time: "2026-01-01T00:00:00Z" }

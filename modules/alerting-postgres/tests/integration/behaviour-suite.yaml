@@ -1,0 +1,157 @@
+kind: Telo.Application
+metadata:
+  name: AlertingPostgresSuite
+  version: 1.0.0
+  description: |
+    The SQL alert store's behaviour suite against a real PostgreSQL, through the one import of this module.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Suite:
+    source: ../../../alerting-sql/tests/__fixtures__/behaviour-suite
+    resources:
+      connection: !ref db
+      store: !ref mainStore
+      shared: !ref sharedStore
+      guarded: !ref guardedStore
+      outbox: !ref outbox
+  Alerting: ../..
+  Postgres: ../../../postgres
+  QueuePostgres: ../../../queue-postgres
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets:
+  - !ref appSchema
+  - !ref Suite.livesItsWholeLife
+  - !ref Suite.announced
+  - !ref Suite.deliversOnce
+  - !ref Suite.rollsBackWithItsHandlers
+  - !ref Suite.handlersJoinTheChange
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Postgres.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref mainAlerts, !ref mainGroups, !ref mainSilences, !ref mainNotifications, !ref mainDeliveries, !ref sharedAlerts, !ref sharedGroups, !ref sharedSilences, !ref sharedNotifications, !ref sharedDeliveries, !ref guardedAlerts, !ref guardedGroups, !ref guardedSilences, !ref guardedNotifications, !ref guardedDeliveries, !ref fired, !ref outboxMessages]
+---
+kind: Alerting.AlertTable
+metadata: { name: mainAlerts }
+table: main_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: mainGroups }
+table: main_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: mainSilences }
+table: main_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: mainNotifications }
+table: main_notifications
+---
+kind: QueuePostgres.Table
+metadata: { name: mainDeliveries }
+table: main_deliveries
+---
+kind: Alerting.Store
+metadata: { name: mainStore }
+connection: !ref db
+schema: !ref appSchema
+alerts: !ref mainAlerts
+groups: !ref mainGroups
+silences: !ref mainSilences
+notifications: !ref mainNotifications
+deliveries: !ref mainDeliveries
+retention: { resolvedAlerts: 300ms, silences: 300ms, notifications: 1h }
+---
+kind: Alerting.AlertTable
+metadata: { name: sharedAlerts }
+table: shared_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: sharedGroups }
+table: shared_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: sharedSilences }
+table: shared_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: sharedNotifications }
+table: shared_notifications
+---
+kind: QueuePostgres.Table
+metadata: { name: sharedDeliveries }
+table: shared_deliveries
+---
+kind: Alerting.Store
+metadata: { name: sharedStore }
+connection: !ref db
+schema: !ref appSchema
+alerts: !ref sharedAlerts
+groups: !ref sharedGroups
+silences: !ref sharedSilences
+notifications: !ref sharedNotifications
+deliveries: !ref sharedDeliveries
+---
+kind: Alerting.AlertTable
+metadata: { name: guardedAlerts }
+table: guarded_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: guardedGroups }
+table: guarded_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: guardedSilences }
+table: guarded_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: guardedNotifications }
+table: guarded_notifications
+---
+kind: QueuePostgres.Table
+metadata: { name: guardedDeliveries }
+table: guarded_deliveries
+---
+kind: Alerting.Store
+metadata: { name: guardedStore }
+connection: !ref db
+schema: !ref appSchema
+alerts: !ref guardedAlerts
+groups: !ref guardedGroups
+silences: !ref guardedSilences
+notifications: !ref guardedNotifications
+deliveries: !ref guardedDeliveries
+---
+kind: Postgres.Table
+metadata: { name: fired }
+table: alerting_fired
+columns: { name: { type: text, nullable: false } }
+---
+kind: QueuePostgres.Table
+metadata: { name: outboxMessages }
+table: outbox_messages
+---
+kind: QueuePostgres.Queue
+metadata: { name: outbox }
+connection: !ref db
+schema: !ref appSchema
+table: !ref outboxMessages
+name: outbox
+retention: 1h
+messageType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties: { name: { type: string } }

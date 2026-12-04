@@ -1,5 +1,5 @@
 //! One call per signature the standard library and the function catalog register with
-//! optional types on — 214 and 86, 300 in all — each evaluated to the answer Node gave it.
+//! optional types on — 214 and 87, 301 in all — each evaluated to the answer Node gave it.
 //!
 //! The sources are Node's own registry-call generator (`cel/nodejs/tests/registry-calls.ts`,
 //! `callSource`, a volatile call written inside `type(…)`) run over Node's listing of
@@ -17,7 +17,7 @@ mod evaluation_support;
 use evaluation_support::{call_source, catalog_environment, source_answer_at};
 
 /// `(source, Node's answer)`, in the listing's order.
-const ROWS: [(&str, &str); 300] = [
+const ROWS: [(&str, &str); 301] = [
     ("!(true)", "value bool false"),
     ("(optional.of(1)) != (optional.of(1))", "value bool false"),
     ("(3) != (3)", "value bool false"),
@@ -230,6 +230,7 @@ const ROWS: [(&str, &str); 300] = [
     ("(optional.of(1)).or(optional.of(1))", "value optional(int 1)"),
     ("(optional.of(1)).orValue(1)", "value int 1"),
     ("parseJson('ab')", "error invalid_conversion [0, 15] parseJson: invalid JSON at offset 0"),
+    ("plainSchema({'a': 1})", "value record(plainSchema: list(map(string \"a\": int 1)))"),
     ("range(3)", "value list(int 0, int 1, int 2)"),
     ("regexExtract('ab', 'ab')", "value string \"ab\""),
     ("regexExtract('ab', 'ab', 'ab')", "error invalid_argument [0, 30] regexExtract: unknown regex flag 'a' (supported: i, m, s)"),

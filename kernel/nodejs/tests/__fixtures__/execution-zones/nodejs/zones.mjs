@@ -50,7 +50,7 @@ export const batch = {
         return ctx.withZone("steps", async (zoneCtx, entry) => {
           // A provider with private state keys its own map on `entry` — here we
           // just prove the entry the caller sees is the entry we minted.
-          observations.push({ kind: "provider-entry", zone: entry.kind, provider: entry.provider.ref.name, key: entry.key?.ref.name });
+          observations.push({ kind: "provider-entry", zone: entry.kind, provider: entry.provider.ref.name, key: entry.keys?.[0]?.ref.name });
           return ctx.invokeResolved("", "steps", resource.steps, inputs ?? {}, zoneCtx);
         });
       },
@@ -70,7 +70,7 @@ export const ambient = {
       async init() {},
       async invoke(inputs) {
         return ctx.withZone("steps", async (zoneCtx, entry) => {
-          observations.push({ kind: "ambient-entry", zone: entry.kind, key: entry.key?.ref.name ?? null });
+          observations.push({ kind: "ambient-entry", zone: entry.kind, key: entry.keys?.[0]?.ref.name ?? null });
           return ctx.invokeResolved("", "steps", resource.steps, inputs ?? {}, zoneCtx);
         });
       },
@@ -90,7 +90,7 @@ export const enqueue = {
       async init() {},
       async invoke(inputs, invokeCtx) {
         const zone = ctx.requireZone("batch", invokeCtx);
-        return { zone: zone.kind, correlatedOn: zone.key?.ref.name ?? null };
+        return { zone: zone.kind, correlatedOn: zone.keys?.[0]?.ref.name ?? null };
       },
       snapshot() {
         return {};
@@ -107,7 +107,7 @@ export const rootEnqueue = {
       async init() {},
       async invoke(inputs, invokeCtx) {
         const zone = ctx.requireZone(invokeCtx);
-        return { zone: zone.kind, correlatedOn: zone.key?.ref.name ?? null };
+        return { zone: zone.kind, correlatedOn: zone.keys?.[0]?.ref.name ?? null };
       },
       snapshot() {
         return {};

@@ -1,0 +1,11 @@
+units:
+  modules/alert-rules: Added
+body: "Rules are managed and evaluated by two kinds: `AlertRules.Ruler` holds the
+  `store`, `alertmanagers`, `sources`, `recordTargets` and `resendDelay` that every
+  operation, preview and evaluator works through and performs no work until called, so
+  an application that only saves, lists and previews groups declares no evaluator;
+  `AlertRules.Evaluator` takes only `ruler`, evaluates its groups, and holds the
+  application open while it runs, so an application whose only target is an evaluator
+  stays up, and stopping it settles the pass in flight before the application exits.
+  Every operation (`SaveGroup`, `RemoveGroup`, `Enable`, `Disable`, `ListGroups`,
+  `GetRuleVersion`, `GetGroup`, `Preview`) holds `ruler:` in place of `evaluator:`."

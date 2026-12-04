@@ -1,0 +1,37 @@
+# Lists the series a source holds as their descriptors and the identity a store would give each,
+# so a test can compare a source with the store behind it.
+kind: Telo.Library
+metadata:
+  name: DescriptorsFixture
+  version: 1.0.0
+  description: Lists the series of a metrics source with their target and series digest, for tests.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../../metrics }
+exports: { kinds: [Descriptors] }
+---
+kind: Telo.Definition
+metadata:
+  name: Descriptors
+  description: Answers every series of a source in a window as its name, job, instance and series digest, ordered by them.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./descriptors.mjs&local_path=./descriptors.ts#Descriptors]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [start, end]
+    properties: { start: { type: string }, end: { type: string } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [name, job, instance, digest]
+      properties: { name: { type: string }, job: { type: string }, instance: { type: string }, digest: { type: string } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties: { source: { x-telo-ref: { kind: Metrics.Source, use: dependency } } }

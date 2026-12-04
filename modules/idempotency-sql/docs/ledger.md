@@ -18,7 +18,7 @@ A **ledger** is a durable record of idempotency keys in a table of the applicati
 
 So a key is **committed once**, together with the effects it guards. The guarantee is scoped to writes in that same transaction: anything the body does outside the database is not rolled back with it.
 
-`Once` opens no transaction of its own and does not extend `Sql.Transaction`. Put it inside one — a `Sql.Transaction`'s `steps`, or anything that body calls.
+`Once` opens no transaction of its own and does not extend `Sql.Transaction`. Put it inside an `atomic` zone keyed on the ledger's connection — a `Sql.Transaction`'s `steps` on that connection, anything that body calls, or a store's change whose zone enlists the connection. Its schema root requires exactly that (`x-telo-requires-zone: { key: /ledger/connection, attributes: [atomic] }`), so `telo check` refuses a `Once` with none, and a call outside one at run time is `ERR_ZONE_REQUIRED`.
 
 ## `IdempotencySql.Once`
 

@@ -1,0 +1,11 @@
+kind: Telo.Library
+metadata: { name: Spans }
+exports: { resources: [Window] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Window }
+schema:
+  type: object
+  additionalProperties: false
+  required: [range]
+  properties: { range: { type: string }, inner: { $ref: "telo://Self/Window" } }

@@ -169,3 +169,50 @@ export function stampExportedEnvironments(
     (manifest.metadata as Record<string, unknown>).exportedEnvironments = Object.fromEntries(table);
   }
 }
+
+/** Every library's exported instances and named shapes, `name → owning module`:
+ *  a bare `exports.resources` entry is the library's own, an `Alias.Name` entry
+ *  is followed through each re-exporting hop to the module that declares it. The
+ *  one rule a named shape's canonical id is derived by (`AliasResolver.declaringModule`),
+ *  so a re-exported shape keeps its owner's identity. `aliasToModule` maps one of a
+ *  module's import aliases to the module it imports. */
+export function resolveExportedResourceOwners(
+  modules: ReadonlyArray<{ module: string; exported: readonly unknown[] }>,
+  aliasToModule: (module: string, alias: string) => string | undefined,
+): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>(modules.map(({ module }) => [module, new Map()]));
+  for (let pass = 0; pass <= modules.length; pass++) {
+    let changed = false;
+    for (const { module, exported } of modules) {
+      const table = out.get(module)!;
+      for (const entry of exported) {
+        if (typeof entry !== "string") continue;
+        const { name, alias } = parseExportEntry(entry);
+        if (table.has(name)) continue;
+        const owner =
+          alias && alias !== "Self" ? out.get(aliasToModule(module, alias) ?? "")?.get(name) : module;
+        if (!owner) continue;
+        table.set(name, owner);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  return out;
+}
+
+/** Stamp `metadata.reExportedResources` (name → owning module) onto every
+ *  `Telo.Import` whose target re-exports an instance or shape another module
+ *  declares, on `metadata` for the reason `reExportedKinds` is. */
+export function stampReExportedResources(
+  imports: ReadonlyArray<{ manifest: ResourceManifest; targetModule: string }>,
+  owners: ReadonlyMap<string, ReadonlyMap<string, string>>,
+): void {
+  for (const { manifest, targetModule } of imports) {
+    const table = owners.get(targetModule);
+    if (!table) continue;
+    const reExported = Object.fromEntries([...table].filter(([, owner]) => owner !== targetModule));
+    if (Object.keys(reExported).length === 0) continue;
+    (manifest.metadata as Record<string, unknown>).reExportedResources = reExported;
+  }
+}

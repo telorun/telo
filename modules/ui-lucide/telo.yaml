@@ -16,7 +16,7 @@ metadata:
     and tab bars.
 requires:
   # Imports ui, whose floor it takes.
-  telo: ">=0.142.0"
+  telo: ">=unreleased"
 restrictions:
   - versions: ">=0.14.0 <=0.14.0"
     requires: { telo: "<0.142.0" }

@@ -1,0 +1,6 @@
+units:
+  modules/alert-rules: Added
+body: "`AlertRules.Ruler` `sources` may name a source requiring arguments beyond `time`,
+  such as a metrics query's `expr`: each saved rule's `inputs` supply them, a save
+  leaving a required one out is refused with `CONTRACT_SLOT_INPUTS_UNSATISFIABLE` at
+  `/group/rules/<n>/inputs`, and `telo check` asks only that each is data."

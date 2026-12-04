@@ -2210,6 +2210,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "napi-controller-meter"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "telorun-sdk",
+]
+
+[[package]]
 name = "napi-derive"
 version = "2.16.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3951,6 +3959,7 @@ dependencies = [
 name = "telorun-sdk-core"
 version = "0.142.0"
 dependencies = [
+ "regex",
  "serde",
  "serde_json",
  "telorun-cel-value",

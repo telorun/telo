@@ -36,6 +36,11 @@
       "media-viewer-position", "media-viewer-next", "media-viewer-zoom-out", "media-viewer-zoom-reset",
       "media-viewer-zoom-in", "media-viewer-download"
     ],
+    "time-series-chart": [
+      "time-series-chart", "time-series-legend", "time-series-legend-item", "time-series-reset", "time-series-plot",
+      "time-series-grid", "time-series-axis", "time-series-line", "time-series-area", "time-series-cursor",
+      "time-series-selection", "time-series-readout", "time-series-readout-time", "time-series-readout-item", "time-series-empty"
+    ],
     "split": ["split", "split-content"],
     "aside": ["aside", "aside-bar", "aside-actions", "aside-toggle"],
     "navigation": ["navigation", "nav-toggle", "nav-item", "nav-group", "nav-panel"],
@@ -65,7 +70,7 @@
       "form", "field", "label", "input", "textarea", "select", "checkbox", "options", "option", "tags", "tag",
       "tag-remove", "field-error", "form-error", "form-actions", "submit", "cancel", "field-group",
       "field-group-label", "field-group-description", "field-description", "field-warning", "switch", "slider",
-      "slider-value", "options-more", "option-hint"
+      "slider-value", "options-more", "option-hint", "entries", "entry", "entry-add", "entry-remove", "held-value"
     ],
     "picker": [
       "picker", "picker-value", "picker-chosen", "picker-trigger", "picker-search", "picker-list", "picker-option",
@@ -147,6 +152,8 @@
     "data-modal": { "values": ["true", "false"], "on": ["surface"] },
     "data-sorted": { "values": ["asc", "desc"], "on": ["table-header-cell", "listing-sort-option"] },
     "data-width": { "values": ["contained", "full"], "on": ["header", "footer", "page"] },
+    "data-mode": { "values": ["line", "area"], "on": ["time-series-chart"] },
+    "data-series": { "values": ["0", "1", "2", "3", "4", "5", "6", "7"], "on": ["time-series-legend-item", "time-series-line", "time-series-area", "time-series-readout-item"] },
     "data-level": { "values": ["1", "2", "3", "4", "5", "6"], "on": ["markdown-heading"] },
     "data-token": {
       "values": [

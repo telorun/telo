@@ -1,0 +1,19 @@
+# A zone requirement naming neither a zone kind nor any attribute.
+kind: Telo.Library
+metadata:
+  name: RequiresNeither
+  version: 1.0.0
+  description: Fixture kind whose zone requirement asks for nothing.
+exports: { kinds: [Vague] }
+---
+kind: Telo.Definition
+metadata:
+  name: Vague
+  description: An invocable whose zone requirement names nothing to match.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./kind.mjs#Vague]
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-requires-zone: { reason: it must run inside something }
+  properties: {}

@@ -1,0 +1,77 @@
+# Indexed forwards and repeat sources that are not one: each refused under the
+# code an expression or a source of its shape always was.
+kind: Telo.Application
+metadata: { name: IndexedMisuse }
+imports: { Acme: ./base.yaml }
+variables: { extra: { env: EXTRA, type: array, default: [] } }
+---
+kind: Telo.Definition
+metadata: { name: Panel }
+capability: Telo.Mount
+schema:
+  type: object
+  properties:
+    evaluator: { x-telo-ref: { kind: Acme.Evaluator, use: dependency } }
+    pick: { type: string }
+    names: { type: array, items: { type: string } }
+    groups: { type: object, additionalProperties: { type: array, items: { type: string } } }
+resources:
+  - !for-each
+    metadata: { name: byExpression }
+    in: !cel "self.evaluator.sources"
+    as: src
+    emit:
+      kind: Acme.Form
+      source: !cel "self.evaluator.sources[self.pick]"
+      fields: []
+  - !for-each
+    metadata: { name: byValue }
+    in: !cel "self.evaluator.sources"
+    as: src
+    emit:
+      kind: Acme.Form
+      source: !cel "self.evaluator.sources[src.value]"
+      fields: []
+  - !for-each
+    metadata: { name: nested }
+    in: !cel "self.groups"
+    as: group
+    emit: !for-each
+      in: !cel "self.groups[group.key]"
+      as: name
+      emit:
+        kind: Acme.Caption
+        text: !cel "name.value"
+  - !for-each
+    metadata: { name: computedIndex }
+    in: !cel "self.groups[self.pick]"
+    as: name
+    emit:
+      kind: Acme.Caption
+      text: !cel "name.value"
+  - !for-each
+    metadata: { name: keyIntoList }
+    in: !cel "self.names"
+    as: name
+    emit: !for-each
+      in: !cel "self.names[name.key]"
+      as: inner
+      emit:
+        kind: Acme.Caption
+        text: !cel "inner.value"
+---
+kind: Acme.Source
+metadata: { name: cpu }
+label: CPU
+---
+kind: Acme.Evaluator
+metadata: { name: evaluator }
+sources: { load: !ref cpu }
+---
+kind: Self.Panel
+metadata: { name: panel }
+evaluator: !ref evaluator
+pick: load
+names: [a]
+groups:
+  load: !cel "variables.extra"

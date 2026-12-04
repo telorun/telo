@@ -46,6 +46,8 @@
 !kernel/nodejs/tests/napi-echo/src/lib.rs
 !kernel/nodejs/tests/napi-controller-errors/Cargo.toml
 !kernel/nodejs/tests/napi-controller-errors/src/lib.rs
+!kernel/nodejs/tests/napi-controller-meter/Cargo.toml
+!kernel/nodejs/tests/napi-controller-meter/src/lib.rs
 !tests/__fixtures__/rust-functions/rust/Cargo.toml
 !tests/__fixtures__/rust-functions/rust/src/lib.rs
 !cel/rust/Cargo.toml

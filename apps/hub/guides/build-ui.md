@@ -1,19 +1,19 @@
 # Building a user interface
 
-`ui` is the vocabulary (pages, listings, forms, actions, filters, surfaces, tokens);
+`ui` is the vocabulary (pages, listings, forms, actions, filters, surfaces);
 `ui-react` a renderer serving it as data to a prebuilt React app.
 
 Rules:
 
-- **No frontend code, and no `JS.Script`.** Everything a screen does is a
-  declared kind; a component of your own is a library's browser entry.
+- **No frontend code, and no `JS.Script`.** A screen is declared kinds; a
+  component of your own is a library's browser entry.
 - **Exact schemas and `imports:` lines** of `ui`, `ui-react`, `http-server`,
   `data-model` and (admin screens) `crud` / `crud-ui`: the hub's `get_kinds`.
 - **The API comes first.** A screen calls routes, never a database.
 
 ## When a screen is the answer
 
-Use `ui` when a person browses, filters or edits records or runs an operation.
+Use `ui` when a person browses, filters, edits records or runs an operation.
 
 The **application** imports `ui`, `ui-react` and `http-server`, mounts the
 renderer and owns the pages. A **library** for a domain's interface imports
@@ -21,22 +21,21 @@ renderer and owns the pages. A **library** for a domain's interface imports
 
 ## The application
 
-`UiReact.App` is a mount: list it under `Http.Server.mounts` after the mounts of
-the API it calls:
+`UiReact.App` is a mount: list it under `Http.Server.mounts` after the API
+mounts it calls:
 
 ```yaml
 kind: Telo.Application
 metadata: { name: Tasks, version: 1.0.0 }
 lang: en
 imports:
-  # the lines the hub gives
+  # the hub's lines
   Http: oci://ghcr.io/telorun/http-server@<version>#<pin>
   Ui: oci://ghcr.io/telorun/ui@<version>#<pin>
   UiReact: oci://ghcr.io/telorun/ui-react@<version>#<pin>
 ports:
   http: { env: PORT, default: 8080 }
-targets:
-  - !ref server
+targets: [!ref server]
 ---
 kind: Ui.Page
 metadata: { name: openWork }
@@ -93,12 +92,11 @@ List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
   `{ type: group, text, items }`, each with `when?` and `icon?` (`UiLucide.Icon`
   or `Ui.FileIcon`).
 - Optional: `translations: { catalogs }` of `Telo.TextTranslations` serve texts
-  in the negotiated `request.lang` (`Http.Server.preferredLanguages`; zone
-  `request.timeZone`); list `ui`'s `Ui.polishTranslations`, … to translate the
+  in the negotiated `request.lang` (`Http.Server.preferredLanguages`); list `ui`'s `Ui.polishTranslations`, … to translate the
   renderer's English texts and a `Ui.Translations` (`messages:
   { save: Submit }`) to reword. Also `tokens`, `stylesheets` (`!module-path
   ./ui.css`), `compactBelow`, and `defaults` (see below). A page is `full`
-  width unless it writes `width: contained` (forms, text) or the app's
+  width unless it writes `width: contained` or the app's
   `defaults.elements.page.width` says.
 
 ### Nodes
@@ -109,9 +107,9 @@ A page's `children` are nodes:
 | --- | --- |
 | `box`, `stack`, `columns` | `children`, `press?` |
 | `text`, `badge` | `text` |
-| `link` | `text`, `to`, `button` (a `Ui.TextButton` / `Ui.IconButton` draws it as a button; `style: accent` emphasises) |
+| `link` | `text`, `to`, `button` (`Ui.TextButton` / `Ui.IconButton` draws a button) |
 | `menu` | `text`, `items` (`link`s behind a button; `strong` marks the current) |
-| `tabs` | `tabs: [{ text, children, when? }]`, `address?` (the chosen tab in the page address) |
+| `tabs` | `tabs: [{ text, children, when? }]`, `address?` (keeps the chosen tab in the address) |
 | `image` | `src`, `alt` (required, may be empty) |
 | `svg` | `markup`, `alt` (drawn as an image) |
 | `value` | `value` (`!cel`), `text?`, `to?` — one value, presented as its schema says |
@@ -165,8 +163,8 @@ values (`text`, `src`, `alt`, `markup`, `style`; never a `to`) may be `!cel` ove
 ## Shapes first
 
 Every listing, form, filter bar and action is drawn from a `Telo.JsonSchema`
-shape. Give routes and screen the same shapes, so a rename is a `telo check` error. A property's `title` is its label and column header;
-`type`, `format` and `enum` decide how it is entered and shown.
+shape. Give routes and screen the same shapes: a rename is a `telo check` error. A property's `title` is its label and header;
+`type`, `format` and `enum` decide how it is entered.
 
 ```yaml
 kind: Telo.JsonSchema
@@ -187,8 +185,8 @@ What a list accepts is declared, never inferred. A `DataModel.Collection`
 `query: { filters, sort, facets?, search? }` (`filters` and `sort` required,
 `[]` for none) and `relations`. A filter is `{ property, operator }`, operator one of
 `eq`, `contains`, `gt`, `gte`, `lt`, `lte`, `in`, `absent` (null or missing;
-only on an optional property). A facet is a property whose present values, with
-counts, the endpoint answers. `search: { properties }` (string properties, at
+only on an optional property). A facet is a property the endpoint counts the
+present values of. `search: { properties }` (string properties, at
 least one) lets `search=<text>` match any, ignoring case. A relation says a property holds another collection's key (`relations: { authorId: { collection: !ref authors } }`); the target
 must accept `in` on its key.
 
@@ -200,11 +198,11 @@ pageSize? } }` — `label`, `hint` and `to` read `row`, the related record. A
 presentation holds no keys: a related value is the target's `key`.
 
 A `Ui.Listing` draws records: `presentation`, `model` (row shape), `filters`
-(fixed equalities), `query`, `pageSize`, `paging`, `rowStyle`, `create` / `edit` (presses), `delete`, `rowActions`, `empty`, `layout` (a kind under `Ui.ListingLayout`; default `Ui.TableLayout`, a column
-per model property but the key) and `compact` (the layout below `compactBelow`). Also `sort: { by?: { property,
-direction }, choosable }` (`choosable: false` fixes the order), `show: { count }` and
-`rowActionsDisplay`. `press` says what pressing a
-record does (left out, it does what `edit` does).
+(fixed equalities), `query`, `pageSize`, `paging`, `rowStyle`, `create` / `edit` (presses), `delete`, `rowActions`, `empty`, `layout` (a `Ui.ListingLayout` kind; default `Ui.TableLayout`, a column per
+model property but the key), `compact` (the layout below `compactBelow`),
+`sort: { by?: { property, direction }, choosable }` (`false` fixes the order),
+`show: { count }`, `rowActionsDisplay` and `press` (what pressing a record
+does; left out, what `edit` does).
 
 - Layouts: `Ui.TableLayout` (`columns`), `Ui.ListLayout`, `Ui.CardLayout`
   (`content`, `size`), `Ui.BoardLayout` (`groups`), `Ui.CalendarLayout` and
@@ -216,7 +214,7 @@ record does (left out, it does what `edit` does).
   property, missing `eq`, range or `parent` filter, `present` off `facets`). `Ui.ListLayout` takes `frame` (`framed` | `flush`).
 - `move` is a `Ui.Move` over `row` and `to`: dragging a card or event runs it.
 - A `value`, a style rule's `by` or a `props` entry is a `!cel` over `row`. A
-  data-dependent style is a rule `{ by, cases, default? }`.
+  data-dependent style is `{ by, cases, default? }`.
 - A column sorts when its value is `row.<property>` and `query.sort` lists it.
 
 **The collection contract** — what `basePath` must answer:
@@ -268,9 +266,9 @@ content: { type: composite, ref: !ref taskList }
   presentation's relation. `values: all` (default) offers every one; `present`
   only those occurring under the bar's other filters, with counts, and needs
   the property under the collection's `facets`. `options` overrides the source.
-- `policy`'s choices combine freely: `apply`, `placement`, `state`. The display
-  options (`show`, `controls`, `summary`) sit on the placement that draws
-  controls; a `compact` placement inherits omitted ones.
+- `policy` holds `apply`, `placement`, `state`, combining freely; `show`,
+  `controls`, `summary` sit on the placement drawing controls, a `compact`
+  placement inheriting omitted ones.
 - **Placements and stores are kinds**: `Ui.AbovePlacement` (default),
   `Ui.AsidePlacement`, `Ui.CollapsiblePlacement`, `Ui.OverlayPlacement`,
   `Ui.SearchBoxPlacement`; `Ui.LocalStore`, `Ui.SessionStore`. A `state` keeps
@@ -293,8 +291,8 @@ fields:
 ```
 
 `Ui.DateRangeFilter` sends `gte`/`lte` over a `date` and `gte`/`lt` over a
-`date-time` (each day's first instant, delivered zone): the collection
-declares both pairs, and no plain `gte` / `lte` of that property joins it. A bar
+`date-time`: the collection declares both pairs, and no plain `gte` / `lte` of
+that property joins it. A bar
 preset sets it with `{ property, value: thisMonth }`. A form's `Ui.DateRangeField`
 takes `presets`, `default`, `maximumLength`, `weekNumbers`.
 
@@ -302,11 +300,11 @@ takes `presets`, `default`, `maximumLength`, `weekNumbers`.
 
 A `Ui.Form` names a `model` (write shape) and `record: { presentation, key? }`,
 the presentation whose source it writes to and, to edit, a chain to the stored
-record's key; `fields` left out is one field per enterable property (a
-scalar, or a list of scalars). An entry is a property name (control derived
-from the model) or a **field kind**: `Ui.InputField` (`control: select | options |
+record's key; `fields` left out is one field per enterable property. An entry is `"*"`
+(the rest), a property name (control from the model) or a **field kind**: `Ui.InputField` (`control: select | options |
 toggle | slider | tags`), `Ui.ChoiceField` / `Ui.PickerField` over an option
-source, `Ui.DateRangeField` (see Date ranges). `telo check` refuses a control the property cannot take.
+source, `Ui.DateRangeField`, `Ui.ParsedTextField` (a `valueModel` as text via
+`parse` / `format`), `Ui.ObjectField` (a nested record over its own `model` and `fields`), `Ui.KeyValueField` (a map as key–value rows). `telo check` refuses a misfit control. A value type is entered as its JSON (a duration as `5m`).
 
 ```yaml
 fields: [title, { kind: Ui.PickerField, property: ownerId, options: !ref people, group: who }, { kind: Ui.DateRangeField, property: period }]
@@ -327,7 +325,7 @@ search: { property: name, operator: contains }
 `groups` keep fields together; `state: { key, address? }` keeps values.
 
 A record's screens are **pages**. The edit page reads the record in a `query`
-node and holds the form; the listing's `create` / `edit` open the pages:
+node and holds the form; `create` / `edit` open them:
 
 ```yaml
 kind: Ui.Page
@@ -360,6 +358,7 @@ edit: { to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "ro
 - `surface` is a **kind**: `Ui.Dialog` (default), `Ui.Drawer`, `Ui.Popover`,
   `Ui.InlineSurface`, `Ui.Panel`; `address: { name }` reopens it after a
   reload, `compact` is the overlay below `compactBelow`.
+- Entries sharing a `state` key share kept values.
 - **`ui` owns every default.** Leave a key out; never restate a default.
 
 ## Writes — `Ui.Mutation` and its calls
@@ -391,11 +390,11 @@ takes the JSON Schema inline (a `!ref` there fails at boot): keep it equal to
   segment may be `*` (one) or `**` (any).
 - `concurrency: serial` runs its calls in turn.
 
-A **call** runs one where it is placed: `Ui.MutationCall` is `{ mutation,
+A **call** runs one where placed: `Ui.MutationCall` is `{ mutation,
 inputs, label, confirm?, prompt?, enabled?, onSuccess?, onFailure?, result?, failure? }` —
 `rowActions` on a listing or `list`, `annotations.action`, and the `action` of a
-`button` node (`inputs: {}` for a mutation taking nothing). A layout's `move` is
-a `Ui.Move`: no `label`, no `result`.
+`button` node (`inputs: {}` for a mutation taking nothing). A layout's `Ui.Move`
+takes no `label` or `result`.
 
 ```yaml
 rowActions:
@@ -421,9 +420,9 @@ rowActions:
 
 A `Ui.Form` is a record editor (`record`), a mutation form or free-standing.
 `onSubmit: { mutation, inputs, label?, confirm?, enabled?, result?, failure? }`
-runs a write when pressed (`inputs` read `values`, `params`, `query`); the form's
+runs a write (`inputs` read `values` and the placement roots, `form` too); the form's
 `onSuccess` effects follow `afterSubmit`, over `values` and `result`; its
-`onFailure` runs over `values` and `error` after a submit write fails. `autosave:
+`onFailure` over `values`, `error` on failure. `autosave:
 { mutation, inputs, debounce? }` saves as values settle and must replace (`PUT`;
 a `POST` is refused); `clearAnswerOn` clears answers. `record` excludes both.
 
@@ -460,12 +459,11 @@ by a `query` node. A sign-in gate is an inline query plus conditions:
     - { type: text, text: Sign in., visible: !cel "!data.authorized" }
 ```
 
-- A named query (`metadata: { name: session }`) several nodes place (`query:
-  !ref session`) is one request; each node draws its own trees.
+- A named query several nodes place (`query: !ref session`) is one request;
+  each node draws its own trees.
 - `input: { method?, model, body }` sends `body`, a map or list of `!cel` leaves
   over `query` / `params` or literals typed by `input.model` (a null drops its member), as `QUERY` (route `method: QUERY`) or `POST`.
-- `visible` on the node (over `query`) holds back drawing and reading until it
-  holds.
+- `visible` on the node (over `query`) holds back drawing and reading.
 - `loading` / `failure` left out, `ui` fills them. `reloadEvery: 30s` (at least
   `5s`; also on `Ui.Listing`) reads on a timer, `reloadOn: [focus]` on focus,
   `[unauthorized]` on a 401 in the node's trees.
@@ -492,8 +490,8 @@ it plus `placeholder`, `starters`, `show`, `composer`, `buttons` and `header` (n
 `stop`, `newConversation`; default a `bar` holding export, `[]` none).
 
 - `conversation: { parameter: conversation }` follows that query parameter
-  (omitted: in memory); `invalidates: [/api/chat/conversations]` re-reads that
-  path when a send is admitted and a turn ends.
+  (omitted: in memory); `invalidates: [/api/chat/conversations]` re-reads it as
+  a send is admitted and as a turn ends.
 - Mount `{ kind: Chat.Api, conversation: !ref … }` at the same `basePath`; import `ai-chat` as `Chat`.
 - The list is a `Ui.SplitView`: `aside.actions` a button `link` (New
   conversation), `aside.content` a `Ui.Listing` over a `Ui.CollectionSource` for
@@ -508,22 +506,27 @@ A composite placing `aside` by `content`; `aside` is the `Ui.Aside` a layout's:
 `side`, `size`, `label` (required), `collapse` (with `state`), `compact`,
 `frame`, `toggle`, `actions?`, `content`.
 
+### Ui.TimeSeriesChart
+
+Zoomable lines or areas over `series: [{ labels, points: [{ time, value }] }]`;
+`zoom: { from, to }` names the query parameters it writes.
+
 ## An admin screen over one table — `crud` and `crud-ui`
 
-Over one SQL table, `crud` (no `ui`) and `crud-ui` (`crud` and `ui`) give both
-halves from one declaration.
+Over one SQL table, `crud` (no `ui`) and `crud-ui` give both halves from one
+declaration.
 
 - `Crud.Collection` is a `DataModel.Collection` (with `relations` and
   `query.facets`) over a `table`, an `Sql.Table` whose primary key is `id`,
   holding `model` and `schemas: { list, create, update }`, all required: `model`
   and `list` declare a required `id`; `create` and `update` leave it out. A
   relation contradicting the table's foreign key is refused before the app runs.
-- `Crud.Api` mounts list / read / create / patch / replace / delete over `collection:`
-  (declare the table in your SQL backend).
+- `Crud.Api` mounts list / read / create / patch / replace / delete over
+  `collection:` (the table declared in your SQL backend).
 - `CrudUi.CollectionSource` is a `Ui.CollectionSource` over a `Crud.Collection`
   (`collection`, `basePath`).
 - `CrudUi.Admin` is the whole screen (filter bar, sortable paged listing,
-  create and edit presses, confirmed delete) from `source` and, optionally,
+  create and edit presses, confirmed delete) from `source` and optional
   `relations`, `filters` (the bar's `policy`), `create` and `edit` (presses to
   your pages; no form is generated), `press`, `paging`, `layout` and `compact`.
 
@@ -616,7 +619,7 @@ Start the app with `App.Instance` in a `Telo.Sequence`'s `with:` and request its
   `<mount>/_telo/ui/page?path=<page path>` one page's document, its `children`
   the resolved nodes (`listing`, `form`, `filters`, …, or `error` with a `code`).
 - Assert node types, a listing's layout and `rowActions`; call the routes as the
-  page would, a 400 too. Give each test its own port.
+  page would, a 400 too. Each test gets its own port.
 
 ## Before you finish
 

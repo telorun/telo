@@ -1,0 +1,48 @@
+{
+  "name": "Meter.Register",
+  "direction": "controller-to-kernel",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Register a callback of an observable instrument, by the handle the controller minted for it, to be run once per collection with `Meter.Observe`.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "instrument": {
+        "type": "string",
+        "minLength": 1
+      },
+      "callback": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "instance",
+      "instrument",
+      "callback"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "The registration's handle, which `Meter.Unregister` releases.",
+    "type": "object",
+    "properties": {
+      "registration": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "registration"
+    ],
+    "additionalProperties": false
+  },
+  "errors": [],
+  "synchronous": true,
+  "reentrant": false
+}

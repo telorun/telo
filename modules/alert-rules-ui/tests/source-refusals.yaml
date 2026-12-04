@@ -1,0 +1,27 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesUiSourceRefusalsTest
+  version: 1.0.0
+  description: |
+    What the rule editors refuse: a source argument no control can
+    enter with no field written for it, statically and when the page is first
+    read, and fields written for a source the ruler does not declare.
+imports: { Assert: ../../assert }
+targets: [!ref expressionUnsupported, !ref sourceUnknown]
+---
+kind: Assert.Manifest
+metadata: { name: expressionUnsupported }
+source: ./__fixtures__/expression-source-unsupported/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "body entry `ruleForms['metrics']`, field `fields[2].fields[0]`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "body entry `ruleCreateForms['metrics']`, field `fields[2].fields[0]`" }
+  runFails: "[RESOURCE_RULE_VIOLATED] AlertRulesUi.Admin/rules: `AlertRulesUi.Admin` body entry `ruleForms['metrics']`, field `fields[2].fields[0]`: Ui.ObjectField/rules_ruleForms__metrics___fields_2 at 'fields[2].fields[0]': lists a property no control can enter."
+---
+kind: Assert.Manifest
+metadata: { name: sourceUnknown }
+source: ./__fixtures__/source-unknown/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "AlertRulesUi.Admin/rules: names a source the ruler does not declare"

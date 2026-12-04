@@ -438,7 +438,7 @@ export function contractRoot(
 ): { node: Schema; written: unknown } | undefined {
   const named = (name: string, alias?: string): Schema | undefined => {
     if (alias !== undefined && alias !== "Self") {
-      const owner = scope.moduleForAlias(alias);
+      const owner = scope.declaringModule(alias, name);
       return owner ? { $ref: canonicalTypeSchemaId(owner, name) } : undefined;
     }
     // By name, as the scoped name rule reads it: the writer's own shape first,
