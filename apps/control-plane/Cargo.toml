@@ -10,6 +10,11 @@ description = "The Telo control plane: serves the deploy protocol at one address
 [lib]
 path = "src/lib.rs"
 
+[features]
+# Deployments on `X+unreleased`, run by the images `TELO_CONTROL_PLANE_UNRELEASED_IMAGES` names. Development
+# builds only: `build.rs` refuses it beside `TELO_REQUIRE_RELEASE_ROOTS=1`.
+unreleased-runtime = []
+
 [[bin]]
 name = "telo-control-plane"
 path = "src/main.rs"

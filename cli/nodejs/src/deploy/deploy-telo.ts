@@ -1,4 +1,5 @@
 import { isExactTeloVersion, rangeAccepts, readRequires, teloVersionFor, type TeloSettings, type VersionRange } from "@telorun/analyzer";
+import { TELO_RUNTIME_VERSION } from "@telorun/kernel";
 import * as fs from "node:fs";
 import { parseAllDocuments } from "yaml";
 import type { App, Deployment, Environment } from "@telorun/deploy-protocol";
@@ -13,11 +14,12 @@ export interface TeloChoice {
   readonly source: string;
 }
 
-/** Why `--telo` is refused before anything is asked, or `undefined` for an exact release. */
-export function teloFlagProblem(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
+/** Why `--telo` is refused before anything is asked, or `undefined` for an exact release or this build's own identity. */
+export function teloFlagProblem(value: unknown, running: string = TELO_RUNTIME_VERSION): string | undefined {
+  if (value === undefined || value === running) return undefined;
   if (typeof value === "string" && isExactTeloVersion(value)) return undefined;
-  return `--telo '${String(value)}' is no exact telo release; write one such as 0.150.0, or 0.150.0-rc.1.`;
+  const own = isExactTeloVersion(running) ? "" : `, or this build's own ${running}`;
+  return `--telo '${String(value)}' is no exact telo release; write one such as 0.150.0, or 0.150.0-rc.1${own}.`;
 }
 
 /** The telo the marker gives an app: its override, else the block's version. */
@@ -74,7 +76,7 @@ export async function chooseTelo(options: {
   if (!isExactTeloVersion(options.running.version)) {
     throw new DeployError(
       "ERR_DEPLOY_TELO_UNRELEASED",
-      `This telo is ${options.running.version}, which is no release, and nothing names the telo to deploy on. Pass --telo <version>, or write 'telo: <version>' in telo-workspace.yaml.`,
+      `This telo is ${options.running.version}, which is no release, and nothing names the telo to deploy on. Pass --telo <version>, or write 'telo: <version>' in telo-workspace.yaml; a control plane that runs this build's image deploys it with --telo ${options.running.version}.`,
       { running: options.running.version },
     );
   }

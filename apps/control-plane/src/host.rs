@@ -34,6 +34,8 @@ pub struct Host {
     pub issuers: IssuerKeys,
     pub mirror: Mirror,
     pub cache_max_bytes: u64,
+    /// The images `X+unreleased` is run by; none but in a build with the feature `unreleased-runtime`.
+    pub unreleased_images: Vec<String>,
     pub resolver: Resolver,
     pub trusted_proxies: TrustedProxies,
     pub limits: Limits,

@@ -22,6 +22,7 @@ use crate::host::Host;
 use crate::in_read;
 use crate::mirror::registry::{manifest, small_blob, Named};
 use crate::mirror::releases::{release, ReleaseFailure};
+use crate::mirror::unreleased::{self, is_unreleased, pinned_image};
 use crate::mirror::MirrorFailure;
 use crate::model::deployments::{outcome, parsed};
 use crate::model::placements::{facts_of, target_by_id};
@@ -62,7 +63,16 @@ async fn resolved(host: &Host, claim: &Claim) -> Result<Result<Resolved, Deploym
         let detail = "the target's agent has not said what its instances run on";
         return Ok(Err(outcome(OutcomeCode::AgentUnsupported, detail)));
     };
-    let payload = match release(host, &row.telo).await {
+    // Fixed where it is repeated; the release it was resolved from is the same one, and an unreleased runtime the
+    // image it was pinned to.
+    let fixed = parsed::<Runtime>(row.runtime_json.as_deref())?;
+    let obtained = match is_unreleased(&row.telo) {
+        true => {
+            unreleased::release(host, &row.telo, &row.kernel, pinned_image(fixed.as_ref())).await
+        }
+        false => release(host, &row.telo).await,
+    };
+    let payload = match obtained {
         Ok(payload) => payload,
         Err(ReleaseFailure::Unavailable(why)) => return Ok(Err(unobtainable(format!("telo {}: {why}", row.telo)))),
         Err(ReleaseFailure::Failure(failure)) => return Err(failure),
@@ -76,8 +86,7 @@ async fn resolved(host: &Host, claim: &Claim) -> Result<Result<Resolved, Deploym
         let detail = format!("telo {} has no runtime for {}/{}", row.telo, platform.os, platform.arch);
         return Ok(Err(outcome(OutcomeCode::AgentUnsupported, detail)));
     };
-    // Fixed where it is repeated; the release it was resolved from is the same one.
-    let runtime = match parsed::<Runtime>(row.runtime_json.as_deref())? {
+    let runtime = match fixed {
         Some(runtime) => runtime,
         None => runtime_of(&payload, &row.kernel),
     };

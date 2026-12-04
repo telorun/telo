@@ -1817,6 +1817,12 @@ jobs:
           TELO_REQUIRE_CONFORMANCE: "1"
         run: cargo test --workspace --locked --exclude telo-deploy-agent
 
+      - name: Run the control plane's unreleased-runtime tests
+        env:
+          CONTROL_PLANE_TEST_POSTGRES_URL: postgres://postgres:control-plane@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          TELO_REQUIRE_CONFORMANCE: "1"
+        run: cargo test --locked -p telo-control-plane --features unreleased-runtime --lib --test engine
+
   # The control plane's and the deploy agent's tests that need this machine's container
   # engine, a containerd of their own and the packet filter (`TELO_REQUIRE_DOCKER_TESTS=1`,
   # so a missing tool fails rather than skips), as root, on both of the control plane's

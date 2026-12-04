@@ -75,11 +75,15 @@ with the options you see and the facts behind them. You will be resumed with the
 build from there. With no such question, do not hand back — build. A question that only building
 turns up goes under *Questions* in your final report, never answered by a guess you then build on.
 
-The brief names the checks you run: the quick ones only. Never run a whole suite — CI runs
-it. Your context is cached for five minutes. Any wait longer than
-that — a command, a poll loop, a background run you sleep on — makes your next turn rewrite all of
-it. A check that takes four minutes or more is not a quick check: skip it, say so under *Checks*,
-and leave it to the gate.
+The brief names the checks you run. Never run a whole suite — CI runs it. Your context is cached
+for five minutes, so a longer wait makes your next turn rewrite all of it: keep checks as narrow as
+the change allows.
+
+**Every test command runs capped, in the foreground.** Prefix it with
+`taskset -c 0-3 nice -n 10 timeout -k 10 <seconds>` (four cores, low priority), choosing
+`<seconds>` for that check, at most 580. Call Bash with `timeout` set to `<seconds>` plus 20, in
+milliseconds, and never set `run_in_background`. Exit 124 or 137 means it hit the limit: report it
+under *Checks* as timed out, never as passed, and do not rerun it uncapped.
 
 Never read under `.claude/worktrees/`. Those are other branches' trees: what they hold is not this
 tree's code, and reading them only fills your context. End the report with these sections: *What changed* (by

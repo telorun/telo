@@ -24,7 +24,7 @@ pub type DisplayName = String;
 /// The name a project, stage or app is addressed by: lowercase letters, digits and hyphens, unique among the live ones of its parent.
 pub type Slug = String;
 
-/// An exact telo release, `0.150.0` or `0.150.0-rc.2`.
+/// An exact telo release, `0.150.0` or `0.150.0-rc.2`, or the identity of a build made while one is pending, `0.150.0+unreleased`.
 pub type TeloVersion = String;
 
 /// The path of a need, as `telo needs report` prints it: identifiers joined by dots.
@@ -966,7 +966,7 @@ open_union! {
     }
 }
 
-/// What a deployment runs on, resolved by the host from the signed release and fixed for that deployment.
+/// What a deployment runs on, resolved by the host from the signed release, or for `X+unreleased` from the unreleased image the host runs, and fixed for that deployment.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Runtime {

@@ -1,12 +1,14 @@
 //! Deployments: asked for and read. No Node twin.
 
-use serde_json::json;
+use serde_json::{json, Value};
 use telorun_deploy_protocol::shapes::{
     ArchiveVersion, CreateDeployment, DeploymentPage, OciVersion, Trigger, Version, VersionChoice,
 };
 use telorun_deploy_protocol::ProblemCode;
 
 use crate::error::Failure;
+use crate::host::Host;
+use crate::mirror::unreleased::{is_unreleased, runs_unreleased, RUNS_NONE};
 use crate::model::apps::{check_source_path, mismatch};
 use crate::model::archives::archive_of;
 use crate::model::deployments::{
@@ -73,7 +75,7 @@ pub async fn create(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     };
     let required = || Refusal::new(ProblemCode::TeloVersionRequired).detail("Name the telo to deploy on.");
     let (telo, kernel) = runtime.ok_or_else(required)?;
-    check_runtime(tx, &telo, &kernel).await?;
+    check_runtime(tx, &call.host, &telo, &kernel).await?;
     let metadata = json!({
         "environmentId": environment.id,
         "trigger": Trigger::Deploy.as_str(),
@@ -97,11 +99,24 @@ pub async fn create(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     Ok(answer(tx, call, &row).await?.created(row.id))
 }
 
-/// Holds a runtime a request names to what there is to run on.
-pub async fn check_runtime(tx: &Tx<'_>, telo: &str, kernel: &str) -> Result<(), Failure> {
+/// Holds a runtime a request names to what there is to run on: a release, or `X+unreleased` where this control
+/// plane runs one.
+pub async fn check_runtime(
+    tx: &Tx<'_>,
+    host: &Host,
+    telo: &str,
+    kernel: &str,
+) -> Result<(), Failure> {
     if !KERNELS.contains(&kernel) {
         let message = format!("is none of {}", KERNELS.join(", "));
         return Err(Refusal::unprocessable("/body/runtime/kernel", &message).into());
+    }
+    if is_unreleased(telo) {
+        if runs_unreleased(host) {
+            return Ok(());
+        }
+        let refusal = Refusal::new(ProblemCode::TeloVersionUnsupported).detail(RUNS_NONE);
+        return Err(refusal.with("minimum", Value::Null).into());
     }
     if let Some(minimum) = minimum_telo(tx).await?.filter(|minimum| is_below(telo, minimum)) {
         let detail = format!("The lowest telo this control plane runs is {minimum}.");

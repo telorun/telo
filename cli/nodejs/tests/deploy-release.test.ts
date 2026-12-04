@@ -287,6 +287,9 @@ describe("a telo release", () => {
     for (const version of ["0.150.0+unreleased", "latest", "../0.150.0"]) {
       expect((await failure(obtain({ version, places: [] }))).code).toBe("telo_version_unsupported");
     }
+    expect((await failure(obtain({ version: "0.150.0+unreleased", places: [] }))).message).toBe(
+      "telo 0.150.0+unreleased is another build's unreleased identity, which only that build can deploy on. Pass --telo <version> to deploy on a release.",
+    );
   });
 
   it("speaks the highest contract both know, else says which side is too old", () => {

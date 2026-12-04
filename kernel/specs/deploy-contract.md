@@ -139,4 +139,4 @@ announced once, at `INFO`, and read as it is.
    the refusal is `telo_release_unavailable`, naming each place and why.
 6. Only an exact version is a release; a build made while a version is pending (`+unreleased`) is
    none, so its own number is fetched like any other. A telo asked for the release it is runs itself
-   again as a child process, through the same command.
+   again as a child process, through the same command. A telo asked for its own `X+unreleased` identity runs itself again the same way; another build's `X+unreleased` is refused `telo_version_unsupported`, since only that build can deploy on it.

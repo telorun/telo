@@ -1,0 +1,185 @@
+# A deployment environment on this machine: a control plane and its machine's deploy agent built from this
+# checkout, laid out as `control-plane.sh deploy.localhost --behind-proxy=127.0.0.1:8070` lays them out, and a
+# registry holding this checkout's runtime image, which the control plane runs `X+unreleased` on.
+#
+#   docker compose -f docker-compose.deploy.yml up --build -d
+#   docker compose -f docker-compose.deploy.yml exec control-plane /telo-control-plane sign-in
+#   pnpm run telo auth login tsc_…
+#   pnpm run telo deploy projects create Acme
+#   pnpm run telo deploy ./examples/<app> --telo "$(pnpm run --silent telo --version)" --create \
+#     --project acme --control-plane http://telo.deploy.localhost:8070
+#
+# `--control-plane` keeps a deploy from writing a `deploy:` block into this checkout's telo-workspace.yaml.
+# The control plane answers at http://telo.deploy.localhost:8070, applications at
+# http://<label>.deploy.localhost:8070. `--telo` names this checkout's own identity (`X+unreleased`, what
+# `telo --version` prints), run by the image the `runtime` service built; a published version runs as anywhere.
+# After a change to the checkout, build and push the runtime again, then deploy:
+#   docker compose -f docker-compose.deploy.yml up runtime
+#
+# Linux with cgroup v2 and nf_tables, Docker 26+. The agent runs as root on the host network with
+# CAP_NET_ADMIN and puts its own nf_tables table, `telo-deploy-agent`, in place. Both state directories
+# are host paths the agent hands to the containers it starts, so they sit where an install puts them:
+# /var/lib/telo-control-plane and /var/lib/telo-deploy-agent. To remove everything the agent started:
+#   docker exec telo-deploy-agent /telo-deploy-agent teardown --yes --purge
+#   docker compose -f docker-compose.deploy.yml down --volumes
+#   sudo rm -rf /var/lib/telo-control-plane
+name: telo-deploy
+
+x-control-plane-image: &control-plane-image
+  image: telo-dev/control-plane:local
+  build:
+    context: .
+    dockerfile: ./apps/control-plane/Dockerfile
+    target: production
+    args:
+      TELO_REQUIRE_RELEASE_ROOTS: "0"
+      # Deployments on `X+unreleased`; never in a release build.
+      CARGO_FEATURES: unreleased-runtime
+  read_only: true
+  # Every command runs on the environment `serve` runs on: a token names this address.
+  environment:
+    TELO_CONTROL_PLANE_PUBLIC_URL: http://telo.deploy.localhost:${DEPLOY_PORT:-8070}
+    # The machine's proxy appends whom it heard from.
+    TELO_CONTROL_PLANE_TRUSTED_PROXIES: 127.0.0.0/8,::1/128
+    TELO_CONTROL_PLANE_UNRELEASED_IMAGES: registry:5000/telo/node:unreleased
+    # The registry's certificate is of an authority of this stack's own.
+    SSL_CERT_FILE: /etc/telo-runtime-tls/ca.crt
+  volumes:
+    - /var/lib/telo-control-plane:/var/lib/telo-control-plane
+    - runtime-tls:/etc/telo-runtime-tls:ro
+
+services:
+  # The directories control-plane.sh makes, with the owners and modes it gives them.
+  state:
+    image: busybox:1.37
+    user: "0:0"
+    volumes:
+      - /var/lib:/host-var-lib
+    command:
+      - sh
+      - -euc
+      - |
+        cd /host-var-lib
+        mkdir -p telo-control-plane/run telo-control-plane/ca telo-deploy-agent
+        chown 65532:0 telo-control-plane telo-control-plane/run telo-control-plane/ca
+        chmod 0700 telo-control-plane telo-control-plane/ca telo-deploy-agent
+        chmod 0750 telo-control-plane/run
+
+  # An authority and the registry's certificate, for `registry` and `localhost`, made once.
+  runtime-tls:
+    image: alpine/openssl:3.5.4@sha256:42c7389ef077aed0eb4e96d0abbd094083d701bbaff1313073b061c0c9cd8278
+    entrypoint: ["sh", "-euc"]
+    command:
+      - |
+        cd /tls
+        [ -s ca.crt ] && [ -s registry.crt ] && exit 0
+        openssl req -x509 -new -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -days 3650 \
+          -keyout ca.key -out ca.crt -subj "/CN=telo-deploy runtime registry" \
+          -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+        openssl req -new -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+          -keyout registry.key -out registry.csr -subj "/CN=registry"
+        printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+          "extendedKeyUsage=serverAuth" "subjectAltName=DNS:registry,DNS:localhost,IP:127.0.0.1" > registry.ext
+        openssl x509 -req -days 825 -in registry.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+          -extfile registry.ext -out registry.crt
+        rm registry.csr registry.ext ca.key ca.srl
+        chmod 0644 ca.crt registry.crt
+        chmod 0600 registry.key
+    volumes:
+      - runtime-tls:/tls
+
+  # Where this checkout's runtime image is pushed: `registry:5000` here, 127.0.0.1:5000 on the machine, which
+  # Docker pushes to without asking for a trusted certificate.
+  registry:
+    image: registry:3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
+    restart: unless-stopped
+    environment:
+      REGISTRY_HTTP_ADDR: 0.0.0.0:5000
+      REGISTRY_HTTP_TLS_CERTIFICATE: /certs/registry.crt
+      REGISTRY_HTTP_TLS_KEY: /certs/registry.key
+    ports:
+      - 127.0.0.1:5000:5000
+    volumes:
+      - runtime-tls:/certs:ro
+      - runtime-registry:/var/lib/registry
+    depends_on:
+      runtime-tls:
+        condition: service_completed_successfully
+
+  # This checkout's runtime image (`cli/nodejs/Dockerfile`, target lean-slim), built by the machine's engine and
+  # pushed; run again after a change.
+  runtime:
+    image: docker:26-cli@sha256:f13cbf1ea352bdbdc825a9233fc56716bdf818e4f608f63280a1aa0b3dc1f2f7
+    working_dir: /src
+    entrypoint: ["sh", "-euc"]
+    command:
+      - |
+        docker build -f cli/nodejs/Dockerfile --target lean-slim -t localhost:5000/telo/node:unreleased .
+        docker push localhost:5000/telo/node:unreleased
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/src:ro
+    depends_on:
+      registry:
+        condition: service_started
+
+  control-plane:
+    <<: *control-plane-image
+    restart: unless-stopped
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "/telo-control-plane", "tokens", "list"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    depends_on:
+      state:
+        condition: service_completed_successfully
+      runtime:
+        condition: service_completed_successfully
+
+  # The machine's own target; once it exists the control plane keeps run/enrollment-token for the agent.
+  local-target:
+    <<: *control-plane-image
+    command: ["targets", "create-local", "--name", "local", "--base-domain", "deploy.localhost"]
+    depends_on:
+      control-plane:
+        condition: service_healthy
+
+  deploy-agent:
+    image: telo-dev/deploy-agent:local
+    build:
+      context: .
+      dockerfile: ./apps/deploy-agent/Dockerfile
+      target: production
+      args:
+        TELO_REQUIRE_RELEASE_ROOTS: "0"
+    container_name: telo-deploy-agent
+    restart: unless-stopped
+    read_only: true
+    network_mode: host
+    cap_add: [NET_ADMIN]
+    environment:
+      TELO_DEPLOY_AGENT_TOKEN_FILE: /var/lib/telo-control-plane/run/enrollment-token
+      TELO_DEPLOY_AGENT_CONFIG: >-
+        {controlPlane: {host: "telo.deploy.localhost:${DEPLOY_PORT:-8070}",
+        upstream: /var/lib/telo-control-plane/run/control-plane.sock}, update: manual,
+        proxy: {behind: {listen: "127.0.0.1:${DEPLOY_PORT:-8070}", trustedProxies: []}}}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/telo-deploy-agent:/var/lib/telo-deploy-agent
+      - /var/lib/telo-control-plane/run:/var/lib/telo-control-plane/run
+      - /var/lib/telo-control-plane/ca:/var/lib/telo-control-plane/ca:ro
+    depends_on:
+      local-target:
+        condition: service_completed_successfully
+
+volumes:
+  runtime-tls:
+  runtime-registry:
+
+networks:
+  default:
+    # Applications are closed to every network carrying this label.
+    labels:
+      deploy.telo.run/role: control-plane

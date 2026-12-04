@@ -49,6 +49,12 @@ describe("telo: and deploy: blocks", () => {
     expect(resolveDeployTarget(config.deploy)).toEqual({ controlPlane: "http://localhost:8080", project: null, stageMapped: false });
   });
 
+  it("accepts plain http on any *.localhost host", () => {
+    const { config, diagnostics } = read("deploy:\n  controlPlane: http://telo.deploy.localhost:8070\n");
+    expect(diagnostics).toEqual([]);
+    expect(resolveDeployTarget(config.deploy)?.controlPlane).toBe("http://telo.deploy.localhost:8070");
+  });
+
   it("a stage's controlPlane alone never inherits the block's project", () => {
     const { config } = read("deploy:\n  controlPlane: https://a.example.com\n  project: prj_1\n  stages:\n    p:\n      controlPlane: https://b.example.com\n");
     expect(resolveDeployTarget(config.deploy, "p")).toEqual({ controlPlane: "https://b.example.com", project: null, stageMapped: true });

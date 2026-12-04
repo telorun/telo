@@ -250,6 +250,7 @@ r("version_unavailable", "createDeployment", 422, { parameters: E, headers: key,
 r("version_type_unsupported", "createDeployment", 422, { parameters: E, headers: key, body: { version: archive } }, { versionTypes: ["oci"] });
 r("telo_version_required", "createDeployment", 422, { parameters: E, headers: key, body: { version: archive } });
 r("telo_version_unsupported", "createDeployment", 422, { parameters: E, headers: key, body: { version: archive, runtime: { telo: "0.1.0" } } }, { minimum: "0.150.0" });
+r("telo_version_unsupported", "createDeployment", 422, { parameters: E, headers: key, body: { version: archive, runtime: { telo: "0.150.0+unreleased" } } }, { minimum: null });
 r("release_signature_invalid", "createDeployment", 422, { parameters: E, headers: key, body: { version: archive, runtime: { telo: "0.150.0" } } });
 r("release_older", "createDeployment", 409, { parameters: E, headers: key, body: { version: archive, runtime: { telo: "0.149.0" } } });
 r("version_mismatch", "updateApp", 412, { parameters: A, headers: match, body: { name: "Store" } }, { currentVersion: 4 });
@@ -268,6 +269,7 @@ b("no-version", "CreateDeployment", {}, "/version");
 b("archive-with-a-tag", "CreateDeployment", { version: { ...archive, version: "1.0.0" } }, "/version/version");
 b("version-of-no-type", "CreateDeployment", { version: { type: "tarball", digest } }, "/version/type");
 b("telo-range", "CreateDeployment", { version: archive, runtime: { telo: ">=0.150.0" } }, "/runtime/telo");
+b("telo-of-other-build-metadata", "CreateDeployment", { version: archive, runtime: { telo: "0.150.0+build.1" } }, "/runtime/telo");
 b("runtime-artifacts", "CreateDeployment", { version: archive, runtime }, "/runtime/artifacts");
 b("commit-without-ignored-count", "CreateDeployment", { version: archive, provenance: { commit: provenance.commit } }, "/provenance/gitIgnoredFiles");
 b("ignored-count-without-commit", "CreateDeployment", { version: archive, provenance: { gitIgnoredFiles: 0 } }, "/provenance/commit");

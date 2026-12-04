@@ -8,6 +8,7 @@ pub mod cache;
 pub mod registry;
 pub mod releases;
 pub mod sources;
+pub mod unreleased;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};

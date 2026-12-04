@@ -1,4 +1,4 @@
-import { checkOverridePaths, editDeployMarker, type ApplicationProbe, type DeployMarkerEdit, type TeloSettings } from "@telorun/analyzer";
+import { checkOverridePaths, editDeployMarker, isExactTeloVersion, type ApplicationProbe, type DeployMarkerEdit, type TeloSettings } from "@telorun/analyzer";
 import {
   isId,
   type App,
@@ -73,7 +73,7 @@ interface Creation {
 }
 
 /** The marker lines a first deploy writes. */
-interface MarkerWrite {
+export interface MarkerWrite {
   readonly file: string;
   readonly text: string;
   edit: { -readonly [Key in keyof DeployMarkerEdit]: DeployMarkerEdit[Key] };
@@ -164,7 +164,7 @@ export async function deployApplication(options: DeployFlowOptions, deps: Deploy
     ...(signal ? { signal } : {}),
   });
   // The smallest marker states the telo too, so the next deploy of this commit runs the same one.
-  if (marker && workspace?.telo === undefined && options.telo === undefined && !existingMarkerHasTelo(marker)) marker.edit.telo = telo.version;
+  if (marker && workspace?.telo === undefined && options.telo === undefined) stateTeloInMarker(marker, telo.version);
   printScope(app!, stage!, `telo ${telo.version} (${telo.source})`);
 
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "telo-deploy-"));
@@ -322,6 +322,11 @@ async function plannedMarker(destination: DeployDestination, stage: string | und
 export function markerRelativePath(file: string, manifest: string): string {
   const relative = path.relative(fs.realpathSync.native(path.dirname(file)), fs.realpathSync.native(path.dirname(manifest)));
   return relative.split(path.sep).join("/") || ".";
+}
+
+/** Writes `version` into the planned marker unless it already states one or is no exact release (`X+unreleased`). */
+export function stateTeloInMarker(marker: MarkerWrite, version: string): void {
+  if (!existingMarkerHasTelo(marker) && isExactTeloVersion(version)) marker.edit.telo = version;
 }
 
 function existingMarkerHasTelo(marker: MarkerWrite): boolean {

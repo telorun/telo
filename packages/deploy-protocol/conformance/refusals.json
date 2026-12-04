@@ -862,6 +862,38 @@
       }
     },
     {
+      "name": "telo-version-unsupported-422-34",
+      "request": "createDeployment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0+unreleased"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "telo version unsupported",
+          "status": 422,
+          "code": "telo_version_unsupported",
+          "minimum": null
+        }
+      }
+    },
+    {
       "name": "release-signature-invalid",
       "request": "createDeployment",
       "parameters": {
@@ -1075,7 +1107,7 @@
       }
     },
     {
-      "name": "internal-error-503-43",
+      "name": "internal-error-503-44",
       "request": "getAccess",
       "response": {
         "status": 503,
@@ -1144,6 +1176,20 @@
         },
         "runtime": {
           "telo": ">=0.150.0"
+        }
+      },
+      "pointer": "/runtime/telo"
+    },
+    {
+      "name": "telo-of-other-build-metadata",
+      "definition": "CreateDeployment",
+      "value": {
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0+build.1"
         }
       },
       "pointer": "/runtime/telo"

@@ -1,0 +1,8 @@
+units:
+  cli: Added
+body: "`telo deploy --telo` also takes this build's own identity (`X+unreleased`), for a
+  control plane that runs an image of this build; another build's unreleased identity is
+  refused as one only that build can deploy on, and `ERR_DEPLOY_TELO_UNRELEASED` names
+  the `--telo` this build deploys with. The runtime image carries the labels
+  `run.telo.runtime.kernel`, `run.telo.runtime.abi`, `run.telo.runtime.libc` and
+  `run.telo.deploy.contracts`, checked against what it holds as it is built."

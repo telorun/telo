@@ -25,6 +25,13 @@
 
 ARG RUST_VERSION=1.95.0
 
+# What a control plane reads of a runtime image it runs unreleased (`run.telo.*` labels): the Node module
+# version a closure is prepared for, the C library, and the deploy contract generations the CLI speaks. Every
+# target that carries them checks them against what it holds, so a base image moving Node fails the build here.
+ARG TELO_RUNTIME_ABI=node-137
+ARG TELO_RUNTIME_LIBC=gnu
+ARG TELO_DEPLOY_CONTRACTS=1
+
 FROM node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS build
 
 WORKDIR /build
@@ -119,6 +126,15 @@ COPY cli/LICENSE /opt/telo/LICENSE
 COPY cli/nodejs/docker-entrypoint.sh /usr/local/bin/telo-entrypoint.sh
 RUN ln -s /opt/telo/bin/telo.mjs /usr/local/bin/telo \
  && chmod +x /usr/local/bin/telo-entrypoint.sh
+ARG TELO_RUNTIME_ABI
+ARG TELO_RUNTIME_LIBC
+ARG TELO_DEPLOY_CONTRACTS
+LABEL run.telo.runtime.kernel="node" \
+      run.telo.runtime.abi="${TELO_RUNTIME_ABI}" \
+      run.telo.runtime.libc="${TELO_RUNTIME_LIBC}" \
+      run.telo.deploy.contracts="${TELO_DEPLOY_CONTRACTS}"
+RUN --mount=type=bind,source=cli/nodejs/scripts/check-runtime-labels.mjs,target=/tmp/check-runtime-labels.mjs \
+    node /tmp/check-runtime-labels.mjs "$TELO_RUNTIME_ABI" "$TELO_RUNTIME_LIBC" "$TELO_DEPLOY_CONTRACTS" /opt/telo
 # Created and chowned before USER so a volume mounted here inherits the owner.
 RUN mkdir -p /workspace && chown node:node /workspace
 WORKDIR /workspace
@@ -140,6 +156,15 @@ COPY cli/LICENSE /opt/telo/LICENSE
 COPY cli/nodejs/docker-entrypoint.sh /usr/local/bin/telo-entrypoint.sh
 RUN ln -s /opt/telo/bin/telo.mjs /usr/local/bin/telo \
  && chmod +x /usr/local/bin/telo-entrypoint.sh
+ARG TELO_RUNTIME_ABI
+ARG TELO_RUNTIME_LIBC
+ARG TELO_DEPLOY_CONTRACTS
+LABEL run.telo.runtime.kernel="node" \
+      run.telo.runtime.abi="${TELO_RUNTIME_ABI}" \
+      run.telo.runtime.libc="${TELO_RUNTIME_LIBC}" \
+      run.telo.deploy.contracts="${TELO_DEPLOY_CONTRACTS}"
+RUN --mount=type=bind,source=cli/nodejs/scripts/check-runtime-labels.mjs,target=/tmp/check-runtime-labels.mjs \
+    node /tmp/check-runtime-labels.mjs "$TELO_RUNTIME_ABI" "$TELO_RUNTIME_LIBC" "$TELO_DEPLOY_CONTRACTS" /opt/telo
 # Created and chowned before USER so a volume mounted here inherits the owner.
 RUN mkdir -p /workspace && chown node:node /workspace
 WORKDIR /workspace

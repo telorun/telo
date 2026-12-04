@@ -5,6 +5,7 @@
 # The licence the image carries at /LICENSE.
 !LICENSE
 !apps/control-plane/Cargo.toml
+!apps/control-plane/build.rs
 !apps/control-plane/src
 !apps/deploy-agent/Cargo.toml
 !apps/deploy-agent/src/lib.rs
