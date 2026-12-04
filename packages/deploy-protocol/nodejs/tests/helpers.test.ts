@@ -130,7 +130,7 @@ describe("the rest", () => {
   });
 
   it("imports nothing of Node outside the fixture host's listener", () => {
-    const files = readdirSync(new URL("../src", import.meta.url), { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".ts") && path !== "fixture-host/listen.ts");
+    const files = readdirSync(new URL("../src", import.meta.url), { recursive: true, encoding: "utf8" }).map((path) => path.replaceAll("\\", "/")).filter((path) => path.endsWith(".ts") && path !== "fixture-host/listen.ts");
     for (const path of files) expect(readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8"), path).not.toMatch(/from "node:|\bBuffer\b|\bprocess\./);
   });
 });
