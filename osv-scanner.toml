@@ -114,6 +114,46 @@ id = "GHSA-w5hq-g745-h8pq"
 effectiveUntil = 2027-02-17
 reason = "Fix only in a major, and vulnerable code not reached: uuid 8.3.2 (sockjs under webpack-dev-server, docs build) and 10.0.0 (dockerode) are pinned by their parents and fixed in uuid 11.1.1 or later; both call only v4(), never the v3/v5/v6 forms taking a buffer. Ends when dockerode and sockjs move to uuid 11 or later."
 
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+effectiveUntil = 2027-03-03
+reason = "Fix only in a major, and vulnerable code not reached: glob 13.0.7 comes from @vscode/vsce (extension packaging, devDependencies), whose only `ignore` pattern is the constant `node_modules/**`; fixed in glob 14.0.6. Ends when @vscode/vsce moves to glob 14.0.6 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+effectiveUntil = 2027-03-03
+reason = "Fix only in a major, and vulnerable code not reached: minimatch 10.2.6 comes from vscode-languageclient, @vscode/vsce and ovsx; none calls minimatch.escape(), the affected function. Fixed in minimatch 11.0.8. Ends when they move to minimatch 11.0.8 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-j7r2-xppq-m353"
+effectiveUntil = 2027-03-03
+reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-7487-9gcw-9w8w"
+effectiveUntil = 2027-03-03
+reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-v674-7268-hvqh"
+effectiveUntil = 2027-03-03
+reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-c4gv-fww2-jp3r"
+effectiveUntil = 2027-03-03
+reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-v36f-rjg3-3v46"
+effectiveUntil = 2027-03-03
+reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-9g4r-f5gq-qjrr"
+effectiveUntil = 2027-03-03
+reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+
 # --- Rust (Cargo.lock, apps/studio/src-tauri/Cargo.lock) ---
 
 [[IgnoredVulns]]
