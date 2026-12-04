@@ -1,0 +1,7 @@
+units:
+  analyzer: Fixed
+body: A duplicate name among the scope members, or a rule nothing exercises, inside a
+  declaration written inline at a reference slot that only some classes of a varying
+  named shape declare is now reported, held where that slot is. A duplicate scope-member
+  name inside an inline declaration is now reported at the place it is written whenever
+  the manifest has choices.

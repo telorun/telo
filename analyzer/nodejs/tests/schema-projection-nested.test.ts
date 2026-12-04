@@ -1,3 +1,4 @@
+import { judgeWithoutShapes } from "../src/schema-validation.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { listRequests } from "../src/declaration-requests.js";
 import { makeTaggedSentinel } from "@telorun/templating";
@@ -73,7 +74,7 @@ const extract = {
 
 function projectedFields(manifest: Record<string, any>) {
   const failures: ProjectionFailure[] = [];
-  const scope = projectionScopeOf(listRequests([manifest] as any), () => extractDefinition);
+  const scope = projectionScopeOf(listRequests([manifest] as any), () => extractDefinition, judgeWithoutShapes);
   const schema = resolveSchemaProjections(
     extractDefinition.outputType,
     manifest,

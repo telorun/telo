@@ -104,9 +104,6 @@ import { projectTemplateBody } from "./template-body-projection.js";
 import { World, type ChoiceStep, type Forcing } from "./conditioned-expansion.js";
 import { reportBodyReading } from "./cel-site-judgements.js";
 import { extractContextsFromSchema } from "./validate-cel-context.js";
-import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
-import type { ValidationUnfinished } from "./schema-validation.js";
-import type { StandIns } from "./stand-in-findings.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { readForwardPath, type ForwardSegment } from "./template-self-forward.js";
 import { iteratesFamilySource, type LoopView } from "./family-source.js";
@@ -1672,83 +1669,66 @@ function templateAssignmentKey(assignment: TemplateAssignment): string {
   return JSON.stringify(Object.keys(assignment).sort().map((key) => [key, assignment[key]]));
 }
 
-/** What a `...` splice's representative key raises: a mismatch's sentence, or
- *  that validating the value it emits could not finish. */
-export type SpliceIssue = { readonly path: string; readonly message: string } | { readonly path: string; readonly unfinished: ValidationUnfinished };
+/** What a splice's representative entry is held to: the union of the value
+ *  schemas a key of its mapping could receive, or `closed` where the mapping
+ *  takes no key beside the ones written. */
+export type SpliceTarget = { readonly schema: Record<string, any> } | { readonly closed: true };
+
+/** Each place of a template body entry holding a splice's representative key,
+ *  by its keys in the entry: what the body expansion emits there for an
+ *  element no consumer has decided. */
+export function representativeKeysIn(entry: unknown): (string | number)[][] {
+  const out: (string | number)[][] = [];
+  const visit = (value: unknown, at: (string | number)[]): void => {
+    if (value === null || typeof value !== "object" || isTaggedSentinel(value) || isCompiledValue(value)) return;
+    if (Array.isArray(value)) {
+      value.forEach((item, i) => visit(item, [...at, i]));
+      return;
+    }
+    for (const [key, field] of Object.entries(value)) {
+      if (key === REPRESENTATIVE_KEY) out.push([...at, key]);
+      visit(field, [...at, key]);
+    }
+  };
+  visit(entry, []);
+  return out;
+}
 
 /**
- * A splice's representative entry, held to every value schema a key of its
+ * What a splice's representative entry at `within` of a body entry is held to,
+ * read off the entry kind's `schema` alone: every value schema a key of its
  * mapping could receive — each `properties` entry, each `patternProperties`
- * entry, and `additionalProperties` unless it is `false` — and refused only when
- * it fits none: which key a consumer's element emits, and so the exact schema,
- * is the consumer's to decide. What the mapping's own schema says about the
- * representative key is dropped by the caller (`REPRESENTATIVE_KEY`).
+ * entry, and `additionalProperties` unless it is `false` — so it is refused
+ * only when it fits none, which key a consumer's element emits being the
+ * consumer's to decide. Local references are read on the way; a named shape is
+ * left a reference, judged where the comparison meets it. Undefined where the
+ * way leaves the kind's own document.
  */
-export function representativeSpliceIssues(
-  expansion: TemplateBodyExpansion,
-  registry: DefinitionRegistry,
-  resolveKind: (kind: string) => string | undefined,
-): SpliceIssue[] {
-  const out: SpliceIssue[] = [];
-  const body = expansion.definition as Record<string, any>;
-  for (const spliced of expansion.splicedKeys) {
-    if (spliced.key !== REPRESENTATIVE_KEY) continue;
-    const [field, index, ...within] = spliced.container;
-    if (field !== "resources" || typeof index !== "number") continue;
-    const entry = body.resources?.[index];
-    if (!entry || typeof entry.kind !== "string") continue;
-    const definition = registry.resolve(resolveKind(entry.kind) ?? entry.kind) ?? registry.resolve(entry.kind);
-    const schema = definition ? (registry.effectiveSchemaOf(definition) as Record<string, any> | undefined) : undefined;
-    if (!schema) continue;
-    let node: Record<string, any> | undefined = schema;
-    for (const key of within) {
-      node = node ? resolveLocalRef(node, schema) : undefined;
-      if (!node) break;
-      if (typeof key === "number") node = node.items && typeof node.items === "object" ? node.items : undefined;
-      else {
-        const property = gatherPropertySchemas(node, schema).find(([name]) => name === key)?.[1];
-        node = property ?? (node.additionalProperties && typeof node.additionalProperties === "object" ? node.additionalProperties : undefined);
-      }
-    }
+export function spliceTarget(schema: Record<string, any>, within: readonly (string | number)[]): SpliceTarget | undefined {
+  let node: Record<string, any> | undefined = schema;
+  for (const key of within) {
     node = node ? resolveLocalRef(node, schema) : undefined;
-    if (!node) continue;
-    const branches = [
-      ...gatherPropertySchemas(node, schema).map(([, s]) => s),
-      ...Object.values((node.patternProperties ?? {}) as Record<string, Record<string, any>>),
-      ...(node.additionalProperties === false || node.additionalProperties === undefined
-        ? node.type === "object" || node.properties || node.patternProperties
-          ? []
-          : [{}]
-        : [node.additionalProperties === true ? {} : node.additionalProperties]),
-    ];
-    const at = pathText([...spliced.container, REPRESENTATIVE_KEY]);
-    let value: unknown = body;
-    for (const key of [...spliced.container, REPRESENTATIVE_KEY]) value = (value as Record<string | number, unknown> | undefined)?.[key];
-    if (branches.length === 0) {
-      out.push({ path: at, message: `the mapping a '...' splice emits into takes no entry beside the ones written` });
-      continue;
+    if (!node) break;
+    if (typeof key === "number") node = node.items && typeof node.items === "object" ? node.items : undefined;
+    else {
+      const property = gatherPropertySchemas(node, schema).find(([name]) => name === key)?.[1];
+      node = property ?? (node.additionalProperties && typeof node.additionalProperties === "object" ? node.additionalProperties : undefined);
     }
-    // Read where each branch sits in the kind's schema.
-    const union = schemaWithinDocument({ anyOf: branches }, schema);
-    const standIns: StandIns = new Map();
-    const outcome = registry.validateResourceConfig(
-      substituteDecodedCelFields(value, union, schema, { standIns, external: (ref) => registry.schemaForId(ref) }),
-      union,
-      standIns,
-    );
-    if (!outcome.finished) {
-      out.push({ path: at, unfinished: outcome });
-      continue;
-    }
-    if (outcome.issues.length === 0) continue;
-    out.push({
-      path: at,
-      message:
-        `the value a '...' splice emits fits no value the mapping takes at any key — ` +
-        `${outcome.issues.map((issue) => issue.message).join("; ")}`,
-    });
   }
-  return out;
+  node = node ? resolveLocalRef(node, schema) : undefined;
+  if (!node) return undefined;
+  const branches = [
+    ...gatherPropertySchemas(node, schema).map(([, s]) => s),
+    ...Object.values((node.patternProperties ?? {}) as Record<string, Record<string, any>>),
+    ...(node.additionalProperties === false || node.additionalProperties === undefined
+      ? node.type === "object" || node.properties || node.patternProperties
+        ? []
+        : [{}]
+      : [node.additionalProperties === true ? {} : node.additionalProperties]),
+  ];
+  if (branches.length === 0) return { closed: true };
+  // Read where each branch sits in the kind's schema.
+  return { schema: schemaWithinDocument({ anyOf: branches }, schema) };
 }
 
 /** True when a mapping's splice emits an entry keyed by the literal `name`. */

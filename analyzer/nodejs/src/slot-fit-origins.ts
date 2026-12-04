@@ -37,10 +37,10 @@ import { shapeNamedBy } from "./referenced-shape.js";
 import {
   celTypeIsText,
   celValueTypeSatisfiesJsonSchema,
-  checkSchemaCompatibility,
   unionBranches,
   type ExternalSchemaResolver,
 } from "./schema-compat.js";
+import { declared, mapJudgement, type Judgement, type SchemaComparison } from "./schema-comparison.js";
 import { producerAdmitsNull, slotAdmitsNull } from "./schema-nullability.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 
@@ -50,14 +50,16 @@ const SOURCE = "telo-analyzer";
 // here: the engine resolved the expression's type during the walk above,
 // and the schema walk recorded the slot. An expression that failed to check
 // recorded no type and is already reported by its own diagnostic.
+//
+// Each schema held to another is a declared comparison; `namedShape` is how
+// the walk to them reads a named shape.
 export function judgeSlotWith(
   slot: JoinSlot,
   facts: CelSiteFacts,
   expression: string,
   namedShape: ExternalSchemaResolver,
-): AnalysisDiagnostic | undefined {
-  const found = slotFinding(slot, facts, expression, namedShape);
-  return found && withQuotedPath(found, slot.path);
+): Judgement<AnalysisDiagnostic | undefined> {
+  return mapJudgement(slotFinding(slot, facts, expression, namedShape), (found) => found && withQuotedPath(found, slot.path));
 }
 
 function slotFinding(
@@ -65,7 +67,7 @@ function slotFinding(
   facts: CelSiteFacts,
   expression: string,
   shapes: ExternalSchemaResolver,
-): AnalysisDiagnostic | undefined {
+): Judgement<AnalysisDiagnostic | undefined> {
   // A delegated expression's result leaves its evaluator as plain JSON, so it is
   // held to the plain form of what the field takes.
   const namedShape = slot.delegated ? plainShapes(shapes) : shapes;
@@ -84,6 +86,7 @@ function slotFinding(
     literal: facts.literal,
     whole: expression.trim(),
     namedShape,
+    ...(slot.delegated ? { shapes: "plain" as const } : {}),
   };
   // Each place the value may come from is fitted in written order; the first
   // that cannot be what the slot takes is the finding.
@@ -95,12 +98,12 @@ function slotFinding(
       ...(facts.produced ? { node: facts.produced } : {}),
     },
   ];
-  for (const each of origins) {
-    const origin = slot.delegated ? plainOrigin(each) : each;
-    const found = originMisfit(fit, origin);
-    if (found) return found;
-  }
-  return undefined;
+  const from = (index: number): Judgement<AnalysisDiagnostic | undefined> => {
+    const each = origins[index];
+    if (!each) return undefined;
+    return mapJudgement(originMisfit(fit, slot.delegated ? plainOrigin(each) : each), (found) => found ?? from(index + 1));
+  };
+  return from(0);
 }
 
 const plainShapeLookups = new WeakMap<ExternalSchemaResolver, ExternalSchemaResolver>();
@@ -139,6 +142,8 @@ interface SlotFit {
   /** The whole expression as written. */
   readonly whole: string;
   readonly namedShape: ExternalSchemaResolver;
+  /** How a comparison reads a named shape (`SchemaComparison.shapes`). */
+  readonly shapes?: "plain";
 }
 
 const PLAIN_CHAIN_TEXT = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/;
@@ -150,7 +155,7 @@ const PLAIN_CHAIN_TEXT = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/
  * null or the rest does not fit either; otherwise the value is judged by the
  * schema node it is an instance of, or by its CEL type.
  */
-function originMisfit(fit: SlotFit, origin: SlotOrigin): AnalysisDiagnostic | undefined {
+function originMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagnostic | undefined> {
   const { slot, target, result } = fit;
   const data = { resource: slot.resource, filePath: slot.filePath, path: slot.path };
   const holder = slot.callTarget !== undefined ? `${slot.callTarget}'s declared inputType` : "the field";
@@ -207,19 +212,20 @@ function originMisfit(fit: SlotFit, origin: SlotOrigin): AnalysisDiagnostic | un
     ...(restNode ? { node: restNode } : {}),
     ...(origin.composed ? { composed: origin.composed } : {}),
   };
-  const misfit = valueMisfit(fit, rest);
-  if (misfit || slot.delegated) return misfit;
-  return {
-    severity: DiagnosticSeverity.Error,
-    code,
-    source: SOURCE,
-    message: PLAIN_CHAIN_TEXT.test(origin.text)
-      ? `${at} reads '${origin.text}', which may be null, but ${expects} '${expected}', which does ` +
-        `not admit null. Guard it: '${origin.text} != null ? ${origin.text} : <a value for the null case>'.`
-      : `${at} produces '${origin.text}', which may be null, but ${expects} '${expected}', which does ` +
-        `not admit null, so the null case needs a value.`,
-    data,
-  };
+  return mapJudgement(valueMisfit(fit, rest), (misfit) => {
+    if (misfit || slot.delegated) return misfit;
+    return {
+      severity: DiagnosticSeverity.Error,
+      code,
+      source: SOURCE,
+      message: PLAIN_CHAIN_TEXT.test(origin.text)
+        ? `${at} reads '${origin.text}', which may be null, but ${expects} '${expected}', which does ` +
+          `not admit null. Guard it: '${origin.text} != null ? ${origin.text} : <a value for the null case>'.`
+        : `${at} produces '${origin.text}', which may be null, but ${expects} '${expected}', which does ` +
+          `not admit null, so the null case needs a value.`,
+      data,
+    };
+  });
 }
 
 /** `node` with null taken out of every way it admits one; undefined when only null is left. */
@@ -249,8 +255,8 @@ function isNullOnlySchema(schema: Record<string, any>): boolean {
 }
 
 /** Why the non-null value `origin` cannot be what the slot takes. */
-function valueMisfit(fit: SlotFit, origin: SlotOrigin): AnalysisDiagnostic | undefined {
-  const { slot, target, result, namedShape } = fit;
+function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagnostic | undefined> {
+  const { slot, target, result, namedShape, shapes } = fit;
   const type = origin.typeName;
   const expression = origin.text;
   const from = origin.text === fit.whole ? "" : ` from '${origin.text}'`;
@@ -347,40 +353,41 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): AnalysisDiagnostic | und
   if (!produced) {
     const composed = origin.composed;
     if (!composed) return undefined;
-    const misfits = producedValueMisfits(composed, target, namedShape);
-    if (misfits.length === 0) return undefined;
-    const reasons = misfits.map((conflict) => conflict.message).join("; ");
-    return result
-      ? {
-          severity: DiagnosticSeverity.Error,
-          code: "FUNCTION_RETURN_MISMATCH",
-          source: SOURCE,
-          message:
-            `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
-            `that disagrees with '${slot.schema[RETURNS_FROM_ANNOTATION]}': ${reasons}.`,
-          data,
-        }
-      : misfits.every((conflict) => conflict.beneathTypeArgument)
+    return mapJudgement(producedValueMisfits(composed, target, namedShape, shapes), (misfits) => {
+      if (misfits.length === 0) return undefined;
+      const reasons = misfits.map((conflict) => conflict.message).join("; ");
+      return result
         ? {
             severity: DiagnosticSeverity.Error,
-            code: "CEL_TYPE_ARGUMENT_MISMATCH",
+            code: "FUNCTION_RETURN_MISMATCH",
             source: SOURCE,
             message:
               `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
-              `whose type arguments disagree with ${
-                slot.callTarget !== undefined ? holder : "the field's"
-              }: ${reasons}.`,
+              `that disagrees with '${slot.schema[RETURNS_FROM_ANNOTATION]}': ${reasons}.`,
             data,
           }
-        : {
-            severity: DiagnosticSeverity.Error,
-            code: "CEL_TYPE_ERROR",
-            source: SOURCE,
-            message:
-              `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
-              `that does not fit what ${holder} expects: ${reasons}.`,
-            data,
-          };
+        : misfits.every((conflict) => conflict.beneathTypeArgument)
+          ? {
+              severity: DiagnosticSeverity.Error,
+              code: "CEL_TYPE_ARGUMENT_MISMATCH",
+              source: SOURCE,
+              message:
+                `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
+                `whose type arguments disagree with ${
+                  slot.callTarget !== undefined ? holder : "the field's"
+                }: ${reasons}.`,
+              data,
+            }
+          : {
+              severity: DiagnosticSeverity.Error,
+              code: "CEL_TYPE_ERROR",
+              source: SOURCE,
+              message:
+                `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
+                `that does not fit what ${holder} expects: ${reasons}.`,
+              data,
+            };
+    });
   }
   // A host path forwarded from a source DECLARED as something else — a
   // plain `type: string` field or variable — carries whatever relative text
@@ -441,44 +448,54 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): AnalysisDiagnostic | und
       };
     }
   }
-  const { compatible, issues, conflicts } = nodeCompatibility(produced, target, namedShape);
-  if (compatible) return undefined;
-  return result
-    ? {
-        severity: DiagnosticSeverity.Error,
-        code: "FUNCTION_RETURN_MISMATCH",
-        source: SOURCE,
-        message:
-          `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
-          `whose declared shape disagrees with '${slot.schema[RETURNS_FROM_ANNOTATION]}': ${issues.join("; ")}.`,
-        data,
-      }
-    : conflicts.every((conflict) => conflict.beneathTypeArgument)
+  const comparison: SchemaComparison = {
+    kind: "schema",
+    source: { schema: produced },
+    target: { schema: target },
+    options: { targetFillsDefaults: true },
+    ...(shapes ? { shapes } : {}),
+  };
+  return declared([comparison], ([verdict]) => {
+    if (verdict!.verdict !== "refuses") return undefined;
+    const conflicts = verdict!.conflicts ?? [];
+    const issues = conflicts.map((conflict) => conflict.message);
+    return result
       ? {
-          // Every conflict sits beneath a type argument of a value type
-          // both sides name; one outside makes it a shape misfit.
           severity: DiagnosticSeverity.Error,
-          code: "CEL_TYPE_ARGUMENT_MISMATCH",
+          code: "FUNCTION_RETURN_MISMATCH",
           source: SOURCE,
           message:
             `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
-            `whose type arguments disagree with ${
-              slot.callTarget !== undefined ? holder : "the field's"
-            }: ${issues.join("; ")}.`,
+            `whose declared shape disagrees with '${slot.schema[RETURNS_FROM_ANNOTATION]}': ${issues.join("; ")}.`,
           data,
         }
-      : {
-          severity: DiagnosticSeverity.Error,
-          code: "CEL_TYPE_ERROR",
-          source: SOURCE,
-          message: nodeMisfitMessage(
-            `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' ` +
-              `${PLAIN_CHAIN_TEXT.test(expression) ? "reads" : "produces"} '${expression.trim()}'`,
-            holder,
-            issues,
-          ),
-          data,
-        };
+      : conflicts.every((conflict) => conflict.beneathTypeArgument)
+        ? {
+            // Every conflict sits beneath a type argument of a value type
+            // both sides name; one outside makes it a shape misfit.
+            severity: DiagnosticSeverity.Error,
+            code: "CEL_TYPE_ARGUMENT_MISMATCH",
+            source: SOURCE,
+            message:
+              `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
+              `whose type arguments disagree with ${
+                slot.callTarget !== undefined ? holder : "the field's"
+              }: ${issues.join("; ")}.`,
+            data,
+          }
+        : {
+            severity: DiagnosticSeverity.Error,
+            code: "CEL_TYPE_ERROR",
+            source: SOURCE,
+            message: nodeMisfitMessage(
+              `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' ` +
+                `${PLAIN_CHAIN_TEXT.test(expression) ? "reads" : "produces"} '${expression.trim()}'`,
+              holder,
+              issues,
+            ),
+            data,
+          };
+  });
 }
 
 /** A compared node's issue as the comparison words it: `<pointer>: <reason>`. */
@@ -501,27 +518,6 @@ function nodeMisfitMessage(read: string, holder: string, issues: readonly string
   return `${read}, whose declared shape does not fit what ${holder} expects${parsed[0]!.pointer === "/" ? ":" : ""} ${reasons.join("; ")}.`;
 }
 
-
-/** A node's fit to a slot's schema, memoised by the pair under the shape
- *  lookup that reads both: one node meets one slot once however many sites
- *  forward it. */
-type Compatibility = ReturnType<typeof checkSchemaCompatibility>;
-const nodeCompatibilityMemo = new WeakMap<object, WeakMap<object, WeakMap<object, Compatibility>>>();
-function nodeCompatibility(
-  node: Record<string, any>,
-  target: Record<string, any>,
-  namedShape: ExternalSchemaResolver,
-): Compatibility {
-  let byNode = nodeCompatibilityMemo.get(namedShape);
-  if (!byNode) nodeCompatibilityMemo.set(namedShape, (byNode = new WeakMap()));
-  let byTarget = byNode.get(node);
-  if (!byTarget) byNode.set(node, (byTarget = new WeakMap()));
-  const known = byTarget.get(target);
-  if (known) return known;
-  const found = checkSchemaCompatibility(node, target, namedShape, undefined, { targetFillsDefaults: true });
-  byTarget.set(target, found);
-  return found;
-}
 
 /** A value an expression produces, and the slot it flows into. */
 export type JoinSlot = CelValueSlot & {

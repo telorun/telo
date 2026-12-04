@@ -943,6 +943,14 @@ targets:
   - !ref bootTargetDuplicate
   - !ref bootTargetShared
   - !ref bootTargetCycle
+  - !ref ownFillShapeChoice
+  - !ref ownFillBoundaryChoice
+  - !ref libraryShapeChoice
+  - !ref libraryShapeChoiceInstances
+  - !ref libraryShapeChoiceEval
+  - !ref libraryShapeTransitive
+  - !ref libraryShapeTransitiveInstances
+  - !ref libraryShapeTransitiveMisfit
 ---
 # The two legacy spellings a published artifact may carry. DEPRECATIONS, not
 # errors: the kernel still reads them, so refusing them statically would be the
@@ -10024,3 +10032,72 @@ expect:
     - code: DEPENDENCY_CYCLE
       message: "Circular dependency detected:\n  Telo.Target \"first\"\n    → Telo.Target \"second\"\n    → Telo.Target \"first\""
   runFails: "[DEPENDENCY_CYCLE] Circular dependency detected"
+---
+# A resource's own check fills the defaults its creation fills, a varying
+# shape's class included: the default it fills is the one the `enum` refuses.
+# The load's analysis refuses the run with the same finding the check reports.
+kind: Assert.Manifest
+metadata: { name: ownFillShapeChoice }
+source: ./__fixtures__/check-run-agreement/own-fill-shape-choice.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)" }
+  runFails: "[SCHEMA_VIOLATION] Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast)"
+---
+# The same, the varying shape a boundary inside a named shape the field names:
+# its fill is written where the analysis reaches it, before the `enum` beside it.
+kind: Assert.Manifest
+metadata: { name: ownFillBoundaryChoice }
+source: ./__fixtures__/check-run-agreement/own-fill-boundary-choice.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)" }
+  runFails: "[SCHEMA_VIOLATION] Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast)"
+---
+# A library's own shapes varying under its input — a property, a whole schema,
+# whether a field is evaluated — decided by a literal binding: checks clean and boots.
+kind: Assert.Manifest
+metadata: { name: libraryShapeChoice }
+source: ./__fixtures__/configurations/library-shape-choice.yaml
+expect: { errors: [], runs: true }
+---
+# Two imports of that library under different bindings: each declaration fits its
+# own import's class, by check and by the kernel's create-time validation.
+kind: Assert.Manifest
+metadata: { name: libraryShapeChoiceInstances }
+source: ./__fixtures__/configurations/library-shape-choice-instances.yaml
+expect: { errors: [], runs: true }
+---
+# The binding selects the class leaving the field unevaluated: the expression a
+# consumer writes there is refused at its field, and the load refuses it.
+kind: Assert.Manifest
+metadata: { name: libraryShapeChoiceEval }
+source: ./__fixtures__/configurations/library-shape-choice-eval.yaml
+expect:
+  errors:
+    - { code: CEL_IN_NON_EVAL_FIELD, message: "Lib.Noted/noted: CEL at 'note.text' is never evaluated" }
+  runFails: "[CEL_IN_NON_EVAL_FIELD] Lib.Noted/noted: CEL at 'note.text' is never evaluated"
+---
+# A kind reading a shape of the library its own library imports, varying under
+# that import's binding: checks clean and boots.
+kind: Assert.Manifest
+metadata: { name: libraryShapeTransitive }
+source: ./__fixtures__/configurations/library-shape-transitive.yaml
+expect: { errors: [], runs: true }
+---
+# That second library imported by the application too, under the other binding:
+# each kind reads its own import's class, by check and at creation.
+kind: Assert.Manifest
+metadata: { name: libraryShapeTransitiveInstances }
+source: ./__fixtures__/configurations/library-shape-transitive-instances.yaml
+expect: { errors: [], runs: true }
+---
+# A value misfitting the class the first library's import selects: reported at
+# the consumer's value, and the load refuses it.
+kind: Assert.Manifest
+metadata: { name: libraryShapeTransitiveMisfit }
+source: ./__fixtures__/configurations/library-shape-transitive-misfit.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "One.Priced/priced: /price/amount must be string" }
+  runFails: "[SCHEMA_VIOLATION] One.Priced/priced: /price/amount must be string"

@@ -17,9 +17,10 @@
  */
 import type { Assignment, Dimension } from "./configuration-dimensions.js";
 import { mergeConditionedDiagnostics, type ConditionedFinding } from "./configuration-merge.js";
+import type { FindingOrder } from "./finding-order.js";
 import { FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-condition.js";
 import { provenanceOf, withoutProvenance, type BodyEntryPlace } from "./placement.js";
-import type { RuleReports } from "./resource-rule-relation.js";
+import { RuleReports } from "./resource-rule-relation.js";
 import type { AnalysisDiagnostic } from "./types.js";
 
 /** Where the findings of one branch no configuration takes may stand: inside
@@ -95,10 +96,19 @@ export function bodyEntryCovers(): RefusalCover[] {
  * The rule verdicts a template definition's own check makes among its body
  * entries, decided in a world of their own: the body's subjects are no
  * consumer's, and a verdict the body decides is reported once, at the
- * definition, whatever any consumer's world decides. `reports` is that world's.
+ * definition, whatever any consumer's world decides.
  */
-export function settleBodyVerdicts(found: readonly AnalysisDiagnostic[], reports: RuleReports): AnalysisDiagnostic[] {
-  return reports.settle(found);
+export function settleBodyVerdicts(found: readonly AnalysisDiagnostic[], order: FindingOrder): AnalysisDiagnostic[] {
+  return new RuleReports(() => undefined, order).settle(found);
+}
+
+/** The same verdicts, each under the condition it holds in. */
+export function settleConditionedBodyVerdicts<T extends { readonly diagnostic: AnalysisDiagnostic; readonly condition: Condition }>(
+  verdicts: readonly T[],
+  space: ConditionSpace,
+  order: FindingOrder,
+): { diagnostic: AnalysisDiagnostic; condition: Condition; from: T }[] {
+  return new RuleReports(() => undefined, order).settleConditioned(verdicts, space);
 }
 
 export interface FinishingOptions {

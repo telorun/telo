@@ -54,6 +54,8 @@ import { registerTeloKeywords } from "./value-type-keyword.js";
 import { valueTypeDefaultFiller } from "./value-type-defaults.js";
 import { schemaIfJudgement } from "./schema-if-judgement.js";
 import { countValidatorCompile, dropAfterJudgement, keepsValidator } from "./validator-cache.js";
+import type { ComparisonVerdict, ValueComparison } from "./schema-comparison.js";
+import { assertValidationAllowed } from "./reader-extent.js";
 
 const Ajv = (AjvModule as any).default ?? AjvModule;
 
@@ -157,6 +159,7 @@ export function createAjv(
   configuration: SchemaValidationConfiguration = "analysis",
   options: CreateAjvOptions = {},
 ): SchemaAjv {
+  assertValidationAllowed("a validator created");
   const settings = CONFIGURATIONS[configuration];
   if (!settings) throw new Error(`unknown schema validation configuration '${configuration}'`);
   const instance = new Ajv({
@@ -353,10 +356,55 @@ export function schemaNestingExceededSentence(place: string, unfinished: Validat
     : `${place} cannot be validated — validating it nests past what this engine can follow: nest it less deeply.`;
 }
 
+/** The instance a condition is judged on, holding no named shape. */
+let conditionAjv: SchemaAjv | undefined;
+type ConditionCheck = ((entry: unknown) => SchemaValidationOutcome<unknown>) | { readonly error: string };
+const compiledConditions = new WeakMap<object, ConditionCheck>();
+
+function conditionCheckOf(condition: unknown): ConditionCheck {
+  if (typeof condition === "boolean") return () => finishedValidation(condition ? [] : [false]);
+  if (!condition || typeof condition !== "object" || Array.isArray(condition)) {
+    return { error: "an 'if' is a JSON Schema: an object or a boolean" };
+  }
+  const cached = compiledConditions.get(condition);
+  if (cached) return cached;
+  let check: ConditionCheck;
+  try {
+    const validate = (conditionAjv ??= createAjv()).compile(condition);
+    check = (entry) => withinValueDepth(entry, () => finishedValidation(validate(entry) === true ? [] : [validate.errors]));
+  } catch (error) {
+    check = { error: error instanceof Error ? error.message : String(error) };
+  }
+  compiledConditions.set(condition, check);
+  return check;
+}
+
+/** Why `condition` does not compile with no named shape held; undefined when it
+ *  does. */
+export function compileErrorWithoutShapes(condition: unknown): string | undefined {
+  assertValidationAllowed("a schema compiled with no named shape");
+  const check = conditionCheckOf(condition);
+  return typeof check === "function" ? undefined : check.error;
+}
+
+/** The no-shapes judge: `comparison`'s value as written against its schema,
+ *  with no named shape held — how a modifier default's `if` decides an entry. */
+export function judgeWithoutShapes(comparison: ValueComparison): ComparisonVerdict {
+  assertValidationAllowed("a value judged with no named shape");
+  const check = conditionCheckOf(comparison.schema);
+  if (typeof check !== "function") return { verdict: "uncompiled" };
+  const outcome = check(comparison.value);
+  if (!outcome.finished) return { verdict: "unfinished", unfinished: outcome };
+  return outcome.issues.length === 0
+    ? { verdict: "accepts", filled: [] }
+    : { verdict: "refuses", issues: [], filled: [] };
+}
+
 /** Validate a value against a JSON Schema: issues with path info, none when it is
  *  valid, or that the validation could not finish. An instance value is validated
  *  opaque. A schema that does not compile yields none. */
 export function validateAgainstSchema(data: unknown, schema: Record<string, any>): SchemaValidationOutcome {
+  assertValidationAllowed("a value validated against a schema");
   if (recursesInPlace(schema)) return finishedValidation([]);
   let validate = compiledSchemaValidators.get(schema);
   if (!validate) {
@@ -389,6 +437,7 @@ export function validateAgainstSchemaWithShapes(
   schema: Record<string, any>,
   shapeOf: (id: string) => Record<string, any> | undefined,
 ): SchemaValidationOutcome {
+  assertValidationAllowed("a value validated against a schema");
   const reached = new Map<string, Record<string, any>>();
   let unresolved = false;
   const visit = (node: unknown): void => {
@@ -491,6 +540,7 @@ export function validateAgainstSchemaWithDefaults(
   data: unknown,
   schema: Record<string, any>,
 ): SchemaValidationOutcome {
+  assertValidationAllowed("a value validated against a schema");
   if (recursesInPlace(schema)) return finishedValidation([]);
   let validate = defaultFillingValidators.get(schema);
   if (!validate) {

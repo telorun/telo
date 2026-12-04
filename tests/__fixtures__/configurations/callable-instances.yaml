@@ -1,0 +1,15 @@
+# One library imported twice under literal bindings: each import's function
+# returns what its own binding chooses, so only the second call's sum misfits.
+kind: Telo.Application
+metadata: { name: CallableInstances }
+imports:
+  A: { source: ./callable-instances-lib, variables: { whole: true } }
+  B: { source: ./callable-instances-lib, variables: { whole: false } }
+---
+kind: Telo.Value
+metadata: { name: first }
+value: !cel "A.price() + 1"
+---
+kind: Telo.Value
+metadata: { name: second }
+value: !cel "B.price() + 1"

@@ -1,7 +1,7 @@
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isKindDocument } from "./kind-declaration.js";
 import type { AliasResolver } from "./alias-resolver.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { definitionInScope } from "./module-alias-scope.js";
 import { isRefSentinel } from "@telorun/templating";
@@ -77,7 +77,7 @@ export interface ScopedNameReachSite {
 export function scopedNameReachSites(
   declaration: ResourceManifest,
   reach: ReadonlyMap<string, OutsideScope>,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   aliases: AliasResolver,
   aliasesByModule: Map<string, AliasResolver>,
 ): ScopedNameReachSite[] {
@@ -124,7 +124,7 @@ export function scopedNameReachFinding(
   name: string,
   path: string,
   shadowed: (name: string, within: ScopeSite | undefined) => boolean,
-  registry: DefinitionRegistry,
+  registry: DefinitionLookup,
   aliases: AliasResolver,
   aliasesByModule: Map<string, AliasResolver>,
 ): AnalysisDiagnostic | undefined {

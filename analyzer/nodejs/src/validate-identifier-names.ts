@@ -38,10 +38,12 @@ const SOURCE = "telo-analyzer";
  * dot rule already had (enforced for resources, unenforced for steps, aliases
  * and config declarations, which reach CEL through the same identifier space).
  *
- * **Step names come from the call graph, never from a walk of our own.** The
- * graph already owns the analyzer's only step-array recursion and carries each
- * step's name, owner and concrete path, which is exactly what a diagnostic
- * needs. Re-walking would be a second answer to "what steps exist".
+ * **Step names come from a declaration's references, never from a walk of our
+ * own.** Their walk (`declarationReferences`) is the analyzer's only step-array
+ * recursion and carries each step's name and concrete path, which is exactly
+ * what a diagnostic needs; the whole pass reads them off the call graph that
+ * links them, a key off the declaration's references with no graph. Re-walking
+ * would be a second answer to "what steps exist".
  *
  * **Scoped to the entry's own modules, at every tier including the errors.** A
  * published dependency's naming is not the consumer's to fix, and reporting an
@@ -68,25 +70,22 @@ export function validateIdentifierNames(
 
 /**
  * The names one declaration writes — its own, its module block keys and its
- * parameters — and the names of the steps the call graph gives it: the same
- * verdicts the whole pass reaches for it, read off that declaration alone, a
- * name's verdict reading only the name and its kind's level.
+ * parameters — and the names of `steps`, the steps its body writes: the same verdicts the whole pass reaches for it, read
+ * off that declaration alone, a name's verdict reading only the name and its
+ * kind's level.
  */
 export function declarationNameFindings(
   manifest: ResourceManifest,
   registry: DefinitionRegistry,
   aliases: AliasResolver,
   rootModules: Set<string>,
-  graph: CallGraph,
+  steps: readonly { readonly name?: string; readonly path: string }[],
   scopes: ModuleScopes,
 ): AnalysisDiagnostic[] {
   const resolveDef = moduleScopedDefResolver<ResourceDefinition>(registry, aliases, scopes);
   const out = manifestNameFindings(manifest, resolveDef, rootModules);
-  for (const node of graph.nodes.values()) {
-    if (node.type !== "step") continue;
-    const owner = graph.nodes.get(node.owner);
-    if (owner?.type === "resource" && owner.manifest === manifest) out.push(...stepNameFindings(node, graph, rootModules));
-  }
+  const owner = { kind: manifest.kind, name: manifest.metadata?.name as string, manifest };
+  for (const step of steps) out.push(...namedStepFindings(step, owner, rootModules));
   return out;
 }
 
@@ -196,10 +195,19 @@ function stepNameFindings(
   graph: CallGraph,
   rootModules: Set<string>,
 ): AnalysisDiagnostic[] {
-  const out: AnalysisDiagnostic[] = [];
-  if (node.type !== "step" || !node.name) return out;
+  if (node.type !== "step") return [];
   const owner = graph.nodes.get(node.owner);
-  if (owner?.type !== "resource") return out;
+  return owner?.type === "resource" ? namedStepFindings(node, owner, rootModules) : [];
+}
+
+/** A step's name, judged on the declaration whose body writes it. */
+function namedStepFindings(
+  node: { readonly name?: string; readonly path: string },
+  owner: { readonly kind: string; readonly name: string; readonly manifest: ResourceManifest },
+  rootModules: Set<string>,
+): AnalysisDiagnostic[] {
+  const out: AnalysisDiagnostic[] = [];
+  if (!node.name) return out;
   const ownerMeta = owner.manifest.metadata as Record<string, unknown> | undefined;
   if (ownerMeta?.xTeloOrigin) return out;
   const ownModule = ownerMeta?.module as string | undefined;

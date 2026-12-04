@@ -19,13 +19,12 @@ import type { ModuleCallDispatch } from "@telorun/templating";
 import { moduleScopedDefResolver } from "./alias-resolver.js";
 import type { AnalysisRegistry } from "./analysis-registry.js";
 import type { ReachedNeed } from "./configuration-dimensions.js";
-import { CallableFlagsIndex, renderChain } from "./callable-flags.js";
+import { renderChain } from "./callable-flags.js";
 import { inheritedCapability, type DefResolver } from "./extends-resolution.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
-import { FunctionBodyEvaluators } from "./function-body-evaluator.js";
 import type { NameLevel } from "./identifier-name.js";
 import { moduleCallNamesByModule, moduleCallNamesOf } from "./module-call-names.js";
-import { ModuleFunctionIndex } from "./module-function-index.js";
+import { ModuleFunctionIndex, plainCallables, type FunctionReader } from "./module-function-index.js";
 import { isModuleKind } from "./module-kinds.js";
 import { needTypeOf, readNeeds, type NeedTypeShape } from "./need-type.js";
 import type { NeedTable, NeedTableEntry } from "./need-table.js";
@@ -76,18 +75,18 @@ export function choiceScopeOf(
   for (const m of manifests) {
     if (isModuleKind(m.kind) && typeof m.metadata?.name === "string") rootModules.add(m.metadata.name);
   }
-  let built:
-    | { names: ReadonlyMap<string, ReadonlySet<string>>; flags: CallableFlagsIndex; bodies: FunctionBodyEvaluators }
-    | undefined;
-  const calls = () => {
-    if (!built) {
-      const functions = new ModuleFunctionIndex(listRequests(manifests), defs, aliases, aliasesByModule, rootModules);
-      const names = moduleCallNamesByModule(manifests);
-      const flags = new CallableFlagsIndex(functions, names);
-      built = { names, flags, bodies: new FunctionBodyEvaluators(functions, flags, names, (ref) => defs.schemaForId(ref)) };
-    }
-    return built;
-  };
+  let names: ReadonlyMap<string, ReadonlySet<string>> | undefined;
+  const callNames = () => (names ??= moduleCallNamesByModule(manifests));
+  // Indexed on the first call a choice makes.
+  let functions: FunctionReader | undefined;
+  const calls = () =>
+    (functions ??= new ModuleFunctionIndex(plainCallables(listRequests(manifests)), {
+      defs,
+      aliases,
+      aliasesByModule,
+      rootModules,
+      moduleCallNames: callNames(),
+    }).plain());
   const resolveDef = moduleScopedDefResolver<ResourceDefinition>(defs, aliases, {
     aliasesByModule,
     rootModules,
@@ -112,7 +111,7 @@ export function choiceScopeOf(
   };
   return {
     callRefusal(caller, qualified) {
-      const flags = calls().flags.ofCall(caller, qualified);
+      const flags = calls().ofCall(caller, qualified);
       if (!flags) {
         return "reaches no function this module can call; a choice is decided before boot, so every call it makes must reach a function written in CEL";
       }
@@ -130,8 +129,8 @@ export function choiceScopeOf(
       }
       return undefined;
     },
-    moduleNames: (caller) => moduleCallNamesOf(calls().names, caller),
-    dispatch: (caller) => calls().bodies.dispatchFor(caller),
+    moduleNames: (caller) => moduleCallNamesOf(callNames(), caller),
+    dispatch: (caller) => new LazyDispatch(() => calls().dispatchFor(caller)),
     nameLevel(kind, module) {
       // An import's name is a module instance's, as an `imports:` alias is.
       if (kind === "Telo.Import") return "type";
@@ -165,4 +164,20 @@ export function choiceScopeOf(
       };
     },
   };
+}
+
+/** A dispatch table built on the first call an expression makes: a choice
+ *  calling no function indexes none. */
+class LazyDispatch extends Map<string, (...args: any[]) => unknown> {
+  constructor(private readonly table: () => ModuleCallDispatch) {
+    super();
+  }
+
+  override get(qualified: string) {
+    return this.table().get(qualified);
+  }
+
+  override has(qualified: string): boolean {
+    return this.table().has(qualified);
+  }
 }

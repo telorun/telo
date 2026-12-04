@@ -14,7 +14,7 @@
  */
 import { isUntrustedJudgement } from "./judged-declaration.js";
 import { chainReadsTimeVarying, createdPerScopeRun } from "./clock-root.js";
-import { rootMemberReads, type CelEnvironment, type CelType, type RootMemberRead } from "@telorun/cel";
+import { rootMemberReads, type CelEnvironment, type CelType, type RootMemberRead, type SchemaDependency } from "@telorun/cel";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { OBSERVED_STATE_KEY } from "@telorun/sdk";
 import {
@@ -60,7 +60,7 @@ import { pathInBody, templateBodyEntries } from "./template-body.js";
 import type { KernelGlobalsIndex } from "./kernel-globals.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
-import type { ModuleFunctionIndex } from "./module-function-index.js";
+import type { FunctionReader } from "./module-function-index.js";
 import { isModuleKind } from "./module-kinds.js";
 import type { CelSiteEvent } from "./manifest-visitor.js";
 import type { TemplateBodyResources } from "./template-body-resources.js";
@@ -92,7 +92,7 @@ export interface CelJudgeWorld {
   readonly kernelGlobals: KernelGlobalsIndex;
   /** The names a call's receiver may be, per declaring module. */
   readonly moduleCallNames: ReadonlyMap<string, ReadonlySet<string>>;
-  readonly moduleFunctions: ModuleFunctionIndex;
+  readonly moduleFunctions: FunctionReader;
   /** What each resource a `resources.…` read can name reports, by key. */
   readonly observedState: ReadonlyMap<string, AnalyzedResource>;
   readonly observedNames: ReturnType<typeof observedStateNames>;
@@ -118,6 +118,8 @@ export interface CelJudgeWorld {
   validationSchemaFor(definition: ResourceDefinition): Record<string, any>;
   /** Whether the judging is a configuration run's (counted). */
   readonly configurationRun: boolean;
+  /** Handed every schema node each check read, where a caller asks. */
+  readonly onSchemaDependencies?: (dependencies: readonly SchemaDependency[]) => void;
 }
 
 /** The fields of `T` that could carry a list of manifests. */
@@ -588,7 +590,9 @@ export class CelJudge {
         couldNameModule: isTypeLevelName,
         // The step guards enclosing the site hold or fail on the way to it.
         ...(assumptions ? { assumptions } : {}),
+        ...(w.onSchemaDependencies ? { schemaDependencies: true } : {}),
       });
+      if (w.onSchemaDependencies) w.onSchemaDependencies(result.schemaDependencies ?? []);
 
       // A bare `self.<path>` in a template body is navigated, never evaluated:
       // it hands the value through as the instance holds it, so it has no CEL

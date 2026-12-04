@@ -336,6 +336,53 @@ describe("a relation site reading a reference", () => {
   }, 120_000);
 });
 
+describe("a relation key reading a boundary's fill", () => {
+  /** The live keys of the relation site of the fixture's step's inputs. */
+  const liveKeys = async (file: string): Promise<number> => {
+    const loaded = await loadFile(join(ROOT, "tests/__fixtures__/configurations", file));
+    let keys = 0;
+    const stop = observeKeyCosts((cost) => {
+      if (cost.kind === "key-presence" && cost.family === "relation" && cost.role === "live" && cost.site.startsWith('["relation","stepInputs","Telo.Sequence"')) keys++;
+    });
+    try {
+      new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
+    } finally {
+      stop();
+    }
+    return keys;
+  };
+  // Classes differing in what the holder does not read fill alike, and are
+  // one key; classes filling what it reads apart are a key each.
+  it("splits on the fill, never on the class", async () => {
+    expect(await liveKeys("relation-fill-no-split.yaml")).toBe(1);
+    expect(await liveKeys("relation-fill-shape-choice.yaml")).toBe(2);
+  }, 120_000);
+});
+
+describe("an own key reading a boundary's fill", () => {
+  /** The live keys of the fixture's `holder` resource's root schema site. */
+  const liveKeys = async (file: string): Promise<number> => {
+    const loaded = await loadFile(join(ROOT, "tests/__fixtures__/configurations", file));
+    let keys = 0;
+    const stop = observeKeyCosts((cost) => {
+      if (cost.kind !== "key-presence" || cost.family !== "schema" || cost.role !== "live" || cost.unionKeys?.length !== 0) return;
+      // The resource's own site, not its forward view's.
+      const site = JSON.parse(cost.site) as unknown[];
+      if (site[1] === "holder" && site[4] !== "view") keys++;
+    });
+    try {
+      new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
+    } finally {
+      stop();
+    }
+    return keys;
+  };
+  it("splits on the fill, never on the class", async () => {
+    expect(await liveKeys("own-fill-no-split.yaml")).toBe(1);
+    expect(await liveKeys("own-fill-shape-choice.yaml")).toBe(2);
+  }, 120_000);
+});
+
 describe("a template's top-level inputs", () => {
   /** The keys judged for `Wrapper`'s `inputs:` relation. */
   const inputsKeys = async (name: string, text: string): Promise<number> => {
@@ -562,5 +609,20 @@ describe("the relation reader table", () => {
       const widened = written.replace(marker, `${marker}  ${field}\n`);
       expect(compile(file, widened).some((m) => m.includes("'true' is not assignable"))).toBe(true);
     }
+  }, 120_000);
+
+  it("refuses to compile a door, a rule input or a reader scope holding a validator", () => {
+    const file = join(SRC, "relation-sites.ts");
+    const written = readFileSync(file, "utf8");
+    const validator = "readonly validator: { validate: (data: unknown) => unknown };";
+    for (const marker of ["export interface RelationDoor {\n", "export interface RelationRuleInput {\n", "export interface RelationReaderScope {\n"]) {
+      expect(written).toContain(marker);
+      const widened = written.replace(marker, `${marker}  ${validator}\n`);
+      expect(compile(file, widened).some((m) => m.includes("'true' is not assignable"))).toBe(true);
+    }
+    const registry = written.replace("readonly defs: DefinitionLookup;", "readonly defs: DefinitionRegistry;");
+    expect(registry).not.toBe(written);
+    const withImport = `import type { DefinitionRegistry } from "./definition-registry.js";\n${registry}`;
+    expect(compile(file, withImport).some((m) => m.includes("'true' is not assignable"))).toBe(true);
   }, 120_000);
 });

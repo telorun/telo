@@ -29,6 +29,14 @@
  * content. Which is which is the configuration runs' own enumeration
  * ({@link nestedPlacesOf}), never an object's shape.
  *
+ * A slot a varying named shape declares draws its value out only where the
+ * slot is, and leaves it the holder's content elsewhere: it is cut like a
+ * choice, its site judging the reference where the slot holds and the value
+ * as content where it does not. Where it holds, the value drawn out is a
+ * declaration of its own, cut as an extracted one is: each site beneath it
+ * holds only where the slot does, carved out of the slot's site there and
+ * nowhere else.
+ *
  * A finding belongs to the site whose region holds the place its check
  * judged: the node a keyword is evaluated at (a missing member's parent for
  * `required`), else its own place.
@@ -53,7 +61,7 @@ import {
   World,
   type DeadBranchWorld,
 } from "./conditioned-expansion.js";
-import { FALSE, type ConditionSpace, type Condition } from "./presence-condition.js";
+import { FALSE, TRUE, type ConditionSpace, type Condition } from "./presence-condition.js";
 import { placeByProjectedKeys } from "./region-part.js";
 import { isInlineDeclaration } from "./resolved-reference.js";
 import type { TemplateBodyUnit } from "./template-body-sites.js";
@@ -85,6 +93,12 @@ export interface OwnSite {
   readonly condition: Condition;
   /** The union paths of the regions cut out of it. */
   readonly carved: ReadonlySet<string>;
+  /** Where a region cut beneath a varying slot is carved: only where that slot
+   *  holds — elsewhere it is this site's content. */
+  readonly carvedWhen?: ReadonlyMap<string, Condition>;
+  /** Where a site cut beneath a varying slot exists: the slots on the way to
+   *  it hold. */
+  readonly drawn?: Condition;
   /** Whether a union stands at its root, reading its carved sites' verdicts
    *  per branch. */
   readonly union: boolean;
@@ -99,6 +113,11 @@ export interface OwnSite {
   readonly unit?: TemplateBodyUnit;
   /** The root of a definition whose body is lifted: the units carved out of it. */
   readonly units?: readonly TemplateBodyUnit[];
+  /** A site opened at a slot a varying named shape declares: where its value
+   *  is drawn out and the slot holds a reference to it — elsewhere the value
+   *  is the holder's content — and the schema nodes in force there, which no
+   *  site but this one reads. */
+  readonly slot?: { readonly condition: Condition; readonly nodes: readonly object[] };
 }
 
 /** What cutting reads of the schemas a declaration is judged against. */
@@ -363,11 +382,21 @@ function unconstrained(at: InForce): boolean {
   );
 }
 
-/** Whether a union value holds a choice anywhere inside it. */
-function holdsChoice(value: unknown): boolean {
+/** Where `place` draws its object out, when that is some configurations and
+ *  not others of those `condition` holds in. */
+function varyingPlace(place: NestedPlace | undefined, condition: Condition, space: ConditionSpace): Condition | undefined {
+  if (typeof place !== "object" || place.condition === TRUE) return undefined;
+  return space.and(condition, space.not(place.condition)) === FALSE ? undefined : place.condition;
+}
+
+/** Whether a union value holds a choice anywhere inside it, or an object a
+ *  varying slot draws out only in some of the configurations `condition`
+ *  holds in. */
+function holdsChoice(value: unknown, nested: NestedPlaces | undefined, condition: Condition, space: ConditionSpace): boolean {
   if (isAlternatives(value)) return true;
   if (value === null || typeof value !== "object" || isTaggedSentinel(value)) return false;
-  return (Array.isArray(value) ? value : Object.values(value)).some(holdsChoice);
+  if (nested && !Array.isArray(value) && varyingPlace(nested.of(value), condition, space) !== undefined) return true;
+  return (Array.isArray(value) ? value : Object.values(value)).some((inner) => holdsChoice(inner, nested, condition, space));
 }
 
 /** Every site of `declaration`'s own checks, the declaration's own first and
@@ -396,8 +425,8 @@ export function ownSitesOf(
     union: boolean,
     validatedAt: Keys,
     inert = false,
-    body: Pick<OwnSite, "unit" | "units"> = {},
-  ): OwnSite & { carved: Set<string> } => {
+    body: Pick<OwnSite, "unit" | "units" | "slot" | "drawn"> = {},
+  ): MutableSite => {
     const site = {
       ...body,
       union,
@@ -414,6 +443,7 @@ export function ownSitesOf(
       options,
       condition,
       carved: new Set<string>(),
+      carvedWhen: new Map<string, Condition>(),
     };
     out.push(site);
     return site;
@@ -440,7 +470,9 @@ export function ownSitesOf(
    * `omission` whether a choice there leaving the member out is related to its
    * parent, `unions` whether a union is read through here — never beneath a
    * scope member, whose own declaration judges the region again — and
-   * `validatedAt` the declaration whose validation judges the position.
+   * `validatedAt` the declaration whose validation judges the position,
+   * `drawn` the varying slots on the way from the site's root — where a region
+   * cut here is carved out of it.
    */
   const visit = (
     value: unknown,
@@ -449,25 +481,38 @@ export function ownSitesOf(
     written: Keys,
     options: readonly AlternativeOption[],
     condition: Condition,
-    site: OwnSite & { carved: Set<string> },
+    site: MutableSite,
     separable: boolean,
     omission: (() => boolean) | undefined,
     unions: boolean,
     validatedAt: Keys,
+    drawn: Condition,
   ): void => {
-    if (!holdsChoice(value)) return;
+    if (!holdsChoice(value, nested, condition, space)) return;
     const inForce: InForce = unions || !given.union ? given : { ...given, related: true };
     const choice = isAlternatives(value) ? value : undefined;
+    // An object a varying slot draws out only where it holds.
+    const slot =
+      !choice && unionKeys.length > 0 && value !== null && typeof value === "object" && !Array.isArray(value) && !isTaggedSentinel(value)
+        ? varyingPlace(nested.of(value), condition, space)
+        : undefined;
     const membersRelate = !choice && relatesMembers(inForce, value);
     const mayOmit = !!choice && choice.options.some((option) => !option.present);
     const cuttable = separable && unionKeys.length > site.unionKeys.length && !(mayOmit && omission?.());
     // The deepest position on the way to a choice the path reads member by
-    // member: the choice itself, a union, or the node beneath which members
-    // relate. Beneath a union the branches are read member by member.
-    if (cuttable && (choice !== undefined || inForce.related || membersRelate || !!inForce.union)) {
-      const cut = open(unionKeys, written, options, condition, !!inForce.union && unions, validatedAt, unconstrained(inForce));
+    // member: the choice itself, a varying slot, a union, or the node beneath
+    // which members relate. Beneath a union the branches are read member by
+    // member.
+    if (cuttable && (choice !== undefined || slot !== undefined || inForce.related || membersRelate || !!inForce.union)) {
+      const at = {
+        ...(slot !== undefined ? { slot: { condition: slot, nodes: inForce.conjuncts.map(({ node }) => node) } } : {}),
+        ...(site.drawn !== undefined || drawn !== TRUE ? { drawn: space.and(site.drawn ?? TRUE, drawn) } : {}),
+      };
+      const cut = open(unionKeys, written, options, condition, !!inForce.union && unions, validatedAt, unconstrained(inForce), at);
       site.carved.add(JSON.stringify(unionKeys));
+      if (drawn !== TRUE) site.carvedWhen.set(JSON.stringify(unionKeys), drawn);
       site = cut;
+      drawn = TRUE;
     }
     if (choice) {
       for (const option of choice.options) {
@@ -485,6 +530,7 @@ export function ownSitesOf(
           undefined,
           unions,
           validatedAt,
+          drawn,
         );
       }
       return;
@@ -493,7 +539,7 @@ export function ownSitesOf(
     if (Array.isArray(value)) {
       const items = itemInForce(inForce, schemas);
       value.forEach((item, i) =>
-        visit(item, items, [...unionKeys, i], [...written, i], options, condition, site, below, undefined, unions, validatedAt),
+        visit(item, items, [...unionKeys, i], [...written, i], options, condition, site, below, undefined, unions, validatedAt, drawn),
       );
       return;
     }
@@ -503,12 +549,28 @@ export function ownSitesOf(
     let childSeparable = below;
     let childUnions = unions;
     let childValidatedAt = validatedAt;
+    let childCondition = condition;
+    let childDrawn = drawn;
     const place = unionKeys.length > 0 ? nested.of(record) : undefined;
-    if (place === "undecided") childSeparable = false;
+    // A varying slot's site judges the value as the holder's content where the
+    // slot does not hold; where it does, the value drawn out is a declaration of
+    // its own, cut beneath as an extracted one is, each cut there holding only
+    // where the slot does. A slot no site was cut at is judged whole.
+    const drawnOut =
+      slot !== undefined &&
+      typeof place === "object" &&
+      place.kind === "extracted" &&
+      site.slot?.condition === slot &&
+      site.unionKeys.length === unionKeys.length;
+    if (place === "undecided" || (slot !== undefined && !drawnOut)) childSeparable = false;
     else if (place !== undefined) {
       const ownRoot = schemas.rootOf(record as Record<string, any>, declaration.manifest);
       const own = ownRoot ? expand(ownRoot, ownRoot, schemas, new Set()) : { conjuncts: [], related: false };
-      if (place === "extracted") {
+      if (drawnOut) {
+        childCondition = space.and(condition, slot!);
+        childDrawn = space.and(drawn, slot!);
+      }
+      if (place.kind === "extracted") {
         here = own;
         childSeparable = !own.related && !relatesMembers(own, record);
         childValidatedAt = unionKeys;
@@ -530,25 +592,41 @@ export function ownSitesOf(
         [...unionKeys, key],
         [...written, key],
         options,
-        condition,
+        childCondition,
         site,
         childSeparable,
         () => omissionRelates(here, key),
         childUnions,
         childValidatedAt,
+        childDrawn,
       );
     }
   };
-  visit(declaration.manifest, rootInForce, [], declaration.at, [], declaration.condition, root, true, undefined, true, []);
+  visit(declaration.manifest, rootInForce, [], declaration.at, [], declaration.condition, root, true, undefined, true, [], TRUE);
   return out;
 }
 
-/** The site of `sites` whose region holds the written place `keys`: the
- *  deepest whose root is on its way. */
-export function ownSiteHolding(sites: readonly OwnSite[], keys: Keys): OwnSite | undefined {
+type MutableSite = OwnSite & { carved: Set<string>; carvedWhen: Map<string, Condition> };
+
+/** The union paths of the regions cut out of `site` where `holds` says the
+ *  conditions hold: one cut beneath a varying slot only where the slot does. */
+export function carvedWhere(site: Pick<OwnSite, "carved" | "carvedWhen">, holds: (condition: Condition) => boolean): string[] {
+  const when = site.carvedWhen;
+  if (!when || when.size === 0) return [...site.carved];
+  return [...site.carved].filter((text) => {
+    const condition = when.get(text);
+    return condition === undefined || holds(condition);
+  });
+}
+
+/** The site of `sites` whose region holds the written place `keys` where
+ *  `holds` says the conditions hold: the deepest whose root is on its way and
+ *  that exists there. */
+export function ownSiteHolding(sites: readonly OwnSite[], keys: Keys, holds: (condition: Condition) => boolean): OwnSite | undefined {
   let best: OwnSite | undefined;
   for (const site of sites) {
     if (site.written.length > keys.length) continue;
+    if (site.drawn !== undefined && !holds(site.drawn)) continue;
     if (!site.written.every((key, i) => String(key) === String(keys[i]))) continue;
     if (!best || site.written.length > best.written.length) best = site;
   }
@@ -560,22 +638,33 @@ export function ownSiteHolding(sites: readonly OwnSite[], keys: Keys): OwnSite |
 // inline normalization extracts — a reference site's or a step's dispatch
 // target, its place left holding a reference — and every scope member, left in
 // place. Asked of the runs' own enumeration, never of an object's shape: each
-// object holding a `kind` is a candidate, settled by enumerating the
-// declaration projected at a configuration taking it. One projection serves
+// object holding a `kind` is a candidate, placed by enumerating the
+// declaration projected at a configuration taking it, and held where the
+// enumeration's conditioned reach draws it out. One projection serves
 // every candidate a configuration takes, so a declaration holding K candidates
 // under independent choices is enumerated once, not K times.
 
 /** How an object beneath a declaration is judged: drawn out by normalization
- *  (`extracted`), a scope member left in place (`member`), or not known —
- *  its own `kind` decided by a choice, or no configuration settles it. An
- *  object absent from the answer is the holder's content. */
-export type NestedPlace = "extracted" | "member" | "undecided";
+ *  (`extracted`) or a scope member left in place (`member`) where `condition`
+ *  holds — TRUE wherever the object is — and the holder's content where it
+ *  does not; or not known (`undecided`) — its own `kind` decided by a choice,
+ *  or no configuration settles it. An object absent from the answer is the
+ *  holder's content in every configuration. */
+export type NestedPlace = { readonly kind: "extracted" | "member"; readonly condition: Condition } | "undecided";
+
+/** Whether `place` draws its object out wherever `holds` says a condition holds. */
+export function isExtractedWhere(place: NestedPlace | undefined, holds: (condition: Condition) => boolean): boolean {
+  return typeof place === "object" && place.kind === "extracted" && holds(place.condition);
+}
 
 /** One declaration the runs analyse beneath another: where it lands in the
- *  declaration projected, and how the run comes to analyse it. */
+ *  declaration projected, how the run comes to analyse it, and where it is
+ *  one — read through the conditioned reach, so a slot a varying named shape
+ *  declares holds its declaration only where that slot is; TRUE when omitted. */
 export interface EnumeratedDeclaration {
   readonly keys: Keys;
   readonly via: "extraction" | "scope";
+  readonly condition?: Condition;
 }
 
 export interface NestedPlaces {
@@ -597,12 +686,14 @@ interface Candidate {
 /**
  * The {@link NestedPlaces} of `declaration`, each candidate settled by
  * `enumerate` — the runs' enumeration of the declarations beneath one
- * projected declaration — at a configuration taking it.
+ * projected declaration — at a configuration taking it: where it lands there,
+ * and where it is one by the condition the enumeration gives, never by the
+ * configuration the projection is taken at.
  */
 export function nestedPlacesOf(
   union: ConditionedExpansion,
   declaration: ConditionedDeclaration,
-  enumerate: (projected: ResourceManifest) => readonly EnumeratedDeclaration[],
+  enumerate: (projected: ResourceManifest, witness: World) => readonly EnumeratedDeclaration[],
 ): NestedPlaces {
   const { space } = union;
   const answer = new Map<object, NestedPlace>();
@@ -680,14 +771,25 @@ export function nestedPlacesOf(
       continue;
     }
     enumerations++;
-    const settled = new Map<string, NestedPlace>();
-    for (const found of enumerate(projected.value as ResourceManifest)) {
+    const settled = new Map<string, { kind: "extracted" | "member"; condition: Condition }>();
+    for (const found of enumerate(projected.value as ResourceManifest, witness)) {
       const place = placeByProjectedKeys(union, declaration, found.keys, witness);
-      if (place.present) settled.set(text(place.unionKeys), found.via === "scope" ? "member" : "extracted");
+      if (!place.present) continue;
+      const kind = found.via === "scope" ? "member" : "extracted";
+      const at = text(place.unionKeys);
+      const known = settled.get(at);
+      const condition = found.condition ?? TRUE;
+      settled.set(at, { kind, condition: known ? space.or(known.condition, condition) : condition });
     }
     for (const member of members) {
       const place = settled.get(text(member.unionKeys));
-      if (place) answer.set(member.record, place);
+      if (!place) continue;
+      // Where the object is, it is one everywhere, nowhere, or where the
+      // condition holds — one only a branch no configuration takes holds is
+      // read where its forced run takes it.
+      const where = member.dead ? TRUE : member.holding.condition;
+      if (space.and(where, place.condition) === FALSE) continue;
+      answer.set(member.record, space.and(where, space.not(place.condition)) === FALSE ? { kind: place.kind, condition: TRUE } : place);
     }
   }
   return { of: (record) => answer.get(record), enumerations };

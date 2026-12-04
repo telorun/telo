@@ -112,8 +112,9 @@ describe("configurations", () => {
     // wherever its part holds.
     const stop = checkBindingCompositions();
     const stopPlaces = checkPassPlaces();
-    // A reach decided over the varying named shapes reads each through its
-    // classes, never through a copy the registry holds.
+    // A varying named shape is read only through the named-shape reader:
+    // never through a copy the registry holds, nor a reading cached in
+    // another run's layer.
     const copies: string[] = [];
     let reading = "";
     const stopCopies = observeVaryingShapeCopyReads((id) => copies.push(`${reading}: ${id}`));

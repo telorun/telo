@@ -1,0 +1,18 @@
+# One library imported twice under different literal bindings: each declaration
+# is read against its own import's class, so both fit.
+kind: Telo.Application
+metadata: { name: LibraryShapeChoiceInstances }
+imports:
+  A: { source: ./library-shape-choice-lib, variables: { whole: true } }
+  B: { source: ./library-shape-choice-lib, variables: { whole: false } }
+targets:
+  - invoke: !ref a
+  - invoke: !ref b
+---
+kind: A.Priced
+metadata: { name: a }
+price: { amount: 3 }
+---
+kind: B.Priced
+metadata: { name: b }
+price: { amount: three }

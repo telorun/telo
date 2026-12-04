@@ -2652,6 +2652,197 @@ export function shapeChain(k: number, misfit?: number): string {
 }
 
 /**
+ * The contract chain K(k): k named shapes `S1 … Sk`, each varying under its
+ * own flag in the type of a member `y` the call never writes; `S1 … S(k-1)`
+ * agree on `next`, naming the shape below. A target's `inputType` names `S1`,
+ * and a step calls it with inputs nested k deep through `next`: every shape
+ * below `S1` is a boundary of the call's comparison.
+ */
+export function contractChain(k: number): string {
+  const lines = ["kind: Telo.Application", `metadata: { name: ContractChain${k} }`, "variables:"];
+  for (let i = 1; i <= k; i++) lines.push(`  flag${i}: { env: FLAG_${i}, type: boolean, default: false }`);
+  lines.push("targets: [!ref run]");
+  for (let i = 1; i <= k; i++) {
+    const next = i < k ? `, next: { $ref: "telo://Self/S${i + 1}" }` : "";
+    lines.push(
+      "---",
+      "kind: Telo.JsonSchema",
+      `metadata: { name: S${i} }`,
+      "schema: !if",
+      `  if: !cel "variables.flag${i}"`,
+      `  then: { type: object, properties: { y: { type: integer }${next} } }`,
+      `  else: { type: object, properties: { y: { type: string }${next} } }`,
+    );
+  }
+  let inputs = "{}";
+  for (let i = k - 1; i >= 1; i--) inputs = `{ next: ${inputs} }`;
+  lines.push(
+    "---",
+    "kind: Telo.Value",
+    "metadata: { name: target }",
+    "inputType: !ref S1",
+    "value: 1",
+    "---",
+    "kind: Telo.Sequence",
+    "metadata: { name: run }",
+    "steps:",
+    "  - name: called",
+    "    invoke: !ref target",
+    `    inputs: ${inputs}`,
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * The default chain D(k): k named shapes `S1 … Sk`, each varying under its own
+ * flag in the default it gives a member `mode` (`<i>-on` / `<i>-off`), `S1 …
+ * S(k-1)` naming the shape below at `next`. A call's contract names `S1` at
+ * `s` beside an `enum` on `s.mode` alone, and the call sends `s` nested k deep
+ * through `next` with no `mode` anywhere, so each shape fills its own. With
+ * `constrained`, each shape also holds `next.mode` to an `enum` of the two
+ * defaults the shape below gives it.
+ */
+export function defaultChain(k: number, constrained = false): string {
+  const lines = ["kind: Telo.Application", `metadata: { name: DefaultChain${k} }`, "variables:"];
+  for (let i = 1; i <= k; i++) lines.push(`  flag${i}: { env: FLAG_${i}, type: boolean, default: false }`);
+  lines.push("targets: [!ref run]");
+  for (let i = 1; i <= k; i++) {
+    const below = `{ $ref: "telo://Self/S${i + 1}" }`;
+    const next =
+      i === k
+        ? ""
+        : constrained
+          ? `next: { allOf: [${below}, { properties: { mode: { enum: ["${i + 1}-on", "${i + 1}-off"] } } }] }, `
+          : `next: ${below}, `;
+    const shape = (state: string) => `{ type: object, properties: { ${next}mode: { default: "${i}-${state}" } } }`;
+    lines.push(
+      "---",
+      "kind: Telo.JsonSchema",
+      `metadata: { name: S${i} }`,
+      "schema: !if",
+      `  if: !cel "variables.flag${i}"`,
+      `  then: ${shape("on")}`,
+      `  else: ${shape("off")}`,
+    );
+  }
+  let inputs = "{}";
+  for (let i = k - 1; i >= 1; i--) inputs = `{ next: ${inputs} }`;
+  lines.push(
+    "---",
+    "kind: Telo.JsonSchema",
+    "metadata: { name: Contract }",
+    'schema: { type: object, properties: { s: { allOf: [{ $ref: "telo://Self/S1" }, { properties: { mode: { enum: ["1-on"] } } }] } } }',
+    "---",
+    "kind: Telo.Definition",
+    "metadata: { name: Target }",
+    "capability: Telo.Invocable",
+    "inputType: !ref Contract",
+    "resources: [{ kind: Telo.Value, metadata: { name: answer }, value: 1 }]",
+    "invoke: !ref answer",
+    "---",
+    `kind: DefaultChain${k}.Target`,
+    "metadata: { name: target }",
+    "---",
+    "kind: Telo.Sequence",
+    "metadata: { name: run }",
+    "steps:",
+    "  - name: called",
+    "    invoke: !ref target",
+    `    inputs: { s: ${inputs} }`,
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * The CEL chain E(k): k named shapes `S1 … Sk`, each varying under its own
+ * flag in the type of a member `y` the chain never reads; `S1 … S(k-1)` agree
+ * on `next`, naming the shape below, and `Sk` types `x` an integer where its
+ * flag holds and a string where it does not. A template body reads
+ * `self.s.next…next.x + 1` through the chain, `s` naming `S1` in the kind's own
+ * schema, and `self.s.y + 1` beside it.
+ */
+export function celChain(k: number): string {
+  const lines = ["kind: Telo.Application", `metadata: { name: CelChain${k} }`, "variables:"];
+  for (let i = 1; i <= k; i++) lines.push(`  flag${i}: { env: FLAG_${i}, type: boolean, default: false }`);
+  for (let i = 1; i <= k; i++) {
+    const shape = (type: string) =>
+      `{ type: object, properties: { y: { type: ${type} }, ${i < k ? `next: { $ref: "telo://Self/S${i + 1}" }` : `x: { type: ${type} }`} } }`;
+    lines.push(
+      "---",
+      "kind: Telo.JsonSchema",
+      `metadata: { name: S${i} }`,
+      "schema: !if",
+      `  if: !cel "variables.flag${i}"`,
+      `  then: ${shape("integer")}`,
+      `  else: ${shape("string")}`,
+    );
+  }
+  const chain = ["self", "s", ...Array.from({ length: k - 1 }, () => "next"), "x"].join(".");
+  lines.push(
+    "---",
+    "kind: Telo.Definition",
+    "metadata: { name: Route }",
+    "capability: Telo.Invocable",
+    'schema: { type: object, properties: { s: { $ref: "telo://Self/S1" } } }',
+    "invoke: !ref compute",
+    "resources:",
+    "  - kind: Telo.Value",
+    "    metadata: { name: compute }",
+    `    value: { chain: !cel "${chain} + 1", first: !cel "self.s.y + 1" }`,
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * The signature chain F(k): a function `price` whose `returns` names `Money`,
+ * which types `note` a string where `flag1` holds and an integer where it does
+ * not, types `amount` an integer in both, and names `M2` at `next`; `M2 … Mk`
+ * each vary under their own flag in the type of a member nothing reads, each
+ * naming the next. One value reads `amount` off a call's result, another
+ * `note`. A function `tag` returns text where its `returns` names `Tag`, a
+ * string where `flag1` holds and an object naming `M2` where it does not.
+ */
+export function signatureChain(k: number): string {
+  const lines = ["kind: Telo.Application", `metadata: { name: SignatureChain${k} }`, "variables:"];
+  for (let i = 1; i <= k; i++) lines.push(`  flag${i}: { env: FLAG_${i}, type: boolean, default: false }`);
+  const next = (i: number) => (i < k ? `, next: { $ref: "telo://Self/M${i + 1}" }` : "");
+  const money = (note: string) =>
+    `{ type: object, properties: { amount: { type: integer }, note: { type: ${note} }${next(1)} }, required: [amount] }`;
+  lines.push("---", "kind: Telo.JsonSchema", "metadata: { name: Money }", "schema: !if", '  if: !cel "variables.flag1"');
+  lines.push(`  then: ${money("string")}`, `  else: ${money("integer")}`);
+  lines.push("---", "kind: Telo.JsonSchema", "metadata: { name: Tag }", "schema: !if", '  if: !cel "variables.flag1"');
+  lines.push("  then: { type: string }", `  else: { type: object, properties: { label: { type: string }${next(1)} } }`);
+  for (let i = 2; i <= k; i++) {
+    const shape = (type: string) => `{ type: object, properties: { y: { type: ${type} }${next(i)} } }`;
+    lines.push("---", "kind: Telo.JsonSchema", `metadata: { name: M${i} }`, "schema: !if", `  if: !cel "variables.flag${i}"`);
+    lines.push(`  then: ${shape("integer")}`, `  else: ${shape("string")}`);
+  }
+  lines.push(
+    "---",
+    "kind: Telo.Function",
+    "metadata: { name: price }",
+    "params:",
+    "  - { name: n, schema: { type: integer } }",
+    "returns: { schema: !ref Money }",
+    `body: !cel "{'amount': n, 'note': 'x'}"`,
+    "---",
+    "kind: Telo.Function",
+    "metadata: { name: tag }",
+    "returns: { schema: !ref Tag }",
+    `body: !cel "'text'"`,
+    "---",
+    "kind: Telo.Value",
+    "metadata: { name: amount }",
+    'value: !cel "Self.price(1).amount + 1"',
+    "---",
+    "kind: Telo.Value",
+    "metadata: { name: note }",
+    'value: !cel "Self.price(1).note + 1"',
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+/**
  * The union chain U(k): k named shapes `S1 … Sk`, each varying under its own
  * flag; each but the last a `oneOf` of a reference to the next and a scalar
  * type its flag picks, the last an object typing `x` by its flag. One kind
@@ -2724,6 +2915,50 @@ export function textChain(k: number): string {
     "metadata: { name: route }",
     "s: 0",
   );
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * F(k): k functions `f1 … fk`, each calling the next, each varying under its
+ * own flag — an odd one in its body, an even one in its `returns` — and a
+ * value calling `f1`. Every class returns an integer, so the chain is clean in
+ * every configuration.
+ */
+export function callableChain(k: number): string {
+  const lines = ["kind: Telo.Application", `metadata: { name: CallableChain${k} }`, "variables:"];
+  for (let i = 1; i <= k; i++) lines.push(`  flag${i}: { env: FLAG_${i}, type: boolean, default: false }`);
+  for (let i = 1; i <= k; i++) {
+    const call = (n: number) => (i < k ? `Self.f${i + 1}() + ${n}` : `${n}`);
+    lines.push("---", "kind: Telo.Function", `metadata: { name: f${i} }`);
+    if (i % 2 === 1) {
+      lines.push("returns: { schema: { type: integer } }", "body: !if", `  if: !cel "variables.flag${i}"`);
+      lines.push(`  then: !cel "${call(1)}"`, `  else: !cel "${call(2)}"`);
+    } else {
+      lines.push("returns: !if", `  if: !cel "variables.flag${i}"`, "  then: { schema: { type: integer } }");
+      lines.push("  else: { schema: { type: integer, minimum: 0 } }", `body: !cel "${call(1)}"`);
+    }
+  }
+  lines.push("---", "kind: Telo.Value", "metadata: { name: total }", 'value: !cel "Self.f1() + 1"');
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * N(k): a function whose result nests a reference to shape `S1`, each `Si`
+ * varying under its own flag and nesting a reference to `S(i+1)` — k nested
+ * signature shapes — and a value reading the chain's first link.
+ */
+export function nestedSignatureChain(k: number): string {
+  const lines = ["kind: Telo.Application", `metadata: { name: NestedSignatureChain${k} }`, "variables:"];
+  for (let i = 1; i <= k; i++) lines.push(`  flag${i}: { env: FLAG_${i}, type: boolean, default: false }`);
+  for (let i = 1; i <= k; i++) {
+    const next = i < k ? `, next: { $ref: "telo://Self/S${i + 1}" }` : "";
+    lines.push("---", "kind: Telo.JsonSchema", `metadata: { name: S${i} }`, "schema: !if", `  if: !cel "variables.flag${i}"`);
+    lines.push(`  then: { type: object, properties: { v: { type: integer }${next} } }`);
+    lines.push(`  else: { type: object, properties: { v: { type: integer, minimum: 0 }${next} } }`);
+  }
+  lines.push("---", "kind: Telo.Function", "metadata: { name: first }", "params: []");
+  lines.push('returns: { schema: { type: object, properties: { s: { $ref: "telo://Self/S1" } } } }', "body: !cel \"{'s': {'v': 1}}\"");
+  lines.push("---", "kind: Telo.Value", "metadata: { name: total }", 'value: !cel "Self.first().s.v"');
   return `${lines.join("\n")}\n`;
 }
 

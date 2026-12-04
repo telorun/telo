@@ -10,8 +10,8 @@
  * reads a named shape: a reference to one, on either side, defers the pair
  * (`DeferredPair`). Each pair is judged once per class pair of the two
  * positions it compares — a node of a shape class, or of a kind document's
- * contract — memoised by the named-shape reader, and the judgements are joined
- * in three ordered stages over the graph they make:
+ * contract — by the comparison judge (`comparison-judge.ts`), and the
+ * judgements are joined in three ordered stages over the graph they make:
  *
  *  1. compatibility, a greatest fixpoint: every node compatible until its own
  *     conflicts, a deferred pair it needs, or a union it needs says otherwise,
@@ -57,7 +57,6 @@ import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { registeredDefinitionCopy } from "./resolve-schema-type-refs.js";
 import {
-  judgeSchemaCompatibility,
   type CompatDocument,
   type CompatJudgement,
   type CompatLookup,
@@ -179,12 +178,10 @@ class ContractPairGraph {
     ].join(".");
     const known = this.nodes.get(key);
     if (known) return known;
-    const judgement = this.shapes.pairVerdict("contractCompat", key, () =>
-      judgeSchemaCompatibility(source, target, this.lookup, undefined, {
-        targetFillsDefaults: fillsDefaults,
-        beneathTypeArgument,
-      }),
-    );
+    const judgement = this.shapes.comparisons.schemas(source, target, { kind: "contractCompat", lookup: this.lookup }, undefined, {
+      targetFillsDefaults: fillsDefaults,
+      beneathTypeArgument,
+    });
     const node: PairNode = { key, source, target, judgement, expansions: new Map(), ok: TRUE };
     this.nodes.set(key, node);
     this.pending.push(node);

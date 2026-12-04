@@ -15,7 +15,8 @@
  */
 import { resolveSchemaReference } from "./schema-reference.js";
 import { parseExpression, type CelNode } from "@telorun/cel";
-import { checkSchemaCompatibility, type CompatibilityConflict } from "./schema-compat.js";
+import type { CompatibilityConflict } from "./schema-compat.js";
+import { declared, joinJudgements, mapJudgement, type Judgement } from "./schema-comparison.js";
 import { formatValueRefusal } from "./telo-format.js";
 
 /** What is known about a value. `members` are what a map literal's keys hold;
@@ -218,44 +219,69 @@ function deref(
  * target fits when one of its branches does. A conflict says whether it lies
  * beneath a value type's type argument, as the comparator reports it. A value
  * whose shape fits is then held to the formats its literal strings land on.
+ * Each schema held to another is a declared comparison, read with `shapes`
+ * (`SchemaComparison.shapes`); `resolveRef` is how the walk to them reads a
+ * named shape, read the same way.
  */
 export function producedValueMisfits(
   value: ProducedValue,
   target: Record<string, any>,
   resolveRef: (ref: string) => Record<string, any> | undefined,
-): CompatibilityConflict[] {
-  const shape = shapeMisfits(value, target, resolveRef);
-  if (shape.length > 0) return shape;
-  const formats = literalFormatMisfits(value, conjoined(target, resolveRef), resolveRef, "");
-  return [...new Set(formats)].map((message) => ({ message, beneathTypeArgument: false }));
+  shapes?: "plain",
+): Judgement<CompatibilityConflict[]> {
+  return mapJudgement(shapeMisfits(value, target, resolveRef, shapes), (shape) => {
+    if (shape.length > 0) return shape;
+    const formats = literalFormatMisfits(value, conjoined(target, resolveRef), resolveRef, "");
+    return [...new Set(formats)].map((message) => ({ message, beneathTypeArgument: false }));
+  });
 }
+
+/** Misfits of several alternatives, none where one fits. */
+const eitherFits = (misfits: CompatibilityConflict[][]): CompatibilityConflict[] =>
+  misfits.some((m) => m.length === 0) ? [] : misfits.flat();
 
 function shapeMisfits(
   value: ProducedValue,
   target: Record<string, any>,
   resolveRef: (ref: string) => Record<string, any> | undefined,
-): CompatibilityConflict[] {
-  const compatible = (source: Record<string, any>, slot: Record<string, any>) =>
-    checkSchemaCompatibility(conjoined(source, resolveRef), conjoined(slot, resolveRef), resolveRef, undefined, {
-      targetFillsDefaults: true,
-    }).conflicts;
+  shapes: "plain" | undefined,
+): Judgement<CompatibilityConflict[]> {
+  const compatible = (source: Record<string, any>, slot: Record<string, any>): Judgement<CompatibilityConflict[]> =>
+    declared(
+      [
+        {
+          kind: "schema",
+          source: { schema: conjoined(source, resolveRef) },
+          target: { schema: conjoined(slot, resolveRef) },
+          options: { targetFillsDefaults: true },
+          ...(shapes ? { shapes } : {}),
+        },
+      ],
+      ([verdict]) => (verdict!.verdict === "refuses" ? [...(verdict!.conflicts ?? [])] : []),
+    );
   switch (value.kind) {
     case "schema":
       return compatible(value.schema, target);
-    case "either": {
-      const misfits = value.alternatives.map((alternative) => shapeMisfits(alternative, target, resolveRef));
-      return misfits.some((m) => m.length === 0) ? [] : misfits.flat();
-    }
+    case "either":
+      return mapJudgement(
+        joinJudgements(value.alternatives.map((alternative) => shapeMisfits(alternative, target, resolveRef, shapes))),
+        eitherFits,
+      );
     case "elements": {
       const slot = deref(target, resolveRef);
       const branches = Array.isArray(slot.anyOf) ? slot.anyOf : Array.isArray(slot.oneOf) ? slot.oneOf : undefined;
       if (branches) {
-        const misfits = branches.map((branch: Record<string, any>) => shapeMisfits(value, branch, resolveRef));
-        return misfits.some((m: CompatibilityConflict[]) => m.length === 0) ? [] : misfits.flat();
+        return mapJudgement(
+          joinJudgements(branches.map((branch: Record<string, any>) => shapeMisfits(value, branch, resolveRef, shapes))),
+          eitherFits,
+        );
       }
       const items = slot.items;
       if (!isSchema(items)) return [];
-      return value.elements.flatMap((element) => compatible(schemaOf(element)!, items));
+      return mapJudgement(
+        joinJudgements(value.elements.map((element) => compatible(schemaOf(element)!, items))),
+        (misfits) => misfits.flat(),
+      );
     }
   }
 }

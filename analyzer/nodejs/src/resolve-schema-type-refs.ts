@@ -379,6 +379,31 @@ export function withCanonicalRefSentinels(
 }
 
 /**
+ * A callable declaration read as written, with its signature as an analysis
+ * reads it: a copy whose `params` / `returns` name every shape by its canonical
+ * id, read off the declaring module's alias scope alone, as the registry's copy
+ * of a kind document is — so it is the same in every configuration.
+ */
+export function withCanonicalSignature(
+  manifest: ResourceManifest,
+  aliases?: AliasResolver,
+  aliasesByModule?: Map<string, AliasResolver>,
+): ResourceManifest {
+  const record = manifest as Record<string, unknown>;
+  if (!SIGNATURE_FIELDS.some((field) => record[field] !== undefined)) return manifest;
+  const ownModule = (manifest.metadata as { module?: string } | undefined)?.module;
+  const resolver = moduleAliasScope(manifest.metadata, aliases, aliasesByModule);
+  const resolveModule = (alias: string) => resolver?.moduleForAlias(alias);
+  const copy: Record<string, unknown> = { ...record };
+  for (const field of SIGNATURE_FIELDS) {
+    if (copy[field] !== undefined) copy[field] = withCanonicalRefSentinels(copy[field], ownModule, resolveModule);
+  }
+  const resolveAuthority = (authority: string) => (authority === "Self" ? ownModule : resolveModule(authority));
+  for (const field of SIGNATURE_FIELDS) canonicalizeInPlace(copy[field], resolveAuthority, ownModule, false);
+  return copy as unknown as ResourceManifest;
+}
+
+/**
  * A resolved `!ref` sitting where a schema belongs, or null.
  *
  * Recognised by the resolved-reference marker: Phase 2.5 writes

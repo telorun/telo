@@ -1,0 +1,31 @@
+# A rule condition calls a function declared only where flag1 holds: the call
+# reaches nothing where it does not.
+kind: Telo.Application
+metadata: { name: RuleCallableChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref store]
+---
+!if
+metadata: { name: isSized }
+if: !cel "variables.flag1"
+then:
+  kind: Telo.Function
+  params: [{ name: size, schema: { type: integer } }]
+  returns: { schema: { type: boolean } }
+  body: !cel "size > 0"
+---
+kind: Telo.Definition
+metadata: { name: Store }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { size: { type: integer } }
+  x-telo-resource-rules:
+    - condition: !cel "Self.isSized(self.?size.orValue(0))"
+      code: STORE_SIZED
+      message: The store has no size.
+---
+kind: Self.Store
+metadata: { name: store }
+size: 5

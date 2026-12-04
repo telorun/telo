@@ -1,0 +1,6 @@
+units:
+  analyzer: Fixed
+body: "telo check no longer stops with an internal error on a template whose body
+  splices entries into a map, or forwards a value into a field, whose named shape varies
+  between configurations: it reports each misfit with its own text, labelled with the
+  configurations it holds in."

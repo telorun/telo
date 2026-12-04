@@ -1,0 +1,40 @@
+# Class: a relation sub-verdict beneath a schema carve. A reference slot's
+# inputs are held to a contract whose member is a `anyOf` around a named shape
+# that varies under `variables.flag1`: the value fits neither branch where the flag is false.
+kind: Telo.Application
+metadata: { name: RelationCarveAnyOfSlotChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Inner }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: string }
+  else: { type: integer }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema: { anyOf: [{ $ref: "telo://Self/Inner" }, { type: boolean }] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Contract }
+schema: { type: object, properties: { v: { $ref: "telo://Self/Outer" } } }
+---
+kind: Telo.Value
+metadata: { name: target }
+inputType: !ref Contract
+value: 1
+---
+kind: Telo.Definition
+metadata: { name: Caller }
+capability: Telo.Runnable
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs } }
+    inputs: { type: object, default: {} }
+---
+kind: Self.Caller
+metadata: { name: caller }
+handler: !ref target
+inputs: { v: text }

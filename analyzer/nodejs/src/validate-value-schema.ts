@@ -1,11 +1,11 @@
 import { parseKeys, pathText } from "./template-expansion.js";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { valueSchemaSites } from "./derived-slots.js";
-import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
 import { type ExternalSchemaResolver, type SchemaIssue } from "./schema-compat.js";
 import type { SchemaValidationOutcome, ValidationUnfinished } from "./schema-validation.js";
 import type { StandIns } from "./stand-in-findings.js";
 import type { OwnValuePositions } from "./value-depth.js";
+import { declared, issuesOf, unfinishedOf, type DeclaredJudgement, type ValueComparison } from "./schema-comparison.js";
 import type { ValueSchemaHost } from "./value-schema-slot.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 
@@ -47,7 +47,7 @@ export interface ValueSchemaFindings {
 }
 
 /**
- * Validate every `x-telo-value-schema-from` slot in one resource.
+ * Every `x-telo-value-schema-from` slot in one resource, held to its type.
  *
  * CEL leaves are replaced with schema-shaped placeholders before AJV runs
  * (`substituteCelFields`), so an expression is accepted wherever its slot's
@@ -57,43 +57,47 @@ export interface ValueSchemaFindings {
  * `additionalProperties: false`, or a literal of the wrong type. A shape the type
  * names is seen through by the decoding walk and the validator alike.
  */
-export function collectValueSchemaIssues(
+export function valueSchemaJudgement(
   manifest: Record<string, any>,
   defSchema: Record<string, any> | undefined,
   /** The declarations a named type resolves against. */
   types: DeclarationRequests,
-  validator: ShapeAwareValidator,
   /** Follows a location across a reference. Omitted by a caller holding no
    *  module scope, where a location is read off the resource alone. */
   valueSchemaHost?: ValueSchemaHost,
-): ValueSchemaFindings {
-  const issues: SchemaIssue[] = [];
-  const unfinished: ValueSchemaFindings["unfinished"] = [];
-  for (const { path, value, schema, from: written } of valueSchemaSites(manifest, defSchema, { types, valueSchemaHost })) {
-    const from = locationAsPath(written);
-    const standIns: StandIns = new Map();
-    const substituted = substituteDecodedCelFields(value, schema, undefined, {
-      standIns,
-      external: validator.external,
+): DeclaredJudgement<ValueSchemaFindings> {
+  const sites = valueSchemaSites(manifest, defSchema, { types, valueSchemaHost });
+  const comparisons: ValueComparison[] = sites.map(({ value, schema }) => ({
+    kind: "value",
+    value,
+    schema,
+    substitute: { decode: true },
+  }));
+  return declared(comparisons, (verdicts) => {
+    const issues: SchemaIssue[] = [];
+    const unfinished: ValueSchemaFindings["unfinished"] = [];
+    sites.forEach(({ path, from: written }, index) => {
+      const from = locationAsPath(written);
+      const verdict = verdicts[index]!;
+      const stopped = unfinishedOf(verdict);
+      if (stopped) {
+        unfinished.push({ path, unfinished: stopped });
+        return;
+      }
+      for (const issue of issuesOf(verdict)) {
+        issues.push({
+          // A value type's own refusal keeps what names it, so it reports under the
+          // type's code wherever the slot is.
+          ...(valueTypeRefusalCode(issue) ? { keyword: issue.keyword, valueType: issue.valueType } : {}),
+          message: `\`${path}\` does not satisfy the type declared at \`${from}\`: ${issue.message}`,
+          // The places the message writes, so a placement can write them again.
+          places: [path, from].filter((place, i) => pathText(parseKeys(place)) === place && (i === 0 || place !== path)),
+          path: issue.path ? `${path}.${issue.path}` : path,
+        });
+      }
     });
-    const outcome = validator.validate(substituted, schema, standIns);
-    if (!outcome.finished) {
-      unfinished.push({ path, unfinished: outcome });
-      continue;
-    }
-    for (const issue of outcome.issues) {
-      issues.push({
-        // A value type's own refusal keeps what names it, so it reports under the
-        // type's code wherever the slot is.
-        ...(valueTypeRefusalCode(issue) ? { keyword: issue.keyword, valueType: issue.valueType } : {}),
-        message: `\`${path}\` does not satisfy the type declared at \`${from}\`: ${issue.message}`,
-        // The places the message writes, so a placement can write them again.
-        places: [path, from].filter((place, i) => pathText(parseKeys(place)) === place && (i === 0 || place !== path)),
-        path: issue.path ? `${path}.${issue.path}` : path,
-      });
-    }
-  }
-  return { issues, unfinished };
+    return { issues, unfinished };
+  });
 }
 
 /** A location written as a JSON Pointer (`/input/model`), as the path of the

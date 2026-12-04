@@ -419,7 +419,8 @@ export class ResourceContextImpl implements ResourceContext {
   }
 
   /**
-   * A named type's schema, `extends` folded: the one its `Telo.JsonSchema`
+   * A named type's schema, `extends` folded: this module instance's own for a
+   * shape some configuration varies, else the one its `Telo.JsonSchema`
    * registered, else the one the analysis registered for its declaration — the
    * same fold — so a resource reading a shape through a declaration-read
    * reference is answered whatever the creation order. A canonical
@@ -437,7 +438,12 @@ export class ResourceContextImpl implements ResourceContext {
         : !name.includes(".") && typeof module === "string"
           ? canonicalTypeSchemaId(module, name)
           : undefined;
-    const own = id === undefined ? undefined : (this.validator.getSchema(id) ?? this.analysisView.shapeLookup(id));
+    // A shape some configuration varies is this module instance's own: the
+    // validator's copy under its id is whichever instance registered first.
+    const own =
+      id === undefined
+        ? undefined
+        : (this.analysisView.varyingShape(id) ?? this.validator.getSchema(id) ?? this.analysisView.shapeLookup(id));
     return own ?? this.validator.getSchema(name);
   }
 
@@ -1543,7 +1549,7 @@ export class ResourceContextImpl implements ResourceContext {
   }
 
   registerDefinition(def: any, canonicalExtends?: string) {
-    this.kernel.registerResourceDefinition(def, canonicalExtends);
+    this.kernel.registerResourceDefinition(def, canonicalExtends, this.analysisView);
   }
 
   /** The copy the analysis registry would register for `def` — what a guard

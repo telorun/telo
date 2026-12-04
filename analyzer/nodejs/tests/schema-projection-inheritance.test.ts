@@ -1,3 +1,4 @@
+import { judgeWithoutShapes } from "../src/schema-validation.js";
 import type { ResourceDefinition } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { listRequests } from "../src/declaration-requests.js";
@@ -47,7 +48,7 @@ function project(definitions: Record<string, unknown>[], kind: string) {
   for (const definition of definitions) defs.register(definition as unknown as ResourceDefinition);
   const instance = { kind, metadata: { name: "signup", module: "app" }, fields: { age: { type: "count" } } };
   const failures: ProjectionFailure[] = [];
-  const scope = projectionScopeOf(listRequests([instance] as any), (k) => defs.resolve(k), {
+  const scope = projectionScopeOf(listRequests([instance] as any), (k) => defs.resolve(k), judgeWithoutShapes, {
     moduleForAlias: () => undefined,
     referenceSlots: () => undefined,
     effectiveKind: (definition) => defs.effectiveKindOf(definition as unknown as ResourceDefinition),

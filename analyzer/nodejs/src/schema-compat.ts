@@ -21,6 +21,7 @@ import { liftFragmentDefs } from "./manifest-schemas.js";
 import { deepEquals } from "./migrations/match.js";
 import { readStandIn, type StandIns } from "./stand-in-findings.js";
 import { teloFormatOf } from "./telo-format.js";
+import { assertValidationAllowed } from "./reader-extent.js";
 
 export interface CompatibilityResult {
   compatible: boolean;
@@ -134,12 +135,16 @@ export interface CompatLookup {
   /** The side a reference node names, read in place; the side itself when it
    *  names nothing the lookup answers. */
   follow(side: CompatSide, other: CompatSide): CompatSide;
+  /** A union every alternative of which fails on its own content, some
+   *  through a deferred pair, is kept as a union term rather than a conflict:
+   *  its reasons read the pairs, as a judgement reading through them words it. */
+  readonly deferFailedUnions?: boolean;
   /** What makes two reference pairs met on one descent the same question. */
   guardKey(source: CompatSide, target: CompatSide): string;
 }
 
 /** The lookup reading every reference through `resolveRef`, one hop. */
-function contentLookup(resolveRef: RefResolver): CompatLookup {
+export function contentLookup(resolveRef: RefResolver): CompatLookup {
   return {
     follow: (side) => {
       if (!resolveRef || typeof side.node.$ref !== "string") return side;
@@ -169,6 +174,8 @@ export interface DeferredPair {
   readonly target: PairSide;
   /** Where in the comparison it is met. */
   readonly path: string;
+  /** Where among its scope's conflicts it is met. */
+  readonly order: CompatOrder;
   readonly beneathTypeArgument: boolean;
   readonly fillsDefaults: boolean;
   /** The unions it is compared as an alternative of, outermost first. */
@@ -180,13 +187,33 @@ export interface DeferredPair {
 export interface UnionTerm {
   readonly path: string;
   readonly beneathTypeArgument: boolean;
+  /** Where among its scope's conflicts it is met. */
+  readonly order: CompatOrder;
   /** Each alternative in written order: failing on its own, or depending on
    *  deferred pairs and nested unions, all of which it needs. */
   readonly alternatives: UnionAlternative[];
 }
 
+/** Where a deferred pair or a union is met among the conflicts of its scope:
+ *  after `conflicts` of them, and after every pair or union of a lower `seq`. */
+export interface CompatOrder {
+  readonly conflicts: number;
+  readonly seq: number;
+}
+
+let nextSeq = 0;
+const orderIn = (scope: { readonly conflicts: readonly unknown[] }): CompatOrder => ({ conflicts: scope.conflicts.length, seq: nextSeq++ });
+
+/** What an alternative's own comparison found: its conflicts, and the pairs
+ *  and unions it holds beside them. */
+export interface AlternativeProbe {
+  readonly conflicts: readonly CompatibilityConflict[];
+  readonly pairs: readonly DeferredPair[];
+  readonly unions: readonly UnionTerm[];
+}
+
 export type UnionAlternative =
-  | { readonly fails: true; readonly reasons: readonly string[] }
+  | { readonly fails: true; readonly reasons: readonly string[]; readonly probe: AlternativeProbe }
   | { readonly fails: false; readonly pairs: readonly DeferredPair[]; readonly unions: readonly UnionTerm[] };
 
 /**
@@ -220,8 +247,11 @@ export function judgeSchemaCompatibility(
   options: CompatibilityOptions & {
     /** The pair sits beneath a type argument of a value type both sides name. */
     readonly beneathTypeArgument?: boolean;
+    /** Where in an enclosing comparison the pair is met: what its messages name. */
+    readonly path?: string;
   } = {},
 ): CompatJudgement {
+  assertValidationAllowed("a schema compatibility judged");
   const scope: JudgeScope = {
     conflicts: [],
     pairs: [],
@@ -230,7 +260,7 @@ export function judgeSchemaCompatibility(
     under: [],
     refusesUndeclared: options.targetRefusesUndeclared === true,
   };
-  compare(source, target, "", scope, lookup, new Set(), roles, options.beneathTypeArgument === true, options.targetFillsDefaults === true);
+  compare(source, target, options.path ?? "", scope, lookup, new Set(), roles, options.beneathTypeArgument === true, options.targetFillsDefaults === true);
   return scope;
 }
 
@@ -357,7 +387,7 @@ function compare(
   if (sourceBranches || targetBranches) {
     const lefts = sourceBranches ?? [sourceSide];
     const rights = targetBranches ?? [targetSide];
-    const union: UnionTerm = { path: path || "/", beneathTypeArgument, alternatives: [] };
+    const union: UnionTerm = { path: path || "/", beneathTypeArgument, order: orderIn(scope), alternatives: [] };
     const reasons: string[] = [];
     const kept: DeferredPair[] = [];
     for (const left of lefts) {
@@ -377,7 +407,7 @@ function compare(
           // An alternative failing on its own depends on nothing.
           const own = probe.conflicts.map((conflict) => conflict.message);
           reasons.push(...own);
-          union.alternatives.push({ fails: true, reasons: own });
+          union.alternatives.push({ fails: true, reasons: own, probe });
           continue;
         }
         if (probe.pairs.length === 0 && probe.unions.length === 0) return;
@@ -385,7 +415,8 @@ function compare(
         kept.push(...probe.deferred);
       }
     }
-    if (union.alternatives.every((alternative) => alternative.fails)) {
+    const deferredWithin = (alternative: UnionAlternative) => alternative.fails && (alternative.probe.pairs.length > 0 || alternative.probe.unions.length > 0);
+    if (union.alternatives.every((alternative) => alternative.fails) && !(lookup.deferFailedUnions && union.alternatives.some(deferredWithin))) {
       issues.push(`${path || "/"}: no alternative matches — ${[...new Set(reasons)].join("; ")}`);
       return;
     }
@@ -589,7 +620,7 @@ function deferred(
   const left = pairSide(source);
   const right = pairSide(target);
   if (!left.named && !right.named) return false;
-  const pair: DeferredPair = { source: left, target: right, path, beneathTypeArgument, fillsDefaults, under: scope.under };
+  const pair: DeferredPair = { source: left, target: right, path, order: orderIn(scope), beneathTypeArgument, fillsDefaults, under: scope.under };
   scope.pairs.push(pair);
   scope.deferred.push(pair);
   return true;

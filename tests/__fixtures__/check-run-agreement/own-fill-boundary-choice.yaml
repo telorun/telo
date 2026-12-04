@@ -1,0 +1,33 @@
+# Class: an own boundary's fill written where creation reaches it. A field is
+# held to a named shape whose `allOf` names a shape varying under
+# `variables.flag1` beside an `enum`; the class the flag selects when true fills
+# a default the `enum` refuses.
+kind: Telo.Application
+metadata: { name: OwnFillBoundaryChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: true } }
+targets:
+  - invoke: !ref holder
+---
+kind: Telo.JsonSchema
+metadata: { name: Options }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, properties: { mode: { default: slow } } }
+  else: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Wrapper }
+schema:
+  allOf: [{ $ref: "telo://Self/Options" }, { properties: { mode: { enum: [fast] } } }]
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Invocable
+schema: { type: object, properties: { opts: { $ref: "telo://Self/Wrapper" } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: answer }, value: 1 }
+invoke: !ref answer
+---
+kind: Self.Holder
+metadata: { name: holder }
+opts: {}

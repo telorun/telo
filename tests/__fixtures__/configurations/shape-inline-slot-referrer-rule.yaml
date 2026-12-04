@@ -1,0 +1,45 @@
+# A reference slot only one class of a named shape declares, holding an inline
+# declaration of a kind with a referrer rule nothing meets: the declaration is
+# one only where the slot is, so the rule is unexercised where flag1 is true.
+kind: Telo.Application
+metadata: { name: ShapeInlineSlotReferrerRule }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: TableSlot }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { x-telo-ref: { kind: Self.Table, use: dependency } }
+  else: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Table }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { label: { type: string } }
+  x-telo-referrer-rules:
+    - referrer: Self.Reader
+      condition: !cel "has(referrer.table)"
+      code: READER_TABLE
+      message: reads no table.
+---
+kind: Telo.Definition
+metadata: { name: Reader }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { table: { x-telo-ref: { kind: Self.Table, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: { table: { $ref: "telo://Self/TableSlot" } } }
+---
+kind: Self.Holder
+metadata: { name: holder }
+table: { kind: Self.Table, label: orders }

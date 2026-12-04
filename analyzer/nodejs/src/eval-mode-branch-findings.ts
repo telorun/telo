@@ -12,7 +12,7 @@
  * its unions judged.
  *
  * Two branches compared at aligned positions are judged once per pair of the
- * positions they hold in their classes (`NamedShapeReader.pairVerdict`): a
+ * positions they hold in their classes (the comparison judge's `pair`): a
  * reference at a side's own place is a reach edge to each class of the shape
  * it names, read as that class and labelled with where the edge holds, so a
  * side's sites hold under class ∧ reach and no comparison is made per
@@ -342,7 +342,7 @@ export function evalModeBranchFindings(kinds: readonly EvalModeKind[], scope: Ev
 
   const judge = (key: string): PairJudgement => {
     const { a, b, filter } = views.get(key)!;
-    return shapes.pairVerdict("evalModeBranch", key, () => {
+    return shapes.comparisons.pair("evalModeBranch", key, () => {
       const left = mergedOf(a);
       const right = mergedOf(b);
       const inFilter = (place: string): boolean =>

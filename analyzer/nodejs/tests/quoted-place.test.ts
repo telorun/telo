@@ -52,6 +52,27 @@ vi.mock("../src/rewrite-synthetic-origins.js", async (importOriginal) => {
     },
   };
 });
+// What the one default rule filled, over each whole value it was asked to fill: the input and the result.
+const filled = vi.hoisted(() => [] as { input: Record<string, unknown>; result: unknown }[]);
+vi.mock("../src/schema-defaults.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/schema-defaults.js")>();
+  return {
+    ...actual,
+    schemaDefaults: (...args: Parameters<typeof actual.schemaDefaults>) => {
+      const reader = actual.schemaDefaults(...args);
+      return {
+        ...reader,
+        fill: (value: unknown, keys?: readonly (string | number)[], path?: readonly unknown[]) => {
+          const result = reader.fill(value, keys, path);
+          if ((keys ?? []).length === 0 && value !== null && typeof value === "object" && !Array.isArray(value)) {
+            filled.push({ input: value as Record<string, unknown>, result });
+          }
+          return result;
+        },
+      };
+    },
+  };
+});
 vi.mock("../src/quoted-place.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/quoted-place.js")>();
   return {
@@ -84,6 +105,14 @@ function valueAt(declaration: unknown, keys: readonly (string | number)[]): unkn
     at = (at as Record<string | number, unknown>)[key];
   }
   return at;
+}
+
+/** Whether a default fills `keys` of `declaration`: some value holding what it writes (a resource's
+ *  fields apart from its kind and metadata) was filled by the one default rule with a value holding them. */
+function filledAt(declaration: unknown, keys: readonly (string | number)[]): boolean {
+  if (declaration === null || typeof declaration !== "object") return false;
+  const written = Object.keys(declaration).filter((key) => key !== "kind" && key !== "metadata").sort().join();
+  return filled.some(({ input, result }) => Object.keys(input).filter((key) => key !== "kind" && key !== "metadata").sort().join() === written && valueAt(result, keys) !== undefined);
 }
 
 /** The places of `declaration` a message writes: single-quoted dotted paths and
@@ -169,6 +198,7 @@ function resetRecorded(): void {
   rerouted.length = 0;
   authoredNames.clear();
   indexed.clear();
+  filled.length = 0;
 }
 
 function mismatches(loaded: Loaded): string[] {
@@ -200,7 +230,7 @@ function mismatches(loaded: Loaded): string[] {
           out.push(`${at}: quotes ${place} relative to a declaration other than the one it is reported at`);
         }
         if (quoted !== carried) out.push(`${at}: quotes ${quoted}, carries ${carried}`);
-        if (declaration && valueAt(declaration, parseKeys(place)) === undefined) out.push(`${at}: quotes ${place}, which the declaration does not hold`);
+        if (declaration && valueAt(declaration, parseKeys(place)) === undefined && !filledAt(declaration, parseKeys(place))) out.push(`${at}: quotes ${place}, which the declaration does not hold`);
       }
     }
     if (declaration === undefined) continue;

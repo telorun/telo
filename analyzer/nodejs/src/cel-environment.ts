@@ -82,16 +82,17 @@ export function registerModuleNamespaces(
   moduleNames: ReadonlySet<string>,
   callablesThrough: (
     receiver: string,
-  ) => readonly { name: string; celType: string; returns?: Record<string, any> }[],
+  ) => readonly ({ name: string; returns: Record<string, any> } | { name: string; celType: string; returns?: undefined })[],
 ): void {
   for (const receiver of celNamespaceNames(moduleNames)) {
     env.registerNamespace(
       receiver,
       // A declared result is a schema the engine reads through the
       // environment's resolver, references included.
-      callablesThrough(receiver).map(({ name, celType, returns }) => {
-        if (returns) recordHandedSchema(env, `${receiver}.${name}`, returns);
-        return { name, returns: returns ? { schema: returns } : celType };
+      callablesThrough(receiver).map((callable) => {
+        if (callable.returns === undefined) return { name: callable.name, returns: callable.celType };
+        recordHandedSchema(env, `${receiver}.${callable.name}`, callable.returns);
+        return { name: callable.name, returns: { schema: callable.returns } };
       }),
       { open: true },
     );

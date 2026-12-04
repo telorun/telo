@@ -1,0 +1,56 @@
+# A template body's bare `!ref` reaches a sibling first, then a resource of the
+# defining module: `optionalSource` exists only where `variables.flag1` is
+# true, so the reference names nothing where it is false — suggesting
+# `optionalSorce` where `variables.flag2` declares it; the sibling `shadowed`
+# hides the module's resource of that name, so the slot is held to the
+# sibling's kind.
+kind: Telo.Application
+metadata: { name: TemplateEntryRefReachChoice }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  flag2: { env: FLAG_2, type: boolean, default: false }
+---
+kind: Telo.Definition
+metadata: { name: Source }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Sink }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties:
+    source: { x-telo-ref: { kind: Self.Source, use: dependency } }
+    shared: { x-telo-ref: { kind: Self.Source, use: dependency } }
+--- !if
+metadata: { name: optionalSource }
+if: !cel "variables.flag1"
+then: { kind: Self.Source }
+--- !if
+metadata: { name: optionalSorce }
+if: !cel "variables.flag2"
+then: { kind: Self.Sink }
+---
+kind: Self.Sink
+metadata: { name: shadowed }
+---
+kind: Telo.Definition
+metadata: { name: Pair }
+capability: Telo.Provider
+schema: { type: object }
+resources:
+  - { kind: Self.Source, metadata: { name: shadowed } }
+  - kind: Self.Holder
+    metadata: { name: holder }
+    source: !ref optionalSource
+    shared: !ref shadowed
+provide: !ref holder

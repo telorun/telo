@@ -40,19 +40,18 @@ import {
   type ConditionedExpansion,
   World,
 } from "./conditioned-expansion.js";
-import { readingsOf } from "./cycle-findings.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { shownDeclaration } from "./generated-name.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
 import type { ConditionedDeclaration } from "./conditioned-expansion.js";
-import { FALSE, TRUE, type Condition } from "./presence-condition.js";
+import { FALSE, type Condition } from "./presence-condition.js";
 import { samePattern, patternText } from "./reference-reach.js";
 import { escapingUses, extendsZone, providingSlots } from "./resolve-zone-containment.js";
 import { definitionResolver } from "./resolve-zone-requirements.js";
 import { isStepSlot } from "./step-slot.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import { readDeadBranches, type DeadFinding, type PassTable } from "./union-passes.js";
-import type { DeadBranchRun } from "./world-reader.js";
+import { splitByReads, type DeadBranchRun, type WorldReader } from "./world-reader.js";
 import { effectiveAuthorSchema, effectiveContractField } from "./extends-resolution.js";
 import { valueDerivedSlot } from "./value-derived-contract.js";
 import {
@@ -83,12 +82,12 @@ export interface ZoneRegionInputs {
   readonly aliases: AliasResolver;
   readonly aliasesByModule: Map<string, AliasResolver>;
   readonly rootModules: ReadonlySet<string>;
+  /** The configurations kept, where a function's class is read. */
   readonly universe: Condition;
   readonly moduleCallNames: ReadonlyMap<string, ReadonlySet<string>>;
-  /** Where each function holds and each choice inside one is taken. */
-  readonly callableConditions: readonly Condition[];
-  /** The module-call flags of the functions holding at `witness`. */
-  readonly flagsAt: (witness: World) => ModuleCallFlags;
+  /** The module-call flags, each callee's class selected where `read` holds:
+   *  a reading of the one function index, which projects nothing. */
+  readonly flagsIn: (read: WorldReader<Condition>) => ModuleCallFlags;
   /** The branches no configuration takes, each walked once. */
   readonly deadBranches: readonly DeadBranchRun[];
   /** Whether the expressions written at `keys` of `declaration` read a value whose type
@@ -129,8 +128,10 @@ interface Region<T> {
 
 interface RegionWorld<T> extends GraphWorld<T> {
   option(option: AlternativeOption): T;
-  /** The module-call flags, each reading of the varying functions with where it holds. */
-  flags(): readonly { readonly flags: ModuleCallFlags; readonly held: T }[];
+  /** `held` split by what `render` reads of the module-call flags — each
+   *  callee's class and decision, and the chain a message names — with what it
+   *  renders in each part. */
+  flagParts<V>(held: T, render: (flags: ModuleCallFlags) => V): readonly { readonly held: T; readonly value: V }[];
   /** Where, within `held`, the expressions at `keys` of `declaration` read a time-varying value. */
   timeVarying(declaration: ConditionedDeclaration, keys: readonly (string | number)[], held: T): T;
 }
@@ -582,10 +583,9 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
         if (!owned(manifest, rootModules)) continue;
         const names = moduleCallNamesOf(moduleCallNames, manifest);
         for (const leaf of celLeaves(world, node, contained.held)) {
-          for (const reading of world.flags()) {
-            const at = L.and(leaf.held, reading.held);
+          const parts = world.flagParts(leaf.held, (flags) => impureCalls(leaf.source, names, (qualified) => flags(manifest, qualified))[0]);
+          for (const { held: at, value: impure } of parts) {
             if (L.isFalse(at)) continue;
-            const impure = impureCalls(leaf.source, names, (qualified) => reading.flags(manifest, qualified))[0];
             // A clock read holds only where the leaf reads a time-varying value.
             const held = impure !== undefined ? at : L.and(at, world.timeVarying(node.declaration, leaf.keys, at));
             if (L.isFalse(held)) continue;
@@ -611,17 +611,12 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
     return found;
   }
 
-  // The module-call flags over every configuration: one reading where no
-  // function varies, else one per class of the varying functions' conditions.
-  let flagReadings: { flags: ModuleCallFlags; held: Condition }[] | undefined;
   const conditionWorld: RegionWorld<Condition> = {
     ...graph.conditionWorld(),
     option: (option) => option.condition,
-    flags: () =>
-      (flagReadings ??= readingsOf(space, [TRUE, ...inputs.callableConditions], universe).map((reading) => ({
-        flags: inputs.flagsAt(World.key(space.firstAssignment(reading.held)!)),
-        held: reading.held,
-      }))),
+    // Split only where what is rendered reads a condition differently.
+    flagParts: (held, render) =>
+      splitByReads(space, space.and(held, universe), (read) => render(inputs.flagsIn(read))).map((part) => ({ held: part.condition, value: part.value })),
     // Each class of configurations the site judgement types the expressions in, read
     // at one witness of it, until `held` is covered.
     timeVarying: (declaration, keys, held) => {
@@ -651,10 +646,14 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
   const deadWorlds = new Map(inputs.deadBranches.map((branch) => {
     const witness: World = branch.world;
     let flags: ModuleCallFlags | undefined;
+    const read: WorldReader<Condition> = {
+      holds: (held) => space.holds(held, witness.assignment),
+      taken: (option) => takenAt(space, option.condition, option.path, witness.assignment, witness.forcing),
+    };
     const world: RegionWorld<boolean> = {
       ...graph.witnessWorld(witness),
       option: (option) => takenAt(space, option.condition, option.path, witness.assignment, witness.forcing),
-      flags: () => [{ flags: (flags ??= inputs.flagsAt(witness)), held: true }],
+      flagParts: (held, render) => (held ? [{ held: true, value: render((flags ??= inputs.flagsIn(read))) }] : []),
       timeVarying: (declaration, keys, held) => held && inputs.timeVaryingAt?.(declaration, keys, witness)?.timeVarying === true,
     };
     return [branch, { world, regions: regionsIn(world) }] as const;

@@ -23,9 +23,9 @@
  */
 import type { ResourceManifest } from "@telorun/sdk";
 import { isInSchemaRegion } from "./schema-region.js";
+import { compileErrorWithoutShapes } from "./schema-validation.js";
 import {
   collectionEntrySchema,
-  compileDefaultCondition,
   modifierDefaultSites,
   projectionCollectionSchema,
   projectionEntryField,
@@ -311,12 +311,12 @@ function modifierDefaultProblems(schema: unknown, projection: SchemaProjection):
     }
     for (const site of sites) {
       if (site.kind !== "conditional") continue;
-      const check = compileDefaultCondition(site.condition);
-      if (typeof check === "function") continue;
+      const error = compileErrorWithoutShapes(site.condition);
+      if (error === undefined) continue;
       problems.push([
         modifier,
         `the conditional at '${site.path}' decides the default of '${field}', but it does not ` +
-          `compile as JSON Schema: ${check.error}`,
+          `compile as JSON Schema: ${error}`,
       ]);
     }
   }

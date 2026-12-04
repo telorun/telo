@@ -16,6 +16,7 @@ import { importerDefResolver } from "./extends-resolution.js";
  *
  * Browser-safe.
  */
+import type { Ask } from "./schema-comparison.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { reportRuleEvaluation } from "./cel-site-judgements.js";
 import { judgedWithheld } from "./judged-declaration.js";
@@ -38,7 +39,7 @@ import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { evaluateReferrerRuleAt, reportReferrerRules, type Referrer, type ReferrerRuleFinding } from "./validate-referrer-rules.js";
 import { pointerToPath } from "./resource-rule.js";
 import { pathText } from "./template-expansion.js";
-import type { DefinitionRegistry } from "./definition-registry.js";
+import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import { kindSatisfies } from "./validate-references.js";
 
@@ -63,7 +64,7 @@ type Scope = Pick<RelationReaderScope, "defs" | "aliases" | "moduleNames">;
  * canonical by the time it gets here: the referring manifest's own `kind:` is
  * resolved, and a child of the named kind is one.
  */
-export function referrerKindMatches(defs: DefinitionRegistry, aliases: AliasResolver): (filter: string, kind: string) => boolean {
+export function referrerKindMatches(defs: DefinitionLookup, aliases: AliasResolver): (filter: string, kind: string) => boolean {
   return (filter, kind) => {
     const resolved = aliases.resolveKind(kind) ?? kind;
     if (resolved === filter) return true;
@@ -86,7 +87,7 @@ interface RegisteredRules {
   readonly accepts: Map<string, boolean>;
 }
 
-const registeredRulesOf = new WeakMap<DefinitionRegistry, RegisteredRules>();
+const registeredRulesOf = new WeakMap<DefinitionLookup, RegisteredRules>();
 
 /** Every referrer rule a resource of some registered kind is judged by, each
  *  with its declarer, and the kinds judged — kinds never vary, so read once
@@ -250,7 +251,14 @@ function referrerDiagnostic(report: ReturnType<typeof reportReferrerRules>[numbe
  * A rule whose condition does not compile is reported where the resource is
  * declared.
  */
-export function referrerRuleFindings(anchor: ReadKeys, value: unknown, door: RuleDoor & Pick<RelationDoor, "resolveTarget" | "rootModules">): RelationFinding[] {
+export function referrerRuleFindings(
+  anchor: ReadKeys,
+  value: unknown,
+  door: RuleDoor & Pick<RelationDoor, "resolveTarget" | "rootModules">,
+  ask: Ask,
+  /** How a message names a referrer, where not as `<kind>/<name>`. */
+  named?: (manifest: ResourceManifest) => string | undefined,
+): RelationFinding[] {
   const written = isResolvedReference(value) ? (value as unknown as Record<string, unknown>) : refSentinelTarget(value);
   if (!written || typeof written.name !== "string") return [];
   const subject = door.resolveTarget(written as Record<string, any>, anchor) as ResourceManifest | undefined;
@@ -292,7 +300,7 @@ export function referrerRuleFindings(anchor: ReadKeys, value: unknown, door: Rul
     const module = (declarer.metadata as { module?: string } | undefined)?.module;
     const ours = !module || door.rootModules.has(module);
     const moduleNames = door.moduleNames(identityOfDeclarer(declarer));
-    const context = { peerBinder: binder, moduleNames, functions: door.functions(declarerManifest), typing: declarationTypingOf(door) };
+    const context = { peerBinder: binder, moduleNames, functions: door.functions(declarerManifest), typing: declarationTypingOf(door, ask) };
     const definition = {
       kind: declarerManifest.kind,
       name: declarer.metadata?.name as string,
@@ -316,7 +324,7 @@ export function referrerRuleFindings(anchor: ReadKeys, value: unknown, door: Rul
             ruleCostBudget(),
           )
         : undefined;
-      const reports = finding ? reportReferrerRules(subject, declarerManifest, [finding], ours) : [];
+      const reports = finding ? reportReferrerRules(subject, declarerManifest, [finding], ours, named) : [];
       const failed = reports.find((report) => report.evaluationFailure);
       const shown = reports.filter((report) => {
         if (report.evaluationFailure) return false;

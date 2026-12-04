@@ -1,0 +1,54 @@
+# A library whose named shapes its own `whole` input decides — a property, a
+# whole schema, and whether a field is evaluated — each read by a kind's schema.
+kind: Telo.Library
+metadata: { name: LibraryShapeChoiceLib }
+variables: { whole: { type: boolean } }
+exports: { kinds: [Priced, Tagged, Noted] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Price }
+schema:
+  type: object
+  properties:
+    amount: !if
+      if: !cel "variables.whole"
+      then: { type: integer }
+      else: { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: Tag }
+schema: !if
+  if: !cel "variables.whole"
+  then: { type: object, properties: { code: { type: integer } } }
+  else: { type: object, properties: { code: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Note }
+schema:
+  type: object
+  properties:
+    text:
+      type: string
+      x-telo-eval: !if { if: !cel "variables.whole", then: compile }
+---
+kind: Telo.Definition
+metadata: { name: Priced }
+capability: Telo.Invocable
+schema: { type: object, properties: { price: { $ref: "telo://Self/Price" } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: v }, value: !cel "string(self.price.amount)" }
+invoke: !ref v
+---
+kind: Telo.Definition
+metadata: { name: Tagged }
+capability: Telo.Invocable
+schema: { type: object, properties: { tag: { $ref: "telo://Self/Tag" } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: v }, value: !cel "string(self.tag.code)" }
+invoke: !ref v
+---
+kind: Telo.Definition
+metadata: { name: Noted }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Noted]
+schema: { type: object, properties: { note: { $ref: "telo://Self/Note" } } }

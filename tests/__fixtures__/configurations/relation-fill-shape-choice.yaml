@@ -1,0 +1,35 @@
+# Class: a relation sub-verdict's fill read by its holder. A step's inputs are
+# held to a contract whose member is both a shape varying under
+# `variables.flag1` and an `enum`; only the class the flag selects when true
+# fills a default the `enum` refuses, so the inputs are refused there alone.
+kind: Telo.Application
+metadata: { name: RelationFillShapeChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref run]
+---
+kind: Telo.JsonSchema
+metadata: { name: Options }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, properties: { mode: { default: slow } } }
+  else: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Contract }
+schema:
+  type: object
+  properties:
+    opts:
+      allOf: [{ $ref: "telo://Self/Options" }, { properties: { mode: { enum: [fast] } } }]
+---
+kind: Telo.Value
+metadata: { name: target }
+inputType: !ref Contract
+value: 1
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: called
+    invoke: !ref target
+    inputs: { opts: {} }

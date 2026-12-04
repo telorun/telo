@@ -57,6 +57,11 @@ export interface LibraryScope {
   /** Other modules' exported instances, for the library's `!ref Alias.name`,
    *  as the library instance at `instancePath` (its need path) reaches them. */
   targetsAt(instancePath: readonly string[]): ResourceManifest[];
+  /** The documents the library instance at `instancePath` decides its choices
+   *  over: its own, and — where its kinds read shapes of the modules it imports
+   *  — those shapes, with the imports that bind them, as the analysis forwards
+   *  them beneath that instance (each of another module, by `metadata.module`). */
+  choiceDocumentsAt(instancePath: readonly string[]): ResourceManifest[];
   /** For a library the load did not reach, each stamp its author wrote — on a
    *  top-level document, a scoped `Telo.Import`, or a nested declaration in any
    *  option — which every import of it refuses. */
@@ -141,7 +146,7 @@ async function computeLibraryScope(
   };
 
   if (module === host.entryModule) {
-    return ownRegistryScope(resolvedUrl, ctx, target, manifestsUnder);
+    return ownRegistryScope(resolvedUrl, module, ctx, target, manifestsUnder);
   }
   const registry = host.registry.forModule(module);
   if (ctx.isImportValidatedAtLoad(resolvedUrl)) {
@@ -155,6 +160,8 @@ async function computeLibraryScope(
       targetsAt: applicationTargets(
         host.loadTimeManifests.filter((m) => (m.metadata as { module?: unknown } | undefined)?.module !== module),
       ),
+      choiceDocumentsAt: (instancePath) =>
+        withImportedShapes(rawManifests, module, host.loadTimeManifests, instancePath),
       writtenStamps: [],
     };
   }
@@ -174,7 +181,66 @@ async function computeLibraryScope(
     host.analyzer.analyzeRegistered(graphManifests, { moduleDocuments, applicationSources, positions }, registration),
   );
   const rawManifests = manifestsUnder(libraryMigrationRecordOf(graph, target.owner.source));
-  return { rawManifests, registry, targetsAt: () => graphManifests, writtenStamps };
+  return {
+    rawManifests,
+    registry,
+    targetsAt: () => graphManifests,
+    choiceDocumentsAt: () => withImportedShapes(rawManifests, module, graphManifests, []),
+    writtenStamps,
+  };
+}
+
+/**
+ * `own` — the manifests of library `module` — with the named shapes of the
+ * modules it reaches through its imports that `analysed` (an analysis's
+ * flattened set) forwards beneath the instance at `instancePath`, each import
+ * path read relative to it, and the imports of those modules that bind them.
+ * The library's own imports carry the identity `analysed` stamps on them, so a
+ * forwarded shape's choices read the binding they reach it through. `own` when
+ * nothing is forwarded.
+ */
+function withImportedShapes(
+  own: ResourceManifest[],
+  module: string,
+  analysed: readonly ResourceManifest[],
+  instancePath: readonly string[],
+): ResourceManifest[] {
+  const moduleOf = (m: ResourceManifest) => (m.metadata as { module?: unknown } | undefined)?.module;
+  const imports = analysed.filter((m) => m.kind === "Telo.Import");
+  const reached = new Set<unknown>([module]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const m of imports) {
+      const target = (m.metadata as { resolvedModuleName?: unknown }).resolvedModuleName;
+      if (reached.has(moduleOf(m)) && typeof target === "string" && !reached.has(target)) {
+        reached.add(target);
+        grew = true;
+      }
+    }
+  }
+  const shapes: ResourceManifest[] = [];
+  for (const m of analysed) {
+    if (moduleOf(m) === module || !reached.has(moduleOf(m))) continue;
+    if ((m.metadata as { forwardedShape?: unknown }).forwardedShape !== true) continue;
+    const path = importPathOf(m);
+    if (path === undefined) shapes.push(m);
+    else if (path.length > instancePath.length && instancePath.every((segment, i) => path[i] === segment)) {
+      shapes.push({ ...m, metadata: { ...m.metadata, importPath: path.slice(instancePath.length) } as ResourceManifest["metadata"] });
+    }
+  }
+  if (shapes.length === 0) return own;
+  const identity = new Map<string, Record<string, unknown>>();
+  for (const m of imports) {
+    if (moduleOf(m) !== module) continue;
+    const { source, name, resolvedModuleName, resolvedNamespace } = m.metadata as Record<string, unknown>;
+    identity.set(`${String(source)}\0${String(name)}`, { resolvedModuleName, resolvedNamespace });
+  }
+  const stamped = own.map((m) => {
+    const stamp = m.kind === "Telo.Import" ? identity.get(`${String((m.metadata as { source?: unknown }).source)}\0${String(m.metadata?.name)}`) : undefined;
+    return stamp ? ({ ...m, metadata: { ...m.metadata, ...stamp } } as ResourceManifest) : m;
+  });
+  const bindings = imports.filter((m) => moduleOf(m) !== module && reached.has(moduleOf(m)));
+  return [...stamped, ...bindings, ...shapes];
 }
 
 /**
@@ -233,6 +299,7 @@ function applicationTargets(targets: ResourceManifest[]): (instancePath: readonl
  */
 async function ownRegistryScope(
   resolvedUrl: string,
+  module: string,
   ctx: BuiltinControllerContext,
   target: LoadedModule,
   manifestsUnder: (record: ModuleMigrationRecord | undefined) => ResourceManifest[],
@@ -259,7 +326,13 @@ async function ownRegistryScope(
     ),
   );
   const rawManifests = manifestsUnder(libraryMigrationRecordOf(graph, target.owner.source));
-  return { rawManifests, registry, targetsAt: () => graphManifests, writtenStamps };
+  return {
+    rawManifests,
+    registry,
+    targetsAt: () => graphManifests,
+    choiceDocumentsAt: () => withImportedShapes(rawManifests, module, graphManifests, []),
+    writtenStamps,
+  };
 }
 
 /** A library's own analysis refused, each error carried as a structured

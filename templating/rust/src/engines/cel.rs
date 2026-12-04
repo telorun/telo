@@ -13,7 +13,8 @@
 //! calls; and `AnalyzeEnv.assumptions` (handed to the check and to each read chain's type)
 //! and `AnalyzeResult.origins`, which no Rust host supplies or reads — the analyzer's slot
 //! fit, their one consumer, has no Rust twin, so this crate's `AnalyzeEnv` and
-//! `AnalyzeResult` carry neither.
+//! `AnalyzeResult` carry neither; nor `AnalyzeEnv.schemaDependencies` and
+//! `AnalyzeResult.schemaDependencies`, read only by the Node analyzer's configuration keys.
 
 use std::collections::HashSet;
 use std::sync::Arc;

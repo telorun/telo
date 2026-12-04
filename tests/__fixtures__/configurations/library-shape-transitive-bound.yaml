@@ -1,0 +1,11 @@
+# The second library's input bound to the first's, and that to the application's
+# dimension: the amount misfits the class where the flag is false, and only there.
+kind: Telo.Application
+metadata: { name: LibraryShapeTransitiveBound }
+variables: { flag1: { env: FLAG_1, type: boolean, default: true } }
+imports:
+  One: { source: ./library-shape-transitive-bound-lib, variables: { flag1: !cel "variables.flag1" } }
+---
+kind: One.Priced
+metadata: { name: priced }
+price: { amount: 3 }

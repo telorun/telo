@@ -137,6 +137,7 @@ import {
   textValuesProblems,
   type NamedContractShape,
   type ProjectionScope,
+  judgeWithoutShapes,
   type ReachSite,
   isDeclarationReadSite,
   isResolvedReference,
@@ -830,8 +831,13 @@ export class Kernel implements IKernel {
    * kind its `extends:` names, resolved in the declaring module's scope — which
    * is what its effective-kind answer folds through; the definition itself, as
    * the controller registry holds it, stays as written.
+   *
+   * The named shapes its schema reaches are read through `view`, the running
+   * configuration of the module instance registering it: each instance of a
+   * library registers its kinds, so a shape some configuration varies is judged
+   * in every class an instance holds.
    */
-  registerResourceDefinition(definition: ResourceDefinition, canonicalExtends?: string): void {
+  registerResourceDefinition(definition: ResourceDefinition, canonicalExtends?: string, view: AnalysisRegistry = this.registry): void {
     refuseInPlaceCycleDefinition(definition);
     const misplaced = scopeSlotProblems(definition);
     if (misplaced.length > 0) {
@@ -850,23 +856,12 @@ export class Kernel implements IKernel {
         openedBy.map((problem) => `${definition.kind} ${problem.message}`).join("\n"),
       );
     }
-    const [textUnderAccessor] = textSlotAccessorProblems(
-      String(definition.metadata?.name),
-      definition.schema,
-      (ref) =>
-        (this.sharedSchemaValidator.getSchema(ref) as Record<string, any> | undefined) ??
-        this.registry.schemaForId(ref),
-    );
+    const shapeOf = (ref: string) => this.shapeIn(view, ref);
+    const [textUnderAccessor] = textSlotAccessorProblems(String(definition.metadata?.name), definition.schema, shapeOf);
     if (textUnderAccessor) {
       throw new RuntimeError("ERR_TEXT_SLOT_ACCESSOR", `${definition.kind} ${textUnderAccessor.message}`);
     }
-    const [textValues] = textValuesProblems(
-      String(definition.metadata?.name),
-      definition.schema,
-      (ref) =>
-        (this.sharedSchemaValidator.getSchema(ref) as Record<string, any> | undefined) ??
-        this.registry.schemaForId(ref),
-    );
+    const [textValues] = textValuesProblems(String(definition.metadata?.name), definition.schema, shapeOf);
     if (textValues) {
       throw new RuntimeError("ERR_TEXT_VALUES_INVALID", `${definition.kind} ${textValues.message}`);
     }
@@ -876,9 +871,6 @@ export class Kernel implements IKernel {
     if (textKeys) {
       throw new RuntimeError("ERR_TEXT_KEYS_INVALID", `${definition.kind} ${textKeys.message}`);
     }
-    const shapeOf = (ref: string) =>
-      (this.sharedSchemaValidator.getSchema(ref) as Record<string, any> | undefined) ??
-      this.registry.schemaForId(ref);
     const [branchConflict] = evalModeBranchConflicts(definition.schema, shapeOf);
     if (branchConflict) {
       const shape = conflictShape(branchConflict);
@@ -906,13 +898,7 @@ export class Kernel implements IKernel {
         `${definition.kind} ${browserExport.message}`,
       );
     }
-    const [pathParams] = pathParamsAnnotationProblems(
-      String(definition.metadata?.name),
-      definition.schema,
-      (ref) =>
-        (this.sharedSchemaValidator.getSchema(ref) as Record<string, any> | undefined) ??
-        this.registry.schemaForId(ref),
-    );
+    const [pathParams] = pathParamsAnnotationProblems(String(definition.metadata?.name), definition.schema, shapeOf);
     if (pathParams) {
       throw new RuntimeError("ERR_PATH_PARAMS_FOR_INVALID", `${definition.kind} ${pathParams.message}`);
     }
@@ -2184,8 +2170,8 @@ export class Kernel implements IKernel {
         secrets?: Record<string, unknown>;
       };
       this.rootContext.declaredVariables = new Set(Object.keys(declared.variables ?? {}));
-      const inputShapeOf = (id: string) =>
-        (this.sharedSchemaValidator.getSchema(id) as Record<string, any> | undefined) ?? this.registry.schemaForId(id);
+      const rootView = this.rootContext.analysisView ?? this.registry;
+      const inputShapeOf = (id: string) => this.shapeIn(rootView, id);
       if (Object.keys(variables).length > 0) {
         const bound = normalizeModuleInputs(variables, declared.variables ?? {}, inputShapeOf);
         this.rootContext.setVariables(bound);
@@ -3828,6 +3814,31 @@ export class Kernel implements IKernel {
     return (module.resolveKindScope(kind) ?? module).analysisView ?? this.registry;
   }
 
+  /** The named shape at `ref` as a declaration read through `view` reads it:
+   *  the view's own answer for a shape some configuration varies first — the
+   *  shared validator's copy under that id is one instance's — else the shared
+   *  validator's, else the registry's. */
+  private shapeIn(view: AnalysisRegistry, ref: string): Record<string, any> | undefined {
+    return (
+      view.varyingShape(ref) ??
+      (this.sharedSchemaValidator.getSchema(ref) as Record<string, any> | undefined) ??
+      this.registry.schemaForId(ref)
+    );
+  }
+
+  private readonly viewValidators = new WeakMap<AnalysisRegistry, SchemaValidator>();
+
+  /** The validator a declaration read through `view` is validated with: the
+   *  shared one, with the view's varying shapes answered ahead of it. */
+  private validatorIn(view: AnalysisRegistry): SchemaValidator {
+    let validator = this.viewValidators.get(view);
+    if (!validator) {
+      validator = this.sharedSchemaValidator.withShapes((id) => view.varyingShape(id));
+      this.viewValidators.set(view, validator);
+    }
+    return validator;
+  }
+
   /** The analysis view of the module that declared `declaration` — `context`'s,
    *  or the one recorded for `declaration`; the root's when neither is known.
    *  Its kind is spelled through that module's aliases, so the view of the
@@ -4020,10 +4031,9 @@ export class Kernel implements IKernel {
 
     // A kind may describe a slot with a shape declared elsewhere, so the walks
     // below see THROUGH that reference; otherwise the value under it reads as
-    // undescribed.
-    const schemaForRef = (ref: string) =>
-      (this.sharedSchemaValidator.getSchema(ref) as Record<string, any> | undefined) ??
-      this.registry.schemaForId(ref);
+    // undescribed. Read, and validated, through the view as `shapes` is.
+    const schemaForRef = (ref: string) => this.shapeIn(view, ref);
+    const validator = this.validatorIn(view);
 
     // Plain-encoded literals become instances before validation, and before
     // embeds resolve, so a file's contents are never decoded.
@@ -4061,7 +4071,7 @@ export class Kernel implements IKernel {
     try {
       // Each value validated on its own is a leaf of the resource's depth.
       const ownValues = ownValuePositions(resource as Record<string, unknown>, configSchema, this.referenceSitesIn(kindModule, resource));
-      this.sharedSchemaValidator.compile(configSchema, { ownValues }).validate(stripped);
+      validator.compile(configSchema, { ownValues }).validate(stripped);
     } catch (error) {
       const unfinished = unfinishedValidationOf(error);
       if (unfinished) throw unvalidated(unfinished);
@@ -4072,7 +4082,7 @@ export class Kernel implements IKernel {
       // and no branch judged after it fills another.
       const findings =
         error instanceof SchemaValidationError && standIns.size > 0
-          ? this.sharedSchemaValidator.findingsFor(configSchema)
+          ? validator.findingsFor(configSchema)
           : undefined;
       const all = findings?.(configSchema, stripped);
       if (all !== undefined && !Array.isArray(all)) throw unvalidated(all as ValidationUnfinished);
@@ -4083,7 +4093,7 @@ export class Kernel implements IKernel {
               schema: configSchema as Record<string, any>,
               standIns,
               validate: findings,
-              reference: (node, ref) => this.sharedSchemaValidator.reference(node, ref),
+              reference: (node, ref) => validator.reference(node, ref),
             })
           : undefined;
       if (judged && !judged.finished) throw unvalidated(judged);
@@ -4242,7 +4252,7 @@ export class Kernel implements IKernel {
     const { redacted: redactedMembers, refusals: membersRefused } = buildMembersValues(
       expandedResource as Record<string, unknown>,
       configSchema as Record<string, any>,
-      acceptsBy(this.sharedSchemaValidator),
+      acceptsBy(validator),
       schemaForRef,
     );
     const [unbuilt] = membersRefused;
@@ -4279,7 +4289,7 @@ export class Kernel implements IKernel {
         resource,
         expandedResource,
         configSchema as Record<string, any>,
-        this.sharedSchemaValidator,
+        validator,
         (path, problem) =>
           new RuntimeError(
             "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED",
@@ -4435,7 +4445,7 @@ export class Kernel implements IKernel {
         instance,
         resourceLabel,
         signature,
-        (schema) => this.sharedSchemaValidator.compile(schema),
+        (schema) => validator.compile(schema),
         schemaForRef,
         ctx.log,
         nativeFunction,
@@ -4563,9 +4573,10 @@ export class Kernel implements IKernel {
   private readonly functionResolutionHost: FunctionResolutionHost = {
     getDefinition: (kind) => this.controllers.getDefinition(kind),
     resolveDef: (kind, from) => this.scopedDefResolver()(kind, from),
-    shapes: (ref) =>
-      (this.sharedSchemaValidator.getSchema(ref) as Record<string, any> | undefined) ??
-      this.registry.schemaForId(ref),
+    shapesOf: (declaration) => {
+      const view = declaration ? this.declaringViewOf(undefined, declaration) : (this.rootContext.analysisView ?? this.registry);
+      return (ref) => this.shapeIn(view, ref);
+    },
     moduleLang: (source) => this.moduleLang(source),
   };
 
@@ -4803,6 +4814,8 @@ export class Kernel implements IKernel {
           .map((site) => site.path);
       },
       isLiveReference: (value) => declarationOfInstance(value) !== undefined,
+      // A conditional modifier default is decided as `telo check` decides it.
+      conditions: judgeWithoutShapes,
       authored: (declaration) =>
         (authoredDeclarationOf(declaration) as unknown as Record<string, any> | undefined) ??
         declaration,

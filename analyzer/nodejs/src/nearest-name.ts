@@ -45,6 +45,12 @@ export function nearestName(
   return !best || bestDist > threshold || tied ? undefined : best;
 }
 
+/** Whether {@link nearestName} may offer `candidate` for `target`. */
+export function withinSuggestionDistance(target: string, candidate: string): boolean {
+  const threshold = thresholdFor(target);
+  return threshold >= 1 && distance(target, candidate) <= threshold;
+}
+
 /** How far a candidate may be from `target` and still be offered. */
 function thresholdFor(target: string): number {
   return target ? Math.min(3, Math.floor(target.length / 3)) : 0;

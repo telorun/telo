@@ -1,0 +1,27 @@
+# The second library imported here too, under the other binding: the
+# application's kind reads its own import's class, the first library's kind the
+# class that library's import selects, so both fit.
+kind: Telo.Application
+metadata: { name: LibraryShapeTransitiveInstances }
+imports:
+  Direct: { source: ./library-shape-transitive-shape-lib, variables: { whole: true } }
+  One: ./library-shape-transitive-lib
+targets:
+  - invoke: !ref mine
+  - invoke: !ref priced
+---
+kind: Telo.Definition
+metadata: { name: Mine }
+capability: Telo.Invocable
+schema: { type: object, properties: { price: { $ref: "telo://Direct/Price" } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: v }, value: !cel "self.price.amount" }
+invoke: !ref v
+---
+kind: LibraryShapeTransitiveInstances.Mine
+metadata: { name: mine }
+price: { amount: 3 }
+---
+kind: One.Priced
+metadata: { name: priced }
+price: { amount: three }

@@ -1,0 +1,7 @@
+units:
+  analyzer: Fixed
+body: "A library kind whose schema references the library's own named shape, varying
+  under the library's inputs, is checked as each import binds those inputs: `telo check`
+  no longer reports a schema compile error for it, a value misfitting one binding's
+  shape is reported under that binding's label, and two imports binding the library
+  differently are each checked against their own shape."

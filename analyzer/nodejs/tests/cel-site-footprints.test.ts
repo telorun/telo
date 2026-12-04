@@ -571,6 +571,8 @@ describe("the per-site model's boundary", () => {
     expect(readers).toEqual([
       // The driver: one analysis, its configurations and the site solution.
       "analyzer.ts",
+      // Which boundary shapes a CEL key splits on, by where their classes hold.
+      "boundary-split.ts",
       // A lifted body's findings reported with their conditions, for a test.
       "cel-site-judgements.ts",
       // The site model and the witness loop.
@@ -621,6 +623,9 @@ describe("the per-site model's boundary", () => {
       "lifted-body-findings.ts",
       // Mark reach over every configuration: a pass carrying conditions.
       "mark-reach-findings.ts",
+      // The one function index: each callable's classes, each under its
+      // condition, and a name's resolution conditioned in written order.
+      "module-function-index.ts",
       // The one reader of named shapes: classes, reach and stand-ins.
       "named-shape-reader.ts",
       // The need table over every configuration: a pass carrying conditions.

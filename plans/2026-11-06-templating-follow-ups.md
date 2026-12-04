@@ -4,7 +4,7 @@ priority: high
 depends-on: []
 packages: [analyzer/nodejs, analyzer/rust, analyzer/check-conformance, kernel/nodejs, kernel/rust, templating/nodejs, templating/rust, templating/cel-conformance, templating/tag-conformance, cel/nodejs, cel/rust, sdk, cli/nodejs, modules, apps/authoring-agent, apps/hub, examples, starters, tests, docs]
 refinement: ready
-tracking: feat/templating-follow-ups-2
+tracking: feat/templating-follow-ups-4
 ---
 
 # Templating follow-ups: finish the analysis over configurations, close the template-body gaps
@@ -327,7 +327,10 @@ it lists, each listed change with a fragment line.
   shape's id), never by the inner shape's content. What a check needs beneath a reference is
   a sub-verdict, memoised by (shape, class, position — the remaining member path, or the CEL
   type fitted there — and, for a schema sub-verdict, the decision summary of each carve its
-  judgement reads), or for a comparison by (position pair, class pair), each memo entry one
+  judgement reads; beneath a value comparison, by site, comparison ordinal, boundary
+  reference, position, class, the decision part of each boundary it reads, its fill at the
+  places it reads, and the digest of the value as the validator holds it on reaching the
+  boundary), or for a comparison by (position pair, class pair), each memo entry one
   judgement, joined to the check by the one condition-labelled reach graph and its
   fixpoint, so its finding holds under class ∧ reach. A CEL chain through k nested shapes is judged hop by hop: a sum, not
   a product. A slot schema beneath a named shape is the reader's census answer per class. A
@@ -359,12 +362,31 @@ it lists, each listed change with a fragment line.
   phrased by the plain driver's own phrasing over the resolved findings and split by
   `splitByReads`. Inside a carve's class every boundary is read by its summary, a
   member-wise one folded into the class's (valid < failing < tag-refused); in a sub-verdict
-  no keyword reads, a member-wise boundary stands in empty beside its own sub-verdict. A
+  no keyword reads, a member-wise boundary stands in as its fill, which is empty wherever
+  the class fills nothing, beside its own sub-verdict. A
   sub-verdict's findings hold under class ∧ reach ∧ pass-through, where pass-through is
   where the keywords between the holder and the carve report what the carve raises — a
   union reporting its branch, an applied `then` / `else` / dependent schema / tuple item, a
   failing `contains`, never beneath `not` or `if` — read off the holder's judgement as a
-  label of the reach edge, never part of any memo key. A schema whose references come back
+  label of the reach edge, never part of any memo key. Every boundary, member-wise and
+  carve alike, reports a fill in its sub-verdict summary, in every value comparison whose
+  preparation fills defaults (a call's contract inputs): the members its class fills on the
+  value it is handed, each a relative place and a decoded value, fills by the sub-verdicts
+  beneath it included at the places its reader reads. A sub-verdict judges the value as the
+  validator holds it on reaching the boundary: the holder's defaults and earlier
+  boundaries' fills the validator applies before it are filled, later ones are not, and a
+  node's `$ref` / `allOf` members run before its own `properties` defaults. The holder's
+  judgement writes each fill where the validator reaches the boundary, through the
+  boundary's door-only stand-in, recognised by identity and extended to write the fill —
+  never inside `anyOf`, `oneOf`, `not`, `if`, `contains` or `propertyNames`, read from the
+  filling walk itself, which never enters them. The holder's key splits on the fill, never
+  on the class: only on the places its own keywords evaluate after the boundary (those it
+  constrains beneath the boundary, and the whole subtree under a `const` / `enum`), one
+  boundary at a time in validator order, each cell holding under the OR of the classes
+  giving that fill, so classes agreeing there stay one cell. The holder is judged again
+  until no boundary is reached with a value that has no sub-verdict yet. A resource's own
+  check fills its configuration's defaults as its creation does, through the one default
+  rule (`if` deciding nothing). A schema whose references come back
   to the node they left at the same data position — through `$ref`, `allOf`, `anyOf`,
   `oneOf`, `not`, `if` / `then` / `else` and `dependencies` / `dependentSchemas` alone,
   never through `properties`, `patternProperties`, `additionalProperties`, `items`,
@@ -412,7 +434,9 @@ it lists, each listed change with a fragment line.
   discriminating shape at a time, in the order its nodes were first read; a finding holds
   under the conjunction, over the shapes split, of each chosen cell's class conditions. The
   shared function index resolves each signature once with named shapes left as reference
-  edges: no callable is withheld and no key builds a function index of its own. A class's content
+  edges: no callable is withheld, and no key builds a function index or a call graph of its own.
+  A declaration's references are its own fact, read by every key, and a key's referrers come
+  from those facts through the door's names. A class's content
   and sub-verdicts are per shape; its condition is per module instance (the import path,
   the entry's own module the root). A library's named shape that
   varies under the library's own inputs is one more shape the reader answers by class: its
@@ -441,6 +465,20 @@ it lists, each listed change with a fragment line.
     site's key count is constant over k.
   - Counter: content of a varying shape read anywhere but through the reader = 0, across the
     corpus and the generated corpus.
+  - Counters, over the corpus and the generated corpus: call-graph constructions while a key is
+    open (enumerating its census instances, building its door, answering its door's requests,
+    judging it) = 0; reference walks per declaration object per registry ≤ 1. The graph built
+    from the declarations' references equals the previous builder's, edge for edge and in order,
+    over every corpus manifest set. A door covering every referrer answers `referrersOf(m)` with
+    the ordered list the whole graph's referrers give, for every declaration of the fixtures
+    holding referrer-reading rules, a scope-member referrer, a reference through each import of
+    a library imported twice and an excluded step dispatch among them. R(n), n targets each
+    referenced by two referrers under a co-referrer rule, at n = 100/200/400 up to the first
+    configuration run: walks while a key is open = 3n, key-door time t(2n)/t(n) ≤ 2.5. Seeded
+    faults: answering `referrersOf` by building a graph makes the counter non-zero and puts R(n)
+    over its bound; scanning every declaration per call puts R(n) over its bound; confirming by
+    bare name turns the two-instance row red; dropping scope-member places turns the
+    scope-member row red; concatenating facts per declaration turns the edge differential red.
   - Seeded faults: restoring the fold makes the key count grow with k; a reach condition
     forced TRUE turns the differential red; a judge reading a varying shape's content by id
     makes the withheld-read counter non-zero.
@@ -1449,6 +1487,9 @@ released tree unless stated.
 - `UI_FILTER_DUPLICATE`'s rule reads `property` without a presence guard.
 - 22 dependency-verdict fixtures fail the rust-parity sweep at the base.
 - `templating/nodejs/tests/module-call.test.ts` fails to type-check at line 199.
+- A runtime-eval field read as `self.<path>` in a template body checks clean and fails at boot
+  (`no overload of "string" takes (map)`); 4e asserts the body read for the compile-eval class
+  only until it is fixed.
 
 ## Order
 

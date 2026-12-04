@@ -9,12 +9,16 @@ import { SchemaValidator } from "../src/schema-validator.js";
 const own = { type: "object", properties: { id: { type: "integer" } } };
 const foreign = { type: "object", properties: { id: { type: "string" } } };
 
-function context(shapes: Record<string, object>, registered: Record<string, object>): ResourceContextImpl {
+function context(
+  shapes: Record<string, object>,
+  registered: Record<string, object>,
+  varying: Record<string, object> = {},
+): ResourceContextImpl {
   const validator = new SchemaValidator();
   for (const [name, schema] of Object.entries(registered)) validator.addSchema(name, schema);
   return new ResourceContextImpl(
     {} as never,
-    { analysisView: { shapeLookup: (id: string) => shapes[id] } } as never,
+    { analysisView: { shapeLookup: (id: string) => shapes[id], varyingShape: (id: string) => varying[id] } } as never,
     { name: "items", module: "App" },
     validator,
   );
@@ -28,6 +32,11 @@ describe("ctx.lookupSchema with a bare name", () => {
 
   it("answers from the registry when the module declares no shape of that name", () => {
     expect(context({}, { Item: foreign }).lookupSchema("Item")).toEqual(foreign);
+  });
+
+  it("answers its module instance's own content of a shape some configuration varies over the one registered under its id", () => {
+    const id = canonicalTypeSchemaId("App", "Item");
+    expect(context({}, { [id]: foreign }, { [id]: own }).lookupSchema("Item")).toEqual(own);
   });
 });
 

@@ -3,17 +3,23 @@ import { withQuotedPath } from "./quoted-place.js";
 import { abstractKindMessage, isInstantiableDefinition } from "./instantiable-kind.js";
 import { collectRefs } from "./reference-field-map.js";
 import { isInlineDeclaration } from "./resolved-reference.js";
-import type { ExternalSchemaResolver } from "./schema-compat.js";
 import { collectProperties, resolveRef } from "./schema-compat.js";
-import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
-import type { StandIns } from "./stand-in-findings.js";
-import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, type SchemaValidationOutcome } from "./schema-validation.js";
+import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { collectValueSchemaIssues } from "./validate-value-schema.js";
+import { valueSchemaJudgement } from "./validate-value-schema.js";
+import {
+  declared,
+  issuesOf,
+  joinJudgements,
+  mapJudgement,
+  unfinishedOf,
+  type Judgement,
+  type ValueComparison,
+} from "./schema-comparison.js";
+import { answeringInOrder, NO_SHAPE_READS, resolveJudgement } from "./schema-judge.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import { parseKeys, pathText } from "./template-expansion.js";
 import { ownValuePositions } from "./own-value-positions.js";
-import type { OwnValuePositions } from "./value-depth.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -25,22 +31,6 @@ export interface InlineDefinitionLookup {
   (kind: string):
     | { kind?: string; metadata?: { module?: string; name?: unknown }; schema?: Record<string, any> }
     | undefined;
-}
-
-/**
- * The validator this pass checks an inline resource's config with, and the
- * resolver that lets both it and the stand-in walk see through a named shape.
- *
- * Passed in rather than reached for: the module-level AJV this used has no
- * registered shapes, so a kind whose `schema:` references one compiled nowhere
- * and every inline declaration of it was silently unchecked — while the
- * identical resource written standalone was checked, and the kernel rejected
- * both at boot. Two validators answering one question is what allowed that, so
- * the caller supplies the one that holds the shapes.
- */
-export interface InlineConfigValidator {
-  validate(data: unknown, schema: Record<string, any>, standIns?: StandIns, ownValues?: OwnValuePositions): SchemaValidationOutcome;
-  external: ExternalSchemaResolver;
 }
 
 /**
@@ -135,7 +125,9 @@ function walkSlots(
 /**
  * One inline declaration at `path` of the declaration `resource` names:
  * whether its kind exists, whether it can be instantiated, and its config
- * schema — then every inline declaration nested inside it, recursively.
+ * schema — then every inline declaration nested inside it, recursively. Its
+ * config's comparisons are declared, in written order, each declaration's
+ * before those nested inside it.
  */
 export function validateNestedInline(
   inline: Record<string, any>,
@@ -143,26 +135,25 @@ export function validateNestedInline(
   at: { readonly resource: { kind: string; name: string }; readonly filePath: string | undefined },
   lookupDefinition: InlineDefinitionLookup,
   types: DeclarationRequests,
-  validator: InlineConfigValidator,
   implementationsOf: (canonicalKind: string) => string[],
-): AnalysisDiagnostic[] {
-  const diagnostics: AnalysisDiagnostic[] = [];
+): Judgement<AnalysisDiagnostic[]> {
   const { resource, filePath } = at;
 
-  function validateInline(inline: Record<string, any>, path: string): void {
+  function validateInline(inline: Record<string, any>, path: string): Judgement<AnalysisDiagnostic[]> {
     const kind = inline.kind as string;
     const def = lookupDefinition(kind);
     // Unknown kind: these step-body slots are invisible to the reach-driven
     // reference checks too, so nothing else would flag it — report here.
     if (!def) {
-      diagnostics.push({
-        severity: DiagnosticSeverity.Error,
-        code: "UNDEFINED_KIND",
-        source: SOURCE,
-        message: `${resource.kind}/${resource.name}: inline ${kind} at '${path}': No Telo.Definition found for kind '${kind}'.`,
-        data: { resource, filePath, path: `${path}.kind` },
-      });
-      return;
+      return [
+        {
+          severity: DiagnosticSeverity.Error,
+          code: "UNDEFINED_KIND",
+          source: SOURCE,
+          message: `${resource.kind}/${resource.name}: inline ${kind} at '${path}': No Telo.Definition found for kind '${kind}'.`,
+          data: { resource, filePath, path: `${path}.kind` },
+        },
+      ];
     }
     // A contract written where an instance belongs. Checked before the schema
     // bail-out below, because an abstract routinely declares no `schema:` —
@@ -170,18 +161,19 @@ export function validateNestedInline(
     // static and, until dispatch, runtime.
     if (!isInstantiableDefinition(def)) {
       const canonical = `${def.metadata?.module}.${def.metadata?.name as string}`;
-      diagnostics.push({
-        severity: DiagnosticSeverity.Error,
-        code: "ABSTRACT_KIND_INSTANTIATED",
-        source: SOURCE,
-        message: `${resource.kind}/${resource.name}: inline ${kind} at '${path}': ${abstractKindMessage(kind, implementationsOf(canonical))}`,
-        data: { resource, filePath, path: `${path}.kind` },
-      });
-      return;
+      return [
+        {
+          severity: DiagnosticSeverity.Error,
+          code: "ABSTRACT_KIND_INSTANTIATED",
+          source: SOURCE,
+          message: `${resource.kind}/${resource.name}: inline ${kind} at '${path}': ${abstractKindMessage(kind, implementationsOf(canonical))}`,
+          data: { resource, filePath, path: `${path}.kind` },
+        },
+      ];
     }
     // Kind exists but declares no config schema (e.g. a pure Telo.Type): no
     // config to validate and no schema-declared slots to nest resources in.
-    if (!def.schema) return;
+    if (!def.schema) return [];
     const schema = def.schema;
     // `kind` / `metadata` are implicit on every resource; inject them so a
     // strict `additionalProperties: false` config schema doesn't reject them.
@@ -206,66 +198,73 @@ export function validateNestedInline(
         ? (inline.metadata as Record<string, unknown>)
         : {};
     const data = { ...inline, metadata: { name: "__inline__", ...existingMeta } };
-    // A resource's own config, inline or standalone: the kernel decodes its
-    // plain-encoded literals when it creates it.
-    const standIns: StandIns = new Map();
-    const substituted = substituteDecodedCelFields(data, effectiveSchema, effectiveSchema, {
-      standIns,
-      external: validator.external,
-    });
     // The same two passes the top-level resource loop runs, on the same
     // validator, so a kind's guarantees don't depend on whether the author wrote
     // it standalone or inline (under a step's `invoke:`, or in a `with:` scope)
     // — and CLAUDE.md mandates inline for a single-use resource, so inline is
     // the common shape rather than the exception. `data` carries the synthesized
     // metadata; `x-telo-value-schema-from` reads sibling fields off the
-    // resource, which are present either way.
-    const own = validator.validate(substituted, effectiveSchema, standIns, ownValuePositions(data, effectiveSchema, []));
-    const valueSchema = collectValueSchemaIssues(data, schema, types, validator);
-    const unfinishedAt = [...(own.finished ? [] : [{ path: "", unfinished: own }]), ...valueSchema.unfinished];
-    for (const { path: at, unfinished } of unfinishedAt) {
-      const place = at ? `${path}.${at}` : path;
-      diagnostics.push(
-        withQuotedPath(
-          {
-            severity: DiagnosticSeverity.Error,
-            code: SCHEMA_NESTING_EXCEEDED,
-            source: SOURCE,
-            message: schemaNestingExceededMessage(`${resource.kind}/${resource.name}`, `the inline ${kind} at '${place}'`, unfinished),
-            data: { resource, filePath, path: place },
-          },
-          place,
-        ),
-      );
-    }
-    const inlineIssues = [...(own.finished ? own.issues : []), ...valueSchema.issues];
-    for (const issue of inlineIssues) {
-      diagnostics.push(
-        withQuotedPath(
-          {
-            severity: DiagnosticSeverity.Error,
-            code: "SCHEMA_VIOLATION",
-            source: SOURCE,
-            message: `${resource.kind}/${resource.name}: inline ${kind} at '${path}': ${issue.message}`,
-            data: { resource, filePath, path: issue.path ? `${path}.${issue.path}` : path },
-          },
-          [
-            path,
-            // The inline declaration's own places, written relative to it.
-            ...(issue.places ?? []).map((text, i) => ({ text, relativeTo: path, mark: "`" as const, anywhere: i > 0 })),
-          ],
-        ),
-      );
-    }
-    // Recurse into the inline body against its own schema so deeper inline
-    // resources (e.g. an inline Telo.Sequence's own steps) are validated too.
-    walkSlots(inline, schema, schema, parseKeys(path), (data, keys) => {
-      if (data && typeof data === "object" && !Array.isArray(data) && isInlineDeclaration(data)) {
-        validateInline(data as Record<string, any>, pathText(keys));
+    // resource, which are present either way. A resource's own config, inline
+    // or standalone: the kernel decodes its plain-encoded literals when it
+    // creates it.
+    const own: ValueComparison = {
+      kind: "value",
+      value: data,
+      schema: effectiveSchema,
+      substitute: { decode: true, root: effectiveSchema },
+      ownValues: ownValuePositions(data, effectiveSchema, []),
+    };
+    const valueSchema = valueSchemaJudgement(data, schema, types);
+    return declared([own, ...valueSchema.comparisons], ([ownVerdict, ...valueVerdicts]) => {
+      const diagnostics: AnalysisDiagnostic[] = [];
+      const values = resolveJudgement(valueSchema, answeringInOrder(valueVerdicts), NO_SHAPE_READS);
+      const ownUnfinished = unfinishedOf(ownVerdict!);
+      const unfinishedAt = [...(ownUnfinished ? [{ path: "", unfinished: ownUnfinished }] : []), ...values.unfinished];
+      for (const { path: at, unfinished } of unfinishedAt) {
+        const place = at ? `${path}.${at}` : path;
+        diagnostics.push(
+          withQuotedPath(
+            {
+              severity: DiagnosticSeverity.Error,
+              code: SCHEMA_NESTING_EXCEEDED,
+              source: SOURCE,
+              message: schemaNestingExceededMessage(`${resource.kind}/${resource.name}`, `the inline ${kind} at '${place}'`, unfinished),
+              data: { resource, filePath, path: place },
+            },
+            place,
+          ),
+        );
       }
+      const inlineIssues = [...issuesOf(ownVerdict!), ...values.issues];
+      for (const issue of inlineIssues) {
+        diagnostics.push(
+          withQuotedPath(
+            {
+              severity: DiagnosticSeverity.Error,
+              code: "SCHEMA_VIOLATION",
+              source: SOURCE,
+              message: `${resource.kind}/${resource.name}: inline ${kind} at '${path}': ${issue.message}`,
+              data: { resource, filePath, path: issue.path ? `${path}.${issue.path}` : path },
+            },
+            [
+              path,
+              // The inline declaration's own places, written relative to it.
+              ...(issue.places ?? []).map((text, i) => ({ text, relativeTo: path, mark: "`" as const, anywhere: i > 0 })),
+            ],
+          ),
+        );
+      }
+      // Recurse into the inline body against its own schema so deeper inline
+      // resources (e.g. an inline Telo.Sequence's own steps) are validated too.
+      const nested: Judgement<AnalysisDiagnostic[]>[] = [];
+      walkSlots(inline, schema, schema, parseKeys(path), (data, keys) => {
+        if (data && typeof data === "object" && !Array.isArray(data) && isInlineDeclaration(data)) {
+          nested.push(validateInline(data as Record<string, any>, pathText(keys)));
+        }
+      });
+      return mapJudgement(joinJudgements(nested), (found) => [...diagnostics, ...found.flat()]);
     });
   }
 
-  validateInline(inline, path);
-  return diagnostics;
+  return validateInline(inline, path);
 }

@@ -1,0 +1,40 @@
+# The referrers of a bucket: a claim at module level, a claim through each of two
+# imports of one library, and a claim in a sequence's scope. A step's dispatch
+# references a declaration and is no referrer of it.
+kind: Telo.Application
+metadata: { name: ReferrerFacts }
+imports: { Co: ../resource-rule-co-referrers/kinds, First: ./lib, Second: ./lib }
+targets: [!ref run]
+---
+kind: Co.Bucket
+metadata: { name: shared }
+---
+kind: Co.Claim
+metadata: { name: top }
+bucket: !ref shared
+name: a
+---
+kind: Co.Claim
+metadata: { name: viaFirst }
+bucket: !ref First.store
+name: a
+---
+kind: Co.Claim
+metadata: { name: viaSecond }
+bucket: !ref Second.store
+name: a
+---
+kind: Telo.Sequence
+metadata: { name: run }
+with:
+  - kind: Co.Claim
+    metadata: { name: scoped }
+    bucket: !ref shared
+    name: b
+steps:
+  - name: work
+    invoke: !ref worker
+---
+kind: Telo.Sequence
+metadata: { name: worker }
+steps: []

@@ -14,7 +14,7 @@
  *    arguments than the required signature requires, or accepting fewer, fails a
  *    call written against it.
  *
- * Only DEFINITE mismatches are reported — `checkSchemaCompatibility`'s rule — so
+ * Only DEFINITE mismatches are reported — the comparison judge's rule — so
  * narrowing a result or adding an optional parameter stays legal.
  *
  * Browser-safe: no Node built-ins.
@@ -25,32 +25,7 @@ import {
   signatureSchemaOf,
   type SignatureParam,
 } from "./callable-signature.js";
-import { isHoistedFragmentDefKey } from "./manifest-schemas.js";
-import { checkSchemaCompatibility } from "./schema-compat.js";
-
-/**
- * A resolver reading each signature slot as its OWN root: a slot's recursive
- * fragments are hoisted into it, so a `#/$defs/telo:<Name>` pointer inside either
- * slot resolves against the slot that holds it. The reserved namespace makes the
- * two slots agree on what such a key holds; every other reference goes to `resolveRef`.
- */
-function slotRootResolver(
-  slots: readonly (Record<string, any> | undefined)[],
-  resolveRef: (ref: string) => Record<string, any> | undefined,
-): (ref: string) => Record<string, any> | undefined {
-  const prefix = "#/$defs/";
-  return (ref) => {
-    if (ref.startsWith(prefix) && isHoistedFragmentDefKey(ref.slice(prefix.length))) {
-      const key = ref.slice(prefix.length);
-      for (const slot of slots) {
-        const body = slot?.$defs?.[key];
-        if (body && typeof body === "object") return body as Record<string, any>;
-      }
-      return undefined;
-    }
-    return resolveRef(ref);
-  };
-}
+import { declared, type Judgement, type SchemaComparison } from "./schema-comparison.js";
 
 export type SignatureMismatch =
   | { readonly kind: "returns"; readonly issues: readonly string[] }
@@ -141,25 +116,43 @@ export function isSignatureComparison(item: SignatureMismatch | SignatureCompari
   return (item.kind === "returns" || item.kind === "parameter") && "source" in item;
 }
 
+/**
+ * Why `own` cannot stand in for `required`, in the order a mismatch is
+ * reported. Each pair of schemas is declared as a comparison, each signature
+ * slot read as its own root: a slot's recursive fragments are hoisted into it,
+ * so a `#/$defs/telo:<Name>` pointer inside either slot resolves against the
+ * slot that holds it.
+ */
 export function signatureMismatches(
   own: SignatureDocument,
   required: SignatureDocument,
   halves: { readonly params: boolean; readonly returns: boolean },
-  resolveRef: (ref: string) => Record<string, any> | undefined,
-): SignatureMismatch[] {
-  const out: SignatureMismatch[] = [];
-  for (const item of signatureComparisons(own, required, halves)) {
-    if (!isSignatureComparison(item)) {
-      out.push(item);
-      continue;
-    }
-    const { compatible, issues } = checkSchemaCompatibility(
-      item.source,
-      item.target,
-      slotRootResolver([item.source, item.target], resolveRef),
-    );
-    if (compatible) continue;
-    out.push(item.kind === "returns" ? { kind: "returns", issues } : { kind: "parameter", index: item.index, name: item.name, issues });
-  }
-  return out;
+): Judgement<SignatureMismatch[]> {
+  const items = signatureComparisons(own, required, halves);
+  const compared = items.filter(isSignatureComparison);
+  return declared(
+    compared.map(
+      (item): SchemaComparison => ({
+        kind: "schema",
+        source: { schema: item.source },
+        target: { schema: item.target },
+        fragments: [item.source, item.target],
+      }),
+    ),
+    (verdicts) => {
+      const out: SignatureMismatch[] = [];
+      let next = 0;
+      for (const item of items) {
+        if (!isSignatureComparison(item)) {
+          out.push(item);
+          continue;
+        }
+        const verdict = verdicts[next++]!;
+        if (verdict.verdict !== "refuses") continue;
+        const issues = (verdict.conflicts ?? []).map((conflict) => conflict.message);
+        out.push(item.kind === "returns" ? { kind: "returns", issues } : { kind: "parameter", index: item.index, name: item.name, issues });
+      }
+      return out;
+    },
+  );
 }

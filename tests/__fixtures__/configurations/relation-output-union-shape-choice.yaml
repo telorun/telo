@@ -1,0 +1,44 @@
+# Class: a relation sub-verdict of a schema comparison, through a union. A
+# reference slot's declared output is held to what its target declares it
+# returns, a contract whose member is an `anyOf` naming a shape that varies
+# under `variables.flag1`: no alternative returns the integer the slot reads
+# where the flag is true.
+kind: Telo.Application
+metadata: { name: RelationOutputUnionShapeChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Amount }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: string }
+  else: { type: integer }
+---
+kind: Telo.JsonSchema
+metadata: { name: Price }
+schema: { type: object, required: [amount], properties: { amount: { anyOf: [{ $ref: "telo://Self/Amount" }, { type: boolean }] } } }
+---
+kind: Telo.Definition
+metadata: { name: Reader }
+capability: Telo.Runnable
+schema:
+  type: object
+  properties:
+    source:
+      x-telo-ref:
+        kind: Telo.Executable
+        use: call
+        outputType: { type: object, required: [amount], properties: { amount: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Producer }
+capability: Telo.Invocable
+outputType: !ref Price
+schema: { type: object }
+---
+kind: Self.Producer
+metadata: { name: price }
+---
+kind: Self.Reader
+metadata: { name: reader }
+source: !ref price

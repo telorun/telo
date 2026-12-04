@@ -17,14 +17,17 @@ import { pointerSegments } from "./resource-rule.js";
 import { declarationIdentityOf, isBoundDeclaration } from "./rule-binding-marks.js";
 import { mapChildren } from "./rule-condition.js";
 import { resolveSchemaReference } from "./schema-reference.js";
-import { validateAgainstSchema } from "./schema-validation.js";
+import { SCALAR_KEYWORDS } from "./schema-judge.js";
 
 type Schema = Record<string, any>;
 
-/** What types a declaration a rule binds, by its own kind. */
+/** What types a declaration a rule binds, by its own kind, and whether a
+ *  node refuses a value by what it says of the value itself
+ *  (`ValueComparison.keywords`), which the typing's owner asks its judge. */
 export interface DeclarationTyping {
   schemaOf(declaration: Record<string, unknown>): { schema: Schema; module: string | undefined } | undefined;
   shapeOf(ref: string, module: string | undefined): { schema: Schema; module: string | undefined } | undefined;
+  refusedByOwnKeywords(node: Schema, value: unknown): boolean;
 }
 
 /** A schema node with the document its local references resolve in, or several
@@ -110,7 +113,7 @@ class ReadTyping {
     if ("all" in typed) return typed.all.some((each) => this.refuses(each, value));
     if ("any" in typed) return typed.any.length > 0 && typed.any.every((each) => this.refuses(each, value));
     return (
-      refusedByOwnKeywords(typed.node, value) ||
+      this.typing.refusedByOwnKeywords(typed.node, value) ||
       this.conjuncts(typed, value).some((each) => this.refuses(each, value)) ||
       this.unions(typed).some((branches) => branches.length > 0 && branches.every((each) => this.refuses(each, value)))
     );
@@ -207,14 +210,6 @@ function together(parts: readonly (Typed | undefined)[]): Typed | undefined {
   return held.length === 0 ? undefined : held.length === 1 ? held[0] : { all: held };
 }
 
-const SCALAR_KEYWORDS = [
-  "type", "enum", "const", "pattern", "format", "minLength", "maxLength",
-  "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
-] as const;
-const LIST_KEYWORDS = ["type", "minItems", "maxItems"] as const;
-// A rule binds the members it reads, so how many there are says nothing.
-const MAP_KEYWORDS = ["type"] as const;
-
 /** What an `if` may be decided on, from the members a rule binds. */
 const DECIDED_IF_KEYWORDS = new Set(["type", "properties", "required"]);
 
@@ -229,25 +224,6 @@ function holds(holder: Record<string, unknown>, name: string): boolean {
 /** Whether a node says nothing of a plain value but what is validated here. */
 function onlyOwnKeywords(node: Schema): boolean {
   return Object.keys(node).every((key) => (SCALAR_KEYWORDS as readonly string[]).includes(key) || key === "title" || key === "description");
-}
-
-/** A node's keywords about the value itself, kept per node for the validator. */
-const ownKeywords = new WeakMap<Schema, Map<readonly string[], Schema>>();
-
-function refusedByOwnKeywords(node: Schema, value: unknown): boolean {
-  // A value type reads encodings of its own.
-  if (node["x-telo-type"] !== undefined) return false;
-  const keywords = Array.isArray(value) ? LIST_KEYWORDS : isObject(value) ? MAP_KEYWORDS : SCALAR_KEYWORDS;
-  let kept = ownKeywords.get(node);
-  if (!kept) ownKeywords.set(node, (kept = new Map()));
-  let own = kept.get(keywords);
-  if (!own) {
-    own = Object.fromEntries(keywords.filter((key) => key in node).map((key) => [key, node[key]]));
-    kept.set(keywords, own);
-  }
-  if (Object.keys(own).length === 0) return false;
-  const outcome = validateAgainstSchema(value, own);
-  return outcome.finished && outcome.issues.length > 0;
 }
 
 function sameRange(node: CelNode, range: CelNode["range"]): boolean {
