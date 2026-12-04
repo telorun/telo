@@ -1,0 +1,4 @@
+units:
+  analyzer: Fixed
+body: "A step's result for an alias-qualified invoke (invoke: !ref Alias.name) is now
+  typed by the resource the import exports, never by a local resource of the same name."

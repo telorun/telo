@@ -4,7 +4,7 @@ import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
 import type { ScopeMemberIndex, WrittenInside } from "./placement.js";
 import type { ReachSite } from "./reference-reach.js";
-import { scopeAddress, type ScopeAddress, type ScopeSite } from "./scope-address.js";
+import { scopeAddress, scopeSiteKey, type ScopeAddress, type ScopeSite } from "./scope-address.js";
 import {
   declaredScopes,
   isScopeMember,
@@ -85,6 +85,30 @@ export function declaringScopeOf(manifest: unknown): ScopeSite | undefined {
  *  for a declaration it did not walk. */
 export function scopesDeclaredBy(manifest: unknown): readonly DeclaredScope[] {
   return manifest && typeof manifest === "object" ? (heldScopes.get(manifest) ?? []) : [];
+}
+
+/**
+ * The scope member named `name` that the scopes enclosing `within` declare,
+ * innermost first, read from `reader` — the declaration written in them or a
+ * member inside one. It finds a `Telo.Import`, which the name resolver does not
+ * hold; undefined when no enclosing scope declares the name.
+ */
+export function scopeMemberNamed(name: string, reader: ResourceManifest, within: ScopeSite | undefined): ResourceManifest | undefined {
+  const holders: ResourceManifest[] = [];
+  for (let d: ResourceManifest | undefined = reader; d; d = members.get(d)?.holder) holders.push(d);
+  for (let site = within; site; site = site.holder.scope) {
+    const key = scopeSiteKey(site);
+    for (const holder of holders) {
+      const address = declarationAddress(holder);
+      if (!address) continue;
+      for (const scope of scopesDeclaredBy(holder)) {
+        if (scopeSiteKey({ holder: address, field: scope.path }) !== key) continue;
+        const member = scope.declarations.find((d) => (d as ResourceManifest | undefined)?.metadata?.name === name);
+        if (member) return member as ResourceManifest;
+      }
+    }
+  }
+  return undefined;
 }
 
 /**

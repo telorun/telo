@@ -41,7 +41,9 @@ import { canonicalShapeSchema } from "./resolve-schema-type-refs.js";
 import { parseCanonicalTypeSchemaId } from "@telorun/sdk";
 import { schemaReferenceParts } from "./schema-reference.js";
 import type { ModuleGlobals } from "./flatten-for-analyzer.js";
-import { moduleAliasScope } from "./module-alias-scope.js";
+import { type KindResolver, moduleAliasScope } from "./module-alias-scope.js";
+import { importPathThrough } from "./scoped-name-resolver.js";
+import { isScopedImport, scopedImportReach } from "./scoped-import-identity.js";
 import { reportKeyCost } from "./cel-site-judgements.js";
 import { TypedEnvironments } from "./typed-environments.js";
 import { DefinitionRegistry } from "./definition-registry.js";
@@ -123,7 +125,7 @@ import {
 import { bodyForPath, templateBodies } from "./template-body.js";
 import { withCaughtData } from "./caught-member.js";
 import { scopeReadAt } from "./scoped-name-resolver.js";
-import { scopeMemberOf } from "./scope-members.js";
+import { scopeMemberNamed, scopeMemberOf } from "./scope-members.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import {
   contextChainAt,
@@ -317,13 +319,24 @@ export function buildStepContextSchema(
     // contract for this one instance); an inline `{ kind, ... }` step IS the
     // manifest. Either way the kind layer resolves through `extends`. A step
     // in a scope's region names the scope's members first.
+    const invokedAlias = invoke.alias as string | undefined;
+    const within = scopeReadAt(manifest, `${stepPath}.${invokeField}`);
+    // An alias-qualified `!ref` names what the import exports (a scope's
+    // `Telo.Import` first, then the module's own), never a same-named local.
+    const qualified = invokedAlias !== undefined && invokedAlias !== "Self";
+    const scoped = qualified ? scopeMemberNamed(invokedAlias, manifest as ResourceManifest, within) : undefined;
+    const reach = scoped && isScopedImport(scoped) ? scopedImportReach(scoped, manifest) : undefined;
+    const exportedModule =
+      reach?.module ??
+      (qualified ? moduleAliasScope<AliasResolver, KindResolver>(manifest.metadata, aliases, scopes.aliasesByModule).moduleForAlias?.(invokedAlias) : undefined);
     const invokedManifest = invokedName
-      ? (declarations.names.resolve(
-          invokedName,
-          readingModule,
-          scopeReadAt(manifest, `${stepPath}.${invokeField}`),
-          (m) => !invokedKind || m.kind === invokedKind,
-        ) as Record<string, any> | undefined)
+      ? ((qualified
+          ? exportedModule === undefined
+            ? undefined
+            : declarations.names.inModule(invokedName, exportedModule, reach?.importPath ?? importPathThrough(manifest, invokedAlias))
+          : declarations.names.resolve(invokedName, readingModule, within, (m) => !invokedKind || m.kind === invokedKind)) as
+          | Record<string, any>
+          | undefined)
       : (invoke as Record<string, any>);
     const invokedDef = invokedKind
       ? contractScope.resolveIn(invokedKind, readingModule)

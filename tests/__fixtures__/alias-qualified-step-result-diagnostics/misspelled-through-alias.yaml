@@ -1,0 +1,19 @@
+kind: Telo.Application
+metadata: { name: MisspelledThroughAlias, version: 1.0.0 }
+imports: { Inner: ../alias-qualified-step-result }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: work }
+steps:
+  - name: r
+    invoke: !ref Inner.work
+    inputs: { text: hi }
+outputs:
+  bogus: !cel "steps.r.result.bogus"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: r
+    invoke: !ref work
