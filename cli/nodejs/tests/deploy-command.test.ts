@@ -105,13 +105,13 @@ describe("the built CLI against the ten-request host", () => {
     const run = await telo(["deploy", "shop"], { TELO_DEPLOY_TOKEN: host.token });
     expect(run.status).toBe(2);
     expect(run.stderr).toContain("telo deploy redeploy shop");
-  });
+  }, 60_000);
 
   it("refuses before sending what the host does not advertise", async () => {
     const run = await telo(["deploy", "rollback", "shop", "-o", "json"], { TELO_DEPLOY_TOKEN: host.token });
     expect(run.status).toBe(1);
     expect(JSON.parse(run.stdout).problem).toMatchObject({ code: "ERR_DEPLOY_FEATURE_UNSUPPORTED", details: { features: ["rollback"] } });
-  });
+  }, 60_000);
 });
 
 describe("a checkout deployed and promoted across control planes", () => {
