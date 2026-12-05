@@ -47,6 +47,8 @@ flate2 = { version = "1", default-features = false, features = ["rust_backend"] 
 telo-control-plane = { path = "../control-plane" }
 # The fake agent's copies, held to this agent's.
 telo-deploy-agent-protocol = { path = "../../packages/deploy-agent-protocol", features = ["test-support"] }
+# Releases signed by the test release key, verified against the test roots.
+telorun-release-signature = { path = "../../packages/release-signature/rust", features = ["test-roots"] }
 tempfile = "3"
 # A paused clock, for what is done every so often.
 tokio = { version = "1", default-features = false, features = ["test-util"] }

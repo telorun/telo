@@ -116,11 +116,17 @@ fn a_fetched_file_is_held_to_its_signed_size_and_hash() {
 
 #[test]
 fn what_is_embedded_is_the_committed_files_and_verifies() {
-    let roots: Value = serde_json::from_str(include_str!("../../release-roots.json")).unwrap();
+    #[cfg(not(feature = "test-roots"))]
+    let (roots, keys_file) = (include_str!("../../release-roots.json"), include_str!("../../release-keys.dsse.json"));
+    #[cfg(feature = "test-roots")]
+    let (roots, keys_file) = (include_str!("../../test-roots.json"), include_str!("../../test-release-keys.dsse.json"));
+    let roots: Value = serde_json::from_str(roots).unwrap();
     assert_eq!(roots["testRoots"], embedded_roots_are_test_roots());
-    assert_eq!(embedded_roots().len(), roots["roots"].as_array().unwrap().len());
+    assert_eq!(roots["testRoots"], cfg!(feature = "test-roots"));
+    let listed: Vec<_> = roots["roots"].as_array().unwrap().iter().map(|root| text(root, "keyid")).collect();
+    assert_eq!(embedded_roots().iter().map(|root| root.keyid.as_str()).collect::<Vec<_>>(), listed);
     let keys = current_release_keys(CurrentReleaseKeysOptions::default()).unwrap();
-    assert_eq!(serialize_envelope(&keys.envelope), include_str!("../../release-keys.dsse.json"));
+    assert_eq!(serialize_envelope(&keys.envelope), keys_file);
 }
 
 #[test]
@@ -134,20 +140,26 @@ fn a_build_that_requires_the_release_roots_refuses_the_test_roots() {
         .status()
         .unwrap();
     assert!(status.success());
-    let guard = |required: &str, test_roots: bool| {
+    let guard = |required: &str, test_roots: bool, feature: bool| {
         let package = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test_roots}/rust"));
         std::fs::create_dir_all(&package).unwrap();
         let roots = format!("{{\n  \"testRoots\": {test_roots},\n  \"roots\": []\n}}\n");
         std::fs::write(package.join("../release-roots.json"), roots).unwrap();
-        Command::new(&built)
-            .env("CARGO_MANIFEST_DIR", package)
-            .env("TELO_REQUIRE_RELEASE_ROOTS", required)
-            .output()
-            .unwrap()
+        let mut command = Command::new(&built);
+        command.env("CARGO_MANIFEST_DIR", package).env("TELO_REQUIRE_RELEASE_ROOTS", required);
+        command.env_remove("CARGO_FEATURE_TEST_ROOTS");
+        if feature {
+            command.env("CARGO_FEATURE_TEST_ROOTS", "1");
+        }
+        command.output().unwrap()
     };
-    assert!(guard("0", true).status.success());
-    assert!(guard("1", false).status.success());
-    let refused = guard("1", true);
+    assert!(guard("0", true, false).status.success());
+    assert!(guard("1", false, false).status.success());
+    assert!(guard("0", false, true).status.success());
+    let refused = guard("1", true, false);
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("root ceremony"));
+    let refused = guard("1", false, true);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("`test-roots` feature"));
 }

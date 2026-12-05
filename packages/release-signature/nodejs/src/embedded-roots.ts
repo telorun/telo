@@ -5,10 +5,10 @@ import type { ReleaseKey } from "./payloads.js";
  * Whether the roots below are the committed TEST roots, whose private keys anyone can derive.
  * `scripts/check-release-roots.mjs` refuses a publish or an image build while this is `true`.
  */
-export const EMBEDDED_ROOTS_ARE_TEST_ROOTS = true;
+export const EMBEDDED_ROOTS_ARE_TEST_ROOTS = false;
 
 /** The offline root keys the verifier trusts: one in use, one spare. */
 export const EMBEDDED_ROOTS: readonly ReleaseKey[] = [
-  { keyid: "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316", publicKey: "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog" },
-  { keyid: "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b", publicKey: "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY" },
+  { keyid: "1329dae820c86908637bc036c44b5e5ebee00c6541222451803b6922702c2d9a", publicKey: "Er4T2krjZreBdkL_fifNekjLBA0vudBjcY1mdY_UwZQ" },
+  { keyid: "bda2384d4220960a9d9b7e780bf15377890cb0d3477c1aee9b18d2867fcafaa0", publicKey: "EnZZmTXQjFH5G_eCTSKiUwYvJAa4QulfZxWviE_0Dx0" },
 ];

@@ -1,0 +1,6 @@
+units:
+  apps/control-plane: Security
+  apps/deploy-agent: Security
+body: The images embed the real release root keys, so they trust no key anyone can
+  derive; their tests verify releases against the test roots through a test-only feature
+  of the release-signature crate.

@@ -416,7 +416,7 @@ fn bundle(directory: &Path, version: &str, compose: &[u8]) -> std::path::PathBuf
         "agentGenerations": [1],
     });
     let release = support::sign_release_payload(&payload.to_string()).into_bytes();
-    let keys = include_bytes!("../../../packages/release-signature/release-keys.dsse.json").to_vec();
+    let keys = support::release_keys();
     let mut blobs: Vec<Vec<u8>> = vec![release, keys, compose.to_vec(), WRAPPER.to_vec(), NOTICES.to_vec()];
     let layer = |bytes: &Vec<u8>, title: Option<&str>| {
         let mut layer = json!({ "mediaType": "application/octet-stream", "digest": format!("sha256:{}", sha256(bytes)), "size": bytes.len() });

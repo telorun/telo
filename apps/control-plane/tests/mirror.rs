@@ -414,7 +414,7 @@ impl Image {
     }
 }
 
-/// A signed release as its artifact: the release envelope, the committed keys envelope, one file and the files
+/// A signed release as its artifact: the release envelope, the test keys envelope, one file and the files
 /// it was given.
 struct Release {
     envelope: String,
@@ -464,11 +464,7 @@ impl Release {
         let text = String::from_utf8(STANDARD.decode(base64_of(&signed["payload"])).unwrap()).unwrap();
         envelope["payload"] = json!(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(changed(text)));
         let envelope = envelope.to_string();
-        let keys = std::fs::read(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../packages/release-signature/release-keys.dsse.json"
-        ))
-        .unwrap();
+        let keys = support::release_keys();
         let layer = |bytes: &[u8], title: &str| {
             json!({ "mediaType": "application/octet-stream", "digest": sha256(bytes), "size": bytes.len(),
                     "annotations": { "org.opencontainers.image.title": title } })
@@ -824,15 +820,14 @@ async fn every_other_tag_is_asked_of_its_registry_first() {
 }
 
 /// A release directory as the release workflow leaves one: the files `files` names, its payload signed by the
-/// test roots' key, and the committed keys envelope.
+/// test release key, and the test keys envelope.
 fn release_directory(directory: &std::path::Path, payload: Value, files: &[(&str, &[u8])]) {
     std::fs::create_dir_all(directory).unwrap();
     for (name, bytes) in files {
         std::fs::write(directory.join(name), bytes).unwrap();
     }
     std::fs::write(directory.join("release.dsse.json"), support::sign_release_payload(&payload.to_string())).unwrap();
-    let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/release-signature/release-keys.dsse.json");
-    std::fs::copy(keys, directory.join("release-keys.dsse.json")).unwrap();
+    std::fs::write(directory.join("release-keys.dsse.json"), support::release_keys()).unwrap();
 }
 
 #[tokio::test]

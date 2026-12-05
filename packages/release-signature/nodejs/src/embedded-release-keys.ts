@@ -4,11 +4,11 @@ import type { DsseEnvelope } from "./dsse.js";
 /** The release keys set this build was cut with. */
 export const EMBEDDED_RELEASE_KEYS: DsseEnvelope = {
   "payloadType": "application/vnd.telo.release-keys.v1+json",
-  "payload": "eyJ2ZXJzaW9uIjoxLCJrZXlzIjpbeyJrZXlpZCI6ImYyNzcwMTNlNDQ0Nzg0MGIwZDNhMjdmMjI3YTA4MWIzNGNmZThkNTg1NmFiM2Q0MWFkODYwMDRiYjc2NDJlNzAiLCJwdWJsaWNLZXkiOiJaTlBMa0dsLXQ5YzFmX1Jua1pPdWVKanNFclB3SExLRm9mbElXaFJoN0FNIn1dfQ",
+  "payload": "eyJ2ZXJzaW9uIjoyLCJrZXlzIjpbeyJrZXlpZCI6ImM5MWJlZjlmZDk1ZTZmYzRhNTMwMDdiYTRhOGFjNjYxOTUxMjFmZDg0NDVhNjYxM2M1ZTFhMzg4NDRhODc5MDgiLCJwdWJsaWNLZXkiOiIxS2FMUDFZejdSZUxyOGFOc2JFekpKMGNKTVI1TENxZnBoV3ZNQWZmQnhFIn1dfQ",
   "signatures": [
     {
-      "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316",
-      "sig": "oG_a17TOy2c8HXPqm9h3RY_s5JnZIvnDa0ha8lL_EGdTtPYx-7G7PhULTNltJHSSKmqPxCCTMZxFAdWP-nOjBw"
+      "keyid": "1329dae820c86908637bc036c44b5e5ebee00c6541222451803b6922702c2d9a",
+      "sig": "COuBhQn73p7JPhUgR3dP1ZGbZ7IuzxG3cLssk-QuswVphCUTccwiYyBe67yhKnb1N_yWqxuBR5MrZHaJXY9rAA"
     }
   ]
 };
