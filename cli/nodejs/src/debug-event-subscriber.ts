@@ -10,6 +10,8 @@ import { outErrLine } from "./output.js";
  * already-serialized line to both this and the `DebugServer`).
  */
 export class DebugEventSubscriber {
+  private failed = false;
+
   constructor(private readonly filePath: string) {}
 
   /** Create the directory and truncate the file so each run starts fresh. */
@@ -19,13 +21,20 @@ export class DebugEventSubscriber {
     await fs.writeFile(this.filePath, "", "utf-8");
   }
 
-  /** Append one pre-serialized wire line. A write failure is reported, not fatal. */
+  /**
+   * Append one pre-serialized wire line. The first failure is reported and ends
+   * the file sink: the report reaches stderr, which `--debug` tees back into this
+   * sink, so reporting every failure would feed itself without end.
+   */
   async write(line: string): Promise<void> {
+    if (this.failed) return;
     try {
       await fs.appendFile(this.filePath, line + "\n", "utf-8");
     } catch (error) {
+      if (this.failed) return;
+      this.failed = true;
       outErrLine(
-        `Failed to write event to debug log: ${error instanceof Error ? error.message : String(error)}`,
+        `Debug log stopped: cannot write ${this.filePath}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

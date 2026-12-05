@@ -36,18 +36,21 @@ import {
   readResourceInputs,
 } from "./resource-input.js";
 import { findDynamicLeaf } from "./resource-rule.js";
-import { navigateSchemaToExprPath, substituteCelFields } from "./schema-compat.js";
+import { substituteCelFields } from "./schema-compat.js";
 import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, validateAgainstSchema } from "./schema-validation.js";
 import {
   describeHostEntry,
   holdsHostPath,
+  hostChildMissingFinding,
+  hostContainsAt,
   hostEntryAt,
   hostMediaTypeAt,
   hostMediaTypeFinding,
   hostMediaTypeMismatchAt,
+  slotAtValuePath,
 } from "./host-path-slot.js";
 import { moduleFileMismatch } from "./validate-import-host-paths.js";
-import { foundEntryOf, foundHeadOf } from "./module-file-existence.js";
+import { foundChildrenOf, foundEntryOf, foundHeadOf, missingChildren } from "./module-file-existence.js";
 import { membersSlotOf } from "./members-value-slot.js";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
@@ -843,7 +846,7 @@ function checkParameters(
       tagRefused = true;
       continue;
     }
-    const slot = at ? navigateSchemaToExprPath(shape.parameters, at) : shape.parameters;
+    const slot = at ? slotAtValuePath(shape.parameters, at) : shape.parameters;
     if (!holdsHostPath(slot)) {
       report(
         module,
@@ -863,6 +866,18 @@ function checkParameters(
         "HOST_PATH_ENTRY_MISMATCH",
         `${where}: '${sentinel.source.trim()}' is ${describeHostEntry(found)}; this slot takes ` +
           `${describeHostEntry(wanted)}.`,
+        { path: where },
+      );
+      continue;
+    }
+    const contains = hostContainsAt(slot);
+    const missing =
+      contains === undefined ? undefined : found === "file" ? ("file" as const) : missingChildren(foundChildrenOf(sentinel), contains);
+    if (contains !== undefined && missing !== undefined && (missing === "file" || missing.length > 0)) {
+      report(
+        module,
+        "HOST_PATH_CHILD_MISSING",
+        hostChildMissingFinding(`${where}: '${sentinel.source.trim()}'`, missing === "file" ? missing : { missing }, contains) + ".",
         { path: where },
       );
       continue;
@@ -1238,7 +1253,11 @@ export function fieldSupplyFindings(
       continue;
     }
     if (isModulePathSentinel(written) && holdsHostPath(schema)) {
-      const mismatch = moduleFileMismatch(written, { entry: hostEntryAt(schema), mediaType: hostMediaTypeAt(schema) });
+      const mismatch = moduleFileMismatch(written, {
+        entry: hostEntryAt(schema),
+        mediaType: hostMediaTypeAt(schema),
+        contains: hostContainsAt(schema),
+      });
       if (mismatch) {
         out.push({ code: mismatch.code, message: `${hostPathSubject} field '${field}' ${mismatch.text}`, path: `${path}.${field}` });
       }

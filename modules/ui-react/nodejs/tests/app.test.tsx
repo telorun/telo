@@ -160,6 +160,19 @@ describe("the application shell", () => {
     expect(rendered.reloads).toBe(0);
   });
 
+  it("cancels a live reload and revalidates its documents in place, keeping what the page shows", async () => {
+    rendered = await render({ path: "/", pages });
+    const before = rendered.requests.length;
+    rendered.setPage("/", { title: "Home", children: [{ type: "text", text: "Edited" }] });
+    expect(await rendered.liveReload()).toBe(true);
+    expect(rendered.requests.slice(before).sort()).toEqual(["GET /_telo/ui/app", "GET /_telo/ui/layout?id=main", "GET /_telo/ui/page?path=%2F"]);
+    expect(rendered.part("text").textContent).toBe("Edited");
+    expect(rendered.reloads).toBe(0);
+    rendered.setBundle("bundle-2");
+    await rendered.liveReload();
+    expect(rendered.reloads).toBeGreaterThan(0);
+  });
+
   it("reloads when the server holds another renderer", async () => {
     rendered = await render({ path: "/", pages });
     await rendered.hello("bundle-2");

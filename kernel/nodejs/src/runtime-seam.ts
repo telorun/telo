@@ -302,6 +302,10 @@ export class KernelRuntimeSeam implements RuntimeSeam {
       // One application tree reads one clock: the child reads the parent's, unless the
       // environment handed to it names a clock start of its own.
       clockOffsetMs: this.kernel.clock.offsetMs,
+      // The child is replaced exactly when the parent is, so it is the same generation.
+      ...(this.kernel.watchGeneration !== undefined
+        ? { watchGeneration: this.kernel.watchGeneration }
+        : {}),
     });
 
     // Subscribed BEFORE the child is started, or a child that starts within the

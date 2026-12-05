@@ -1,7 +1,10 @@
 import { SEVERITY, type ResourceContext, type ResourceManifest, type TextRecord } from "@telorun/sdk";
+import { fileURLToPath } from "node:url";
 import { runAction, type Action } from "./action.js";
 import { acquireHost, type HostLease } from "./host-session.js";
 import { shownText } from "./texts.js";
+
+const DEFAULT_ICON = "./assets/default-tray-icon.png";
 
 type MenuEntry =
   | { type: "item"; label: TextRecord; action?: Action; enabled?: boolean }
@@ -9,7 +12,7 @@ type MenuEntry =
 
 interface TrayResource extends ResourceManifest {
   host: unknown;
-  icon: unknown;
+  icon?: unknown;
   monochrome?: boolean;
   tooltip?: TextRecord;
   action?: Action;
@@ -51,7 +54,7 @@ class TrayIcon {
         let offEnd: (() => void) | undefined;
         let available: boolean;
         try {
-          ({ available } = await connection.request("Tray.Open", this.openPayload()));
+          ({ available } = await connection.request("Tray.Open", await this.openPayload()));
         } catch (err) {
           offTray();
           offClick();
@@ -81,10 +84,18 @@ class TrayIcon {
       });
   }
 
-  private openPayload(): Record<string, unknown> {
+  /** The icon this tray shows: its own, else the need's, else the Telo icon this module ships. */
+  private async iconPath(): Promise<string> {
+    if (this.resource.icon !== undefined) return String(this.resource.icon);
+    const needIcon = this.ctx.resolveNeed("/host").parameters?.icon;
+    if (typeof needIcon === "string") return needIcon;
+    return fileURLToPath(await this.ctx.resolveControllerFile(DEFAULT_ICON));
+  }
+
+  private async openPayload(): Promise<Record<string, unknown>> {
     const r = this.resource;
     const payload: Record<string, unknown> = {
-      icon: String(r.icon),
+      icon: await this.iconPath(),
       menu: (r.menu ?? []).map((entry, index) =>
         entry.type === "separator"
           ? { type: "separator" }

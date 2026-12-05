@@ -24,6 +24,7 @@ import {
   type RuntimeDiagnostic,
 } from "@telorun/kernel";
 import { SEVERITY, type RuntimeEvent } from "@telorun/sdk";
+import { randomUUID } from "crypto";
 import * as fs from "fs";
 import { PackageURL } from "packageurl-js";
 import * as path from "path";
@@ -48,6 +49,7 @@ import { applyDesktopHostValues } from "../desktop/desktop-host-values.js";
 import { startDesktopHost, type DesktopHostSession } from "../desktop/desktop-host-session.js";
 import { DesktopHostUnavailable } from "../desktop/desktop-host-unavailable.js";
 import { createAppDirectory, enterPackagedDesktopStart } from "../desktop/desktop-packaged-start.js";
+import { WatchedDesktopHost, type WatchedNeedReading } from "../desktop/desktop-watch-host.js";
 import { captureOutput } from "../desktop/refusal-capture.js";
 import { cliVersion } from "../distribution-versions.js";
 import { anchorDirectory, nativePath, resolveEnvFiles } from "../env-files.js";
@@ -161,13 +163,34 @@ async function collectWatchFiles(kernel: Kernel): Promise<Set<string>> {
   };
   const graph = kernel.getLoadedGraph();
   if (graph) {
-    for (const mod of graph.modules.values()) {
-      add(mod.owner.source);
-      for (const partial of mod.partials) add(partial.source);
-      await addControllerSources(mod, kernel.getCacheRoot(), files);
+    for (const part of [graph, ...childApplicationGraphs(graph)]) {
+      for (const mod of part.modules.values()) {
+        add(mod.owner.source);
+        for (const partial of mod.partials) add(partial.source);
+        await addControllerSources(mod, kernel.getCacheRoot(), files);
+      }
     }
   }
   return files;
+}
+
+/** The graphs of the child applications a graph's `x-telo-application-source` edges name, each once. */
+function childApplicationGraphs(graph: LoadedGraph): LoadedGraph[] {
+  const seen = new Set<string>([graph.rootSource]);
+  const children: LoadedGraph[] = [];
+  const queue: LoadedGraph[] = [graph];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const [, loads] of [...(current.applicationSources ?? []), ...(current.moduleApplicationSources ?? [])]) {
+      for (const load of loads.values()) {
+        if ("failure" in load || seen.has(load.graph.rootSource)) continue;
+        seen.add(load.graph.rootSource);
+        children.push(load.graph);
+        queue.push(load.graph);
+      }
+    }
+  }
+  return children;
 }
 
 /** Every `local_path` a module's `Telo.Definition` docs declare, read from the
@@ -555,6 +578,8 @@ async function buildKernel(
   fromProcessStart = false,
   /** What `telo run` as the desktop host supplies: the origin socket, the port and need, the secrets. */
   host?: Pick<KernelOptions, "listeners" | "inputs" | "redactedValues">,
+  /** Names the kernel as one generation of a `--watch` session. */
+  watchGeneration?: string,
 ): Promise<Kernel> {
   // The manifest cache (populated by `telo install`) wins over the network
   // sources so production images boot without any network I/O. A missing cache
@@ -580,6 +605,7 @@ async function buildKernel(
     argv: [...(argv.applicationArgs ?? [])],
     sources,
     ...(openUrl ? { openUrl } : {}),
+    ...(watchGeneration !== undefined ? { watchGeneration } : {}),
     ...(fromProcessStart ? { processStartedAt: performance.timeOrigin } : {}),
     ...host,
   });
@@ -890,6 +916,7 @@ export async function run(given: RunArgv, services: CliServices = defaultCliServ
     });
     profiler?.end("load");
     loaded = true;
+    await desktop?.inputsAccepted();
     loadedGraph = kernel.getLoadedGraph();
     warnSensitiveValues(kernel, env);
     if (answerApplicationHelp(kernel)) {
@@ -1207,6 +1234,11 @@ function emitRunFailed(
  * cancels it and forces it idle. A load/boot failure is reported but does not
  * exit; we keep watching so the next edit retries.
  *
+ * A desktop app is hosted by one host session for the whole watch session
+ * (`kernel/specs/desktop-host.md` §5.10): each generation's desktop need is read
+ * before its kernel is built — while the generation it replaces still serves —
+ * and what a replaced generation held stays up for the next one to adopt.
+ *
  * The path is resolved again every cycle. For a packaged executable the file
  * that changes is the executable — its unpacked tree never does — so it is the
  * one file watched, and a rebuilt binary reloads from its own new tree.
@@ -1222,28 +1254,13 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
     process.exit(1);
   }
   const env = await applyEnvFiles(first.argv.envAnchor ?? first.argv.path, given.debug);
-  const desktopNeed = await readDesktopHostNeed(given.path, first.argv.path, process.env, log);
-  if (desktopNeed.kind === "refused") process.exit(process.exitCode || 1);
-  if (desktopNeed.kind === "host") {
-    reportError(
-      given,
-      new DesktopHostUnavailable(
-        "telo run --watch does not act as the desktop host; run it without --watch, or supply the " +
-          `'${desktopNeed.need.name}' need through its environment variables`,
-      ),
-      log,
-    );
-    process.exit(1);
-  }
+  // Before any kernel boots and hides the names the application binds.
+  const startEnv: NodeJS.ProcessEnv = { ...process.env };
+  const version = cliVersion();
   // The share is taken once and its tunnel outlives every reload.
   const taken = await shareFor(given, services, log);
   if (taken === "refused") process.exit(process.exitCode || 1);
   const share = taken;
-  // One session for every reload: a reload asks only for what it has not
-  // been told, or for what it refuses.
-  const inputs = inputSessionFor(given);
-  bindSeedOffer(inputs, first.argv, env, log);
-  applyDefaultStateDirectory(first.argv, first.packaged);
   const sessionCacheRoot = first.argv.cacheDir ?? resolveCacheRoot(first.argv.path);
   // One inspect endpoint for the whole watch session — reloads re-attach the
   // rebuilt kernel to it (see startDebugSession), so the UI connection survives.
@@ -1270,11 +1287,28 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
   };
   const watchers = createWatcherSet(log, notifyChange);
 
+  const desktop = new WatchedDesktopHost({
+    startEnv,
+    envApplied: env.applied,
+    plainStateDirectory: defaultRunStateDirectory({ entry: first.argv.path, packaged: first.packaged !== undefined, cwd: process.cwd() }),
+    source: first.executable ?? entryFilePath(given.path),
+    ...(version ? { version } : {}),
+    ...(first.packaged ? { packaged: first.packaged } : {}),
+    ...(first.packaged && packagedHelperPath(first.packaged) ? { packagedHelperPath: packagedHelperPath(first.packaged)! } : {}),
+    openExternal: (url) => openBrowser(url),
+    log,
+    onStop: () => {
+      if (!stopping) requestStop();
+    },
+  });
+  process.once("exit", () => desktop.host?.removeNow());
+
   const requestStop = () => {
     stopping = true;
     log.info("\n[watch] stopping...");
     watchers.cleanup();
     debug?.stop(currentKernel ?? undefined);
+    desktop.host?.interrupt();
     currentKernel?.cancel("interrupted");
     currentKernel?.forceIdle();
     notifyChange();
@@ -1286,11 +1320,32 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
     requestStop();
   });
 
+  // One session for every reload: a reload asks only for what it has not
+  // been told, or for what it refuses — in the desktop host's startup window
+  // while it runs, else at the terminal when a person is there.
+  const terminal = personIsAtTerminal({ input: given.input, stdin: process.stdin, stderr: process.stderr })
+    ? terminalPrompter(process.stdin, output())
+    : undefined;
+  const inputs = given.input === false ? undefined : new ApplicationInputSession(desktop.prompter(terminal));
+  bindSeedOffer(inputs, first.argv, env, log);
+
   // Watch the entry up-front so an edit during the first (possibly slow) load
   // still queues a reload; the graph's full file set is added after each load.
   watchers.sync(new Set([first.executable ?? entryFilePath(given.path)]));
 
-  let resolved: Awaited<ReturnType<typeof resolveRunInput>> | undefined = first;
+  type Prepared =
+    | { input: Awaited<ReturnType<typeof resolveRunInput>>; reading: WatchedNeedReading }
+    | { failed: unknown };
+  const prepare = async (resolved?: Awaited<ReturnType<typeof resolveRunInput>>): Promise<Prepared> => {
+    try {
+      const input = resolved ?? (await resolveRunInput(given));
+      return { input, reading: await desktop.read(given.path, input.argv.path) };
+    } catch (error) {
+      return { failed: error };
+    }
+  };
+
+  let prepared: Prepared | undefined = await prepare(first);
   while (!stopping) {
     const changed = new Promise<void>((resolve) => {
       // Clearing the slot on resolve is what routes a later change into
@@ -1305,23 +1360,59 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
       notifyChange();
     }
 
-    let cycle: RunArgv;
-    let executable: string | undefined;
-    try {
-      ({ argv: cycle, executable } = resolved ?? (await resolveRunInput(given)));
-    } catch (error) {
+    const cyclePrepared = prepared ?? (await prepare());
+    prepared = undefined;
+    if ("failed" in cyclePrepared) {
       // A binary being rewritten does not unpack until the write completes.
-      reportError(given, error, log);
+      reportError(given, cyclePrepared.failed, log);
       await changed;
       continue;
-    } finally {
-      resolved = undefined;
     }
+    const { input, reading } = cyclePrepared;
+    const { argv: cycle, executable } = input;
+    if (reading.kind === "refused") {
+      // Its refusals are printed; the host's window shows them too.
+      emitRunFailed(debug, "load", new Error(reading.text));
+      desktop.host?.replaceGeneration();
+      if (desktop.host) void desktop.host.showRefusal(reading.text);
+      await changed;
+      if (!stopping) log.info(log.ok("[watch] reloading..."));
+      continue;
+    }
+    try {
+      const applied = await desktop.apply(reading);
+      if (applied.kind === "running") {
+        output().line(applied.line);
+        requestStop();
+        break;
+      }
+    } catch (error) {
+      emitRunFailed(debug, "load", error);
+      reportError(cycle, error, log);
+      await changed;
+      if (!stopping) log.info(log.ok("[watch] reloading..."));
+      continue;
+    }
+    const host = desktop.host;
+    const asking = inputs && (host || terminal) ? inputs : undefined;
 
     const cacheRoot = cycle.cacheDir ?? resolveCacheRoot(cycle.path);
-    const kernel = await buildKernel(cycle, log, cacheRoot, openUrl);
+    // One generation per kernel the session builds: pages open on the previous one reload.
+    const kernel = await buildKernel(cycle, log, cacheRoot, openUrl, false, host?.kernelOptions(), randomUUID());
     debug?.attach(kernel);
     currentKernel = kernel;
+    if (host) {
+      host.attachLogger(kernel.logging.kernelLogger());
+      kernel.on("Kernel.Started", () => host.startupCompleted());
+      // A boot that fails tears down after its refusal is shown: what the generation adopted stays.
+      kernel.on("Kernel.Stopping", () => {
+        if (!stopping) host.keepOpen();
+      });
+    }
+    // The diagnostics are on the terminal; the host's window shows them too, and waits for nothing.
+    const showRefusal = (print: () => void) => {
+      if (host) void host.showRefusal(captureOutput(print));
+    };
 
     const writeManifestCacheOnce = manifestCacheWriter(cycle, kernel, log, cacheRoot);
     try {
@@ -1329,17 +1420,20 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
         cacheDir: cacheRoot,
         writeCache: cycle.cacheWrite,
         ...(cycle.analysisKey !== undefined ? { analysisKey: cycle.analysisKey } : {}),
-        ...(inputs ? { inputResolver: cacheFirstResolver(inputs, writeManifestCacheOnce) } : {}),
+        ...(asking ? { inputResolver: cacheFirstResolver(asking, writeManifestCacheOnce) } : {}),
       });
+      await host?.inputsAccepted();
       warnSensitiveValues(kernel, env);
       const graph = kernel.getLoadedGraph();
       if (answerApplicationHelp(kernel)) {
         requestStop();
         await kernel.teardown();
+        await desktop.stop();
         await share?.close();
         return;
       }
-      if (inputs) await offerToSave(cycle, inputs, env, log);
+      // A form in a window has no env file a person chose, so nothing is offered for saving.
+      if (asking && !host) await offerToSave(cycle, asking, env, log);
       await writeManifestCacheOnce();
       debug?.markReady(kernel);
       share?.loaded(kernel);
@@ -1357,6 +1451,7 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
         .catch((err) => {
           emitRunFailed(debug, "start", err);
           reportError(cycle, err, log, kernel, graph);
+          showRefusal(() => reportError(cycle, err, createLogger(log.verbose), kernel, graph));
         })
         .finally(() => {
           finished = true;
@@ -1368,6 +1463,11 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
         }
         await changed;
       } else {
+        // The next generation's need is read while this one still serves, so the
+        // gap with no server behind a desktop window is the teardown and the boot.
+        // A packaged executable's tree is resolved only once this one is down.
+        if (!stopping && executable === undefined) prepared = await prepare();
+        if (!stopping) desktop.host?.replaceGeneration();
         kernel.cancel("reload");
         kernel.forceIdle();
         await startPromise;
@@ -1382,15 +1482,22 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
       // Load failed before start(); report and wait for an edit before retrying.
       emitRunFailed(debug, "load", error);
       reportError(cycle, error, log, kernel);
-      hintUnresolvedInputs(error, inputs, cycle);
+      hintUnresolvedInputs(error, asking, cycle);
+      showRefusal(() => {
+        reportError(cycle, error, createLogger(log.verbose), kernel);
+        hintUnresolvedInputs(error, asking, cycle);
+      });
       await kernel.teardown();
       await changed;
+    } finally {
+      host?.detachLogger();
     }
 
     if (!stopping) log.info(log.ok("[watch] reloading..."));
   }
+  await desktop.stop();
   await share?.close();
-  if (share?.lost) process.exitCode = 1;
+  if (share?.lost || desktop.exitCode !== 0) process.exitCode = 1;
 }
 
 /** `telo run`'s own options. Declared once: yargs registers this table and

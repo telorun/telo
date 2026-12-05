@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 
 import { DesktopHostUnavailable } from "./desktop-host-unavailable.js";
 import {
+  iconFault,
   isNotificationType,
   notificationFault,
   readyFault,
@@ -10,7 +11,9 @@ import {
   type HelperInit,
   type HelperNotifications,
   type TrayOpen,
+  type TrayUpdate,
   type WindowOpen,
+  type WindowUpdate,
 } from "./desktop-helper-messages.js";
 
 /**
@@ -44,8 +47,10 @@ export interface HelperEvents extends HelperNotificationEvents {
 type HelperNotificationEvents = {
   quitRequested: HelperNotifications["Helper.QuitRequested"];
   reopened: HelperNotifications["Helper.Reopened"];
+  warned: HelperNotifications["Helper.Warned"];
   windowClosed: HelperNotifications["Window.Closed"];
   windowHidden: HelperNotifications["Window.Hidden"];
+  windowLoaded: HelperNotifications["Window.Loaded"];
   windowOpenRequested: HelperNotifications["Window.OpenRequested"];
   navigationExternal: HelperNotifications["Navigation.External"];
   trayItemChosen: HelperNotifications["Tray.ItemChosen"];
@@ -55,8 +60,10 @@ type HelperNotificationEvents = {
 const EVENT_OF = {
   "Helper.QuitRequested": "quitRequested",
   "Helper.Reopened": "reopened",
+  "Helper.Warned": "warned",
   "Window.Closed": "windowClosed",
   "Window.Hidden": "windowHidden",
+  "Window.Loaded": "windowLoaded",
   "Window.OpenRequested": "windowOpenRequested",
   "Navigation.External": "navigationExternal",
   "Tray.ItemChosen": "trayItemChosen",
@@ -135,7 +142,8 @@ export class DesktopHelper {
     // The rejection is observed below; unobserved while spawning fails first.
     readyFrame.catch(() => undefined);
 
-    const child = spawn(this.options.command, [], {
+    // The toolkit reads the program name before `Helper.Init` can arrive, so the helper is told it here.
+    const child = spawn(this.options.command, ["--identifier", this.options.init.identifier, "--product-name", this.options.init.productName], {
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       env: this.options.env ?? process.env,
@@ -180,6 +188,17 @@ export class DesktopHelper {
     }
   }
 
+  /** The Telo icon the helper carries: a PNG file. */
+  async icon(): Promise<Buffer> {
+    const body = await this.request("Helper.Icon", {});
+    const fault = iconFault(body);
+    if (fault) {
+      this.violate(`Helper.Icon was answered with ${fault}`);
+      throw new DesktopHelperGone("Helper.Icon", "the helper broke the protocol");
+    }
+    return Buffer.from((body as { png: string }).png, "base64");
+  }
+
   openWindow(window: WindowOpen): Promise<void> {
     return this.request("Window.Open", window).then(() => undefined);
   }
@@ -195,6 +214,9 @@ export class DesktopHelper {
   navigateWindow(window: string, url: string): Promise<void> {
     return this.request("Window.Navigate", { window, url }).then(() => undefined);
   }
+  updateWindow(update: WindowUpdate): Promise<void> {
+    return this.request("Window.Update", update).then(() => undefined);
+  }
   closeWindow(window: string): Promise<void> {
     return this.request("Window.Close", { window }).then(() => undefined);
   }
@@ -203,6 +225,9 @@ export class DesktopHelper {
     const available = (body as { available?: unknown } | null)?.available;
     if (typeof available !== "boolean") this.violate("Tray.Open was answered without { available }");
     return { available: available === true };
+  }
+  updateTray(update: TrayUpdate): Promise<void> {
+    return this.request("Tray.Update", update).then(() => undefined);
   }
   closeTray(tray: string): Promise<void> {
     return this.request("Tray.Close", { tray }).then(() => undefined);

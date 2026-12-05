@@ -102,6 +102,8 @@ class RootBoundary extends Component<{ children: ReactNode }, { error?: ErrorSpe
   }
 }
 
+const STREAM_RETRY_MS = 2000;
+
 /** The application, inside the last boundary. */
 export function App(props: AppProps) {
   return (
@@ -160,16 +162,41 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
 
   useEffect(() => {
     if (typeof EventSource === "undefined") return;
-    const source = new EventSource(`${prefix}/_telo/ui/events`, { withCredentials: true });
+    let source: EventSource | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     let connected = false;
-    source.addEventListener("hello", (event) => {
-      if (JSON.parse((event as MessageEvent).data).bundle !== bundle) return reload();
-      // A second hello is a reconnect: what was fetched may be stale.
-      if (connected) setRefreshes((count) => count + 1);
-      connected = true;
-    });
-    return () => source.close();
+    const open = () => {
+      source = new EventSource(`${prefix}/_telo/ui/events`, { withCredentials: true });
+      source.addEventListener("hello", (event) => {
+        if (JSON.parse((event as MessageEvent).data).bundle !== bundle) return reload();
+        // A second hello is a reconnect: what was fetched may be stale.
+        if (connected) setRefreshes((count) => count + 1);
+        connected = true;
+      });
+      // The browser gives up for good on an answer that is not a stream (a server
+      // still closing answers 503): the stream is asked for again.
+      source.addEventListener("error", () => {
+        if (source?.readyState !== EventSource.CLOSED) return;
+        retry = setTimeout(open, STREAM_RETRY_MS);
+      });
+    };
+    open();
+    return () => {
+      clearTimeout(retry);
+      source?.close();
+    };
   }, [prefix, bundle]);
+
+  // A `telo run --watch` generation changed: the page revalidates its documents in
+  // place, so mounted state and unsaved input survive, and reloads only when `bundle` differs.
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      event.preventDefault();
+      setRefreshes((count) => count + 1);
+    };
+    window.addEventListener("telo:live-reload", refresh);
+    return () => window.removeEventListener("telo:live-reload", refresh);
+  }, []);
 
   // When the report changed behind the page, every document it holds is revalidated once.
   useEffect(() => {

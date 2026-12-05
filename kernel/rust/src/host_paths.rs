@@ -1,8 +1,9 @@
 //! **`Telo.HostPath` at creation** — mirrors `../../nodejs/src/host-paths.ts`.
 //!
 //! Every host path a resource holds must be absolute, must not exist as the
-//! other kind of entry than its slot names (`entry: file | directory`), and must
-//! not be a file of another media type than its slot declares (`mediaType`). The slot
+//! other kind of entry than its slot names (`entry: file | directory`), must
+//! not be a file of another media type than its slot declares (`mediaType`), and
+//! must hold every entry its slot says its directory holds (`contains`). The slot
 //! readers are the analyzer's; this file holds only what touches the filesystem.
 //! Node's other half — resolving a host-supplied relative value against its
 //! `fromHost` anchor — has nothing to do here: this kernel reads no host-supplied
@@ -14,8 +15,8 @@ use std::io::Read;
 
 use serde_json::Value;
 use telo_analyzer::host_path_slot::{
-    describe_host_entry, host_anchor_for, host_entry_at, host_media_type_at, host_media_type_finding,
-    host_media_type_mismatch_at, HeldContent,
+    describe_host_entry, host_anchor_for, host_child_missing_finding, host_contains_at, host_entry_at,
+    host_media_type_at, host_media_type_finding, host_media_type_mismatch_at, HeldChildren, HeldContent,
 };
 use telo_analyzer::plain_literal_decoding::walk_text_leaves;
 use telo_analyzer::value_type_keyword::host_path_relative_message;
@@ -77,8 +78,8 @@ fn head_at_path(text: &str) -> std::io::Result<Vec<u8>> {
 }
 
 /// One host path in a value that is not what its slot says — the other kind of
-/// entry, a file of another media type — or that the filesystem would not tell
-/// about.
+/// entry, a file of another media type, something lacking an entry its directory
+/// must hold — or that the filesystem would not tell about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostPathMismatch {
     pub pointer: String,
@@ -89,14 +90,17 @@ pub struct HostPathMismatch {
     pub found: Option<&'static str>,
     /// The media type the slot says the file holds, and what is there instead.
     pub content: Option<(&'static str, HeldContent)>,
+    /// The entries the slot says the directory holds, and what is there instead.
+    pub children: Option<(Vec<String>, HeldChildren)>,
     /// Why the path could not be read, when it could not.
     pub unreadable: Option<String>,
 }
 
 /// Every absolute host path in `value` whose slot declares what it names and that
 /// exists as the other kind, whose slot declares a media type its file's leading
-/// bytes do not carry, or that cannot be read. An absent path is never one: what
-/// uses it may create it.
+/// bytes do not carry, whose slot lists entries its directory holds that are not
+/// there, or that cannot be read. An absent path is never one: what uses it may
+/// create it.
 pub fn host_path_mismatches(value: &Value, schema: &Value) -> Vec<HostPathMismatch> {
     let mut out = Vec::new();
     let Ok(()) = walk_text_leaves::<Infallible>(
@@ -108,7 +112,9 @@ pub fn host_path_mismatches(value: &Value, schema: &Value) -> Vec<HostPathMismat
             }
             let wanted = host_entry_at(slot);
             let media_type = host_media_type_at(slot);
-            if wanted.is_none() && media_type.is_none() {
+            let contains: Option<Vec<String>> =
+                host_contains_at(slot).map(|entries| entries.into_iter().map(str::to_owned).collect());
+            if wanted.is_none() && media_type.is_none() && contains.is_none() {
                 return Ok(());
             }
             let mismatch = |found, content, unreadable| HostPathMismatch {
@@ -117,21 +123,56 @@ pub fn host_path_mismatches(value: &Value, schema: &Value) -> Vec<HostPathMismat
                 wanted,
                 found,
                 content,
+                children: None,
                 unreadable,
             };
             let unknown = media_type.map(|declared| (declared, HeldContent::MediaType(None)));
+            let unheld = |missing: Vec<String>| contains.clone().map(|declared| (declared, HeldChildren::Missing(missing)));
             let found = match host_entry_at_path(text) {
                 Ok(Some(found)) => found,
                 Ok(None) => return Ok(()),
                 Err(error) => {
-                    let content = if wanted.is_some() { None } else { unknown };
-                    out.push(mismatch(None, content, Some(error.kind().to_string())));
+                    let mut refused = mismatch(None, None, Some(error.kind().to_string()));
+                    if wanted.is_none() {
+                        refused.content = unknown;
+                        if unknown.is_none() {
+                            refused.children = unheld(contains.clone().unwrap_or_default());
+                        }
+                    }
+                    out.push(refused);
                     return Ok(());
                 }
             };
             if wanted.is_some_and(|wanted| wanted != found) {
                 out.push(mismatch(Some(found), None, None));
                 return Ok(());
+            }
+            if let Some(declared) = &contains {
+                if found == "file" {
+                    out.push(HostPathMismatch { children: Some((declared.clone(), HeldChildren::File)), ..mismatch(None, None, None) });
+                    return Ok(());
+                }
+                let mut missing = Vec::new();
+                for entry in declared {
+                    let child = entry.split('/').fold(std::path::PathBuf::from(text), |path, segment| path.join(segment));
+                    let child = child.to_string_lossy().into_owned();
+                    match host_entry_at_path(&child) {
+                        Ok(Some(_)) => {}
+                        Ok(None) => missing.push(entry.clone()),
+                        Err(error) => {
+                            out.push(HostPathMismatch {
+                                text: child,
+                                children: unheld(vec![entry.clone()]),
+                                ..mismatch(None, None, Some(error.kind().to_string()))
+                            });
+                            return Ok(());
+                        }
+                    }
+                }
+                if !missing.is_empty() {
+                    out.push(HostPathMismatch { children: unheld(missing), ..mismatch(None, None, None) });
+                    return Ok(());
+                }
             }
             let Some(declared) = media_type else {
                 return Ok(());
@@ -186,6 +227,8 @@ pub fn host_path_mismatch_code(mismatch: &HostPathMismatch) -> &'static str {
         "ERR_HOST_PATH_UNREADABLE"
     } else if mismatch.content.is_some() {
         "ERR_HOST_PATH_CONTENT_MISMATCH"
+    } else if mismatch.children.is_some() {
+        "ERR_HOST_PATH_CHILD_MISSING"
     } else {
         "ERR_HOST_PATH_ENTRY_MISMATCH"
     }
@@ -206,10 +249,23 @@ pub fn host_path_mismatch_text(mismatch: &HostPathMismatch) -> String {
         };
         return host_media_type_finding(&format!("{at}'{}'", mismatch.text), held, declared);
     }
-    let wanted = match (mismatch.wanted, mismatch.content) {
-        (Some(wanted), _) => format!("takes the path of {}", describe_host_entry(wanted)),
-        (None, Some((declared, _))) => format!("takes a file of {declared}"),
-        (None, None) => "takes a host path".to_string(),
+    if let (Some((declared, held)), None) = (&mismatch.children, &mismatch.unreadable) {
+        let at = if mismatch.pointer.is_empty() {
+            String::new()
+        } else {
+            format!("{}: ", pointer_to_path(&mismatch.pointer))
+        };
+        let declared: Vec<&str> = declared.iter().map(String::as_str).collect();
+        return host_child_missing_finding(&format!("{at}'{}'", mismatch.text), held, &declared);
+    }
+    let wanted = match (mismatch.wanted, mismatch.content, &mismatch.children) {
+        (Some(wanted), _, _) => format!("takes the path of {}", describe_host_entry(wanted)),
+        (None, Some((declared, _)), _) => format!("takes a file of {declared}"),
+        (None, None, Some((declared, _))) => format!(
+            "takes a directory holding {}",
+            declared.iter().map(|entry| format!("'{entry}'")).collect::<Vec<_>>().join(", ")
+        ),
+        (None, None, None) => "takes a host path".to_string(),
     };
     match mismatch.found {
         Some(found) => format!("{subject} {wanted}, but '{}' is {}", mismatch.text, describe_host_entry(found)),
@@ -224,6 +280,7 @@ pub fn host_path_mismatch_text(mismatch: &HostPathMismatch) -> String {
 /// Refuse a host path a resource holds that exists and is the other kind of
 /// entry than its slot names (`ERR_HOST_PATH_ENTRY_MISMATCH`), is a file of
 /// another media type than its slot declares (`ERR_HOST_PATH_CONTENT_MISMATCH`),
+/// lacks an entry its slot says its directory holds (`ERR_HOST_PATH_CHILD_MISSING`),
 /// or that the filesystem would not tell about (`ERR_HOST_PATH_UNREADABLE`).
 pub fn refuse_mismatched_host_paths(resource: &Value, schema: &Value, label: &str) -> Result<(), KernelError> {
     match host_path_mismatches(resource, schema).first() {
@@ -273,6 +330,11 @@ mod tests {
         std::fs::create_dir(place("directory")).unwrap();
         std::fs::write(place("image.png"), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]).unwrap();
         std::fs::write(place("image.jpg"), [0xff, 0xd8, 0xff, 0xe0, 0x00]).unwrap();
+        std::fs::create_dir(place("bundle")).unwrap();
+        std::fs::write(scratch.path().join("bundle").join("index.html"), "x").unwrap();
+        std::fs::create_dir_all(scratch.path().join("site").join("assets")).unwrap();
+        std::fs::write(scratch.path().join("site").join("index.html"), "x").unwrap();
+        std::fs::write(scratch.path().join("site").join("assets").join("app.js"), "x").unwrap();
         let unreadable = place(&"a".repeat(300));
         let placed = |text: &str| {
             text.replace("{file}", &place("file"))
@@ -281,6 +343,8 @@ mod tests {
                 .replace("{unreadable}", &unreadable)
                 .replace("{png}", &place("image.png"))
                 .replace("{jpeg}", &place("image.jpg"))
+                .replace("{bundle}", &place("bundle"))
+                .replace("{site}", &place("site"))
         };
         // Inside JSON text a Windows path's backslashes must be escaped.
         let in_json = |path: String| {
@@ -294,6 +358,8 @@ mod tests {
                 .replace("{unreadable}", &in_json(unreadable.clone()))
                 .replace("{png}", &in_json(place("image.png")))
                 .replace("{jpeg}", &in_json(place("image.jpg")))
+                .replace("{bundle}", &in_json(place("bundle")))
+                .replace("{site}", &in_json(place("site")))
         };
         let schema = &vectors["schema"];
         for row in vectors["rows"].as_array().unwrap() {

@@ -1159,7 +1159,8 @@ function resolveBlock(
 
 /** Why a value's host path that exists is not the entry its declaration names
  *  (`entry: file | directory`), is a file of another media type than it declares
- *  (`mediaType`), or cannot be read, or undefined. Never the value of a secret: a
+ *  (`mediaType`), lacks an entry its directory holds (`contains`), or cannot be
+ *  read, or undefined. Never the value of a secret: a
  *  host path is a location, which the message names. */
 function hostPathRefusal(
   value: unknown,

@@ -1,0 +1,48 @@
+kind: Telo.Application
+metadata:
+  name: TrayDefaultIcon
+  version: 1.0.0
+  description: |
+    A tray icon naming no icon, under a need declaring none: the host is told the Telo icon
+    the module ships.
+lang: en
+imports: { Desktop: ../../.., Fixture: ../host, Assert: ../../../../assert }
+ports: { http: { env: PORT, default: 8080 } }
+needs:
+  desktopHost:
+    kind: Telo.DesktopHost
+    parameters: { identifier: run.telo.test, productName: Test, port: http }
+targets:
+  - !ref tray
+  - !ref verify
+---
+kind: Fixture.Host
+metadata: { name: fixture }
+host: !ref desktopHost
+---
+kind: Desktop.TrayIcon
+metadata: { name: tray }
+host: !ref desktopHost
+menu: [{ type: item, label: Hi }]
+---
+kind: Telo.Sequence
+metadata: { name: verify }
+steps:
+  - name: opened
+    invoke: { kind: Fixture.Frames, fixture: !ref fixture }
+  - name: trayOpenIs
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.opened.result.frames[1].payload"
+      expected:
+        tray: tray
+        icon: !cel "steps.opened.result.frames[1].payload.icon"
+        monochrome: false
+        menu: [{ type: item, item: 0, label: Hi, enabled: true }]
+  - name: iconIsTheModulesOwn
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.opened.result.frames[1].payload.icon.endsWith('/modules/desktop/assets/default-tray-icon.png')"
+      expected: true
+  - name: quit
+    invoke: { kind: Desktop.Quit, host: !ref desktopHost }

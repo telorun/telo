@@ -73,6 +73,8 @@ export interface ControlConnection {
 }
 
 export interface ControlHandler {
+  /** A connection answered its `Host.Hello`. */
+  connected(connection: ControlConnection): void;
   /** Resolves with the `ok` body; a {@link ControlRefusal} is answered as its code. */
   handle(connection: ControlConnection, request: ControlRequest): Promise<unknown>;
   /** The connection ended, however it ended. */
@@ -245,6 +247,7 @@ class HostEnd implements ControlConnection {
       return;
     }
     this.greeted = true;
+    this.handler.connected(this);
     this.write(id, "Host.Hello", { ok: { generation: DESKTOP_HOST_GENERATION } });
   }
 

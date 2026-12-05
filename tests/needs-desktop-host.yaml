@@ -11,6 +11,13 @@ targets:
   - !ref unmet
   - !ref parametersRefused
   - !ref libraryStatesParameters
+  - !ref splashOff
+  - !ref splashDrawn
+  - !ref splashThemed
+  - !ref splashPage
+  - !ref splashPageBesideText
+  - !ref splashShortColour
+  - !ref splashMissingImage
 ---
 kind: Test.Suite
 metadata: { name: supplied }
@@ -59,3 +66,52 @@ expect:
     - code: NEED_ROOT_SUPPLY_REQUIRED
       message: "Need 'Shell.desktopHost' is of type 'Telo.DesktopHost', which is supplied only through a root need forwarded whole, and nothing forwards it"
   runFails: "ERR_NEED_PARAMETERS_INVALID"
+---
+# `splashScreen` is checked with the need's parameters: `false`, the drawn
+# screen, one image per appearance and a page of the module are each accepted…
+kind: Assert.Manifest
+metadata: { name: splashOff }
+source: ./__fixtures__/needs/desktop-host/splash/off.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: splashDrawn }
+source: ./__fixtures__/needs/desktop-host/splash/drawn.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: splashThemed }
+source: ./__fixtures__/needs/desktop-host/splash/themed.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: splashPage }
+source: ./__fixtures__/needs/desktop-host/splash/page.yaml
+expect: { errors: [] }
+---
+# …a page beside a drawn screen's key is refused at that key, never ignored…
+kind: Assert.Manifest
+metadata: { name: splashPageBesideText }
+source: ./__fixtures__/needs/desktop-host/splash/page-beside-text.yaml
+expect:
+  errors:
+    - code: NEED_PARAMETERS_INVALID
+      message: "at 'splashScreen.text': /splashScreen/text is not allowed here"
+  runFails: "ERR_NEED_PARAMETERS_INVALID"
+---
+# …as is a colour not written `#rrggbb`…
+kind: Assert.Manifest
+metadata: { name: splashShortColour }
+source: ./__fixtures__/needs/desktop-host/splash/short-colour.yaml
+expect:
+  errors:
+    - code: NEED_PARAMETERS_INVALID
+      message: "at 'splashScreen.background': /splashScreen/background must match pattern"
+---
+# …and an image the module does not ship.
+kind: Assert.Manifest
+metadata: { name: splashMissingImage }
+source: ./__fixtures__/needs/desktop-host/splash/missing-image.yaml
+expect:
+  errors:
+    - { code: MODULE_PATH_NOT_FOUND, message: "missing.png" }

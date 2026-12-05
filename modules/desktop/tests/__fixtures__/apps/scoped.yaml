@@ -29,7 +29,6 @@ with:
   - kind: Desktop.TrayIcon
     metadata: { name: scopedTray }
     host: !ref desktopHost
-    icon: !module-path icon.png
     menu: [{ type: item, label: Hi }]
 targets:
   - !ref scopedWindow
@@ -42,6 +41,15 @@ steps:
     inputs:
       actual: !cel "steps.during.result.frames.map(frame, frame.type)"
       expected: [Host.Hello, Window.Open, Tray.Open]
+  - name: trayShowsTheNeedsIconIs
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.during.result.frames[2].payload"
+      expected:
+        tray: scopedTray
+        icon: !module-path icon.png
+        monochrome: false
+        menu: [{ type: item, item: 0, label: Hi, enabled: true }]
 ---
 kind: Telo.Sequence
 metadata: { name: verify }

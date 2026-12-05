@@ -47,6 +47,26 @@
           "name": "Telo.HostPath",
           "mediaType": "image/png"
         }
+      },
+      "page": {
+        "type": "string",
+        "x-telo-type": {
+          "name": "Telo.HostPath",
+          "entry": "directory",
+          "contains": [
+            "index.html",
+            "assets/app.js"
+          ]
+        }
+      },
+      "bundle": {
+        "type": "string",
+        "x-telo-type": {
+          "name": "Telo.HostPath",
+          "contains": [
+            "index.html"
+          ]
+        }
       }
     },
     "$defs": {
@@ -203,6 +223,54 @@
       "value": {
         "icon": "{absent}",
         "badge": "{absent}"
+      },
+      "code": null,
+      "message": null
+    },
+    {
+      "id": "children/directory-missing-entries",
+      "value": {
+        "page": "{directory}"
+      },
+      "code": "ERR_HOST_PATH_CHILD_MISSING",
+      "message": "page: '{directory}' holds no 'index.html', 'assets/app.js'; this slot takes a directory holding 'index.html', 'assets/app.js'."
+    },
+    {
+      "id": "children/directory-missing-a-nested-entry",
+      "value": {
+        "page": "{bundle}"
+      },
+      "code": "ERR_HOST_PATH_CHILD_MISSING",
+      "message": "page: '{bundle}' holds no 'assets/app.js'; this slot takes a directory holding 'index.html', 'assets/app.js'."
+    },
+    {
+      "id": "children/file-where-a-directory-holds-entries",
+      "value": {
+        "bundle": "{file}"
+      },
+      "code": "ERR_HOST_PATH_CHILD_MISSING",
+      "message": "bundle: '{file}' is a file; this slot takes a directory holding 'index.html'."
+    },
+    {
+      "id": "children/entry-refusal-first",
+      "value": {
+        "page": "{file}"
+      },
+      "code": "ERR_HOST_PATH_ENTRY_MISMATCH",
+      "message": "'/page' takes the path of a directory, but '{file}' is a file."
+    },
+    {
+      "id": "accepted/directory-holding-every-entry",
+      "value": {
+        "page": "{site}"
+      },
+      "code": null,
+      "message": null
+    },
+    {
+      "id": "accepted/absent-directory-holding-entries",
+      "value": {
+        "page": "{absent}"
       },
       "code": null,
       "message": null

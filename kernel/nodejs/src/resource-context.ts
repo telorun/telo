@@ -260,6 +260,11 @@ export class ResourceContextImpl implements ResourceContext {
     return this.#runtime;
   }
 
+  /** The `--watch` generation this kernel is, when it is one. */
+  get watchGeneration(): string | undefined {
+    return this.kernel.watchGeneration;
+  }
+
   /** The host's open-url hook, when it gave one (`KernelOptions.openUrl`). */
   get openUrlHook(): ((url: string) => void | Promise<void>) | undefined {
     return this.kernel.openUrl;

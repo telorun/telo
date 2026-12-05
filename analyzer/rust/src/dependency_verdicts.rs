@@ -23,7 +23,7 @@ use crate::diagnostic_identity::{defect_identity, written_place_of};
 use crate::entry_diagnostics::assemble_entry_diagnostics;
 use crate::loaded_types::LoadedGraph;
 use crate::metadata_stamp_refusals::metadata_stamp_diagnostics;
-use crate::module_file_existence::{found_entry_of, FOUND_HEAD};
+use crate::module_file_existence::{found_children_of, found_entry_of, FOUND_HEAD};
 use crate::module_origin::{module_origins, reached_module_sources, ModuleOrigin};
 use crate::reaching_import::{import_anchored_diagnostic, import_reach, ReachingImport};
 use crate::requires_block::object_keys;
@@ -322,7 +322,22 @@ fn collect_found_stamps(value: &Value, file: &str, path: &str, out: &mut Vec<Val
         let entry = found_entry_of(value);
         let head = value.get(FOUND_HEAD).and_then(Value::as_str);
         if entry.is_some() || head.is_some() {
-            out.push(json!([file, path, entry.map_or("", HostEntryKind::as_str), head.unwrap_or("")]));
+            let mut stamp = vec![
+                json!(file),
+                json!(path),
+                json!(entry.map_or("", HostEntryKind::as_str)),
+                json!(head.unwrap_or("")),
+            ];
+            if let Some(children) = found_children_of(value) {
+                let mut held: Vec<(&String, &Value)> = children.iter().collect();
+                held.sort_by(|a, b| a.0.cmp(b.0));
+                let held: Vec<String> = held
+                    .into_iter()
+                    .map(|(child, found)| format!("{child}={}", if found.as_bool() == Some(true) { 1 } else { 0 }))
+                    .collect();
+                stamp.push(json!(held.join("\n")));
+            }
+            out.push(Value::Array(stamp));
         }
         return;
     }
@@ -629,7 +644,7 @@ mod tests {
         let graph = load_graph(&ManifestLoader::new(vec![Box::new(Stamping(files))]), "/app/telo.yaml").expect("graph loads");
         let stamps = json!([
             ["/app/lib/telo.yaml", ".2.logo", "file", "89504e47"],
-            ["/app/lib/telo.yaml", ".10", "directory", ""],
+            ["/app/lib/telo.yaml", ".10", "directory", "", "index.html=0"],
             ["/app/lib/telo.yaml", ".items[0]", "file", "6869"]
         ]);
         let surface = TELO_RUNNING_SURFACE.as_str();

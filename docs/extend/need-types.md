@@ -122,7 +122,11 @@ package` carry the file with no `files:` entry, a path naming nothing is
 `MODULE_PATH_NOT_FOUND`, a path naming a directory where the parameter
 declares `entry: file` (or the reverse) is `HOST_PATH_ENTRY_MISMATCH`, and a file
 whose leading bytes are not the declared `mediaType` (a JPEG named `logo.png`) is
-`HOST_PATH_CONTENT_MISMATCH`, naming the type found and the one declared. The kernel
+`HOST_PATH_CONTENT_MISMATCH`, naming the type found and the one declared, and a directory
+missing an entry the parameter declares it holds (`contains: [index.html]`) is
+`HOST_PATH_CHILD_MISSING`. A `!module-path` may sit at any depth of the parameters —
+inside an object or a union branch (`splashScreen: { page: !module-path splash }`) —
+wherever the type's schema holds a `Telo.HostPath` there. The kernel
 resolves it at load, against the module declaring the need, so `ctx.resolveNeed`
 hands the consuming kind the absolute path; `telo needs report` prints it
 module-root-relative (`"./logo.png"`). Any other tag in `parameters:` — `!cel`,
@@ -230,9 +234,12 @@ application runs inside. Fields: `endpoint`, a `Telo.Url` of scheme `unix` or
 (reverse-DNS) and `productName` are required; `icon` is a PNG file written
 `!module-path`; `port` names a `tcp` key of `ports:`; `showInDock` defaults to
 `true`; `callbackPaths` lists literal app-relative paths (`/auth/callback`)
-with no query or fragment. A library declares it with no parameters; a `udp` or
+with no query or fragment; `splashScreen` is `false`, a drawn screen (`image`,
+`text`, `background`, `size`) or a page of the module (`page`, `size`) — its keys
+and defaults are in `desktop`'s hosts guide. A library declares it with no parameters; a `udp` or
 undeclared `port`, a malformed callback path or parameters on a library are
-`NEED_PARAMETERS_INVALID`, and a second one in a module is `NEED_DUPLICATE`.
+`NEED_PARAMETERS_INVALID`, as is a splash `page` beside `image`, `text` or
+`background` (at that key), and a second one in a module is `NEED_DUPLICATE`.
 Supply is in [Providing needs](/learn/providing-needs).
 
 ## Kernel-declared durable directories

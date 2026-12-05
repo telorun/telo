@@ -71,7 +71,7 @@ steps:
         - type: Window.Open
           payload: { window: mainWindow, path: /, title: Hello, size: { width: 480, height: 320 }, minSize: { width: 320, height: 240 }, resizable: true, visible: true, onClose: hide }
         - type: Window.Open
-          payload: { window: settingsWindow, path: /settings, title: Settings, resizable: false, visible: false, onClose: close }
+          payload: { window: settingsWindow, path: /settings, title: Settings, size: { width: 800, height: 600 }, resizable: false, visible: false, onClose: close }
         - type: Tray.Open
           payload:
             tray: tray

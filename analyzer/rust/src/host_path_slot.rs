@@ -1,11 +1,12 @@
 //! What a schema node says of a host path: whether it holds one, what its path
 //! names (`entry: file | directory`), the media type its file holds
-//! (`mediaType`) and the anchor that applies to a given text. Mirrors the slot readers of `../../nodejs/src/host-path-slot.ts`; the
+//! (`mediaType`), the entries its directory holds (`contains`) and the anchor that applies to a given text. Mirrors the slot readers of `../../nodejs/src/host-path-slot.ts`; the
 //! static findings built on them have no Rust counterpart yet.
 
 use serde_json::Value;
 use telorun_sdk_core::value_type::{
-    host_anchor_of, host_entry_of, host_media_type_mismatch, host_media_type_of, HostMediaTypeMismatch,
+    host_anchor_of, host_contains_of, host_entry_of, host_media_type_mismatch, host_media_type_of,
+    HostMediaTypeMismatch,
 };
 
 use crate::schema_compat::union_branches;
@@ -72,6 +73,32 @@ pub fn host_media_type_finding(subject: &str, found: HeldContent, declared: &str
         HeldContent::MediaType(None) => "carries no known media type's signature".to_string(),
     };
     format!("{subject} {held}; this slot takes {declared}")
+}
+
+/// The entries a host-path node says its directory holds (`contains: [index.html]`)
+/// — the node's own, or a union's host-path branch's — or `None` when it says
+/// nothing, which requires none.
+pub fn host_contains_at(schema: &Value) -> Option<Vec<&str>> {
+    host_path_node(schema).and_then(host_contains_of)
+}
+
+/// What is at a path the contained-entries refusal names: a file, or a directory
+/// missing some of the entries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeldChildren {
+    File,
+    Missing(Vec<String>),
+}
+
+/// How a contained-entries refusal reads after its subject (`'./splash'`), and
+/// the entries the slot takes.
+pub fn host_child_missing_finding(subject: &str, found: &HeldChildren, declared: &[&str]) -> String {
+    let quoted = |entries: &mut dyn Iterator<Item = &str>| entries.map(|entry| format!("'{entry}'")).collect::<Vec<_>>().join(", ");
+    let held = match found {
+        HeldChildren::File => "is a file".to_string(),
+        HeldChildren::Missing(missing) => format!("holds no {}", quoted(&mut missing.iter().map(String::as_str))),
+    };
+    format!("{subject} {held}; this slot takes a directory holding {}", quoted(&mut declared.iter().copied()))
 }
 
 /// How a host entry reads in a message.
@@ -156,6 +183,13 @@ mod tests {
     #[test]
     fn describes_each_entry() {
         assert_eq!(describe_host_entry("directory"), "a directory");
+        let page = json!({ "type": "string", "x-telo-type": { "name": "Telo.HostPath", "entry": "directory", "contains": ["index.html"] } });
+        assert_eq!(host_contains_at(&page), Some(vec!["index.html"]));
+        assert_eq!(host_contains_at(&sqlite_file()), None);
+        assert_eq!(
+            host_child_missing_finding("page: './splash'", &HeldChildren::Missing(vec!["index.html".into()]), &["index.html"]),
+            "page: './splash' holds no 'index.html'; this slot takes a directory holding 'index.html'"
+        );
         assert_eq!(describe_host_entry("file"), "a file");
     }
 }

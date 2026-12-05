@@ -17,7 +17,7 @@ path = "src/main.rs"
 [features]
 # Off by default: the native toolkit (WebKitGTK, WebView2, WKWebView) is needed
 # only to build the binary, never for the protocol, decisions and tables.
-gui = ["dep:wry", "dep:tao", "dep:tray-icon", "dep:zbus"]
+gui = ["dep:wry", "dep:tao", "dep:tray-icon", "dep:zbus", "dep:glib", "dep:gtk", "dep:gdk", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
 
 [dependencies]
 serde_json = "1"
@@ -32,3 +32,14 @@ tray-icon = { version = "=0.24.2", optional = true, default-features = false, fe
 [target.'cfg(target_os = "linux")'.dependencies]
 # Asks the session bus whether a StatusNotifierWatcher exists.
 zbus = { version = "=5.19.0", optional = true, features = ["blocking-api"] }
+# Names the program (WM_CLASS, taskbar group) before GTK starts; the version tao's gtk uses.
+glib = { version = "=0.18.5", optional = true }
+# Presenting a window with the X server's time and fixing a non-resizable window's size; the versions tao's gtk uses.
+gtk = { version = "=0.18.2", optional = true }
+gdk = { version = "=0.18.2", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The Dock icon and the process name, which tao has no setter for.
+objc2 = { version = "=0.6.5", optional = true }
+objc2-app-kit = { version = "=0.3.2", optional = true, features = ["NSApplication", "NSImage", "NSResponder"] }
+objc2-foundation = { version = "=0.3.2", optional = true, features = ["NSData", "NSProcessInfo", "NSString"] }

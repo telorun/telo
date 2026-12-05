@@ -1,0 +1,5 @@
+units:
+  cli: Fixed
+body: A desktop app's window shown from the tray or by a second start now comes to the
+  front, focused, at its declared size when it is not resizable — a non-resizable window
+  no longer stretches to the screen's height on Linux.

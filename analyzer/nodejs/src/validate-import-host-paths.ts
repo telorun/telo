@@ -1,7 +1,7 @@
 import type { HostEntryKind, ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel, plainChainOf, producedTypeOf } from "@telorun/templating";
 import type { TaggedSentinel } from "@telorun/templating";
-import { foundEntryOf, foundHeadOf } from "./module-file-existence.js";
+import { foundChildrenOf, foundEntryOf, foundHeadOf, missingChildren } from "./module-file-existence.js";
 import {
   describeHostEntry,
   holdsHostPath,
@@ -198,14 +198,17 @@ function foundFileFindings(
 
 /**
  * What a `!module-path` handed to a host path that declares an `entry` /
- * `mediaType` contradicts, from what the loader found at its claim: the entry
- * against `entry`, a file's leading bytes against `mediaType`. `text` follows
- * the subject naming the host path (`is the path of a file, but …`).
+ * `mediaType` / `contains` contradicts, from what the loader found at its claim:
+ * the entry against `entry`, a file's leading bytes against `mediaType`, what a
+ * directory holds against `contains`. `text` follows the subject naming the host
+ * path (`is the path of a file, but …`).
  */
 export function moduleFileMismatch(
   supplied: TaggedSentinel,
-  declared: { readonly entry?: HostEntryKind; readonly mediaType?: string },
-): { code: "HOST_PATH_ENTRY_MISMATCH" | "HOST_PATH_CONTENT_MISMATCH"; text: string } | undefined {
+  declared: { readonly entry?: HostEntryKind; readonly mediaType?: string; readonly contains?: readonly string[] },
+):
+  | { code: "HOST_PATH_ENTRY_MISMATCH" | "HOST_PATH_CONTENT_MISMATCH" | "HOST_PATH_CHILD_MISSING"; text: string }
+  | undefined {
   const found = foundEntryOf(supplied);
   if (found === undefined) return undefined;
   const written = `\`!${supplied.engine} ${supplied.source.trim()}\``;
@@ -214,6 +217,24 @@ export function moduleFileMismatch(
       code: "HOST_PATH_ENTRY_MISMATCH",
       text: `is the path of ${describeHostEntry(declared.entry)}, but ${written} names ${describeHostEntry(found)}.`,
     };
+  }
+  if (declared.contains !== undefined) {
+    const holding = declared.contains.map((entry) => `'${entry}'`).join(", ");
+    if (found === "file") {
+      return {
+        code: "HOST_PATH_CHILD_MISSING",
+        text: `is the path of a directory holding ${holding}, but ${written} names a file.`,
+      };
+    }
+    const missing = missingChildren(foundChildrenOf(supplied), declared.contains);
+    if (missing && missing.length > 0) {
+      return {
+        code: "HOST_PATH_CHILD_MISSING",
+        text:
+          `is the path of a directory holding ${holding}, but ${written} holds no ` +
+          `${missing.map((entry) => `'${entry}'`).join(", ")}.`,
+      };
+    }
   }
   if (declared.mediaType === undefined) return undefined;
   const head = foundHeadOf(supplied);

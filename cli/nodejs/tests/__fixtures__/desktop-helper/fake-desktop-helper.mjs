@@ -5,7 +5,8 @@
  * at this file (POSIX only: it runs through its shebang and needs the executable bit;
  * tests that spawn it skip on win32).
  *
- * It answers every request `{ ok: {} }` (`Tray.Open` with `{ ok: { available } }`),
+ * It answers every request `{ ok: {} }` (`Tray.Open` with `{ ok: { available } }`, `Helper.Icon`
+ * with a 1x1 PNG),
  * validating only the envelope (odd request ids, a known type), exits 0 after
  * `Helper.Quit` and 3 when stdin closes. Everything else is scripted by environment:
  *
@@ -45,6 +46,9 @@ const errors = JSON.parse(env.FAKE_HELPER_ERRORS ?? "{}");
 const emits = JSON.parse(env.FAKE_HELPER_EMIT ?? "[]");
 const log = env.FAKE_HELPER_LOG;
 const exitAfter = JSON.parse(env.FAKE_HELPER_EXIT ?? "null");
+
+/** A 1x1 PNG, standing for the Telo icon the real helper carries. */
+const ICON_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 let notificationId = 0;
 
@@ -125,6 +129,7 @@ function handle({ id, type, payload }) {
   }
   if (errors[type]) send(id, type, { error: errors[type] });
   else if (type === "Tray.Open") send(id, type, { ok: { available: tray } });
+  else if (type === "Helper.Icon") send(id, type, { ok: { png: ICON_PNG } });
   else send(id, type, { ok: {} });
   if (type === "Helper.Quit") process.exit(0);
   for (const e of emits) {

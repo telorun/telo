@@ -1,0 +1,5 @@
+units:
+  cli: Fixed
+body: telo run --watch now watches the manifests and controller sources of the child
+  applications an application runs with App.Instance, so editing a child starts a new
+  generation.

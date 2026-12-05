@@ -3,6 +3,7 @@ import type { FastifyReply } from "fastify";
 import type { OutgoingHttpHeaders } from "http";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
+import { liveReloadOf } from "./live-reload.js";
 
 /** Adapts a Fastify `FastifyReply` to the transport-neutral `ResponseSink`
  *  interface from `@telorun/http-dispatch`. Status / header accumulation maps
@@ -50,9 +51,10 @@ export function fastifyReplySink(reply: FastifyReply): ResponseSink {
       ensureOpen("stream");
       sent = true;
       reply.hijack();
+      const body = liveReloadOf(reply)?.wrapStream(reply.request, reply, status, iter) ?? iter;
       reply.raw.writeHead(status, reply.getHeaders() as OutgoingHttpHeaders);
       try {
-        await pipeline(Readable.from(iter), reply.raw);
+        await pipeline(Readable.from(body), reply.raw);
       } catch (err) {
         if (onError) {
           try {

@@ -10,6 +10,7 @@ imports: { Test: ../../test, Fs: ../../fs, Timer: ../../timer, Assert: ../../ass
 targets:
   - !ref windowTray
   - !ref trayUnavailable
+  - !ref trayDefaultIcon
   - !ref otherGeneration
   - !ref wrongToken
   - !ref silentHost
@@ -50,6 +51,14 @@ steps:
   - name: warned
     invoke: { kind: Assert.Contains }
     inputs: { actual: !cel "steps.read.result.content", value: DESKTOP_TRAY_UNAVAILABLE }
+---
+kind: Test.Suite
+metadata: { name: trayDefaultIcon }
+include: ["__fixtures__/apps/tray-default-icon.yaml"]
+exclude: []
+env:
+  TELO_NEED_DESKTOP_HOST__ENDPOINT: unix:///tmp/telo-desktop-test-tray-default-icon/control.sock
+  TELO_NEED_DESKTOP_HOST__TOKEN: s3cret-token
 ---
 kind: Test.Suite
 metadata: { name: otherGeneration }

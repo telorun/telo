@@ -20,8 +20,10 @@ export interface HelperInit {
   /** Absolute; the webview data store on Windows and Linux. */
   webviewDirectory: string;
   showInDock: boolean;
-  /** Absolute path of a PNG: the window icon on Windows and Linux. */
+  /** Absolute path of a PNG: the application's icon (windows). Absent: the helper's Telo icon. */
   icon?: string;
+  /** Absolute; where the helper keeps each remembered window's size, position and maximized state. */
+  windowStateFile?: string;
 }
 
 export interface WindowOpen {
@@ -33,7 +35,25 @@ export interface WindowOpen {
   minSize?: Size;
   resizable: boolean;
   visible: boolean;
+  /** The window comes back as the user left it, across runs. Host windows (startup, splash) never do. */
+  remember: boolean;
+  /** A title bar and borders. */
+  decorated: boolean;
+  /** Opens centred on the primary monitor, where nothing remembered places it. */
+  centered: boolean;
   onClose: "close" | "hide";
+}
+
+/** What a later kernel generation changed in a window it adopted; a member present is applied. */
+export interface WindowUpdate {
+  window: string;
+  title?: string;
+  /** The declared size, applied to the live window. */
+  size?: Size;
+  /** `null` clears the minimum size. */
+  minSize?: Size | null;
+  resizable?: boolean;
+  onClose?: "close" | "hide";
 }
 
 export type TrayMenuEntry =
@@ -49,12 +69,24 @@ export interface TrayOpen {
   menu: TrayMenuEntry[];
 }
 
+/** A held tray icon's new look and menu; `tooltip` absent leaves it as it is. */
+export interface TrayUpdate {
+  tray: string;
+  icon: string;
+  monochrome: boolean;
+  tooltip?: string;
+  menu: TrayMenuEntry[];
+}
+
 /** Every notification the helper sends, by type. */
 export interface HelperNotifications {
   "Helper.QuitRequested": Record<string, never>;
   "Helper.Reopened": Record<string, never>;
+  "Helper.Warned": { message: string };
   "Window.Closed": { window: string };
   "Window.Hidden": { window: string };
+  /** The window's first page finished loading. */
+  "Window.Loaded": { window: string };
   "Window.OpenRequested": { fromWindow: string; url: string };
   "Navigation.External": { window: string; url: string };
   "Tray.ItemChosen": { tray: string; item: number };
@@ -68,8 +100,10 @@ type MemberType = "string" | "count" | "boolean";
 const NOTIFICATION_MEMBERS: Record<NotificationType, Record<string, MemberType>> = {
   "Helper.QuitRequested": {},
   "Helper.Reopened": {},
+  "Helper.Warned": { message: "string" },
   "Window.Closed": { window: "string" },
   "Window.Hidden": { window: "string" },
+  "Window.Loaded": { window: "string" },
   "Window.OpenRequested": { fromWindow: "string", url: "string" },
   "Navigation.External": { window: "string", url: "string" },
   "Tray.ItemChosen": { tray: "string", item: "count" },
@@ -87,6 +121,11 @@ export function notificationFault(type: NotificationType, payload: unknown): str
 
 export function readyFault(payload: unknown): string | undefined {
   return closedObjectFault(payload, { version: "string", tray: "boolean" });
+}
+
+/** `Helper.Icon`'s answer: the base64 text of a PNG. */
+export function iconFault(body: unknown): string | undefined {
+  return closedObjectFault(body, { png: "string" });
 }
 
 export function unavailableFault(payload: unknown): string | undefined {

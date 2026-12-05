@@ -23,14 +23,21 @@ const places: Record<string, string> = {
   png: path.join(scratch, "image.png"),
   jpeg: path.join(scratch, "image.jpg"),
   unreadable: path.join(scratch, "a".repeat(300)),
+  bundle: path.join(scratch, "bundle"),
+  site: path.join(scratch, "site"),
 };
 fs.writeFileSync(places.file!, "x");
 fs.writeFileSync(places.png!, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]));
 fs.writeFileSync(places.jpeg!, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]));
 fs.mkdirSync(places.directory!);
+fs.mkdirSync(places.bundle!);
+fs.writeFileSync(path.join(places.bundle!, "index.html"), "x");
+fs.mkdirSync(path.join(places.site!, "assets"), { recursive: true });
+fs.writeFileSync(path.join(places.site!, "index.html"), "x");
+fs.writeFileSync(path.join(places.site!, "assets", "app.js"), "x");
 afterAll(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
-const PLACEHOLDER = /\{(file|directory|absent|unreadable|png|jpeg)\}/g;
+const PLACEHOLDER = /\{(file|directory|absent|unreadable|png|jpeg|bundle|site)\}/g;
 const placed = (text: string) => text.replace(PLACEHOLDER, (_, name: string) => places[name]!);
 /** The same inside JSON text, where a Windows path's backslashes must be escaped. */
 const placedInJson = (text: string) =>

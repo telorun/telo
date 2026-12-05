@@ -186,6 +186,9 @@ targets:
   - !ref hostPathEntryMismatchAtRuntime
   - !ref hostPathContentMismatch
   - !ref hostPathContentMismatchAtRuntime
+  - !ref hostPathChildMissing
+  - !ref hostPathChildMissingAtRuntime
+  - !ref hostPathChildMissingInNeed
   - !ref scopedProviderStatusAtStartup
   - !ref scopedProviderStatusAtStartupAtRuntime
   - !ref moduleCallNotCallable
@@ -1664,6 +1667,36 @@ expect:
   errors:
     - { code: HOST_PATH_CONTENT_MISMATCH, message: "Self.IconSite/site: icon: './tray.jpg' is image/jpeg; this slot takes image/png." }
   runFails: "[ERR_HOST_PATH_CONTENT_MISMATCH]"
+---
+# A module directory lacking an entry its slot says the directory holds
+# (`contains: [index.html]`) is refused where it is written…
+kind: Assert.Manifest
+metadata: { name: hostPathChildMissing }
+source: ./__fixtures__/check-run-agreement/host-path-child/lib/telo.yaml
+expect:
+  errors:
+    - code: HOST_PATH_CHILD_MISSING
+      message: "root: './public' holds no 'index.html'; this slot takes a directory holding 'index.html'"
+---
+# …and by the kernel when it creates the resource, from a consumer whose check reports the library's finding at its file while the kernel refuses the run.
+kind: Assert.Manifest
+metadata: { name: hostPathChildMissingAtRuntime }
+source: ./__fixtures__/check-run-agreement/host-path-child/app.yaml
+expect:
+  errors:
+    - { code: HOST_PATH_CHILD_MISSING, message: "Self.IndexedSite/site: root: './public' holds no 'index.html'; this slot takes a directory holding 'index.html'." }
+  runFails: "[ERR_HOST_PATH_CHILD_MISSING]"
+---
+# A need parameter is read at load: a desktop host's splash page directory
+# holding no `index.html` is refused by `telo check` and by the load alike.
+kind: Assert.Manifest
+metadata: { name: hostPathChildMissingInNeed }
+source: ./__fixtures__/check-run-agreement/host-path-child-need/telo.yaml
+expect:
+  errors:
+    - code: HOST_PATH_CHILD_MISSING
+      message: "needs.desktopHost.parameters.splashScreen.page: 'splash' holds no 'index.html'; this slot takes a directory holding 'index.html'."
+  runFails: "[ERR_HOST_PATH_CHILD_MISSING]"
 ---
 # A `with:` member's own fields never see a sibling in `resources` — a
 # provider's status included — so the read is refused where it is written…

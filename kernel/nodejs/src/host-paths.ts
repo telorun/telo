@@ -26,6 +26,8 @@ import {
   describeHostEntry,
   type ExternalSchemaResolver,
   hostAnchorFor,
+  hostChildMissingFinding,
+  hostContainsAt,
   hostEntryAt,
   hostMediaTypeAt,
   hostMediaTypeFinding,
@@ -98,8 +100,8 @@ function headAtPath(text: string): Uint8Array | { unreadable: string } {
 }
 
 /** One host path in a value that is not what its slot says — the other kind of
- *  entry, a file of another media type — or that the filesystem would not tell
- *  about. */
+ *  entry, a file of another media type, something lacking an entry its directory
+ *  must hold — or that the filesystem would not tell about. */
 export interface HostPathMismatch {
   pointer: string;
   text: string;
@@ -110,6 +112,9 @@ export interface HostPathMismatch {
   /** The media type the slot says the file holds, when what is there does not
    *  hold it: the media type found, or a directory. */
   content?: { declared: string; found: { mediaType: string | undefined } | "directory" };
+  /** The entries the slot says the directory holds, when what is there does not
+   *  hold them: a file, or the entries missing. */
+  children?: { declared: readonly string[]; found: { missing: readonly string[] } | "file" };
   /** Why the path could not be read (`EACCES`), when it could not. */
   unreadable?: string;
 }
@@ -118,8 +123,9 @@ export interface HostPathMismatch {
  * Every absolute host path in `value` whose slot declares what it names
  * (`entry: file | directory`) and that exists as the other kind, whose slot
  * declares a media type (`mediaType: image/png`) its file's leading bytes do not
- * carry, or that cannot be read. An absent path is never one: what uses it may
- * create it.
+ * carry, whose slot lists entries its directory holds (`contains: [index.html]`)
+ * that are not there, or that cannot be read. An absent path is never one: what
+ * uses it may create it.
  */
 export function hostPathMismatches(
   value: unknown,
@@ -134,14 +140,19 @@ export function hostPathMismatches(
       if (hostAnchorFor(slot, text) === undefined || !isAbsoluteHostPath(text)) return text;
       const wanted = hostEntryAt(slot);
       const mediaType = hostMediaTypeAt(slot);
-      if (wanted === undefined && mediaType === undefined) return text;
+      const contains = hostContainsAt(slot);
+      if (wanted === undefined && mediaType === undefined && contains === undefined) return text;
       const found = hostEntryAtPath(text);
       if (found === undefined) return text;
       if (typeof found === "object") {
         out.push({
           pointer,
           text,
-          ...(wanted ? { wanted } : { content: { declared: mediaType!, found: { mediaType: undefined } } }),
+          ...(wanted
+            ? { wanted }
+            : mediaType !== undefined
+              ? { content: { declared: mediaType, found: { mediaType: undefined } } }
+              : { children: { declared: contains!, found: { missing: contains! } } }),
           unreadable: found.unreadable,
         });
         return text;
@@ -149,6 +160,30 @@ export function hostPathMismatches(
       if (wanted !== undefined && found !== wanted) {
         out.push({ pointer, text, wanted, found });
         return text;
+      }
+      if (contains !== undefined) {
+        if (found === "file") {
+          out.push({ pointer, text, children: { declared: contains, found: "file" } });
+          return text;
+        }
+        const missing: string[] = [];
+        for (const entry of contains) {
+          const there = hostEntryAtPath(path.join(text, ...entry.split("/")));
+          if (typeof there === "object") {
+            out.push({
+              pointer,
+              text: path.join(text, ...entry.split("/")),
+              children: { declared: contains, found: { missing: [entry] } },
+              unreadable: there.unreadable,
+            });
+            return text;
+          }
+          if (there === undefined) missing.push(entry);
+        }
+        if (missing.length > 0) {
+          out.push({ pointer, text, children: { declared: contains, found: { missing } } });
+          return text;
+        }
       }
       if (mediaType === undefined) return text;
       if (found === "directory") {
@@ -172,8 +207,8 @@ export function hostPathMismatches(
 const declaringSchemas = new WeakMap<object, boolean>();
 
 /** Whether a schema — through every reference it makes — declares a host path's
- *  entry or media type anywhere, so a kind declaring neither walks nothing at
- *  creation. */
+ *  entry, media type or contained entries anywhere, so a kind declaring none walks
+ *  nothing at creation. */
 function declaresHostPathCheck(schema: Record<string, any>, external?: ExternalSchemaResolver): boolean {
   const known = declaringSchemas.get(schema);
   if (known !== undefined) return known;
@@ -183,7 +218,13 @@ function declaresHostPathCheck(schema: Record<string, any>, external?: ExternalS
     seen.add(node);
     if (!Array.isArray(node)) {
       const record = node as Record<string, unknown>;
-      if (hostEntryAt(record) !== undefined || hostMediaTypeAt(record) !== undefined) return true;
+      if (
+        hostEntryAt(record) !== undefined ||
+        hostMediaTypeAt(record) !== undefined ||
+        hostContainsAt(record) !== undefined
+      ) {
+        return true;
+      }
       if (typeof record.$ref === "string" && !record.$ref.startsWith("#") && visit(external?.(record.$ref))) {
         return true;
       }
@@ -201,7 +242,9 @@ export function hostPathMismatchCode(mismatch: HostPathMismatch): string {
     ? "ERR_HOST_PATH_UNREADABLE"
     : mismatch.content
       ? "ERR_HOST_PATH_CONTENT_MISMATCH"
-      : "ERR_HOST_PATH_ENTRY_MISMATCH";
+      : mismatch.children
+        ? "ERR_HOST_PATH_CHILD_MISSING"
+        : "ERR_HOST_PATH_ENTRY_MISMATCH";
 }
 
 /** How a mismatch reads, naming where it is (`'/root'`, or `it` for the whole value). */
@@ -211,9 +254,15 @@ export function hostPathMismatchText(mismatch: HostPathMismatch): string {
     const at = mismatch.pointer ? `${pointerToPath(mismatch.pointer)}: ` : "";
     return hostMediaTypeFinding(`${at}'${mismatch.text}'`, mismatch.content.found, mismatch.content.declared);
   }
+  if (mismatch.children && mismatch.unreadable === undefined) {
+    const at = mismatch.pointer ? `${pointerToPath(mismatch.pointer)}: ` : "";
+    return hostChildMissingFinding(`${at}'${mismatch.text}'`, mismatch.children.found, mismatch.children.declared);
+  }
   const wanted = mismatch.wanted
     ? `takes the path of ${describeHostEntry(mismatch.wanted)}`
-    : `takes a file of ${mismatch.content!.declared}`;
+    : mismatch.content
+      ? `takes a file of ${mismatch.content.declared}`
+      : `takes a directory holding ${mismatch.children!.declared.map((entry) => `'${entry}'`).join(", ")}`;
   return mismatch.found === undefined
     ? `${subject} ${wanted}, but what is at '${mismatch.text}' cannot be read (${mismatch.unreadable})`
     : `${subject} ${wanted}, but '${mismatch.text}' is ${describeHostEntry(mismatch.found)}`;
@@ -224,8 +273,9 @@ export function hostPathMismatchText(mismatch: HostPathMismatch): string {
  * compile-eval expression, or read from a variable — that exists and is the
  * other kind of entry than its slot names (`ERR_HOST_PATH_ENTRY_MISMATCH`), is a
  * file of another media type than its slot declares
- * (`ERR_HOST_PATH_CONTENT_MISMATCH`), or that the filesystem would not tell about
- * (`ERR_HOST_PATH_UNREADABLE`).
+ * (`ERR_HOST_PATH_CONTENT_MISMATCH`), lacks an entry its slot says its directory
+ * holds (`ERR_HOST_PATH_CHILD_MISSING`), or that the filesystem would not tell
+ * about (`ERR_HOST_PATH_UNREADABLE`).
  */
 export function refuseMismatchedHostPaths(
   resource: Record<string, unknown>,

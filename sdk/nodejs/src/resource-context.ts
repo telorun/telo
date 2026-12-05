@@ -716,6 +716,13 @@ export interface ResourceContext extends ControllerContext {
    * binds to a versioned contract instead of to whatever kernel loads it.
    */
   readonly runtime: RuntimeSeam;
+  /**
+   * Names the kernel as one generation of a `telo run --watch` session: an
+   * opaque string, different for each kernel the session builds, and absent
+   * (`undefined`) in every other run. A child started through
+   * {@link runtime} inherits its parent's value.
+   */
+  readonly watchGeneration?: string;
   readonly moduleContext: ModuleContext;
   readonly env: Record<string, string | undefined>;
   readonly stdin: NodeJS.ReadableStream;

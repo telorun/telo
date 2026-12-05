@@ -3,10 +3,12 @@ metadata:
   name: HelloDesktop
   version: 1.0.0
   description: |
-    A two-page web app in a native desktop window: a main window, a hidden
-    settings window and a tray icon whose menu opens either, logs a status line
-    and quits. The web app is unchanged; the desktop shell only supplies its port
-    and opens windows on it. Packages into a desktop application.
+    A two-page web app in a native desktop window that comes back at the size
+    and place the user left it, with a tray icon whose menu opens it, logs a
+    status line and quits. The web app is unchanged; the desktop shell only
+    supplies its port and opens the window on it. Packages into a desktop
+    application.
+requires: { telo: ">=unreleased" }
 lang: en
 imports:
   App: ../../modules/app
@@ -19,13 +21,12 @@ needs:
     parameters:
       identifier: run.telo.examples.hello
       productName: Hello
-      icon: !module-path icon.png
       port: http
       showInDock: false
+      splashScreen: { text: Starting Hello world example…, size: { width: 420, height: 300 } }
 targets:
   - !ref web
   - !ref mainWindow
-  - !ref settingsWindow
   - !ref tray
 ---
 kind: App.Instance
@@ -37,30 +38,16 @@ kind: Desktop.Window
 metadata: { name: mainWindow }
 host: !ref desktopHost
 title: Hello
-size: { width: 480, height: 320 }
 minSize: { width: 320, height: 240 }
-onClose: hide
----
-kind: Desktop.Window
-metadata: { name: settingsWindow }
-host: !ref desktopHost
-path: /settings
-title: { text: Settings, context: window title }
-size: { width: 400, height: 300 }
-resizable: false
-visible: false
 onClose: hide
 ---
 kind: Desktop.TrayIcon
 metadata: { name: tray }
 host: !ref desktopHost
-icon: !module-path tray.png
-monochrome: true
 tooltip: Hello
 action: { invoke: { kind: Desktop.ShowWindow, window: !ref mainWindow } }
 menu:
   - { type: item, label: Open Hello, action: { invoke: { kind: Desktop.ShowWindow, window: !ref mainWindow } } }
-  - { type: item, label: Settings, action: { invoke: { kind: Desktop.ShowWindow, window: !ref settingsWindow } } }
   - type: item
     label: Write status to log
     action:

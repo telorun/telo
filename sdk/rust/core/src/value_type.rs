@@ -66,6 +66,10 @@ pub struct Parameter {
     /// A host-media-type parameter's vocabulary: each media type with its alternative
     /// signatures, each a byte pattern read from the file's first byte (`None` any byte).
     pub signatures: Option<Vec<(String, Vec<MediaSignature>)>>,
+    /// This parameter's argument is a list of relative entries a directory a host
+    /// path names must hold — only on a `fromHost` entry, at most one per entry.
+    /// Found by this flag, never by the parameter's name.
+    pub host_contains: bool,
     /// This parameter's argument is a BOUND on the value, one of [`VALUE_TYPE_BOUNDS`]:
     /// a value of the type itself, written in its plain encoding, every value at the
     /// slot must be at least / at most / above / below. Only on a non-live instance
@@ -398,7 +402,7 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
                     if let Some(map) = item.as_object() {
                         for key in map.keys() {
                             assert!(
-                                matches!(key.as_str(), "name" | "description" | "element" | "member" | "hostEntry" | "hostMediaType" | "signatures" | "bound"),
+                                matches!(key.as_str(), "name" | "description" | "element" | "member" | "hostEntry" | "hostMediaType" | "signatures" | "hostContains" | "bound"),
                                 "Invalid value-type entry '{file}': a parameter has no key '{key}'"
                             );
                         }
@@ -428,6 +432,13 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
                         Some(Value::Bool(flag)) => *flag,
                         Some(_) => panic!(
                             "Invalid value-type entry '{file}': a parameter's 'hostMediaType' must be a boolean when present"
+                        ),
+                    },
+                    host_contains: match item.get("hostContains") {
+                        None => false,
+                        Some(Value::Bool(flag)) => *flag,
+                        Some(_) => panic!(
+                            "Invalid value-type entry '{file}': a parameter's 'hostContains' must be a boolean when present"
                         ),
                     },
                     signatures: match (item.get("hostMediaType"), item.get("signatures")) {
@@ -477,6 +488,12 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
     }
     if parameters.iter().filter(|p: &&Parameter| p.host_media_type).count() > 1 {
         panic!("Invalid value-type entry '{file}': at most one parameter may declare 'hostMediaType'");
+    }
+    if parameters.iter().any(|p| p.host_contains) && from_host.is_none() {
+        panic!("Invalid value-type entry '{file}': 'hostContains' belongs to a parameter of a type declaring 'fromHost'");
+    }
+    if parameters.iter().filter(|p: &&Parameter| p.host_contains).count() > 1 {
+        panic!("Invalid value-type entry '{file}': at most one parameter may declare 'hostContains'");
     }
     // A bound is a value of the type, written in its encoding and compared through its
     // binding's ordering, by the Node reader's rules.
@@ -724,6 +741,54 @@ fn host_media_type_vocabulary(schema: &Value) -> Option<(&'static str, &'static 
 /// The media type a host-path slot says its file holds, or `None`.
 pub fn host_media_type_of(schema: &Value) -> Option<&'static str> {
     host_media_type_vocabulary(schema).map(|(declared, _)| declared)
+}
+
+/// Why an entry of a host-contains argument is not one, or `None` when it is: a
+/// relative path of `/`-separated segments, none empty, `.` or `..`, holding no
+/// backslash or colon — the Node reader's `hostContainedEntryRefusal`.
+pub fn host_contained_entry_refusal(entry: &Value) -> Option<&'static str> {
+    let Some(entry) = entry.as_str().filter(|entry| !entry.is_empty()) else {
+        return Some("must be a non-empty string");
+    };
+    if entry.contains('\\') || entry.contains(':') {
+        return Some("must hold no '\\' or ':'");
+    }
+    if entry.starts_with('/') {
+        return Some("must be relative, with no leading '/'");
+    }
+    if entry.split('/').any(|segment| segment.is_empty() || segment == "." || segment == "..") {
+        return Some("must have no empty, '.' or '..' segment");
+    }
+    None
+}
+
+/// Why a host-contains argument is not one — not a non-empty list, an entry
+/// [`host_contained_entry_refusal`] refuses, or an entry twice — or `None`.
+pub fn host_contains_argument_refusal(argument: &Value) -> Option<String> {
+    let Some(entries) = argument.as_array().filter(|entries| !entries.is_empty()) else {
+        return Some("must be a non-empty list of relative paths".to_string());
+    };
+    for (i, entry) in entries.iter().enumerate() {
+        if let Some(refusal) = host_contained_entry_refusal(entry) {
+            return Some(format!("[{i}] {entry} {refusal}"));
+        }
+        if entries.iter().position(|other| other == entry) != Some(i) {
+            return Some(format!("[{i}] {entry} is listed twice"));
+        }
+    }
+    None
+}
+
+/// The entries a host-path slot says its directory holds (`contains: [index.html]`),
+/// or `None` when it says nothing, or something malformed (which the analyzer reports).
+pub fn host_contains_of(schema: &Value) -> Option<Vec<&str>> {
+    let entry = value_type_of(schema)?;
+    let parameter = entry.parameters.iter().find(|p| p.host_contains)?;
+    let argument = schema.get(X_TELO_TYPE)?.as_object()?.get(&parameter.name)?;
+    if host_contains_argument_refusal(argument).is_some() {
+        return None;
+    }
+    argument.as_array()?.iter().map(Value::as_str).collect()
 }
 
 /// How many leading bytes decide every media type of every value type: what a
@@ -1051,6 +1116,20 @@ mod tests {
             Some(HostMediaTypeMismatch { declared: "image/png", found: None })
         );
         assert_eq!(host_media_type_mismatch(&json!({ "x-telo-type": "Telo.HostPath" }), &[0xff, 0xd8, 0xff]), None);
+    }
+
+    #[test]
+    fn reads_the_entries_a_host_path_directory_holds_only_when_well_formed() {
+        let slot = |contains: Value| json!({ "x-telo-type": { "name": "Telo.HostPath", "contains": contains } });
+        assert_eq!(host_contains_of(&slot(json!(["index.html", "assets/app.js"]))), Some(vec!["index.html", "assets/app.js"]));
+        assert_eq!(host_contains_of(&json!({ "x-telo-type": "Telo.HostPath" })), None);
+        assert_eq!(host_contains_of(&slot(json!(["../up"]))), None);
+        assert_eq!(host_contains_argument_refusal(&json!([])).as_deref(), Some("must be a non-empty list of relative paths"));
+        assert_eq!(
+            host_contains_argument_refusal(&json!(["/abs"])).as_deref(),
+            Some(r#"[0] "/abs" must be relative, with no leading '/'"#)
+        );
+        assert_eq!(host_contains_argument_refusal(&json!(["a", "a"])).as_deref(), Some(r#"[1] "a" is listed twice"#));
     }
 
     #[test]

@@ -18,7 +18,9 @@ interface WindowResource extends ResourceManifest {
   onClose?: "close" | "hide";
 }
 
-export class DesktopWindow {
+const DEFAULT_SIZE: Size = { width: 800, height: 600 };
+
+class DesktopWindow {
   constructor(
     private readonly resource: WindowResource,
     private readonly ctx: ResourceContext,
@@ -95,7 +97,8 @@ export class DesktopWindow {
       window: this.name,
     };
     if (r.title !== undefined) payload.title = shownText(this.ctx, r.title);
-    if (r.size !== undefined) payload.size = { height: r.size.height, width: r.size.width };
+    const size = r.size ?? DEFAULT_SIZE;
+    payload.size = { height: size.height, width: size.width };
     if (r.minSize !== undefined) payload.minSize = { height: r.minSize.height, width: r.minSize.width };
     return payload;
   }

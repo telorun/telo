@@ -1,5 +1,6 @@
 import { defaultRegistry, isTaggedSentinel, type TaggedSentinel } from "@telorun/templating";
-import { HOST_MEDIA_HEAD_LENGTH, type HostEntryKind } from "@telorun/sdk";
+import { HOST_MEDIA_HEAD_LENGTH, hostContainsOf, type HostEntryKind } from "@telorun/sdk";
+import { BUILTIN_DOCUMENT_FILES } from "./builtin-entries/index.js";
 import type { ImportEdge, LoadedModule } from "./loaded-types.js";
 import { importInputValues } from "./import-input-values.js";
 import { isModuleKind } from "./module-kinds.js";
@@ -34,6 +35,8 @@ export async function collectLocalModuleFileDiagnostics(
   const out: AnalysisDiagnostic[] = [];
   const seen = new Set<string>([entry.owner.source]);
   const queue: LoadedModule[] = [entry];
+  let contained: readonly string[] | undefined;
+  const containedEntries = () => (contained ??= declaredContainedEntries(modules.values()));
   for (let next = queue.shift(); next; next = queue.shift()) {
     const remote = httpManifestUrl(next.owner.requestedUrl);
     out.push(
@@ -41,6 +44,7 @@ export async function collectLocalModuleFileDiagnostics(
         next,
         sourceFor(remote ?? next.owner.source),
         remote ?? next.owner.source,
+        containedEntries,
       )),
     );
     for (const file of [next.owner, ...next.partials]) {
@@ -99,6 +103,62 @@ export function foundHeadOf(value: unknown): Uint8Array | undefined {
   return bytes;
 }
 
+/**
+ * The key the loader stamps beside {@link FOUND_ENTRY} on a tagged value whose one
+ * file claim names a directory: for each entry some host-path slot of the graph
+ * says a directory holds (`contains:`), whether the directory holds it — what
+ * analysis holds the value to where its slot lists the entries
+ * (`HOST_PATH_CHILD_MISSING`). An entry it does not record was not asked.
+ */
+export const FOUND_CHILDREN = "foundChildren";
+
+/** What the loader found beneath a tagged value's one directory claim, by entry,
+ *  when it stamped it. */
+export function foundChildrenOf(value: unknown): Readonly<Record<string, boolean>> | undefined {
+  if (!isTaggedSentinel(value)) return undefined;
+  const found = (value as unknown as Record<string, unknown>)[FOUND_CHILDREN];
+  return found !== null && typeof found === "object" && !Array.isArray(found)
+    ? (found as Record<string, boolean>)
+    : undefined;
+}
+
+/** The entries `declared` lists that `found` records as absent, or undefined when
+ *  the loader asked about none of them. */
+export function missingChildren(
+  found: Readonly<Record<string, boolean>> | undefined,
+  declared: readonly string[],
+): string[] | undefined {
+  if (!found || !declared.some((entry) => Object.hasOwn(found, entry))) return undefined;
+  return declared.filter((entry) => found[entry] === false);
+}
+
+let builtinContained: readonly string[] | undefined;
+
+/**
+ * Every entry a host-path slot of the graph's documents — or of a built-in — says
+ * the directory it names holds: what the loader asks a directory claim about. The
+ * loader reads no kind's schema, so it asks every claim about all of them, which
+ * is a handful where any is declared.
+ */
+function declaredContainedEntries(modules: Iterable<LoadedModule>): string[] {
+  builtinContained ??= [...containedIn(BUILTIN_DOCUMENT_FILES.map(([, data]) => data), new Set())];
+  const out = new Set<string>(builtinContained);
+  for (const module of modules) {
+    for (const file of [module.owner, ...module.partials]) containedIn(file.manifests, out);
+  }
+  return [...out];
+}
+
+function containedIn(value: unknown, out: Set<string>): Set<string> {
+  if (Array.isArray(value)) {
+    for (const item of value) containedIn(item, out);
+  } else if (value !== null && typeof value === "object" && !isTaggedSentinel(value)) {
+    for (const entry of hostContainsOf(value) ?? []) out.add(entry);
+    for (const child of Object.values(value)) containedIn(child, out);
+  }
+  return out;
+}
+
 /** Every tagged value beneath `value`, with its dotted path. */
 function walkSentinels(
   value: unknown,
@@ -148,6 +208,7 @@ export async function collectModuleFileDiagnostics(
   module: LoadedModule,
   source: ManifestSource | undefined,
   base: string = module.owner.source,
+  containedEntries: () => readonly string[] = () => declaredContainedEntries([module]),
 ): Promise<AnalysisDiagnostic[]> {
   if (!source?.entryAt) return [];
   const registry = defaultRegistry();
@@ -208,10 +269,18 @@ export async function collectModuleFileDiagnostics(
       const remote = absolute !== undefined && /^https?:\/\//.test(absolute);
       let entry: HostEntryKind | undefined;
       let head: Uint8Array | undefined;
+      let children: Record<string, boolean> | undefined;
       try {
         entry = stagedEntry(staged, relative) ?? (await source.entryAt(base, relative));
         if (entry === "file" && claims === 1 && HOST_MEDIA_HEAD_LENGTH > 0) {
           head = await source.readHead?.(base, relative, HOST_MEDIA_HEAD_LENGTH);
+        }
+        if (entry === "directory" && claims === 1) {
+          for (const child of containedEntries()) {
+            const beneath = `${relative.replace(/\/+$/, "")}/${child}`;
+            children ??= {};
+            children[child] = (stagedEntry(staged, beneath) ?? (await source.entryAt(base, beneath))) !== undefined;
+          }
         }
       } catch (error) {
         out.push({
@@ -236,6 +305,7 @@ export async function collectModuleFileDiagnostics(
           const stamped = sentinel as unknown as Record<string, unknown>;
           stamped[FOUND_ENTRY] = entry;
           if (head) stamped[FOUND_HEAD] = Array.from(head, (b) => b.toString(16).padStart(2, "0")).join("");
+          if (children) stamped[FOUND_CHILDREN] = children;
         }
         continue;
       }

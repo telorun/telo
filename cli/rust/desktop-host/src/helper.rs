@@ -4,7 +4,7 @@
 //!
 //! No Node twin: this crate has none (see `lib.rs`).
 
-use crate::messages::{codes, Failure, Init, Notification, OnClose, Request, ResponseBody, TrayOpen, WindowOpen};
+use crate::messages::{codes, Failure, Init, Notification, OnClose, Request, ResponseBody, TrayOpen, TrayUpdate, WindowOpen, WindowUpdate};
 use crate::origin::Destination;
 use std::collections::{HashMap, HashSet};
 
@@ -19,8 +19,11 @@ pub trait Backend {
     /// Focuses a window without changing whether it is shown.
     fn focus_window(&mut self, window: &str) -> Result<(), String>;
     fn navigate(&mut self, window: &str, url: &str) -> Result<(), String>;
+    /// Applies what the update names to a live window; its geometry changes only by a named `size`.
+    fn update_window(&mut self, update: &WindowUpdate) -> Result<(), String>;
     fn close_window(&mut self, window: &str);
     fn open_tray(&mut self, spec: &TrayOpen) -> Result<(), String>;
+    fn update_tray(&mut self, update: &TrayUpdate) -> Result<(), String>;
     fn close_tray(&mut self, tray: &str);
 }
 
@@ -92,6 +95,14 @@ impl Helper {
                 backend.navigate(&window, &url).map_err(failed)?;
                 Ok(ResponseBody::Empty)
             }
+            Request::WindowUpdate(update) => {
+                self.held(&update.window)?;
+                backend.update_window(&update).map_err(failed)?;
+                if let (Some(on_close), Some(state)) = (update.on_close, self.windows.get_mut(&update.window)) {
+                    state.on_close = on_close;
+                }
+                Ok(ResponseBody::Empty)
+            }
             Request::WindowClose { window } => {
                 // Closing one already closed is `ok`; no `Window.Closed` follows a close asked for.
                 if self.windows.remove(&window).is_some() {
@@ -111,12 +122,21 @@ impl Helper {
                 self.trays.insert(spec.tray);
                 Ok(ResponseBody::Available(true))
             }
+            Request::TrayUpdate(update) => {
+                self.require_init()?;
+                if !self.trays.contains(&update.tray) {
+                    return Err(Failure::new(codes::UNKNOWN_ENTRY, format!("no tray '{}' is held", update.tray)));
+                }
+                backend.update_tray(&update).map_err(failed)?;
+                Ok(ResponseBody::Empty)
+            }
             Request::TrayClose { tray } => {
                 if self.trays.remove(&tray) {
                     backend.close_tray(&tray);
                 }
                 Ok(ResponseBody::Empty)
             }
+            Request::HelperIcon => Ok(ResponseBody::Png(crate::icon::telo_icon_png())),
             Request::HelperQuit => {
                 for window in self.windows.drain().map(|(name, _)| name).collect::<Vec<_>>() {
                     backend.close_window(&window);
@@ -233,11 +253,19 @@ pub(crate) mod testing {
             self.calls.push(format!("navigate {window} {url}"));
             Ok(())
         }
+        fn update_window(&mut self, update: &WindowUpdate) -> Result<(), String> {
+            self.calls.push(format!("update {} title={:?}", update.window, update.title));
+            Ok(())
+        }
         fn close_window(&mut self, window: &str) {
             self.calls.push(format!("close {window}"));
         }
         fn open_tray(&mut self, spec: &TrayOpen) -> Result<(), String> {
             self.calls.push(format!("open-tray {}", spec.tray));
+            Ok(())
+        }
+        fn update_tray(&mut self, update: &TrayUpdate) -> Result<(), String> {
+            self.calls.push(format!("update-tray {} items={}", update.tray, update.menu.len()));
             Ok(())
         }
         fn close_tray(&mut self, tray: &str) {
@@ -272,6 +300,7 @@ mod tests {
             webview_directory: PathBuf::from("/w"),
             show_in_dock: true,
             icon: None,
+            window_state_file: None,
         }
     }
 
@@ -285,6 +314,9 @@ mod tests {
             resizable: true,
             visible,
             on_close,
+            remember: false,
+            decorated: true,
+            centered: false,
         })
     }
 
@@ -314,6 +346,15 @@ mod tests {
         helper.handle(&mut fake, Request::Init(init())).unwrap();
         assert_eq!(code(helper.handle(&mut fake, Request::Init(init()))), codes::ALREADY_INITIALIZED);
         assert_eq!(fake.calls, ["configure run.telo.test"]);
+    }
+
+    #[test]
+    fn answers_the_icon_it_carries_before_init() {
+        let mut helper = Helper::new(true);
+        let mut fake = Fake::default();
+        let ResponseBody::Png(png) = helper.handle(&mut fake, Request::HelperIcon).unwrap() else { panic!() };
+        assert_eq!(&png[1..4], b"PNG");
+        assert!(fake.calls.is_empty());
     }
 
     #[test]
@@ -361,6 +402,30 @@ mod tests {
         assert_eq!(fake.calls, ["hide w", "show w", "focus w", "navigate w http://127.0.0.1:5000/cb?x=1", "navigate w http://127.0.0.1:5001/return?code=r"]);
         let away = Request::WindowNavigate { window: "w".into(), url: "https://id.example.com/".into() };
         assert_eq!(code(helper.handle(&mut fake, away)), codes::REQUEST_FAILED);
+    }
+
+    #[test]
+    fn an_update_needs_a_held_window_and_changes_what_the_user_closing_it_does() {
+        let (mut helper, mut fake) = ready(true);
+        let notes = Recorder::default();
+        let update = |on_close| Request::WindowUpdate(WindowUpdate { window: "w".into(), title: Some("New".into()), size: None, min_size: None, resizable: None, on_close });
+        assert_eq!(code(helper.handle(&mut fake, update(None))), codes::UNKNOWN_ENTRY);
+        helper.handle(&mut fake, open("w", OnClose::Close, true)).unwrap();
+        fake.calls.clear();
+        helper.handle(&mut fake, update(Some(OnClose::Hide))).unwrap();
+        helper.window_close_requested(&mut fake, &notes, "w");
+        assert_eq!(fake.calls, ["update w title=Some(\"New\")", "hide w"]);
+        assert_eq!(*notes.0.borrow(), [Notification::WindowHidden { window: "w".into() }]);
+    }
+
+    #[test]
+    fn a_tray_update_needs_a_held_tray() {
+        let (mut helper, mut fake) = ready(true);
+        let update = || Request::TrayUpdate(TrayUpdate { tray: "t".into(), icon: PathBuf::from("/t.png"), monochrome: false, tooltip: None, menu: vec![MenuEntry::Separator, MenuEntry::Separator] });
+        assert_eq!(code(helper.handle(&mut fake, update())), codes::UNKNOWN_ENTRY);
+        helper.handle(&mut fake, tray("t")).unwrap();
+        helper.handle(&mut fake, update()).unwrap();
+        assert_eq!(fake.calls, ["open-tray t", "update-tray t items=2"]);
     }
 
     #[test]

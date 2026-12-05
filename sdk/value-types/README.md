@@ -35,7 +35,7 @@ An entry declares **how the value is represented** and nothing about any runtime
 | `members`        | Non-live `instance` only: the members a value holds, each a JSON Schema. They are the CEL fields of its type, its object authoring form beside its text, and — through `x-telo-sensitive: true` — what of it is redacted. Its encoding must build a value from them. |
 | `acceptsText`    | Non-live `instance` with an `encoding` only: `{ code }`. A CEL `string` stands at a slot of the type and is read through the encoding when the resource holding it is created, or — at a contract — when the call is dispatched. Every refusal of the type is `code` statically, at every site a literal is written (a resource field, a call's `inputs:`, a schema-derived slot, a need supply, an import's `variables:` / `secrets:`, a `default:`), and `ERR_<code>` at runtime: raised as itself at creation and at an import, carried as an entry inside `ERR_INPUT_INVALID` / `ERR_OUTPUT_INVALID` at a contract boundary and inside `ERR_MANIFEST_VALIDATION_FAILED` at load. |
 | `integerForm`    | Non-live `instance` with an `encoding` only: `{ unit }`. A JSON integer written where text is decoded is read as the text `<integer><unit>` through the encoding (`Telo.Duration`: `250` is `250ms`). The encoding must read `0<unit>`, or the entry is a startup error. |
-| `parameters`     | Named type parameters. Each is optional and defaults to *any*. A parameter's own keys: `name`, `description`, `element` (its argument is what iterating a value yields), `member` (its argument is a schema the member of that name must satisfy), `hostEntry` (its argument is a token, `file` or `directory`, saying what a host path names — only on a `fromHost` type, at most one), `hostMediaType` with `signatures` (its argument is a media type, a key of `signatures`, saying what the file a host path names starts with — only on a `fromHost` type, at most one) and `bound` (`minimum`, `maximum`, `exclusiveMinimum` or `exclusiveMaximum`: its argument is a value of the type, below). |
+| `parameters`     | Named type parameters. Each is optional and defaults to *any*. A parameter's own keys: `name`, `description`, `element` (its argument is what iterating a value yields), `member` (its argument is a schema the member of that name must satisfy), `hostEntry` (its argument is a token, `file` or `directory`, saying what a host path names — only on a `fromHost` type, at most one), `hostMediaType` with `signatures` (its argument is a media type, a key of `signatures`, saying what the file a host path names starts with — only on a `fromHost` type, at most one), `hostContains` (its argument is a list of relative paths a directory a host path names must hold — only on a `fromHost` type, at most one) and `bound` (`minimum`, `maximum`, `exclusiveMinimum` or `exclusiveMaximum`: its argument is a value of the type, below). |
 | `description`    | What `telo cel types` and the generated docs section print.                    |
 
 `binding` is deliberately **not** a constructor name — that is a fact about one
@@ -135,6 +135,36 @@ It is checked where the entry is (above), with `HOST_PATH_CONTENT_MISMATCH`:
   (`ERR_HOST_PATH_CONTENT_MISMATCH`, after `ERR_HOST_PATH_ENTRY_MISMATCH`), and
   when an Application variable or secret declaring `mediaType` is read at load;
 - a media type with no signature is `X_TELO_TYPE_ARGUMENT_INVALID`.
+
+### What a host path's directory holds
+
+A directory slot may say which entries it holds:
+`x-telo-type: { name: Telo.HostPath, entry: directory, contains: [index.html, assets/app.js] }`.
+The parameter is found by its `hostContains` flag, never by its name, and its
+argument is a non-empty list of distinct relative paths, each `/`-separated with no
+empty, `.` or `..` segment and no `\` or `:`, which each runtime joins onto the
+path with its own separator. An entry is held when anything is there. Something
+at the path that is not a directory holds none of them. Omitted means nothing is
+required, an absent path is never refused, and the argument never makes two host
+paths incompatible — what a directory holds is judged where it is read, never
+from what a source declares.
+
+It is checked with `HOST_PATH_CHILD_MISSING`:
+
+- a `!module-path` the module ships naming a directory: the loader asks the
+  module's source, beside what the claim names, about every entry any host-path
+  slot of the graph (or a built-in) lists, and records what it found on the tag,
+  so a slot listing an entry the directory lacks — or a file where the directory
+  is wanted — is refused at a resource field, at a need parameter (any depth) and
+  where an import hands one to a library input or a need field declaring
+  `contains`;
+- an existing path that is a file, or a directory lacking an entry, when the
+  resource holding it is created (`ERR_HOST_PATH_CHILD_MISSING`, after the entry
+  and content refusals), when an Application variable or secret declaring
+  `contains` is read at load, and a need parameter when the application loads;
+- an argument that is not such a list, or one beside `entry: file` or a
+  `mediaType` (a file holds no entries, a directory no media type), is
+  `X_TELO_TYPE_ARGUMENT_INVALID`.
 
 ## Types with members
 

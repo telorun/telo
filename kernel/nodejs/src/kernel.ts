@@ -474,6 +474,10 @@ export interface KernelOptions {
    *  constructor option, not a `load()` one, so a host rebuilding its kernel
    *  (`--watch`) keeps its own once-per-session memory behind the one function. */
   openUrl?: (url: string) => void | Promise<void>;
+  /** An opaque string naming this kernel as one generation of a `--watch`
+   *  session (`ctx.watchGeneration`); absent in every other run. A child this
+   *  kernel starts through `ctx.runtime` inherits it. */
+  watchGeneration?: string;
   /** Sockets the host owns and supplies per `tcp` port number: a server
    *  configured with a held number serves the host's socket and binds nothing.
    *  A child application this kernel starts claims through the same set. */
@@ -686,6 +690,8 @@ export class Kernel implements IKernel {
   readonly argv: string[];
   /** See {@link KernelOptions.openUrl}. */
   readonly openUrl?: (url: string) => void | Promise<void>;
+  /** See {@link KernelOptions.watchGeneration}. */
+  readonly watchGeneration?: string;
   /** The sources this kernel was constructed with, kept so `ctx.runtime` can
    *  give a child manifest — or a static check of one — the same resolution
    *  chain this kernel runs on. The transports come from the registry and are
@@ -761,6 +767,7 @@ export class Kernel implements IKernel {
     });
     this.argv = options.argv ?? [];
     this.openUrl = options.openUrl;
+    this.watchGeneration = options.watchGeneration;
     // Resolution sources come from the transport registry, so a scheme-owning
     // transport (OCI, later S3) joins the loader's dispatch chain by being
     // registered — no source-chain edits here.

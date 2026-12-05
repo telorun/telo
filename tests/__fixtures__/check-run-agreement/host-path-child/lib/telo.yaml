@@ -1,0 +1,27 @@
+# Serves a directory of its own holding no `index.html` where its kind's `root`
+# says the directory holds one.
+kind: Telo.Library
+metadata:
+  name: HostPathChildLib
+  version: 1.0.0
+  description: Fixture library serving a site whose root lacks the index page its kind requires.
+requires: { telo: ">=unreleased" }
+imports: { Http: ../../../../../modules/http-server }
+exports: { resources: [site] }
+---
+kind: Telo.Definition
+metadata:
+  name: IndexedSite
+  description: A static site whose root directory must hold an index page.
+extends: Http.Static
+schema:
+  type: object
+  properties:
+    root: { type: string, x-telo-type: { name: Telo.HostPath, entry: directory, contains: [index.html] } }
+  required: [root]
+base:
+  root: !cel "self.root"
+---
+kind: Self.IndexedSite
+metadata: { name: site }
+root: !module-path ./public

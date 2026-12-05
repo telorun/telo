@@ -1,5 +1,6 @@
 import {
   hostAnchorOf,
+  hostContainsOf,
   hostEntryOf,
   hostMediaTypeMismatch,
   hostMediaTypeOf,
@@ -79,6 +80,53 @@ export function hostMediaTypeFinding(
         ? `is ${found.mediaType}`
         : "carries no known media type's signature";
   return `${subject} ${held}; this slot takes ${declared}`;
+}
+
+/** The entries a host-path node says its directory holds (`contains: [index.html]`) —
+ *  the node's own, or a union's host-path branch's — or undefined when it says
+ *  nothing, which requires none. */
+export function hostContainsAt(schema: Record<string, any> | undefined): readonly string[] | undefined {
+  const node = hostPathNode(schema);
+  return node ? hostContainsOf(node) : undefined;
+}
+
+/**
+ * How a contained-entries refusal reads after its subject (`'./splash'`): what is
+ * there — a file, or a directory missing some of the entries — and what the slot
+ * takes.
+ */
+export function hostChildMissingFinding(
+  subject: string,
+  found: { missing: readonly string[] } | "file",
+  declared: readonly string[],
+): string {
+  const quoted = (entries: readonly string[]) => entries.map((entry) => `'${entry}'`).join(", ");
+  const held = found === "file" ? "is a file" : `holds no ${quoted(found.missing)}`;
+  return `${subject} ${held}; this slot takes a directory holding ${quoted(declared)}`;
+}
+
+/**
+ * The schema node a value at `path` (`splashScreen.image.light`, `routes[0]`) of a
+ * value `schema` describes fills, read through unions: at a union the branches
+ * declaring the next member are followed, and of the nodes reached the first
+ * holding a host path is answered, else the first. Undefined when no branch
+ * declares the path.
+ */
+export function slotAtValuePath(schema: Record<string, any> | undefined, path: string): Record<string, any> | undefined {
+  const steps = path.match(/[^.[\]]+|\[\d+\]/g) ?? [];
+  let nodes: Record<string, any>[] = schema ? [schema] : [];
+  for (const step of steps) {
+    nodes = nodes.flatMap(expandUnions).flatMap((node) => {
+      const next = step.startsWith("[") ? node.items : node.properties?.[step];
+      return next && typeof next === "object" && !Array.isArray(next) ? [next as Record<string, any>] : [];
+    });
+  }
+  return nodes.find(holdsHostPath) ?? nodes[0];
+}
+
+function expandUnions(node: Record<string, any>): Record<string, any>[] {
+  const branches = unionBranches(node);
+  return branches ? [node, ...branches.flatMap(expandUnions)] : [node];
 }
 
 /** How a host entry reads in a message. */
@@ -190,6 +238,8 @@ export interface HostPathInput {
   entry?: HostEntryKind;
   /** The media type of the file it names, when the input says. */
   mediaType?: string;
+  /** The entries the directory it names holds, when the input says. */
+  contains?: readonly string[];
 }
 
 /** A module doc's `variables:` / `secrets:` entries that hold a host path — what
@@ -205,12 +255,14 @@ export function hostPathInputs(moduleDoc: Record<string, unknown>): Record<strin
       }
       const kind = hostEntryAt(entry as Record<string, any>);
       const mediaType = hostMediaTypeAt(entry as Record<string, any>);
+      const contains = hostContainsAt(entry as Record<string, any>);
       inputs[`${block}.${name}`] = {
         constants: (unionBranches(entry as Record<string, any>) ?? [])
           .filter((branch) => typeof branch.const === "string")
           .map((branch) => branch.const as string),
         ...(kind !== undefined ? { entry: kind } : {}),
         ...(mediaType !== undefined ? { mediaType } : {}),
+        ...(contains !== undefined ? { contains: [...contains] } : {}),
       };
     }
   }

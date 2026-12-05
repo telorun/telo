@@ -12,7 +12,7 @@ import { nodeHostVersions } from "@telorun/kernel";
 import { cacheTargetFor, loadFreshGraph, openSession } from "./check-session.js";
 import { resolveLocation, type Logger } from "./logger.js";
 import { resolveManifestInput, type ManifestInput } from "./manifest-input.js";
-import { outErrLine } from "./output.js";
+import { output, type Output } from "./output.js";
 
 /** A manifest's graph, loaded and analyzed with nothing booted. */
 export interface AnalyzedGraph {
@@ -36,12 +36,16 @@ export interface AnalyzedGraph {
  * cannot be unpacked — is refused here: its failures are printed on stderr,
  * `process.exitCode` is set, and the result is `undefined`.
  */
-export async function loadAnalyzedGraph(manifest: string, log: Logger): Promise<AnalyzedGraph | undefined> {
+export async function loadAnalyzedGraph(
+  manifest: string,
+  log: Logger,
+  out: Output = output(),
+): Promise<AnalyzedGraph | undefined> {
   let input: ManifestInput;
   try {
     input = await resolveManifestInput(manifest);
   } catch (err) {
-    outErrLine(`${log.err.error("error")}  ${err instanceof Error ? err.message : String(err)}`);
+    out.errLine(`${log.err.error("error")}  ${err instanceof Error ? err.message : String(err)}`);
     process.exitCode = 1;
     return undefined;
   }
@@ -56,7 +60,7 @@ export async function loadAnalyzedGraph(manifest: string, log: Logger): Promise<
     const sourceLine = (err as { sourceLine?: number }).sourceLine;
     const isUrl = entryPath.startsWith("http://") || entryPath.startsWith("https://");
     const at = isUrl ? entryPath : path.relative(process.cwd(), entryPath);
-    outErrLine(
+    out.errLine(
       `${at}${sourceLine !== undefined ? `:${sourceLine + 1}` : ""}  ${log.err.error("error")}  ` +
         (err instanceof Error ? err.message : String(err)),
     );
@@ -69,7 +73,7 @@ export async function loadAnalyzedGraph(manifest: string, log: Logger): Promise<
     ...graph.parseDiagnostics.map((d) => d.message),
   ];
   if (loadFailures.length > 0) {
-    for (const message of loadFailures) outErrLine(`${log.err.error("error")}  ${message}`);
+    for (const message of loadFailures) out.errLine(`${log.err.error("error")}  ${message}`);
     process.exitCode = 1;
     return undefined;
   }
@@ -97,14 +101,15 @@ export function printRefusals(
   log: Logger,
   subject: string,
   product: string,
+  out: Output = output(),
 ): void {
   for (const d of refusals) {
     const at = resolveLocation(analyzed.graph, d, analyzed.entryPath);
-    outErrLine(
+    out.errLine(
       `${at ? `${at}  ` : ""}${log.err.error("error")}  ${d.message}${d.code ? `  ${log.err.dim(String(d.code))}` : ""}`,
     );
   }
-  outErrLine(
+  out.errLine(
     `\n${refusals.length} error${refusals.length === 1 ? "" : "s"} — the ${subject} does not load, so it has no ${product}.`,
   );
   process.exitCode = 1;

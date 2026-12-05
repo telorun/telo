@@ -1,0 +1,6 @@
+units:
+  cli: Fixed
+body: "telo run --debug no longer spins at full CPU when its .telo.debug.jsonl can no
+  longer be written (its directory deleted or moved): the first failure is reported once
+  on stderr and the file log stops, where each failure report was teed back into the log
+  and failed again without end."

@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: SplashReading, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+ports: { http: { env: SPLASH_READING_PORT, default: 8080 } }
+needs:
+  desktopHost:
+    kind: Telo.DesktopHost
+    parameters:
+      identifier: run.telo.tests.splash
+      productName: Splash
+      port: http
+      splashScreen: false

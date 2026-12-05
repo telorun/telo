@@ -14,7 +14,7 @@ import { metadataStampDiagnostics } from "./metadata-stamp-refusals.js";
 import { importAnchoredDiagnostic, importReach, type ReachingImport } from "./reaching-import.js";
 import type { HostVersions } from "./requires-block.js";
 import { isTaggedSentinel } from "@telorun/templating";
-import { FOUND_HEAD, foundEntryOf } from "./module-file-existence.js";
+import { FOUND_HEAD, foundChildrenOf, foundEntryOf } from "./module-file-existence.js";
 import { sha256Base64Url } from "./sources/integrity.js";
 import { TELO_RUNNING_SURFACE } from "./telo-version.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
@@ -288,7 +288,7 @@ export async function dependencyVerdictKey(
   const closure = [...reachedModuleSources(graph, librarySource)].sort();
   const files: [string, string][] = [];
   const edges: [string, string, string][] = [];
-  const stamps: [string, string, string, string][] = [];
+  const stamps: string[][] = [];
   const children: [string, string, string, string][] = [];
   const addModules = (modules: LoadedGraph["modules"], importEdges: LoadedGraph["importEdges"], scoped: LoadedGraph["scopedImportEdges"]) => {
     for (const mod of modules.values()) {
@@ -323,18 +323,28 @@ export async function dependencyVerdictKey(
 }
 
 /** What the loader stamped on each tagged value of `value`, by path: the entry
- *  its file claim names and the head it read there. */
+ *  its file claim names, the head it read there and the entries it found beneath. */
 function collectFoundStamps(
   value: unknown,
   file: string,
   path: string,
-  out: [string, string, string, string][],
+  out: string[][],
 ): void {
   if (isTaggedSentinel(value)) {
     const entry = foundEntryOf(value);
     const head = (value as unknown as Record<string, unknown>)[FOUND_HEAD];
+    const children = foundChildrenOf(value);
     if (entry !== undefined || typeof head === "string") {
-      out.push([file, path, entry ?? "", typeof head === "string" ? head : ""]);
+      const stamp = [file, path, entry ?? "", typeof head === "string" ? head : ""];
+      if (children) {
+        stamp.push(
+          Object.keys(children)
+            .sort()
+            .map((child) => `${child}=${children[child] ? 1 : 0}`)
+            .join("\n"),
+        );
+      }
+      out.push(stamp);
     }
     return;
   }

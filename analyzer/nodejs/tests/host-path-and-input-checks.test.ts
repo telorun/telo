@@ -342,3 +342,76 @@ describe("what a host path's file holds (`mediaType`)", () => {
     expect(checkSchemaCompatibility(any, png).compatible).toBe(true);
   });
 });
+
+describe("what a host path's directory holds (`contains`)", () => {
+  const SITE_KIND = {
+    kind: "Telo.Definition",
+    metadata: { name: "Store", module: "App" },
+    capability: "Telo.Service",
+    schema: {
+      type: "object",
+      properties: {
+        root: {
+          type: "string",
+          "x-telo-type": { name: "Telo.HostPath", contains: ["index.html", "assets/app.js"] },
+          "x-telo-eval": "compile",
+        },
+      },
+    },
+  };
+  /** A `!module-path` as the loader stamps it after asking its source. */
+  const found = (entry: "file" | "directory", children?: Record<string, boolean>) =>
+    Object.assign(makeTaggedSentinel("module-path", "./public"), {
+      foundEntry: entry,
+      ...(children ? { foundChildren: children } : {}),
+    });
+  const check = (root: unknown, kind: Record<string, unknown> = SITE_KIND) => {
+    const store = { kind: "App.Store", metadata: { name: "store" }, root };
+    return new StaticAnalyzer()
+      .analyze(withSyntheticPositions([app({}), kind, store] as unknown as ResourceManifest[]))
+      .filter((d) => d.severity === 1)
+      .map((d) => ({ code: d.code, message: d.message }));
+  };
+
+  it("refuses a module directory the loader found lacking an entry, or a file", () => {
+    expect(check(found("directory", { "index.html": true, "assets/app.js": false }))).toEqual([
+      {
+        code: "HOST_PATH_CHILD_MISSING",
+        message:
+          "App.Store/store: root: './public' holds no 'assets/app.js'; this slot takes a directory holding 'index.html', 'assets/app.js'.",
+      },
+    ]);
+    expect(check(found("file")).map((d) => d.message)).toEqual([
+      "App.Store/store: root: './public' is a file; this slot takes a directory holding 'index.html', 'assets/app.js'.",
+    ]);
+  });
+
+  it("accepts a directory holding every entry, and one the loader asked nothing about", () => {
+    expect(check(found("directory", { "index.html": true, "assets/app.js": true }))).toEqual([]);
+    expect(check(found("directory"))).toEqual([]);
+  });
+
+  it("refuses an argument that is no list of distinct relative paths, or stands beside a file's parameters", () => {
+    const kindWith = (xTeloType: Record<string, unknown>) => ({
+      ...SITE_KIND,
+      schema: { type: "object", properties: { root: { type: "string", "x-telo-type": xTeloType, "x-telo-eval": "compile" } } },
+    });
+    expect(check(undefined, kindWith({ name: "Telo.HostPath", contains: ["../up"] }))).toEqual([
+      {
+        code: "X_TELO_TYPE_ARGUMENT_INVALID",
+        message:
+          "'Telo.HostPath' parameter 'contains' takes a non-empty list of distinct relative paths ('index.html', " +
+          "'assets/app.js'): [0] \"../up\" must have no empty, '.' or '..' segment.",
+      },
+    ]);
+    expect(check(undefined, kindWith({ name: "Telo.HostPath", entry: "file", contains: ["a"] })).map((d) => d.message)).toEqual([
+      "'Telo.HostPath' parameter 'contains' names entries of a directory, and cannot stand beside 'entry: file' — a file holds no entries.",
+    ]);
+  });
+
+  it("never makes two host paths incompatible: what a directory holds is judged where it is read", () => {
+    const index = { type: "string", "x-telo-type": { name: "Telo.HostPath", contains: ["index.html"] } };
+    const other = { type: "string", "x-telo-type": { name: "Telo.HostPath", contains: ["main.html"] } };
+    expect(checkSchemaCompatibility(other, index).compatible).toBe(true);
+  });
+});

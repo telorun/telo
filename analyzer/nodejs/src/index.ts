@@ -1406,6 +1406,8 @@ export {
   describeHostEntry,
   holdsHostPath,
   hostAnchorFor,
+  hostChildMissingFinding,
+  hostContainsAt,
   hostEntryAt,
   hostMediaTypeAt,
   hostMediaTypeFinding,
