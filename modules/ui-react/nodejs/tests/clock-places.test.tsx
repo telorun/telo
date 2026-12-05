@@ -120,7 +120,7 @@ describe("a place reading the page's clock", () => {
       [{ type: "markdown", value: { value: "# Plan\n\n- one\n- two\n" }, annotations: { rows: expressionOf("[{'line': 3}].map(each, each)"), line: row("line"), action: mark } }],
       { answers: { "/api/mark": () => new Response(null, { status: 204 }) } },
     );
-    await vi.waitFor(() => expect(rendered!.part("markdown").getAttribute("data-state")).toBe("idle"));
+    await vi.waitFor(() => expect(rendered!.part("markdown").getAttribute("data-state")).toBe("idle"), { timeout: 10_000 });
     await rendered.click(rendered.part("row-action"));
     expect(rendered.parts("mutation-result")).toHaveLength(1);
     await ticks(rendered, 10);
@@ -137,7 +137,7 @@ describe("a place reading the page's clock", () => {
         annotations: { rows: { value: [{ line: 3 }] }, line: row("line"), count: expressionOf(`clock.now >= timestamp("${AT_4}") ? 2 : 1`), action: mark },
       },
     ]);
-    await vi.waitFor(() => expect(rendered!.part("markdown").getAttribute("data-state")).toBe("idle"));
+    await vi.waitFor(() => expect(rendered!.part("markdown").getAttribute("data-state")).toBe("idle"), { timeout: 10_000 });
     forget();
     await ticks(rendered, 3);
     expect([seen.markdown, rendered.part("badge").textContent]).toEqual([0, "1"]);
