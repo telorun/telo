@@ -386,7 +386,7 @@ A row declaring a type name that no host type accounts for is malformed. Every N
 
 ### The `celCode` gate
 
-Across all six files, the templating test counts the codes the rows record: every one of the engine's evaluation codes is some row's `celCode`, except `async_value_unsupported`, held unreachable (a row recording it fails the gate); every `celCode` is an evaluation code, an engine-error code, or — in a language row only — a `CEL_*` check code; no error has both `code` and `celCode`. A reachable code with no row gets an authored row (`telo/…` in `language.json` for a language code). The gate counts codes over the whole set of files, not per catalog function: a function's refusal being recorded under some other function's row satisfies it.
+Across all six files, the templating test counts the codes the rows record: every one of the engine's evaluation codes is some row's `celCode`, except `async_value_unsupported` and `cost_budget_exhausted`, held unreachable (a row recording either fails the gate; no row hands an evaluation a cost budget); every `celCode` is an evaluation code, an engine-error code, or — in a language row only — a `CEL_*` check code; no error has both `code` and `celCode`. A reachable code with no row gets an authored row (`telo/…` in `language.json` for a language code). The gate counts codes over the whole set of files, not per catalog function: a function's refusal being recorded under some other function's row satisfies it.
 
 ### `holes.json`, `module-calls.json` and `verdicts.json`
 

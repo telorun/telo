@@ -41,10 +41,10 @@ import {
   CelCompileError,
   constructionSiteOf,
   memberReadsOf,
+  namespaceCall,
   plainMemberChain,
   optionalEntry,
   prefixCandidates,
-  readHostValue,
   readName,
 } from "./backend-runtime.js";
 import { optionalOfNonZero } from "./runtime-library.js";
@@ -127,7 +127,7 @@ class Compiler {
     }
     const { name, range } = node;
     const { constants } = this.target;
-    return (frame) => readName(frame.activation, constants, name, range);
+    return (frame) => readName(frame.activation, constants, name, range, frame.costBudget);
   }
 
   /**
@@ -148,7 +148,7 @@ class Compiler {
     if (declaredSplit) {
       const { name, rest } = declaredSplit;
       const { readNameChain } = this.reads;
-      return (frame) => readNameChain(frame.activation, constants, name, rest, range);
+      return (frame) => readNameChain(frame.activation, constants, name, rest, range, frame.costBudget);
     }
     // Nothing declares a prefix of this chain, so there is nothing to split it on and the
     // checker has no opinion either: the activation is searched, longest prefix first. Every
@@ -156,7 +156,7 @@ class Compiler {
     const candidates = prefixCandidates(segments);
     const written = segments.join(".");
     const { searchNameChain } = this.reads;
-    return (frame) => searchNameChain(frame.activation, constants, candidates, written, range);
+    return (frame) => searchNameChain(frame.activation, constants, candidates, written, range, frame.costBudget);
   }
 
   // --- aggregates ---------------------------------------------------------
@@ -260,7 +260,7 @@ class Compiler {
     return (frame) => {
       const held = operand(frame);
       if (isCelError(held)) return held;
-      return readThrough(held, field, optional, range);
+      return readThrough(held, field, optional, range, frame.costBudget);
     };
   }
 
@@ -274,7 +274,7 @@ class Compiler {
       if (isCelError(held)) return held;
       const key = index(frame);
       if (isCelError(key)) return key;
-      return readThrough(held, key, optional, range);
+      return readThrough(held, key, optional, range, frame.costBudget);
     };
   }
 
@@ -353,18 +353,18 @@ class Compiler {
     const [first, second, third, fourth] = args;
     switch (args.length) {
       case 0:
-        return (frame) => site.call0(frame.now);
+        return (frame) => site.call0(frame);
       case 1:
         return (frame) => {
           const a = first!(frame);
-          return isCelError(a) ? a : site.call1(frame.now, a);
+          return isCelError(a) ? a : site.call1(frame, a);
         };
       case 2:
         return (frame) => {
           const a = first!(frame);
           if (isCelError(a)) return a;
           const b = second!(frame);
-          return isCelError(b) ? b : site.call2(frame.now, a, b);
+          return isCelError(b) ? b : site.call2(frame, a, b);
         };
       case 3:
         return (frame) => {
@@ -373,7 +373,7 @@ class Compiler {
           const b = second!(frame);
           if (isCelError(b)) return b;
           const c = third!(frame);
-          return isCelError(c) ? c : site.call3(frame.now, a, b, c);
+          return isCelError(c) ? c : site.call3(frame, a, b, c);
         };
       case 4:
         return (frame) => {
@@ -384,7 +384,7 @@ class Compiler {
           const c = third!(frame);
           if (isCelError(c)) return c;
           const d = fourth!(frame);
-          return isCelError(d) ? d : site.call4(frame.now, a, b, c, d);
+          return isCelError(d) ? d : site.call4(frame, a, b, c, d);
         };
       default: {
         // A call written wider than any signature may be. Its arguments are still evaluated
@@ -397,7 +397,7 @@ class Compiler {
             if (isCelError(held)) return held;
             values[at] = held;
           }
-          return site.call(values, frame.now);
+          return site.call(values, frame);
         };
       }
     }
@@ -424,7 +424,7 @@ class Compiler {
         if (isCelError(value)) return value;
         values.push(value);
       }
-      return readHostValue(implementation(values, { range, now: frame.now }), range);
+      return namespaceCall(implementation, values, range, frame);
     };
   }
 
@@ -466,7 +466,7 @@ class Compiler {
     return (frame) => {
       const held = operand(frame);
       if (isCelError(held)) return held;
-      return hasMember(held, field, range);
+      return hasMember(held, field, range, frame.costBudget);
     };
   }
 
@@ -568,19 +568,20 @@ class Compiler {
         frame.slots[slot] = element;
         return step(frame);
       };
+      const { costBudget } = frame;
       switch (macro) {
         case "all":
-          return celAll(elements, run(scoped[0]!), range);
+          return celAll(elements, run(scoped[0]!), range, costBudget);
         case "exists":
-          return celExists(elements, run(scoped[0]!), range);
+          return celExists(elements, run(scoped[0]!), range, costBudget);
         case "exists_one":
-          return celExistsOne(elements, run(scoped[0]!), range);
+          return celExistsOne(elements, run(scoped[0]!), range, costBudget);
         case "filter":
-          return celFilter(elements, run(scoped[0]!), range);
+          return celFilter(elements, run(scoped[0]!), range, costBudget);
         default:
           return scoped.length === 2
-            ? celMapComprehension(elements, run(scoped[1]!), run(scoped[0]!), range)
-            : celMapComprehension(elements, run(scoped[0]!), undefined, range);
+            ? celMapComprehension(elements, run(scoped[1]!), run(scoped[0]!), range, costBudget)
+            : celMapComprehension(elements, run(scoped[0]!), undefined, range, costBudget);
       }
     };
   }

@@ -61,6 +61,7 @@ A key the loader does not read is a mistake, not an extension: the validator ref
 - `deterministic` — `false` where two calls with the same arguments may answer differently. Absent
   means deterministic.
 - `description` — one sentence, where the name is not enough.
+- `cost` — what a call's evaluation cost grows with, [below](#cost). Absent means one unit.
 
 **The dispatch key is the name, the call form and the parameter types — not the return type.** Two
 entries that answer the same call are a mistake (the second would be unreachable), and the validator
@@ -95,6 +96,30 @@ Equality across the numeric types is **not** declared, and arithmetic across the
 `&&`, `||` and the conditional are not here: they short-circuit, so they are the checker's own and
 cannot be overloaded.
 
+An operator entry and a `symmetricOperators` group may carry `cost` too; a group's applies to every
+operator over every type it lists.
+
+## Cost
+
+An evaluation given a cost budget (`EvaluateOptions.costBudget`) is charged one abstract unit per
+call, beside a name read, a member read and a comprehension element. A function whose work grows
+with its arguments says so as data, so every engine charges by the same table:
+
+```json
+{ "signature": "string.contains(string): bool", "cost": { "size": "all" } }
+{ "operator": "in", "parameters": ["A", "list<A>"], "returns": "bool", "cost": { "size": 1 } }
+{ "name": "range", "…": "…", "cost": { "count": 0 } }
+```
+
+- `size` — an argument position (the values the implementation is handed, a receiver first) or
+  `"all"`: the call is charged that argument's size beside its unit — a string's length in UTF-16 code
+  units, a bytes value's length, a list's or a map's element count, nothing for any other value.
+- `count` — an argument position whose integer value is charged: the number of elements the call
+  builds (`range(n)`).
+
+The charge is made before the function runs. A position the call does not have is refused by the
+validator and, for a host's own registration, by `registerFunction`.
+
 ## What the validator checks
 
 - Every key, in the file and in each entry, is one a reader reads.
@@ -102,6 +127,7 @@ cannot be overloaded.
   other, and `spec` is never written as `true`.
 - Every signature parses, and every type it names resolves.
 - No two entries answer the same call.
+- Every `cost` names only positions its call has.
 - The whole file loads into an environment, and the environment registers at least as many functions
   as the file declares.
 
@@ -173,6 +199,7 @@ An entry:
   specifier, a decimal count out of range, an unknown time zone, a pattern RE2 refuses — is reported
   without running the expression. The guard is the registration's (`LiteralArgumentCheck`), asked by
   the checker where the call resolves, and it runs the very code the evaluation runs.
+- `cost` — as in [the standard library file](#cost), applying to every signature the entry registers.
 - `deprecated` — `{ reason, replacedBy }` on a function that stays registered and should no longer be
   written. `reason` says what is wrong with it, in the catalog's voice; `replacedBy` maps each of the
   entry's `signatures` to the CEL expression written in its place. In it `_0`, `_1`, … are the call's

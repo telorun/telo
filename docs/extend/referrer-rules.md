@@ -349,9 +349,10 @@ Identical to resource rules, and for the same reasons: `condition` is TRUE when
 the rule **holds**; a function only the running host supplies (`sha256`, but not
 `plainSchema`, which Telo answers everywhere) or a non-deterministic one is refused at
 the kind; a rule that throws is a defect in the rule, not in the manifest it ran
-against, reported once per rule for the whole analysis; and each rule gets 50 ms
-per referrer it judges — an evaluation past it is reported as a defect in the
-rule, which then judges nothing more of that resource. See
+against, reported once per rule for the whole analysis; and each rule gets an evaluation
+cost budget of 1,000,000 units per referrer it judges — an evaluation past it is
+reported as a defect in the rule, which then judges nothing more of that
+resource. See
 [Resource rules](./resource-rules.md#restrictions).
 
 Guard optional fields — `has(referrer.openapi)`, `referrer.?tls.orValue(false)` —
@@ -405,7 +406,7 @@ completion or hover — so the strict half reports it while the rule keeps worki
 | Code | Severity | Means |
 | --- | --- | --- |
 | `REFERRER_RULE_VIOLATED` | the rule's `severity` | a referrer broke the rule; reported on the **referrer**, `data.path` anchors the slot |
-| `REFERRER_RULE_INVALID` | error for a malformed declaration, and for an evaluation failure in a rule this workspace declares; warning for an evaluation failure in a dependency's | the rule itself is malformed, names an unresolvable `referrer:`, throws, or exceeded its budget |
+| `REFERRER_RULE_INVALID` | error for a malformed declaration, and for an evaluation failure in a rule this workspace declares; warning for an evaluation failure in a dependency's | the rule itself is malformed, names an unresolvable `referrer:`, throws, or exceeded its evaluation cost budget |
 | `REFERRER_RULE_SKIPPED` | information | the rule could not run for this referrer |
 | `REFERRER_RULE_UNEXERCISED` | information | the rule never ran anywhere |
 
@@ -420,8 +421,8 @@ A **violation** is a fact about the referrer's data, so it is reported only when
 that manifest belongs to the workspace being checked — a dependency's manifest is
 not yours to fix.
 
-An **evaluation-time defect in the rule** — it threw, or it exhausted its budget
-— is reported **once per rule per analysis**, anchored where the reader can act
+An **evaluation-time defect in the rule** — it threw, or it exhausted its cost
+budget — is reported **once per rule per analysis**, anchored where the reader can act
 on it, with its severity following from whether that reader can fix it: a
 **warning** at the `imports:` entry that brought the declaring kind in for a
 dependency's kind, and an **error** at the rule's own declaration

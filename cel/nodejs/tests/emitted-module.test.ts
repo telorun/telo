@@ -104,8 +104,8 @@ describe("an emitted module's text", () => {
     // wider bound cannot quietly let a new name through this gate.
     const structural = new Set([
       "activation",
+      "costBudget",
       "namespaceFunction",
-      "now",
       "present",
       "held",
       "push",

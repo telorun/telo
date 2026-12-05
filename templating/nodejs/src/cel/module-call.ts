@@ -30,6 +30,7 @@ import {
   receiverMacroBinding,
   RESERVED_NAMESPACES,
   type CelNode,
+  type CelCostBudget,
   type CelTimestamp,
 } from "@telorun/cel";
 
@@ -51,10 +52,11 @@ export const MODULE_CALL_DISPATCH_KEY = "@telo:module-functions";
 export const EVALUATION_NOW_KEY = "@telo:now";
 
 /** A scope's module functions, keyed by qualified name. Each is handed the call's
- *  arguments and the instant of the evaluation calling it, which a CEL body evaluates under. */
+ *  arguments, the instant of the evaluation calling it and its cost meter, which a CEL body
+ *  evaluates under. */
 export type ModuleCallDispatch = ReadonlyMap<
   string,
-  (args: readonly unknown[], now: CelTimestamp | undefined) => unknown
+  (args: readonly unknown[], now: CelTimestamp | undefined, costBudget: CelCostBudget | undefined) => unknown
 >;
 
 /**

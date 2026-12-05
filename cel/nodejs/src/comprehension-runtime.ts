@@ -29,10 +29,15 @@
  * this engine something it cannot evaluate at all. Carrying that past a convenient element makes
  * the answer depend on how many elements happen to be readable and in what order — and the rule
  * is subtle enough that two readers in a row took the discardable refusal for a leak instead.
+ *
+ * **Each element entering a body is one unit of the evaluation's cost budget**, charged before
+ * the body runs; spending past the budget throws, so no decided answer outranks it.
  */
 
 import type { CelValue } from "./cel-value.js";
 import { asyncValueRefused, celError, isCelError, type CelError } from "./cel-value.js";
+import type { CelCostBudget } from "./evaluation-cost.js";
+import { chargeOne } from "./evaluation-cost.js";
 import type { SourceRange } from "./syntax-tree.js";
 
 /** The body of a comprehension: the value its expression answers for one element. */
@@ -72,9 +77,11 @@ export function celAll(
   elements: readonly CelValue[],
   body: ComprehensionBody,
   range?: SourceRange,
+  costBudget?: CelCostBudget,
 ): CelValue {
   let failure: CelError | undefined;
   for (const element of elements) {
+    chargeOne(costBudget);
     const refused = awaited(element, range);
     if (refused) return refused;
     const answered = test(body, element, range);
@@ -88,9 +95,11 @@ export function celExists(
   elements: readonly CelValue[],
   body: ComprehensionBody,
   range?: SourceRange,
+  costBudget?: CelCostBudget,
 ): CelValue {
   let failure: CelError | undefined;
   for (const element of elements) {
+    chargeOne(costBudget);
     const refused = awaited(element, range);
     if (refused) return refused;
     const answered = test(body, element, range);
@@ -105,9 +114,11 @@ export function celExistsOne(
   elements: readonly CelValue[],
   body: ComprehensionBody,
   range?: SourceRange,
+  costBudget?: CelCostBudget,
 ): CelValue {
   let found = 0;
   for (const element of elements) {
+    chargeOne(costBudget);
     const refused = awaited(element, range);
     if (refused) return refused;
     const answered = test(body, element, range);
@@ -121,9 +132,11 @@ export function celFilter(
   elements: readonly CelValue[],
   body: ComprehensionBody,
   range?: SourceRange,
+  costBudget?: CelCostBudget,
 ): CelValue {
   const kept: CelValue[] = [];
   for (const element of elements) {
+    chargeOne(costBudget);
     const refused = awaited(element, range);
     if (refused) return refused;
     const answered = test(body, element, range);
@@ -139,9 +152,11 @@ export function celMapComprehension(
   transform: ComprehensionBody,
   filter?: ComprehensionBody,
   range?: SourceRange,
+  costBudget?: CelCostBudget,
 ): CelValue {
   const out: CelValue[] = [];
   for (const element of elements) {
+    chargeOne(costBudget);
     const refused = awaited(element, range);
     if (refused) return refused;
     if (filter) {

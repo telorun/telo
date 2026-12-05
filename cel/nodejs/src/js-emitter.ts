@@ -65,10 +65,10 @@ export const RUNTIME_BINDINGS = [
   "hasMember",
   "isCelError",
   "isCelOptional",
+  "namespaceCall",
   "none",
   "optionalEntry",
   "optionalOfNonZero",
-  "readHostValue",
   "readName",
   "readNameChain",
   "readThrough",
@@ -242,7 +242,7 @@ export class ModuleEmitter {
       const held = boundName(scope, node.name);
       if (held !== undefined) return held;
     }
-    return `readName(frame.activation, constants, ${textSource(node.name)}, ${this.range(node.range)})`;
+    return `readName(frame.activation, constants, ${textSource(node.name)}, ${this.range(node.range)}, frame.costBudget)`;
   }
 
   /**
@@ -256,7 +256,7 @@ export class ModuleEmitter {
     const at = this.range(range);
     if (declaredSplit) {
       const rest = this.hoist(`[${declaredSplit.rest.map(textSource).join(", ")}]`);
-      return `readNameChain(frame.activation, constants, ${textSource(declaredSplit.name)}, ${rest}, ${at})`;
+      return `readNameChain(frame.activation, constants, ${textSource(declaredSplit.name)}, ${rest}, ${at}, frame.costBudget)`;
     }
     // Nothing declares a prefix, so the activation is searched longest prefix first — the
     // same fallback, over the same candidate list, that the closure backend builds.
@@ -268,7 +268,7 @@ export class ModuleEmitter {
         )
         .join(", ")}]`,
     );
-    return `searchNameChain(frame.activation, constants, ${candidates}, ${textSource(segments.join("."))}, ${at})`;
+    return `searchNameChain(frame.activation, constants, ${candidates}, ${textSource(segments.join("."))}, ${at}, frame.costBudget)`;
   }
 
   // --- member reads -------------------------------------------------------
@@ -281,7 +281,7 @@ export class ModuleEmitter {
     return this.carrying(
       [operand],
       fn,
-      ([held]) => `readThrough(${held}, ${textSource(node.field)}, ${node.optional}, ${at})`,
+      ([held]) => `readThrough(${held}, ${textSource(node.field)}, ${node.optional}, ${at}, frame.costBudget)`,
     );
   }
 
@@ -296,7 +296,7 @@ export class ModuleEmitter {
     return this.carrying(
       [operand, key],
       fn,
-      ([held, named]) => `readThrough(${held}, ${named}, ${node.optional}, ${at})`,
+      ([held, named]) => `readThrough(${held}, ${named}, ${node.optional}, ${at}, frame.costBudget)`,
     );
   }
 
@@ -488,8 +488,8 @@ export class ModuleEmitter {
     // so a width no signature can declare is still something an author may write.
     return this.carrying(args, fn, (values) =>
       values.length <= CALL_SITE_DIRECT_ARITY
-        ? `${site}.call${values.length}(${["frame.now", ...values].join(", ")})`
-        : `${site}.call([${values.join(", ")}], frame.now)`,
+        ? `${site}.call${values.length}(${["frame", ...values].join(", ")})`
+        : `${site}.call([${values.join(", ")}], frame)`,
     );
   }
 
@@ -507,7 +507,7 @@ export class ModuleEmitter {
     const dispatched = this.carrying(
       args,
       fn,
-      (values) => `readHostValue(${bound}([${values.join(", ")}], { range: ${at}, now: frame.now }), ${at})`,
+      (values) => `namespaceCall(${bound}, [${values.join(", ")}], ${at}, frame)`,
     );
     const refusal = `celError("unbound_function", ${textSource(
       `unbound function '${node.namespace}.${node.name}' — nothing is bound under that name here`,
@@ -554,7 +554,7 @@ export class ModuleEmitter {
     return this.carrying(
       [operand],
       fn,
-      ([held]) => `hasMember(${held}, ${textSource(argument.field)}, ${at})`,
+      ([held]) => `hasMember(${held}, ${textSource(argument.field)}, ${at}, frame.costBudget)`,
     );
   }
 
@@ -653,17 +653,17 @@ export class ModuleEmitter {
     const call = ((): string => {
       switch (node.name) {
         case "all":
-          return `celAll(${elements}, ${bodies[0]}, ${at})`;
+          return `celAll(${elements}, ${bodies[0]}, ${at}, frame.costBudget)`;
         case "exists":
-          return `celExists(${elements}, ${bodies[0]}, ${at})`;
+          return `celExists(${elements}, ${bodies[0]}, ${at}, frame.costBudget)`;
         case "exists_one":
-          return `celExistsOne(${elements}, ${bodies[0]}, ${at})`;
+          return `celExistsOne(${elements}, ${bodies[0]}, ${at}, frame.costBudget)`;
         case "filter":
-          return `celFilter(${elements}, ${bodies[0]}, ${at})`;
+          return `celFilter(${elements}, ${bodies[0]}, ${at}, frame.costBudget)`;
         default:
           return bodies.length === 2
-            ? `celMapComprehension(${elements}, ${bodies[1]}, ${bodies[0]}, ${at})`
-            : `celMapComprehension(${elements}, ${bodies[0]}, undefined, ${at})`;
+            ? `celMapComprehension(${elements}, ${bodies[1]}, ${bodies[0]}, ${at}, frame.costBudget)`
+            : `celMapComprehension(${elements}, ${bodies[0]}, undefined, ${at}, frame.costBudget)`;
       }
     })();
     return this.carrying(

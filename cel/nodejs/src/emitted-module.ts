@@ -54,8 +54,8 @@ import {
   callSiteOf,
   constructionSiteOf,
   memberReadsOf,
+  namespaceCall,
   optionalEntry,
-  readHostValue,
   readName,
   type CelStep,
   type CompileTarget,
@@ -92,7 +92,7 @@ import type { CelNode } from "./syntax-tree.js";
  * code the emitter writes for a corpus drawn from the package's own total enumerations, beside
  * this number, so a change to that text fails naming the bump it owes.
  */
-export const EMITTER_FORMAT_GENERATION = 4;
+export const EMITTER_FORMAT_GENERATION = 5;
 
 /** The prefix of the one line a stored module's header is read from. */
 const HEADER_PREFIX = "//@telo.cel ";
@@ -454,10 +454,10 @@ export function emitterRuntime(target: CompileTarget): EmittedRuntime {
     hasMember,
     isCelError,
     isCelOptional,
+    namespaceCall,
     none: celNone(),
     optionalEntry,
     optionalOfNonZero,
-    readHostValue,
     readName,
     readNameChain,
     readThrough,

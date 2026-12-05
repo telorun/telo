@@ -12,11 +12,13 @@
  *
  * A body is evaluated as the kernel evaluates it: its arguments bound through the
  * one argument binding both halves share, its parameters and the functions its
- * own module can call in scope, and nothing else.
+ * own module can call in scope, and nothing else — charged to the calling
+ * rule's cost meter, which the dispatch hands on.
  *
  * Browser-safe: no Node built-ins.
  */
 import type { ResourceManifest } from "@telorun/sdk";
+import type { CelCostBudget, CelTimestamp } from "@telorun/cel";
 import { loadTimeNow } from "./rule-condition.js";
 import { buildCelEnvironment, type ModuleCallDispatch } from "@telorun/templating";
 import { callArgumentBinding, type ShapeResolver } from "./callable-binding.js";
@@ -32,8 +34,13 @@ import type { ModuleFunctionIndex } from "./module-function-index.js";
 type Evaluate = (
   activation: Record<string, unknown>,
   dispatch: ModuleCallDispatch,
+  costBudget: CelCostBudget | undefined,
 ) => unknown;
-type ModuleFunction = (args: readonly unknown[]) => unknown;
+type ModuleFunction = (
+  args: readonly unknown[],
+  now: CelTimestamp | undefined,
+  costBudget: CelCostBudget | undefined,
+) => unknown;
 
 let evaluationEnv: ReturnType<typeof buildCelEnvironment> | undefined;
 
@@ -99,10 +106,10 @@ export class FunctionBodyEvaluators {
     if (!evaluate) return undefined;
     const { params, returns } = this.functions.signatureOf(target);
     const binding = callArgumentBinding(qualified, params, returns, this.resolveRef);
-    return (args) => {
+    return (args, now, costBudget) => {
       const refused = binding.arityRefusal(args.length);
       if (refused) throw new Error(refused.message);
-      return binding.result(evaluate(binding.bind(args), this.dispatchFor(target)));
+      return binding.result(evaluate(binding.bind(args), this.dispatchFor(target), costBudget));
     };
   }
 
@@ -126,10 +133,11 @@ export class FunctionBodyEvaluators {
         evaluate = null;
       } else {
         const program = env.compile(parsed);
-        evaluate = (activation, dispatch) =>
+        evaluate = (activation, dispatch, costBudget) =>
           program.evaluate(activation as never, {
             namespaceFunction: namespaceDispatchOf(dispatch),
             now: loadTimeNow(),
+            ...(costBudget ? { costBudget } : {}),
           });
       }
     }

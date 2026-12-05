@@ -21,6 +21,7 @@ import { assignable, DYN, formatType, isDyn, typesEqual, unify, unionOf } from "
 import type { CallForm, CelSignature, FunctionMetadata } from "./signature.js";
 import { formatSignature, signatureKey } from "./signature.js";
 import { CALL_SITE_DIRECT_ARITY } from "./runtime-library.js";
+import { functionCostProblem } from "./evaluation-cost.js";
 import { isIdentifierSpelling, isReservedWord } from "./reserved-words.js";
 import expansion from "./union-expansion.json" with { type: "json" };
 
@@ -101,6 +102,10 @@ export class FunctionRegistry {
         "signature_too_wide",
         `${formatSignature(signature)} takes ${arity} values and an implementation receives at most ${CALL_SITE_DIRECT_ARITY}`,
       );
+    }
+    if (metadata.cost !== undefined) {
+      const problem = functionCostProblem(metadata.cost, arity);
+      if (problem !== undefined) throw new TypeError(`${formatSignature(signature)}: ${problem}`);
     }
     const entries = this.byName.get(signature.name) ?? [];
     const key = signatureKey(signature);

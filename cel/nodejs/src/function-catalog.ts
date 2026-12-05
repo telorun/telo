@@ -26,6 +26,7 @@ import { parseExpression } from "./cel-expression.js";
 import { assignable, exactTypeText, formatType } from "./cel-type.js";
 import { catalogFunctionSupply, type CatalogLibrary, type SuppliedLibraries } from "./catalog-libraries.js";
 import { CelEnvironment } from "./environment.js";
+import type { FunctionCost } from "./evaluation-cost.js";
 import { deprecationRefusal, replaceIdents, type FunctionDeprecation } from "./function-deprecation.js";
 import { rootReferences } from "./root-references.js";
 import { serializeTree } from "./serializer.js";
@@ -43,6 +44,8 @@ export interface CatalogEntryData {
   readonly library?: CatalogLibrary;
   readonly checksLiteralArguments?: boolean;
   readonly deprecated?: CatalogDeprecation;
+  /** What each of its calls' evaluation cost grows with (`evaluation-cost.ts`). */
+  readonly cost?: FunctionCost;
 }
 
 /**
@@ -195,6 +198,7 @@ export function registerFunctionCatalog(
         description: entry.summary,
         origin: "function-catalog",
         ...(check === undefined ? {} : { checkArguments: check }),
+        ...(entry.cost === undefined ? {} : { cost: entry.cost }),
         ...deprecationOf(entry, signature, supplied),
       });
     }

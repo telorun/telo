@@ -1107,7 +1107,6 @@ export {
   validateResourceRuleDeclarations,
   evaluateResourceRules,
   ruleExercised,
-  RESOURCE_RULE_BUDGET_MS,
   type ResourceRuleIssue,
   type ResourceRuleFinding,
 } from "./validate-resource-rules.js";
@@ -1149,7 +1148,7 @@ export {
   type PeerBindingResult,
   type PeersTarget,
 } from "./peer-binding.js";
-export { RULE_BUDGET_MS, RuleFailureLedger, UNTAGGED_CONDITION } from "./rule-condition.js";
+export { RULE_COST_BUDGET, RuleFailureLedger, UNTAGGED_CONDITION } from "./rule-condition.js";
 export {
   readSchemaProjection,
   type ProjectionReference,

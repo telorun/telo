@@ -1,20 +1,12 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { makeTaggedSentinel } from "@telorun/templating";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readResourceRules, resolveRuleSubjects, findDynamicLeaf } from "../src/resource-rule.js";
+import { RULE_COST_BUDGET } from "../src/rule-condition.js";
 import {
   evaluateResourceRules,
   validateResourceRuleDeclarations,
 } from "../src/validate-resource-rules.js";
-
-// A rule's evaluation budget is wall-clock, so a slow runner turns a rule that
-// holds into an extra `over-budget` finding. No case here is about the budget.
-beforeAll(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-});
-afterAll(() => {
-  vi.useRealTimers();
-});
 
 /** Conditions are written with the `!cel` tag — the strict half reports one that
  *  is not, since untagged it stops being CEL to every surface but evaluation. */
@@ -281,6 +273,25 @@ describe("resource rules — evaluation", () => {
 
   it("says nothing about a collection the resource omits", () => {
     expect(evaluateResourceRules(resource({ columns: { id: {} } }), TABLE_SCHEMA)).toEqual([]);
+  });
+
+  it("stops a rule where its subject loop's one cost budget runs out, whatever the machine", () => {
+    // Each subject costs `self` and `.indexes` (2) plus one unit per element, so the loop's
+    // shared budget runs out inside a subject this arithmetic names.
+    const count = Math.ceil(Math.sqrt(RULE_COST_BUDGET)) + 1;
+    const perSubject = count + 2;
+    const findings = evaluateResourceRules(
+      resource({ indexes: Array.from({ length: count }, () => ({ columns: [] })) }),
+      {
+        ...TABLE_SCHEMA,
+        "x-telo-resource-rules": [
+          { in: "/indexes", condition: cel("self.indexes.all(i, true)"), code: "QUADRATIC", message: "never" },
+        ],
+      },
+    );
+    expect(findings).toMatchObject([
+      { kind: "over-budget", path: `indexes[${Math.floor(RULE_COST_BUDGET / perSubject)}]` },
+    ]);
   });
 });
 

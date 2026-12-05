@@ -1,0 +1,5 @@
+units:
+  templating: Added
+body: A dispatched module function (a `ModuleCallDispatch` entry) is handed the calling
+  evaluation's cost budget as its third argument, so a CEL body it evaluates is charged
+  to the same budget.

@@ -230,6 +230,19 @@ program.evaluate({ request: { query: {} } });              // 25n
 - `evaluateToValue` answers the error value instead of throwing, for a caller that carries errors
   itself. A namespaced call is dispatched through `namespaceFunction`, supplied per evaluation; one
   nothing binds is `unbound_function`.
+- **An evaluation can be bounded by cost, not by time.** Hand it `costBudget: new CelCostBudget(n)`
+  and it is charged one abstract unit per name read, member read, call and comprehension element,
+  plus, for a function whose work grows with its arguments, their size as its signature declares
+  (`cost` in the signature data). Spending past `n` throws `cost_budget_exhausted`, which no `||`,
+  `exists` or `all` absorbs; the same expression over the same data spends the same units on both
+  backends and every machine. One budget may serve several evaluations, and a namespaced call's
+  context carries it, so a host function evaluating another expression charges the same budget.
+
+```ts
+const budget = new CelCostBudget(1_000_000);
+program.evaluate(activation, { costBudget: budget });
+budget.spent; // the units it cost
+```
 
 ## Emitting JavaScript
 

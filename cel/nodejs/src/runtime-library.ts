@@ -54,6 +54,7 @@ import {
   uintModulo,
   uintResult,
 } from "./integer-arithmetic.js";
+import type { CelCostBudget } from "./evaluation-cost.js";
 import { MAX_UINT } from "./lexer.js";
 import { celLookup } from "./member-read.js";
 import { celMatches } from "./regular-expression.js";
@@ -82,6 +83,11 @@ export interface CelCallContext {
    * reading the time answers from. Absent when the host gave the evaluation none.
    */
   readonly now?: CelTimestamp;
+  /**
+   * The evaluation's cost meter (`EvaluateOptions.costBudget`), absent when it has none. A host
+   * function that evaluates another expression hands it on, so that work is charged too.
+   */
+  readonly costBudget?: CelCostBudget;
 }
 
 /**

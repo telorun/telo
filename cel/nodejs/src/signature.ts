@@ -13,6 +13,7 @@
  * changed at all.
  */
 
+import type { FunctionCost } from "./evaluation-cost.js";
 import type { FunctionDeprecation } from "./function-deprecation.js";
 import type { CelType } from "./cel-type.js";
 import type { CelValue } from "./cel-value.js";
@@ -160,4 +161,6 @@ export interface FunctionMetadata {
   readonly origin?: string;
   /** Marks the registration deprecated: each call is the checker's warning `DEPRECATED_FUNCTION`. */
   readonly deprecated?: FunctionDeprecation;
+  /** What a call's evaluation cost grows with beside its one unit; absent, one unit. */
+  readonly cost?: FunctionCost;
 }

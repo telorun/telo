@@ -32,7 +32,7 @@ import { refSentinelTarget } from "./ref-sentinel-target.js";
 import type { DeclarationIdentity, RelationDoor, RelationFinding, RelationReaderScope, RelationReads } from "./relation-sites.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { binderOf, declarationTypingOf, RULE_CLAIM, ruleCarrier, type ReferrerVerdict, type RuleDoor } from "./resource-rule-relation.js";
-import { compileRuleCondition, RULE_BUDGET_MS } from "./rule-condition.js";
+import { compileRuleCondition, ruleCostBudget } from "./rule-condition.js";
 import { withQuotedPath } from "./quoted-place.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { evaluateReferrerRuleAt, reportReferrerRules, type Referrer, type ReferrerRuleFinding } from "./validate-referrer-rules.js";
@@ -304,14 +304,18 @@ export function referrerRuleFindings(anchor: ReadKeys, value: unknown, door: Rul
       // A condition that does not compile is reported where the resource is
       // declared; the rule still met this referrer.
       const compiles = !("reason" in compileRuleCondition(rule.condition, moduleNames));
-      const started = Date.now();
-      const evaluated = compiles
-        ? evaluateReferrerRuleAt(subject, rule, referrer, coSlot === undefined ? [] : through(rule, coSlot), matches, context)
+      // This site judges one referrer, so its loop is one subject with a meter of its own.
+      const finding: ReferrerRuleFinding | undefined = compiles
+        ? evaluateReferrerRuleAt(
+            subject,
+            rule,
+            referrer,
+            coSlot === undefined ? [] : through(rule, coSlot),
+            matches,
+            context,
+            ruleCostBudget(),
+          )
         : undefined;
-      const elapsedMs = Date.now() - started;
-      // One evaluation past the budget is a defect in the rule, whatever it found.
-      const finding: ReferrerRuleFinding | undefined =
-        elapsedMs > RULE_BUDGET_MS ? { kind: "over-budget", rule, referrer, elapsedMs } : evaluated;
       const reports = finding ? reportReferrerRules(subject, declarerManifest, [finding], ours) : [];
       const failed = reports.find((report) => report.evaluationFailure);
       const shown = reports.filter((report) => {
