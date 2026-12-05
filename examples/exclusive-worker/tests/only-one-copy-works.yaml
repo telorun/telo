@@ -55,8 +55,18 @@ targets:
 steps:
   - name: before
     invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8453/api/board" }
-  # One copy is inside a run: a run takes longer than this wait.
-  - { name: letARun, invoke: { kind: Timer.Delay }, inputs: { duration: 1s, value: {} } }
+  # Wait for a run to begin, so the checks below land at the start of its 4s on the lease.
+  - { name: seen, value: { n: 0, total: !cel "steps.before.result.body.total" } }
+  - name: awaitARun
+    while: !cel "steps.seen.result.total == steps.before.result.body.total && steps.seen.result.n < 300"
+    do:
+      - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 50ms, value: {} } }
+      - name: read
+        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8453/api/board" }
+      - name: seen
+        value:
+          n: !cel "steps.seen.result.n + 1"
+          total: !cel "steps.read.result.body.total"
   - name: boardA
     invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8452/api/board" }
   - name: boardB
@@ -68,11 +78,12 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
+        runBegan: !cel "steps.seen.result.total > steps.before.result.body.total"
         agree: !cel "steps.boardA.result.body.holder == steps.boardB.result.body.holder"
         someoneHolds: !cel "steps.boardA.result.body.holder != ''"
         refusedOnB: !cel "!steps.runNowOnB.result.body.acquired"
         refusedNamesHolder: !cel "steps.runNowOnB.result.body.holder == steps.boardA.result.body.holder"
-      expected: { agree: true, someoneHolds: true, refusedOnB: true, refusedNamesHolder: true }
+      expected: { runBegan: true, agree: true, someoneHolds: true, refusedOnB: true, refusedNamesHolder: true }
 
   # Let several runs go by, with both copies ticking.
   - { name: letRunsPass, invoke: { kind: Timer.Delay }, inputs: { duration: 10s, value: {} } }
