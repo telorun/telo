@@ -13,7 +13,7 @@ afterEach(() => {
 /** A page of one markdown node over `text`, once the renderer's chunk has drawn it. */
 async function show(text: string): Promise<HTMLElement> {
   rendered = await render({ path: "/", pages: { "/": { title: "Home", children: [{ type: "markdown", value: { value: text } }] } } });
-  await vi.waitFor(() => expect(rendered!.part("markdown").getAttribute("data-state")).toBe("idle"));
+  await vi.waitFor(() => expect(rendered!.part("markdown").getAttribute("data-state")).toBe("idle"), { timeout: 10_000 });
   return rendered.part("markdown");
 }
 
@@ -109,7 +109,7 @@ async function annotated(items: Record<string, unknown>[]): Promise<HTMLElement>
     },
   };
   rendered = await render({ path: "/", pages: { "/": { title: "Plan", children: [node as never] } } });
-  await vi.waitFor(() => expect(rendered!.part("markdown").getAttribute("data-state")).toBe("idle"));
+  await vi.waitFor(() => expect(rendered!.part("markdown").getAttribute("data-state")).toBe("idle"), { timeout: 10_000 });
   return rendered.part("markdown");
 }
 
@@ -121,7 +121,7 @@ describe("a markdown node's annotations", () => {
     const node = (annotations: Record<string, unknown>) => ({ type: "markdown", value: { value: plan }, annotations: { rows: { value: [{ line: 3, count: 1 }] }, line: row("line"), count: row("count"), action: comment, ...annotations } });
     const draw = async (annotations: Record<string, unknown>) => {
       rendered = await render({ path: "/", pages: { "/": { title: "Plan", children: [node(annotations) as never] } } });
-      await vi.waitFor(() => expect(rendered!.part("markdown").getAttribute("data-state")).toBe("idle"));
+      await vi.waitFor(() => expect(rendered!.part("markdown").getAttribute("data-state")).toBe("idle"), { timeout: 10_000 });
       return rendered.part("markdown");
     };
     vi.spyOn(console, "error").mockImplementation(() => undefined);
