@@ -1,0 +1,5 @@
+units:
+  modules/assert: Fixed
+body: "`Assert.Manifest` gives a `runs` / `runFails` fixture 120s before cancelling it,
+  up from 30s: the bound is wall-clock time shared with every test of the process, and a
+  fixture that refuses in a second was cancelled under a busy suite."

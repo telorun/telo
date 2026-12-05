@@ -144,7 +144,7 @@ expect:
 `expect: {}` asserts a clean check and **nothing about running**, so on its own it
 cannot tell a working fixture from one the kernel would refuse. `runs: true` runs
 the manifest and requires exit 0; `runFails` is its negative counterpart. Both are
-bounded — a fixture still going after 30s is cancelled and reported as a failure,
+bounded — a fixture still going after 120s is cancelled and reported as a failure,
 so a regression into "runs forever" is a failing test rather than a hung suite.
 
 ## Asserting what it prints
