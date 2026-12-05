@@ -40,6 +40,9 @@ on:
         type: string
         default: ''
     secrets:
+      TELO_RELEASE_SIGNING_KEY:
+        description: 'The release key, passed by name; its value comes from the release-signing environment of the signing job.'
+        required: true
       DOCKERHUB_USERNAME:
         description: 'Docker Hub account the telorun/* images are pushed with.'
         required: false
