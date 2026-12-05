@@ -37,7 +37,13 @@ import {
   type PropagatedMeasurement,
 } from "./floor-propagation.js";
 import { writeFloor } from "./requires-text.js";
-import type { DiscoveredModule, Workspace } from "./workspace.js";
+import { requireModule, type DiscoveredModule, type Workspace } from "./workspace.js";
+
+/** The modules `telo release floor` measures: the named ones, else every module
+ *  `telo release check` holds to its floor, an image's included. */
+export function floorTargets(workspace: Workspace, keys: readonly string[] = []): DiscoveredModule[] {
+  return keys.length > 0 ? keys.map((key) => requireModule(workspace, key)) : [...workspace.modules];
+}
 
 export interface FloorResult {
   module: DiscoveredModule;
