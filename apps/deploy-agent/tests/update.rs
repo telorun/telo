@@ -24,7 +24,9 @@ use telo_deploy_agent::Work;
 use telo_deploy_agent_protocol::{RouteAddress, SealingKeyPair};
 use telorun_http_transport::http::StatusCode;
 use telorun_http_transport::{Body, IncomingBody, Listener, Request, Response, ServerOptions};
-use telorun_release_signature::{encode_base64_url, key_id_of, pae, RELEASE_PAYLOAD_TYPE};
+use telorun_release_signature::{
+    embedded_release_keys, encode_base64_url, key_id_of, pae, serialize_envelope, RELEASE_PAYLOAD_TYPE,
+};
 use tokio::task::JoinHandle;
 
 const OLD: &str = "0.4.0";
@@ -308,10 +310,7 @@ impl Bench {
             whole["payload"] = encode_base64_url(other.as_bytes()).into();
             envelope = whole.to_string();
         }
-        let keys = std::fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/release-signature/release-keys.dsse.json"),
-        )
-        .unwrap();
+        let keys = serialize_envelope(embedded_release_keys()).into_bytes();
         let mut layers = Vec::new();
         for bytes in [envelope.into_bytes(), keys] {
             let digest = format!("sha256:{}", hex(&bytes));

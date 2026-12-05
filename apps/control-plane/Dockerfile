@@ -5,8 +5,8 @@
 #
 # Built natively per architecture (the C of aws-lc and SQLite is compiled for the build's own
 # machine), with the release-program profile, and by `cargo auditable` so a scan of the image finds the crates.
-# TELO_REQUIRE_RELEASE_ROOTS=1 refuses an executable that would trust the committed test root keys; only a local
-# build passes 0. The whole admitted context is copied because cargo reads every workspace member's manifest.
+# TELO_REQUIRE_RELEASE_ROOTS=1 refuses an executable that would trust test root keys; only a local build
+# passes 0. The whole admitted context is copied because cargo reads every workspace member's manifest.
 FROM rust:1.95.0-alpine@sha256:606fd313a0f49743ee2a7bd49a0914bab7deedb12791f3a846a34a4711db7ed2 AS build
 ARG TELO_REQUIRE_RELEASE_ROOTS=1
 ARG CARGO_AUDITABLE_VERSION=0.7.8

@@ -153,9 +153,23 @@ describe("signing and rotation with the helpers", () => {
 });
 
 describe("the embedded roots", () => {
-  it("are the committed test roots exactly while they are flagged as test roots", () => {
-    expect(EMBEDDED_ROOTS_ARE_TEST_ROOTS).toBe(true);
-    expect(EMBEDDED_ROOTS).toEqual([testKey("root-in-use"), testKey("root-spare")].map(({ keyid, publicKey }) => ({ keyid, publicKey })));
+  it("are the committed roots, none of them a test root", () => {
+    const committed = JSON.parse(readFileSync(new URL("../../release-roots.json", import.meta.url), "utf8"));
+    expect(EMBEDDED_ROOTS_ARE_TEST_ROOTS).toBe(false);
+    expect(EMBEDDED_ROOTS).toEqual(committed.roots);
+    const testIds = ["root-in-use", "root-spare", "release-key", "other-key"].map((name) => testKey(name).keyid);
+    expect(EMBEDDED_ROOTS.filter(({ keyid }) => testIds.includes(keyid))).toEqual([]);
+  });
+});
+
+describe("the test trust a Rust test build embeds", () => {
+  it("is the derivable test roots and a keys file the root in use signs, listing the test release key", () => {
+    const listed = (label: string) => (({ keyid, publicKey }) => ({ keyid, publicKey }))(testKey(label));
+    const read = (name: string) => readFileSync(new URL(`../../${name}`, import.meta.url), "utf8");
+    expect(JSON.parse(read("test-roots.json"))).toEqual({ testRoots: true, roots: [listed("root-in-use"), listed("root-spare")] });
+    const keys = read("test-release-keys.dsse.json");
+    expect(keys).toBe(serializeEnvelope(signReleaseKeys({ version: 1, keys: [listed("release-key")] }, testKey("root-in-use"))));
+    expect(currentReleaseKeys({ embedded: JSON.parse(keys), roots: [listed("root-in-use")] }).keys.keys).toEqual([listed("release-key")]);
   });
 });
 
@@ -196,9 +210,19 @@ describe("the embedded keys", () => {
 });
 
 describe("the publish guard", () => {
-  const script = fileURLToPath(new URL("../../scripts/check-release-roots.mjs", import.meta.url));
-  const run = (args: string[], env: Record<string, string>) =>
-    spawnSync(process.execPath, [script, ...args], { env: { PATH: process.env.PATH ?? "", ...env }, encoding: "utf8" });
+  const source = fileURLToPath(new URL("../../scripts/check-release-roots.mjs", import.meta.url));
+  /** Runs the guard beside a roots file flagged `testRoots`, as the package held before the ceremony. */
+  const run = (args: string[], env: Record<string, string>, testRoots = true) => {
+    const dir = mkdtempSync(join(tmpdir(), "release-roots-"));
+    try {
+      mkdirSync(join(dir, "scripts"));
+      cpSync(source, join(dir, "scripts/check-release-roots.mjs"));
+      writeFileSync(join(dir, "release-roots.json"), JSON.stringify({ testRoots, roots: [] }));
+      return spawnSync(process.execPath, [join(dir, "scripts/check-release-roots.mjs"), ...args], { env: { PATH: process.env.PATH ?? "", ...env }, encoding: "utf8" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
 
   it("refuses an image build or a publish while the test roots are embedded, saying what to do", () => {
     const direct = run([], {});
@@ -211,5 +235,10 @@ describe("the publish guard", () => {
   it("lets the planner's pack and ordinary CI through", () => {
     expect(run(["--when-publishing"], { npm_command: "pack" }).status).toBe(0);
     expect(run(["--when-publishing"], {}).status).toBe(0);
+  });
+
+  it("lets a publish through once real roots are embedded", () => {
+    expect(run(["--when-publishing"], { npm_command: "publish" }, false).status).toBe(0);
+    expect(spawnSync(process.execPath, [source], { encoding: "utf8" }).status).toBe(0);
   });
 });

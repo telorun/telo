@@ -1,7 +1,7 @@
 {
-  "testRoots": true,
+  "testRoots": false,
   "roots": [
-    { "keyid": "7ee88b3291fa3f1b22602a2b878f38e22b7e5c9d4778f62d4e1bd441f8d3e316", "publicKey": "n-wA6d-MX_I9VAzjsUc4SQoW9GwXU4xxVTxV97yvHog" },
-    { "keyid": "c0e6ecaa803e12dcf4cbbe3e5966fcc201e38b653d207609dfd6f723b4c3330b", "publicKey": "StXGI7CAMxH_eQQkB_DmmdJ1KRCV-_VFBLKj6s-9XBY" }
+    { "keyid": "1329dae820c86908637bc036c44b5e5ebee00c6541222451803b6922702c2d9a", "publicKey": "Er4T2krjZreBdkL_fifNekjLBA0vudBjcY1mdY_UwZQ" },
+    { "keyid": "bda2384d4220960a9d9b7e780bf15377890cb0d3477c1aee9b18d2867fcafaa0", "publicKey": "EnZZmTXQjFH5G_eCTSKiUwYvJAa4QulfZxWviE_0Dx0" }
   ]
 }

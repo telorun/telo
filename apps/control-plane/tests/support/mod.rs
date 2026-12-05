@@ -531,6 +531,11 @@ pub fn sign_release_payload(payload: &str) -> String {
     .to_string()
 }
 
+/// The keys envelope a release attaches: the test one this build embeds, which lists the test release key.
+pub fn release_keys() -> Vec<u8> {
+    telorun_release_signature::serialize_envelope(telorun_release_signature::embedded_release_keys()).into_bytes()
+}
+
 /// Makes a release one that was obtained before.
 pub async fn released(store: &Store, version: &str) {
     telo_control_plane::model::telo_releases::keep_envelope(store, version, &signed_release(version)).await.unwrap();

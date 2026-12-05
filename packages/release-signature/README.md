@@ -113,14 +113,16 @@ Every release the old key signed still verifies, by pin, by rollback and from a 
 
 ## Embedded roots, and the root ceremony
 
-The roots are `release-roots.json`, `{ testRoots, roots: [{ keyid, publicKey }] }`: `scripts/embed.mjs` writes the Node package's `embedded-roots.ts` from it, and the crate embeds the file. Until the maintainer creates the real ones it holds **test roots** whose private keys are committed with the tests: anything they sign proves nothing, the committed `release-keys.dsse.json` included. `testRoots` says so (`EMBEDDED_ROOTS_ARE_TEST_ROOTS`, `embedded_roots_are_test_roots()`), and `scripts/check-release-roots.mjs` refuses:
+The roots are `release-roots.json`, `{ testRoots, roots: [{ keyid, publicKey }] }`: `scripts/embed.mjs` writes the Node package's `embedded-roots.ts` from it, and the crate embeds the file. The ceremony below has been held: it holds the real roots, `testRoots: false`.
+
+**Test roots** are keys whose private halves anyone can derive (each seed the SHA-256 of `telo-release-signature-test/<label>`): anything they sign proves nothing. They live in `test-roots.json` (`testRoots: true`) and `test-release-keys.dsse.json`, signed by the test root in use and listing the test release key. A Rust test embeds them by the crate's `test-roots` feature, enabled only through a consumer's `[dev-dependencies]`; Node tests pass their trust explicitly (`roots`, `embedded`). `testRoots` says which are embedded (`EMBEDDED_ROOTS_ARE_TEST_ROOTS`, `embedded_roots_are_test_roots()`), and `scripts/check-release-roots.mjs` refuses, while `release-roots.json` is flagged `testRoots`:
 
 - `pnpm publish` of this package (its `prepack` runs `--when-publishing`; a plain `pack`, which the release planner uses to digest the package, and ordinary CI pass), and
 - any image build that runs the script without the flag, or with `TELO_REQUIRE_RELEASE_ROOTS=1`.
 
-A Rust build needs no Node for it: with `TELO_REQUIRE_RELEASE_ROOTS=1` in its environment, the crate does not compile while `testRoots` is anything but `false`.
+A Rust build needs no Node for it: with `TELO_REQUIRE_RELEASE_ROOTS=1` in its environment, the crate does not compile with the `test-roots` feature, nor while `release-roots.json` says anything but `testRoots: false`.
 
-The ceremony: on an offline machine generate two Ed25519 keys (`generateKeyPair()`); keep both private halves offline, in separate places; replace the two keys in `release-roots.json` and set `testRoots` to `false`; sign the first `release-keys.dsse.json` (`signReleaseKeys`) with the root in use and run `node packages/release-signature/scripts/embed.mjs`; hold the release key's private half only in the CI environment `release-signing` as `TELO_RELEASE_SIGNING_KEY`.
+The ceremony, the record for replacing both roots: on an offline machine generate two Ed25519 keys (`generateKeyPair()`); keep both private halves offline, in separate places; replace the two keys in `release-roots.json` and set `testRoots` to `false`; sign the first `release-keys.dsse.json` (`signReleaseKeys`) with the root in use and run `node packages/release-signature/scripts/embed.mjs`; hold the release key's private half only in the CI environment `release-signing` as `TELO_RELEASE_SIGNING_KEY`.
 
 ## Rust
 
