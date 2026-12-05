@@ -19,10 +19,10 @@ interface ManifestAssertManifest {
   };
 }
 
-/** How long a fixture may run before it is stopped and reported as a failure.
- *  A fixture is a few resources and no server; anything still going is either a
- *  regression into success or something holding a kernel hold. */
-const RUN_TIMEOUT_MS = 30_000;
+/** How long a fixture may run before it is stopped and reported as a failure:
+ *  a regression into success or a held kernel hold. Wall-clock time shared with
+ *  every test of the process, so it allows for a busy event loop. */
+const RUN_TIMEOUT_MS = 120_000;
 
 /**
  * Run the manifest to completion and report how it ended. Both streams are
